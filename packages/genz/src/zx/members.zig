@@ -90,6 +90,33 @@ pub fn fromSlices(count: u64, keys: []const u32, buckets: []const u32) State {
     });
 }
 
+pub fn readStorage(state_members: *Self, stack_members: *Self, comptime Target: type) Target {
+    const st = state_members.current();
+    const sk = stack_members.current();
+    const Keys = @FieldType(Target, "state_keys");
+    const Buckets = @FieldType(Target, "state_buckets");
+
+    return .{
+        .state_count = st.count,
+        .state_keys = zx.columns.view(Keys, zx.columns.listSlice([]const u32, st.keys)),
+        .state_buckets = zx.columns.view(Buckets, zx.columns.listSlice([]const u32, st.buckets)),
+        .stack_count = sk.count,
+        .stack_keys = zx.columns.view(Keys, zx.columns.listSlice([]const u32, sk.keys)),
+        .stack_buckets = zx.columns.view(Buckets, zx.columns.listSlice([]const u32, sk.buckets)),
+        .aliases = null,
+        .projected = null,
+    };
+}
+
+fn toSlice(comptime T: type, val: anytype) []const T {
+    return if (comptime @typeInfo(@TypeOf(val)) == .pointer) zx.columns.slice([]const T, val) else zx.columns.listSlice([]const T, val);
+}
+
+pub fn installStorage(state_members: *Self, stack_members: *Self, value: anytype) void {
+    state_members.current().* = fromSlices(value.state_count, toSlice(u32, value.state_keys), toSlice(u32, value.state_buckets));
+    stack_members.current().* = fromSlices(value.stack_count, toSlice(u32, value.stack_keys), toSlice(u32, value.stack_buckets));
+}
+
 fn execute(allocator: std.mem.Allocator, state: State, comptime op: @FieldType(Request, "op"), comptime field: []const u8, payload: anytype) std.mem.Allocator.Error!Response {
     const Payload = @typeInfo(@FieldType(Request, field)).optional.child;
     var request = zx.columns.zeroInit(Request, .{ .op = op, .state = zx.columns.view(@FieldType(Request, "state"), state) });

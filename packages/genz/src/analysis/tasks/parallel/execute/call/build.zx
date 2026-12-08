@@ -1,0 +1,113 @@
+import type { Receipt } from "../../../../expressions/evaluate/requests"
+import type {
+    Dispatch as CallDispatch,
+    Input as InvocationPlan,
+    Resume as CallResume
+} from "../../../../invocation/execution/model"
+import type { Facts as OwnershipFacts } from "../../../../state/ownership/model"
+import type { CallInput, Evaluation } from "../model"
+
+export type Input = {
+    eval: Evaluation,
+    call: CallInput,
+    use_override: bool,
+    override_pointer?: bool,
+    target_id?: u32,
+    plan?: InvocationPlan,
+    receipt?: Receipt
+}
+
+export type Output = CallDispatch
+
+export default function (in: Input): Output {
+    const { eval, call } = in
+
+    const empty_selected: bool[] = []
+    const empty_counts: u32[] = []
+    const empty_spans: u64[] = []
+
+    const ownership: OwnershipFacts.Omit("types") = match {
+        eval.store.active => {
+            selected: eval.projection.selected,
+            counts: call.counts,
+            first: eval.update.first,
+            transfers: eval.update.transfers
+        },
+        _ => {
+            selected: empty_selected,
+            counts: empty_counts,
+            first: empty_counts,
+            transfers: empty_spans
+        }
+    }
+
+    const expr_id: u32? = match {
+        call.operation == null && call.local == null => in.target_id ?? eval.id,
+        _ => null
+    }
+
+    const pointer: bool? = match {
+        in.use_override => in.override_pointer,
+        _ => call.pointer
+    }
+
+    const resume: CallResume? = match {
+        in.plan != null && in.receipt != null => {
+            plan: in.plan,
+            receipt: in.receipt
+        },
+        _ => null
+    }
+
+    return {
+        frame: eval.frame,
+        writer: eval.writer,
+        source: {
+            types: eval.types,
+            cache: eval.splice.regular,
+            signatures: {
+                input_types: call.input_types,
+                output_types: call.output_types,
+                externals: eval.functions.externals,
+                external: eval.functions.external
+            },
+            queries: eval.store.queries,
+            ownership,
+            active: eval.store.active,
+            allows_allocation: call.allows_allocation,
+            value_functions: eval.projection.value_functions,
+            constructed_outputs: call.constructed_outputs,
+            pure_functions: call.pure_functions,
+            local_functions: call.local_functions,
+            fresh_outputs: call.fresh_outputs,
+            io_functions: call.io_functions,
+            process_functions: call.process_functions
+        },
+        environment: call.environment,
+        store: {
+            functions: call.store_functions,
+            paths: call.store_paths,
+            pending_name: call.pending_name
+        },
+        expressions: eval.expressions.pick([
+            "kinds",
+            "types",
+            "lhs",
+            "rhs",
+            "extra"
+        ]),
+        operation: call.operation,
+        expression: expr_id,
+        local: call.local,
+        element_storage: eval.projection.element_storage,
+        unboxed: eval.projection.unboxed,
+        borrowed_types: eval.object.borrowed,
+        caller_borrow_input: eval.references.borrow_input,
+        caller_borrowed_symbols: eval.references.borrowed_symbols,
+        borrowed: call.borrowed,
+        pointer,
+        scratch: call.scratch,
+        resume,
+        materialize: null
+    }
+}

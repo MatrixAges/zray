@@ -144,7 +144,7 @@ fn Delivery(comptime Record: type) type {
                         }
                         lowering.used[0] = true;
 
-                        const invoked = try @import("../../invocation/execute.zig").Value.pointerInvocation(lowering, .{ .function = frame.function.?, .argument = @as(ir.ExprId, @fromBackingInt(arg_id)), .stores = &.{}, .bind = @as(?[]const u8, if (adapter_borrow) null else "in") });
+                        const invoked = try @import("../../expressions/evaluate.zig").pointerInvocation(lowering, .{ .function = frame.function.?, .argument = @as(ir.ExprId, @fromBackingInt(arg_id)), .stores = &.{}, .bind = @as(?[]const u8, if (adapter_borrow) null else "in") });
                         const errors = if (lowering.function_errors) |known| known[@backingInt(frame.function.?)] else null;
 
                         break :adapter_body try Body.run(lowering, host.body_scratch.allocator(), .{ .name = "call", .prototype_only = true, .internal = req.internal, .errors = errors, .adapter = invoked });

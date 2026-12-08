@@ -1,0 +1,29 @@
+<Module>
+    <Type from="../model" as="Parallel" />
+    <Type from="../../../../expressions/evaluate/requests" as="Request" />
+
+    <Type
+        from="../../../../value/call/argument/materialize/model"
+        as="Materialize"
+    />
+
+    <Args
+        in={{
+            eval: Parallel.Evaluation,
+            mat: Parallel.MaterializeInput,
+            pending?: Materialize.Pending,
+            receipt?: Request.Receipt
+        }}
+        out={Parallel.Dispatch}
+    />
+
+    <Call fn="mat_in" in={$in} />
+
+    <Call
+        module="../../../../value/call/argument/materialize/run"
+    />
+
+    <Call fn="mat_out" />
+
+    <Return value={$ctx.mat_out} />
+</Module>

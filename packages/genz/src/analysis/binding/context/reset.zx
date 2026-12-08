@@ -7,8 +7,6 @@ export enum Form {
 export type Input = Form
 
 export type Output = {
-    projected_symbols: bool,
-    input_aliases: bool,
     uses_allocator: bool,
     uses_context: bool,
     uses_io: bool,
@@ -17,12 +15,9 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const body = in == Form.Body
     const effects = in != Form.StateView
 
     return {
-        projected_symbols: body,
-        input_aliases: body,
         uses_allocator: effects,
         uses_context: effects,
         uses_io: effects,

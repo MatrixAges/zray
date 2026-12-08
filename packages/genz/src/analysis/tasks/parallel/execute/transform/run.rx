@@ -1,0 +1,30 @@
+<Module>
+    <Type from="../model" as="Parallel" />
+
+    <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
+
+    <If on={$in.transform != null}>
+        <Call
+            fn="phase"
+            in={{
+                evaluation: $in,
+                transform: $in.transform
+            }}
+        />
+
+        <Call
+            module="../../../../transform/execute/run"
+        />
+
+        <Call fn="dispatch" />
+
+        <Return value={$ctx.dispatch} />
+    </If>
+
+    <Return
+        value={{
+            uses_context: false,
+            uses_io: false
+        }}
+    />
+</Module>

@@ -106,3 +106,49 @@ inline fn selectGrowth(flags: Flags, borrowed_store: bool) GrowthMode {
 
     return growth_fn(scratch.allocator(), zx.facade.ref(GrowthParam, &req)) catch unreachable;
 }
+
+const TransformContext = struct { lowering: *Lower, id: ir.ExprId, transform: ir.Transform };
+
+pub fn lowerTransform(self: *Lower, id: ir.ExprId, transform: ir.Transform) Lower.Error!node.ExpressionId {
+    const eval = @import("expressions/evaluate.zig");
+    const RenewalSource = zx.facade.DerefOptionalField(eval.TransformVal, "renewal_source");
+    var context: TransformContext = .{ .lowering = self, .id = id, .transform = transform };
+
+    if (transform.kind == .reduce and self.plan.renewals.keys.len != 0) {
+        const type_id: ir.TypeId = @fromBackingInt(self.program.expressions.types[@backingInt(id)]);
+
+        return RenewalWorkspace.run(&context, RenewalSource, .{ .type_id = type_id, .roots = &.{} }, runTransform);
+    }
+
+    return runTransform(&context, self.workspace, null);
+}
+
+fn runTransform(context: *TransformContext, _: std.mem.Allocator, renewal_source: ?*const zx.facade.DerefOptionalField(@import("expressions/evaluate.zig").TransformVal, "renewal_source")) Lower.Error!node.ExpressionId {
+    const self = context.lowering;
+    const eval = @import("expressions/evaluate.zig");
+    const transform = context.transform;
+    const SortVal = zx.facade.DerefOptionalField(eval.TransformVal, "sort");
+    const Errors = @FieldType(SortVal, "errors");
+    const ErrFns = zx.facade.DerefField(Errors, "functions");
+    const scope_mod = @import("functions/scope.zig");
+    const Conversion = @import("state_value/conversion.zig").Emission;
+    const publication = @import("construction/publication.zig");
+    const is_sort = transform.kind == .sort;
+    var worker: Lower = if (is_sort) scope_mod.inherit(self, .Sort) else undefined;
+
+    if (is_sort) try scope_mod.reserve(&worker, self.allocator, .Sort);
+
+    const w_writer = if (is_sort) publication.Writer.init(&worker).bind() else undefined;
+    var w_types: Conversion.Types = undefined;
+    var w_tables: Conversion.Tables = undefined;
+    const w_conv = if (is_sort) Conversion.borrowSource(&worker, &w_writer, &w_types, &w_tables) else undefined;
+    var err_fns: ErrFns = undefined;
+    var err_ext: zx.facade.DerefOne(@FieldType(ErrFns, "external")) = undefined;
+
+    if (is_sort) ir.FunctionTable.bind(ErrFns, &err_fns, &err_ext, &self.program.functions);
+
+    const sort_val: SortVal = if (is_sort) .{ .auxiliary_base = self.task_declarations.count(), .errors = .{ .functions = zx.facade.ref(@FieldType(Errors, "functions"), &err_fns), .contracts = zx.columns.borrow(@FieldType(Errors, "contracts"), @as(*const zx.ir.ContractTable, &self.program.contracts)), .known = self.function_errors }, .control = zx.columns.pointer(@FieldType(SortVal, "control"), self.program.body.control), .root = if (self.program.body.root) |r| @backingInt(r) else null, .worker_writer = zx.columns.pointer(@FieldType(SortVal, "worker_writer"), &w_writer), .worker_conversion = zx.columns.pointer(@FieldType(SortVal, "worker_conversion"), &w_conv), .worker_names = worker.names, .worker_used = worker.used, .worker_state_active = worker.state_active } else undefined;
+    var pass: eval.TransformPass = .{ .worker = if (is_sort) &worker else null, .input = .{ .expressions = zx.columns.pointer(@FieldType(eval.TransformVal, "expressions"), &self.program.expressions), .used = self.used, .symbol_types = self.program.symbols.types, .parameters = @import("../node/view.zig").slice([]const u32, transform.parameters), .kind = @fromBackingInt(@backingInt(transform.kind)), .target = @backingInt(transform.target), .reusable = self.plan.get(context.id).in_place, .scratch = self.scratchFor(context.id), .body_expr = @backingInt(transform.body), .initial = if (transform.initial) |init_id| @backingInt(init_id) else null, .inline_lists = if (self.iteration_value) |it| it.inline_lists else false, .renewal_source = if (renewal_source) |rs| zx.facade.ref(@FieldType(eval.TransformVal, "renewal_source"), rs) else null, .sort = if (is_sort) zx.facade.ref(@FieldType(eval.TransformVal, "sort"), &sort_val) else null } };
+
+    return eval.lowerTransformPass(self, context.id, &pass);
+}

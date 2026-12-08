@@ -116,10 +116,10 @@ flowchart TD
             - [ ] 将 `node/import_payloads.zig`（396L）、`columns.zig`（190L）等剩余节点模块的数据构造与校验迁入纯 ZX + `ast` 生成模型（`node/import_module.zig` 164L 与 `NodeModuleCommit` 已物理删除）
             - [ ] 收口 `render.zig`（255L）、`node.zig`（130L）、`builder.zig`（84L）中非 I/O 的声明排序/分批/块折叠逻辑至 RX/ZX，物理删除已空置的 `.zig` 子模块
         - [ ] **轨道 `SH2-B`：`genz/src/zx/{expressions,functions,statements,invocation,construction}` 迁入（OWNS: `packages/genz/src/zx/{expressions,functions,statements,invocation,construction}`）**
-            - [ ] 将 `expressions/evaluate.zig`（353L 等 6f / 502L）、`functions/{body,scope,context}.zig`（5f / 539L）及 `statements/host.zig`（161L）中的降级分支与符号环境映射迁入 `genz/src/analysis/` 对应 ZX/RX
-            - [ ] 将 `invocation/execute.zig`（287L）与 `construction/publication.zig`（277L）端到端吸收进纯 RX/ZX 流水线并整文件 `git rm` 上述 `.zig`
+            - [ ] 将 `expressions/{evaluate,requests}.zig`、`functions/{body,scope,context}.zig` 的剩余桥接缩窄至纯 RX/ZX（`statements/traversal/host.zig` 205L、`scope.zig` 217L、`scope/reuse.zig` 96L 与 `DirectAstRange`/`MembersGet`/`ExecuteStatementTraversal`/`LowerScopeBindings`/`ExecuteTaskStart` 已吸收并物理删除）
+            - [ ] 将 `construction/publication.zig`（277L）端到端吸收进纯 RX/ZX 流水线并整文件 `git rm`（`invocation/execute.zig` 295L 与 `LowerInvocation`/`LowerIterationCall` 已吸收并物理删除）
         - [ ] **轨道 `SH2-C`：`genz/src/zx/{state_value,iteration_value,value_call,transform,collections}` 迁入（OWNS: `packages/genz/src/zx/{state_value,iteration_value,value_call,transform,collections}`）**
-            - [ ] 迁出 `state_value/`（6f / 447L）、`iteration_value/`（3f / 219L）、`value_call/`（2f / 185L）、`transform/execution.zig`（151L）、`collections/workflow.zig`（81L）的迭代降级与值转换逻辑至 `analysis/` RX/ZX
+            - [ ] 迁出 `state_value/`（6f / 447L）、`iteration_value/`（`Iteration.Literals` 与 `IterationLiterals` 已吸收并瘦身 `root.zig`）、`collections/workflow.zig`（81L）的迭代降级与值转换逻辑至 `analysis/` RX/ZX（`transform/execution.zig` 235L、`value_call/locals.zig` 119L 与 `ExecuteTransform`/`ValueBlockRegister` 已吸收并物理删除）
             - [ ] 物理删除上述子目录全部桥接 `.zig` 文件
 
     - [ ] **`SH-2.2`：唯一性求解器与 `genz/zx` 核心层自举（并行组：3 轨并行，前置：`SH-2.1` `[x]`）**

@@ -1,0 +1,44 @@
+import restore from "../../../../members/restore"
+
+import type { Storage } from "../../../../value/locals/registration"
+import type { ScopeCheckpoint } from "../model"
+
+export type Input = {
+    symbols: Storage,
+    checkpoint: ScopeCheckpoint
+}
+
+export type Output = Storage
+
+export default function (in: Input): Output {
+    const { symbols, checkpoint } = in
+
+    const state = restore({
+        index: {
+            count: symbols.state_count,
+            keys: symbols.state_keys,
+            buckets: symbols.state_buckets
+        },
+        first: checkpoint.state_base
+    })
+
+    const stack = restore({
+        index: {
+            count: symbols.stack_count,
+            keys: symbols.stack_keys,
+            buckets: symbols.stack_buckets
+        },
+        first: checkpoint.stack_base
+    })
+
+    return {
+        state_count: state.count,
+        state_keys: state.keys,
+        state_buckets: state.buckets,
+        stack_count: stack.count,
+        stack_keys: stack.keys,
+        stack_buckets: stack.buckets,
+        aliases: symbols.aliases,
+        projected: symbols.projected
+    }
+}

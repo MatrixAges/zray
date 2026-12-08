@@ -13,7 +13,12 @@ export enum PendingKind {
     TaggedUnion,
     Object,
     Value,
-    Match
+    Match,
+    Transform,
+    Scope,
+    Task,
+    Invocation,
+    Materialize
 }
 
 export type Input = PendingState
@@ -34,6 +39,11 @@ export default function (in: Input): Output {
         PendingState.TaggedUnion(_) => PendingKind.TaggedUnion,
         PendingState.Object(_) => PendingKind.Object,
         PendingState.Value(_) => PendingKind.Value,
-        PendingState.Match(_) => PendingKind.Match
+        PendingState.Match(_) => PendingKind.Match,
+        PendingState.Transform(_) => PendingKind.Transform,
+        PendingState.Scope(_) => PendingKind.Scope,
+        PendingState.Task(_) => PendingKind.Task,
+        PendingState.Invocation(_) => PendingKind.Invocation,
+        PendingState.Materialize(_) => PendingKind.Materialize
     }
 }

@@ -5,10 +5,133 @@
 
     <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
 
+    <If on={$in.transform != null}>
+        <Call module="transform/run" in={$in} />
+
+        <Return value={$ctx.run} />
+    </If>
+
+    <If on={$in.task_start != null}>
+        <Call module="task_run" in={$in} />
+
+        <Return value={$ctx.task_run} />
+    </If>
+
+    <If on={$in.materialize != null}>
+        <If on={$in.resume != null && $in.resume.state.pending != null}>
+            <Call fn="pending/get_mat" in={$in.resume.state.pending} />
+
+            <If on={$ctx.get_mat != null}>
+                <Call
+                    module="call/mat"
+                    in={{
+                        eval: $in,
+                        mat: $in.materialize,
+                        pending: $ctx.get_mat,
+                        receipt: $in.resume.receipt
+                    }}
+                />
+
+                <Return value={$ctx.mat} />
+            </If>
+        </If>
+
+        <Call
+            module="call/mat"
+            in={{
+                eval: $in,
+                mat: $in.materialize
+            }}
+        />
+
+        <Return value={$ctx.mat} />
+    </If>
+
+    <If on={$in.call != null}>
+        <If on={$in.resume != null && $in.resume.state.pending != null}>
+            <Call fn="pending/get_call" in={$in.resume.state.pending} />
+
+            <If on={$ctx.get_call != null}>
+                <Call
+                    module="call/run"
+                    in={{
+                        eval: $in,
+                        call: $in.call,
+                        use_override: false,
+                        plan: $ctx.get_call,
+                        receipt: $in.resume.receipt
+                    }}
+                />
+
+                <Return value={$ctx.run} />
+            </If>
+        </If>
+
+        <If on={$in.call.direct}>
+            <Call
+                module="call/run"
+                in={{
+                    eval: $in,
+                    call: $in.call,
+                    use_override: false
+                }}
+            />
+
+            <Return value={$ctx.run} />
+        </If>
+    </If>
+
+    <If on={$in.resume != null && $in.resume.state.pending != null}>
+        <Call fn="pending/unwrap_scope" in={$in.resume.state.pending} />
+
+        <If on={$ctx.unwrap_scope != null}>
+            <Call module="scope/run" in={$in} />
+
+            <Return value={$ctx.run} />
+        </If>
+    </If>
+
     <If on={$in.value_mode != null}>
         <Call fn="value_run" in={$in} />
 
+        <If on={$ctx.value_run.term != null && $in.call != null}>
+            <If on={$ctx.value_run.term.operation == Parallel.LowerTerm.ValueCall}>
+                <Call
+                    module="call/run"
+                    in={{
+                        eval: $in,
+                        call: $in.call,
+                        use_override: true,
+                        override_pointer: false,
+                        target_id: $ctx.value_run.term.id
+                    }}
+                />
+
+                <Return value={$ctx.run} />
+            </If>
+
+            <If on={$ctx.value_run.term.operation == Parallel.LowerTerm.Call}>
+                <Call
+                    module="call/run"
+                    in={{
+                        eval: $in,
+                        call: $in.call,
+                        use_override: true,
+                        target_id: $ctx.value_run.term.id
+                    }}
+                />
+
+                <Return value={$ctx.run} />
+            </If>
+        </If>
+
         <Return value={$ctx.value_run} />
+    </If>
+
+    <If on={$in.scope != null}>
+        <Call module="scope/run" in={$in} />
+
+        <Return value={$ctx.run} />
     </If>
 
     <If on={$in.match_layout != null}>
@@ -803,7 +926,12 @@
                 "comparisons",
                 "object",
                 "value_mode",
-                "match_layout"
+                "match_layout",
+                "transform",
+                "scope",
+                "task_start",
+                "call",
+                "materialize"
             ]),
             expressions: $in.expressions.pick([
                 "kinds",
@@ -824,6 +952,24 @@
         <Call fn="../../../expressions/read/dispatch" />
 
         <Return value={$ctx.dispatch} />
+    </If>
+
+    <If
+        on={$ctx.regular.term != null &&
+            $in.call != null &&
+            $ctx.regular.term.operation == Parallel.LowerTerm.Call}
+    >
+        <Call
+            module="call/run"
+            in={{
+                eval: $in,
+                call: $in.call,
+                use_override: true,
+                target_id: $ctx.regular.term.id
+            }}
+        />
+
+        <Return value={$ctx.run} />
     </If>
 
     <Return

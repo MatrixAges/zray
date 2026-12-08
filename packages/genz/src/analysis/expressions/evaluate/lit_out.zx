@@ -1,0 +1,90 @@
+import type {
+    Output as LiteralOutput,
+    Prepared
+} from "../../iteration/literals/evaluate_model"
+import type { LiteralCursor, Output as BufferedOutput } from "./buffered_model"
+
+export type Input = {
+    prepare: Prepared,
+    output: LiteralOutput
+}
+
+export type Output = {
+    work?: BufferedOutput,
+    publication: bool
+}
+
+export default function (in: Input): Output {
+    const { prepare, output } = in
+
+    if (output.operands != null) {
+        const op = output.operands
+
+        const cursor: LiteralCursor = {
+            prepare,
+            operands: op
+        }
+
+        if (op.prepared != null) {
+            return {
+                work: {
+                    work: {
+                        child: op.prepared.key,
+                        layout: false,
+                        literal: cursor
+                    }
+                },
+                publication: false
+            }
+        }
+
+        if (op.operand != null) {
+            return {
+                work: {
+                    work: {
+                        child: 0,
+                        layout: false,
+                        observe: {
+                            key: op.operand.key,
+                            reference: op.operand.reference
+                        },
+                        literal: cursor
+                    }
+                },
+                publication: false
+            }
+        }
+    }
+
+    if (output.work != null) {
+        return {
+            work: {
+                work: {
+                    child: output.work.child,
+                    layout: false,
+                    literal: {
+                        prepare,
+                        field_work: output.work
+                    }
+                }
+            },
+            publication: false
+        }
+    }
+
+    if (output.root != null) {
+        return {
+            work: {
+                ready: {
+                    expression: output.root,
+                    reused: false
+                }
+            },
+            publication: false
+        }
+    }
+
+    return {
+        publication: output.publication != null
+    }
+}

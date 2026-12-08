@@ -69,9 +69,6 @@ borrow_input: bool = false,
 allow_borrowed_pointer: bool = false,
 stack_symbols: @import("members.zig") = .empty,
 reference_storage: std.ArrayList(u64) = .empty,
-projected_symbols: ?[]const bool = null,
-input_aliases: ?[]const bool = null,
-loop: ?*@import("iteration/execution/frame.zig") = null,
 iteration_resources: ?*const @import("iteration_value/root.zig").Resources = null,
 iteration_value: ?*@import("iteration_value/root.zig") = null,
 loop_fields: ?*const @import("iteration.zig").Projection = null,
@@ -289,12 +286,6 @@ pub fn fresh(self: *Self, prefix: []const u8) Error![]const u8 {
     self.serial += 1;
 
     return std.fmt.allocPrint(self.allocator, "{s}_{d}", .{ prefix, self.serial });
-}
-
-pub fn statements(self: *Self, values: ir.Block) Error!node.Block {
-    if (values.len == 0) return .{};
-
-    return @import("statements/traversal/host.zig").lower(self, values);
 }
 
 pub const References = struct {

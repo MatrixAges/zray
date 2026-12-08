@@ -1,0 +1,37 @@
+import integers from "std:integer"
+
+import type { Request, Storage } from "../../../../value/locals/registration"
+import type { Context, ScopeCheckpoint } from "../model"
+
+export type Input = {
+    context: Context,
+    symbols: Storage,
+    first: u32,
+    count: u32
+}
+
+export type Output = {
+    request: Request,
+    checkpoint: ScopeCheckpoint
+}
+
+export default function (in: Input): Output {
+    const { context, symbols } = in
+
+    return {
+        request: {
+            source: context.locals,
+            storage: symbols,
+            block: {
+                control: context.locals.control,
+                first: integers.widen(in.first),
+                count: integers.widen(in.count)
+            },
+            scope: null
+        },
+        checkpoint: {
+            state_base: symbols.state_count,
+            stack_base: symbols.stack_count
+        }
+    }
+}

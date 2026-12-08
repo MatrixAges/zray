@@ -1,6 +1,4 @@
 const std = @import("std");
-const zx = @import("zx");
-const AstWriterStorage = @import("../construction/publication.zig").Writer;
 const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
@@ -36,52 +34,19 @@ cache: @import("../expression_map.zig").Map(ir.ExprId) = .empty,
 reads: []u64 = &.{},
 argument: ?struct { id: ir.ExprId, value: node.ExpressionId } = null,
 argument_binding: ?@import("../expression_map.zig").Map(ir.ExprId).Binding = null,
-pub const Literals = struct {
-    const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "IterationLiterals", "iteration_literals");
-    const Input = zx.facade.DerefOne(entry.Input);
+pub fn callWithArgument(context: *Self, id: ir.ExprId, prepared: anytype) Lower.Error!node.ExpressionId {
+    const self = context.lowering;
+    const operand: ir.ExprId = @fromBackingInt(prepared.operand);
+    const arg_val: node.ExpressionId = @fromBackingInt(prepared.value);
+    const binding = try self.cache.bind(self.allocator, operand, arg_val);
+    const previous = context.argument;
+    context.argument = .{ .id = operand, .value = arg_val };
 
-    pub fn lower(context: *Self, id: ir.ExprId, row: ir.ExpressionRow) Lower.Error!node.ExpressionId {
-        const self = context.lowering;
-        const Source = zx.facade.DerefField(Input, "source");
-        const types = ir.TypeTable.borrow(zx.facade.DerefField(Source, "types"), self.program.types);
-        const table: *const ir.ExpressionTable = &self.program.expressions;
-        const expressions = zx.columns.borrow(zx.facade.DerefField(Source, "expressions"), table);
-        const ast_writer = AstWriterStorage.init(self);
-        const writer = ast_writer.bind();
+    defer {
+        binding.restore();
 
-        const source: Source = .{
-            .frame = @ptrCast(self),
-            .writer = zx.columns.pointer(@FieldType(Source, "writer"), &writer),
-            .types = zx.facade.ref(@FieldType(Source, "types"), &types),
-            .expressions = zx.facade.ref(@FieldType(Source, "expressions"), &expressions),
-            .id = @backingInt(id),
-        };
-
-        var arena = std.heap.ArenaAllocator.init(self.workspace);
-        var buffer: [std.heap.page_size_min]u8 = undefined;
-        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-
-        defer arena.deinit();
-
-        const keys = if (row.value == .object) row.value.object.evaluation else &.{};
-        const saved = try context.cache.snapshot(scratch.allocator(), keys);
-
-        defer context.cache.restore(self.allocator, keys, saved);
-
-        const allocator = scratch.allocator();
-        const publication = @import("../construction/publication.zig");
-        var request: Input = .{ .source = zx.facade.ref(@FieldType(Input, "source"), &source), .prepare = null, .operands = null, .receipt = null, .publication = null, .reads = null };
-        const opened = entry.executeCanonical(allocator, request) catch |err| return publication.failure(err);
-        request.prepare = opened.prepare;
-
-        const operands = try @import("../expression_map.zig").lowerOperands(entry, self, allocator, request);
-        const values = try @import("../expressions/evaluate.zig").runExchange(entry, self, allocator, &request, operands);
-
-        request.publication = values.publication;
-        request.reads = context.reads;
-
-        const result = entry.executeCanonical(allocator, request) catch |err| return publication.failure(err);
-
-        return @fromBackingInt(result.root.?);
+        context.argument = previous;
     }
-};
+
+    return if (prepared.iteration.value_call) try @import("../expressions/evaluate.zig").callValue(self, id) else try self.regular(id);
+}

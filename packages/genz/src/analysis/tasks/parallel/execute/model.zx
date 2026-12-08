@@ -1,4 +1,9 @@
-import type { AstWriter } from "ast_rows"
+import type { AstWriter, StateConversion } from "ast_rows"
+import type { Control } from "core/control_table/model"
+import type { TransformKind } from "core/expression_table/kinds"
+import type { Expressions as CoreExpressions } from "core/expression_table/model"
+import type { Index } from "core/integer/index/model"
+import type { Stores } from "core/store_table/model"
 import type { Lowering, LoweringTermRequest } from "lowering_host"
 import type { Exchange as OperandExchange } from "../../../aggregate/operands/evaluation"
 import type { Plan as Capture } from "../../../capture/lower"
@@ -25,9 +30,41 @@ import type { Cursor as ReadCursor } from "../../../expressions/read/progress"
 import type {
     Cursor as TaggedUnionCursor
 } from "../../../expressions/tagged_union/model"
+import type { Source as Errors } from "../../../functions/errors/query"
+import type {
+    Environment as CallEnvironment
+} from "../../../functions/requests/reference/model"
+import type {
+    Input as InvocationPlan,
+    Local as CallLocal,
+    Operation as CallOperation
+} from "../../../invocation/execution/model"
+import type { Source as RenewalSource } from "../../../iteration/deferred/model"
+import type { Input as IterationLocals } from "../../../iteration/scope/locals"
 import type { Pending as MatchPending } from "../../../match/workflow"
 import type { Sequence } from "../../../node_headers/block/sequence/model"
 import type { Work as ObjectWork } from "../../../object_update/emit/request"
+import type { Output as BorrowAliases } from "../../../scope/bindings/alias_borrowed"
+import type { Outcome as ScopeOutcome } from "../../../scope/bindings/step_model"
+import type { Active } from "../../../scope/reuse/model"
+import type { Input as Sort } from "../../../sorting/execute/model"
+import type { Source as Conversion } from "../../../state/conversion/prepare/model"
+import type {
+    Input as TaskStartSource
+} from "../../../tasks/start/execute/request"
+import type {
+    Prepared as TaskWorkerPrepared
+} from "../../../tasks/worker/execute/step_model"
+import type {
+    Outcome as TransformOutcome,
+    SortWorker as TransformSortWorker
+} from "../../../transform/execute/run_model"
+import type { Layout } from "../../../types/layout"
+import type {
+    Pending as MaterializePending
+} from "../../../value/call/argument/materialize/model"
+import type { Indices as ScopeIndices } from "../../../value/locals/registration"
+import type { WorkerState } from "../../worker/execute/worker_snapshot"
 
 export enum ValueMode {
     Normal,
@@ -72,6 +109,7 @@ export { ReadAction } from "../../../expressions/read/model"
 
 export { default as header } from "core/expression_table/header"
 export { ExpressionKind } from "core/expression_table/kinds"
+export { LowerTerm } from "lowering_host"
 
 export type ParallelColumns = {
     lhs: u32[],
@@ -112,7 +150,131 @@ export type Evaluation = RegularInput.Omit(
     comparisons: u32[],
     object: ObjectContext,
     value_mode?: ValueMode,
-    match_layout?: bool
+    match_layout?: bool,
+    transform?: TransformInput,
+    scope?: ScopeSource,
+    task_start?: TaskStartInput,
+    call?: CallInput,
+    materialize?: MaterializeInput
+}
+
+export type CallInput = {
+    input_types: u32[],
+    output_types: u32[],
+    counts: u32[],
+    allows_allocation: bool,
+    constructed_outputs: bool[],
+    pure_functions: bool[],
+    local_functions: bool[],
+    fresh_outputs: bool[],
+    io_functions: bool[],
+    process_functions: bool[],
+    environment: CallEnvironment,
+    store_functions: Stores[],
+    store_paths: string[],
+    pending_name: u8[],
+    operation?: CallOperation,
+    local?: CallLocal,
+    scratch?: bool,
+    borrowed: bool,
+    pointer?: bool,
+    direct: bool
+}
+
+export type MaterializeInput = {
+    constructed_outputs: bool[],
+    evaluation?: u32[]
+}
+
+export type ScopeSource = {
+    control: Control,
+    symbol_names: string[],
+    constructed_outputs: bool[],
+    value_output: bool,
+    scalar: bool,
+    tasks: bool,
+    output_type: u32,
+    layouts: Layout[],
+    used: bool[],
+    mutable_symbols: bool[],
+    allow_borrow_input: bool,
+    in_place_state?: u32,
+    iteration_locals?: IterationLocals.Pick("layouts", "inline_lists", "index"),
+    loop_symbols?: bool[],
+    layout: bool
+}
+
+export type TaskStartInput = {
+    source: TaskStartSource,
+    auxiliary_base: u64,
+    process: bool,
+    borrow_input: bool
+}
+
+export type TaskStarted = {
+    expression: u32,
+    span: u64,
+    captures: u32[]
+}
+
+export type ScopeSetup = {
+    storage?: ScopeIndices,
+    names?: Active.Pick("updates", "restore", "alias_sources"),
+    borrow_aliases?: BorrowAliases.Pick("updates", "restore"),
+    in_place_loop_state: bool
+}
+
+export type ScopePending = {
+    result: u32,
+    in_place_loop_state: bool,
+    step: ScopeOutcome
+}
+
+export type TransformSort = Sort.Pick("auxiliary_base") & {
+    errors: Errors,
+    control: Control,
+    root?: u32,
+    worker_writer: AstWriter,
+    worker_conversion: Conversion,
+    worker_names: u8[][],
+    worker_used: bool[],
+    worker_state_active: bool
+}
+
+export type TransformInput = {
+    expressions: CoreExpressions,
+    used: bool[],
+    symbol_types: u32[],
+    parameters: u32[],
+    kind: TransformKind,
+    target: u32,
+    reusable?: bool,
+    scratch?: bool,
+    body_expr: u32,
+    initial?: u32,
+    inline_lists: bool,
+    renewal_source?: RenewalSource,
+    sort?: TransformSort
+}
+
+export type TransformSortReply = {
+    value: u32,
+    state: WorkerState
+}
+
+export enum HostAction {
+    Continue,
+    TransformScope(Index),
+    SortWorker(TransformSortWorker),
+    ScopeSetup(ScopeSetup),
+    ScopeLocals(u32[]),
+    TaskWorker(TaskWorkerPrepared)
+}
+
+export enum HostReply {
+    Continue,
+    SortBody(TransformSortReply),
+    TaskBody(TransformSortReply)
 }
 
 export type Input = Source & {
@@ -167,17 +329,26 @@ export enum PendingState {
     TaggedUnion(TaggedUnionCursor),
     Object(ObjectCursor),
     Value(ValueOutput),
-    Match(MatchCursor)
+    Match(MatchCursor),
+    Transform(TransformOutcome),
+    Scope(ScopePending),
+    Task(TaskWorkerPrepared),
+    Invocation(InvocationPlan),
+    Materialize(MaterializePending)
 }
 
 export type Dispatch = {
     used_symbol?: u32,
     expression?: u32,
+    converted?: StateConversion,
     term?: LoweringTermRequest,
     comparison?: u32,
     uses_context: bool,
     uses_io: bool,
+    forward_loop_state?: bool,
+    task_started?: TaskStarted,
     work?: Work,
+    action?: HostAction,
     pending?: PendingState
 }
 
@@ -188,5 +359,6 @@ export type OperatorInput = {
 
 export type EvaluationResume = {
     state: Dispatch,
-    receipt: Receipt
+    receipt: Receipt,
+    action?: HostReply
 }

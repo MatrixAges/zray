@@ -33,45 +33,11 @@
             </If>
         </Case>
 
-        <Case value={Kind.RequestKind.Flat}>
-            <Call fn="request/unwrap_flat" in={$in} />
-
-            <If on={$ctx.unwrap_flat != null}>
-                <Call
-                    module="flat"
-                    in={{
-                        ...$ctx.unwrap_flat.flat,
-                        stack: $ctx.unwrap_flat.stack
-                    }}
-                />
-
-                <Return value={$ctx.flat} />
-            </If>
-        </Case>
-
         <Case value={Kind.RequestKind.WalkReceipt}>
             <Call fn="request/unwrap_walk_receipt" in={$in} />
 
             <If on={$ctx.unwrap_walk_receipt != null}>
                 <Call fn="resume_walk" in={$ctx.unwrap_walk_receipt} />
-
-                <Call module="walk" />
-
-                <Return value={$ctx.walk} />
-            </If>
-        </Case>
-
-        <Case value={Kind.RequestKind.WalkStack}>
-            <Call fn="request/unwrap_walk_stack" in={$in} />
-
-            <If on={$ctx.unwrap_walk_stack != null}>
-                <Call
-                    module="resume_scope"
-                    in={{
-                        cursor: $ctx.unwrap_walk_stack.walk,
-                        stack: $ctx.unwrap_walk_stack.stack
-                    }}
-                />
 
                 <Call module="walk" />
 

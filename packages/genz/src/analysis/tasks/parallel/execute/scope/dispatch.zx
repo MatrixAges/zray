@@ -1,0 +1,117 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { Outcome as ScopeOutcome } from "../../../../scope/bindings/step_model"
+import { HostAction, PendingState } from "../model"
+
+import type { Outcome as ScopeOutcomeType } from "../../../../scope/bindings/step_model"
+import type { Dispatch, Evaluation } from "../model"
+
+export type Input = {
+    evaluation: Evaluation,
+    result: u32,
+    in_place_loop_state: bool,
+    outcome: ScopeOutcomeType
+}
+
+export type Output = Dispatch
+
+export default function (in: Input): Output {
+    const e = in.evaluation
+    const sc = e.scope
+    const result = in.result
+    const in_place = in.in_place_loop_state
+    const has_state = sc != null && sc.in_place_state != null
+    const is_regular = sc != null && sc.iteration_locals == null
+
+    const is_scope =
+        e.expressions.kinds[integers.widen(result)] == ExpressionKind.Scope
+
+    const can_forward = (
+        - has_state
+        - and is_regular
+        - and !in_place
+        - and is_scope
+    )
+
+    return match in.outcome {
+        ScopeOutcome.Expression(expr) => {
+            uses_context: false,
+            uses_io: false,
+            expression: expr
+        },
+        ScopeOutcome.Prepared(prep) =>
+            match {
+                prep.locals != null => {
+                    uses_context: false,
+                    uses_io: false,
+                    action: HostAction.ScopeLocals(prep.locals),
+                    pending: PendingState.Scope({
+                        result,
+                        in_place_loop_state: prep.in_place_loop_state,
+                        step: in.outcome
+                    })
+                },
+                _ => {
+                    uses_context: false,
+                    uses_io: false,
+                    action: HostAction.ScopeSetup({
+                        storage: prep.storage,
+                        names: prep.names,
+                        borrow_aliases: prep.borrow_aliases,
+                        in_place_loop_state: prep.in_place_loop_state
+                    }),
+                    pending: PendingState.Scope({
+                        result,
+                        in_place_loop_state: prep.in_place_loop_state,
+                        step: in.outcome
+                    })
+                }
+            },
+        ScopeOutcome.BindingsWork(bw) => {
+            uses_context: false,
+            uses_io: false,
+            forward_loop_state:
+                can_forward &&
+                bw.work.expression != null &&
+                bw.work.expression.id == result,
+            work: bw.work,
+            pending: PendingState.Scope({
+                result,
+                in_place_loop_state: in_place,
+                step: in.outcome
+            })
+        },
+        ScopeOutcome.CollectWork(cw) => {
+            uses_context: false,
+            uses_io: false,
+            work: cw.work,
+            pending: PendingState.Scope({
+                result,
+                in_place_loop_state: in_place,
+                step: in.outcome
+            })
+        },
+        ScopeOutcome.IterationWork(iw) => {
+            uses_context: false,
+            uses_io: false,
+            work: iw.work,
+            pending: PendingState.Scope({
+                result,
+                in_place_loop_state: in_place,
+                step: in.outcome
+            })
+        },
+        ScopeOutcome.Reused(cursor) => {
+            uses_context: false,
+            uses_io: false,
+            used_symbol: cursor.reused,
+            action: HostAction.Continue,
+            pending: PendingState.Scope({
+                result,
+                in_place_loop_state: in_place,
+                step: in.outcome
+            })
+        }
+    }
+}

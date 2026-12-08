@@ -1,0 +1,140 @@
+import integers from "std:integer"
+
+import {
+    Outcome as StmtOutcome,
+    Request as StmtRequest,
+    WalkPause
+} from "../../../../statements/traversal/execute/model"
+
+import type { Receipt } from "../../../../expressions/evaluate/requests"
+import type { Input as StmtInput } from "../../../../statements/traversal/execute/model"
+import type { Input as Body, StatementsSource } from "../model"
+import type { StatementsSync } from "../phase"
+
+export type Input = {
+    source: Body,
+    statements: StatementsSource,
+    sync: StatementsSync,
+    prior?: StmtOutcome,
+    receipt?: Receipt
+}
+
+export type Output = StmtRequest
+
+export default function (in: Input): Output {
+    const { source, statements, sync, prior, receipt } = in
+
+    const start: StmtInput = {
+        context: {
+            frame: source.frame,
+            writer: source.writer,
+            control: source.transaction.control,
+            expressions: source.placement.expressions,
+            types: source.placement.types,
+            function_modes: statements.function_modes,
+            function_inputs: source.error_source.functions.input_types,
+            function_outputs: source.error_source.functions.output_types,
+            io_functions: statements.io_functions,
+            pending_name: source.transaction.name,
+            references: {
+                modules: statements.modules,
+                self_function: source.selected_function,
+                local_regular: statements.local_regular
+            },
+            output_type: source.output_id,
+            store_mode: source.transaction.mode,
+            store_count: source.store_count,
+            names: sync.names,
+            used: sync.used,
+            symbol_types: statements.symbol_types,
+            value_output: source.value,
+            state_active: statements.state_active,
+            public_value_output: source.public_value,
+            thread: source.thread,
+            locals: {
+                types: source.placement.types,
+                expressions: source.placement.expressions,
+                symbol_types: statements.symbol_types,
+                names: statements.symbol_names,
+                control: source.transaction.control,
+                queries: statements.queries,
+                selected: statements.selected,
+                externals: source.placement.externals,
+                constructed_outputs: statements.constructed_outputs,
+                value_functions: statements.value_functions,
+                active: statements.state_active,
+                value_output: source.value,
+                scalar: statements.scalar,
+                tasks: source.placement.tasks,
+                output_type: source.output_id
+            }
+        },
+        first: integers.narrow(source.transaction.first),
+        count: integers.narrow(source.transaction.count),
+        symbols: sync.symbols
+    }
+
+    if (prior == null) {
+        return StmtRequest.Start(start)
+    }
+
+    return match prior {
+        StmtOutcome.FlatWork(fw) =>
+            match {
+                receipt == null => StmtRequest.Start(start),
+                _ => StmtRequest.FlatRows({
+                    flat: {
+                        ...fw.flat,
+                        symbols: {
+                            ...sync.symbols,
+                            aliases: fw.flat.symbols.aliases,
+                            projected: fw.flat.symbols.projected
+                        },
+                        context: {
+                            ...fw.flat.context,
+                            names: sync.names,
+                            used: sync.used
+                        }
+                    },
+                    stack: fw.stack,
+                    rows: fw.rows,
+                    receipt
+                })
+            },
+        StmtOutcome.Walk(w) =>
+            match w.pause {
+                WalkPause.Binding(_) =>
+                    StmtRequest.Walk({
+                        ...w.walk,
+                        context: {
+                            ...w.walk.context,
+                            names: sync.names,
+                            used: sync.used
+                        },
+                        waiting: false,
+                        pause: null
+                    }),
+                WalkPause.Work(_) =>
+                    match {
+                        receipt == null => StmtRequest.Start(start),
+                        _ => StmtRequest.WalkReceipt({
+                            walk: {
+                                ...w.walk,
+                                symbols: {
+                                    ...sync.symbols,
+                                    aliases: w.walk.symbols.aliases,
+                                    projected: w.walk.symbols.projected
+                                },
+                                context: {
+                                    ...w.walk.context,
+                                    names: sync.names,
+                                    used: sync.used
+                                }
+                            },
+                            receipt
+                        })
+                    }
+            },
+        StmtOutcome.Result(_) => StmtRequest.Start(start)
+    }
+}

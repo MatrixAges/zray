@@ -52,24 +52,6 @@
             </If>
         </Case>
 
-        <Case value={Facade.Op.LowerScopeBindings}>
-            <Call
-                fn="exec_tagged/lower_body/unwrap_lower_scope_bindings"
-                in={$in}
-            />
-
-            <If on={$ctx.unwrap_lower_scope_bindings != null}>
-                <Call
-                    module="../scope/bindings/run"
-                    in={$ctx.unwrap_lower_scope_bindings}
-                />
-
-                <Call fn="exec_tagged/lower_body/wrap_lower_scope_bindings" />
-
-                <Return value={$ctx.wrap_lower_scope_bindings} />
-            </If>
-        </Case>
-
         <Case value={Facade.Op.LowerEntryDeclarations}>
             <Call
                 fn="exec_tagged/lower_body/unwrap_lower_entry_declarations"
@@ -87,21 +69,6 @@
                 />
 
                 <Return value={$ctx.wrap_lower_entry_declarations} />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.LowerInvocation}>
-            <Call fn="exec_tagged/lower_body/unwrap_lower_invocation" in={$in} />
-
-            <If on={$ctx.unwrap_lower_invocation != null}>
-                <Call
-                    module="../invocation/execution/run"
-                    in={$ctx.unwrap_lower_invocation}
-                />
-
-                <Call fn="exec_tagged/lower_body/wrap_lower_invocation" />
-
-                <Return value={$ctx.wrap_lower_invocation} />
             </If>
         </Case>
 
@@ -167,24 +134,6 @@
                 <Call fn="exec_tagged/lower_body/wrap_lower_function_body" />
 
                 <Return value={$ctx.wrap_lower_function_body} />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.IterationLiterals}>
-            <Call
-                fn="exec_tagged/lower_body/unwrap_iteration_literals"
-                in={$in}
-            />
-
-            <If on={$ctx.unwrap_iteration_literals != null}>
-                <Call
-                    module="../iteration/literals/build"
-                    in={$ctx.unwrap_iteration_literals}
-                />
-
-                <Call fn="exec_tagged/lower_body/wrap_iteration_literals" />
-
-                <Return value={$ctx.wrap_iteration_literals} />
             </If>
         </Case>
 
@@ -301,21 +250,6 @@
             </If>
         </Case>
 
-        <Case value={Facade.Op.DirectAstRange}>
-            <Call fn="exec_tagged/support/unwrap_direct_ast_range" in={$in} />
-
-            <If on={$ctx.unwrap_direct_ast_range != null}>
-                <Call
-                    fn="../node_headers/direct"
-                    in={$ctx.unwrap_direct_ast_range}
-                />
-
-                <Call fn="exec_tagged/support/wrap_direct_ast_range" />
-
-                <Return value={$ctx.wrap_direct_ast_range} />
-            </If>
-        </Case>
-
         <Case value={Facade.Op.IterationTypesEmit}>
             <Call
                 fn="exec_tagged/support/unwrap_iteration_types_emit"
@@ -346,36 +280,6 @@
                 <Call fn="exec_tagged/support/wrap_construction" />
 
                 <Return value={$ctx.wrap_construction} />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.LowerIterationCall}>
-            <Call fn="exec_tagged/support/unwrap_lower_iteration_call" in={$in} />
-
-            <If on={$ctx.unwrap_lower_iteration_call != null}>
-                <Call
-                    module="../invocation/execution/iteration"
-                    in={$ctx.unwrap_lower_iteration_call}
-                />
-
-                <Call fn="exec_tagged/support/wrap_lower_iteration_call" />
-
-                <Return value={$ctx.wrap_lower_iteration_call} />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.ExecuteTaskStart}>
-            <Call fn="exec_tagged/support/unwrap_execute_task_start" in={$in} />
-
-            <If on={$ctx.unwrap_execute_task_start != null}>
-                <Call
-                    module="../tasks/start/execute/run"
-                    in={$ctx.unwrap_execute_task_start}
-                />
-
-                <Call fn="exec_tagged/support/wrap_execute_task_start" />
-
-                <Return value={$ctx.wrap_execute_task_start} />
             </If>
         </Case>
     </Switch>

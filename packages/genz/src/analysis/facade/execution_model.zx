@@ -7,13 +7,6 @@ import type {
 } from "../facts/workflow/model"
 import type { Input as LowerFunctionBodyInput } from "../functions/body/execute/phase"
 import type {
-    IterationRequest as LowerIterationCallInput
-} from "../invocation/execution/iteration_model"
-import type { Dispatch as LowerInvocationInput } from "../invocation/execution/model"
-import type {
-    Request as IterationLiteralsInput
-} from "../iteration/literals/evaluate_model"
-import type {
     Execute as IterationTypesEmitInput
 } from "../iteration/types/emit/execute_model"
 import type { Input as GrowthDeliveryInput } from "../iteration_value/growth/model"
@@ -27,15 +20,12 @@ import type {
     Request as LowerModuleSignaturesInput
 } from "../module/workflow/execute/signature/workflow"
 import type { Target as NativeDeclarationsInput } from "../native_namespaces/emit/model"
-import type { Input as DirectAstRangeInput } from "../node_headers/direct"
 import type { Input as PublicExportsInput } from "../public_exports/model"
-import type { Request as LowerScopeBindingsInput } from "../scope/bindings/step_model"
 import type { Request as ExecuteSimdInput } from "../simd/execute/model"
 import type {
     Execute as StateConversionEmitInput
 } from "../state/conversion/emit/execute_model"
 import type { Execute as StateEntryEmitInput } from "../state/entry/emit/execute_model"
-import type { Request as ExecuteTaskStartInput } from "../tasks/start/execute/request"
 import type { Input as SharedStateInput } from "../types/cache/prepare_model"
 
 export enum Op {
@@ -45,7 +35,6 @@ export enum Op {
     GrowthDelivery,
     StateEntryEmit,
     StateConversionEmit,
-    DirectAstRange,
     AnalysisWorkflow,
     AnalysisReentry,
     BasisWorkflow,
@@ -53,13 +42,8 @@ export enum Op {
     LowerFunctionBody,
     LowerEntryDeclarations,
     LowerFunctionDeclarations,
-    LowerInvocation,
     IterationTypesEmit,
     Construction,
-    LowerIterationCall,
-    ExecuteTaskStart,
-    LowerScopeBindings,
-    IterationLiterals,
     LowerBuffered,
     ExecuteSimd
 }
@@ -76,8 +60,6 @@ export type StateEntryEmitRequest = StateEntryEmitInput
 
 export type StateConversionEmitRequest = StateConversionEmitInput
 
-export type DirectAstRangeRequest = DirectAstRangeInput
-
 export type AnalysisWorkflowRequest = AnalysisWorkflowInput
 
 export type AnalysisReentryRequest = AnalysisReentryInput
@@ -92,19 +74,9 @@ export type LowerEntryDeclarationsRequest = LowerEntryDeclarationsInput
 
 export type LowerFunctionDeclarationsRequest = LowerFunctionDeclarationsInput
 
-export type LowerInvocationRequest = LowerInvocationInput
-
 export type IterationTypesEmitRequest = IterationTypesEmitInput
 
 export type ConstructionRequest = ConstructionInput
-
-export type LowerIterationCallRequest = LowerIterationCallInput
-
-export type ExecuteTaskStartRequest = ExecuteTaskStartInput
-
-export type LowerScopeBindingsRequest = LowerScopeBindingsInput
-
-export type IterationLiteralsRequest = IterationLiteralsInput
 
 export type LowerBufferedRequest = LowerBufferedInput
 
@@ -117,7 +89,6 @@ export enum Request {
     GrowthDelivery(GrowthDeliveryRequest),
     StateEntryEmit(StateEntryEmitRequest),
     StateConversionEmit(StateConversionEmitRequest),
-    DirectAstRange(DirectAstRangeRequest),
     AnalysisWorkflow(AnalysisWorkflowRequest),
     AnalysisReentry(AnalysisReentryRequest),
     BasisWorkflow(BasisWorkflowRequest),
@@ -125,13 +96,8 @@ export enum Request {
     LowerFunctionBody(LowerFunctionBodyRequest),
     LowerEntryDeclarations(LowerEntryDeclarationsRequest),
     LowerFunctionDeclarations(LowerFunctionDeclarationsRequest),
-    LowerInvocation(LowerInvocationRequest),
     IterationTypesEmit(IterationTypesEmitRequest),
     Construction(ConstructionRequest),
-    LowerIterationCall(LowerIterationCallRequest),
-    ExecuteTaskStart(ExecuteTaskStartRequest),
-    LowerScopeBindings(LowerScopeBindingsRequest),
-    IterationLiterals(IterationLiteralsRequest),
     LowerBuffered(LowerBufferedRequest),
     ExecuteSimd(ExecuteSimdRequest)
 }

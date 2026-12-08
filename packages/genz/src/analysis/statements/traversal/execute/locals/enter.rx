@@ -1,0 +1,36 @@
+<Module>
+    <Type from="open" as="Open" />
+    <Type from="../model" as="Execution" />
+    <Type from="../../../../value/locals/registration" as="Locals" />
+
+    <Args
+        in={Open.Input}
+        out={{
+            symbols: Locals.Storage,
+            checkpoint: Execution.ScopeCheckpoint
+        }}
+    />
+
+    <Call fn="open" in={$in} />
+
+    <If on={$in.count != 0}>
+        <Call
+            module="../../../../value/locals/block"
+            in={$ctx.open.request}
+        />
+
+        <Return
+            value={{
+                symbols: $ctx.block,
+                checkpoint: $ctx.open.checkpoint
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            symbols: $in.symbols,
+            checkpoint: $ctx.open.checkpoint
+        }}
+    />
+</Module>

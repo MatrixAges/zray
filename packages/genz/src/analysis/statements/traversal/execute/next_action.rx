@@ -50,18 +50,34 @@
 
     <If on={$ctx.action_input.action == Schedule.Action.Open}>
         <Call
-            fn="schedule_pause/make_open"
-            in={$ctx.action_input.pick([
-                "first",
-                "count"
-            ])}
+            module="locals/enter"
+            in={{
+                context: $in.context,
+                symbols: $in.symbols,
+                first: $ctx.action_input.first,
+                count: $ctx.action_input.count
+            }}
+        />
+
+        <Call
+            module="resume_scope"
+            in={{
+                cursor: {
+                    ...$in,
+                    symbols: $ctx.enter.symbols
+                },
+                stack: {
+                    keys: $ctx.enter.symbols.stack_keys,
+                    buckets: $ctx.enter.symbols.stack_buckets,
+                    ...$ctx.enter.checkpoint
+                }
+            }}
         />
 
         <Return
             value={{
-                ...$in,
-                waiting: true,
-                pause: $ctx.make_open
+                ...$ctx.resume_scope,
+                waiting: false
             }}
         />
     </If>
@@ -94,15 +110,17 @@
 
     <If on={$ctx.action_input.action == Schedule.Action.Close}>
         <Call
-            fn="schedule_pause/make_close"
-            in={$in.state.scope_checkpoints[$ctx.action_input.scope]}
+            fn="locals/close"
+            in={{
+                symbols: $in.symbols,
+                checkpoint: $in.state.scope_checkpoints[$ctx.action_input.scope]
+            }}
         />
 
         <Return
             value={{
                 ...$ctx.advance,
-                waiting: true,
-                pause: $ctx.make_close
+                symbols: $ctx.close
             }}
         />
     </If>

@@ -1,0 +1,138 @@
+import integers from "std:integer"
+import { borrowU32Range } from "memory"
+
+import { Request } from "../../../../scope/bindings/step_model"
+
+import type { Environment } from "../../../../object_update/match/model"
+import type { LoopFields } from "../../../../scope/bindings/model"
+import type { Request as LocalsRequest } from "../../../../value/locals/registration"
+import type { Evaluation, ScopeSource } from "../model"
+
+export type Input = {
+    evaluation: Evaluation,
+    scope: ScopeSource,
+    matching?: Environment
+}
+
+export type Output = {
+    request: Request,
+    result: u32
+}
+
+export default function (in: Input): Output {
+    const e = in.evaluation
+    const sc = in.scope
+    const row = integers.widen(e.id)
+    const first = integers.widen(e.expressions.lhs[row])
+    const count = integers.widen(e.expressions.rhs[row])
+    const result = e.expressions.extra[first]
+    const symbols = borrowU32Range(e.expressions.extra, first + 1, count)
+    const values = borrowU32Range(e.expressions.extra, first + 1 + count, count)
+    const borrows = borrowU32Range(e.expressions.extra, first + 1 + 2 * count, count)
+
+    const loop_fields: LoopFields? = match {
+        sc.loop_symbols != null && e.object.projection_layout != null => {
+            symbols: sc.loop_symbols,
+            layout: e.object.projection_layout
+        },
+        _ => null
+    }
+
+    const locals: LocalsRequest? = match {
+        sc.iteration_locals == null => {
+            source: {
+                types: e.types,
+                expressions: {
+                    ...e.expressions.pick([
+                        "kinds",
+                        "types",
+                        "lhs",
+                        "rhs",
+                        "extra",
+                        "strings"
+                    ]),
+                    spans: []
+                },
+                symbol_types: e.object.symbol_types,
+                names: sc.symbol_names,
+                control: sc.control,
+                queries: e.store.queries,
+                selected: e.projection.selected,
+                externals: e.functions.externals,
+                constructed_outputs: sc.constructed_outputs,
+                value_functions: e.projection.value_functions,
+                active: e.store.active,
+                value_output: sc.value_output,
+                scalar: sc.scalar,
+                tasks: sc.tasks,
+                output_type: sc.output_type
+            },
+            storage: {
+                state_count: e.references.state.count,
+                state_keys: e.references.state.keys,
+                state_buckets: e.references.state.buckets,
+                stack_count: e.references.stack.count,
+                stack_keys: e.references.stack.keys,
+                stack_buckets: e.references.stack.buckets,
+                aliases: null,
+                projected: null
+            },
+            block: {
+                control: sc.control,
+                first: 0,
+                count: 0
+            },
+            scope: {
+                layouts: sc.layouts,
+                symbols,
+                values,
+                borrows,
+                result,
+                layout: sc.layout
+            }
+        },
+        _ => null
+    }
+
+    return {
+        request: Request.Start({
+            source: {
+                expressions: {
+                    ...e.expressions.pick([
+                        "kinds",
+                        "types",
+                        "lhs",
+                        "rhs",
+                        "extra",
+                        "strings"
+                    ]),
+                    spans: []
+                },
+                frame: e.frame,
+                writer: e.writer,
+                result,
+                layout: sc.layout,
+                selection: {
+                    symbols,
+                    values,
+                    borrows,
+                    used: sc.used,
+                    stack_keys: e.references.stack.keys,
+                    stack_buckets: e.references.stack.buckets
+                },
+                matching: in.matching,
+                iteration_locals: sc.iteration_locals,
+                types: e.types,
+                names: e.references.names,
+                symbol_types: e.object.symbol_types,
+                loop_fields,
+                in_place_state: sc.iteration_locals == null ? sc.in_place_state : null,
+                borrowed_symbols: e.references.borrowed_symbols,
+                mutable_symbols: sc.mutable_symbols,
+                allow_borrow_input: sc.allow_borrow_input
+            },
+            locals
+        }),
+        result
+    }
+}

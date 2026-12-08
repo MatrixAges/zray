@@ -10,17 +10,16 @@ pub fn resolve(self: *Lower, allocator: std.mem.Allocator, request: anytype, com
 
     if (request.borrow) |pending| {
         const Result = zx.facade.DerefOptionalField(Receipt, "borrowed");
-        const resolved = try @import("../invocation/execute.zig").BorrowedArgument.resolve(self, allocator, pending, Result);
 
-        receipt.borrowed = zx.facade.ref(@FieldType(Receipt, "borrowed"), resolved);
+        receipt.borrowed = zx.facade.ref(@FieldType(Receipt, "borrowed"), try resolveBorrowed(self, allocator, pending, Result));
     } else if (request.task) |pending| {
         const Started = zx.facade.DerefOptionalField(Receipt, "task");
-        const started = try startTask(self, allocator, pending);
+        const started = try @import("evaluate.zig").startTask(self, pending, Started);
         const result = try allocator.create(Started);
         result.* = zx.columns.view(Started, started);
         receipt.task = zx.facade.ref(@FieldType(Receipt, "task"), result);
     } else if (request.consumer) |pending| {
-        receipt.consumer = try @import("evaluate.zig").consumeConsumer(self, allocator, pending);
+        receipt.consumer = try consumeConsumer(self, allocator, pending);
     } else if (@hasField(zx.facade.DerefOne(@TypeOf(request)), "observe") and request.observe != null) {
         const obs = request.observe.?;
 
@@ -47,68 +46,119 @@ pub fn resolve(self: *Lower, allocator: std.mem.Allocator, request: anytype, com
     return receipt;
 }
 
-fn startTask(self: *Lower, allocator: std.mem.Allocator, source: anytype) Lower.Error!zx.facade.DerefOptionalField(zx.facade.Operation(@import("generated_execution_genz_facade"), "ExecuteTaskStart", "execute_task_start").Output, "started") {
-    const workflow = zx.facade.Operation(@import("generated_execution_genz_facade"), "ExecuteTaskStart", "execute_task_start");
-    const Request = zx.facade.DerefOne(workflow.Input);
-    const Open = zx.facade.DerefField(Request, "open");
-    const Source = zx.facade.DerefField(Open, "source");
-    const Body = zx.facade.DerefOptionalField(Request, "body");
-    const BodyState = zx.facade.DerefField(Body, "state");
-    const Start = zx.facade.DerefOptionalField(Request, "start");
-    const process = self.entry_flags.body_process;
-    const stack = self.stack_symbols.current();
-
+pub fn runTaskWorker(self: *Lower, allocator: std.mem.Allocator, prepared: anytype, comptime BodyState: type) Lower.Error!struct { value: u32, state: BodyState } {
     self.uses_allocator = true;
     self.uses_io = true;
-    self.uses_process = self.uses_process or process;
-
-    var scratch: std.heap.ArenaAllocator = .init(self.workspace);
-
-    defer scratch.deinit();
+    self.uses_process = self.uses_process or self.entry_flags.body_process;
 
     var worker = scope.inherit(self, .Task);
 
-    try scope.reserve(&worker, scratch.allocator(), .Task);
+    try scope.reserve(&worker, allocator, .Task);
 
-    const writer = publication.Writer.init(self).bind();
-    const exprs = zx.columns.borrow(zx.facade.DerefField(Source, "expressions"), @as(*const ir.ExpressionTable, &self.program.expressions));
-    const types = zx.columns.borrow(zx.facade.DerefField(Source, "types"), @as(*const ir.TypeTable, &self.program.types));
+    const bindings = prepared.bindings;
 
-    const open_src: Source = .{
-        .lower = @ptrCast(self),
-        .writer = zx.columns.pointer(@FieldType(Source, "writer"), &writer),
-        .auxiliary_base = self.task_declarations.count(),
-        .task = source.task,
-        .expressions = zx.facade.ref(@FieldType(Source, "expressions"), &exprs),
-        .types = zx.facade.ref(@FieldType(Source, "types"), &types),
-        .symbol_types = self.program.symbols.types,
-        .process = process,
+    defer scope.applyNames(self, bindings.restore);
+
+    for (bindings.symbols, bindings.names) |symbol, name| self.names[symbol] = name;
+
+    const value = @backingInt(try worker.expr(@fromBackingInt(prepared.source.body_expr)));
+
+    return .{ .value = value, .state = .{ .uses_allocator = worker.uses_allocator, .uses_io = worker.uses_io, .uses_process = worker.uses_process, .used = worker.used, .names = worker.names, .references = worker.reference_storage.items } };
+}
+
+pub fn scopeInput(self: *const Lower, comptime ScopeSource: type, incoming_loop: ?u32, layout: bool) ScopeSource {
+    return .{ .control = zx.columns.pointer(@FieldType(ScopeSource, "control"), self.program.body.control), .symbol_names = self.program.symbols.names, .constructed_outputs = self.constructed_outputs, .value_output = self.value_output, .scalar = self.entry_flags.scalar, .tasks = self.entry_flags.tasks, .output_type = @backingInt(self.program.output_type), .layouts = zx.columns.slice(@FieldType(ScopeSource, "layouts"), self.layout_types), .used = self.used, .mutable_symbols = self.mutable_symbols, .allow_borrow_input = self.borrow_input and !self.thread_state and !self.public_value_output, .in_place_state = incoming_loop, .iteration_locals = null, .loop_symbols = if (self.loop_fields) |f| f.symbols else null, .layout = layout };
+}
+
+pub fn consumeConsumer(self: *Lower, allocator: std.mem.Allocator, source: anytype) Lower.Error!?u32 {
+    const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "ExecuteSimd", "execute_simd");
+    const Request = zx.facade.DerefOne(entry.Input);
+    const Progress = zx.facade.DerefOptionalField(Request, "consumer");
+    const Host = zx.facade.DerefOptionalField(Request, "host");
+    const Facts = zx.facade.DerefField(Progress, "facts");
+    const ast_writer = publication.Writer.init(self);
+    const writer = ast_writer.bind();
+    const own_scratch = allocator.ptr == @as(*anyopaque, self.expr_scratch);
+    const mark = if (own_scratch) self.expr_scratch.checkpoint() else undefined;
+
+    defer if (own_scratch) {
+        if (self.expr_scratch.queryCapacity() > (512 << 10)) self.expr_scratch.rewind(mark) else self.expr_scratch.rewindRetainingCapacity(mark);
     };
 
-    const open: Open = .{ .source = zx.facade.ref(@FieldType(Open, "source"), &open_src), .names = worker.names };
-    const prepared = (workflow.executeCanonical(allocator, .{ .open = zx.facade.ref(@FieldType(Request, "open"), &open), .body = null, .start = null }) catch |err| return publication.failure(err)).prepared.?;
+    var progress: ?zx.facade.DerefOptionalField(Progress, "resolved") = null;
 
-    const value = body: {
-        const bindings = prepared.bindings;
+    while (true) {
+        const host: Host = .{ .frame = @ptrCast(self), .writer = zx.columns.pointer(@FieldType(Host, "writer"), &writer), .state_active = self.state_active, .selected = self.state_plan.selected };
+        const facts: Facts = .{ .count = self.cache.count, .current_gen = self.cache.current_gen, .gens = self.cache.gens.items, .values = self.cache.values.items, .store_mode = @fromBackingInt(@backingInt(self.program.store_mode)), .store_count = self.program.stores.count(), .capture = self.capture != null };
+        const consumer: Progress = .{ .source = zx.columns.pointer(@FieldType(Progress, "source"), source), .facts = zx.facade.ref(@FieldType(Progress, "facts"), &facts), .resolved = if (progress) |*p| zx.facade.ref(@FieldType(Progress, "resolved"), p) else null };
+        var request: Request = .{ .simd = null, .receipt = null, .host = zx.facade.ref(@FieldType(Request, "host"), &host), .consumer = zx.facade.ref(@FieldType(Request, "consumer"), &consumer) };
+        const outcome = (try @import("evaluate.zig").runExchange(entry, self, allocator, &request, null)).consumer.?;
+        const pending = outcome.pending orelse return outcome.root;
+        const result = try @import("../iteration.zig").consume(self, @fromBackingInt(pending.attempt.value), .{ .symbol = @fromBackingInt(pending.attempt.symbol), .result = @fromBackingInt(pending.attempt.result), .layout = pending.attempt.layout });
+        progress = .{ .cursor = pending.cursor, .choice = pending.choice, .root = if (result) |v| @backingInt(v) else null };
+    }
+}
 
-        defer @import("../scope/reuse.zig").applyNames(self, bindings.restore);
+pub fn callInput(self: *Lower, comptime CallIn: type, id: ir.ExprId, mode: anytype, direct: bool) CallIn {
+    const fns = &self.program.functions;
 
-        for (bindings.symbols, bindings.names) |symbol, name| self.names[symbol] = name;
+    return .{
+        .input_types = fns.input_types,
+        .output_types = fns.output_types,
+        .counts = if (self.state_active) self.slot_counts else &.{},
+        .allows_allocation = self.allows_allocation,
+        .constructed_outputs = self.constructed_outputs,
+        .pure_functions = self.pure_functions,
+        .local_functions = self.local_functions,
+        .fresh_outputs = self.fresh_outputs,
+        .io_functions = self.io_functions,
+        .process_functions = self.process_functions,
+        .environment = .{ .modules = self.function_modules, .self_function = if (self.self_function) |sid| @backingInt(sid) else null, .local_regular = self.local_regular_function },
+        .store_functions = zx.columns.slice(@FieldType(CallIn, "store_functions"), fns.stores),
+        .store_paths = self.program.stores.paths,
+        .pending_name = self.pending_name,
+        .operation = mode.op,
+        .local = mode.local,
+        .scratch = if (mode.op == null and mode.local == null) self.scratchFor(id) else null,
+        .borrowed = mode.borrowed,
+        .pointer = mode.pointer,
+        .direct = direct,
+    };
+}
 
-        break :body @backingInt(try worker.expr(@fromBackingInt(prepared.source.body_expr)));
+pub fn resolveBorrowed(self: *Lower, allocator: std.mem.Allocator, request: anytype, comptime Result: type) Lower.Error!*const Result {
+    const eval = @import("evaluate.zig");
+
+    const res: ?@import("execution_abi").layouts.@"zig:ast_rows".StateConversion = switch (request.mode) {
+        .Local => try eval.lowerCall(self, @fromBackingInt(request.id), .{ .borrowed = true, .pointer = false, .local = .{ .value = request.id, .boundary = request.boundary.?, .symbol = request.bound.?, .used = self.used, .flags = std.mem.sliceAsBytes(self.plan.flags), .scalar = self.entry_flags.scalar, .tasks = self.entry_flags.tasks } }),
+        .Auto => try eval.lowerMaterialize(self, @fromBackingInt(request.id), null),
+        .Object => blk: {
+            const eval_keys = self.program.expression(@fromBackingInt(request.id)).value.object.evaluation;
+            var buffer: @TypeOf(self.cache).SnapshotBuffer = undefined;
+            var memory = std.heap.BufferFirstAllocator.init(&buffer, allocator);
+            const saved = try self.cache.snapshot(memory.allocator(), eval_keys);
+
+            defer self.cache.restore(self.allocator, eval_keys, saved);
+
+            break :blk try eval.lowerMaterialize(self, @fromBackingInt(request.id), eval_keys);
+        },
+        .BindCall => blk: {
+            const inv = self.program.expression(@fromBackingInt(request.id)).value.call;
+            const sc = @import("../state_value/root.zig").enterBorrowed(self);
+
+            defer sc.restore();
+
+            const cached = try self.cache.bind(self.allocator, inv.argument, @fromBackingInt(request.bound.?));
+
+            defer cached.restore();
+
+            break :blk (try eval.lowerCall(self, @fromBackingInt(request.id), .{ .borrowed = true, .pointer = false })).?;
+        },
     };
 
-    const body_state: BodyState = .{ .uses_allocator = worker.uses_allocator, .uses_io = worker.uses_io, .uses_process = worker.uses_process, .used = worker.used, .names = worker.names, .references = worker.reference_storage.items };
-    const body_val: Body = .{ .prepared = prepared, .lowered = value, .state = zx.facade.ref(@FieldType(Body, "state"), &body_state) };
-    const start_val: Start = .{ .source = zx.columns.pointer(@FieldType(Start, "source"), source), .process = process, .names = self.names, .borrow_input = self.borrow_input, .borrowed_symbols = self.borrowed_symbols, .count = stack.count, .keys = zx.columns.listSlice([]const u32, stack.keys), .buckets = zx.columns.listSlice([]const u32, stack.buckets) };
+    const out = try allocator.create(Result);
 
-    const finished = workflow.executeCanonical(allocator, .{
-        .open = zx.facade.ref(@FieldType(Request, "open"), &open),
-        .body = zx.facade.ref(@FieldType(Request, "body"), &body_val),
-        .start = zx.facade.ref(@FieldType(Request, "start"), &start_val),
-    }) catch |err| return publication.failure(err);
+    out.* = if (res) |c| .{ .root = c.root, .parts = c.parts, .last = c.last, .prepared = true } else .{ .root = 0, .parts = &.{}, .last = 0, .prepared = false };
 
-    for (finished.captures.?) |symbol| self.used[symbol] = true;
-
-    return zx.facade.val(finished.started.?);
+    return out;
 }

@@ -11,6 +11,12 @@
                     stage: Phase.Stage.Prelude,
                     value: $in.value,
                     errors: $in.prototype_errors,
+                    stmt: null,
+                    effects: {
+                        uses_context: false,
+                        uses_parallel: false,
+                        uses_io: false
+                    },
                     statements: 0,
                     contract_index: 0,
                     contract_spans: [],
@@ -98,12 +104,49 @@
         }}
     />
 
+    <If on={$in.transaction.count == 0}>
+        <Return
+            value={{
+                state: {
+                    stage: Phase.Stage.Contracts,
+                    value: $in.value,
+                    errors: $ctx.query,
+                    stmt: null,
+                    effects: {
+                        uses_context: false,
+                        uses_parallel: false,
+                        uses_io: false
+                    },
+                    statements: 0,
+                    contract_index: 0,
+                    contract_spans: [],
+                    guards: 0,
+                    prelude: 0
+                },
+                prepare: {
+                    placement: $ctx.placement,
+                    proven_bounds: $ctx.prove,
+                    allows_allocation: $ctx.prepare.allows_allocation,
+                    names: $ctx.prepare.names,
+                    used_fill: $ctx.prepare.used_fill,
+                    read_fill: $ctx.prepare.read_fill
+                }
+            }}
+        />
+    </If>
+
     <Return
         value={{
             state: {
-                stage: Phase.Stage.Contracts,
+                stage: Phase.Stage.Statements,
                 value: $in.value,
                 errors: $ctx.query,
+                stmt: null,
+                effects: {
+                    uses_context: false,
+                    uses_parallel: false,
+                    uses_io: false
+                },
                 statements: 0,
                 contract_index: 0,
                 contract_spans: [],

@@ -1,0 +1,95 @@
+<Module>
+    <Type from="../model" as="Parallel" />
+
+    <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
+
+    <If on={$in.scope != null && $in.resume != null && $in.resume.state.pending != null}>
+        <Call fn="../pending/unwrap_scope" in={$in.resume.state.pending} />
+
+        <If on={$ctx.unwrap_scope != null}>
+            <Call
+                fn="resume"
+                in={{
+                    evaluation: $in,
+                    scope: $in.scope,
+                    pending: $ctx.unwrap_scope
+                }}
+            />
+
+            <If on={$ctx.resume != null}>
+                <Call module="../../../../scope/bindings/run" in={$ctx.resume} />
+
+                <Call
+                    fn="dispatch"
+                    in={{
+                        evaluation: $in,
+                        result: $ctx.unwrap_scope.result,
+                        in_place_loop_state:
+                            $ctx.unwrap_scope.in_place_loop_state,
+                        outcome: $ctx.run
+                    }}
+                />
+
+                <Return value={$ctx.dispatch} />
+            </If>
+        </If>
+    </If>
+
+    <If on={$in.scope != null}>
+        <If on={$in.scope.iteration_locals == null}>
+            <Call fn="../object_environment" in={$in} />
+
+            <Call
+                fn="start"
+                in={{
+                    evaluation: $in,
+                    scope: $in.scope,
+                    matching: $ctx.object_environment
+                }}
+            />
+
+            <Call module="../../../../scope/bindings/run" in={$ctx.start.request} />
+
+            <Call
+                fn="dispatch"
+                in={{
+                    evaluation: $in,
+                    result: $ctx.start.result,
+                    in_place_loop_state: false,
+                    outcome: $ctx.run
+                }}
+            />
+
+            <Return value={$ctx.dispatch} />
+        </If>
+
+        <Call
+            fn="start"
+            in={{
+                evaluation: $in,
+                scope: $in.scope
+            }}
+        />
+
+        <Call module="../../../../scope/bindings/run" in={$ctx.start.request} />
+
+        <Call
+            fn="dispatch"
+            in={{
+                evaluation: $in,
+                result: $ctx.start.result,
+                in_place_loop_state: false,
+                outcome: $ctx.run
+            }}
+        />
+
+        <Return value={$ctx.dispatch} />
+    </If>
+
+    <Return
+        value={{
+            uses_context: false,
+            uses_io: false
+        }}
+    />
+</Module>

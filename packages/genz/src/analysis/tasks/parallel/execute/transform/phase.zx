@@ -1,0 +1,119 @@
+import { Outcome, Phase } from "../../../../transform/execute/run_model"
+import { HostReply, PendingState } from "../model"
+
+import type {
+    Request as TransformRequest
+} from "../../../../transform/execute/run_model"
+import type { Evaluation, TransformInput } from "../model"
+
+export type Input = {
+    evaluation: Evaluation,
+    transform: TransformInput
+}
+
+export type Output = TransformRequest
+
+export default function (in: Input): Output {
+    const e = in.evaluation
+    const t = in.transform
+    const s = t.sort
+    const resume = e.resume
+
+    const prior: Outcome? = match {
+        resume != null && resume.state.pending != null =>
+            match resume.state.pending {
+                PendingState.Transform(value) => value,
+                _ => null
+            },
+        _ => null
+    }
+
+    const phase: Phase = match {
+        prior == null => Phase.Start,
+        _ =>
+            match prior {
+                Outcome.Work(work) =>
+                    Phase.Receipt({
+                        work,
+                        value:
+                            match {
+                                resume == null => 0,
+                                _ => resume.receipt.expression ?? 0
+                            }
+                    }),
+                Outcome.Collection(tail) => Phase.Collection(tail),
+                Outcome.Scope(scoped) => Phase.Scope(scoped.scope),
+                Outcome.SortWorker(sw) =>
+                    match {
+                        resume != null && resume.action != null =>
+                            match resume.action {
+                                HostReply.SortBody(reply) =>
+                                    Phase.SortBody({
+                                        prepared: sw.prepared,
+                                        worker: sw.worker,
+                                        value: reply.value,
+                                        state: reply.state
+                                    }),
+                                _ => Phase.Start
+                            },
+                        _ => Phase.Start
+                    },
+                Outcome.Root(_) => Phase.Start
+            }
+    }
+
+    return {
+        source: {
+            ast: {
+                writer: e.writer,
+                lower: e.frame,
+                elements: {
+                    types: e.types,
+                    active: e.store.active,
+                    selected: e.projection.selected,
+                    element_storage: e.projection.element_storage
+                },
+                conversion: e.conversion,
+                names: e.references.names,
+                used: t.used
+            },
+            sort:
+                match {
+                    s == null => null,
+                    _ => {
+                        auxiliary_base: s.auxiliary_base,
+                        environment: t.initial ?? 0,
+                        reusable: t.reusable ?? false,
+                        error_source: s.errors,
+                        control: s.control,
+                        root: s.root,
+                        stores: e.store.count != 0,
+                        worker_writer: s.worker_writer,
+                        worker_conversion: s.worker_conversion,
+                        worker_names: s.worker_names,
+                        worker_used: s.worker_used,
+                        worker_state_active: s.worker_state_active
+                    }
+                },
+            expressions: t.expressions,
+            facts: {
+                symbol_types: t.symbol_types,
+                queries: e.store.queries
+            },
+            index: e.references.state,
+            parameters: t.parameters,
+            kind: t.kind,
+            id: e.id,
+            target: t.target,
+            reusable: t.reusable,
+            scratch: t.scratch,
+            body_expr: t.body_expr,
+            initial: t.initial,
+            inline_lists: t.inline_lists,
+            may_grow: e.update.may_grow,
+            shared: e.update.shared,
+            renewal_source: t.renewal_source
+        },
+        phase
+    }
+}

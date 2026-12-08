@@ -4,6 +4,103 @@
 
     <Args in={Buffered.Input} out={Buffered.Output} />
 
+    <If on={$in.call_resolved != null}>
+        <Call
+            module="../../invocation/execution/iteration"
+            in={{
+                source: {
+                    frame: $in.frame,
+                    writer: $in.writer,
+                    call_id: $in.id,
+                    value_call: $in.call_resolved.prepared.iteration.value_call,
+                    inline_lists: $in.buffered.inline_lists,
+                    expressions: $in.expressions.pick([
+                        "types",
+                        "lhs",
+                        "extra"
+                    ]),
+                    borrow: {
+                        types: $in.types,
+                        layouts: $in.buffered.layouts
+                    }
+                },
+                resolved: $in.call_resolved
+            }}
+        />
+
+        <If on={$ctx.iteration.result != null}>
+            <Return
+                value={{
+                    ready: {
+                        expression: $ctx.iteration.result.root,
+                        declarations: $ctx.iteration.result.conversion_span,
+                        reused: false
+                    }
+                }}
+            />
+        </If>
+    </If>
+
+    <If on={$in.receipt != null && $in.receipt.work.call != null}>
+        <Call
+            module="../../invocation/execution/iteration"
+            in={{
+                source: {
+                    frame: $in.frame,
+                    writer: $in.writer,
+                    call_id: $in.id,
+                    value_call: $in.receipt.work.call,
+                    inline_lists: $in.buffered.inline_lists,
+                    expressions: $in.expressions.pick([
+                        "types",
+                        "lhs",
+                        "extra"
+                    ]),
+                    borrow: {
+                        types: $in.types,
+                        layouts: $in.buffered.layouts
+                    }
+                },
+                operand_value: $in.receipt.value
+            }}
+        />
+
+        <Return
+            value={{
+                request: {
+                    call: $ctx.iteration.prepared
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.receipt != null && $in.receipt.work.literal != null}>
+        <Call
+            module="lit_step"
+            in={{
+                source: {
+                    frame: $in.frame,
+                    writer: $in.writer,
+                    types: $in.types,
+                    expressions: $in.expressions.pick([
+                        "kinds",
+                        "types",
+                        "lhs",
+                        "rhs",
+                        "extra"
+                    ]),
+                    id: $in.id
+                },
+                reads: $in.buffered.reads,
+                cursor: $in.receipt.work.literal,
+                value: $in.receipt.value,
+                prior: $in.receipt.prior
+            }}
+        />
+
+        <Return value={$ctx.lit_step} />
+    </If>
+
     <If on={$in.receipt != null && $in.receipt.work.read != null}>
         <Call
             fn="../read/evaluate"
@@ -157,13 +254,64 @@
     </If>
 
     <If on={$ctx.plan.route == Evaluation.Route.Call}>
+        <Call
+            module="../../invocation/execution/iteration"
+            in={{
+                source: {
+                    frame: $in.frame,
+                    writer: $in.writer,
+                    call_id: $in.id,
+                    value_call: $ctx.plan.value_call,
+                    inline_lists: $in.buffered.inline_lists,
+                    expressions: $in.expressions.pick([
+                        "types",
+                        "lhs",
+                        "extra"
+                    ]),
+                    borrow: {
+                        types: $in.types,
+                        layouts: $in.buffered.layouts
+                    }
+                }
+            }}
+        />
+
         <Return
             value={{
-                request: {
+                work: {
+                    child: $ctx.iteration.operand ?? 0,
+                    layout: false,
                     call: $ctx.plan.value_call
                 }
             }}
         />
+    </If>
+
+    <If
+        on={$ctx.plan.route == Evaluation.Route.List ||
+            $ctx.plan.route == Evaluation.Route.Aggregate}
+    >
+        <Call
+            module="lit_step"
+            in={{
+                source: {
+                    frame: $in.frame,
+                    writer: $in.writer,
+                    types: $in.types,
+                    expressions: $in.expressions.pick([
+                        "kinds",
+                        "types",
+                        "lhs",
+                        "rhs",
+                        "extra"
+                    ]),
+                    id: $in.id
+                },
+                reads: $in.buffered.reads
+            }}
+        />
+
+        <Return value={$ctx.lit_step} />
     </If>
 
     <If on={$ctx.plan.route == Evaluation.Route.TupleField}>

@@ -10,7 +10,14 @@ const regular_entry = zx.facade.Operation(@import("generated_execution_genz_heav
 const buffered_entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerBuffered", "lower_buffered");
 const ValueMode = zx.facade.DerefOptionalField(regular_entry.Input, "value_mode");
 const Probe = @import("../expression_map.zig").Probe;
+pub const TransformVal = @typeInfo(@FieldType(zx.facade.DerefOne(regular_entry.Input), "transform")).optional.child;
+pub const TransformPass = struct { input: TransformVal, worker: ?*Lower = null };
 pub const Api = @import("execution_abi").layouts.@"zig:lowering_host";
+const TaskSource = @FieldType(zx.facade.DerefOptionalField(zx.facade.DerefOne(regular_entry.Input), "task_start"), "source");
+const Ast = @import("execution_abi").layouts.@"zig:ast_rows";
+const CallIn = zx.facade.DerefOptionalField(zx.facade.DerefOne(regular_entry.Input), "call");
+
+pub const CallMode = struct { borrowed: bool = false, pointer: ?bool = null, local: ?zx.facade.DerefOptionalField(CallIn, "local") = null, op: ?zx.facade.DerefOptionalField(CallIn, "operation") = null };
 
 const Mode = struct {
     collection_layout: ?node.ExpressionId = null,
@@ -19,12 +26,20 @@ const Mode = struct {
     object_layout: bool = false,
     value_mode: ?ValueMode = null,
     match_layout: ?bool = null,
+    transform: ?*const TransformPass = null,
+    scope_layout: bool = false,
+    scope_iteration: bool = false,
+    task_start: ?*const TaskSource = null,
+    call: ?CallMode = null,
+    materialize: ?struct { evaluation: ?[]const ir.ExprId = null } = null,
 };
 
 const Outcome = union(enum) {
     ready: node.ExpressionId,
     regular: Probe,
     term: struct { operation: Api.LowerTerm, id: ir.ExprId },
+    task_started: @typeInfo(@FieldType(regular_entry.ValueOutput, "task_started")).optional.child,
+    converted: ?Ast.StateConversion,
 };
 
 pub fn lower(self: *Lower, id: ir.ExprId, active: ?*Iteration, probe: Probe) Lower.Error!node.ExpressionId {
@@ -71,72 +86,8 @@ pub fn lower(self: *Lower, id: ir.ExprId, active: ?*Iteration, probe: Probe) Low
     return switch (outcome) {
         .ready => |expression| expression,
         .term => |term| Terms.term(self, term.id, term.operation),
-        .regular => unreachable,
+        .regular, .task_started, .converted => unreachable,
     };
-}
-
-pub fn consumeConsumer(self: *Lower, allocator: std.mem.Allocator, source: anytype) Lower.Error!?u32 {
-    const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "ExecuteSimd", "execute_simd");
-    const Request = zx.facade.DerefOne(entry.Input);
-    const Progress = zx.facade.DerefOptionalField(Request, "consumer");
-    const Resolved = zx.facade.DerefOptionalField(Progress, "resolved");
-    const Host = zx.facade.DerefOptionalField(Request, "host");
-    const Facts = zx.facade.DerefField(Progress, "facts");
-    const ast_writer = AstWriterStorage.init(self);
-    const writer = ast_writer.bind();
-    const own_scratch = allocator.ptr == @as(*anyopaque, self.expr_scratch);
-    const mark = if (own_scratch) self.expr_scratch.checkpoint() else undefined;
-
-    defer if (own_scratch) {
-        if (self.expr_scratch.queryCapacity() > (512 << 10))
-            self.expr_scratch.rewind(mark)
-        else
-            self.expr_scratch.rewindRetainingCapacity(mark);
-    };
-
-    var has_resolved = false;
-    var progress: Resolved = undefined;
-
-    while (true) {
-        const cache = &self.cache;
-
-        const host: Host = .{
-            .frame = @ptrCast(self),
-            .writer = zx.columns.pointer(@FieldType(Host, "writer"), &writer),
-            .state_active = self.state_active,
-            .selected = self.state_plan.selected,
-        };
-        const facts: Facts = .{
-            .count = cache.count,
-            .current_gen = cache.current_gen,
-            .gens = cache.gens.items,
-            .values = cache.values.items,
-            .store_mode = @fromBackingInt(@backingInt(self.program.store_mode)),
-            .store_count = self.program.stores.count(),
-            .capture = self.capture != null,
-        };
-
-        const consumer: Progress = .{
-            .source = zx.columns.pointer(@FieldType(Progress, "source"), source),
-            .facts = zx.facade.ref(@FieldType(Progress, "facts"), &facts),
-            .resolved = if (has_resolved) zx.facade.ref(@FieldType(Progress, "resolved"), &progress) else null,
-        };
-
-        var request: Request = .{
-            .simd = null,
-            .receipt = null,
-            .host = zx.facade.ref(@FieldType(Request, "host"), &host),
-            .consumer = zx.facade.ref(@FieldType(Request, "consumer"), &consumer),
-        };
-
-        const response = try runExchange(entry, self, allocator, &request, null);
-        const outcome = response.consumer.?;
-        const pending = outcome.pending orelse return outcome.root;
-        const attempt = pending.attempt;
-        const result = try @import("../iteration.zig").consume(self, @fromBackingInt(attempt.value), .{ .symbol = @fromBackingInt(attempt.symbol), .result = @fromBackingInt(attempt.result), .layout = attempt.layout });
-        progress = .{ .cursor = pending.cursor, .choice = pending.choice, .root = if (result) |v| @backingInt(v) else null };
-        has_resolved = true;
-    }
 }
 
 fn refreshViews(self: *Lower, input: anytype, state_view: anytype, stack_view: anytype, cache_view: anytype) void {
@@ -161,36 +112,74 @@ fn refreshViews(self: *Lower, input: anytype, state_view: anytype, stack_view: a
     }
 }
 
-fn runResume(comptime entry: type, self: *Lower, allocator: std.mem.Allocator, input: *zx.facade.DerefOne(entry.Input), state_view: anytype, stack_view: anytype, cache_view: anytype) Lower.Error!entry.ValueOutput {
+fn runResume(comptime entry: type, self: *Lower, allocator: std.mem.Allocator, input: *zx.facade.DerefOne(entry.Input), state_view: anytype, stack_view: anytype, cache_view: anytype, sort_worker: ?*Lower, active: ?*Iteration, guard: anytype, incoming_loop: ?u32) Lower.Error!entry.ValueOutput {
     const Req = zx.facade.DerefOne(entry.Input);
     const Resume = zx.facade.DerefOptionalField(Req, "resume");
     const Receipt = zx.facade.DerefField(Resume, "receipt");
-    var receipt: Receipt = undefined;
+    const HostReply = zx.facade.DerefOptionalField(Resume, "action");
+    const TaskBody = zx.facade.DerefField(HostReply, "TaskBody");
+    var receipts: [2]Receipt = undefined;
+    var slot: usize = 0;
+    var action_reply: ?HostReply = null;
     var outcome = entry.executeCanonical(allocator, input.*) catch |err| return publication.failure(err);
 
-    while (outcome.work) |work| {
-        receipt = try @import("requests.zig").resolve(self, allocator, work, Receipt);
+    while (outcome.work != null or outcome.action != null) {
+        if (outcome.used_symbol) |sym| self.used[sym] = true;
+
+        action_reply = null;
+
+        if (outcome.work) |work| {
+            const fwd = outcome.forward_loop_state orelse false;
+
+            if (fwd) self.loop_state_symbol = incoming_loop;
+
+            defer if (fwd) {
+                self.loop_state_symbol = null;
+            };
+
+            receipts[slot] = try @import("requests.zig").resolve(self, allocator, work, Receipt);
+        } else if (outcome.action) |act| switch (act) {
+            .Continue => action_reply = .Continue,
+            .TransformScope => |members| self.state_symbols.current().* = @import("../members.zig").fromSlices(members.count, members.keys, members.buckets),
+            .SortWorker => |sw| {
+                const res = try @import("../functions/scope.zig").runSortWorker(self, sort_worker.?, sw, @FieldType(TaskBody, "state"));
+
+                action_reply = .{ .SortBody = .{ .value = res.value, .state = res.state } };
+            },
+            .TaskWorker => |tw| {
+                const res = try @import("requests.zig").runTaskWorker(self, allocator, tw, @FieldType(TaskBody, "state"));
+
+                action_reply = .{ .TaskBody = .{ .value = res.value, .state = res.state } };
+            },
+            .ScopeSetup => |setup| {
+                try guard.enter(self, allocator, setup);
+
+                action_reply = .Continue;
+            },
+            .ScopeLocals => |locals| {
+                try active.?.symbols.addMany(self.allocator, @ptrCast(locals));
+
+                action_reply = .Continue;
+            },
+        };
 
         refreshViews(self, input, state_view, stack_view, cache_view);
 
-        const resumed: Resume = .{
-            .state = zx.facade.ref(@FieldType(Resume, "state"), &outcome),
-            .receipt = zx.facade.ref(@FieldType(Resume, "receipt"), &receipt),
-        };
-
+        const resumed: Resume = .{ .state = zx.facade.ref(@FieldType(Resume, "state"), &outcome), .receipt = zx.facade.ref(@FieldType(Resume, "receipt"), &receipts[slot]), .action = if (action_reply) |*act| zx.facade.ref(@FieldType(Resume, "action"), act) else null };
         input.@"resume" = zx.facade.ref(@FieldType(Req, "resume"), &resumed);
 
         outcome = entry.executeCanonical(allocator, input.*) catch |err| return publication.failure(err);
+        slot ^= 1;
     }
 
     return outcome;
 }
 
 pub fn runExchange(comptime entry: type, self: *Lower, allocator: std.mem.Allocator, input: *zx.facade.DerefOne(entry.Input), initial: ?entry.ValueOutput) Lower.Error!entry.ValueOutput {
-    return runExchangeWithViews(entry, self, allocator, input, initial, null, null, null);
+    return runExchangeWithViews(entry, self, allocator, input, initial, null, null, null, null);
 }
 
-fn runExchangeWithViews(comptime entry: type, self: *Lower, allocator: std.mem.Allocator, input: *zx.facade.DerefOne(entry.Input), initial: ?entry.ValueOutput, state_view: anytype, stack_view: anytype, cache_view: anytype) Lower.Error!entry.ValueOutput {
+fn runExchangeWithViews(comptime entry: type, self: *Lower, allocator: std.mem.Allocator, input: *zx.facade.DerefOne(entry.Input), initial: ?entry.ValueOutput, state_view: anytype, stack_view: anytype, cache_view: anytype, active: ?*Iteration) Lower.Error!entry.ValueOutput {
     const Req = zx.facade.DerefOne(entry.Input);
     const Receipt = zx.facade.DerefOptionalField(Req, "receipt");
     var output = initial orelse entry.executeCanonical(allocator, input.*) catch |err| return publication.failure(err);
@@ -199,8 +188,15 @@ fn runExchangeWithViews(comptime entry: type, self: *Lower, allocator: std.mem.A
         const id: ir.ExprId = @fromBackingInt(work.child);
         const layout = if (@hasField(zx.facade.DerefOne(@TypeOf(work)), "layout")) work.layout else false;
         const allow_pointer = if (@hasField(zx.facade.DerefOne(@TypeOf(work)), "allow_pointer")) work.allow_pointer orelse false else false;
+        var prior: ?u64 = null;
 
-        const resolved = if (layout) try value(self, id) else blk: {
+        const resolved: node.ExpressionId = if (@hasField(zx.facade.DerefOne(@TypeOf(work)), "observe") and work.observe != null) blk: {
+            const obs = work.observe.?;
+
+            prior = try active.?.cache.observe(self.allocator, @fromBackingInt(obs.key), @fromBackingInt(obs.reference), active.?.reads);
+
+            break :blk @fromBackingInt(0);
+        } else if (layout) try value(self, id) else blk: {
             const previous_pointer = self.allow_borrowed_pointer;
             self.allow_borrowed_pointer = allow_pointer;
             defer self.allow_borrowed_pointer = previous_pointer;
@@ -210,7 +206,7 @@ fn runExchangeWithViews(comptime entry: type, self: *Lower, allocator: std.mem.A
 
         refreshViews(self, input, state_view, stack_view, cache_view);
 
-        const rec: Receipt = .{ .work = work, .value = @backingInt(resolved) };
+        var rec: Receipt = if (@hasField(Receipt, "prior")) .{ .work = work, .value = @backingInt(resolved), .prior = prior } else .{ .work = work, .value = @backingInt(resolved) };
 
         input.receipt = zx.facade.ref(@FieldType(Req, "receipt"), &rec);
         output = entry.executeCanonical(allocator, input.*) catch |err| return publication.failure(err);
@@ -294,7 +290,15 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
             .argument_value = if (context.argument) |a| @backingInt(a.value) else null,
             .store_backed = self.placement.store_backed,
             .proven_bounds = self.placement.proven_bounds,
+            .reads = context.reads,
         };
+
+        const row = self.program.expression(id);
+        const is_obj = row.value == .object;
+        const eval_keys = if (is_obj) row.value.object.evaluation else &.{};
+        const saved_iter = if (is_obj) try context.cache.snapshot(allocator, eval_keys) else &.{};
+
+        defer if (is_obj) context.cache.restore(self.allocator, eval_keys, saved_iter);
 
         input.buffered = zx.facade.ref(@FieldType(Input, "buffered"), &buffered);
         input.cache = splice.iteration.?;
@@ -302,15 +306,22 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
         input.receipt = null;
         input.condition = null;
         input.unpacked = null;
+        input.call_resolved = null;
 
-        var output = try runExchangeWithViews(entry, self, allocator, &input, null, &state_view, &stack_view, &regular_cache);
+        var output = try runExchangeWithViews(entry, self, allocator, &input, null, &state_view, &stack_view, &regular_cache, context);
 
         if (output.request) |request| {
             if (request.regular) |prior| return .{ .regular = .{ .checked = prior.checked, .value = prior.value } };
             if (request.term) |term| return .{ .term = .{ .operation = term.operation, .id = @fromBackingInt(term.id) } };
-            if (request.call) |value_call| return .{ .ready = try Terms.invocation.iteration(context, allocator, &writer, id, value_call) };
 
-            if (request.branches) |b| {
+            var call_res: zx.facade.DerefOptionalField(Input, "call_resolved") = undefined;
+
+            if (request.call) |prepared| {
+                const resolved_val = try context.callWithArgument(id, prepared);
+
+                call_res = .{ .prepared = prepared, .result = @backingInt(resolved_val) };
+                input.call_resolved = zx.facade.ref(@FieldType(Input, "call_resolved"), &call_res);
+            } else if (request.branches) |b| {
                 const cond: zx.facade.DerefOptionalField(Input, "condition") = .{ .condition = @backingInt(try self.expr(@fromBackingInt(b.@"test"))), .yes = @backingInt(try self.expr(@fromBackingInt(b.yes))), .no = @backingInt(try self.expr(@fromBackingInt(b.no))) };
 
                 input.condition = zx.facade.ref(@FieldType(Input, "condition"), &cond);
@@ -346,7 +357,7 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
         return .{ .ready = @fromBackingInt(ready.expression) };
     } else {
         const row = self.program.expression(id);
-        const is_object = mode.value_mode == null and mode.match_layout == null and row.value == .object;
+        const is_object = mode.value_mode == null and mode.match_layout == null and mode.call == null and mode.materialize == null and mode.task_start == null and row.value == .object;
         const eval_keys = if (is_object) row.value.object.evaluation else &.{};
         const saved_cache = if (is_object) try self.cache.snapshot(allocator, eval_keys) else &.{};
 
@@ -407,18 +418,90 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
         input.object = zx.facade.ref(@FieldType(Input, "object"), &object_val);
         input.value_mode = mode.value_mode;
         input.match_layout = mode.match_layout;
+        input.transform = if (mode.transform) |t| zx.facade.ref(@FieldType(Input, "transform"), &t.input) else null;
+
+        const is_scope = mode.value_mode == null and mode.match_layout == null and mode.call == null and mode.materialize == null and mode.task_start == null and row.value == .scope;
+        const incoming_loop = if (is_scope) self.loop_state_symbol else null;
+
+        if (is_scope) self.loop_state_symbol = null;
+
+        const HostAction = zx.facade.DerefOptionalField(@FieldType(zx.facade.DerefOptionalField(Input, "resume"), "state"), "action");
+        var scope_guard: @import("../functions/context.zig").ScopeGuard(@FieldType(HostAction, "ScopeSetup")) = .{};
+
+        defer scope_guard.restore(self);
+
+        const iter_mark = if (mode.scope_iteration) active.?.symbols.checkpoint() else undefined;
+
+        defer if (mode.scope_iteration) active.?.symbols.restore(iter_mark);
+
+        const ScopeSource = zx.facade.DerefOptionalField(Input, "scope");
+        const ScopeIter = zx.facade.DerefOptionalField(ScopeSource, "iteration_locals");
+        const iter_idx = if (mode.scope_iteration) active.?.symbols.view(@FieldType(ScopeIter, "index")) else undefined;
+        const iter_locals_val: ScopeIter = if (mode.scope_iteration) .{ .layouts = zx.columns.slice(@FieldType(ScopeIter, "layouts"), self.layout_types), .inline_lists = active.?.inline_lists, .index = zx.facade.ref(@FieldType(ScopeIter, "index"), &iter_idx) } else undefined;
+        var scope_val = if (is_scope) @import("requests.zig").scopeInput(self, ScopeSource, incoming_loop, mode.scope_layout) else undefined;
+
+        if (mode.scope_iteration) scope_val.iteration_locals = zx.facade.ref(@FieldType(ScopeSource, "iteration_locals"), &iter_locals_val);
+
+        input.scope = if (is_scope) zx.facade.ref(@FieldType(Input, "scope"), &scope_val) else null;
+
+        const TaskStart = zx.facade.DerefOptionalField(Input, "task_start");
+        const task_val: TaskStart = if (mode.task_start) |ts| .{ .source = zx.facade.val(ts), .auxiliary_base = self.task_declarations.count(), .process = self.entry_flags.body_process, .borrow_input = self.borrow_input } else undefined;
+
+        input.task_start = if (mode.task_start != null) zx.facade.ref(@FieldType(Input, "task_start"), &task_val) else null;
+
+        const need_call = mode.materialize == null and mode.transform == null and mode.task_start == null and (mode.call != null or (mode.match_layout == null and !mode.object_layout and !mode.union_layout and mode.collection_layout == null and row.value == .call));
+        const call_val = if (need_call) @import("requests.zig").callInput(self, CallIn, id, mode.call orelse CallMode{}, mode.call != null) else undefined;
+
+        input.call = if (need_call) zx.facade.ref(@FieldType(Input, "call"), &call_val) else null;
+
+        const MatIn = zx.facade.DerefOptionalField(Input, "materialize");
+        const mat_val: MatIn = if (mode.materialize) |m| .{ .constructed_outputs = self.constructed_outputs, .evaluation = if (m.evaluation) |ev| @ptrCast(ev) else null } else undefined;
+
+        input.materialize = if (mode.materialize != null) zx.facade.ref(@FieldType(Input, "materialize"), &mat_val) else null;
         input.@"resume" = null;
-        const output = try runResume(entry, self, allocator, &input, &state_view, &stack_view, &regular_cache);
+        const previous_state = self.state_symbols.current().*;
+
+        defer if (mode.transform != null) {
+            self.state_symbols.current().* = previous_state;
+        };
+
+        const output = try runResume(entry, self, allocator, &input, &state_view, &stack_view, &regular_cache, if (mode.transform) |t| t.worker else null, active, &scope_guard, incoming_loop);
 
         self.uses_context = self.uses_context or output.uses_context;
         self.uses_io = self.uses_io or output.uses_io;
 
         if (output.comparison) |child| try self.comparisons.append(self.allocator, @fromBackingInt(child));
         if (output.used_symbol) |symbol| self.used[symbol] = true;
+        if (output.task_started) |started| return .{ .task_started = started };
+        if (mode.materialize != null or (mode.call != null and mode.call.?.borrowed)) return .{ .converted = if (output.converted) |c| zx.columns.view(Ast.StateConversion, c) else null };
         if (output.term) |term| return .{ .term = .{ .operation = term.operation, .id = @fromBackingInt(term.id) } };
 
         return .{ .ready = @fromBackingInt(output.expression.?) };
     }
+}
+
+pub fn callValue(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
+    return (try evaluate(regular_entry, self, id, null, .{}, .{ .call = .{ .pointer = false } })).ready;
+}
+
+pub fn pointerInvocation(self: *Lower, operation: anytype) Lower.Error!node.ExpressionId {
+    return (try evaluate(regular_entry, self, operation.argument, null, .{}, .{ .call = .{ .pointer = true, .op = .{ .function = @backingInt(operation.function), .operand = @backingInt(operation.argument), .mapping = operation.stores, .bind = operation.bind } } })).ready;
+}
+
+pub fn lowerCall(self: *Lower, id: ir.ExprId, call: CallMode) Lower.Error!?Ast.StateConversion {
+    return (try evaluate(regular_entry, self, id, null, .{}, .{ .call = call })).converted;
+}
+
+pub fn lowerMaterialize(self: *Lower, id: ir.ExprId, evaluation: ?[]const ir.ExprId) Lower.Error!Ast.StateConversion {
+    return (try evaluate(regular_entry, self, id, null, .{}, .{ .materialize = .{ .evaluation = evaluation } })).converted.?;
+}
+
+pub fn startTask(self: *Lower, source: anytype, comptime Started: type) Lower.Error!Started {
+    const started = (try evaluate(regular_entry, self, @fromBackingInt(source.task), null, .{}, .{ .task_start = &zx.columns.view(TaskSource, source) })).task_started;
+
+    for (started.captures) |sym| self.used[sym] = true;
+
+    return .{ .expression = started.expression, .span = started.span };
 }
 
 pub fn value(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
@@ -441,6 +524,10 @@ pub fn objectValue(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
     return (try evaluate(regular_entry, self, id, null, .{}, .{ .object_layout = true })).ready;
 }
 
+pub fn lowerTransformPass(self: *Lower, id: ir.ExprId, pass: *const TransformPass) Lower.Error!node.ExpressionId {
+    return (try evaluate(regular_entry, self, id, null, .{}, .{ .transform = pass })).ready;
+}
+
 fn valueMode(self: *Lower, id: ir.ExprId, mode: ValueMode) Lower.Error!node.ExpressionId {
     const previous_pointer = self.allow_borrowed_pointer;
 
@@ -450,14 +537,11 @@ fn valueMode(self: *Lower, id: ir.ExprId, mode: ValueMode) Lower.Error!node.Expr
     return switch (try evaluate(regular_entry, self, id, null, .{}, .{ .value_mode = mode })) {
         .ready => |expression| expression,
         .term => |term| Terms.term(self, term.id, term.operation),
-        .regular => unreachable,
+        .regular, .task_started, .converted => unreachable,
     };
 }
 
 const Terms = struct {
-    const scope = @import("../scope.zig");
-    const invocation = @import("../invocation/execute.zig");
-
     fn collection(self: *Lower, id: ir.ExprId, layout: ?node.ExpressionId, removed_only: bool) Lower.Error!node.ExpressionId {
         return (try evaluate(regular_entry, self, id, null, .{}, .{ .collection_layout = layout, .collection_removed = removed_only })).ready;
     }
@@ -473,7 +557,7 @@ const Terms = struct {
             .Match, .ValueMatch => (try evaluate(regular_entry, self, expression, null, .{}, .{ .match_layout = operation == .ValueMatch })).ready,
             .UnionValue, .ValueUnionValue, .UnionMatch, .ValueUnionMatch => (try evaluate(regular_entry, self, expression, null, .{}, .{ .union_layout = operation == .ValueUnionValue or operation == .ValueUnionMatch })).ready,
             .Object, .ValueObject => (try evaluate(regular_entry, self, expression, null, .{}, .{ .object_layout = operation == .ValueObject })).ready,
-            .BufferedList, .BufferedAggregate => try Iteration.Literals.lower(self.iteration_value.?, expression, row),
+            .BufferedList, .BufferedAggregate, .Scope, .Call, .ValueCall => unreachable,
             .Collection, .CollectionLayout => blk: {
                 if (row.value == .list_operation) {
                     const op_val = row.value.list_operation;
@@ -489,14 +573,12 @@ const Terms = struct {
             },
             .BufferedCollection => try collection(self, expression, @fromBackingInt(try @import("../types.zig").materializeType(self, @backingInt(row.type_id), .ActiveIterationType)), false),
             .RemovedCollection => try collection(self, expression, null, true),
-            .Transform => try @import("../transform/execution.zig").lower(self, expression, row.value.transform),
-            .Scope => try scope.lower(self, row.value.scope),
-            .ValueScope => try scope.lowerValue(self, row.value.scope),
-            .BufferedScope => try scope.GeneratedScope.iteration(self.iteration_value.?, row.value.scope),
+            .Transform => try @import("../growth.zig").lowerTransform(self, expression, row.value.transform),
+            .ValueScope => (try evaluate(regular_entry, self, expression, null, .{}, .{ .scope_layout = true })).ready,
+            .BufferedScope => (try evaluate(regular_entry, self, expression, self.iteration_value, .{}, .{ .scope_iteration = true })).ready,
             .Iteration => try @import("../iteration.zig").lower(self, expression, row.value.iteration),
             .ValueIteration => try @import("../iteration.zig").lowerValue(self, expression, row.value.iteration),
             .DiscardIteration => try @import("../iteration.zig").discard(self, expression),
-            .Call, .ValueCall => try invocation.value(self, expression, if (operation == .ValueCall) false else null),
         };
     }
 };

@@ -5,14 +5,12 @@ import type {
     Input as MembersRemoveInput,
     Output as MembersRemoveOutput
 } from "../change"
-import type { Input as MembersGetInput, Output as MembersGetOutput } from "../contains"
 import type { Input as MembersTrimInput } from "../restore"
 
 export enum Op {
     MembersTrim,
     MembersAdd,
     MembersAddMany,
-    MembersGet,
     MembersRemove
 }
 
@@ -22,12 +20,10 @@ export type Request = {
     members_trim?: MembersTrimInput.Omit("index"),
     members_add?: MembersAddInput.Omit("index"),
     members_add_many?: MembersAddManyInput.Omit("index"),
-    members_get?: MembersGetInput.Omit("index"),
     members_remove?: MembersRemoveInput.Omit("index"),
 }
 
 export type Response = {
     state: State,
-    members_get?: MembersGetOutput,
     members_remove?: MembersRemoveOutput.Pick("changed"),
 }

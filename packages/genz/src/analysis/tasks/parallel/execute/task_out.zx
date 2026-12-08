@@ -1,0 +1,37 @@
+import { HostAction, PendingState } from "./model"
+
+import type { Outcome } from "../../start/execute/request"
+import type { Dispatch } from "./model"
+
+export type Input = Outcome
+
+export type Output = Dispatch
+
+export default function (in: Input): Output {
+    if (in.started != null) {
+        return {
+            uses_context: false,
+            uses_io: false,
+            expression: in.started.expression,
+            task_started: {
+                expression: in.started.expression,
+                span: in.started.span,
+                captures: in.captures ?? []
+            }
+        }
+    }
+
+    if (in.prepared != null) {
+        return {
+            uses_context: false,
+            uses_io: false,
+            action: HostAction.TaskWorker(in.prepared),
+            pending: PendingState.Task(in.prepared)
+        }
+    }
+
+    return {
+        uses_context: false,
+        uses_io: false
+    }
+}

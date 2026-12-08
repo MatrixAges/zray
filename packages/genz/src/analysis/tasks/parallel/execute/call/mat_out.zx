@@ -1,0 +1,47 @@
+import { PendingState } from "../model"
+
+import type {
+    Outcome
+} from "../../../../value/call/argument/materialize/model"
+import type { Dispatch } from "../model"
+
+export type Input = Outcome
+
+export type Output = Dispatch
+
+export default function (in: Input): Output {
+    if (in.work != null && in.pending != null) {
+        return {
+            uses_context: false,
+            uses_io: false,
+            work: {
+                borrow: in.work
+            },
+            pending: PendingState.Materialize(in.pending)
+        }
+    }
+
+    if (in.expression != null && in.pending != null) {
+        return {
+            uses_context: false,
+            uses_io: false,
+            work: {
+                expression: in.expression
+            },
+            pending: PendingState.Materialize(in.pending)
+        }
+    }
+
+    if (in.value != null) {
+        return {
+            uses_context: false,
+            uses_io: false,
+            converted: in.value
+        }
+    }
+
+    return {
+        uses_context: false,
+        uses_io: false
+    }
+}

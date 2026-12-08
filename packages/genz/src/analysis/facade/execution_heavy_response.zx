@@ -1,24 +1,14 @@
 import type {
     Outcome as LowerLoopOutput
 } from "../iteration/workflow/execute/flow_model"
-import type {
-    Outcome as ExecuteStatementTraversalOutput
-} from "../statements/traversal/execute/model"
 import type { Dispatch as LowerParallelOutput } from "../tasks/parallel/execute/model"
-import type { Outcome as ExecuteTransformOutput } from "../transform/execute/run_model"
-
-export type ExecuteStatementTraversalResponse = ExecuteStatementTraversalOutput
 
 export type LowerParallelResponse = LowerParallelOutput
 
 export type LowerLoopResponse = LowerLoopOutput
 
-export type ExecuteTransformResponse = ExecuteTransformOutput
-
 export enum Response {
     Empty,
-    ExecuteStatementTraversal(ExecuteStatementTraversalResponse),
     LowerParallel(LowerParallelResponse),
-    LowerLoop(LowerLoopResponse),
-    ExecuteTransform(ExecuteTransformResponse)
+    LowerLoop(LowerLoopResponse)
 }

@@ -1,0 +1,63 @@
+import type { Progress } from "../../aggregate/operands/evaluation"
+import type {
+    Request as LiteralRequest,
+    Source
+} from "../../iteration/literals/evaluate_model"
+import type { LiteralCursor } from "./buffered_model"
+
+export type Input = {
+    source: Source,
+    cursor: LiteralCursor,
+    value: u32,
+    prior?: u64
+}
+
+export type Output = LiteralRequest
+
+export default function (in: Input): Output {
+    const { source, cursor, value, prior } = in
+
+    if (cursor.field_work != null) {
+        return {
+            source,
+            prepare: cursor.prepare,
+            receipt: {
+                work: cursor.field_work,
+                value
+            }
+        }
+    }
+
+    if (cursor.operands != null) {
+        const op = cursor.operands
+
+        if (op.cursor != null) {
+            if (op.prepared != null) {
+                return {
+                    source,
+                    prepare: cursor.prepare,
+                    operands: {
+                        cursor: op.cursor,
+                        prepared: op.prepared,
+                        value
+                    }
+                }
+            }
+
+            return {
+                source,
+                prepare: cursor.prepare,
+                operands: {
+                    cursor: op.cursor,
+                    operand: op.operand,
+                    prior
+                }
+            }
+        }
+    }
+
+    return {
+        source,
+        prepare: cursor.prepare
+    }
+}

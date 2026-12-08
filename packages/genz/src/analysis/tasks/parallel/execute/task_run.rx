@@ -1,0 +1,50 @@
+<Module>
+    <Type from="model" as="Parallel" />
+
+    <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
+
+    <If on={$in.task_start != null}>
+        <If on={$in.resume != null && $in.resume.state.pending != null}>
+            <Call fn="pending/get_task" in={$in.resume.state.pending} />
+
+            <If on={$ctx.get_task != null}>
+                <Call
+                    fn="task_in"
+                    in={{
+                        eval: $in,
+                        task_start: $in.task_start,
+                        prepared: $ctx.get_task,
+                        reply: $in.resume.action
+                    }}
+                />
+
+                <Call module="../../start/execute/run" />
+
+                <Call fn="task_out" />
+
+                <Return value={$ctx.task_out} />
+            </If>
+        </If>
+
+        <Call
+            fn="task_in"
+            in={{
+                eval: $in,
+                task_start: $in.task_start
+            }}
+        />
+
+        <Call module="../../start/execute/run" />
+
+        <Call fn="task_out" />
+
+        <Return value={$ctx.task_out} />
+    </If>
+
+    <Return
+        value={{
+            uses_context: false,
+            uses_io: false
+        }}
+    />
+</Module>

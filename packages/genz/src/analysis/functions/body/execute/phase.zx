@@ -1,10 +1,18 @@
+import type { Receipt, Request as Work } from "../../../expressions/evaluate/requests"
+import type { Effects } from "../../../statements/emit/set_effects"
+import type {
+    Outcome as StatementOutcome,
+    SelectionBinding
+} from "../../../statements/traversal/execute/model"
 import type { Output as Placement } from "../../../uniqueness/order/placement_model"
+import type { Storage as LocalsStorage } from "../../../value/locals/registration"
 import type { Published, Request as Prelude } from "../../prelude/model"
 import type { Output as ValueMode } from "../../value_mode/model"
 import type { Input as Body, Output } from "./model"
 
 export enum Stage {
     Prepare,
+    Statements,
     Contracts,
     PredicateOpen,
     Prelude,
@@ -35,10 +43,23 @@ export type Preparation = {
     read_fill: u64
 }
 
+export type StatementsSync = {
+    names: u8[][],
+    used: bool[],
+    symbols: LocalsStorage
+}
+
+export type StatementWork = {
+    work: Work,
+    symbols: LocalsStorage
+}
+
 export type State = {
     stage: Stage,
     value: bool,
     errors?: u8[][],
+    stmt?: StatementOutcome,
+    effects: Effects,
     statements: u64,
     contract_index: u64,
     contract_spans: u64[],
@@ -49,6 +70,8 @@ export type State = {
 export type Reply = {
     predicate?: u32,
     statements: u64,
+    stmt_sync?: StatementsSync,
+    stmt_receipt?: Receipt,
     prelude?: PreludeState,
     references: u64[]
 }
@@ -66,8 +89,11 @@ export type Resume = Input.Omit("state") & {
 export type Outcome = {
     state?: State,
     result?: Output,
+    effects?: Effects,
     open_value?: ValueScope,
     prepare?: Preparation,
+    stmt_work?: StatementWork,
+    stmt_binding?: SelectionBinding,
     open_predicate?: Predicate,
     read_prelude?: bool,
     publish?: Published

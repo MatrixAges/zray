@@ -8,13 +8,6 @@ import type {
 } from "../facts/workflow/model"
 import type { Outcome as LowerFunctionBodyOutput } from "../functions/body/execute/phase"
 import type {
-    IterationOutcome as LowerIterationCallOutput
-} from "../invocation/execution/iteration_model"
-import type { Execution as LowerInvocationOutput } from "../invocation/execution/model"
-import type {
-    Output as IterationLiteralsOutput
-} from "../iteration/literals/evaluate_model"
-import type {
     Published as IterationTypesEmitOutput
 } from "../iteration/types/emit/execute_model"
 import type {
@@ -26,8 +19,6 @@ import type {
 import type {
     Output as LowerModuleSignaturesOutput
 } from "../module/workflow/execute/signature/workflow"
-import type { Output as DirectAstRangeOutput } from "../node_headers/direct"
-import type { Outcome as LowerScopeBindingsOutput } from "../scope/bindings/step_model"
 import type { Response as ExecuteSimdOutput } from "../simd/execute/model"
 import type {
     Emitted as StateConversionEmitOutput
@@ -35,7 +26,6 @@ import type {
 import type {
     Converted as StateEntryEmitOutput
 } from "../state/entry/emit/execute_model"
-import type { Outcome as ExecuteTaskStartOutput } from "../tasks/start/execute/request"
 import type { Output as SharedStateOutput } from "../types/cache/prepare_model"
 
 export type SharedStateWrapped = {
@@ -54,8 +44,6 @@ export type StateEntryEmitResponse = StateEntryEmitOutput
 
 export type StateConversionEmitResponse = StateConversionEmitOutput
 
-export type DirectAstRangeResponse = DirectAstRangeOutput
-
 export type AnalysisWorkflowResponse = AnalysisWorkflowOutput
 
 export type AnalysisReentryResponse = AnalysisReentryOutput
@@ -70,19 +58,9 @@ export type LowerEntryDeclarationsResponse = LowerEntryDeclarationsOutput
 
 export type LowerFunctionDeclarationsResponse = LowerFunctionDeclarationsOutput
 
-export type LowerInvocationResponse = LowerInvocationOutput
-
 export type IterationTypesEmitResponse = IterationTypesEmitOutput
 
 export type ConstructionResponse = u32
-
-export type LowerIterationCallResponse = LowerIterationCallOutput
-
-export type ExecuteTaskStartResponse = ExecuteTaskStartOutput
-
-export type LowerScopeBindingsResponse = LowerScopeBindingsOutput
-
-export type IterationLiteralsResponse = IterationLiteralsOutput
 
 export type LowerBufferedResponse = LowerBufferedOutput
 
@@ -95,7 +73,6 @@ export enum Response {
     GrowthDelivery(GrowthDeliveryResponse),
     StateEntryEmit(StateEntryEmitResponse),
     StateConversionEmit(StateConversionEmitResponse),
-    DirectAstRange(DirectAstRangeResponse),
     AnalysisWorkflow(AnalysisWorkflowResponse),
     AnalysisReentry(AnalysisReentryResponse),
     BasisWorkflow(BasisWorkflowResponse),
@@ -103,13 +80,8 @@ export enum Response {
     LowerFunctionBody(LowerFunctionBodyResponse),
     LowerEntryDeclarations(LowerEntryDeclarationsResponse),
     LowerFunctionDeclarations(LowerFunctionDeclarationsResponse),
-    LowerInvocation(LowerInvocationResponse),
     IterationTypesEmit(IterationTypesEmitResponse),
     Construction(ConstructionResponse),
-    LowerIterationCall(LowerIterationCallResponse),
-    ExecuteTaskStart(ExecuteTaskStartResponse),
-    LowerScopeBindings(LowerScopeBindingsResponse),
-    IterationLiterals(IterationLiteralsResponse),
     LowerBuffered(LowerBufferedResponse),
     ExecuteSimd(ExecuteSimdResponse)
 }

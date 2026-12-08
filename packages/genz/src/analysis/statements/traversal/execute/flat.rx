@@ -3,19 +3,25 @@
 
     <Args
         in={Execution.Planned & {
-            stack: Execution.StackView & Execution.ScopeCheckpoint
+            checkpoint: Execution.ScopeCheckpoint
         }}
         out={Execution.Outcome}
     />
 
     <Call
         fn="open_scope"
-        in={$in.pick([
-            "context",
-            "first",
-            "count",
-            "stack"
-        ])}
+        in={{
+            ...$in.pick([
+                "context",
+                "first",
+                "count"
+            ]),
+            stack: {
+                keys: $in.symbols.stack_keys,
+                buckets: $in.symbols.stack_buckets,
+                ...$in.checkpoint
+            }
+        }}
     />
 
     <Call
@@ -37,7 +43,7 @@
     <Call
         module="flat_rows"
         in={{
-            flat: $in.omit(["stack"]),
+            flat: $in.omit(["checkpoint"]),
             stack: $ctx.open_scope.checkpoint,
             rows: $ctx.range
         }}

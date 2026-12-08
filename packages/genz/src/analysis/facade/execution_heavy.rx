@@ -36,39 +36,6 @@
                 <Return value={$ctx.wrap_lower_parallel} />
             </If>
         </Case>
-
-        <Case value={Facade.Op.ExecuteTransform}>
-            <Call fn="exec_heavy_tagged/unwrap_execute_transform" in={$in} />
-
-            <If on={$ctx.unwrap_execute_transform != null}>
-                <Call
-                    module="../transform/execute/run"
-                    in={$ctx.unwrap_execute_transform}
-                />
-
-                <Call fn="exec_heavy_tagged/wrap_execute_transform" />
-
-                <Return value={$ctx.wrap_execute_transform} />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.ExecuteStatementTraversal}>
-            <Call
-                fn="exec_heavy_tagged/unwrap_execute_statement_traversal"
-                in={$in}
-            />
-
-            <If on={$ctx.unwrap_execute_statement_traversal != null}>
-                <Call
-                    module="../statements/traversal/execute/run"
-                    in={$ctx.unwrap_execute_statement_traversal}
-                />
-
-                <Call fn="exec_heavy_tagged/wrap_execute_statement_traversal" />
-
-                <Return value={$ctx.wrap_execute_statement_traversal} />
-            </If>
-        </Case>
     </Switch>
 
     <Call fn="exec_heavy_tagged/empty_response" in={true} />

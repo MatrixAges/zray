@@ -1,0 +1,33 @@
+<Module>
+    <Type from="buffered_model" as="Buffered" />
+    <Type from="../../iteration/literals/evaluate_model" as="Literal" />
+
+    <Args
+        in={{
+            source: Literal.Source,
+            reads: u64[],
+            prepare: Literal.Prepared
+        }}
+        out={Buffered.Output}
+    />
+
+    <Call
+        module="../../iteration/literals/build"
+        in={{
+            source: $in.source,
+            prepare: $in.prepare
+        }}
+    />
+
+    <Call
+        module="lit_eval"
+        in={{
+            source: $in.source,
+            reads: $in.reads,
+            prepare: $in.prepare,
+            output: $ctx.build
+        }}
+    />
+
+    <Return value={$ctx.lit_eval} />
+</Module>

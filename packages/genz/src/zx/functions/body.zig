@@ -10,6 +10,9 @@ const BodyInput = zx.facade.DerefField(Execution, "source");
 const Outcome = zx.facade.DerefOne(entry.Output);
 const Reply = zx.facade.DerefField(Execution, "reply");
 const PreludeState = zx.facade.DerefOptionalField(Reply, "prelude");
+const StmtSync = zx.facade.DerefOptionalField(Reply, "stmt_sync");
+const StmtReceipt = zx.facade.DerefOptionalField(Reply, "stmt_receipt");
+const StatementsSource = zx.facade.DerefOptionalField(BodyInput, "statements");
 pub const Result = @typeInfo(@FieldType(Outcome, "result")).optional.child;
 
 pub const Request = struct {
@@ -83,35 +86,9 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
         .known = self.function_errors,
     };
 
-    var input: BodyInput = .{
-        .frame = @ptrCast(self),
-        .writer = zx.columns.pointer(@FieldType(BodyInput, "writer"), &writer),
-        .name = request.name,
-        .input_id = @backingInt(program.input_type),
-        .output_id = @backingInt(program.output_type),
-        .store_count = program.stores.count(),
-        .exported = request.exported,
-        .inlined = self.entry_flags.inlined,
-        .io = self.entry_flags.io,
-        .process = self.entry_flags.process,
-        .parallel = self.entry_flags.parallel,
-        .value = self.value_output,
-        .value_mode = value_mode,
-        .public_value = self.public_value_output,
-        .thread = self.thread_state,
-        .borrow_input = self.borrow_input,
-        .placement = zx.facade.ref(@FieldType(BodyInput, "placement"), &placement_val),
-        .contracts = zx.facade.ref(@FieldType(BodyInput, "contracts"), &contracts_val),
-        .transaction = zx.facade.ref(@FieldType(BodyInput, "transaction"), &transaction_val),
-        .error_source = zx.facade.ref(@FieldType(BodyInput, "error_source"), &error_source_val),
-        .selected_function = if (self.self_function) |id| @backingInt(id) else null,
-        .prototype_only = request.prototype_only,
-        .prototype_errors = request.errors,
-        .adapter = if (request.adapter) |adapter| @backingInt(adapter) else null,
-        .names_count = self.names.len,
-        .used_count = self.used.len,
-        .read_count = self.cache_reads.len,
-    };
+    const stmt_plain = !request.prototype_only and request.adapter == null;
+    var stmt_src: StatementsSource = if (stmt_plain) .{ .function_modes = zx.columns.slice(@FieldType(StatementsSource, "function_modes"), program.functions.store_modes), .io_functions = self.io_functions, .modules = self.function_modules, .local_regular = self.local_regular_function, .state_active = self.state_active, .scalar = self.entry_flags.scalar, .symbol_types = program.symbols.types, .symbol_names = program.symbols.names, .queries = zx.columns.slice(@FieldType(StatementsSource, "queries"), queries), .selected = self.state_plan.selected, .constructed_outputs = self.constructed_outputs, .value_functions = self.value_functions } else undefined;
+    var input: BodyInput = .{ .frame = @ptrCast(self), .writer = zx.columns.pointer(@FieldType(BodyInput, "writer"), &writer), .name = request.name, .input_id = @backingInt(program.input_type), .output_id = @backingInt(program.output_type), .store_count = program.stores.count(), .exported = request.exported, .inlined = self.entry_flags.inlined, .io = self.entry_flags.io, .process = self.entry_flags.process, .parallel = self.entry_flags.parallel, .value = self.value_output, .value_mode = value_mode, .public_value = self.public_value_output, .thread = self.thread_state, .borrow_input = self.borrow_input, .placement = zx.facade.ref(@FieldType(BodyInput, "placement"), &placement_val), .contracts = zx.facade.ref(@FieldType(BodyInput, "contracts"), &contracts_val), .transaction = zx.facade.ref(@FieldType(BodyInput, "transaction"), &transaction_val), .error_source = zx.facade.ref(@FieldType(BodyInput, "error_source"), &error_source_val), .selected_function = if (self.self_function) |id| @backingInt(id) else null, .prototype_only = request.prototype_only, .prototype_errors = request.errors, .adapter = if (request.adapter) |adapter| @backingInt(adapter) else null, .names_count = self.names.len, .used_count = self.used.len, .read_count = self.cache_reads.len, .statements = if (stmt_plain) zx.facade.ref(@FieldType(BodyInput, "statements"), &stmt_src) else null };
 
     defer if (!request.prototype_only) {
         self.placement = .{};
@@ -121,17 +98,47 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
 
     defer value_scope.close(self);
 
-    const empty: Reply = .{ .statements = 0, .predicate = null, .prelude = null, .references = &.{} };
+    const Members = @import("../members.zig");
+    var saved_state: @TypeOf(self.state_symbols.current().*) = undefined;
+    var saved_stack: @TypeOf(self.stack_symbols.current().*) = undefined;
+    var synced_symbols = false;
+
+    defer if (synced_symbols) {
+        self.state_symbols.current().* = saved_state;
+        self.stack_symbols.current().* = saved_stack;
+    };
+
+    var selections: std.ArrayList(@FieldType(Lower, "cache").Binding) = .empty;
+
+    errdefer while (selections.items.len != 0) selections.pop().?.restore();
+
+    const empty: Reply = .{ .statements = 0, .predicate = null, .stmt_sync = null, .stmt_receipt = null, .prelude = null, .references = &.{} };
     var reply = empty;
     var req: Execution = .{ .source = zx.facade.ref(@FieldType(Execution, "source"), &input), .state = null, .reply = zx.facade.ref(@FieldType(Execution, "reply"), &reply) };
+    var stmt_sync: StmtSync = undefined;
+    var stmt_receipt: StmtReceipt = undefined;
     var prelude_state: PreludeState = undefined;
 
     while (true) {
         const outcome = entry.executeCanonical(temporary, req) catch |err| return publication.failure(err);
 
+        if (outcome.effects) |eff| {
+            self.uses_context = self.uses_context or eff.uses_context;
+            self.uses_parallel = self.uses_parallel or eff.uses_parallel;
+            self.uses_io = self.uses_io or eff.uses_io;
+            self.uses_allocator = self.uses_allocator or eff.uses_parallel;
+        }
+
         if (outcome.result) |result| return result;
 
         reply = empty;
+
+        if (synced_symbols and outcome.stmt_work == null and outcome.stmt_binding == null) {
+            self.state_symbols.current().* = saved_state;
+            self.stack_symbols.current().* = saved_stack;
+
+            synced_symbols = false;
+        }
 
         if (outcome.open_value) |value| {
             try value_scope.open(self, value.mode);
@@ -139,6 +146,13 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
 
             self.borrow_input = self.shouldBorrowInput(request.internal);
             input.borrow_input = self.borrow_input;
+            input.value = self.value_output;
+
+            if (stmt_plain) {
+                stmt_src.state_active = self.state_active;
+                input.statements = zx.facade.ref(@FieldType(BodyInput, "statements"), &stmt_src);
+            }
+
             req.source = zx.facade.ref(@FieldType(Execution, "source"), &input);
         } else if (outcome.prepare) |prepare| {
             self.placement = .{ .scratch_sites = prepare.placement.sites, .scratch_loops = prepare.placement.iterations, .store_backed = prepare.placement.store_backed, .ephemeral_getters = prepare.placement.ephemeral_getters, .proven_bounds = prepare.proven_bounds };
@@ -151,7 +165,31 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
             @memset(self.cache_reads, prepare.read_fill);
 
             self.allows_allocation = prepare.allows_allocation;
-            reply.statements = publication.packSpan(try self.statements(program.body.block()));
+
+            if (outcome.state.?.stage == .Statements) {
+                saved_state = self.state_symbols.current().*;
+                saved_stack = self.stack_symbols.current().*;
+                stmt_sync = .{ .names = self.names, .used = self.used, .symbols = Members.readStorage(&self.state_symbols, &self.stack_symbols, @FieldType(StmtSync, "symbols")) };
+                reply.stmt_sync = zx.facade.ref(@FieldType(Reply, "stmt_sync"), &stmt_sync);
+            }
+        } else if (outcome.stmt_work) |pending| {
+            synced_symbols = true;
+
+            Members.installStorage(&self.state_symbols, &self.stack_symbols, pending.symbols);
+
+            stmt_receipt = try @import("../expressions/requests.zig").resolve(self, temporary, pending.work, StmtReceipt);
+            stmt_sync = .{ .names = self.names, .used = self.used, .symbols = Members.readStorage(&self.state_symbols, &self.stack_symbols, @FieldType(StmtSync, "symbols")) };
+            reply.stmt_receipt = zx.facade.ref(@FieldType(Reply, "stmt_receipt"), &stmt_receipt);
+            reply.stmt_sync = zx.facade.ref(@FieldType(Reply, "stmt_sync"), &stmt_sync);
+        } else if (outcome.stmt_binding) |binding| {
+            if (binding.reference) |ref_id| {
+                try selections.ensureUnusedCapacity(temporary, 1);
+
+                selections.appendAssumeCapacity(try self.cache.bind(self.allocator, @fromBackingInt(binding.subject), @fromBackingInt(ref_id)));
+            } else selections.pop().?.restore();
+
+            stmt_sync = .{ .names = self.names, .used = self.used, .symbols = Members.readStorage(&self.state_symbols, &self.stack_symbols, @FieldType(StmtSync, "symbols")) };
+            reply.stmt_sync = zx.facade.ref(@FieldType(Reply, "stmt_sync"), &stmt_sync);
         } else if (outcome.open_predicate) |predicate| {
             const scope = @import("scope.zig");
             var pred = scope.inherit(self, .Predicate);

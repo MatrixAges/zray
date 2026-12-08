@@ -1,0 +1,60 @@
+import {
+    Outcome as StmtOutcome,
+    WalkPause
+} from "../../../../statements/traversal/execute/model"
+
+import type { Request as Work } from "../../../../expressions/evaluate/requests"
+import type { Effects } from "../../../../statements/emit/set_effects"
+import type { SelectionBinding } from "../../../../statements/traversal/execute/model"
+import type { Storage as LocalsStorage } from "../../../../value/locals/registration"
+
+export type StatementWork = {
+    work: Work,
+    symbols: LocalsStorage
+}
+
+export type Done = {
+    span: u64,
+    effects: Effects
+}
+
+export type Input = StmtOutcome
+
+export type Output = {
+    done?: Done,
+    work?: StatementWork,
+    binding?: SelectionBinding
+}
+
+export default function (in: Input): Output {
+    return match in {
+        StmtOutcome.Result(done) => {
+            done: {
+                span: done.result.span ?? 0,
+                effects: {
+                    uses_context: done.result.uses_context,
+                    uses_parallel: done.result.uses_parallel,
+                    uses_io: done.result.uses_io
+                }
+            }
+        },
+        StmtOutcome.FlatWork(fw) => {
+            work: {
+                work: fw.work,
+                symbols: fw.flat.symbols
+            }
+        },
+        StmtOutcome.Walk(w) =>
+            match w.pause {
+                WalkPause.Work(work) => {
+                    work: {
+                        work,
+                        symbols: w.walk.symbols
+                    }
+                },
+                WalkPause.Binding(binding) => {
+                    binding
+                }
+            }
+    }
+}

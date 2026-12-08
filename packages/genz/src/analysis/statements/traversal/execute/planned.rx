@@ -5,17 +5,25 @@
 
     <If on={$in.plan.flat}>
         <Call
-            fn="outcome/flat_open"
+            module="locals/enter"
             in={{
-                flat: $in,
-                open: $in.pick([
-                    "first",
-                    "count"
-                ])
+                context: $in.context,
+                symbols: $in.symbols,
+                first: $in.first,
+                count: $in.count
             }}
         />
 
-        <Return value={$ctx.flat_open} />
+        <Call
+            module="flat"
+            in={{
+                ...$in,
+                symbols: $ctx.enter.symbols,
+                checkpoint: $ctx.enter.checkpoint
+            }}
+        />
+
+        <Return value={$ctx.flat} />
     </If>
 
     <Call
@@ -23,7 +31,8 @@
         in={$in.pick([
             "context",
             "plan",
-            "effects"
+            "effects",
+            "symbols"
         ])}
     />
 

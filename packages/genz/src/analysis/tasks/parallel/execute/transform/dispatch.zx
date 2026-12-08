@@ -1,0 +1,46 @@
+import { Outcome } from "../../../../transform/execute/run_model"
+import { HostAction, PendingState } from "../model"
+
+import type { Dispatch as Output } from "../model"
+
+export type Input = Outcome
+
+export default function (in: Input): Output {
+    return match in {
+        Outcome.Root(root) => {
+            uses_context: false,
+            uses_io: false,
+            expression: root
+        },
+        Outcome.Work(w) => {
+            uses_context: false,
+            uses_io: false,
+            work: {
+                expression: {
+                    id: w.child,
+                    layout: false
+                }
+            },
+            pending: PendingState.Transform(in)
+        },
+        Outcome.Collection(tail) => {
+            uses_context: false,
+            uses_io: false,
+            used_symbol: tail.source.element_symbol,
+            action: HostAction.Continue,
+            pending: PendingState.Transform(in)
+        },
+        Outcome.Scope(scoped) => {
+            uses_context: false,
+            uses_io: false,
+            action: HostAction.TransformScope(scoped.members),
+            pending: PendingState.Transform(in)
+        },
+        Outcome.SortWorker(sw) => {
+            uses_context: false,
+            uses_io: false,
+            action: HostAction.SortWorker(sw),
+            pending: PendingState.Transform(in)
+        }
+    }
+}

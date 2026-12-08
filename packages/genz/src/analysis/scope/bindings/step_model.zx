@@ -1,4 +1,8 @@
 import type { Receipt, Request as Work } from "../../expressions/evaluate/requests"
+import type {
+    Indices as LocalsIndices,
+    Request as LocalsRequest
+} from "../../value/locals/registration"
 import type { Active } from "../reuse/model"
 import type { Output as BorrowAliases } from "./alias_borrowed"
 import type { Cursor } from "./collect"
@@ -21,8 +25,13 @@ export type IterationRequest = {
     receipt: Receipt
 }
 
+export type StartRequest = {
+    source: Source,
+    locals?: LocalsRequest
+}
+
 export enum Request {
-    Start(Source),
+    Start(StartRequest),
     Bindings(BindingsRequest),
     Collect(CollectRequest),
     Iteration(IterationRequest)
@@ -30,6 +39,7 @@ export enum Request {
 
 export type Preparation = {
     bindings: Input,
+    storage?: LocalsIndices,
     locals?: u32[],
     names?: Active.Pick("updates", "restore", "alias_sources"),
     borrow_aliases?: BorrowAliases.Pick("updates", "restore"),

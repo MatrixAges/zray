@@ -1,0 +1,85 @@
+import { HostReply } from "./model"
+
+import type { Request } from "../../start/execute/request"
+import type { Prepared } from "../../worker/execute/step_model"
+import type {
+    Evaluation,
+    TaskStartInput,
+    TransformSortReply
+} from "./model"
+
+export type Input = {
+    eval: Evaluation,
+    task_start: TaskStartInput,
+    prepared?: Prepared,
+    reply?: HostReply
+}
+
+export type Output = Request
+
+export default function (in: Input): Output {
+    const eval = in.eval
+    const ts = in.task_start
+
+    const body: TransformSortReply? = match {
+        in.reply != null =>
+            match in.reply {
+                HostReply.TaskBody(v) => v,
+                _ => null
+            },
+        _ => null
+    }
+
+    const names = match {
+        body != null => body.state.names,
+        _ => eval.references.names
+    }
+
+    const open = {
+        source: {
+            lower: eval.frame,
+            writer: ts.source.writer,
+            auxiliary_base: ts.auxiliary_base,
+            task: ts.source.task,
+            expressions: eval.expressions.pick([
+                "types",
+                "lhs",
+                "extra",
+                "rhs"
+            ]),
+            types: eval.types.pick([
+                "first",
+                "second",
+                "names"
+            ]),
+            symbol_types: eval.object.symbol_types,
+            process: ts.process
+        },
+        names
+    }
+
+    if (in.prepared != null && body != null) {
+        return {
+            open,
+            body: {
+                prepared: in.prepared,
+                lowered: body.value,
+                state: body.state
+            },
+            start: {
+                source: ts.source,
+                process: ts.process,
+                names: eval.references.names,
+                borrow_input: ts.borrow_input,
+                borrowed_symbols: eval.references.borrowed_symbols,
+                count: eval.references.stack.count,
+                keys: eval.references.stack.keys,
+                buckets: eval.references.stack.buckets
+            }
+        }
+    }
+
+    return {
+        open
+    }
+}

@@ -1,0 +1,70 @@
+<Module>
+    <Type from="buffered_model" as="Buffered" />
+    <Type from="../../iteration/literals/evaluate_model" as="Literal" />
+
+    <Args
+        in={{
+            source: Literal.Source,
+            reads: u64[],
+            cursor?: Buffered.LiteralCursor,
+            value?: u32,
+            prior?: u64
+        }}
+        out={Buffered.Output}
+    />
+
+    <If on={$in.cursor != null}>
+        <Call
+            fn="lit_next"
+            in={{
+                source: $in.source,
+                cursor: $in.cursor,
+                value: $in.value ?? 0,
+                prior: $in.prior
+            }}
+        />
+
+        <Call module="../../iteration/literals/build" />
+
+        <Call
+            module="lit_eval"
+            in={{
+                source: $in.source,
+                reads: $in.reads,
+                prepare: $in.cursor.prepare,
+                output: $ctx.build
+            }}
+        />
+
+        <Return value={$ctx.lit_eval} />
+    </If>
+
+    <Call
+        module="../../iteration/literals/build"
+        in={{
+            source: $in.source
+        }}
+    />
+
+    <If on={$ctx.build.prepare != null}>
+        <Call
+            module="lit_run"
+            in={{
+                source: $in.source,
+                reads: $in.reads,
+                prepare: $ctx.build.prepare
+            }}
+        />
+
+        <Return value={$ctx.lit_run} />
+    </If>
+
+    <Return
+        value={{
+            ready: {
+                expression: $ctx.build.root ?? 0,
+                reused: false
+            }
+        }}
+    />
+</Module>

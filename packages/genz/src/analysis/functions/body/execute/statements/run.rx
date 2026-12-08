@@ -1,0 +1,69 @@
+<Module>
+    <Type from="../phase" as="Phase" />
+
+    <Args in={Phase.Resume} out={Phase.Outcome} />
+
+    <If on={$in.source.statements != null && $in.reply.stmt_sync != null}>
+        <Call
+            fn="request"
+            in={{
+                source: $in.source,
+                statements: $in.source.statements,
+                sync: $in.reply.stmt_sync,
+                prior: $in.state.stmt,
+                receipt: $in.reply.stmt_receipt
+            }}
+        />
+
+        <Call
+            module="../../../../statements/traversal/execute/run"
+        />
+
+        <Call fn="outcome" />
+
+        <If on={$ctx.outcome.done != null}>
+            <Call
+                module="../contracts"
+                in={{
+                    source: $in.source,
+                    state: {
+                        ...$in.state,
+                        stage: Phase.Stage.Contracts,
+                        stmt: null,
+                        statements: $ctx.outcome.done.span,
+                        effects: $ctx.outcome.done.effects
+                    },
+                    reply: $in.reply
+                }}
+            />
+
+            <Return value={$ctx.contracts} />
+        </If>
+
+        <Return
+            value={{
+                state: {
+                    ...$in.state,
+                    stmt: $ctx.run
+                },
+                stmt_work: $ctx.outcome.work,
+                stmt_binding: $ctx.outcome.binding
+            }}
+        />
+    </If>
+
+    <Call
+        module="../contracts"
+        in={{
+            source: $in.source,
+            state: {
+                ...$in.state,
+                stage: Phase.Stage.Contracts,
+                stmt: null
+            },
+            reply: $in.reply
+        }}
+    />
+
+    <Return value={$ctx.contracts} />
+</Module>

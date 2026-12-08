@@ -61,7 +61,55 @@
             <Call fn="request/unwrap_start" in={$in} />
 
             <If on={$ctx.unwrap_start != null}>
-                <Call module="prepare_scope" in={$ctx.unwrap_start} />
+                <If on={$ctx.unwrap_start.locals != null}>
+                    <Call
+                        module="../../value/locals/block"
+                        in={$ctx.unwrap_start.locals}
+                    />
+
+                    <Call
+                        fn="locals"
+                        in={{
+                            source: $ctx.unwrap_start.source,
+                            storage: $ctx.block
+                        }}
+                    />
+
+                    <Call module="prepare_scope" />
+
+                    <Call
+                        fn="changed"
+                        in={{
+                            prepared: $ctx.prepare_scope,
+                            before: $ctx.unwrap_start.locals.storage.pick([
+                                "state_count",
+                                "state_keys",
+                                "state_buckets",
+                                "stack_count",
+                                "stack_keys",
+                                "stack_buckets"
+                            ]),
+                            after: $ctx.block
+                        }}
+                    />
+
+                    <If on={!$ctx.changed.pause}>
+                        <Call
+                            module="lower_bindings"
+                            in={{
+                                source: $ctx.prepare_scope.bindings
+                            }}
+                        />
+
+                        <Return value={$ctx.lower_bindings} />
+                    </If>
+
+                    <Call fn="outcome/prepared" in={$ctx.changed.prepared} />
+
+                    <Return value={$ctx.prepared} />
+                </If>
+
+                <Call module="prepare_scope" in={$ctx.unwrap_start.source} />
 
                 <If
                     on={$ctx.prepare_scope.locals == null &&

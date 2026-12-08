@@ -1,0 +1,132 @@
+import { Request } from "../../../../scope/bindings/step_model"
+
+import type { Receipt } from "../../../../expressions/evaluate/requests"
+import type { Request as ScopeRequest } from "../../../../scope/bindings/step_model"
+import type { Outcome as ScopeOutcome } from "../../../../scope/bindings/step_model"
+import type { Evaluation, ScopePending, ScopeSource } from "../model"
+
+export type Input = {
+    evaluation: Evaluation,
+    scope: ScopeSource,
+    pending: ScopePending
+}
+
+export type Output = ScopeRequest?
+
+export default function (in: Input): Output {
+    const e = in.evaluation
+    const used = in.scope.used
+
+    const receipt: Receipt? = match {
+        e.resume != null => e.resume.receipt,
+        _ => null
+    }
+
+    return match in.pending.step {
+        ScopeOutcome.Prepared(prep) =>
+            Request.Bindings({
+                bindings: {
+                    source: {
+                        ...prep.bindings,
+                        names: e.references.names,
+                        selection: {
+                            ...prep.bindings.selection,
+                            used
+                        }
+                    },
+                    selection: null,
+                    receipt: null
+                },
+                receipt: null
+            }),
+        ScopeOutcome.BindingsWork(bw) =>
+            Request.Bindings({
+                bindings: {
+                    ...bw.bindings,
+                    source: {
+                        ...bw.bindings.source,
+                        names: e.references.names,
+                        selection: {
+                            ...bw.bindings.source.selection,
+                            used
+                        }
+                    },
+                    selection: match {
+                        bw.bindings.selection != null => {
+                            ...bw.bindings.selection,
+                            used
+                        },
+                        _ => null
+                    }
+                },
+                receipt
+            }),
+        ScopeOutcome.CollectWork(cw) =>
+            Request.Collect({
+                cursor: {
+                    ...cw.cursor,
+                    source: {
+                        ...cw.cursor.source,
+                        names: e.references.names,
+                        selection: {
+                            ...cw.cursor.source.selection,
+                            used
+                        }
+                    },
+                    selection: {
+                        ...cw.cursor.selection,
+                        used
+                    }
+                },
+                receipt
+            }),
+        ScopeOutcome.IterationWork(iw) =>
+            match {
+                receipt != null =>
+                    Request.Iteration({
+                        iteration: {
+                            ...iw.iteration,
+                            source: {
+                                ...iw.iteration.source,
+                                names: e.references.names,
+                                selection: {
+                                    ...iw.iteration.source.selection,
+                                    used
+                                }
+                            },
+                            selection: {
+                                ...iw.iteration.selection,
+                                used
+                            }
+                        },
+                        receipt
+                    }),
+                _ => Request.Iteration({
+                    iteration: iw.iteration,
+                    receipt: {
+                        expression: 0
+                    }
+                })
+            },
+        ScopeOutcome.Reused(cursor) =>
+            Request.Collect({
+                cursor: {
+                    ...cursor,
+                    source: {
+                        ...cursor.source,
+                        names: e.references.names,
+                        selection: {
+                            ...cursor.source.selection,
+                            used
+                        }
+                    },
+                    selection: {
+                        ...cursor.selection,
+                        used
+                    }
+                },
+                receipt: null
+            }),
+        _ => null
+    }
+}

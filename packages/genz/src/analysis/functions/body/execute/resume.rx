@@ -9,15 +9,18 @@
         <Return value={$ctx.lower} />
     </If>
 
+    <If on={$in.state.stage == Phase.Stage.Statements}>
+        <Call module="statements/run" in={$in} />
+
+        <Return value={$ctx.run} />
+    </If>
+
     <If on={$in.state.stage == Phase.Stage.Contracts}>
         <Call
             module="contracts"
             in={{
                 source: $in.source,
-                state: {
-                    ...$in.state,
-                    statements: $in.reply.statements
-                },
+                state: $in.state,
                 reply: $in.reply
             }}
         />
@@ -87,7 +90,8 @@
 
     <Return
         value={{
-            result: $ctx.finish
+            result: $ctx.finish,
+            effects: $in.state.effects
         }}
     />
 </Module>

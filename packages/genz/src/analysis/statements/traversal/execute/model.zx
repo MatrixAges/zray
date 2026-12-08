@@ -10,30 +10,14 @@ import type { Receipt, Request as Work } from "../../../expressions/evaluate/req
 import type {
     Environment as References
 } from "../../../functions/requests/reference/model"
+import type { Facts as LocalsFacts } from "../../../value/locals/model"
+import type { Storage as LocalsStorage } from "../../../value/locals/registration"
 import type { Effects } from "../../emit/set_effects"
 import type { Write } from "../commit"
-import type { Action, Rows, Schedule } from "../model"
+import type { Action, Schedule } from "../model"
 import type { Plan } from "./statement_plan"
 
-export type Control = Rows & ControlTable.Pick(
-    "evaluations",
-    "constant_symbols",
-    "constant_values",
-    "results",
-    "branch_conditions",
-    "setter_slots",
-    "setter_values",
-    "destructure_values",
-    "destructure_first",
-    "destructure_count",
-    "destructure_symbols",
-    "selection_subjects",
-    "selection_exhaustive",
-    "parallel_first",
-    "parallel_count",
-    "parallel_values",
-    "parallel_symbols"
-)
+export type Control = ControlTable
 
 export type ScopeRange = {
     first: u32,
@@ -97,13 +81,15 @@ export type Context = {
     value_output: bool,
     state_active: bool,
     public_value_output: bool,
-    thread: bool
+    thread: bool,
+    locals: LocalsFacts
 }
 
 export type Input = {
     context: Context,
     first: u32,
-    count: u32
+    count: u32,
+    symbols: LocalsStorage
 }
 
 export type Planned = Input & {
@@ -115,7 +101,7 @@ export type Published = Effects & {
     span?: u64
 }
 
-export type Run = Planned.Pick("context", "plan", "effects")
+export type Run = Planned.Pick("context", "plan", "effects", "symbols")
 
 export type Step = Input.Pick("context") & {
     state: State,
@@ -195,8 +181,6 @@ export type ScopeWalk =
 export enum SchedulePause {
     Rows(ScopeWalk),
     Work(Work),
-    Open(ScopeRange),
-    Close(ScopeCheckpoint),
     Binding(SelectionBinding)
 }
 
@@ -211,11 +195,6 @@ export type ScheduleWalk = Run & {
     pause?: SchedulePause
 }
 
-export type FlatRequest = {
-    flat: Planned,
-    stack: StackView & ScopeCheckpoint
-}
-
 export type FlatRowsRequest = {
     flat: Planned,
     stack: ScopeCheckpoint,
@@ -228,40 +207,26 @@ export type WalkReceipt = {
     receipt: Receipt
 }
 
-export type WalkStack = {
-    walk: ScheduleWalk,
-    stack: StackView & ScopeCheckpoint
-}
-
 export enum Request {
     Start(Input),
-    Flat(FlatRequest),
     FlatRows(FlatRowsRequest),
     Walk(ScheduleWalk),
-    WalkReceipt(WalkReceipt),
-    WalkStack(WalkStack)
+    WalkReceipt(WalkReceipt)
 }
 
 export type ResultOutcome = {
-    result: Published,
-    close?: ScopeCheckpoint
-}
-
-export type FlatOpenOutcome = {
-    flat: Planned,
-    open: ScopeRange
+    result: Published
 }
 
 export type FlatWorkOutcome = {
     flat: Planned,
+    stack: ScopeCheckpoint,
     rows: ScopeWalk,
     work: Work
 }
 
 export enum WalkPause {
     Work(Work),
-    Open(ScopeRange),
-    Close(ScopeCheckpoint),
     Binding(SelectionBinding)
 }
 
@@ -272,7 +237,6 @@ export type WalkOutcome = {
 
 export enum Outcome {
     Result(ResultOutcome),
-    FlatOpen(FlatOpenOutcome),
     FlatWork(FlatWorkOutcome),
     Walk(WalkOutcome)
 }

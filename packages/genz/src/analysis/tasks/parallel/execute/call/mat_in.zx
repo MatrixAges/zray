@@ -1,0 +1,83 @@
+import type { StatementSpan } from "ast_rows"
+import type { Receipt } from "../../../../expressions/evaluate/requests"
+import type {
+    BorrowedOperand
+} from "../../../../value/call/argument/borrow/model"
+import type {
+    ObjectSource,
+    Pending as MaterializePending,
+    Run as MaterializeRun
+} from "../../../../value/call/argument/materialize/model"
+import type { Evaluation, MaterializeInput } from "../model"
+
+export type Input = {
+    eval: Evaluation,
+    mat: MaterializeInput,
+    pending?: MaterializePending,
+    receipt?: Receipt
+}
+
+export type Output = MaterializeRun
+
+export default function (in: Input): Output {
+    const { eval, mat } = in
+
+    const object: ObjectSource? = match {
+        mat.evaluation != null => {
+            evaluation: mat.evaluation,
+            types: eval.types.pick([
+                "first",
+                "second",
+                "field_names"
+            ]),
+            cache_reads: eval.object.cache_reads
+        },
+        _ => null
+    }
+
+    const source = {
+        lowering: eval.frame,
+        writer: eval.writer,
+        expressions: eval.expressions.pick([
+            "kinds",
+            "types",
+            "lhs",
+            "rhs",
+            "extra"
+        ]),
+        cache: eval.splice.regular,
+        value_functions: eval.projection.value_functions,
+        constructed_outputs: mat.constructed_outputs,
+        id: eval.id,
+        state_active: eval.store.active,
+        queries: eval.store.queries,
+        object
+    }
+
+    if (in.receipt != null) {
+        const empty_parts: StatementSpan[] = []
+
+        const receipt: BorrowedOperand = match {
+            in.receipt.borrowed != null => in.receipt.borrowed,
+            _ => {
+                root: in.receipt.expression ?? 0,
+                parts: empty_parts,
+                last: 0,
+                prepared: true
+            }
+        }
+
+        return {
+            source,
+            resolution: {
+                pending: in.pending,
+                receipt
+            }
+        }
+    }
+
+    return {
+        source,
+        resolution: null
+    }
+}

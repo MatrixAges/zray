@@ -85,10 +85,18 @@
 
             <If on={$ctx.unwrap_sort_body != null}>
                 <Call
+                    module="../../sorting/worker/execute/lower_body"
+                    in={[
+                        $ctx.unwrap_sort_body.worker,
+                        $ctx.unwrap_sort_body.value
+                    ]}
+                />
+
+                <Call
                     module="../../sorting/worker/execute/complete"
                     in={{
                         prepared: $ctx.unwrap_sort_body.worker,
-                        lowered: $ctx.unwrap_sort_body.lowered,
+                        lowered: $ctx.lower_body,
                         state: $ctx.unwrap_sort_body.state
                     }}
                 />
@@ -110,24 +118,6 @@
                 <Call fn="sort_result" />
 
                 <Return value={$ctx.sort_result} />
-            </If>
-        </Case>
-
-        <Case value={Phase.PhaseKind.SortValue}>
-            <Call fn="phase/unwrap_sort_value" in={$in.phase} />
-
-            <If on={$ctx.unwrap_sort_value != null}>
-                <Call
-                    module="../../sorting/worker/execute/lower_body"
-                    in={[
-                        $ctx.unwrap_sort_value.worker,
-                        $ctx.unwrap_sort_value.value
-                    ]}
-                />
-
-                <Call fn="outcome/sort_lowered" />
-
-                <Return value={$ctx.sort_lowered} />
             </If>
         </Case>
 

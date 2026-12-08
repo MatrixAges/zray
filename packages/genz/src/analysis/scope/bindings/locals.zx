@@ -1,0 +1,38 @@
+import type { Storage } from "../../value/locals/registration"
+import type { Request as Source } from "./model"
+
+export type Input = {
+    source: Source,
+    storage: Storage
+}
+
+export type Output = Source
+
+export default function (in: Input): Output {
+    const { source, storage } = in
+
+    return {
+        ...source,
+        selection: {
+            ...source.selection,
+            stack_keys: storage.stack_keys,
+            stack_buckets: storage.stack_buckets
+        },
+        matching: match {
+            source.matching != null => {
+                ...source.matching,
+                state_members: {
+                    count: storage.state_count,
+                    keys: storage.state_keys,
+                    buckets: storage.state_buckets
+                },
+                stack_members: {
+                    count: storage.stack_count,
+                    keys: storage.stack_keys,
+                    buckets: storage.stack_buckets
+                }
+            },
+            _ => null
+        }
+    }
+}

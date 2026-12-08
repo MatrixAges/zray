@@ -1,0 +1,16 @@
+import { PendingState } from "../model"
+
+import type {
+    Pending as MaterializePending
+} from "../../../../value/call/argument/materialize/model"
+
+export type Input = PendingState
+
+export type Output = MaterializePending?
+
+export default function (in: Input): Output {
+    return match in {
+        PendingState.Materialize(value) => value,
+        _ => null
+    }
+}

@@ -1,0 +1,47 @@
+import { PendingState } from "../model"
+
+import type { Execution } from "../../../../invocation/execution/model"
+import type { Dispatch } from "../model"
+
+export type Input = {
+    outcome: Execution,
+    borrowed: bool
+}
+
+export type Output = Dispatch
+
+export default function (in: Input): Output {
+    const out = in.outcome
+
+    if (out.work != null && out.plan != null) {
+        return {
+            uses_context: false,
+            uses_io: false,
+            work: out.work,
+            pending: PendingState.Invocation(out.plan)
+        }
+    }
+
+    if (out.invocation != null) {
+        const inv = out.invocation
+
+        if (in.borrowed) {
+            return {
+                uses_context: inv.uses_context,
+                uses_io: false,
+                converted: inv.value
+            }
+        }
+
+        return {
+            uses_context: inv.uses_context,
+            uses_io: false,
+            expression: inv.value.root
+        }
+    }
+
+    return {
+        uses_context: false,
+        uses_io: false
+    }
+}

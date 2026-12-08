@@ -1,0 +1,49 @@
+import type { Indices as LocalsIndices, Storage } from "../../value/locals/registration"
+import type { Preparation } from "./step_model"
+
+export type Input = {
+    prepared: Preparation,
+    before: LocalsIndices,
+    after: Storage
+}
+
+export type Output = {
+    pause: bool,
+    prepared: Preparation
+}
+
+export default function (in: Input): Output {
+    const state_changed = in.after.state_count != in.before.state_count
+    const stack_changed = in.after.stack_count != in.before.stack_count
+    const storage_changed = state_changed || stack_changed
+    const has_locals = in.prepared.locals != null
+    const has_names = in.prepared.names != null
+    const has_borrows = in.prepared.borrow_aliases != null
+
+    const pause = (
+        - storage_changed
+        - or has_locals
+        - or has_names
+        - or has_borrows
+    )
+
+    const storage: LocalsIndices? = match {
+        storage_changed => in.after.pick([
+            "state_count",
+            "state_keys",
+            "state_buckets",
+            "stack_count",
+            "stack_keys",
+            "stack_buckets"
+        ]),
+        _ => null
+    }
+
+    return {
+        pause,
+        prepared: {
+            ...in.prepared,
+            storage
+        }
+    }
+}

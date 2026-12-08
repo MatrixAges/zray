@@ -72,7 +72,61 @@ pub fn clear(self: *Lower) Lower.Error!void {
 
 pub fn selectPlan(self: *Lower, id: @import("zx").ir.FunctionId) void {
     const index = @backingInt(id);
-
     self.plan = self.plans[index];
     self.may_grow = if (index < self.growth_functions.len) self.growth_functions[index] else true;
+}
+
+pub fn ScopeGuard(comptime Setup: type) type {
+    const scope = @import("scope.zig");
+
+    return struct {
+        has_symbols: bool = false,
+        saved_state: @FieldType(@FieldType(Lower, "state_symbols"), "state") = undefined,
+        saved_stack: @FieldType(@FieldType(Lower, "stack_symbols"), "state") = undefined,
+        saved_mutable: []bool = &.{},
+        alias_sources: []const u32 = &.{},
+        names_restore: ?@FieldType(@typeInfo(@FieldType(Setup, "names")).optional.child, "restore") = null,
+        borrows_restore: ?@FieldType(@typeInfo(@FieldType(Setup, "borrow_aliases")).optional.child, "restore") = null,
+        pub fn enter(self: *@This(), l: *Lower, a: std.mem.Allocator, s: Setup) !void {
+            if (!self.has_symbols) {
+                self.saved_state = l.state_symbols.current().*;
+                self.saved_stack = l.stack_symbols.current().*;
+                self.has_symbols = true;
+            }
+
+            if (s.in_place_loop_state) l.loop_state_in_place = true;
+
+            if (s.storage) |st| {
+                l.state_symbols.current().* = @import("../members.zig").fromSlices(st.state_count, st.state_keys, st.state_buckets);
+                l.stack_symbols.current().* = @import("../members.zig").fromSlices(st.stack_count, st.stack_keys, st.stack_buckets);
+            }
+
+            if (s.names) |n| {
+                self.names_restore = n.restore;
+
+                scope.applyNames(l, n.updates);
+
+                self.alias_sources = n.alias_sources;
+
+                if (n.alias_sources.len != 0) self.saved_mutable = try scope.toggleMutable(l.mutable_symbols, a, n.alias_sources);
+            }
+
+            if (s.borrow_aliases) |b| {
+                self.borrows_restore = b.restore;
+
+                for (b.updates) |u| {
+                    l.names[@intCast(u.symbol)] = u.name;
+                    l.borrowed_symbols[@intCast(u.symbol)] = u.borrowed;
+                }
+            }
+        }
+        pub fn restore(self: *const @This(), l: *Lower) void {
+            scope.restoreScope(l, self.alias_sources, self.saved_mutable, self.borrows_restore, self.names_restore);
+
+            if (self.has_symbols) {
+                l.state_symbols.current().* = self.saved_state;
+                l.stack_symbols.current().* = self.saved_stack;
+            }
+        }
+    };
 }

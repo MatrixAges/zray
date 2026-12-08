@@ -19,12 +19,8 @@ export type SortWorker = {
     worker: SortWorkerPrepared
 }
 
-export type SortValue = SortWorker & {
-    value: u32
-}
-
 export type SortBody = SortWorker & {
-    lowered: SortWorkerLowered,
+    value: u32,
     state: WorkerState
 }
 
@@ -99,7 +95,6 @@ export enum Phase {
     Start,
     Scope(Scope),
     Collection(CollectionTail),
-    SortValue(SortValue),
     SortBody(SortBody),
     Receipt(Receipt)
 }
@@ -114,6 +109,5 @@ export enum Outcome {
     Scope(ScopedMembers),
     Collection(CollectionTail),
     SortWorker(SortWorker),
-    SortLowered(SortWorkerLowered),
     Work(Work)
 }
