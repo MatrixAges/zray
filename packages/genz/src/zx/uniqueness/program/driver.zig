@@ -265,8 +265,8 @@ const Host = struct {
                 if (bodies.len == 0) return next;
 
                 host.step_slot ^= 1;
-                _ = host.step_arenas[host.step_slot].reset(.{ .retain_with_limit = 512 << 10 });
-                _ = host.batch_arenas[host.step_slot].reset(.{ .retain_with_limit = 256 << 10 });
+                _ = host.step_arenas[host.step_slot].reset(.{ .retain_with_limit = 128 << 10 });
+                _ = host.batch_arenas[host.step_slot].reset(.{ .retain_with_limit = 64 << 10 });
                 host.scope.active = host.step_arenas[host.step_slot].allocator();
                 const batch_arena = &host.batch_arenas[host.step_slot];
                 const batch_alloc = batch_arena.allocator();

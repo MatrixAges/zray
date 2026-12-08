@@ -1,6 +1,5 @@
 import integers from "std:integer"
 
-import query from "../../sites/query"
 import read from "../../sites/read"
 
 import type { Body } from "./model"
@@ -15,31 +14,12 @@ export type Input = {
 export type Output = bool
 
 export default function (in: Input): Output {
-    const body = in.body
+    const { slot_first, states } = in.body.facts.usage
 
-    const { plan, states } = body.facts.usage
+    const index = slot_first[integers.widen(in.root)] + in.slot
 
-    const first = plan.slot_first
-    const root = integers.widen(in.root)
-    const index = first[root] + in.slot
-
-    return match {
-        index < first[root + 1] => read({
-            state: states[integers.widen(index)],
-            observe: in.observe
-        }),
-        _ => query({
-            plan,
-            nodes: body.facts.nodes,
-            regions: body.facts.regions,
-            expressions: body.expressions,
-            def_loop: body.facts.definitions.repeated,
-            symbols: body.symbols,
-            held: body.held,
-            written: body.written,
-            root: in.root,
-            slot: in.slot,
-            observe: in.observe
-        })
-    }
+    return read({
+        state: states[integers.widen(index)],
+        observe: in.observe
+    })
 }

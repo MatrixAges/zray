@@ -310,7 +310,7 @@ pub const Pool = struct {
             while (idx < total) : (idx += 1) {
                 run_item(context, &self.workers[0], idx);
 
-                _ = self.workers[0].scratch.reset(.{ .retain_with_limit = 512 << 10 });
+                _ = self.workers[0].scratch.reset(.{ .retain_with_limit = 128 << 10 });
             }
 
             return;
@@ -362,7 +362,7 @@ pub const Pool = struct {
 
             self.batch_fn(self.batch_ctx, worker, idx);
 
-            _ = worker.scratch.reset(.{ .retain_with_limit = 512 << 10 });
+            _ = worker.scratch.reset(.{ .retain_with_limit = 128 << 10 });
             _ = self.batch_completed.fetchAdd(1, .release);
         }
     }
@@ -386,7 +386,7 @@ pub const Pool = struct {
             if (self.ring.tryPop()) |index| {
                 self.job.run(self.job.context, worker, index);
 
-                _ = worker.scratch.reset(.{ .retain_with_limit = 512 << 10 });
+                _ = worker.scratch.reset(.{ .retain_with_limit = 128 << 10 });
 
                 worker.kept_bytes.store(worker.kept.queryCapacity(), .release);
                 self.ring.complete();
@@ -428,7 +428,7 @@ pub const Pool = struct {
         }
     }
     const Ring = struct {
-        pub const max_threads = 10;
+        pub const max_threads = 12;
         const capacity = 256;
         const spins = 2000;
 

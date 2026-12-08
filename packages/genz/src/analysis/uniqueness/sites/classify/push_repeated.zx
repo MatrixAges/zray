@@ -1,0 +1,24 @@
+import type { Usage } from "../model"
+
+export type Input = {
+    states: Usage[],
+    count: u64,
+    value: Usage
+}
+
+export type Output = Usage[]
+
+export default function (in: Input): Output {
+    return loop({
+        states: in.states,
+        remaining: in.count,
+        value: in.value
+    }, {
+        while: state => state.remaining != 0,
+        next: state => {
+            state.states = state.states.push(state.value)[0]
+            state.remaining -= 1
+        },
+        return: state => state.states
+    })
+}

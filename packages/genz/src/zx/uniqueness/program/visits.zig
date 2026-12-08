@@ -202,7 +202,7 @@ pub fn batch(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, batch_arena:
         pool.runBatch(WorkerCtx, WorkerCtx.run, &wctx, @intCast(chunk_len));
 
         if (wctx.failed.load(.acquire)) {
-            for (pool.workers) |*w| _ = w.kept.reset(.{ .retain_with_limit = 256 << 10 });
+            for (pool.workers) |*w| _ = w.kept.reset(.{ .retain_with_limit = 64 << 10 });
 
             return error.OutOfMemory;
         }
@@ -269,7 +269,7 @@ pub fn batch(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, batch_arena:
         }
 
         for (pool.workers) |*w| {
-            _ = w.kept.reset(.{ .retain_with_limit = 256 << 10 });
+            _ = w.kept.reset(.{ .retain_with_limit = 64 << 10 });
         }
 
         chunk_start = chunk_end;

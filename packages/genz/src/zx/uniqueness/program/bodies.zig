@@ -29,7 +29,7 @@ pub const Unit = struct {
         if (self.passes) |passes| return passes;
 
         defer {
-            _ = scratch.reset(.{ .retain_with_limit = 512 << 10 });
+            _ = scratch.reset(.{ .retain_with_limit = 128 << 10 });
         }
 
         const passes = try Prepared.build(owner, scratch.allocator(), view, slots, summaries);

@@ -1,5 +1,8 @@
 import integers from "std:integer"
 
+import { Role } from "../order/model"
+import pushRepeated from "./classify/push_repeated"
+import consumes from "./consumes"
 import { Usage } from "./model"
 import slotUsage from "./slot_usage"
 
@@ -23,17 +26,13 @@ export default function (in: Input): Output {
         def_loop: in.source.def_loop,
         symbols: in.source.symbols.length,
         held: in.source.held,
-        written: in.source.written,
-        root: 0,
-        slot: 0,
-        observe: false
+        written: in.source.written
     }
 
     return loop({
         states: empty,
         query: shared_query,
-        root: 0,
-        slot: 0
+        root: 0
     }, {
         while: current => current.root + 1 < current.query.plan.first.length,
         next: current => {
@@ -42,7 +41,7 @@ export default function (in: Input): Output {
                     current.query.plan.slot_first[current.root]
             )
 
-            if (current.slot < slot_count) {
+            if (slot_count != 0) {
                 const first = integers.widen(
                     current.query.plan.first[current.root]
                 )
@@ -51,7 +50,11 @@ export default function (in: Input): Output {
                 )
 
                 if (first == end) {
-                    current.states = current.states.push(Usage.Observed)[0]
+                    current.states = pushRepeated({
+                        states: current.states,
+                        count: slot_count,
+                        value: Usage.Observed
+                    })
                 } else {
                     const home = match {
                         current.root < current.query.symbols =>
@@ -62,19 +65,154 @@ export default function (in: Input): Output {
                             ]
                     }
 
-                    current.states = current.states.push(slotUsage({
-                        query: current.query,
-                        first,
-                        end,
-                        home,
-                        slot: current.slot
-                    }))[0]
+                    const sites = current.query.plan.sites
+
+                    if (first + 1 == end) {
+                        const site_role = sites.role[first]
+
+                        if (site_role == Role.observe) {
+                            current.states = pushRepeated({
+                                states: current.states,
+                                count: slot_count,
+                                value: Usage.Observed
+                            })
+                        } else {
+                            const lo = integers.widen(sites.lo[first])
+                            const hi = integers.widen(sites.hi[first])
+                            const repeated =
+                                current.query.nodes
+                                .repeated[integers.widen(
+                                    sites.top[first]
+                                )] != home
+                            const active = match {
+                                repeated => Usage.Shared,
+                                _ => Usage.Linear
+                            }
+                            const is_arg = site_role == Role.argument
+
+                            current.states = loop({
+                                states: current.states,
+                                slot: 0,
+                                end: slot_count,
+                                lo,
+                                hi,
+                                active,
+                                is_arg,
+                                site_role,
+                                first,
+                                query: current.query
+                            }, {
+                                while: s => s.slot < s.end,
+                                next: s => {
+                                    const outside = s.slot < s.lo || s.slot >= s.hi
+
+                                    const state = match {
+                                        outside => Usage.Observed,
+                                        !s.is_arg => s.active,
+                                        consumes({
+                                            query: s.query,
+                                            site: s.first,
+                                            slot: s.slot,
+                                            kind: s.site_role
+                                        }) => s.active,
+                                        _ => Usage.Observed
+                                    }
+
+                                    s.states = s.states.push(state)[0]
+                                    s.slot += 1
+                                },
+                                return: s => s.states
+                            })
+                        }
+                    } else if (slot_count > 1) {
+                        const scan = loop({
+                            idx: first,
+                            end,
+                            slot_count,
+                            sites,
+                            all_observe: true,
+                            uniform: true
+                        }, {
+                            while: s => (s.all_observe || s.uniform) && s.idx < s.end,
+                            next: s => {
+                                const r = s.sites.role[s.idx]
+
+                                if (r != Role.observe) {
+                                    s.all_observe = false
+                                }
+
+                                const lo = integers.widen(s.sites.lo[s.idx])
+                                const hi = integers.widen(s.sites.hi[s.idx])
+                                const not_uniform =
+                                    r == Role.argument || lo != 0 || hi < s.slot_count
+
+                                if (not_uniform) {
+                                    s.uniform = false
+                                }
+
+                                s.idx += 1
+                            }
+                        })
+
+                        if (scan.all_observe) {
+                            current.states = pushRepeated({
+                                states: current.states,
+                                count: slot_count,
+                                value: Usage.Observed
+                            })
+                        } else if (scan.uniform) {
+                            const only_slot: u64 = 0
+
+                            current.states = pushRepeated({
+                                states: current.states,
+                                count: slot_count,
+                                value: slotUsage({
+                                    query: current.query,
+                                    first,
+                                    end,
+                                    home,
+                                    slot: only_slot
+                                })
+                            })
+                        } else {
+                            current.states = loop({
+                                states: current.states,
+                                slot: 0,
+                                end_slot: slot_count,
+                                first,
+                                end,
+                                home,
+                                query: current.query
+                            }, {
+                                while: s => s.slot < s.end_slot,
+                                next: s => {
+                                    s.states = s.states.push(slotUsage({
+                                        query: s.query,
+                                        first: s.first,
+                                        end: s.end,
+                                        home: s.home,
+                                        slot: s.slot
+                                    }))[0]
+                                    s.slot += 1
+                                },
+                                return: s => s.states
+                            })
+                        }
+                    } else {
+                        const only_slot: u64 = 0
+
+                        current.states = current.states.push(slotUsage({
+                            query: current.query,
+                            first,
+                            end,
+                            home,
+                            slot: only_slot
+                        }))[0]
+                    }
                 }
-                current.slot += 1
-            } else {
-                current.root += 1
-                current.slot = 0
             }
+
+            current.root += 1
         },
         return: state => state.states
     })

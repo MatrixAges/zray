@@ -1,4 +1,4 @@
-import type { Definition, Role } from "../../order/model"
+import type { Definition } from "../../order/model"
 import type { Usage } from "../../sites/model"
 import type { Output as Facts } from "./model"
 
@@ -8,13 +8,9 @@ export type Output = Facts
 
 export default function (in: Input): Output {
     const { definitions, nodes, regions, repeated, usage } = in
-    const { plan } = usage
-    const { sites } = plan
 
     const words: u32[] = []
     const flags: bool[] = []
-    const signed: i64[] = []
-    const roles: Role[] = []
     const kinds: Definition[] = []
     const usages: Usage[] = []
 
@@ -44,26 +40,7 @@ export default function (in: Input): Output {
             concurrent: flags.concat(repeated.concurrent)[0]
         },
         usage: {
-            plan: {
-                edge_count: plan.edge_count,
-                first: words.concat(plan.first)[0],
-                slot_first: words.concat(plan.slot_first)[0],
-                sites: {
-                    lo: words.concat(sites.lo)[0],
-                    hi: words.concat(sites.hi)[0],
-                    delta: signed.concat(sites.delta)[0],
-                    top: words.concat(sites.top)[0],
-                    region: words.concat(sites.region)[0],
-                    a: words.concat(sites.a)[0],
-                    b: words.concat(sites.b)[0],
-                    c: words.concat(sites.c)[0],
-                    d: words.concat(sites.d)[0],
-                    arms: words.concat(sites.arms)[0],
-                    edge: words.concat(sites.edge)[0],
-                    parent: words.concat(sites.parent)[0],
-                    role: roles.concat(sites.role)[0]
-                }
-            },
+            slot_first: words.concat(usage.slot_first)[0],
             states: usages.concat(usage.states)[0]
         },
         results: words.concat(in.results)[0],

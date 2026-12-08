@@ -6,7 +6,8 @@ import type { Query } from "./model"
 
 export type Input = {
     query: Query,
-    site: u64
+    site: u64,
+    slot: u32
 }
 
 export type Output = Role
@@ -31,7 +32,7 @@ export default function (in: Input): Output {
 
     const slot = integers.widen(
         integers.narrowSigned(
-            integers.widenSigned(query.slot) + sites.delta[in.site]
+            integers.widenSigned(in.slot) + sites.delta[in.site]
         )
     )
 
