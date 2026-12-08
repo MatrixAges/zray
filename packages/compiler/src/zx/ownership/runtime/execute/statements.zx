@@ -86,7 +86,6 @@ export default function (in: Input): Output {
             } else if (frame.action == WorkAction.Release) {
                 current.memory = apply({
                     types: current.program.types,
-                    references: current.references,
                     layout: current.layout.tree,
                     memory: current.memory,
                     stack: current.snapshots,
@@ -108,7 +107,6 @@ export default function (in: Input): Output {
             } else if (frame.action == WorkAction.Constant) {
                 current.memory = place({
                     types: current.program.types,
-                    references: current.references,
                     layout: current.layout.tree,
                     memory: current.memory,
                     id: frame.subject,
@@ -142,7 +140,6 @@ export default function (in: Input): Output {
                 }) == State.Copy)
                 current.memory = borrow({
                     types: current.program.types,
-                    references: current.references,
                     expressions: current.program.expressions,
                     layout: current.layout,
                     memory: current.memory,
@@ -172,7 +169,6 @@ export default function (in: Input): Output {
                     if (symbol != null) {
                         current.memory = place({
                             types: current.program.types,
-                            references: current.references,
                             layout: current.layout.tree,
                             memory: current.memory,
                             id: symbol,

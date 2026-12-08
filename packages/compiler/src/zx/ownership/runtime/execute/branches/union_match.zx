@@ -5,6 +5,7 @@ import project from "../../../facts/project"
 import rewrite from "../../../facts/rewrite"
 import { RewriteAction } from "../../../facts/rewrite/model"
 import uniform from "../../../facts/uniform"
+import referenceType from "../../../ir/reference_type"
 import optionalId from "../../../ir/widen_optional"
 import { Operation, State } from "../../../places/model"
 import place from "../../place"
@@ -128,12 +129,14 @@ export default function (in: Input): Output {
                             forest: current.memory.forest,
                             fact: subject_fact,
                             index: variant,
-                            reference: current.references[payload_type]
+                            reference: referenceType({
+                                types: current.program.types,
+                                id: payload_type
+                            })
                         })
 
                         current.memory = place({
                             types: current.program.types,
-                            references: current.references,
                             layout: current.layout.tree,
                             memory: current.memory,
                             id: arm_symbol,
@@ -166,7 +169,6 @@ export default function (in: Input): Output {
             } else if (frame.action == WorkAction.UnionMatchResult) {
                 const joined = rewrite({
                     types: current.program.types,
-                    references: current.references,
                     forest: current.memory.forest,
                     left: current.values[current.values.length - 1],
                     right: current.value,
@@ -181,7 +183,6 @@ export default function (in: Input): Output {
 
                 const updated = update({
                     types: current.program.types,
-                    references: current.references,
                     layout: current.layout.tree,
                     memory: current.memory,
                     stack: current.snapshots,
@@ -193,7 +194,6 @@ export default function (in: Input): Output {
                 current.snapshots = updated.snapshots
                 current.memory = apply({
                     types: current.program.types,
-                    references: current.references,
                     layout: current.layout.tree,
                     memory: current.memory,
                     stack: current.snapshots,

@@ -7,7 +7,6 @@ import type { Memory, Runtime } from "./model"
 
 export type Input = {
     program: Program,
-    references: bool[],
     layout: Built
 }
 
@@ -60,7 +59,6 @@ export default function (in: Input): Output {
         allocated.states.length == 0 => memory,
         _ => place({
             types: in.program.types,
-            references: in.references,
             layout: in.layout.tree,
             memory,
             id: 0,

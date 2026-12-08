@@ -3,6 +3,7 @@ import row from "core/type_table/row"
 
 import summary from "../../../facts/summary"
 import uniform from "../../../facts/uniform"
+import referenceType from "../../../ir/reference_type"
 import { State } from "../../../places/model"
 import borrow from "../../borrowing/execute"
 
@@ -20,18 +21,23 @@ export default function (in: Input): Output {
         id: integers.narrow(element_input)
     }).first)
 
-    const borrowed = machine.references[element] || summary({
-        forest: machine.memory.forest,
-        fact: machine.value
-    }) == State.Borrowed || summary({
-        forest: machine.memory.forest,
-        fact: machine.value
-    }) == State.Loaned
+    const borrowed =
+        referenceType({
+            types: machine.program.types,
+            id: element
+        }) ||
+        summary({
+            forest: machine.memory.forest,
+            fact: machine.value
+        }) == State.Borrowed ||
+        summary({
+            forest: machine.memory.forest,
+            fact: machine.value
+        }) == State.Loaned
 
     const memory = match {
         borrowed => borrow({
             types: machine.program.types,
-            references: machine.references,
             expressions,
             layout: machine.layout,
             memory: machine.memory,
@@ -44,7 +50,6 @@ export default function (in: Input): Output {
     const updated = match {
         borrowed => borrow({
             types: machine.program.types,
-            references: machine.references,
             expressions,
             layout: machine.layout,
             memory,

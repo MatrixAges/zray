@@ -1,5 +1,6 @@
 import integers from "std:integer"
 
+import referenceType from "../../ir/reference_type"
 import { first_product_fact } from "../const"
 import fieldType from "../field_type"
 import project from "../project"
@@ -11,7 +12,6 @@ import type { Forest } from "../model"
 
 export type Input = {
     types: Tables,
-    references: bool[],
     forest: Forest,
     fact: u64,
     type_id: u32,
@@ -34,7 +34,6 @@ export default function (in: Input): Output {
 
     return loop({
         types: in.types,
-        references: in.references,
         forest: in.forest,
         fact: in.fact,
         type_id: in.type_id,
@@ -56,9 +55,10 @@ export default function (in: Input): Output {
                 forest: current.forest,
                 fact: current.fact,
                 index: current.index,
-                reference: current.references[integers.widen(
-                    type_id
-                )]
+                reference: referenceType({
+                    types: current.types,
+                    id: integers.widen(type_id)
+                })
             })
 
             current.same =

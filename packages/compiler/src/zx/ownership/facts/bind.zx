@@ -9,7 +9,6 @@ import type { Storage } from "./storage"
 
 export type Input = {
     types: Tables,
-    references: bool[],
     layout: Layout,
     storage: Storage,
     id: u64,
@@ -29,7 +28,6 @@ export default function (in: Input): Output {
     }
 
     const types = in.types
-    const references = in.references
     const layout = in.layout
 
     const result = loop({
@@ -60,7 +58,6 @@ export default function (in: Input): Output {
                 } else {
                     const changed = replace({
                         types,
-                        references,
                         forest: current.forest,
                         fact: current.facts[parent - 1],
                         type_id: layout.types[parent - 1],

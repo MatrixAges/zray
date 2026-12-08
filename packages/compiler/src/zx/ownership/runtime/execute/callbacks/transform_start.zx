@@ -4,6 +4,7 @@ import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import { TransformKind } from "core/expression_table/kinds"
 
 import uniform from "../../../facts/uniform"
+import referenceType from "../../../ir/reference_type"
 import optionalId from "../../../ir/widen_optional"
 import { Operation, State } from "../../../places/model"
 import place from "../../place"
@@ -132,11 +133,12 @@ export default function (in: Input): Output {
                                     current.program.expressions.lhs[transform]
                                 ) + 4 + frame.index]
                         )
-                    const reference =
-                        current
-                        .references[integers.widen(
+                    const reference = referenceType({
+                        types: current.program.types,
+                        id: integers.widen(
                             current.program.symbols.types[parameter]
-                        )]
+                        )
+                    })
                     const initial = match {
                         frame.moving => uniform(State.Borrowed),
                         _ => current.values[current.values.length - 1]
@@ -158,7 +160,6 @@ export default function (in: Input): Output {
 
                     current.memory = place({
                         types: current.program.types,
-                        references: current.references,
                         layout: current.layout.tree,
                         memory: current.memory,
                         id: parameter,

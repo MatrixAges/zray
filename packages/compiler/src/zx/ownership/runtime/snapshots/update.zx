@@ -8,7 +8,6 @@ import type { Stack } from "./model"
 
 export type Input = {
     types: Tables,
-    references: bool[],
     layout: Layout,
     memory: Memory,
     stack: Stack,
@@ -21,7 +20,6 @@ export type Output = Runtime
 export default function (in: Input): Output {
     const result = loop({
         types: in.types,
-        references: in.references,
         forest: in.memory.forest,
         parents: in.layout.parents,
         saved: in.stack.facts,
@@ -38,7 +36,6 @@ export default function (in: Input): Output {
                 const changed = match {
                     current.merge => rewrite({
                         types: current.types,
-                        references: current.references,
                         forest: current.forest,
                         left: current.saved[position],
                         right: current.source[current.index],

@@ -8,7 +8,6 @@ import type { Activations } from "./model"
 
 export type Input = {
     types: Tables,
-    references: bool[],
     memory: Memory,
     loops: Activations,
     index: u64,
@@ -26,7 +25,6 @@ export default function (in: Input): Output {
     const value = match {
         seen => rewrite({
             types: in.types,
-            references: in.references,
             forest: in.memory.forest,
             left: in.loops.exits[in.index],
             right: in.value,
@@ -40,7 +38,6 @@ export default function (in: Input): Output {
 
     const result = loop({
         types: in.types,
-        references: in.references,
         forest: value.forest,
         loops: in.loops,
         facts: in.memory.facts,
@@ -59,7 +56,6 @@ export default function (in: Input): Output {
                 const joined = match {
                     current.seen => rewrite({
                         types: current.types,
-                        references: current.references,
                         forest: current.forest,
                         left: current.loops.outputs[position],
                         right: fact,

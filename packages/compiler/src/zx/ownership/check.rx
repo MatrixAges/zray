@@ -1,9 +1,9 @@
 <Module>
-    <Type from="ir/references" as="References" />
+    <Type from="ir/input_model" as="Input" />
     <Type from="result" as="Result" />
     <Type from="core/symbol_table/model" as="Symbols" />
 
-    <Args in={References.Input} out={Result.Output} />
+    <Args in={Input.Program} out={Result.Output} />
 
     <If on={$in.type_only}>
         <Return
@@ -24,7 +24,6 @@
         fn="./runtime/execute"
         in={{
             program: $in,
-            references: $ctx.initialize.prepared.references,
             returns: $ctx.initialize.prepared.returns,
             domains: $ctx.initialize.prepared.domains,
             layout: $ctx.initialize.prepared.layout,

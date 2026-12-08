@@ -2,6 +2,7 @@ import integers from "std:integer"
 import { Ownership } from "core/symbol_table/model"
 
 import uniform from "../../facts/uniform"
+import referenceType from "../../ir/reference_type"
 import optionalId from "../../ir/widen_optional"
 import { Operation, State } from "../../places/model"
 import borrow from "../borrowing/execute"
@@ -98,7 +99,6 @@ export default function (in: Input): Output {
                 if (symbol != null) {
                     current.memory = place({
                         types: current.program.types,
-                        references: current.references,
                         layout: current.layout.tree,
                         memory: current.memory,
                         id: symbol,
@@ -109,7 +109,6 @@ export default function (in: Input): Output {
 
                 current.memory = borrow({
                     types: current.program.types,
-                    references: current.references,
                     expressions: current.program.expressions,
                     layout: current.layout,
                     memory: current.memory,
@@ -149,11 +148,12 @@ export default function (in: Input): Output {
                 const row = in_suffix ? function_index - prefix_count : function_index
                 const ownership = functions.ownership[row]
 
-                const container =
-                    current
-                    .references[integers.widen(
+                const container = referenceType({
+                    types: current.program.types,
+                    id: integers.widen(
                         current.program.expressions.types[frame.subject]
-                    )]
+                    )
+                })
                 const escapes = loop({
                     slots: functions.stores[row],
                     index: 0,
@@ -172,7 +172,6 @@ export default function (in: Input): Output {
                 if (escapes.found) {
                     current.memory = borrow({
                         types: current.program.types,
-                        references: current.references,
                         expressions: current.program.expressions,
                         layout: current.layout,
                         memory: current.memory,
@@ -189,7 +188,6 @@ export default function (in: Input): Output {
 
                 current.memory = apply({
                     types: current.program.types,
-                    references: current.references,
                     layout: current.layout.tree,
                     memory: current.memory,
                     stack: current.snapshots,

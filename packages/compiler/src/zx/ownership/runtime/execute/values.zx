@@ -6,6 +6,7 @@ import product from "../../facts/product"
 import project from "../../facts/project"
 import summary from "../../facts/summary"
 import uniform from "../../facts/uniform"
+import referenceType from "../../ir/reference_type"
 import { State } from "../../places/model"
 import borrow from "../borrowing/execute"
 import { WorkAction } from "../work/model"
@@ -45,24 +46,27 @@ export default function (in: Input): Output {
             current.work = pop(current.work)
 
             if (frame.action == WorkAction.Finish) {
-                if (
-                    !current
-                        .references[integers.widen(
-                            current.program.expressions.types[frame.subject]
-                        )]
-                ) {
+                const type_id =
+                    integers.widen(current.program.expressions.types[frame.subject])
+
+                if (!referenceType({
+                    types: current.program.types,
+                    id: type_id
+                })) {
                     current.value = uniform(State.Copy)
                 }
             } else if (frame.action == WorkAction.Project) {
+                const type_id =
+                    integers.widen(current.program.expressions.types[frame.subject])
+
                 current.value = project({
                     forest: current.memory.forest,
                     fact: current.value,
                     index: frame.index,
-                    reference:
-                        current
-                        .references[integers.widen(
-                            current.program.expressions.types[frame.subject]
-                        )]
+                    reference: referenceType({
+                        types: current.program.types,
+                        id: type_id
+                    })
                 })
             } else if (frame.action == WorkAction.Captured) {
                 const built = product({
@@ -87,16 +91,18 @@ export default function (in: Input): Output {
             } else if (frame.action == WorkAction.Borrowed) {
                 current.value = uniform(State.Borrowed)
             } else if (frame.action == WorkAction.Borrow) {
+                const type_id =
+                    integers.widen(current.program.expressions.types[frame.subject])
+
                 if (
                     !frame.moving &&
-                        current
-                        .references[integers.widen(
-                            current.program.expressions.types[frame.subject]
-                        )]
+                        referenceType({
+                            types: current.program.types,
+                            id: type_id
+                        })
                 ) {
                     current.memory = borrow({
                         types: current.program.types,
-                        references: current.references,
                         expressions: current.program.expressions,
                         layout: current.layout,
                         memory: current.memory,

@@ -6,6 +6,7 @@ import row from "core/type_table/row"
 
 import summary from "../../../facts/summary"
 import uniform from "../../../facts/uniform"
+import referenceType from "../../../ir/reference_type"
 import optionalId from "../../../ir/widen_optional"
 import { State } from "../../../places/model"
 import borrow from "../../borrowing/execute"
@@ -85,7 +86,6 @@ export default function (in: Input): Output {
                 if (borrowed && initial != State.Borrowed) {
                     current.memory = apply({
                         types: current.program.types,
-                        references: current.references,
                         layout: current.layout.tree,
                         memory: current.memory,
                         stack: current.snapshots,
@@ -142,7 +142,10 @@ export default function (in: Input): Output {
                     kind == TransformKind.Reduce && initial_state == State.Borrowed
                 const borrowed = match {
                     predicate => false,
-                    retained && current.references[element] => true,
+                    retained && referenceType({
+                        types: current.program.types,
+                        id: element
+                    }) => true,
                     result == State.Borrowed => true,
                     _ => reduced
                 }
@@ -150,7 +153,6 @@ export default function (in: Input): Output {
 
                 current.memory = apply({
                     types: current.program.types,
-                    references: current.references,
                     layout: current.layout.tree,
                     memory: current.memory,
                     stack: current.snapshots,
@@ -171,7 +173,6 @@ export default function (in: Input): Output {
 
                     current.memory = borrow({
                         types: current.program.types,
-                        references: current.references,
                         expressions: current.program.expressions,
                         layout: current.layout,
                         memory: current.memory,
@@ -197,7 +198,6 @@ export default function (in: Input): Output {
                     ) {
                         current.memory = borrow({
                             types: current.program.types,
-                            references: current.references,
                             expressions: current.program.expressions,
                             layout: current.layout,
                             memory: current.memory,
@@ -209,7 +209,6 @@ export default function (in: Input): Output {
 
                 current.memory = apply({
                     types: current.program.types,
-                    references: current.references,
                     layout: current.layout.tree,
                     memory: current.memory,
                     stack: current.snapshots,

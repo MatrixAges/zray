@@ -94,7 +94,6 @@ export default function (in: Input): Output {
 
                 const updated = update({
                     types: current.program.types,
-                    references: current.references,
                     layout: current.layout.tree,
                     memory: current.memory,
                     stack: current.snapshots,
@@ -134,7 +133,6 @@ export default function (in: Input): Output {
             } else if (frame.action == WorkAction.MatchResult) {
                 const joined = rewrite({
                     types: current.program.types,
-                    references: current.references,
                     forest: current.memory.forest,
                     left: current.values[current.values.length - 1],
                     right: current.value,
@@ -149,7 +147,6 @@ export default function (in: Input): Output {
 
                 const updated = update({
                     types: current.program.types,
-                    references: current.references,
                     layout: current.layout.tree,
                     memory: current.memory,
                     stack: current.snapshots,
@@ -161,7 +158,6 @@ export default function (in: Input): Output {
                 current.snapshots = updated.snapshots
                 current.memory = apply({
                     types: current.program.types,
-                    references: current.references,
                     layout: current.layout.tree,
                     memory: current.memory,
                     stack: current.snapshots,
@@ -188,7 +184,6 @@ export default function (in: Input): Output {
                 ) {
                     current.memory = apply({
                         types: current.program.types,
-                        references: current.references,
                         layout: current.layout.tree,
                         memory: current.memory,
                         stack: current.snapshots,
@@ -203,7 +198,6 @@ export default function (in: Input): Output {
                 })
                 const combined = rewrite({
                     types: current.program.types,
-                    references: current.references,
                     forest: current.memory.forest,
                     left: current.values[current.values.length - 1],
                     right: current.value,

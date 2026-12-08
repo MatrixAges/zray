@@ -4,6 +4,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import rewrite from "../../facts/rewrite"
 import { RewriteAction } from "../../facts/rewrite/model"
 import uniform from "../../facts/uniform"
+import referenceType from "../../ir/reference_type"
 import find from "../../places/find"
 import { Operation, State } from "../../places/model"
 import access from "../access"
@@ -51,11 +52,12 @@ export default function (in: Input): Output {
                 const kind = current.program.expressions.kinds[frame.subject]
                 const payload =
                     frame.subject
-                const container =
-                    current
-                    .references[integers.widen(
+                const container = referenceType({
+                    types: current.program.types,
+                    id: integers.widen(
                         current.program.expressions.types[frame.subject]
-                    )]
+                    )
+                })
                 const located = find({
                     expressions: current.program.expressions,
                     layout: current.layout,
@@ -87,7 +89,6 @@ export default function (in: Input): Output {
 
                     const observed = rewrite({
                         types: current.program.types,
-                        references: current.references,
                         forest: current.memory.forest,
                         left: current.memory.facts[located.position],
                         right: 0,
@@ -104,7 +105,6 @@ export default function (in: Input): Output {
                     if (decision.assign) {
                         current.memory = place({
                             types: current.program.types,
-                            references: current.references,
                             layout: current.layout.tree,
                             memory: current.memory,
                             id: located.position,

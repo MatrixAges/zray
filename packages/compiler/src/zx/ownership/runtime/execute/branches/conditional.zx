@@ -91,7 +91,6 @@ export default function (in: Input): Output {
                 current.values = current.values.push(current.value)[0]
                 current.memory = apply({
                     types: current.program.types,
-                    references: current.references,
                     layout: current.layout.tree,
                     memory: current.memory,
                     stack: current.snapshots,
@@ -125,7 +124,6 @@ export default function (in: Input): Output {
             } else if (frame.action == WorkAction.ConditionalNo) {
                 current.memory = apply({
                     types: current.program.types,
-                    references: current.references,
                     layout: current.layout.tree,
                     memory: current.memory,
                     stack: current.snapshots,
@@ -138,7 +136,6 @@ export default function (in: Input): Output {
                 })
                 const combined = rewrite({
                     types: current.program.types,
-                    references: current.references,
                     forest: current.memory.forest,
                     left: current.values[current.values.length - 1],
                     right: current.value,

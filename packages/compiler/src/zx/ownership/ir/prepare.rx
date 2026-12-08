@@ -1,27 +1,24 @@
 <Module>
-    <Type from="references" as="References" />
+    <Type from="input_model" as="Input" />
     <Type from="../loops/model" as="Model" />
     <Type from="../layout/model" as="LayoutModel" />
 
     <Args
-        in={References.Input}
+        in={Input.Program}
         out={{
             domains: Model.Domains,
             layout: LayoutModel.Built,
-            references: bool[],
             returns: bool[]
         }}
     />
 
-    <Call fn="./references" in={$in} />
     <Call fn="../../ir/canonical/control/terminates" in={$in.control} />
     <Call fn="../loops/domains" in={$in} />
 
     <Call
         fn="../layout/roots"
         in={{
-            program: $in,
-            references: $ctx.references
+            program: $in
         }}
     />
 
@@ -29,14 +26,12 @@
         fn="../layout/project"
         in={{
             program: $in,
-            references: $ctx.references,
             roots: $ctx.roots
         }}
     />
 
     <Return
         value={{
-            references: $ctx.references,
             returns: $ctx.terminates,
             domains: $ctx.domains,
             layout: $ctx.project

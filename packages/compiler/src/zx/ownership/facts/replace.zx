@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import row from "core/type_table/row"
 
+import referenceType from "../ir/reference_type"
 import { first_product_fact } from "./const"
 import fieldType from "./field_type"
 import product from "./product"
@@ -12,7 +13,6 @@ import type { Forest, Result } from "./model"
 
 export type Input = {
     types: Tables,
-    references: bool[],
     forest: Forest,
     fact: u64,
     type_id: u32,
@@ -33,7 +33,10 @@ export default function (in: Input): Output {
         forest: in.forest,
         fact: in.fact,
         index: in.index,
-        reference: in.references[integers.widen(child_type)]
+        reference: referenceType({
+            types: in.types,
+            id: integers.widen(child_type)
+        })
     })
 
     if (previous == in.value) {
@@ -47,7 +50,6 @@ export default function (in: Input): Output {
 
     const result = loop({
         types: in.types,
-        references: in.references,
         forest: in.forest,
         fact: in.fact,
         type_id: in.type_id,
@@ -74,9 +76,10 @@ export default function (in: Input): Output {
                     forest: current.forest,
                     fact: current.fact,
                     index: current.index,
-                    reference: current.references[integers.widen(
-                        child_type
-                    )]
+                    reference: referenceType({
+                        types: current.types,
+                        id: integers.widen(child_type)
+                    })
                 })
             }
 

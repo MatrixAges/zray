@@ -1,5 +1,6 @@
 import integers from "std:integer"
 
+import referenceType from "../../ir/reference_type"
 import lookup from "../lookup"
 import projection from "../projection"
 import { Phase } from "./model"
@@ -63,9 +64,10 @@ export default function (in: Input): Output {
                         current.siblings = current.siblings.push(sibling)[0]
                         current.reference_flags =
                             current.reference_flags.push(
-                                current.references[integers.widen(
-                                    type_id
-                                )]
+                                referenceType({
+                                    types: current.program.types,
+                                    id: integers.widen(type_id)
+                                })
                             )[0]
                         current.place_types = current.place_types.push(type_id)[0]
                         current.field_indices =

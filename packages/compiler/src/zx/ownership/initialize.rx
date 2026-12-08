@@ -1,18 +1,17 @@
 <Module>
-    <Type from="ir/references" as="References" />
+    <Type from="ir/input_model" as="Input" />
     <Type from="runtime/model" as="Model" />
     <Type from="loops/model" as="LoopsModel" />
     <Type from="layout/model" as="LayoutModel" />
     <Type from="runtime/snapshots/model" as="SnapshotsModel" />
 
     <Args
-        in={References.Input}
+        in={Input.Program}
         out={{
             memory: Model.Memory,
             prepared: {
                 domains: LoopsModel.Domains,
                 layout: LayoutModel.Built,
-                references: bool[],
                 returns: bool[]
             },
             snapshots: SnapshotsModel.Stack
@@ -25,7 +24,6 @@
         fn="./runtime/initialize"
         in={{
             program: $in,
-            references: $ctx.prepare.references,
             layout: $ctx.prepare.layout
         }}
     />

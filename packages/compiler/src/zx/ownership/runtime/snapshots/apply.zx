@@ -13,7 +13,6 @@ import type { Stack } from "./model"
 
 export type Input = {
     types: Tables,
-    references: bool[],
     layout: Layout,
     memory: Memory,
     stack: Stack,
@@ -33,7 +32,6 @@ export default function (in: Input): Output {
 
     const action = in.action
     const types = in.types
-    const references = in.references
     const layout = in.layout
     const saved_facts = in.stack.facts
 
@@ -81,7 +79,6 @@ export default function (in: Input): Output {
                     },
                     _ => rewrite({
                         types,
-                        references,
                         forest: current.memory.forest,
                         left,
                         right: saved,
@@ -90,7 +87,6 @@ export default function (in: Input): Output {
                 }
                 const bound = bind({
                     types,
-                    references,
                     layout,
                     storage: {
                         forest: changed.forest,

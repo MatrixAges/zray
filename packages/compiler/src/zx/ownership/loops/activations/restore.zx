@@ -11,7 +11,6 @@ import type { Activations } from "./model"
 
 export type Input = {
     types: Tables,
-    references: bool[],
     layout: Layout,
     memory: Memory,
     snapshots: Stack,
@@ -27,7 +26,6 @@ export type Output = Memory
 export default function (in: Input): Output {
     const states = apply({
         types: in.types,
-        references: in.references,
         layout: in.layout,
         memory: in.memory,
         stack: in.snapshots,
@@ -37,7 +35,6 @@ export default function (in: Input): Output {
 
     const memo = apply({
         types: in.types,
-        references: in.references,
         layout: in.layout,
         memory: states,
         stack: in.snapshots,
@@ -49,7 +46,6 @@ export default function (in: Input): Output {
 
     return loop({
         types: in.types,
-        references: in.references,
         layout: in.layout,
         memory: memo,
         symbols: in.domains.symbols,
@@ -73,7 +69,6 @@ export default function (in: Input): Output {
 
             const bound = bind({
                 types: current.types,
-                references: current.references,
                 layout: current.layout,
                 storage: {
                     forest: current.memory.forest,

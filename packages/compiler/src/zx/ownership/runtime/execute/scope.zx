@@ -3,6 +3,7 @@ import decodeOptional from "core/expression_table/decode/optional"
 
 import rewrite from "../../facts/rewrite"
 import { RewriteAction } from "../../facts/rewrite/model"
+import referenceType from "../../ir/reference_type"
 import optionalId from "../../ir/widen_optional"
 import { Operation } from "../../places/model"
 import borrow from "../borrowing/execute"
@@ -129,22 +130,23 @@ export default function (in: Input): Output {
                                     current.program.expressions.rhs[frame.subject]
                                 )] == 1
                     ) &&
-                        current
-                        .references[integers.widen(
-                            current.program.expressions
-                                .types[integers.widen(
-                                    current.program.expressions
-                                        .extra[binding +
-                                            integers.widen(
-                                                current.program.expressions
-                                                    .rhs[frame.subject]
-                                            )]
-                                )]
-                        )]
+                        referenceType({
+                            types: current.program.types,
+                            id: integers.widen(
+                                current.program.expressions
+                                    .types[integers.widen(
+                                        current.program.expressions
+                                            .extra[binding +
+                                                integers.widen(
+                                                    current.program.expressions
+                                                        .rhs[frame.subject]
+                                                )]
+                                    )]
+                            )
+                        })
                 ) {
                     current.memory = borrow({
                         types: current.program.types,
-                        references: current.references,
                         expressions: current.program.expressions,
                         layout: current.layout,
                         memory: current.memory,
@@ -161,7 +163,6 @@ export default function (in: Input): Output {
                     })
                     const frozen = rewrite({
                         types: current.program.types,
-                        references: current.references,
                         forest: current.memory.forest,
                         left: current.value,
                         right: 0,
@@ -185,7 +186,6 @@ export default function (in: Input): Output {
                 if (symbol != null) {
                     current.memory = place({
                         types: current.program.types,
-                        references: current.references,
                         layout: current.layout.tree,
                         memory: current.memory,
                         id: symbol,
@@ -196,7 +196,6 @@ export default function (in: Input): Output {
 
                 current.memory = apply({
                     types: current.program.types,
-                    references: current.references,
                     layout: current.layout.tree,
                     memory: current.memory,
                     stack: current.snapshots,
