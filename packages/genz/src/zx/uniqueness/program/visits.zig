@@ -7,69 +7,32 @@ const Publication = @import("../memo/table.zig").Record;
 const Level = @import("../summaries.zig").Level;
 const Updates = @import("../summaries.zig").Updates;
 const Context = @import("../root.zig").Context;
-const Ahead = @import("../ahead.zig");
+const Worker = @import("../root.zig").Worker;
 const Function = @import("../function.zig");
 const Memo = @import("../memo.zig");
-const Round = @import("../work.zig").Round;
+const Trace = @import("../trace.zig");
 const Error = std.mem.Allocator.Error;
 
-pub fn foreground(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, round: *std.heap.ArenaAllocator, index: usize, revisions: ?*Round.Revisions) Error!(if (kind == .planned) Function.Plan else Round.Feedback) {
-    const memo: ?*Memo = if (cache.persistent) cache else null;
-    const choice = try Intake.run(kind, memo, ctx, round, index);
-    const worker = &ctx.rounds.?.ahead.pool.workers[0];
-    const scratch = round.allocator();
-
-    const owner = if (memo) |active|
-        active.arena.allocator()
-
-    else switch (kind) {
-        .settled => scratch,
-        .demanded => ctx.temporary,
-        .planned => ctx.allocator,
-    };
-
-    const growth = &ctx.bodies.units[index].growth;
-
-    const result = switch (choice.origin) {
-        .Analyze => try Analysis.run(kind, false, .{
-            .bodies = ctx.bodies,
-            .slots = ctx.slots,
-            .summaries = ctx.summaries,
-            .body = index,
-            .growth = growth,
-            .prepare_scratch = &worker.prepare_scratch,
-            .scratch = scratch,
-            .lasting = if (kind == .planned) ctx.roundMemory() else worker.lasting.allocator(),
-            .owner = owner,
-            .memo = memo,
-            .revisions = revisions,
-        }),
-        .Cached => try Reuse.apply(kind, scratch, owner, ctx, growth, &choice.cached.?, .Cached, null, revisions),
-        .Ahead => try Reuse.apply(kind, scratch, owner, ctx, growth, &choice.ahead.?.record, .Ahead, memo, revisions),
-    };
-
-    const record = result.record;
-
-    if (choice.encoded) |state| try ctx.replay.met(kind, index, record, state);
-
-    return switch (kind) {
-        .settled => .{ .body = index, .changed = result.changed, .levels = record.output },
-        .demanded => .{ .body = index, .changed = result.changed, .grew = record.grew },
-        .planned => if (memo != null) try record.plan().copy(ctx.allocator) else record.plan(),
-    };
-}
-
 pub const BatchResult = union(enum) {
-    items: []const Round.Feedback,
+    items: []const Item,
     plans: []const PlanItem,
     pub const PlanItem = struct { body: usize, plan: Function.Plan };
+
+    pub const Item = struct {
+        body: usize,
+        changed: []const u64,
+        changed_inputs: []const u64,
+        changed_outputs: []const u64,
+        levels: []const Level = &.{},
+        grew: bool = false,
+    };
 };
 
-pub fn batch(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, batch_arena: *std.heap.ArenaAllocator, work_scratch: *std.heap.ArenaAllocator, reuse_scratch: *std.heap.ArenaAllocator, raw_bodies: []const u64, revisions: ?*Round.Revisions) Error!BatchResult {
+pub fn batch(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, batch_arena: *std.heap.ArenaAllocator, work_scratch: *std.heap.ArenaAllocator, reuse_scratch: *std.heap.ArenaAllocator, raw_bodies: []const u64) Error!BatchResult {
     const memo: ?*Memo = if (cache.persistent) cache else null;
-    const pool = ctx.rounds.?.ahead.pool;
+    const workers = &ctx.workers.?;
     const batch_alloc = batch_arena.allocator();
-    const empty_fb: []const Round.Feedback = &.{};
+    const empty_fb: []const BatchResult.Item = &.{};
     const empty_plans: []const BatchResult.PlanItem = &.{};
 
     if (raw_bodies.len == 0) {
@@ -80,27 +43,12 @@ pub fn batch(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, batch_arena:
     defer _ = reuse_scratch.reset(.{ .retain_with_limit = 64 << 10 });
     const work_alloc = work_scratch.allocator();
     const active = try work_alloc.alloc(usize, raw_bodies.len);
-    var active_len: usize = 0;
 
-    for (raw_bodies) |raw| {
-        const body_idx: usize = @intCast(raw);
-
-        if (revisions) |state| {
-            if (state.unchanged(kind, ctx.calls.callees[body_idx], body_idx)) {
-                continue;
-            }
-        }
-
-        active[active_len] = body_idx;
-        active_len += 1;
-    }
-
-    if (active_len == 0) {
-        return if (kind == .planned) .{ .plans = empty_plans } else .{ .items = empty_fb };
-    }
+    for (raw_bodies, active) |raw, *dst| dst.* = @intCast(raw);
 
     const Slot = struct {
         cached_row: ?u32 = null,
+        follow_cached: ?Memo.Result(kind) = null,
         has_digest: bool = false,
         digest: [32]u8 = @splat(0),
         encoded: ?[]const u8 = null,
@@ -108,10 +56,9 @@ pub fn batch(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, batch_arena:
     };
 
     const chunk_limit: usize = 512;
-    const slots = try work_alloc.alloc(Slot, @min(active_len, chunk_limit));
-    const revision = if (revisions) |state| state.epoch else 0;
-    const out_plans = if (kind == .planned) try batch_alloc.alloc(BatchResult.PlanItem, active_len) else empty_plans;
-    const out_fbs = if (kind != .planned) try batch_alloc.alloc(Round.Feedback, active_len) else empty_fb;
+    const slots = try work_alloc.alloc(Slot, @min(active.len, chunk_limit));
+    const out_plans = if (kind == .planned) try batch_alloc.alloc(BatchResult.PlanItem, active.len) else empty_plans;
+    const out_fbs = if (kind != .planned) try batch_alloc.alloc(BatchResult.Item, active.len) else empty_fb;
 
     const WorkerCtx = struct {
         ctx: *Context,
@@ -119,14 +66,14 @@ pub fn batch(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, batch_arena:
         active: []const usize,
         slots: []Slot,
         failed: std.atomic.Value(bool) = .init(false),
-        fn run(self: *@This(), worker: *Ahead.Pool.Worker, i: u32) void {
+        fn run(self: *@This(), worker: *Worker, i: u32) void {
             if (self.failed.load(.monotonic)) return;
 
             executeOne(self, worker, i) catch {
                 self.failed.store(true, .release);
             };
         }
-        fn executeOne(self: *@This(), worker: *Ahead.Pool.Worker, i: u32) Error!void {
+        fn executeOne(self: *@This(), worker: *Worker, i: u32) Error!void {
             const body_idx = self.active[i];
             const scratch = worker.scratch.allocator();
             const kept = worker.kept.allocator();
@@ -161,9 +108,6 @@ pub fn batch(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, batch_arena:
                 .scratch = scratch,
                 .lasting = worker.lasting.allocator(),
                 .owner = kept,
-                .memo = null,
-                .revisions = null,
-                .record_reads = false,
             });
         }
     };
@@ -179,27 +123,57 @@ pub fn batch(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, batch_arena:
 
     var chunk_start: usize = 0;
 
-    while (chunk_start < active_len) {
-        const chunk_end = @min(chunk_start + chunk_limit, active_len);
+    while (chunk_start < active.len) {
+        const chunk_end = @min(chunk_start + chunk_limit, active.len);
         const chunk_len = chunk_end - chunk_start;
         const chunk_active = active[chunk_start..chunk_end];
         const chunk_slots = slots[0..chunk_len];
 
         @memset(chunk_slots, .{});
 
-        var wctx: WorkerCtx = .{
-            .ctx = ctx,
-            .memo = memo,
-            .active = chunk_active,
-            .slots = chunk_slots,
-        };
+        if (memo != null and ctx.replay.trace != null) {
+            const w0 = &workers.workers[0];
 
-        pool.runBatch(WorkerCtx, WorkerCtx.run, &wctx, @intCast(chunk_len));
+            for (chunk_active, chunk_slots) |body_idx, *slot| {
+                const probe = try Intake.probeFollowing(kind, memo.?, ctx, w0.kept.allocator(), w0.scratch.allocator(), body_idx);
+                _ = w0.scratch.reset(.{ .retain_with_limit = 128 << 10 });
+                slot.encoded = probe.encoded;
 
-        if (wctx.failed.load(.acquire)) {
-            for (pool.workers) |*w| _ = w.kept.reset(.{ .retain_with_limit = 64 << 10 });
+                if (probe.cached) |cached_val| {
+                    slot.follow_cached = cached_val;
+                } else {
+                    var growth: Growth.Rows = if (kind == .demanded) ctx.bodies.units[body_idx].growth else .{};
 
-            return error.OutOfMemory;
+                    slot.analysis = try Analysis.run(kind, kind != .planned, .{
+                        .bodies = ctx.bodies,
+                        .slots = ctx.slots,
+                        .summaries = ctx.summaries,
+                        .body = body_idx,
+                        .growth = if (kind == .demanded) &growth else null,
+                        .prepare_scratch = &w0.prepare_scratch,
+                        .scratch = w0.scratch.allocator(),
+                        .lasting = w0.lasting.allocator(),
+                        .owner = w0.kept.allocator(),
+                    });
+
+                    _ = w0.scratch.reset(.{ .retain_with_limit = 128 << 10 });
+                }
+            }
+        } else {
+            var wctx: WorkerCtx = .{
+                .ctx = ctx,
+                .memo = memo,
+                .active = chunk_active,
+                .slots = chunk_slots,
+            };
+
+            workers.runBatch(WorkerCtx, WorkerCtx.run, &wctx, @intCast(chunk_len));
+
+            if (wctx.failed.load(.acquire)) {
+                workers.resetKept();
+
+                return error.OutOfMemory;
+            }
         }
 
         var reuse_buf: [4096]u8 = undefined;
@@ -225,7 +199,9 @@ pub fn batch(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, batch_arena:
 
                 const cached_val = &table.values.items[row];
 
-                break :cached_blk try Reuse.apply(kind, reuse_alloc, row_owner, ctx, growth, cached_val, .Cached, null, revisions);
+                break :cached_blk try Reuse.apply(kind, reuse_alloc, row_owner, ctx, growth, cached_val, .Cached, null);
+            } else if (slot.follow_cached) |*cached_val| follow_blk: {
+                break :follow_blk try Reuse.apply(kind, reuse_alloc, row_owner, ctx, growth, cached_val, .Cached, null);
             } else analyze_blk: {
                 const analyzed = &slot.analysis.?;
 
@@ -233,20 +209,12 @@ pub fn batch(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, batch_arena:
                     break :analyze_blk .{ .record = Memo.Planned.fromPlan(try analyzed.record.plan().copy(ctx.allocator)) };
                 }
 
-                break :analyze_blk try Reuse.apply(kind, reuse_alloc, row_owner, ctx, growth, &analyzed.record, .Ahead, memo, revisions);
+                break :analyze_blk try Reuse.apply(kind, reuse_alloc, row_owner, ctx, growth, &analyzed.record, .Ahead, memo);
             };
 
             const record = applied.record;
 
             if (slot.encoded) |state| try ctx.replay.met(kind, body_idx, record, state);
-
-            if (revisions) |state| {
-                const grew = kind == .demanded and record.grew;
-
-                state.visited[body_idx] = if (grew) 0 else revision;
-
-                if (grew) ctx.rounds.?.settled.visited[body_idx] = 0;
-            }
 
             if (kind == .planned) {
                 const copied = if (memo != null and slot.cached_row != null)
@@ -261,17 +229,16 @@ pub fn batch(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, batch_arena:
             } else if (kind == .settled) {
                 const levels = if (memo == null) try batch_alloc.dupe(Level, record.output) else record.output;
                 const changed = if (applied.changed.len == 0) &.{} else try batch_alloc.dupe(u64, applied.changed);
-
-                out_fbs[out_idx] = .{ .body = body_idx, .changed = changed, .levels = levels };
+                out_fbs[out_idx] = .{ .body = body_idx, .changed = changed, .changed_inputs = changed, .changed_outputs = &.{}, .levels = levels };
             } else {
                 const changed = if (applied.changed.len == 0) &.{} else try batch_alloc.dupe(u64, applied.changed);
-                out_fbs[out_idx] = .{ .body = body_idx, .changed = changed, .grew = record.grew };
+                const changed_inputs = if (applied.changed_inputs.len == 0) &.{} else try batch_alloc.dupe(u64, applied.changed_inputs);
+                const changed_outputs = if (applied.changed_outputs.len == 0) &.{} else try batch_alloc.dupe(u64, applied.changed_outputs);
+                out_fbs[out_idx] = .{ .body = body_idx, .changed = changed, .changed_inputs = changed_inputs, .changed_outputs = changed_outputs, .grew = record.grew };
             }
         }
 
-        for (pool.workers) |*w| {
-            _ = w.kept.reset(.{ .retain_with_limit = 64 << 10 });
-        }
+        workers.resetKept();
 
         chunk_start = chunk_end;
     }
@@ -295,7 +262,7 @@ const Reuse = struct {
         }).?;
     }
 
-    fn apply(comptime kind: Memo.Kind, scratch: std.mem.Allocator, owner: std.mem.Allocator, ctx: *Context, growth: *Growth.Rows, source: *const Memo.Result(kind), origin: Origin, memo: ?*Memo, revisions: ?*Round.Revisions) Error!Analysis.Output(kind, false) {
+    fn apply(comptime kind: Memo.Kind, scratch: std.mem.Allocator, owner: std.mem.Allocator, ctx: *Context, growth: *Growth.Rows, source: *const Memo.Result(kind), origin: Origin, memo: ?*Memo) Error!Analysis.Output(kind, false) {
         if (kind == .planned and origin == .Cached) return .{ .record = source.* };
 
         if (kind == .settled and memo == null) {
@@ -400,30 +367,32 @@ const Reuse = struct {
         const row = try Publication.commit(kind, memo, record, result.publication);
 
         switch (kind) {
-            .settled => Updates.commit(summaries.input, &.{}, result.updates, revisions),
+            .settled => Updates.commit(summaries.input, &.{}, result.updates),
             .demanded => {
                 if (result.install_growth) growth.* = .{ .normalized = record.normalized, .renewed = record.renewed };
 
-                Updates.commit(summaries.inputs, summaries.outputs, result.updates, revisions);
+                Updates.commit(summaries.inputs, summaries.outputs, result.updates);
             },
             .planned => {},
         }
 
-        return .{ .record = record, .changed = result.changed, .row = row };
+        return .{
+            .record = record,
+            .changed = result.changed,
+            .changed_inputs = result.changed_inputs,
+            .changed_outputs = result.changed_outputs,
+            .row = row,
+        };
     }
 };
 
 const Intake = struct {
-    const Trace = @import("../trace.zig");
     const BodyRows = @import("../memo.zig").BodyRows;
     const target = @import("../row_output.zig").Target;
     const entry = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessVisitIntake", "uniqueness_visit_intake");
     const Input = zx.facade.DerefOne(entry.Input);
     const Probe = target(Input, "memo");
-    const Reads = zx.facade.DerefOptionalField(Input, "ahead_reads");
-    const IntakeOutput = zx.facade.DerefOne(entry.Output);
     const History = target(Input, "history");
-    pub const Origin = @FieldType(IntakeOutput, "origin");
 
     fn execute(allocator: std.mem.Allocator, input: Input) Error!entry.Output {
         return entry.executeCanonical(allocator, input) catch |err| switch (@as(anyerror, err)) {
@@ -438,10 +407,10 @@ const Intake = struct {
         encoded: ?[]const u8 = null,
     };
     pub fn probeReadOnly(comptime kind: Memo.Kind, memo: *const Memo, ctx: *const Context, kept: std.mem.Allocator, scratch: std.mem.Allocator, index: usize) Error!ReadOnlyProbe {
-        const ahead = &ctx.rounds.?.ahead;
+        const rounds = &ctx.rounds.?;
         const table = &@field(memo, @tagName(kind));
         const Body = target(Probe, "rows");
-        const probe_rows = ahead.memo_rows.view(Body);
+        const probe_rows = rounds.memo_rows.view(Body);
         const probe_sums = BodyRows.summaries(target(Probe, "summaries"), ctx.summaries);
         const probe_tbl = table.probe(target(Probe, "table"));
 
@@ -458,8 +427,6 @@ const Intake = struct {
             .memo = zx.facade.ref(@FieldType(Input, "memo"), &probe),
             .history = null,
             .recording = ctx.replay.recording != null,
-            .ahead_ready = false,
-            .ahead_reads = null,
         });
 
         return .{
@@ -469,62 +436,14 @@ const Intake = struct {
         };
     }
 
-    fn Decision(comptime kind: Memo.Kind) type {
-        return struct { origin: Origin, cached: ?Memo.Result(kind), ahead: ?Ahead.Found(kind), encoded: ?[]const u8 };
-    }
-    pub fn run(comptime kind: Memo.Kind, memo: ?*Memo, ctx: *Context, scratch: *std.heap.ArenaAllocator, index: usize) std.mem.Allocator.Error!Decision(kind) {
-        const ahead = &ctx.rounds.?.ahead;
-        const worker = ahead.pool.count() != 0;
-
-        if (memo == null) {
-            const ahead_ready = if (worker) try Ahead.Schedule.take(ahead.states, ahead.dirty, index) else false;
-            const found = if (ahead_ready) ahead.result(kind, index) else null;
-
-            if (!ahead_ready or kind == .planned) {
-                _ = scratch.reset(.{ .retain_with_limit = 512 << 10 });
-
-                return .{
-                    .origin = if (ahead_ready) .Ahead else .Analyze,
-                    .cached = null,
-                    .ahead = found,
-                    .encoded = null,
-                };
-            }
-
-            var reads: target(Reads, "reads") = undefined;
-            var tables: [table_info.field_names.len]Table = undefined;
-
-            inline for (table_info.field_names, table_info.field_values) |name, value| {
-                tables[value] = @ptrCast(&@field(ctx.summaries, name));
-            }
-
-            reads = zx.columns.view(@TypeOf(reads), found.?.reads);
-
-            const snapshot: Reads = .{ .reads = zx.facade.ref(@FieldType(Reads, "reads"), &reads), .tables = &tables };
-            _ = scratch.reset(.{ .retain_with_limit = 512 << 10 });
-
-            const result = try execute(scratch.allocator(), .{
-                .memo = null,
-                .history = null,
-                .recording = false,
-                .ahead_ready = true,
-                .ahead_reads = zx.facade.ref(@FieldType(Input, "ahead_reads"), &snapshot),
-            });
-
-            return .{
-                .origin = result.origin,
-                .cached = null,
-                .ahead = if (result.origin == .Ahead) found else null,
-                .encoded = null,
-            };
-        }
-
-        const table = &@field(memo.?, @tagName(kind));
+    pub fn probeFollowing(comptime kind: Memo.Kind, memo: *Memo, ctx: *Context, kept: std.mem.Allocator, scratch: std.mem.Allocator, index: usize) Error!struct { cached: ?Memo.Result(kind), encoded: ?[]const u8 } {
+        const rounds = &ctx.rounds.?;
+        const table = &@field(memo, @tagName(kind));
         const previous: ?*const Trace = ctx.replay.trace;
         const history: ?@FieldType(Trace, @tagName(kind)) = if (previous) |trace| @field(trace, @tagName(kind)) else null;
-        const states = if (history) |visits| zx.memory.borrowSliceColumn(&.{"state"}, visits.entries.items) else undefined;
+        const states = if (history) |visits_tbl| zx.memory.borrowSliceColumn(&.{"state"}, visits_tbl.entries.items) else undefined;
         const Body = target(Probe, "rows");
-        const probe_rows = ahead.memo_rows.view(Body);
+        const probe_rows = rounds.memo_rows.view(Body);
         const probe_sums = BodyRows.summaries(target(Probe, "summaries"), ctx.summaries);
         const probe_tbl = table.probe(target(Probe, "table"));
 
@@ -534,52 +453,8 @@ const Intake = struct {
             .index = index,
             .kind = @fromBackingInt(@backingInt(kind)),
             .table = zx.facade.ref(@FieldType(Probe, "table"), &probe_tbl),
-            .persistent = memo.?.persistent,
+            .persistent = memo.persistent,
         };
-
-        const recording = ctx.replay.recording != null;
-
-        if (worker and history == null and table.values.items.len != 0 and Ahead.Schedule.isRunningOrWaiting(ahead.states, index)) {
-            _ = scratch.reset(.{ .retain_with_limit = 1 << 20 });
-
-            const fast_result = try execute(scratch.allocator(), .{
-                .memo = zx.facade.ref(@FieldType(Input, "memo"), &probe),
-                .history = null,
-                .recording = recording,
-                .ahead_ready = false,
-                .ahead_reads = null,
-            });
-
-            if (fast_result.origin == .Cached) {
-                if (fast_result.digest) |digest| @memcpy(&memo.?.key, digest);
-                if (fast_result.memo_row) |row| table.values.items[row].used = true;
-                if (!fast_result.following) ctx.replay.trace = null;
-
-                return .{
-                    .origin = .Cached,
-                    .cached = table.values.items[fast_result.record.?.row],
-                    .ahead = null,
-                    .encoded = fast_result.encoded,
-                };
-            }
-        }
-
-        const ahead_ready = if (worker) try Ahead.Schedule.take(ahead.states, ahead.dirty, index) else false;
-        const found = if (ahead_ready) ahead.result(kind, index) else null;
-        var reads: target(Reads, "reads") = undefined;
-        var tables: [table_info.field_names.len]Table = undefined;
-
-        const snapshot: ?Reads = if (ahead_ready and kind != .planned) bound: {
-            inline for (table_info.field_names, table_info.field_values) |name, value| {
-                tables[value] = @ptrCast(&@field(ctx.summaries, name));
-            }
-
-            reads = zx.columns.view(@TypeOf(reads), found.?.reads);
-
-            break :bound .{ .reads = zx.facade.ref(@FieldType(Reads, "reads"), &reads), .tables = &tables };
-        } else null;
-
-        _ = scratch.reset(.{ .retain_with_limit = 1 << 20 });
 
         const hist_sel = if (history != null) ctx.replay.selection(target(History, "selection"), kind, index, history.?, false) else undefined;
 
@@ -588,19 +463,15 @@ const Intake = struct {
             .states = zx.columns.pointer(@FieldType(History, "states"), &states),
         } else undefined;
 
-        const input: Input = .{
+        const result = try execute(scratch, .{
             .memo = zx.facade.ref(@FieldType(Input, "memo"), &probe),
             .history = if (history != null) zx.facade.ref(@FieldType(Input, "history"), &hist_val) else null,
-            .recording = recording,
-            .ahead_ready = ahead_ready,
-            .ahead_reads = if (snapshot) |*value| zx.facade.ref(@FieldType(Input, "ahead_reads"), value) else null,
-        };
+            .recording = ctx.replay.recording != null,
+        });
 
-        const result = try execute(scratch.allocator(), input);
-
-        if (result.digest) |digest| @memcpy(&memo.?.key, digest);
+        if (result.digest) |digest| @memcpy(&memo.key, digest);
         if (result.memo_row) |row| table.values.items[row].used = true;
-        if (history) |visits| try ctx.replay.advance(kind, index, visits.starts, result.next);
+        if (history) |visits_tbl| try ctx.replay.advance(kind, index, visits_tbl.starts, result.next);
         if (!result.following) ctx.replay.trace = null;
 
         const cached = if (result.record) |record|
@@ -610,15 +481,10 @@ const Intake = struct {
             null;
 
         return .{
-            .origin = result.origin,
             .cached = cached,
-            .ahead = if (result.origin == .Ahead) found else null,
-            .encoded = result.encoded,
+            .encoded = if (result.encoded) |e| try kept.dupe(u8, e) else null,
         };
     }
-
-    const table_info = @typeInfo(Function.Table).@"enum";
-    const Table = std.meta.Elem(@FieldType(Reads, "tables"));
 };
 
 pub const Analysis = struct {
@@ -642,9 +508,7 @@ pub const Analysis = struct {
         lasting: std.mem.Allocator,
         owner: std.mem.Allocator,
         restored_growth: bool = false,
-        record_reads: bool = true,
         memo: ?*Memo = null,
-        revisions: ?*Round.Revisions = null,
     };
 
     pub fn run(comptime kind: Memo.Kind, comptime deferred: bool, in: Request) Error!Output(kind, deferred) {
@@ -661,9 +525,7 @@ pub const Analysis = struct {
             .lasting = in.lasting,
             .owner = in.owner,
             .restored_growth = in.restored_growth,
-            .record_reads = in.record_reads,
             .memo = in.memo,
-            .revisions = in.revisions,
         });
     }
     pub fn entry(owner: std.mem.Allocator, workspace: std.mem.Allocator, body: Bodies.View, unit: *Bodies.Unit, slots: Slots, summaries: *Summaries) Error!Function.Plan {
@@ -719,7 +581,7 @@ pub const Analysis = struct {
             .output_lengths = zx.columns.pointer(@FieldType(Body, "output_lengths"), &output_lengths),
             .held = metadata.held,
             .written = metadata.written,
-            .record = deferred and frame.record_reads,
+            .record = false,
             .growth = zx.facade.ref(@FieldType(Body, "growth"), &growth_snap),
         };
 
@@ -775,18 +637,16 @@ pub const Analysis = struct {
         const copy_ren = if (snap_growth) |s| !s.renewed.sameStorage(prev_growth.renewed) else false;
         const retain_settlement = (deferred or frame.memo != null) and kind == .settled;
         const retain_marks = (deferred or frame.memo != null) and kind == .demanded;
-        const retain_reads = deferred and frame.record_reads;
-        const need_retain = retain_settlement or retain_marks or retain_reads or copy_norm or copy_ren;
+        const need_retain = retain_settlement or retain_marks or copy_norm or copy_ren;
         const ret_s = if (retain_settlement) zx.columns.view(Retained.Settlement, value) else undefined;
         const ret_m = if (retain_marks) zx.columns.view(Retained.Marks, value.marks) else undefined;
-        const ret_r = if (retain_reads) zx.columns.view(Retained.Reads, value.reads) else undefined;
         const ret_n = if (copy_norm) zx.columns.view(rows.Target(Retained.Input, "normalized"), snap_growth.?.normalized) else undefined;
         const ret_rn = if (copy_ren) zx.columns.view(rows.Target(Retained.Input, "renewed"), snap_growth.?.renewed) else undefined;
 
         const retained = if (need_retain) try rows.Retain.retain(Retained.entry, frame.owner, Retained.Input{
             .settlement = if (retain_settlement) zx.facade.ref(@FieldType(Retained.Input, "settlement"), &ret_s) else null,
             .marks = if (retain_marks) zx.facade.ref(@FieldType(Retained.Input, "marks"), &ret_m) else null,
-            .reads = if (retain_reads) zx.facade.ref(@FieldType(Retained.Input, "reads"), &ret_r) else null,
+            .reads = null,
             .normalized = if (copy_norm) zx.facade.ref(@FieldType(Retained.Input, "normalized"), &ret_n) else null,
             .renewed = if (copy_ren) zx.facade.ref(@FieldType(Retained.Input, "renewed"), &ret_rn) else null,
         }) else undefined;
@@ -824,8 +684,8 @@ pub const Analysis = struct {
 
         if (!deferred) {
             switch (kind) {
-                .settled => updates.commit(metadata.input, &.{}, value.updates, frame.revisions),
-                .demanded => updates.commit(metadata.inputs, metadata.outputs, value.updates, frame.revisions),
+                .settled => updates.commit(metadata.input, &.{}, value.updates),
+                .demanded => updates.commit(metadata.inputs, metadata.outputs, value.updates),
                 .planned => unreachable,
             }
         }
@@ -833,7 +693,6 @@ pub const Analysis = struct {
         return .{
             .record = published,
             .changed = if (deferred) {} else value.changed,
-            .reads = if (deferred) (if (frame.record_reads) zx.columns.view(Function.ReadColumns, retained.reads.?) else Function.ReadColumns{}) else {},
             .row = row,
         };
     }
@@ -849,16 +708,14 @@ pub const Analysis = struct {
         lasting: std.mem.Allocator,
         owner: std.mem.Allocator,
         restored_growth: bool = false,
-        record_reads: bool = true,
         memo: ?*Memo = null,
-        revisions: ?*Round.Revisions = null,
     };
-
     pub fn Output(comptime kind: Memo.Kind, comptime deferred: bool) type {
         return struct {
             record: Memo.Result(kind),
             changed: if (deferred) void else []const u64 = if (deferred) {} else &.{},
-            reads: if (deferred) Function.ReadColumns else void = if (deferred) .{} else {},
+            changed_inputs: if (deferred) void else []const u64 = if (deferred) {} else &.{},
+            changed_outputs: if (deferred) void else []const u64 = if (deferred) {} else &.{},
             row: ?u32 = null,
         };
     }

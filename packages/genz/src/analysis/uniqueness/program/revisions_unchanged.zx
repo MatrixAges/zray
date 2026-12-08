@@ -1,11 +1,15 @@
 import integers from "std:integer"
 
+import containsIndex from "./contains_index"
+
+import type { Revisions } from "./driver/effect"
+
 export type Input = {
     demanded: bool,
-    inputs: u64[],
-    outputs: u64[],
-    visited: u64[],
-    epoch: u64,
+    revisions: Revisions,
+    pending_own: u64[],
+    pending_called: u64[],
+    pending_reset: u64[],
     callees: u32[],
     body: u64
 }
@@ -13,18 +17,35 @@ export type Input = {
 export type Output = bool
 
 export default function (in: Input): Output {
-    const previous = in.visited[in.body]
+    const { revisions } = in
 
-    if (previous == 0) {
+    const previous = revisions.visited[in.body]
+
+    if (
+        previous == 0 ||
+            containsIndex({
+                items: in.pending_reset,
+                target: in.body
+            })
+    ) {
         return false
     }
 
-    if (previous == in.epoch) {
+    if (
+        containsIndex({
+            items: in.pending_own,
+            target: in.body
+        })
+    ) {
+        return false
+    }
+
+    if (previous == revisions.epoch && in.pending_called.length == 0) {
         return true
     }
 
-    const own = in.demanded ? in.outputs : in.inputs
-    const called = in.demanded ? in.inputs : in.outputs
+    const own = in.demanded ? revisions.outputs : revisions.inputs
+    const called = in.demanded ? revisions.inputs : revisions.outputs
 
     if (own[in.body] > previous) {
         return false
@@ -38,7 +59,13 @@ export default function (in: Input): Output {
         next: state => {
             const callee = integers.widen(in.callees[state.position])
 
-            if (called[callee] > previous) {
+            if (
+                called[callee] > previous ||
+                    containsIndex({
+                        items: in.pending_called,
+                        target: callee
+                    })
+            ) {
                 state.ok = false
             }
 

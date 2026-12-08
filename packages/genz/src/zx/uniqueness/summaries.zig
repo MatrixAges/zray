@@ -3,7 +3,6 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = @import("zx").ir;
 const Basis = @import("basis.zig");
-const Revisions = @import("work.zig").Round.Revisions;
 const Self = @This();
 
 /// Per function: what every caller guarantees about each input list slot, what every return guarantees about each
@@ -25,9 +24,7 @@ pub fn independent(basis: *const Basis) Self {
 
 pub const Updates = struct {
     /// Foreground visits publish while workers may still read these same bytes.
-    pub fn commit(inputs: [][]Level, outputs: [][]Level, updates: anytype, revisions: ?*Revisions) void {
-        var changed = false;
-
+    pub fn commit(inputs: [][]Level, outputs: [][]Level, updates: anytype) void {
         for (updates) |update| {
             const target = if (update.output) outputs else inputs;
             const cell = &target[update.row][update.slot];
@@ -35,15 +32,6 @@ pub const Updates = struct {
             if (cell.load() == update.value) continue;
 
             cell.store(@bitCast(update.value));
-
-            if (revisions) |state| {
-                const rows = if (update.output) state.outputs else state.inputs;
-
-                if (!changed) state.epoch += 1;
-
-                rows[update.row] = state.epoch;
-                changed = true;
-            }
         }
     }
 };

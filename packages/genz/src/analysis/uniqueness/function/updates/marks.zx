@@ -6,7 +6,7 @@ import lookup from "./pending/lookup"
 
 import type { AtomicRows } from "memory"
 import type { MarkColumns } from "../result/columns"
-import type { Batch as Output, Pending } from "./model"
+import type { MarkedBatch as Output, Pending } from "./model"
 
 export type Input = {
     inputs: AtomicRows,
@@ -20,11 +20,15 @@ export default function (in: Input): Output {
     if (marks.wants.length == 0) {
         return {
             changed: [],
+            changed_inputs: [],
+            changed_outputs: [],
             updates: []
         }
     }
 
     const changed: u64[] = []
+    const changed_inputs: u64[] = []
+    const changed_outputs: u64[] = []
 
     const pending: Pending = {
         updates: [],
@@ -33,6 +37,8 @@ export default function (in: Input): Output {
 
     return loop({
         changed,
+        changed_inputs,
+        changed_outputs,
         pending,
         index: 0
     }, {
@@ -65,6 +71,12 @@ export default function (in: Input): Output {
                 })[0]
                 state.changed = state.changed.push(row)[0]
 
+                if (output) {
+                    state.changed_outputs = state.changed_outputs.push(row)[0]
+                } else {
+                    state.changed_inputs = state.changed_inputs.push(row)[0]
+                }
+
                 const grown = grow(state.pending)
 
                 if (grown != null) {
@@ -79,6 +91,8 @@ export default function (in: Input): Output {
         },
         return: state => ({
             changed: state.changed,
+            changed_inputs: state.changed_inputs,
+            changed_outputs: state.changed_outputs,
             updates: state.pending.updates
         })
     })

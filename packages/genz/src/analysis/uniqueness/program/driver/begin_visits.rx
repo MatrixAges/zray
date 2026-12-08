@@ -6,18 +6,41 @@
 
     <Call fn="round_input" in={$in.round} />
 
+    <If on={$in.round.kind == Effect.Kind.Demand}>
+        <Call
+            module="visit_batch"
+            in={{
+                kind: $in.round.kind,
+                phase: $ctx.round_input.phase,
+                source: $in.round.source,
+                queue: $in.reply.queue,
+                revisions: $in.reply.demanded_revs,
+                cursor: $in.first,
+                following: $in.reply.following,
+                outcome: Driver.Outcome.Stable,
+                feedbacks: null,
+                batch_offset: 0,
+                batch_sub_offset: 0,
+                batch_top_down: false,
+                batch_budget: $in.first.budget,
+                running: true
+            }}
+        />
+
+        <Return value={$ctx.visit_batch} />
+    </If>
+
     <Call
-        module="visit_body"
+        module="visit_batch"
         in={{
             kind: $in.round.kind,
             phase: $ctx.round_input.phase,
             source: $in.round.source,
-            workers: $in.reply.workers,
             queue: $in.reply.queue,
+            revisions: $in.reply.settled_revs,
             cursor: $in.first,
             following: $in.reply.following,
             outcome: Driver.Outcome.Stable,
-            feedback: null,
             feedbacks: null,
             batch_offset: 0,
             batch_sub_offset: 0,
@@ -27,5 +50,5 @@
         }}
     />
 
-    <Return value={$ctx.visit_body} />
+    <Return value={$ctx.visit_batch} />
 </Module>

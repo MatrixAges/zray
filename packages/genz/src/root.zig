@@ -1,4 +1,3 @@
-pub const import_module = @import("node/import_module.zig");
 pub const node = @import("node.zig");
 pub const Builder = @import("builder.zig");
 pub const zx = @import("zx/render.zig");

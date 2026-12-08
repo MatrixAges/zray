@@ -8,19 +8,16 @@ export default function (in: Input): Output {
     const { capacity, active } = in
 
     const queued = bytes.repeat(capacity, clear_flag)
-    const slots: u64[] = queued.map(flag => 0)[0]
 
     return loop({
         body: 0,
         count: 0,
-        queued,
-        slots
+        queued
     }, {
         while: row => row.body < capacity,
         next: row => {
             if (active[row.body]) {
                 row.queued[row.body] = queued_flag
-                row.slots[row.count] = row.body
                 row.count += 1
             }
 
@@ -28,7 +25,6 @@ export default function (in: Input): Output {
         },
         return: row => ({
             queued: row.queued,
-            slots: row.slots,
             cursor: {
                 head: 0,
                 count: row.count,

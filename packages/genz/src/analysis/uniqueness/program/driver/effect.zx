@@ -5,8 +5,12 @@ import type {
     Feedback,
     PlanWrite,
     Prepared,
-    Publication
+    RevisionReset,
+    Revisions as RoundRevisions,
+    RevisionWrite
 } from "../../work/round/model"
+
+export type Revisions = RoundRevisions
 
 export enum Kind {
     Settle,
@@ -17,7 +21,6 @@ export enum Kind {
 export enum Step {
     OpenRounds,
     BeginRound,
-    VisitBody,
     VisitBatch,
     FinishRound,
     ScanReplay,
@@ -32,7 +35,8 @@ export type Request = {
     bodies?: u64[],
     publish?: bool,
     initial?: Prepared,
-    dispatch?: Publication,
+    rev_reset?: RevisionReset,
+    rev_write?: RevisionWrite,
     batch_updates?: Cell[],
     queued_bodies?: u64[],
     dequeued_bodies?: u64[],
@@ -43,10 +47,12 @@ export type Request = {
 }
 
 export type Result = {
-    workers: u64,
     queue: Buffers,
     following: bool,
-    feedback?: Feedback,
+    settled_revs: Revisions,
+    demanded_revs: Revisions,
+    current_guarantees: u8[],
+    demand_guarantees: u8[],
     feedbacks?: Feedback[],
     cursor: Cursor,
     replacements: Replacements,

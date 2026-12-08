@@ -142,6 +142,7 @@ pub fn graphState(self: *const Self, comptime State: type, base_index: anytype) 
     const BaseIndexOpt = @FieldType(State, "base_index");
     const rows = self.nodes.slice();
     const kinds: []const Nodes.Kind = rows.items(.kind);
+    const fields: []const @TypeOf(rows.items(.field_storage)[0]) = rows.items(.field_storage);
     const empty_table = zx.ir.TypeTable.borrow(TableType, .{});
 
     return .{
@@ -150,7 +151,7 @@ pub fn graphState(self: *const Self, comptime State: type, base_index: anytype) 
             .kinds = zx.columns.slice(@FieldType(NodesType, "kinds"), kinds),
             .arguments = rows.items(.argument),
             .members = rows.items(.members),
-            .fields = rows.items(.field_storage),
+            .fields = zx.columns.slice(@FieldType(NodesType, "fields"), fields),
             .allowed = rows.items(.allowed),
             .fallback = rows.items(.fallback),
             .readiness_keys = rows.items(.readiness_key),

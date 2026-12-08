@@ -1,16 +1,15 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
 
+import type { Layout } from "../summaries/model"
+import type { Revisions } from "./driver/effect"
+
 export type Input = {
     current: u8[],
     other: u8[],
-    input_lengths: u64[],
-    output_lengths: u64[],
+    layout: Layout,
     settled: bool,
-    epoch: u64,
-    inputs: u64[],
-    outputs: u64[],
-    visited: u64[],
+    revisions: Revisions,
     callees: u32[][]
 }
 
@@ -23,32 +22,35 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const { layout, revisions } = in
+
     if (bytes.equals(in.current, in.other)) {
         return {
             changed: false,
-            epoch: in.epoch,
-            inputs: in.inputs,
-            outputs: in.outputs,
-            visited: in.visited
+            epoch: revisions.epoch,
+            inputs: revisions.inputs,
+            outputs: revisions.outputs,
+            visited: revisions.visited
         }
     }
 
-    const epoch = in.epoch + 1
-
-    const first_stamps = in.settled ? in.inputs : in.outputs
-    const second_stamps = in.settled ? in.outputs : in.inputs
+    const epoch = revisions.epoch + 1
+    const count = layout.input_first.length
+    const input_stamps_in = in.settled ? revisions.inputs : revisions.outputs
+    const output_stamps_in = in.settled ? revisions.outputs : revisions.inputs
 
     const first_pass = loop({
-        offset: 0,
         row: 0,
-        stamps: first_stamps
+        stamps: input_stamps_in
     }, {
-        while: state => state.row < in.input_lengths.length,
+        while: state => state.row < count,
         next: state => {
-            const end = state.offset + in.input_lengths[state.row]
+            const next = state.row + 1
+            const start = layout.input_first[state.row]
+            const end = next == count ? layout.input_count : layout.input_first[next]
 
             const changed = loop({
-                position: state.offset,
+                position: start,
                 diff: false
             }, {
                 while: inner => !inner.diff && inner.position < end,
@@ -68,50 +70,51 @@ export default function (in: Input): Output {
                 state.stamps = state.stamps.with(state.row, epoch)
             }
 
-            state.offset = end
-            state.row += 1
-        },
-        return: state => state.omit(["row"])
-    })
-
-    const second_pass = loop({
-        offset: first_pass.offset,
-        row: 0,
-        stamps: second_stamps
-    }, {
-        while: state => state.row < in.output_lengths.length,
-        next: state => {
-            const end = state.offset + in.output_lengths[state.row]
-
-            const changed = loop({
-                position: state.offset,
-                diff: false
-            }, {
-                while: inner => !inner.diff && inner.position < end,
-                next: inner => {
-                    if (
-                        in.current[inner.position] != in.other[inner.position]
-                    ) {
-                        inner.diff = true
-                    }
-
-                    inner.position += 1
-                },
-                return: inner => inner.diff
-            })
-
-            if (changed) {
-                state.stamps = state.stamps.with(state.row, epoch)
-            }
-
-            state.offset = end
-            state.row += 1
+            state.row = next
         },
         return: state => state.stamps
     })
 
-    const next_inputs = in.settled ? first_pass.stamps : second_pass
-    const next_outputs = in.settled ? second_pass : first_pass.stamps
+    const second_pass = loop({
+        row: 0,
+        stamps: output_stamps_in
+    }, {
+        while: state => state.row < count,
+        next: state => {
+            const next = state.row + 1
+            const start = layout.input_count + layout.output_first[state.row]
+            const end = layout.input_count + (
+                next == count ? layout.output_count : layout.output_first[next]
+            )
+
+            const changed = loop({
+                position: start,
+                diff: false
+            }, {
+                while: inner => !inner.diff && inner.position < end,
+                next: inner => {
+                    if (
+                        in.current[inner.position] != in.other[inner.position]
+                    ) {
+                        inner.diff = true
+                    }
+
+                    inner.position += 1
+                },
+                return: inner => inner.diff
+            })
+
+            if (changed) {
+                state.stamps = state.stamps.with(state.row, epoch)
+            }
+
+            state.row = next
+        },
+        return: state => state.stamps
+    })
+
+    const next_inputs = in.settled ? first_pass : second_pass
+    const next_outputs = in.settled ? second_pass : first_pass
 
     if (!in.settled) {
         return {
@@ -119,13 +122,13 @@ export default function (in: Input): Output {
             epoch,
             inputs: next_inputs,
             outputs: next_outputs,
-            visited: in.visited
+            visited: revisions.visited
         }
     }
 
     const next_visited = loop({
         body: 0,
-        visited: in.visited
+        visited: revisions.visited
     }, {
         while: state => state.body < state.visited.length,
         next: state => {

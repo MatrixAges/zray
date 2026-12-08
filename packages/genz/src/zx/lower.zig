@@ -114,83 +114,36 @@ pub inline fn borrowFrame(frame: *anyopaque) *Self {
     return @ptrCast(@alignCast(frame));
 }
 
-fn isScalarWrapper(types: ir.TypeTable, id: ir.TypeId) bool {
-    const child: ir.TypeId = switch (types.get(id)) {
-        .object => |fields| if (fields.len == 1) fields.at(0).type_id else return false,
-        .tuple => |items| if (items.len == 1) items.at(0) else return false,
-        else => return false,
-    };
-
-    return switch (types.get(child)) {
-        .scalar => |scalar| scalar != .void and scalar != .string,
-        .enumeration => true,
-        else => false,
-    };
-}
-
-fn inputWordWidth(types: ir.TypeTable, id: ir.TypeId, depth: u8) u64 {
-    if (depth >= 32) return 8;
-
-    return switch (types.get(id)) {
-        .scalar => |scalar| switch (scalar) {
-            .void => 0,
-            .string => 2,
-            else => 1,
-        },
-        .optional => |inner| inputWordWidth(types, inner, depth + 1) + 1,
-        .list => 3,
-        .map, .set => 6,
-        .object => |fields| blk: {
-            var total: u64 = 1;
-
-            for (0..fields.len) |i| {
-                total += inputWordWidth(types, fields.at(i).type_id, depth + 1);
-
-                if (total >= 8) break :blk 8;
-            }
-
-            break :blk total;
-        },
-        .tuple => |items| blk: {
-            var total: u64 = 1;
-
-            for (0..items.len) |i| {
-                total += inputWordWidth(types, items.at(i), depth + 1);
-
-                if (total >= 8) break :blk 8;
-            }
-
-            break :blk total;
-        },
-        .tagged_union => |union_val| blk: {
-            var widest: u64 = 0;
-
-            for (0..union_val.variants.len) |i| {
-                const width = inputWordWidth(types, union_val.variants.at(i).type_id, depth + 1);
-
-                if (width > widest) widest = width;
-                if (widest >= 7) break :blk 8;
-            }
-
-            break :blk 1 + widest;
-        },
-        else => 1,
-    };
-}
-
 pub fn shouldBorrowInput(self: *const Self, internal: bool) bool {
     if (!internal or self.thread_state or self.public_value_output) return false;
 
-    const input_index = @backingInt(self.program.input_type);
+    switch (self.program.types.get(self.program.input_type)) {
+        .object, .tuple, .tagged_union => {},
+        else => return false,
+    }
 
-    if (self.state_active and input_index < self.state_plan.borrowed.len and self.state_plan.borrowed[input_index]) return false;
+    const borrow_fn = @import("generated_genz_exports").borrow_eligible_input;
+    const Param = @typeInfo(@TypeOf(borrow_fn)).@"fn".param_types[1].?;
+    const Input = zx.facade.DerefOne(Param);
+    const types = zx.ir.TypeTable.borrow(zx.facade.DerefField(Input, "types"), self.program.types);
 
-    const input_type = self.program.input_type;
-
-    return switch (self.program.types.get(input_type)) {
-        .object, .tuple, .tagged_union => !isScalarWrapper(self.program.types, input_type) and inputWordWidth(self.program.types, input_type, 0) >= 8,
-        else => false,
+    const input: Input = .{
+        .types = zx.facade.ref(@FieldType(Input, "types"), &types),
+        .input_id = @backingInt(self.program.input_type),
+        .state_active = self.state_active,
+        .borrowed = self.state_plan.borrowed,
+        .thread = self.thread_state,
+        .public_value = self.public_value_output,
     };
+
+    var arena = std.heap.ArenaAllocator.init(self.workspace);
+
+    defer arena.deinit();
+
+    var buffer: [4096]u8 = undefined;
+    var memory = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+
+    return borrow_fn(memory.allocator(), zx.facade.ref(Param, &input)) catch |err| std.debug.panic("borrow eligibility query failed: {s}", .{@errorName(err)});
 }
 
 pub fn refreshEntry(self: *Self) Error!void {

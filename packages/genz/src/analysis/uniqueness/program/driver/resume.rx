@@ -8,7 +8,13 @@
         on={$in.progress.pending.request.step == Effect.Step.OpenRounds &&
             $in.progress.pending.round != null}
     >
-        <Call module="round" in={$in.progress.pending.round} />
+        <Call
+            module="round"
+            in={{
+                round: $in.progress.pending.round,
+                reply: $in.progress.reply
+            }}
+        />
 
         <Return
             value={{
@@ -39,10 +45,7 @@
     </If>
 
     <If
-        on={(
-            $in.progress.pending.request.step == Effect.Step.VisitBody ||
-                $in.progress.pending.request.step == Effect.Step.VisitBatch
-        ) &&
+        on={$in.progress.pending.request.step == Effect.Step.VisitBatch &&
             $in.progress.pending.visit != null}
     >
         <Call
@@ -72,7 +75,13 @@
             />
         </If>
 
-        <Call module="cycle" in={$in.progress.pending.visit} />
+        <Call
+            module="cycle"
+            in={{
+                cursor: $in.progress.pending.visit,
+                reply: $in.progress.reply
+            }}
+        />
 
         <Return
             value={{

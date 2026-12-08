@@ -8,6 +8,7 @@
         fn="../../work/round/feedback_batch"
         in={{
             phase: $in.phase,
+            epoch: $in.revisions.epoch,
             active: $in.source.active,
             callers: $in.source.callers,
             outputs: $in.source.outputs,
@@ -39,7 +40,6 @@
                     visit: {
                         ...$in,
                         batch_offset: $ctx.plan_chunk.next_offset,
-                        feedback: null,
                         feedbacks: null
                     }
                 }}
@@ -56,7 +56,6 @@
                 visit: {
                     ...$in,
                     outcome: Driver.Outcome.Stable,
-                    feedback: null,
                     feedbacks: null,
                     running: false
                 }
@@ -68,10 +67,16 @@
         fn="../../work/round/take_layer"
         in={{
             phase: $in.phase,
+            following: $in.following,
             active: $in.source.active,
             queued: $in.queue.queued,
             dirty: $ctx.feedback_batch.dirty,
             layers: $in.source.layers,
+            callees: $in.source.callees,
+            revisions: $in.revisions,
+            pending_inputs: $ctx.feedback_batch.rev_write.inputs,
+            pending_outputs: $ctx.feedback_batch.rev_write.outputs,
+            pending_reset: $ctx.feedback_batch.rev_write.reset_visited,
             layer: $in.batch_offset,
             sub_offset: $in.batch_sub_offset,
             top_down: $in.batch_top_down,
@@ -87,9 +92,10 @@
                     step: Effect.Step.VisitBatch,
                     kind: $in.kind,
                     bodies: $ctx.take_layer.bodies,
+                    rev_write: $ctx.feedback_batch.rev_write,
                     batch_updates: $ctx.feedback_batch.updates,
                     queued_bodies: $ctx.feedback_batch.dirty,
-                    dequeued_bodies: $ctx.take_layer.bodies
+                    dequeued_bodies: $ctx.take_layer.dequeued
                 },
                 visit: {
                     ...$in,
@@ -101,7 +107,6 @@
                     batch_sub_offset: $ctx.take_layer.sub_offset,
                     batch_top_down: $ctx.take_layer.top_down,
                     batch_budget: $ctx.take_layer.budget,
-                    feedback: null,
                     feedbacks: null
                 }
             }}
@@ -121,8 +126,10 @@
             request: {
                 step: Effect.Step.VisitBatch,
                 kind: $in.kind,
+                rev_write: $ctx.feedback_batch.rev_write,
                 batch_updates: $ctx.feedback_batch.updates,
-                queued_bodies: $ctx.feedback_batch.dirty
+                queued_bodies: $ctx.feedback_batch.dirty,
+                dequeued_bodies: $ctx.take_layer.dequeued
             },
             visit: {
                 ...$in,
@@ -135,7 +142,6 @@
                 batch_sub_offset: $ctx.take_layer.sub_offset,
                 batch_top_down: $ctx.take_layer.top_down,
                 batch_budget: $ctx.take_layer.budget,
-                feedback: null,
                 feedbacks: null,
                 running: false
             }

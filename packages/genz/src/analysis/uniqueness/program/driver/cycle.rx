@@ -2,28 +2,34 @@
     <Type from="model" as="Driver" />
     <Type from="effect" as="Effect" />
 
-    <Args in={Driver.Cursor} out={Driver.Pending} />
+    <Args in={Driver.FinishCycle} out={Driver.Pending} />
 
-    <If on={$in.kind == Effect.Kind.Settle}>
+    <If on={$in.cursor.kind == Effect.Kind.Settle}>
         <Call
             module="round"
             in={{
-                kind: Effect.Kind.Demand,
-                exhausted: $in.outcome == Driver.Outcome.Exhausted,
-                source: $in.source
+                round: {
+                    kind: Effect.Kind.Demand,
+                    exhausted: $in.cursor.outcome == Driver.Outcome.Exhausted,
+                    source: $in.cursor.source
+                },
+                reply: $in.reply
             }}
         />
 
         <Return value={$ctx.round} />
     </If>
 
-    <If on={$in.outcome == Driver.Outcome.Grew}>
+    <If on={$in.cursor.outcome == Driver.Outcome.Grew}>
         <Call
             module="round"
             in={{
-                kind: Effect.Kind.Settle,
-                exhausted: false,
-                source: $in.source
+                round: {
+                    kind: Effect.Kind.Settle,
+                    exhausted: false,
+                    source: $in.cursor.source
+                },
+                reply: $in.reply
             }}
         />
 
@@ -33,9 +39,12 @@
     <Call
         module="round"
         in={{
-            kind: Effect.Kind.Plan,
-            exhausted: false,
-            source: $in.source
+            round: {
+                kind: Effect.Kind.Plan,
+                exhausted: false,
+                source: $in.cursor.source
+            },
+            reply: $in.reply
         }}
     />
 

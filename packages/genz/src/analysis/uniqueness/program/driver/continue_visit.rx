@@ -5,17 +5,31 @@
     <Args in={Driver.Visit} out={Driver.Pending} />
 
     <If on={$in.cursor.running}>
+        <If on={$in.cursor.kind == Effect.Kind.Demand}>
+            <Call
+                module="visit_batch"
+                in={{
+                    ...$in.cursor,
+                    revisions: $in.reply.demanded_revs,
+                    feedbacks: $in.reply.feedbacks,
+                    following: $in.reply.following
+                }}
+            />
+
+            <Return value={$ctx.visit_batch} />
+        </If>
+
         <Call
-            module="visit_body"
+            module="visit_batch"
             in={{
                 ...$in.cursor,
-                feedback: $in.reply.feedback,
+                revisions: $in.reply.settled_revs,
                 feedbacks: $in.reply.feedbacks,
                 following: $in.reply.following
             }}
         />
 
-        <Return value={$ctx.visit_body} />
+        <Return value={$ctx.visit_batch} />
     </If>
 
     <Return

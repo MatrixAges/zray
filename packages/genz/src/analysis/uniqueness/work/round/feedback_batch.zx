@@ -17,6 +17,7 @@ export default function (in: Input): Output {
     const empty_updates: Cell[] = []
     const empty_plans: PlanWrite[] = []
     const empty_keys: u64[] = []
+    const empty_rev: u64[] = []
     const items = in.feedbacks
 
     if (items == null || items.length == 0) {
@@ -24,7 +25,15 @@ export default function (in: Input): Output {
             dirty: empty_dirty,
             updates: empty_updates,
             plan_writes: empty_plans,
-            grew: false
+            grew: false,
+            rev_write: {
+                next_epoch: in.epoch,
+                visit_epoch: in.epoch,
+                inputs: empty_rev,
+                outputs: empty_rev,
+                visited: empty_rev,
+                reset_visited: empty_rev
+            }
         }
     }
 
@@ -41,6 +50,10 @@ export default function (in: Input): Output {
         seen: seen_init,
         updates: empty_updates,
         plan_writes: empty_plans,
+        rev_inputs: empty_rev,
+        rev_outputs: empty_rev,
+        rev_visited: empty_rev,
+        rev_reset_visited: empty_rev,
         grew: false
     }, {
         while: st => st.index < items.length,
@@ -58,6 +71,10 @@ export default function (in: Input): Output {
                     )[0]
                 }
             } else if (scope.phase == Phase.Settle) {
+                if (fb.changed_inputs.length != 0) {
+                    st.rev_inputs = st.rev_inputs.concat(fb.changed_inputs)[0]
+                }
+
                 const d1 = notify({
                     changed: fb.changed,
                     active: scope.active,
@@ -91,10 +108,27 @@ export default function (in: Input): Output {
                     st.dirty = after_d2.dirty
                     st.seen = after_d2.seen
                     st.updates = st.updates.concat(out.updates)[0]
+
+                    if (out.updates.length != 0) {
+                        st.rev_outputs = st.rev_outputs.push(fb.body)[0]
+                    }
                 }
+
+                st.rev_visited = st.rev_visited.push(fb.body)[0]
             } else {
+                if (fb.changed_inputs.length != 0) {
+                    st.rev_inputs = st.rev_inputs.concat(fb.changed_inputs)[0]
+                }
+
+                if (fb.changed_outputs.length != 0) {
+                    st.rev_outputs = st.rev_outputs.concat(fb.changed_outputs)[0]
+                }
+
                 if (fb.grew) {
                     st.grew = true
+                    st.rev_reset_visited = st.rev_reset_visited.push(fb.body)[0]
+                } else {
+                    st.rev_visited = st.rev_visited.push(fb.body)[0]
                 }
 
                 if (fb.changed.length != 0) {
@@ -118,11 +152,24 @@ export default function (in: Input): Output {
 
             st.index += 1
         },
-        return: st => ({
-            dirty: st.dirty,
-            updates: st.updates,
-            plan_writes: st.plan_writes,
-            grew: st.grew
-        })
+        return: st => {
+            const epoch_bumped =
+                st.rev_inputs.length != 0 || st.rev_outputs.length != 0
+
+            return {
+                dirty: st.dirty,
+                updates: st.updates,
+                plan_writes: st.plan_writes,
+                grew: st.grew,
+                rev_write: {
+                    next_epoch: epoch_bumped ? scope.epoch + 1 : scope.epoch,
+                    visit_epoch: scope.epoch,
+                    inputs: st.rev_inputs,
+                    outputs: st.rev_outputs,
+                    visited: st.rev_visited,
+                    reset_visited: st.rev_reset_visited
+                }
+            }
+        }
     })
 }

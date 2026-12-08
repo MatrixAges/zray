@@ -4,7 +4,31 @@ import type { Phase } from "../../program/model"
 import type { Output as PlanRows } from "../../program/visit/initialize"
 import type { Facts } from "../../summaries/model"
 import type { Layers } from "../../topology/model"
-import type { Cursor, Fill, Filled, Notify, Slot, State } from "../model"
+import type { Cursor, Fill, Filled, Notify } from "../model"
+
+export type Revisions = {
+    epoch: u64,
+    inputs: u64[],
+    outputs: u64[],
+    visited: u64[]
+}
+
+export type RevisionReset = {
+    epoch: u64,
+    inputs: u64[],
+    outputs: u64[],
+    visited: u64[],
+    save_demand_guarantees: bool
+}
+
+export type RevisionWrite = {
+    next_epoch: u64,
+    visit_epoch: u64,
+    inputs: u64[],
+    outputs: u64[],
+    visited: u64[],
+    reset_visited: u64[]
+}
 
 export type Input = {
     queue: Fill,
@@ -22,52 +46,10 @@ export type Prepared = Filled & {
     plans?: PlanRows
 }
 
-export type Request = {
-    state: State,
-    slots: u64[],
-    phase: Phase,
-    following: bool,
-    workers: u64,
-    persistent: bool
-}
-
-export type Take = Request.Omit("state") & {
-    capacity: u64,
-    cursor: Cursor,
-    additions: Slot[]
-}
-
-export type Visit = {
-    claim: Claim,
-    dequeued?: u64,
-    window?: Window,
-    cursor: Cursor
-}
-
 export type Claim = {
     body?: u64,
     exhausted: bool,
     grew: bool
-}
-
-export type Window = {
-    start: u64,
-    first: u64,
-    limit: u64,
-    probe: bool
-}
-
-export type Prefetch = {
-    bodies: u64[],
-    probe: bool
-}
-
-export type Candidates = {
-    window?: Window,
-    cursor: Cursor,
-    slots: u64[],
-    additions: Slot[],
-    recursive: bool[]
 }
 
 export type Settlement = Notify.Omit("demand_body") & {
@@ -79,6 +61,8 @@ export type Settlement = Notify.Omit("demand_body") & {
 export type Feedback = {
     body: u64,
     changed: u64[],
+    changed_inputs: u64[],
+    changed_outputs: u64[],
     levels: u8[],
     grew: bool,
     plan?: u8[]
@@ -86,56 +70,27 @@ export type Feedback = {
 
 export type Plan = [u64, u64, u8[]]
 
-export type Advance = Request & Notify.Pick("active") & {
-    outputs: AtomicRows,
-    callers: u64[],
-    recursive: bool[],
-    plan_count: u64,
-    previous?: Feedback
-}
-
-export type PhaseFeedback = Advance.Omit("previous") & {
-    previous: Feedback
-}
-
 export type PlanWrite = {
     entry: bool,
     index: u64,
     fields: u8[]
 }
 
-export type Actions = {
-    dirty: u64[],
-    updates: Cell[],
-    plan?: PlanWrite
-}
-
-export type PreparedFeedback = Actions & {
-    cursor: Cursor
-}
-
-export type Dispatch = Visit.Omit("window") & Actions & {
-    additions: Slot[],
-    prefetch?: Prefetch
-}
-
-export type Source = Advance.Pick(
-    "active",
-    "outputs",
-    "recursive",
-    "persistent"
-) & {
+export type Source = Notify.Pick("active") & {
+    outputs: AtomicRows,
+    recursive: bool[],
+    persistent: bool,
     callers: u64[][],
+    callees: u32[][],
     layers: Layers,
     facts: Facts.Omit("active")
 }
 
-export type Publication = Dispatch.Omit("claim", "cursor")
-
-export type Buffers = Filled.Pick("queued", "slots")
+export type Buffers = Filled.Pick("queued")
 
 export type FeedbackBatchInput = {
     phase: Phase,
+    epoch: u64,
     active: bool[],
     callers: u64[][],
     outputs: AtomicRows,
@@ -148,15 +103,22 @@ export type FeedbackBatchOutput = {
     dirty: u64[],
     updates: Cell[],
     plan_writes: PlanWrite[],
-    grew: bool
+    grew: bool,
+    rev_write: RevisionWrite
 }
 
 export type TakeLayerInput = {
     phase: Phase,
+    following: bool,
     active: bool[],
     queued: u8[],
     dirty: u64[],
     layers: Layers,
+    callees: u32[][],
+    revisions: Revisions,
+    pending_inputs: u64[],
+    pending_outputs: u64[],
+    pending_reset: u64[],
     layer: u64,
     sub_offset: u64,
     top_down: bool,
@@ -166,6 +128,7 @@ export type TakeLayerInput = {
 
 export type TakeLayerOutput = {
     bodies: u64[],
+    dequeued: u64[],
     layer: u64,
     sub_offset: u64,
     top_down: bool,

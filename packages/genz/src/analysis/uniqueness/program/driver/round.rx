@@ -2,20 +2,88 @@
     <Type from="model" as="Driver" />
     <Type from="effect" as="Effect" />
 
-    <Args in={Driver.Round} out={Driver.Pending} />
+    <Args in={Driver.StartRound} out={Driver.Pending} />
 
-    <Call fn="round_input" in={$in} />
+    <Call fn="round_input" in={$in.round} />
 
     <Call module="../../work/round/prepare" />
+
+    <If
+        on={$in.round.kind == Effect.Kind.Settle &&
+            $ctx.prepare.guarantees != null}
+    >
+        <Call
+            fn="../cold_revise"
+            in={{
+                current: $ctx.prepare.guarantees,
+                other: $in.reply.current_guarantees,
+                layout: $in.round.source.facts.layout,
+                settled: true,
+                revisions: $in.reply.settled_revs,
+                callees: $in.round.source.callees
+            }}
+        />
+
+        <If on={$ctx.cold_revise.changed}>
+            <Return
+                value={{
+                    request: {
+                        kind: $in.round.kind,
+                        step: Effect.Step.BeginRound,
+                        initial: $ctx.prepare,
+                        rev_reset: {
+                            ...$ctx.cold_revise.omit(["changed"]),
+                            save_demand_guarantees: false
+                        }
+                    },
+                    round: $in.round,
+                    first: $ctx.prepare.cursor
+                }}
+            />
+        </If>
+    </If>
+
+    <If on={$in.round.kind == Effect.Kind.Demand}>
+        <Call
+            fn="../cold_revise"
+            in={{
+                current: $ctx.prepare.guarantees ?? $in.reply.current_guarantees,
+                other: $in.reply.demand_guarantees,
+                layout: $in.round.source.facts.layout,
+                settled: false,
+                revisions: $in.reply.demanded_revs,
+                callees: $in.round.source.callees
+            }}
+        />
+
+        <If on={$ctx.cold_revise.changed}>
+            <Return
+                value={{
+                    request: {
+                        kind: $in.round.kind,
+                        step: Effect.Step.BeginRound,
+                        initial: $ctx.prepare,
+                        rev_reset: {
+                            ...$ctx.cold_revise.omit(["changed"]),
+                            save_demand_guarantees: true
+                        }
+                    },
+                    round: $in.round,
+                    first: $ctx.prepare.cursor
+                }}
+            />
+        </If>
+    </If>
 
     <Return
         value={{
             request: {
-                kind: $in.kind,
+                kind: $in.round.kind,
                 step: Effect.Step.BeginRound,
-                initial: $ctx.prepare
+                initial: $ctx.prepare,
+                rev_reset: null
             },
-            round: $in,
+            round: $in.round,
             first: $ctx.prepare.cursor
         }}
     />

@@ -1,6 +1,5 @@
 const std = @import("std");
-const Ahead = @import("ahead.zig");
-const Pool = Ahead.Pool;
+const zx = @import("zx");
 const Error = std.mem.Allocator.Error;
 const ir = @import("zx").ir;
 const Function = @import("function.zig");
@@ -25,6 +24,64 @@ pub const Calls = struct {
     recursive: []const bool,
 };
 
+pub const Worker = struct {
+    lasting: std.heap.ArenaAllocator,
+    prepare_scratch: std.heap.ArenaAllocator,
+    scratch: std.heap.ArenaAllocator,
+    kept: std.heap.ArenaAllocator,
+    fn arenas(w: *Worker) [4]*std.heap.ArenaAllocator { return .{ &w.lasting, &w.prepare_scratch, &w.scratch, &w.kept }; }
+};
+
+pub const Workers = struct {
+    workers: []Worker,
+    pub fn init(allocator: std.mem.Allocator, concurrent: bool) Error!Workers {
+        const cores = if (concurrent) @min(zx.parallel.width(), 12) else 1;
+        const workers = try allocator.alloc(Worker, cores);
+
+        for (workers) |*w| w.* = .{ .lasting = .init(std.heap.page_allocator), .prepare_scratch = .init(std.heap.page_allocator), .scratch = .init(std.heap.page_allocator), .kept = .init(std.heap.page_allocator) };
+
+        return .{ .workers = workers };
+    }
+
+    pub fn deinit(self: *Workers) void { for (self.workers) |*w| for (w.arenas()) |a| a.deinit(); }
+    pub fn resetRound(self: *Workers) void { for (self.workers) |*w| for (w.arenas()[1..]) |a| { _ = a.reset(.free_all); }; }
+    pub fn resetKept(self: *Workers) void { for (self.workers) |*w| { _ = w.kept.reset(.{ .retain_with_limit = 64 << 10 }); } }
+
+    pub fn runBatch(self: *Workers, comptime Ctx: type, comptime run_item: fn (*Ctx, *Worker, u32) void, ctx: *Ctx, total: u32) void {
+        if (total == 0) return;
+
+        if (self.workers.len <= 1 or total == 1) {
+            for (0..total) |idx| { run_item(ctx, &self.workers[0], @intCast(idx)); _ = self.workers[0].scratch.reset(.{ .retain_with_limit = 128 << 10 }); }
+
+            return;
+        }
+
+        const Batch = struct {
+            workers: []Worker,
+            ctx: *Ctx,
+            cursor: std.atomic.Value(u32) = .init(0),
+            total: u32,
+            fn work(batch: *@This(), participant: usize) void {
+                const worker = &batch.workers[participant];
+
+                while (true) {
+                    const i = batch.cursor.fetchAdd(1, .monotonic);
+
+                    if (i >= batch.total) break;
+
+                    run_item(batch.ctx, worker, i);
+
+                    _ = worker.scratch.reset(.{ .retain_with_limit = 128 << 10 });
+                }
+            }
+        };
+
+        var batch: Batch = .{ .workers = self.workers, .ctx = ctx, .total = total };
+
+        zx.parallel.spread(Batch, &batch, Batch.work, @min(self.workers.len, @as(usize, total)));
+    }
+};
+
 pub const Context = struct {
     allocator: std.mem.Allocator,
     workspace: std.mem.Allocator,
@@ -39,13 +96,27 @@ pub const Context = struct {
     replay: *Trace.Replay,
     concurrent: bool,
     round_memory: ?std.heap.ArenaAllocator = null,
-    pool: ?Pool = null,
+    workers: ?Workers = null,
     rounds: ?Rounds = null,
+    pub const Revisions = struct {
+        inputs: []u64,
+        outputs: []u64,
+        visited: []u64,
+        epoch: u64 = 1,
+        pub fn init(allocator: std.mem.Allocator, count: usize) Error!Revisions {
+            const rows = try allocator.alloc(u64, count * 3);
+
+            @memset(rows, 0);
+
+            return .{ .inputs = rows[0..count], .outputs = rows[count..][0..count], .visited = rows[count * 2 ..] };
+        }
+    };
+
     const Rounds = struct {
-        ahead: Ahead,
-        queue: Work.Buffers,
-        settled: *Work.Round.Revisions,
-        demanded: *Work.Round.Revisions,
+        memo_rows: Memo.BodyRows,
+        queued: []u8,
+        settled: Revisions,
+        demanded: Revisions,
         demand_guarantees: []u8,
     };
     pub fn roundMemory(self: *Context) std.mem.Allocator {
@@ -54,20 +125,16 @@ pub const Context = struct {
         return self.round_memory.?.allocator();
     }
 
-    pub fn prepareWorkers(self: *Context) Error!Ahead {
-        const memory = self.roundMemory();
-
-        self.pool = try Pool.init(memory, self.concurrent);
-
-        return Ahead.init(memory, &self.pool.?, self.slots, self.summaries, self.bodies, self.calls.recursive);
+    pub fn prepareWorkers(self: *Context) Error!void {
+        self.workers = try Workers.init(self.roundMemory(), self.concurrent);
     }
 
     pub fn release(self: *Context) void {
-        if (self.pool) |*pool| pool.deinit();
+        if (self.workers) |*workers| workers.deinit();
         if (self.round_memory) |*memory| memory.deinit();
 
         self.rounds = null;
-        self.pool = null;
+        self.workers = null;
         self.round_memory = null;
     }
 
@@ -148,9 +215,8 @@ pub fn analyzeEntry(allocator: std.mem.Allocator, workspace: std.mem.Allocator, 
     return @import("program/visits.zig").Analysis.entry(allocator, workspace, body, &unit, slots, &summaries);
 }
 
-pub const Work = @import("work.zig");
-
 pub const PlanWriter = struct {
+    pub const PlanTarget = struct { functions: []Plan, entry: *Plan };
     const Self = @This();
     const empty: Plan = .{ .flags = &.{} };
     rows: []Plan,
@@ -164,7 +230,7 @@ pub const PlanWriter = struct {
 
         return .{ .rows = rows };
     }
-    pub fn target(self: *Self) @import("work.zig").Round.PlanTarget {
+    pub fn target(self: *Self) PlanTarget {
         return .{ .functions = self.rows, .entry = &self.entry };
     }
 

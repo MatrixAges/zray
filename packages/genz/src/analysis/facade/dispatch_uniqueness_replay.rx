@@ -186,26 +186,6 @@
                 <Return value={$ctx.wrap_uniqueness_memo_write} />
             </If>
         </Case>
-
-        <Case value={Facade.Op.UniquenessMemoProbe}>
-            <Call
-                fn="analysis_tagged/uniqueness_replay/unwrap_uniqueness_memo_probe"
-                in={$in}
-            />
-
-            <If on={$ctx.unwrap_uniqueness_memo_probe != null}>
-                <Call
-                    module="../uniqueness/memo/encoding/body/probe"
-                    in={$ctx.unwrap_uniqueness_memo_probe}
-                />
-
-                <Call
-                    fn="analysis_tagged/uniqueness_replay/wrap_uniqueness_memo_probe"
-                />
-
-                <Return value={$ctx.wrap_uniqueness_memo_probe} />
-            </If>
-        </Case>
     </Switch>
 
     <Call fn="analysis_tagged/empty_response" in={true} />

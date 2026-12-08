@@ -3,45 +3,13 @@
 
     <Args in={Intake.Input} out={Intake.Output} />
 
-    <Call
-        module="cache"
-        in={$in.omit([
-            "ahead_ready",
-            "ahead_reads"
-        ])}
-    />
-
-    <If on={$ctx.cache.trace_row != null || $ctx.cache.memo_row != null}>
-        <Call
-            fn="complete"
-            in={{
-                ...$ctx.cache,
-                ahead: false
-            }}
-        />
-
-        <Return value={$ctx.complete} />
-    </If>
-
-    <If on={$in.ahead_ready && $in.ahead_reads != null}>
-        <Call fn="unchanged" in={$in.ahead_reads} />
-
-        <Call
-            fn="complete"
-            in={{
-                ...$ctx.cache,
-                ahead: $ctx.unchanged
-            }}
-        />
-
-        <Return value={$ctx.complete} />
-    </If>
+    <Call module="cache" in={$in} />
 
     <Call
         fn="complete"
         in={{
             ...$ctx.cache,
-            ahead: $in.ahead_ready
+            ahead: false
         }}
     />
 

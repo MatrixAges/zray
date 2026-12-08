@@ -4,7 +4,12 @@ import type { Input as CallGraph } from "../../topology/model"
 import type { Cursor as WorkCursor } from "../../work/model"
 import type { Buffers, Feedback, Source } from "../../work/round/model"
 import type { Phase } from "../model"
-import type { Kind, Request, Result } from "./effect"
+import type {
+    Kind,
+    Request,
+    Result,
+    Revisions
+} from "./effect"
 
 export enum Outcome {
     Stable,
@@ -16,7 +21,7 @@ export type Input = {
     following: bool,
     recording: bool,
     graph: CallGraph,
-    dispatch: Source.Omit("callers", "layers", "facts") & {
+    dispatch: Source.Omit("callers", "callees", "layers", "facts") & {
         layout: Layout
     }
 }
@@ -29,27 +34,31 @@ export type Round = {
     source: Source
 }
 
+export type StartRound = {
+    round: Round,
+    reply: Result
+}
+
+export type FinishCycle = {
+    cursor: Cursor,
+    reply: Result
+}
+
 export type Cursor = {
     kind: Kind,
     phase: Phase,
     source: Source,
-    workers: u64,
     queue: Buffers,
+    revisions: Revisions,
     cursor: WorkCursor,
     following: bool,
     outcome: Outcome,
-    feedback?: Feedback,
     feedbacks?: Feedback[],
     batch_offset: u64,
     batch_sub_offset: u64,
     batch_top_down: bool,
     batch_budget: u64,
     running: bool
-}
-
-export type Step = {
-    cursor: Cursor,
-    callers: u64[]
 }
 
 export type Pending = {

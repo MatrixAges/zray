@@ -1,13 +1,7 @@
-import type { AtomicRows, ListColumn } from "memory"
-import type { ReadColumns } from "../../../function/result/columns"
+import type { ListColumn } from "memory"
 import type { Probe } from "../../../memo/encoding/body/model"
 import type { Step } from "../../../replay/model"
 import type { Origin } from "../model"
-
-export type Reads = {
-    tables: AtomicRows[],
-    reads: ReadColumns
-}
 
 export type History = {
     selection: Step,
@@ -33,10 +27,7 @@ export type Found = {
     digest?: u8[]
 }
 
-export type Input = Cache & {
-    ahead_ready: bool,
-    ahead_reads?: Reads
-}
+export type Input = Cache
 
 export type Record = {
     trace: bool,
