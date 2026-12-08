@@ -79,15 +79,20 @@ export default function (in: Input): Output {
                     const lk = kind(in.source.kinds[l_local])
                     const rk = kind(r_tbl.kinds[r_local])
 
+                    const single_child =
+                        lk == Kind.Optional ||
+                        lk == Kind.List ||
+                        lk == Kind.Set
+
                     if (lk != rk) {
                         s.ok = false
                     } else if (lk == Kind.Scalar) {
                         s.ok = in.source.first[l_local] == r_tbl.first[r_local]
-                    } else if (lk == Kind.Optional || lk == Kind.List) {
+                    } else if (single_child) {
                         s.stack_left =
                             s.stack_left.push(in.source.first[l_local])[0]
                         s.stack_right = s.stack_right.push(r_tbl.first[r_local])[0]
-                    } else if (lk == Kind.Task) {
+                    } else if (lk == Kind.Task || lk == Kind.Map) {
                         s.stack_left = s.stack_left
                             .push(in.source.first[l_local])[0]
                             .push(

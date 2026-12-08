@@ -78,6 +78,7 @@ export default function (in: Input): Output {
                 const width = match {
                     target == Kind.Optional => fields.words[first] + 1,
                     target == Kind.List => list_words,
+                    target == Kind.Map || target == Kind.Set => 6,
                     aggregate => fields.total,
                     target == Kind.Scalar && first == integers.widen(scalar_string) =>
                         string_words,
@@ -88,6 +89,7 @@ export default function (in: Input): Output {
                 const nested = match {
                     target == Kind.Optional => fields.managed[first],
                     target == Kind.List => true,
+                    target == Kind.Map || target == Kind.Set => true,
                     aggregate => fields.nested,
                     _ => false
                 }

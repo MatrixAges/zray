@@ -480,6 +480,14 @@ fn validateBodyAccesses(
             .list => |items| {
                 for (items) |item| try stack.append(scratch, item);
             },
+            .map => |mp| {
+                for (0..mp.len) |i| {
+                    const entry = mp.at(i);
+
+                    try stack.append(scratch, entry.key);
+                    try stack.append(scratch, entry.value);
+                }
+            },
             .tuple => |items| {
                 for (items) |item| try stack.append(scratch, item);
             },

@@ -16,8 +16,16 @@ export type Output = Candidate
 export default function (in: Input): Output {
     const type_kind = kind(in.source.kinds[in.index])
 
-    const single =
-        type_kind == Kind.Optional || type_kind == Kind.List || type_kind == Kind.Task
+    const single = match type_kind {
+        Kind.Optional => true,
+        Kind.List => true,
+        Kind.Task => true,
+        Kind.Set => true,
+        Kind.Map => true,
+        _ => false
+    }
+
+    const two_children = type_kind == Kind.Task || type_kind == Kind.Map
 
     const first = integers.widen(in.source.first[in.index])
     const count = integers.widen(in.source.second[in.index])
@@ -28,7 +36,7 @@ export default function (in: Input): Output {
     return {
         kind: type_kind,
         first: single ? in.references[0] : in.source.first[in.index],
-        second: type_kind == Kind.Task ? in.references[1] : 0,
+        second: two_children ? in.references[1] : 0,
         label: in.source.labels[in.index],
         children: match {
             type_kind == Kind.Tuple => in.references,

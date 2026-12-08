@@ -131,9 +131,11 @@ export default function (in: Input): Output {
                 })
             } else if (frame.action == WorkAction.Sequence) {
                 const kind = current.program.expressions.kinds[frame.subject]
-                const count = integers.widen(
+                const raw_count = integers.widen(
                     current.program.expressions.rhs[frame.subject]
                 )
+                const count =
+                    kind == ExpressionKind.Map ? 2 * raw_count : raw_count
 
                 if (frame.index < count) {
                     current.work = sequenceWork({

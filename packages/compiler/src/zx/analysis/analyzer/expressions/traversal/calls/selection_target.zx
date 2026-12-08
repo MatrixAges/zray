@@ -1,0 +1,37 @@
+import { method_omit } from "../../selection/const"
+import select from "../../selection/select"
+import { Phase } from "../model"
+
+import type { Work, Method } from "../model"
+
+export type Input = {
+    work: Work,
+    frame: Method,
+    name: string
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const work = in.work
+
+    const result = select({
+        state: work.state,
+        source: work.source,
+        node: in.frame.node,
+        target: work.value,
+        offset: 0,
+        omit: in.name == method_omit
+    })
+
+    return {
+        ...work,
+        state: result.state,
+        value: result.value,
+        phase: Phase.Complete,
+        frames: {
+            ...work.frames,
+            methods: work.frames.methods.pop()[0]
+        }
+    }
+}

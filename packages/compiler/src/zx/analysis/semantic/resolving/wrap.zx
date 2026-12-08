@@ -1,7 +1,9 @@
 import { Kind } from "core/type_table/model"
 
+import hashableKey from "../types/validation/hashable_key"
 import construct from "./construct"
 import current from "./current"
+import fail from "./fail"
 import pop from "./pop"
 
 import type { State } from "./model"
@@ -13,10 +15,36 @@ export type Output = State
 export default function (in: Input): Output {
     const head = current(in.frames)
 
+    if (head.set) {
+        const valid_key = hashableKey({
+            tables: {
+                base: in.context.base,
+                delta: in.delta
+            },
+            id: in.result,
+            shells: in.shells.ids
+        })
+
+        if (!valid_key) {
+            return fail({
+                state: in,
+                code: "type_mismatch",
+                message: "map or set key type must be deterministically hashable",
+                name: head.name
+            })
+        }
+    }
+
+    const wrapped_kind = match {
+        head.set => Kind.Set,
+        head.list => Kind.List,
+        _ => Kind.Optional
+    }
+
     const result = construct({
         state: in,
         candidate: {
-            kind: head.list ? Kind.List : Kind.Optional,
+            kind: wrapped_kind,
             first: in.result,
             second: 0,
             label: "",

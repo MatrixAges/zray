@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { type_id_string, type_id_u64 } from "core/const"
 import { ValueKind } from "core/expression_table/append/model"
 import project from "core/expression_table/append/projection"
 import append from "core/expression_table/append/value"
@@ -39,17 +40,16 @@ export default function (in: Input): Output {
         id: type_id
     })
 
-    const condition = (
-        - target.kind == Kind.List
-        - or type_id == 10
-        - and in.name.text == "length"
-    )
+    const has_length = target.kind == Kind.List || type_id == type_id_string
+    const has_size = target.kind == Kind.Map || target.kind == Kind.Set
+    const is_length = has_length && in.name.text == "length"
+    const is_size = has_size && in.name.text == "size"
 
-    if (condition) {
+    if (is_length || is_size) {
         const result = append({
             table: in.expressions,
             metadata: {
-                type_id: 5,
+                type_id: type_id_u64,
                 span_start: in.span.start,
                 span_end: in.span.end
             },

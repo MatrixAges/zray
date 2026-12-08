@@ -119,6 +119,17 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.ListOperation) {
         const operation = decodeCollectionKind(expressions.extra[first])
 
+        const map_read =
+            operation == CollectionKind.MapGet ||
+            operation == CollectionKind.MapHas
+
+        if (map_read || operation == CollectionKind.SetHas) {
+            return {
+                bits: in.bits,
+                names: in.names
+            }
+        }
+
         if (operation == CollectionKind.Slice && expressions.rhs[in.index] == 2) {
             const slice_mask = match {
                 expressions.types[in.index] == type_id_string =>
@@ -186,6 +197,9 @@ export default function (in: Input): Output {
         }
     }
 
+    const allocating_map =
+        kind == ExpressionKind.Map && expressions.rhs[in.index] > 0
+
     const allocating = (
         match kind {
             ExpressionKind.Capture => true,
@@ -194,7 +208,7 @@ export default function (in: Input): Output {
             ExpressionKind.Template => true,
             ExpressionKind.Object => true,
             ExpressionKind.StoreGet => true,
-            _ => false
+            _ => allocating_map
         }
     )
 

@@ -17,7 +17,14 @@ export default function (in: Input): Output {
     const pending = in.pending
     const type_kind = kind(in.table.kinds[in.index])
 
-    if (type_kind == Kind.Task) {
+    const single_ref = match type_kind {
+        Kind.Optional => true,
+        Kind.List => true,
+        Kind.Set => true,
+        _ => false
+    }
+
+    if (type_kind == Kind.Task || type_kind == Kind.Map) {
         return {
             ids:
                 pending.ids.push(integers.widen(in.table.first[in.index]))[0].push(
@@ -27,7 +34,7 @@ export default function (in: Input): Output {
                 )[0],
             ready: pending.ready.push(false)[0].push(false)[0]
         }
-    } else if (type_kind == Kind.Optional || type_kind == Kind.List) {
+    } else if (single_ref) {
         return {
             ids: pending.ids.push(integers.widen(in.table.first[in.index]))[0],
             ready: pending.ready.push(false)[0]

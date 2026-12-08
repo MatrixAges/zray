@@ -51,7 +51,10 @@ export default function (in: Input): Output {
             state.kinds = state.kinds.push(code)[0]
             state.labels = state.labels.push(prev_types.labels[gid])[0]
 
-            if (kind == Kind.Optional || kind == Kind.List) {
+            const single_child =
+                kind == Kind.Optional || kind == Kind.List || kind == Kind.Set
+
+            if (single_child) {
                 state.first = state.first.push(
                     mapType({
                         type_map,
@@ -61,7 +64,7 @@ export default function (in: Input): Output {
                     })
                 )[0]
                 state.second = state.second.push(0)[0]
-            } else if (kind == Kind.Task) {
+            } else if (kind == Kind.Task || kind == Kind.Map) {
                 state.first = state.first.push(
                     mapType({
                         type_map,

@@ -20,6 +20,7 @@ export default function (in: Input): Output {
     const kind = match in.kind {
         SequenceKind.List => ExpressionKind.List,
         SequenceKind.Tuple => ExpressionKind.Tuple,
+        SequenceKind.Map => ExpressionKind.Map,
         _ => ExpressionKind.Template,
     }
 
@@ -27,6 +28,11 @@ export default function (in: Input): Output {
 
     const extra = in.table.extra
         .concat(in.values)[0]
+
+    const rhs_count = match in.kind {
+        SequenceKind.Map => in.values.length / 2,
+        _ => in.values.length
+    }
 
     return header({
         table: {
@@ -36,6 +42,6 @@ export default function (in: Input): Output {
         metadata: in.metadata,
         kind,
         lhs,
-        rhs: integers.narrow(in.values.length)
+        rhs: integers.narrow(rhs_count)
     })
 }

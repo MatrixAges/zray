@@ -1,0 +1,41 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+
+import type { Entry } from "../shared/entry"
+
+export type Input = {
+    cached: u32[],
+    entries: Entry[],
+    id: u32
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const pre = in.cached[integers.widen(in.id)]
+
+    if (pre != max_u32) {
+        return pre
+    }
+
+    const zero_u32: u32 = 0
+
+    return loop({
+        entries: in.entries,
+        id: in.id,
+        pos: 0,
+        found: false,
+        value: zero_u32
+    }, {
+        while: scan => !scan.found && scan.pos < scan.entries.length,
+        next: scan => {
+            if (scan.entries[scan.pos].request.id == scan.id) {
+                scan.found = true
+                scan.value = scan.entries[scan.pos].value
+            }
+
+            scan.pos += 1
+        },
+        return: scan => scan.value
+    })
+}

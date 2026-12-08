@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
 
 import contains from "../types/contains"
 import aggregate from "../types/reachability/aggregate"
@@ -21,8 +22,14 @@ export default function (in: Input): Output {
     const input_form = kind(in.types.kinds[input_row])
     const input_product = aggregate(input_form)
 
-    const input_children =
-        unary(input_form) || (input_product && in.types.second[input_row] != 0)
+    const input_product_children =
+        input_product && in.types.second[input_row] != 0
+
+    const input_children = (
+        - unary(input_form)
+        - or input_form == Kind.Map
+        - or (input_product_children)
+    )
 
     if (!input_product && !input_children) {
         return false
@@ -32,8 +39,14 @@ export default function (in: Input): Output {
     const output_form = kind(in.types.kinds[output_row])
     const output_product = aggregate(output_form)
 
-    const output_children =
-        unary(output_form) || (output_product && in.types.second[output_row] != 0)
+    const output_product_children =
+        output_product && in.types.second[output_row] != 0
+
+    const output_children = (
+        - unary(output_form)
+        - or output_form == Kind.Map
+        - or (output_product_children)
+    )
 
     if (!output_product && !output_children) {
         return false

@@ -49,6 +49,7 @@ pub const Capacity = struct {
             .binary, .conditional, .list_update => 2,
             .iteration => 6,
             .list, .tuple, .template => |items| items.len,
+            .map => |entries| 2 * @as(u64, entries.len),
             .task => |value| 1 + @as(u64, value.captures.len),
             .parallel => |items| 2 * @as(u64, items.len),
             .list_operation => |value| 2 + @as(u64, value.arguments.len),

@@ -74,9 +74,17 @@ export default function (in: Input): Output {
         },
         ExpressionKind.ListOperation => match {
             table.extra[integers.widen(table.lhs[row]) + 1] != child => Use.Escape,
-            decodeCollectionKind(table.extra[integers.widen(
-                table.lhs[row]
-            )]) == CollectionKind.Slice => Use.Borrow,
+            match decodeCollectionKind(
+                table.extra[integers.widen(
+                    table.lhs[row]
+                )]
+            ) {
+                CollectionKind.Slice => true,
+                CollectionKind.MapGet => true,
+                CollectionKind.MapHas => true,
+                CollectionKind.SetHas => true,
+                _ => false
+            } => Use.Borrow,
             _ => Use.Escape
         },
         ExpressionKind.Object => role == Role.member ? Use.Borrow : Use.Read,

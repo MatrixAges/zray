@@ -57,6 +57,8 @@ export default function (in: Input): Output {
                 const count: u32 = match type_kind {
                     Kind.Optional => 1,
                     Kind.List => 1,
+                    Kind.Set => 1,
+                    Kind.Map => 2,
                     Kind.Object => current.input.table.second[type_index],
                     Kind.Tuple => current.input.table.second[type_index],
                     _ => 0
@@ -72,6 +74,10 @@ export default function (in: Input): Output {
                 } else {
                     const first = current.input.table.first[type_index]
                     const child = match type_kind {
+                        Kind.Map => match next_child {
+                            0 => first,
+                            _ => current.input.table.second[type_index]
+                        },
                         Kind.Object =>
                             current.input.table
                             .field_types[integers.widen(

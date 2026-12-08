@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
 import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
 
 import aggregate from "./aggregate"
 import children from "./children"
@@ -101,19 +102,32 @@ export default function (in: Input): Output {
                         ])] == id
                 }
 
-                const has_children =
-                    unary(form) || (product && in.types.second[row] != 0)
+                const product_children = product && in.types.second[row] != 0
+                const has_children = (
+                    - unary(form)
+                    - or form == Kind.Map
+                    - or (product_children)
+                )
 
                 if (!state.found && has_children) {
-                    const range = children({
-                        types: in.types,
-                        row,
-                        form
-                    })
+                    if (form == Kind.Map) {
+                        state.items = [
+                            in.types.first[row],
+                            in.types.second[row]
+                        ]
+                        state.next = 0
+                        state.end = 2
+                    } else {
+                        const range = children({
+                            types: in.types,
+                            row,
+                            form
+                        })
 
-                    state.items = range.items
-                    state.next = range.first
-                    state.end = range.end
+                        state.items = range.items
+                        state.next = range.first
+                        state.end = range.end
+                    }
                 }
             }
         },

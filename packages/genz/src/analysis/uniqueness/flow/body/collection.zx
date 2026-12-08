@@ -38,6 +38,13 @@ export default function (in: Input): Output {
             CollectionKind.Splice => removed,
             CollectionKind.Slice =>
                 expressions.rhs[node] == 2 && in.point.slot == buffer_slot,
+            CollectionKind.MapGet => false,
+            CollectionKind.MapHas => false,
+            CollectionKind.MapSet => false,
+            CollectionKind.MapDelete => false,
+            CollectionKind.SetAdd => false,
+            CollectionKind.SetHas => false,
+            CollectionKind.SetDelete => false,
             _ => in.point.slot == buffer_slot
         }
 
@@ -85,6 +92,8 @@ export default function (in: Input): Output {
                     result_scope.body.expressions.extra[state.index]
                 const used = match result_scope.operation {
                     CollectionKind.Push => true,
+                    CollectionKind.MapSet => true,
+                    CollectionKind.SetAdd => true,
                     CollectionKind.Concat => nested({
                         body: result_scope.body,
                         node

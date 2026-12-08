@@ -15,11 +15,18 @@ export type Output = u32?
 export default function (in: Input): Output {
     const type_kind = kind(in.table.kinds[in.index])
 
-    if (type_kind == Kind.Optional || type_kind == Kind.List) {
+    const single_ref = match type_kind {
+        Kind.Optional => true,
+        Kind.List => true,
+        Kind.Set => true,
+        _ => false
+    }
+
+    if (single_ref) {
         return in.edge == 0 ? in.table.first[in.index] : null
     }
 
-    if (type_kind == Kind.Task) {
+    if (type_kind == Kind.Task || type_kind == Kind.Map) {
         if (in.edge >= 2) {
             return null
         }

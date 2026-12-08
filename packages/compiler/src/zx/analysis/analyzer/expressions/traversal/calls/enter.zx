@@ -4,6 +4,7 @@ import imported from "../imported/enter"
 import iteration from "../iteration/enter"
 import { Phase, Action } from "../model"
 import parallel from "../parallel/enter"
+import emptyCollection from "./empty_collection"
 import unionConstructor from "./union_constructor"
 
 import type { Work } from "../model"
@@ -32,7 +33,13 @@ export default function (in: Input): Output {
             return union.work
         }
 
-        const current = union.work
+        const collection = emptyCollection(union.work)
+
+        if (collection.handled) {
+            return collection.work
+        }
+
+        const current = collection.work
 
         const callee = current.source.tree
             .nodes[current.source.tree.nodes[current.node].first]

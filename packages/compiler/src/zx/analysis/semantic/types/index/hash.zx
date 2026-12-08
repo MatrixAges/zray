@@ -15,11 +15,19 @@ export default function (in: Input): Output {
     const kind = in.kind
     const seed = integers.hash(integers.widenByte(code(kind)))
 
-    const direct = kind == Kind.Scalar || kind == Kind.Optional || kind == Kind.List
+    const direct = match kind {
+        Kind.Scalar => true,
+        Kind.Optional => true,
+        Kind.List => true,
+        Kind.Set => true,
+        _ => false
+    }
+
+    const pair = kind == Kind.Task || kind == Kind.Map
     const composite = kind == Kind.Object || kind == Kind.Tuple || kind == Kind.ErrorSet
 
     // Structural buckets skip nominal rows while retaining their TypeId positions.
-    const structural = direct || kind == Kind.Task || composite
+    const structural = direct || pair || composite
 
     if (!structural) {
         return 0
@@ -32,7 +40,7 @@ export default function (in: Input): Output {
             seed,
             first
         ]),
-        kind == Kind.Task => mix([
+        pair => mix([
             mix([
                 seed,
                 first

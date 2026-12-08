@@ -9,12 +9,12 @@ import uniform from "../../facts/uniform"
 import referenceType from "../../ir/reference_type"
 import { State } from "../../places/model"
 import borrow from "../borrowing/execute"
-import update from "../snapshots/update"
 import { WorkAction } from "../work/model"
 import pop from "../work/pop"
 import push from "../work/push"
 import top from "../work/top"
 import freeze from "./collections/freeze"
+import sharesTarget from "./collections/shares"
 import updated from "./collections/update"
 import family from "./family"
 import { Family } from "./model"
@@ -59,20 +59,12 @@ export default function (in: Input): Output {
                         )]
                 })
                 const op = decodeCollectionKind(expressions.extra[head])
-                const slice_view =
-                    op == CollectionKind.Slice && expressions.rhs[collection] == 2
-                const list_ref =
-                    target_row.kind == Kind.List &&
-                    referenceType({
-                        types: current.program.types,
-                        id: integers.widen(target_row.first)
-                    })
-                const shares = (
-                    - op == CollectionKind.Pop
-                    - or op == CollectionKind.Splice
-                    - or (slice_view)
-                    - or (list_ref)
-                )
+                const shares = sharesTarget({
+                    types: current.program.types,
+                    target_row,
+                    op,
+                    arg_count: expressions.rhs[collection]
+                })
                 const state = summary({
                     forest: current.memory.forest,
                     fact: current.value
@@ -163,28 +155,40 @@ export default function (in: Input): Output {
                     }
                 }
             } else if (frame.action == WorkAction.CollectionResult) {
-                const element_input = frame.subject
-
-                const element_step = integers.widen(
-                    current.program.expressions
-                        .types[integers.widen(
-                            current.program.expressions
-                                .extra[integers.widen(
-                                    current.program.expressions.lhs[element_input]
-                                ) + 1]
-                        )]
+                const collection = frame.subject
+                const head = integers.widen(
+                    current.program.expressions.lhs[collection]
                 )
-
+                const op = decodeCollectionKind(
+                    current.program.expressions.extra[head]
+                )
                 const target_row = row({
                     tables: current.program.types,
-                    id: integers.narrow(element_step)
+                    id:
+                        current.program.expressions
+                        .types[integers.widen(
+                            current.program.expressions.extra[head + 1]
+                        )]
                 })
-                const referenced =
-                    target_row.kind == Kind.List &&
-                    referenceType({
+                const referenced = match {
+                    target_row.kind == Kind.List => referenceType({
                         types: current.program.types,
                         id: integers.widen(target_row.first)
-                    })
+                    }),
+                    op == CollectionKind.MapSet && target_row.kind == Kind.Map =>
+                        referenceType({
+                            types: current.program.types,
+                            id: integers.widen(
+                                frame.index == 0 ? target_row.first : target_row.second
+                            )
+                        }),
+                    op == CollectionKind.SetAdd && target_row.kind == Kind.Set =>
+                        referenceType({
+                            types: current.program.types,
+                            id: integers.widen(target_row.first)
+                        }),
+                    _ => false
+                }
 
                 const borrowed = match {
                     referenced => summary({

@@ -48,7 +48,10 @@ export default function (in: Input): Output {
     }
 
     if (in.kind == ExpressionKind.Length) {
-        return in.type_id == 5 && (child_kind == Kind.List || child_type == 10)
+        const has_length = child_kind == Kind.List || child_type == 10
+        const has_size = child_kind == Kind.Map || child_kind == Kind.Set
+
+        return in.type_id == 5 && (has_length || has_size)
     }
 
     if (in.kind == ExpressionKind.Index) {

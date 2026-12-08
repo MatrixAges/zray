@@ -5,8 +5,16 @@ import type { HostInput as Input, UpdateInput as Output } from "./model"
 export default function (in: Input): Output {
     const { base, kind, types, names } = in
 
-    const child = kind == Kind.Optional || kind == Kind.List || kind == Kind.Task
+    const child = match kind {
+        Kind.Optional => true,
+        Kind.List => true,
+        Kind.Task => true,
+        Kind.Set => true,
+        Kind.Map => true,
+        _ => false
+    }
 
+    const two_children = kind == Kind.Task || kind == Kind.Map
     const has_fields = kind == Kind.Object || kind == Kind.TaggedUnion
 
     return {
@@ -27,7 +35,7 @@ export default function (in: Input): Output {
         candidate: {
             kind,
             first: child ? types[0] : 0,
-            second: kind == Kind.Task ? types[1] : 0,
+            second: two_children ? types[1] : 0,
             label: "",
             children: match {
                 kind == Kind.Tuple => types,

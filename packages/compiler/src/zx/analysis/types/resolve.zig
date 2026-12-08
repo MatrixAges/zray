@@ -209,6 +209,14 @@ const NativeInput = struct {
             .application => |item| {
                 result.name = sourceName(item.name);
                 result.child = try self.reference(item.argument);
+
+                if (item.arguments.len > 1) {
+                    const rows = try self.allocator.alloc(Abi.Reference, item.arguments.len);
+
+                    for (item.arguments, rows) |arg, *slot| slot.* = try self.reference(arg);
+
+                    result.items = rows;
+                }
             },
             .selection => |item| {
                 result.name = sourceName(item.name);

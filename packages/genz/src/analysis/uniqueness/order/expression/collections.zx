@@ -7,6 +7,7 @@ import push from "../push"
 import batch from "../walk/batch"
 import {
     range_list_args,
+    range_map,
     range_object_evals,
     range_object_fields,
     range_parallel_expr,
@@ -25,6 +26,7 @@ export default function (in: Input): Output {
     const sequence_kind = (
         match kind {
             ExpressionKind.List => true,
+            ExpressionKind.Map => true,
             ExpressionKind.Tuple => true,
             ExpressionKind.Template => true,
             ExpressionKind.Parallel => true,
@@ -46,6 +48,7 @@ export default function (in: Input): Output {
         const range_kind = match kind {
             ExpressionKind.Tuple => range_tuple,
             ExpressionKind.Parallel => range_parallel_expr,
+            ExpressionKind.Map => range_map,
             _ => range_sequence
         }
 
@@ -98,9 +101,12 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.ListOperation) {
         const extra_pos = integers.widen(table.lhs[payload])
 
-        const arg_role = match {
-            decodeCollectionKind(table.extra[extra_pos]) == CollectionKind.Push =>
-                Role.use,
+        const op_kind = decodeCollectionKind(table.extra[extra_pos])
+
+        const arg_role = match op_kind {
+            CollectionKind.Push => Role.use,
+            CollectionKind.MapSet => Role.use,
+            CollectionKind.SetAdd => Role.use,
             _ => Role.observe
         }
 

@@ -50,9 +50,15 @@ export default function (in: Input): Output {
                         _ => false
                     }
                 )
-            const fixed =
-                type_kind == Kind.Optional || type_kind == Kind.List ||
-                type_kind == Kind.Task
+            const fixed = match type_kind {
+                Kind.Optional => true,
+                Kind.List => true,
+                Kind.Task => true,
+                Kind.Map => true,
+                Kind.Set => true,
+                _ => false
+            }
+            const two_children = type_kind == Kind.Task || type_kind == Kind.Map
             const offset = match type_kind {
                 Kind.Tuple => current.table.children.length,
                 Kind.Object => current.table.field_types.length,
@@ -71,12 +77,11 @@ export default function (in: Input): Output {
             const mapped_first = dynamic ? integers.narrow(offset) : fixed_first
             const mapped_second =
                 match {
-                    type_kind ==
-                        Kind.Task => integers.narrow(
-                            current.plan.mapping[integers.widen(
-                                second
-                            )] - 1
-                        ),
+                    two_children => integers.narrow(
+                        current.plan.mapping[integers.widen(
+                            second
+                        )] - 1
+                    ),
                     _ => second
                 }
 

@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import code from "core/type_table/code"
 import { Kind } from "core/type_table/model"
 
 import reference from "./reference"
@@ -36,24 +37,23 @@ export default function (in: Input): Output {
             mapping: in.mapping,
             id: source.first
         }),
+        Kind.Map => reference({
+            mapping: in.mapping,
+            id: source.first
+        }),
+        Kind.Set => reference({
+            mapping: in.mapping,
+            id: source.first
+        }),
         _ => source.first
     }
 
-    const code: u8 = match source.kind {
-        Kind.Scalar => 0,
-        Kind.Object => 1,
-        Kind.Optional => 2,
-        Kind.List => 3,
-        Kind.Tuple => 4,
-        Kind.ErrorSet => 5,
-        Kind.Task => 6,
-        Kind.Enumeration => 7,
-        Kind.NativeReference => 8,
-        _ => 9
-    }
+    const kind_code: u8 = code(source.kind)
+
+    const two_children = source.kind == Kind.Task || source.kind == Kind.Map
 
     const second = match {
-        source.kind == Kind.Task => reference({
+        two_children => reference({
             mapping: in.mapping,
             id: source.second
         }),
@@ -114,7 +114,7 @@ export default function (in: Input): Output {
 
     return {
         ...state.delta,
-        kinds: state.delta.kinds.push(code)[0],
+        kinds: state.delta.kinds.push(kind_code)[0],
         first: state.delta.first.push(first)[0],
         second: state.delta.second.push(second)[0],
         labels: state.delta.labels.push(source.label)[0]

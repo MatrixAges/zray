@@ -5,10 +5,12 @@ import {
     kind_enumeration,
     kind_error_set,
     kind_list,
+    kind_map,
     kind_native_reference,
     kind_object,
     kind_optional,
     kind_scalar,
+    kind_set,
     kind_tagged_union,
     kind_task,
     kind_tuple,
@@ -84,7 +86,9 @@ export default function (in: Input): Output {
                     kind_native_reference => first <= 1 && length == 0,
                     kind_optional => length == 0,
                     kind_list => length == 0,
+                    kind_set => length == 0,
                     kind_task => true,
+                    kind_map => true,
                     _ => false
                 }
             }

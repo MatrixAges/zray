@@ -1,7 +1,12 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import decodeTransformKind from "core/expression_table/decode/transform_kind"
-import { ExpressionKind, TransformKind } from "core/expression_table/kinds"
+import {
+    CollectionKind,
+    ExpressionKind,
+    TransformKind
+} from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
 
@@ -26,7 +31,21 @@ export default function (in: Input): Output {
 
                 const selected = match kind {
                     ExpressionKind.Call => true,
-                    ExpressionKind.ListOperation => true,
+                    ExpressionKind.ListOperation => match decodeCollectionKind(
+                        in.expressions
+                            .extra[integers.widen(
+                                in.expressions.lhs[state.index]
+                            )]
+                    ) {
+                        CollectionKind.MapGet => false,
+                        CollectionKind.MapHas => false,
+                        CollectionKind.MapSet => false,
+                        CollectionKind.MapDelete => false,
+                        CollectionKind.SetAdd => false,
+                        CollectionKind.SetHas => false,
+                        CollectionKind.SetDelete => false,
+                        _ => true
+                    },
                     ExpressionKind.ListUpdate => true,
                     ExpressionKind.Transform => match decodeTransformKind(
                         in.expressions

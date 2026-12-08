@@ -21,7 +21,15 @@ export default function walk(in: Input): Output {
     const types = in.state.source.types
     const target = kind(types.kinds[index])
 
-    if (target == Kind.Task || target == Kind.NativeReference) {
+    const unsupported = match target {
+        Kind.Task => true,
+        Kind.NativeReference => true,
+        Kind.Map => true,
+        Kind.Set => true,
+        _ => false
+    }
+
+    if (unsupported) {
         return {
             ...state,
             supported: false

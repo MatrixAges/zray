@@ -1,0 +1,99 @@
+import integers from "std:integer"
+import { type_id_bool } from "core/const"
+import { CollectionKind } from "core/expression_table/kinds"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import typed from "./typed"
+
+import type { Check } from "./model"
+
+export type Input = {
+    check: Check,
+    operation: CollectionKind,
+    source_id: u32,
+    source_type: u64,
+    source_kind: Kind,
+    count: u64,
+    is_map_op: bool
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const context = in.check.context
+    const expressions = context.expressions
+    const table = context.table
+    const expected_source = in.is_map_op ? Kind.Map : Kind.Set
+
+    if (in.source_kind != expected_source) {
+        return false
+    }
+
+    const expected_args: u64 = in.operation == CollectionKind.MapSet ? 2 : 1
+
+    if (in.count != expected_args) {
+        return false
+    }
+
+    const first_arg = integers.widen(expressions.lhs[in.check.payload]) + 2
+    const key_type = table.first[in.source_type]
+    const val_type = table.second[in.source_type]
+
+    const valid_key = typed({
+        expressions,
+        index: context.index,
+        id: expressions.extra[first_arg],
+        type_id: key_type
+    })
+
+    if (!valid_key) {
+        return false
+    }
+
+    if (in.operation == CollectionKind.MapSet) {
+        const valid_val = typed({
+            expressions,
+            index: context.index,
+            id: expressions.extra[first_arg + 1],
+            type_id: val_type
+        })
+
+        if (!valid_val) {
+            return false
+        }
+    }
+
+    if (
+        in.operation == CollectionKind.MapHas ||
+            in.operation == CollectionKind.SetHas
+    ) {
+        return in.check.type_id == type_id_bool
+    }
+
+    if (in.operation == CollectionKind.MapGet) {
+        return in.check.target == Kind.Optional &&
+            table.first[integers.widen(in.check.type_id)] == val_type
+    }
+
+    const type_index = integers.widen(in.check.type_id)
+
+    if (in.check.target != Kind.Tuple || table.second[type_index] != 2) {
+        return false
+    }
+
+    const tuple_first = integers.widen(table.first[type_index])
+
+    if (table.children[tuple_first] != in.source_id) {
+        return false
+    }
+
+    const second = table.children[tuple_first + 1]
+
+    if (!in.is_map_op) {
+        return second == type_id_bool
+    }
+
+    return kind(table.kinds[integers.widen(second)]) == Kind.Optional &&
+        table.first[integers.widen(second)] == val_type
+}

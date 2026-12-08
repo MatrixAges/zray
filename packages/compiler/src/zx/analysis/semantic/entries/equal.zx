@@ -20,6 +20,7 @@ export default function (in: Input): Output {
         Kind.Scalar => true,
         Kind.Optional => true,
         Kind.List => true,
+        Kind.Set => true,
         _ => false
     }
 
@@ -27,7 +28,7 @@ export default function (in: Input): Output {
         return in.left.first == in.right.first
     }
 
-    if (kind == Kind.Task) {
+    if (kind == Kind.Task || kind == Kind.Map) {
         return in.left.first == in.right.first && in.left.second == in.right.second
     }
 

@@ -87,6 +87,8 @@ pub fn at(self: Self, index: usize) model.Type {
             .types = self.field_types[first..][0..second],
             .len = second,
         } } },
+        .map => .{ .map = .{ .key = @fromBackingInt(@intCast(first)), .value = @fromBackingInt(@intCast(second)) } },
+        .set => .{ .set = @fromBackingInt(@intCast(first)) },
     };
 }
 
@@ -124,9 +126,9 @@ pub fn validStructure(table: Self) bool {
                 name_end += second;
             },
             .scalar => if (first >= @typeInfo(model.Scalar).@"enum".field_names.len or second != 0) return false,
-            .optional, .list => if (second != 0) return false,
+            .optional, .list, .set => if (second != 0) return false,
             .native_reference => if (first > 1 or second != 0) return false,
-            .task => {},
+            .task, .map => {},
         }
     }
 
@@ -198,7 +200,10 @@ pub const Rows = struct {
         enumeration = 7,
         native_reference = 8,
         tagged_union = 9,
+        map = 10,
+        set = 11,
     };
+
     pub const Field = struct { name: []const u8, type_id: TypeId };
 
     pub const Ids = struct {
@@ -228,6 +233,8 @@ pub const Rows = struct {
         enumeration: struct { name: []const u8, members: []const []const u8 },
         native_reference: []const u8,
         tagged_union: struct { name: []const u8, variants: Fields },
+        map: struct { key: TypeId, value: TypeId },
+        set: TypeId,
         pub fn nominalName(self: Type) ?[]const u8 {
             return switch (self) {
                 .enumeration => |value| value.name,
@@ -249,6 +256,8 @@ pub const Rows = struct {
         enumeration: struct { name: []const u8, members: []const []const u8 },
         native_reference: []const u8,
         tagged_union: struct { name: []const u8, variants: Fields },
+        map: struct { key: TypeId, value: TypeId },
+        set: TypeId,
         pub fn nominalName(self: Value) ?[]const u8 {
             return switch (self) {
                 .enumeration => |value| value.name,

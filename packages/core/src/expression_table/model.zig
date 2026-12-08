@@ -41,6 +41,7 @@ pub const ExpressionKind = if (Layouts != void) Layouts.ExpressionKind else enum
     Object,
     UnionValue,
     UnionMatch,
+    Map,
 };
 
 pub const CollectionKind = if (Layouts != void) Layouts.CollectionKind else enum {
@@ -51,6 +52,13 @@ pub const CollectionKind = if (Layouts != void) Layouts.CollectionKind else enum
     Splice,
     Concat,
     Slice,
+    MapGet,
+    MapHas,
+    MapSet,
+    MapDelete,
+    SetAdd,
+    SetHas,
+    SetDelete,
 };
 
 pub const TransformKind = if (Layouts != void) Layouts.TransformKind else enum {
@@ -200,6 +208,7 @@ pub const Validation = struct {
                 },
                 .Binary, .Conditional, .ListUpdate => 2,
                 .List, .Tuple, .Template => count,
+                .Map => 2 * count,
                 .Task => 1 + count,
                 .Parallel => 2 * count,
                 .ListOperation, .Call => 2 + count,
@@ -221,7 +230,7 @@ pub const Validation = struct {
 
             switch (kind) {
                 .Binary => if (rhs > @backingInt(BinaryOperator.LogicalOr)) return false,
-                .ListOperation => if (table.extra[extra_cursor] > @backingInt(CollectionKind.Slice)) return false,
+                .ListOperation => if (table.extra[extra_cursor] > @backingInt(CollectionKind.SetDelete)) return false,
                 .Transform => if (table.extra[extra_cursor] > @backingInt(TransformKind.Sort)) return false,
                 .Iteration => if (rhs > 1) return false,
                 .Scope => for (table.extra[end - rhs .. end]) |borrow| {

@@ -79,13 +79,12 @@ export default function (in: Input): Output {
         index: in.frame.node
     }).text
 
-    const condition = (
-        - target.kind == Kind.List
-        - or in.type_id == 10
-        - and name == "length"
-    )
+    const has_length = target.kind == Kind.List || in.type_id == 10
+    const has_size = target.kind == Kind.Map || target.kind == Kind.Set
+    const is_length = has_length && name == "length"
+    const is_size = has_size && name == "size"
 
-    if (condition) {
+    if (is_length || is_size) {
         return 5
     }
 

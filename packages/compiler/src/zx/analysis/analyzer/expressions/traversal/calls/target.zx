@@ -18,10 +18,10 @@ import { method_slice, method_sort } from "../../calls/list/const"
 import plan from "../../calls/list/plan"
 import items from "../../items"
 import { method_pick, method_omit } from "../../selection/const"
-import select from "../../selection/select"
 import next from "../lists/next"
-import { Phase } from "../model"
 import transform from "../transforms/enter"
+import mapTarget from "./map_target"
+import selectionTarget from "./selection_target"
 
 import type { Work, ListCall } from "../model"
 
@@ -75,6 +75,15 @@ export default function (in: Input): Output {
 
     const string_slice = list == type_id_string && name.text == method_slice
 
+    if (target.kind == Kind.Map || target.kind == Kind.Set) {
+        return mapTarget({
+            work: in,
+            frame,
+            name: name.text,
+            target
+        })
+    }
+
     if (target.kind != Kind.List && !string_slice) {
         const valid_text = name.text == method_pick || name.text == method_omit
 
@@ -84,25 +93,11 @@ export default function (in: Input): Output {
         )
 
         if (condition) {
-            const result = select({
-                state: in.state,
-                source: in.source,
-                node: frame.node,
-                target: in.value,
-                offset: 0,
-                omit: name.text == method_omit
+            return selectionTarget({
+                work: in,
+                frame,
+                name: name.text
             })
-
-            return {
-                ...in,
-                state: result.state,
-                value: result.value,
-                phase: Phase.Complete,
-                frames: {
-                    ...in.frames,
-                    methods: in.frames.methods.pop()[0]
-                }
-            }
         }
 
         return {

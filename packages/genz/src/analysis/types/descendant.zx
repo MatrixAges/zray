@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
 
 import aggregate from "./reachability/aggregate"
 import children from "./reachability/children"
@@ -31,6 +32,7 @@ export default function (in: Input): Output {
             const form = kind(in.types.kinds[row])
             const count: u32 = match {
                 unary(form) => 1,
+                form == Kind.Map => 2,
                 aggregate(form) => in.types.second[row],
                 _ => 0
             }

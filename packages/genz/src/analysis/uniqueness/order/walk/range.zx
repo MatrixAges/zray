@@ -13,7 +13,8 @@ import {
     range_parallel_stmt,
     range_sequence,
     range_switch_cases,
-    range_tuple
+    range_tuple,
+    range_map
 } from "./const"
 
 import type { Frame, Input as Source } from "../model"
@@ -131,6 +132,7 @@ export default function (in: Input): Output {
 
     const count = match kind {
         range_object_evals => integers.widen(expressions.extra[lhs]),
+        range_map => 2 * rhs,
         _ => rhs
     }
 

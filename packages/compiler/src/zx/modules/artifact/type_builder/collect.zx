@@ -2,8 +2,10 @@ import integers from "std:integer"
 import readU32 from "core/column_view/u32"
 import {
     kind_list,
+    kind_map,
     kind_object,
     kind_optional,
+    kind_set,
     kind_tagged_union,
     kind_task,
     kind_tuple
@@ -91,13 +93,20 @@ export default function (in: Input): Output {
             const first = table.first[tid]
             const second = table.second[tid]
 
-            if (tag == kind_optional || tag == kind_list) {
+            const single_ref = match tag {
+                kind_optional => true,
+                kind_list => true,
+                kind_set => true,
+                _ => false
+            }
+
+            if (single_ref) {
                 it.cur = markType({
                     state: it.cur,
                     id: first,
                     type_count
                 })
-            } else if (tag == kind_task) {
+            } else if (tag == kind_task || tag == kind_map) {
                 const t1 = markType({
                     state: it.cur,
                     id: first,

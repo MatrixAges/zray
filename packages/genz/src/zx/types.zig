@@ -147,6 +147,16 @@ const TypeDefinitions = struct {
             }
         }
 
+        if (!self.shared_types) {
+            if (declarations) |roots| {
+                const MapRuntime = @import("map_runtime.zig");
+
+                if (MapRuntime.programHasMaps(self.program)) {
+                    try MapRuntime.emitMapDecls(self, roots, exported);
+                }
+            }
+        }
+
         self.uses_allocator = self.uses_allocator or result.uses_allocator;
     }
 };

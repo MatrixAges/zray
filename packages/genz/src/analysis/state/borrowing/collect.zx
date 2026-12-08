@@ -71,8 +71,19 @@ export default function (in: Input): Output {
         next: state => {
             const target = kind(state.types.kinds[state.index])
 
-            if (target == Kind.List || target == Kind.Task) {
+            const single_ref =
+                target == Kind.List ||
+                target == Kind.Task ||
+                target == Kind.Set
+
+            if (single_ref) {
                 state.roots = state.roots.push(state.types.first[state.index])[0]
+            } else if (target == Kind.Map) {
+                state.roots = state.roots
+                    .push(state.types.first[state.index])[0]
+                    .push(
+                        state.types.second[state.index]
+                    )[0]
             }
 
             state.index += 1

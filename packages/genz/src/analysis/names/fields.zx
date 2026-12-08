@@ -27,6 +27,8 @@ import {
     enumeration_kind_tag,
     tagged_union_kind_tag,
     native_reference_kind_tag,
+    map_kind_tag,
+    set_kind_tag,
     type_domain
 } from "./const"
 import nominal from "./nominal_fields"
@@ -61,6 +63,8 @@ export default function (in: Input): Output {
         Kind.Task => task_kind_tag,
         Kind.Enumeration => enumeration_kind_tag,
         Kind.TaggedUnion => tagged_union_kind_tag,
+        Kind.Map => map_kind_tag,
+        Kind.Set => set_kind_tag,
         _ => native_reference_kind_tag
     }
 
@@ -91,7 +95,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (tag == Kind.Task) {
+    if (tag == Kind.Task || tag == Kind.Map) {
         return {
             fields: fields.concat(
                 [
@@ -104,7 +108,9 @@ export default function (in: Input): Output {
         }
     }
 
-    if (tag == Kind.Optional || tag == Kind.List) {
+    const unary = tag == Kind.Optional || tag == Kind.List || tag == Kind.Set
+
+    if (unary) {
         return {
             fields: fields.push(in.digests[first])[0],
             digests: in.digests,

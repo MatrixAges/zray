@@ -1,7 +1,7 @@
 # Self-Hosting & Carbon Rectification Execution Handoff
 
-> **Updated**: 2026-12-08 (after Wave 194 = `Stage 4A` / `S4-A2b`)
-> **Baseline Commit**: pending Wave 194 push on `master` (parent: `04e9be312`, Wave 193)
+> **Updated**: 2026-12-08 (after Wave 195 = `Stage 4B` / `S4-B1` Part 1 Pilot)
+> **Baseline Commit**: pending Wave 195 push on `master` (parent: `35b915bd9`, Wave 194)
 > **Pinned Stage0 Generator**: `.zig-cache/verification-tmp/w192-stage2/bin/zxc-bootstrap` (`w192-stage2`, preserved alongside `stage2c-clean-stage2` and `wave146-stage2`)
 > **Execution Mode**: `CODEX_DELEGATION=off` (Antigravity native coordinator + bounded verification via `scripts/run_bounded.py`; manually started `/goal` session has no 45–60m / 120m / 4-compaction / 1200-step limits and must NOT call `relay_goal_session.py`).
 
@@ -9,26 +9,29 @@
 
 - `docs/todos_diagnosis.md` progress:
     - **Stage 0, 1A, 1B, 2A, 2B, 2C, `100x` Cold/Warm Compile Architecture (`Phase A1/A2/B1/B2/C1/C2`), Stage 3A, 3B, 3C, and Stage 4A (`S4-A1` + `S4-A2`)**: **`[x]` COMPLETE**.
+    - **In Progress — `Stage 4B` (`S4-B1`)**: Built-in `Map<K, V>` & `Set<K>` (`[ ]` — Part 1 Pilot landed; Part 2 remains).
     - **Remaining before self-hosting (`docs/todos_self_hosted.md`)**:
-        1. **`Stage 4B` (`S4-B1`)**: Built-in `Map<K, V>` (ordered/hashed open-addressing + tombstones + `map.get/set/has/delete/keys/values/entries`) and `Set<K>` (`set.has/add/delete/union/intersect/diff` + exclusivity/COW/bounds/SMT array theory).
+        1. **`Stage 4B` (`S4-B1` Part 2)**: Complete remaining `S4-B1` items before checking `[x]` in `docs/todos_diagnosis.md`.
         2. **`Stage 4C` (`S4-D4`)**: Structured concurrency (`task.all(list)` / `task.race(list)` + nursery join-or-cancel).
     - Strict rule: **Do NOT start any Zig deletion from `docs/todos_self_hosted.md` until all remaining items in `docs/todos_diagnosis.md` (`S4-B1`, `S4-D4`) are `[x]`.**
 
-## 2. Wave 194 Summary (`Stage 4A` / `S4-A2b`)
+## 2. Wave 195 Summary (`Stage 4B` / `S4-B1` Part 1 Pilot)
 
-- **Loop exclusive string append fusion (`packages/genz/src/zx/string_append.zig`)**:
-    - Identifies linear exclusive loop state update chains matching `` s.acc = `${s.acc}${piece}` `` (zero aliases/escapes across the chain) and lowers them to loop-hoisted `ZxSlice(u8)` + `zxReserveExclusive` + `@memcpy` amortized growth.
-    - Emits structured `ZxSlice` & `zxReserveExclusive` declarations in `types.zig` when a module lacks `List(T)` types.
-    - Verified at runtime with a counting allocator over 10,000 iterations (40,000B output, `< 512 KiB` total allocation, `< 64` alloc calls) plus non-empty `"start"` multi-piece int interpolation and safe non-fusion under aliasing (`const snap = s.acc`).
-- **Static `--warn-loop-copy` diagnostics (`packages/genz/src/zx/loop_copy.zig`, `packages/cli`)**:
-    - Analyzes `Uniqueness.Plan` across `program.body` and `program.functions` (`ControlBody` blocks) and emits `warning[perf-loop-copy]` with location and borrow/alias conflict witness for degraded collection updates and non-fused loop string appends.
-    - Added `zxc check` command and `--warn-loop-copy` flag to `zxc check` and `zxc lint [--semantic]`, verified with CLI e2e checks and standalone `test-loop-string-copy` (`All 4 tests passed.`).
+- **Core, Frontend, Semantic, Analyzer, IR, Ownership, Backends & N-API Boundary (`ir_version = 39`)**:
+    - Added `Kind.Map`, `Kind.Set`, `ExpressionKind.Map`, `SequenceKind.Map`, and `CollectionKind.{MapGet, MapHas, MapSet, MapDelete, SetAdd, SetHas, SetDelete}` in `packages/core`.
+    - Added multi-arg generic type parsing (`Map<K, V>`, `Set<K>`), deterministic `hashable_key.zx` validation, `Map.empty()`/`Set.empty()` contextual construction, `.size` (`ExpressionKind.Length` -> `u64`), and `Map.{get,has,set,delete}` + `Set.{has,add,delete}` analyzer/IR/ownership/backend support, plus `.map`/`.set` unsupported-boundary handling in `packages/napi/src/declarations.zig`.
+- **Genz Lowering & Structured `ZxMap`/`ZxSet` AST Codegen (`packages/genz`)**:
+    - Lowered `Kind.Map(K, V)` -> `ZxMap(K, V)` and `Kind.Set(K)` -> `ZxSet(K)` uniformly across ABI/State/View; updated `packages/genz/src/analysis/` (`types/`, `uniqueness/`, `state/`, `capability/`, `host/`, `iteration/`, `store/epoch/`).
+    - Added `packages/genz/src/zx/map_runtime.zig` emitting structured AST (`node.Storage`, zero `RawCode` / `@ptrCast` / `op_switch`) gated on `programHasMaps(program)`, with deterministic insertion-ordered `entries`, 1-byte `ctrl` open addressing, zero-tombstone backward-shift deletion, safe `exclusive = false` COW updates, and Zig 0.17.1 `@typeInfo(T).@"struct".field_names` composite key hashing/equality.
 - **Verification**:
-    - `smoke_stage1.py` (`w194-stage1`): `wall=6.05s max_rss=239MB bin=11.89MB` (`STAGE1_SMOKE=PASS`).
-    - `packages/compiler` (`zig build test`, `zig build test-rx -Dgenerated-partitions=0`), `packages/cli` (`zig build`, `zig build test`, `CLI_E2E=PASS`), `packages/test` (`test-loop-string-copy` 4/4 pass), `audit_wave.py --diagnosis-gate`, and `check_repo_rules.py`: all PASS.
+    - `smoke_stage1.py` (`w195-stage1`): `wall=6.00s max_rss=239MB bin=11.99MB` (`STAGE1_SMOKE=PASS`).
+    - `packages/test` (`test-map-set`): `5/5 tests passed` (`Map<string, u64>` CRUD, COW snapshot & `programHasMaps` gating, `CompositeKey` + 1,000-entry insert/rehash/delete, `Set<string>`/`Set<u64>`, 9 negative compile diagnostics).
+    - `packages/compiler` (`test`: `380/380`, `test-rx` `-Dgenerated-partitions=0`: `39/39`) & `packages/cli` (`build`: `69/69 steps`, `test`: `35/35`): all PASS.
 
-## 3. Next Wave Recommended Target (`S4-B1`: Built-in `Map<K, V>` & `Set<K>`)
+## 3. Next Wave Recommended Target (Wave 196 = `Stage 4B` / `S4-B1` Part 2 Completion)
 
-- Per `docs/todos_diagnosis.md`, proceed directly to **`Stage 4B` (`S4-B1`)**:
-    1. Carefully inspect how `List(T)` / `Slice` built-in generic collection types are represented across `packages/core/src/ir.zig`, `packages/compiler/src/zx/analysis/semantic/`, `packages/compiler/src/zx/analysis/analyzer/`, `packages/genz/src/analysis/` (`types`, `collections`, `uniqueness`, `growth`), and `packages/compiler/src/verification/` before designing `Map<K, V>` and `Set<K>`.
-    2. Follow `WAY.md` and `AGENTS.md`: verify with a minimal pilot slice and `smoke_stage1.py` (`<=1200MB / <=12s / <=13MB`), keeping compiler self-compile performance intact and adding standalone real-executing tests under `packages/test/tests/collections/`.
+- Finish the remaining `S4-B1` items and check `[x]` in `docs/todos_diagnosis.md`:
+    1. **`#{k: v, ...}` map literal syntax**: lexer/parser (`#` + `{`), semantic key validation, analyzer, `ExpressionKind.Map` non-empty `SequenceKind.Map` emission, ownership/uniqueness, and `map_runtime.zig` literal lowering (`Map.fromEntries` / pre-sized builder).
+    2. **Uniqueness in-place optimization & `--warn-loop-copy`**: track `Map`/`Set` buffer slot exclusivity in `genz/src/analysis/uniqueness` (`MapSet`/`MapDelete`/`SetAdd`/`SetDelete` in-place `exclusive = true` when unique, COW fallback when shared/borrowed) and emit `warning[perf-loop-copy]` for aliased `Map`/`Set` updates inside loops; verify with CountingAllocator tests (linear `set`/`add`/`delete` in loops vs shared snapshot safety).
+    3. **Collection views & Set algebra + `<Store>`**: `map.keys()`, `map.values()`, `map.entries()`, `set.values()`, `set.union(other)`, `set.intersect(other)`, `set.diff(other)`, plus `<Store>` epoch promotion / `.store.rx` integration and SMT/verification bounds alignment (`verification/`), keeping `smoke_stage1.py` within `<= 1200MB / <= 12s / <= 13MB`.
+    4. Do NOT check `[x]` on `S4-B1` until all `S4-B1` Part 2 criteria pass (including CountingAllocator exclusivity tests and `--warn-loop-copy` coverage); after `S4-B1` `[x]`, next wave will tackle **`Stage 4C` (`S4-D4`: structured concurrency)**.

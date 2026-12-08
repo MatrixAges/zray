@@ -1,0 +1,60 @@
+import integers from "std:integer"
+import { CollectionKind } from "core/expression_table/kinds"
+import { Kind } from "core/type_table/model"
+
+import referenceType from "../../../ir/reference_type"
+
+import type { Tables, TypeRow } from "core/type_table/model"
+
+export type Input = {
+    types: Tables,
+    target_row: TypeRow,
+    op: CollectionKind,
+    arg_count: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { types, target_row, op } = in
+
+    const slice_view =
+        op == CollectionKind.Slice && in.arg_count == 2
+
+    const key_ref = referenceType({
+        types,
+        id: integers.widen(target_row.first)
+    })
+
+    const val_ref = referenceType({
+        types,
+        id: integers.widen(target_row.second)
+    })
+
+    const list_ref = target_row.kind == Kind.List && key_ref
+    const is_map = target_row.kind == Kind.Map
+    const map_val_ref = is_map && val_ref
+    const map_any_ref = key_ref || val_ref
+    const map_has_ref = is_map && map_any_ref
+
+    const map_mut =
+        op == CollectionKind.MapSet || op == CollectionKind.MapDelete
+
+    const set_mut =
+        op == CollectionKind.SetAdd || op == CollectionKind.SetDelete
+
+    const map_get_ref = op == CollectionKind.MapGet && map_val_ref
+    const map_mut_ref = map_mut && map_has_ref
+    const set_has_ref = target_row.kind == Kind.Set && key_ref
+    const set_mut_ref = set_mut && set_has_ref
+
+    return (
+        - op == CollectionKind.Pop
+        - or op == CollectionKind.Splice
+        - or (slice_view)
+        - or (list_ref)
+        - or (map_get_ref)
+        - or (map_mut_ref)
+        - or (set_mut_ref)
+    )
+}

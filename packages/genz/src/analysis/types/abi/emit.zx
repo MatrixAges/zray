@@ -3,6 +3,7 @@ import { scalar_string } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 
 import { ExpressionsKind } from "../../../printer/model/expressions"
+import mapSet from "./emit/map_set"
 import named from "./emit/named"
 import task from "./emit/task"
 import wrapped from "./emit/wrapped"
@@ -19,13 +20,14 @@ export type Input = {
     index: u64,
     target: Kind,
     child: u32,
+    second_child: u32,
     start: u32
 }
 
 export type Output = Expressions
 
 export default function (in: Input): Output {
-    const { table, source, index, target, child, start } = in
+    const { table, source, index, target, child, second_child, start } = in
 
     const first = source.types.first[index]
     const second = source.types.second[index]
@@ -72,6 +74,20 @@ export default function (in: Input): Output {
             table,
             child,
             slice: true
+        }),
+        Kind.Map => mapSet({
+            table,
+            start,
+            is_map: true,
+            key: child,
+            value: second_child
+        }),
+        Kind.Set => mapSet({
+            table,
+            start,
+            is_map: false,
+            key: child,
+            value: 0
         }),
         Kind.ErrorSet => {
             ...table,

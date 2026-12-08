@@ -14,7 +14,14 @@ export type Input = {
 export type Output = Violation
 
 export default function (in: Input): Output {
-    if (in.candidate.kind == Kind.Optional || in.candidate.kind == Kind.List) {
+    const single_container = match in.candidate.kind {
+        Kind.Optional => true,
+        Kind.List => true,
+        Kind.Set => true,
+        _ => false
+    }
+
+    if (single_container) {
         if (row({
             tables: in.tables,
             id: in.candidate.first
@@ -27,6 +34,24 @@ export default function (in: Input): Output {
                 in.candidate.first == 0 => Violation.VoidList,
             _ => Violation.None
         }
+    }
+
+    if (in.candidate.kind == Kind.Map) {
+        const key_task = row({
+            tables: in.tables,
+            id: in.candidate.first
+        }).kind == Kind.Task
+
+        const val_task = row({
+            tables: in.tables,
+            id: in.candidate.second
+        }).kind == Kind.Task
+
+        if (key_task || val_task) {
+            return Violation.TaskContainer
+        }
+
+        return Violation.None
     }
 
     if (in.candidate.kind != Kind.Tuple && in.candidate.kind != Kind.Object) {

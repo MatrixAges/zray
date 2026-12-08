@@ -41,7 +41,26 @@ export default function (in: Input): Output {
                     t0,
                     t1: tid
                 }),
+                Kind.Set => okType({
+                    type_map: in.type_map,
+                    id: first,
+                    t0,
+                    t1: tid
+                }),
                 Kind.Task =>
+                    okType({
+                        type_map: in.type_map,
+                        id: first,
+                        t0,
+                        t1: tid
+                    }) &&
+                    okType({
+                        type_map: in.type_map,
+                        id: second,
+                        t0,
+                        t1: tid
+                    }),
+                Kind.Map =>
                     okType({
                         type_map: in.type_map,
                         id: first,

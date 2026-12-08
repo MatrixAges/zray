@@ -303,8 +303,28 @@ pub fn build(b: *std.Build) void {
     });
 
     loop_string_copy_step.dependOn(&b.addRunArtifact(s4a2b_loop_string_copy_test).step);
+
+    const map_set_step = b.step("test-map-set", "Validate built-in Map<K, V> and Set<K> types and COW operations");
+
+    const s4b1_map_set_mod = b.createModule(.{
+        .root_source_file = b.path("tests/collections/s4b1_map_set_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+        },
+    });
+
+    const s4b1_map_set_test = b.addTest(.{
+        .name = "map-set-tests",
+        .root_module = s4b1_map_set_mod,
+    });
+
+    map_set_step.dependOn(&b.addRunArtifact(s4b1_map_set_test).step);
     test_step.dependOn(midend_opt_step);
     test_step.dependOn(loop_string_copy_step);
+    test_step.dependOn(map_set_step);
     test_step.dependOn(@import("build/link_runtime.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/native_runtime.zig").add(b, compiler, target, optimize));
 

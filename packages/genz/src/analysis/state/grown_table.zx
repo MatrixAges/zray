@@ -66,19 +66,35 @@ export default function (in: Input): Output {
                     expr_kind == ExpressionKind.ListOperation ||
                         expr_kind == ExpressionKind.ListUpdate
                 ) {
+                    const op_kind = decodeCollectionKind(
+                        expressions
+                            .extra[
+                                integers.widen(
+                                    expressions.lhs[state.index]
+                                )
+                            ]
+                    )
+
                     const slice_op =
                         expr_kind == ExpressionKind.ListOperation &&
-                        decodeCollectionKind(
-                            expressions
-                                .extra[
-                                    integers.widen(
-                                        expressions.lhs[state.index]
-                                    )
-                                ]
-                        ) == CollectionKind.Slice
+                        op_kind == CollectionKind.Slice
+
+                    const map_set_op =
+                        expr_kind == ExpressionKind.ListOperation &&
+                        match op_kind {
+                            CollectionKind.MapGet => true,
+                            CollectionKind.MapHas => true,
+                            CollectionKind.MapSet => true,
+                            CollectionKind.MapDelete => true,
+                            CollectionKind.SetAdd => true,
+                            CollectionKind.SetHas => true,
+                            CollectionKind.SetDelete => true,
+                            _ => false
+                        }
 
                     const slice_view =
-                        slice_op && expressions.rhs[state.index] == 2
+                        (slice_op && expressions.rhs[state.index] == 2) ||
+                        map_set_op
 
                     if (!slice_view) {
                         state.walk_id = match {

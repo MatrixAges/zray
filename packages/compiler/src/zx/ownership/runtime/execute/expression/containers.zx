@@ -201,7 +201,10 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.kind == ExpressionKind.List || in.kind == ExpressionKind.Template) {
+    const is_sequence =
+        in.kind == ExpressionKind.List || in.kind == ExpressionKind.Template
+
+    if (is_sequence || in.kind == ExpressionKind.Map) {
         return {
             ...in.machine,
             values: in.machine.values.push(uniform(State.Owned))[0],

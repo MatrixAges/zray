@@ -2,6 +2,7 @@ import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import decideMapAbi from "./decide_abi"
 import hasInlineList from "./inline_list"
 import lookup from "./lookup"
 import { Mode, Action } from "./model"
@@ -51,6 +52,7 @@ export default function (in: Input): Output {
         advance: false,
         action: Action.Alias,
         child: 0,
+        second_child: 0,
         value: 0,
         layout: 0
     }
@@ -61,6 +63,8 @@ export default function (in: Input): Output {
                 Kind.Optional => false,
                 Kind.List => false,
                 Kind.Task => false,
+                Kind.Map => false,
+                Kind.Set => false,
                 _ => true
             }
         )
@@ -70,6 +74,17 @@ export default function (in: Input): Output {
                 ...decision,
                 action: Action.Abi
             }
+        }
+
+        if (target == Kind.Map) {
+            return decideMapAbi({
+                source: in.source,
+                entries: in.entries,
+                buckets: in.buckets,
+                decision,
+                first,
+                second: types.second[index]
+            })
         }
     } else if (request.mode == Mode.State) {
         if (target != Kind.Optional && selected) {

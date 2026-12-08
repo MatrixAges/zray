@@ -8,6 +8,7 @@ import { Mode } from "../shared/entry"
 import { named_layout_offset } from "./const"
 import emit from "./emit"
 import empty from "./empty"
+import lookupChild from "./lookup_child"
 import isNamed from "./named"
 import span from "./span"
 
@@ -22,14 +23,12 @@ export default function (in: Input): Output {
     return loop({
         expressions: empty({}),
         entries,
-        child: in.child,
-        remaining: in.order.length,
+        pos: 0,
         valid: true
     }, {
-        while: current => current.valid && current.remaining != 0,
+        while: current => current.valid && current.pos < in.order.length,
         next: current => {
-            current.remaining -= 1
-            const id = in.order[current.remaining]
+            const id = in.order[current.pos]
             const index = integers.widen(id)
             const target = kind(in.source.types.kinds[index])
             const named = isNamed(target)
@@ -52,12 +51,40 @@ export default function (in: Input): Output {
                 const value = integers.narrow(end - 1)
                 const layout = named ? start + named_layout_offset : value
 
+                const needs_first = match target {
+                    Kind.Optional => true,
+                    Kind.List => true,
+                    Kind.Task => true,
+                    Kind.Set => true,
+                    Kind.Map => true,
+                    _ => false
+                }
+
+                const child = match {
+                    needs_first => lookupChild({
+                        cached: in.source.cached,
+                        entries: current.entries,
+                        id: in.source.types.first[index]
+                    }),
+                    _ => 0
+                }
+
+                const second_child = match {
+                    target == Kind.Map => lookupChild({
+                        cached: in.source.cached,
+                        entries: current.entries,
+                        id: in.source.types.second[index]
+                    }),
+                    _ => 0
+                }
+
                 current.expressions = emit({
                     table: current.expressions,
                     source: in.source,
                     index,
                     target,
-                    child: current.child,
+                    child,
+                    second_child,
                     start
                 })
 
@@ -69,7 +96,7 @@ export default function (in: Input): Output {
                     value,
                     layout
                 })[0]
-                current.child = value
+                current.pos += 1
             }
         },
         return: current => current.pick([

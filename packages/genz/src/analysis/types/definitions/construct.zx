@@ -10,10 +10,12 @@ import position from "../../names/position"
 import { leaf_nodes, wrapped_nodes, pointer_nodes, task_nodes } from "../abi/const"
 import members from "../abi/members"
 import typeName from "../abi/name"
+import isNamed from "../abi/named"
 import scalar from "../abi/scalar"
 import definition from "./construct/definition"
 import finish from "./construct/finish"
 import initial from "./construct/initial"
+import mapSet from "./construct/map_set"
 import task from "./construct/task"
 
 import type { Plan, Types } from "./model"
@@ -29,22 +31,14 @@ export default function (in: Input): Output {
         next: current => {
             const index = current.index
             const target = kind(current.source.types.kinds[index])
-            const named = (
-                match target {
-                    Kind.Object => true,
-                    Kind.Tuple => true,
-                    Kind.Enumeration => true,
-                    Kind.TaggedUnion => true,
-                    Kind.NativeReference => true,
-                    _ => false
-                }
-            )
+            const named = isNamed(target)
             const first = current.source.types.first[index]
             const second = current.source.types.second[index]
             const string = target == Kind.Scalar && first == scalar_string
+            const map_or_set = target == Kind.Map || target == Kind.Set
             const count = match {
                 named && target == Kind.NativeReference => pointer_nodes,
-                named || string => wrapped_nodes,
+                named || string || map_or_set => wrapped_nodes,
                 target == Kind.Task => task_nodes,
                 _ => leaf_nodes
             }
@@ -61,7 +55,7 @@ export default function (in: Input): Output {
                     )
                 const value = match {
                     named && target == Kind.NativeReference => start + 2,
-                    named || string => start + 1,
+                    named || string || map_or_set => start + 1,
                     target == Kind.Task => start + 4,
                     _ => start
                 }
@@ -196,6 +190,14 @@ export default function (in: Input): Output {
                             )]
                         )[0]
                     }
+                } else if (target == Kind.Map || target == Kind.Set) {
+                    current = mapSet({
+                        state: current,
+                        start,
+                        is_map: target == Kind.Map,
+                        first,
+                        second
+                    })
                 } else if (target == Kind.ErrorSet) {
                     current = {
                         ...current,

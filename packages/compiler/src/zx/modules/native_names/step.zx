@@ -1,6 +1,7 @@
 import count from "../../analysis/semantic/resolving/source/count"
 import declaration from "../../analysis/semantic/resolving/source/declaration"
 import find from "../../analysis/semantic/resolving/source/find"
+import item from "../../analysis/semantic/resolving/source/item"
 import { NodeKind } from "../../analysis/semantic/resolving/source/model"
 import node from "../../analysis/semantic/resolving/source/node"
 import addressable from "./addressable"
@@ -15,12 +16,14 @@ export type Output = State
 export default function (in: Input): Output {
     const index = in.work.nodes.length - 1
 
+    const ref = {
+        enumeration: in.work.enumerations[index],
+        index: in.work.nodes[index]
+    }
+
     const selected = node({
         source: in.source,
-        reference: {
-            enumeration: in.work.enumerations[index],
-            index: in.work.nodes[index]
-        }
+        reference: ref
     })
 
     const alias = in.work.aliases[index]
@@ -70,7 +73,7 @@ export default function (in: Input): Output {
     const condition = match {
         structural => !addressable({
             source: in.source,
-            reference: selected.child
+            reference: ref
         }),
         _ => false
     }
@@ -102,13 +105,70 @@ export default function (in: Input): Output {
     )
 
     if (condition_2) {
+        if (selected.kind == NodeKind.Application && selected.count > 1) {
+            const collected = loop({
+                pos: selected.position,
+                idx: 0,
+                nodes: state.work.nodes.splice(0, 0, [])[1],
+                enumerations: state.work.enumerations.splice(0, 0, [])[1]
+            }, {
+                while: s => s.idx < selected.count,
+                next: s => {
+                    const got = item({
+                        source: state.source,
+                        position: s.pos,
+                        reference: ref
+                    })
+
+                    s.nodes = s.nodes.push(got.value.index)[0]
+                    s.enumerations =
+                        s.enumerations.push(got.value.enumeration)[0]
+                    s.pos = got.next
+                    s.idx += 1
+                }
+            })
+
+            const updated_work = loop({
+                work: state.work,
+                rem: collected.nodes.length
+            }, {
+                while: s => s.rem > 0,
+                next: s => {
+                    s.rem -= 1
+                    s.work = {
+                        nodes: s.work.nodes.push(collected.nodes[s.rem])[0],
+                        enumerations:
+                            s.work.enumerations.push(
+                                collected.enumerations[s.rem]
+                            )[0],
+                        aliases: s.work.aliases.push(null)[0]
+                    }
+                },
+                return: s => s.work
+            })
+
+            return {
+                ...state,
+                work: updated_work
+            }
+        }
+
+        const arg = match {
+            selected.kind == NodeKind.Application && selected.count == 1 => item({
+                source: state.source,
+                position: selected.position,
+                reference: ref
+            }).value,
+            _ => selected.child
+        }
+
         return {
             ...state,
             work: {
-                nodes: state.work.nodes.push(selected.child.index)[0],
+                nodes: state.work.nodes.push(arg.index)[0],
                 enumerations:
                     state.work.enumerations.push(
-                        selected.child.enumeration
+                        arg.enumeration
                     )[0],
                 aliases: state.work.aliases.push(null)[0]
             }

@@ -36,7 +36,13 @@ export default function (in: Input): Output {
 
             const row = integers.widen(id)
             const form = kind(in.types.kinds[row])
-            const single = form == Kind.Optional || form == Kind.List || form == Kind.Task
+            const single = match form {
+                Kind.Optional => true,
+                Kind.List => true,
+                Kind.Task => true,
+                Kind.Set => true,
+                _ => false
+            }
 
             if (single) {
                 const child = in.types.first[row]
@@ -49,6 +55,27 @@ export default function (in: Input): Output {
                     if (!state.seen[cidx]) {
                         state.seen[cidx] = true
                         state.stack = state.stack.push(child)[0]
+                    }
+                }
+            } else if (form == Kind.Map) {
+                const key_child = in.types.first[row]
+                const val_child = in.types.second[row]
+
+                if (key_child == in.root || val_child == in.root) {
+                    state.found = true
+                } else {
+                    const kidx = integers.widen(key_child)
+
+                    if (!state.seen[kidx]) {
+                        state.seen[kidx] = true
+                        state.stack = state.stack.push(key_child)[0]
+                    }
+
+                    const vidx = integers.widen(val_child)
+
+                    if (!state.seen[vidx]) {
+                        state.seen[vidx] = true
+                        state.stack = state.stack.push(val_child)[0]
                     }
                 }
             } else {

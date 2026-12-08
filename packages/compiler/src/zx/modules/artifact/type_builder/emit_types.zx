@@ -3,10 +3,12 @@ import {
     kind_enumeration,
     kind_error_set,
     kind_list,
+    kind_map,
     kind_native_reference,
     kind_object,
     kind_optional,
     kind_scalar,
+    kind_set,
     kind_tagged_union,
     kind_task,
     kind_tuple
@@ -111,6 +113,13 @@ export default function (in: Input): Output {
 
             it.kinds = it.kinds.push(kind)[0]
 
+            const single_ref = match kind {
+                kind_optional => true,
+                kind_list => true,
+                kind_set => true,
+                _ => false
+            }
+
             if (kind == kind_scalar) {
                 it.first = it.first.push(src_first)[0]
                 it.second = it.second.push(zero)[0]
@@ -119,11 +128,11 @@ export default function (in: Input): Output {
                 it.first = it.first.push(zero)[0]
                 it.second = it.second.push(zero)[0]
                 it.labels = it.labels.push(source.labels[gid])[0]
-            } else if (kind == kind_optional || kind == kind_list) {
+            } else if (single_ref) {
                 it.first = it.first.push(type_map[integers.widen(src_first)])[0]
                 it.second = it.second.push(zero)[0]
                 it.labels = it.labels.push("")[0]
-            } else if (kind == kind_task) {
+            } else if (kind == kind_task || kind == kind_map) {
                 it.first = it.first.push(type_map[integers.widen(src_first)])[0]
                 it.second =
                     it.second.push(type_map[integers.widen(src_second)])[0]

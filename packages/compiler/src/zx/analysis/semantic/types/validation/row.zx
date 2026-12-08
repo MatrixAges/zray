@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (type_kind == Kind.Task) {
+    if (type_kind == Kind.Task || type_kind == Kind.Map) {
         const valid_children = first < in.index && second < in.index
 
         if (!valid_children) {
@@ -45,14 +45,28 @@ export default function (in: Input): Output {
         }
 
         const value_kind = kind(in.table.kinds[first])
-        const error_kind = kind(in.table.kinds[second])
+        const second_kind = kind(in.table.kinds[second])
 
-        return value_kind != Kind.Task && error_kind == Kind.ErrorSet
+        if (type_kind == Kind.Task) {
+            return value_kind != Kind.Task && second_kind == Kind.ErrorSet
+        }
+
+        const non_void_key = first != 0
+        const non_task_key = value_kind != Kind.Task
+
+        return non_void_key && non_task_key && second_kind != Kind.Task
     }
 
-    if (type_kind == Kind.Optional || type_kind == Kind.List) {
-        const valid_type_kind = type_kind != Kind.List || first != 0
-        const valid_child = first < in.index && valid_type_kind
+    const single_ref = match type_kind {
+        Kind.Optional => true,
+        Kind.List => true,
+        Kind.Set => true,
+        _ => false
+    }
+
+    if (single_ref) {
+        const non_void = type_kind == Kind.Optional || first != 0
+        const valid_child = first < in.index && non_void
 
         if (!valid_child) {
             return false

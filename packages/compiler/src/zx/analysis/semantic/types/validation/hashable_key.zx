@@ -1,0 +1,108 @@
+import integers from "std:integer"
+import {
+    scalar_f32,
+    scalar_f64,
+    scalar_u8,
+    scalar_void
+} from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import type { Tables } from "core/type_table/model"
+
+export type Input = {
+    tables: Tables,
+    id: u32,
+    shells?: u32[]
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const total = in.tables.base.kinds.length + in.tables.delta.kinds.length
+    const empty_bools: bool[] = []
+
+    const visited = loop(empty_bools, {
+        while: items => items.length < total,
+        next: items => {
+            items = items.push(false)[0]
+        }
+    })
+
+    const empty_u32: u32[] = []
+    const shells = in.shells ?? empty_u32
+    const stack: u32[] = [in.id]
+
+    return loop({
+        visited,
+        stack,
+        valid: true
+    }, {
+        while: state => state.valid && state.stack.length > 0,
+        next: state => {
+            const cur_id = state.stack[state.stack.length - 1]
+
+            state.stack = state.stack.pop()[0]
+
+            const idx = integers.widen(cur_id)
+
+            if (idx >= total) {
+                state.valid = false
+            } else if (shells.some(shell => shell == cur_id)) {
+                state.valid = false
+            } else if (!state.visited[idx]) {
+                state.visited[idx] = true
+
+                const entry = row({
+                    tables: in.tables,
+                    id: cur_id
+                })
+
+                if (entry.kind == Kind.Scalar) {
+                    state.valid = match entry.first {
+                        scalar_void => false,
+                        scalar_f32 => false,
+                        scalar_f64 => false,
+                        _ => true
+                    }
+                } else if (entry.kind == Kind.List) {
+                    const elem = row({
+                        tables: in.tables,
+                        id: entry.first
+                    })
+
+                    state.valid =
+                        elem.kind == Kind.Scalar && elem.first == scalar_u8
+                } else if (entry.kind == Kind.Enumeration) {
+                    state.valid = true
+                } else if (entry.kind == Kind.Tuple || entry.kind == Kind.Object) {
+                    const tbl =
+                        entry.delta ? in.tables.delta : in.tables.base
+                    const start = integers.widen(entry.first)
+                    const count = integers.widen(entry.second)
+                    const is_tuple = entry.kind == Kind.Tuple
+
+                    state.stack = loop({
+                        stack: state.stack,
+                        pos: 0
+                    }, {
+                        while: inner => inner.pos < count,
+                        next: inner => {
+                            const child = match {
+                                is_tuple => tbl.children[start + inner.pos],
+                                _ => tbl.field_types[start + inner.pos]
+                            }
+
+                            inner.stack = inner.stack.push(child)[0]
+                            inner.pos += 1
+                        },
+                        return: inner => inner.stack
+                    })
+                } else {
+                    state.valid = false
+                }
+            }
+        },
+        return: state => state.valid
+    })
+}

@@ -1,5 +1,14 @@
 import integers from "std:integer"
-import { kind_object, kind_tagged_union } from "core/type_table/const"
+import {
+    kind_list,
+    kind_map,
+    kind_object,
+    kind_optional,
+    kind_set,
+    kind_tagged_union,
+    kind_task,
+    kind_tuple
+} from "core/type_table/const"
 
 import type { Table } from "core/type_table/model"
 
@@ -16,10 +25,13 @@ export default function (in: Input): Output {
     const kind = in.types.kinds[index]
     const empty: u32[] = []
 
-    const valid_deep = in.deep && (kind == 3 || kind == 6)
+    const deep_unary =
+        kind == kind_list || kind == kind_task || kind == kind_set
+
+    const valid_deep = in.deep && deep_unary
 
     const condition = (
-        - kind == 2
+        - kind == kind_optional
         - or (valid_deep)
     )
 
@@ -27,8 +39,15 @@ export default function (in: Input): Output {
         return empty.push(in.types.first[index])[0]
     }
 
+    if (in.deep && kind == kind_map) {
+        return [
+            in.types.first[index],
+            in.types.second[index]
+        ]
+    }
+
     const has_fields =
-        kind == kind_object || kind == 4 || kind == kind_tagged_union
+        kind == kind_object || kind == kind_tuple || kind == kind_tagged_union
 
     if (!has_fields) {
         return empty

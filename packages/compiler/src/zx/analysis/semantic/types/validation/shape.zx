@@ -1,5 +1,5 @@
 import integers from "std:integer"
-import { kind_tagged_union } from "core/type_table/const"
+import { kind_set } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -90,8 +90,15 @@ export default function (in: Input): Output {
                 type_kind != Kind.TaggedUnion
 
             const condition_2 = match {
-                code > kind_tagged_union => true,
+                code > kind_set => true,
                 unnamed => current.table.labels[current.index] != "",
+                _ => false
+            }
+
+            const single_child = match type_kind {
+                Kind.Optional => true,
+                Kind.List => true,
+                Kind.Set => true,
                 _ => false
             }
 
@@ -126,7 +133,7 @@ export default function (in: Input): Output {
                 }
             } else if (type_kind == Kind.Scalar) {
                 current.valid = first < current.scalar_count && count == 0
-            } else if (type_kind == Kind.Optional || type_kind == Kind.List) {
+            } else if (single_child) {
                 current.valid = count == 0
             } else if (type_kind == Kind.NativeReference) {
                 current.valid = first <= 1 && count == 0

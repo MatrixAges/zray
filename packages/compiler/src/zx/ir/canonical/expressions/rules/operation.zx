@@ -5,6 +5,7 @@ import { CollectionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import collection from "./collection"
 import { Numeric } from "./model"
 import numeric from "./numeric"
 import typed from "./typed"
@@ -40,7 +41,36 @@ export default function (in: Input): Output {
 
     const source_id = expressions.types[source_index]
     const source_type = integers.widen(source_id)
+    const source_kind = kind(table.kinds[source_type])
     const count = integers.widen(expressions.rhs[in.payload])
+
+    const is_map_op = match operation {
+        CollectionKind.MapGet => true,
+        CollectionKind.MapHas => true,
+        CollectionKind.MapSet => true,
+        CollectionKind.MapDelete => true,
+        _ => false
+    }
+
+    const is_set_op = match operation {
+        CollectionKind.SetAdd => true,
+        CollectionKind.SetHas => true,
+        CollectionKind.SetDelete => true,
+        _ => false
+    }
+
+    if (is_map_op || is_set_op) {
+        return collection({
+            check: in,
+            operation,
+            source_id,
+            source_type,
+            source_kind,
+            count,
+            is_map_op
+        })
+    }
+
     const is_slice = operation == CollectionKind.Slice
 
     const string_slice = (
@@ -49,7 +79,7 @@ export default function (in: Input): Output {
         - and source_id == type_id_string
     )
 
-    if (kind(table.kinds[source_type]) != Kind.List && !string_slice) {
+    if (source_kind != Kind.List && !string_slice) {
         return false
     }
 

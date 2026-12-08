@@ -1,0 +1,90 @@
+import { CollectionKind } from "core/expression_table/kinds"
+import { Kind } from "core/type_table/model"
+
+import { no_diagnostic } from "../../../../../../const"
+import {
+    method_get,
+    method_has,
+    method_set,
+    method_add,
+    method_delete,
+    unknown_map_method,
+    unknown_set_method,
+    map_arity,
+    set_arity,
+    name_code,
+    type_code
+} from "./const"
+
+export type Input = {
+    name: string,
+    count: u64,
+    kind: Kind,
+    key: u32,
+    value: u32
+}
+
+export type Output = {
+    kind: CollectionKind,
+    hints: u32[],
+    code: string,
+    message: string
+}
+
+export default function (in: Input): Output {
+    const is_map = in.kind == Kind.Map
+
+    const collection = match {
+        is_map => match in.name {
+            method_get => CollectionKind.MapGet,
+            method_has => CollectionKind.MapHas,
+            method_set => CollectionKind.MapSet,
+            _ => CollectionKind.MapDelete,
+        },
+        _ => match in.name {
+            method_add => CollectionKind.SetAdd,
+            method_has => CollectionKind.SetHas,
+            _ => CollectionKind.SetDelete,
+        }
+    }
+
+    const known = match {
+        is_map =>
+            (
+                - in.name == method_get
+                - or in.name == method_has
+                - or in.name == method_set
+                - or in.name == method_delete
+            ),
+        _ =>
+            (
+                - in.name == method_add
+                - or in.name == method_has
+                - or in.name == method_delete
+            )
+    }
+
+    const hints: u32[] = match collection {
+        CollectionKind.MapSet => [
+            in.key,
+            in.value
+        ],
+        _ => [in.key]
+    }
+
+    const unknown_message = is_map ? unknown_map_method : unknown_set_method
+    const arity_message = is_map ? map_arity : set_arity
+
+    const message = match {
+        !known => unknown_message,
+        in.count != hints.length => arity_message,
+        _ => no_diagnostic
+    }
+
+    return {
+        kind: collection,
+        hints,
+        code: !known ? name_code : type_code,
+        message
+    }
+}

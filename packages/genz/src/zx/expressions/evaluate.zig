@@ -28,6 +28,33 @@ const Outcome = union(enum) {
 };
 
 pub fn lower(self: *Lower, id: ir.ExprId, active: ?*Iteration, probe: Probe) Lower.Error!node.ExpressionId {
+    const expr_kind = self.program.expressions.kinds[@backingInt(id)];
+
+    if (expr_kind == .Map) {
+        return @import("../map_runtime.zig").emitEmptyLiteral(self, id);
+    }
+
+    if (expr_kind == .Length) {
+        const len_target = self.program.expression(id).value.length;
+        const target_kind = self.program.types.get(self.program.expression(len_target).type_id);
+
+        if (target_kind == .map or target_kind == .set) {
+            return @import("../map_runtime.zig").emitLength(self, len_target);
+        }
+    }
+
+    if (expr_kind == .ListOperation) {
+        const op_val = self.program.expression(id).value.list_operation;
+        const op_kind = op_val.kind;
+
+        switch (op_kind) {
+            .map_get, .map_has, .map_set, .map_delete, .set_add, .set_has, .set_delete => {
+                return @import("../map_runtime.zig").emitOperation(self, id, op_val);
+            },
+            else => {},
+        }
+    }
+
     if (active == null) {
         if (self.string_appends) |appends| {
             if (self.program.expressions.kinds[@backingInt(id)] == .Template) {
@@ -447,8 +474,36 @@ const Terms = struct {
             .UnionValue, .ValueUnionValue, .UnionMatch, .ValueUnionMatch => (try evaluate(regular_entry, self, expression, null, .{}, .{ .union_layout = operation == .ValueUnionValue or operation == .ValueUnionMatch })).ready,
             .Object, .ValueObject => (try evaluate(regular_entry, self, expression, null, .{}, .{ .object_layout = operation == .ValueObject })).ready,
             .BufferedList, .BufferedAggregate => try Iteration.Literals.lower(self.iteration_value.?, expression, row),
-            .Collection => try collection(self, expression, null, false),
-            .CollectionLayout => try collection(self, expression, try self.layoutExpr(row.type_id), false),
+            .Collection => blk: {
+                if (row.value == .list_operation) {
+                    const op_val = row.value.list_operation;
+                    const op_kind = op_val.kind;
+
+                    switch (op_kind) {
+                        .map_get, .map_has, .map_set, .map_delete, .set_add, .set_has, .set_delete => {
+                            break :blk try @import("../map_runtime.zig").emitOperation(self, expression, op_val);
+                        },
+                        else => {},
+                    }
+                }
+
+                break :blk try collection(self, expression, null, false);
+            },
+            .CollectionLayout => blk: {
+                if (row.value == .list_operation) {
+                    const op_val = row.value.list_operation;
+                    const op_kind = op_val.kind;
+
+                    switch (op_kind) {
+                        .map_get, .map_has, .map_set, .map_delete, .set_add, .set_has, .set_delete => {
+                            break :blk try @import("../map_runtime.zig").emitOperation(self, expression, op_val);
+                        },
+                        else => {},
+                    }
+                }
+
+                break :blk try collection(self, expression, try self.layoutExpr(row.type_id), false);
+            },
             .BufferedCollection => try collection(self, expression, @fromBackingInt(try @import("../types.zig").materializeType(self, @backingInt(row.type_id), .ActiveIterationType)), false),
             .RemovedCollection => try collection(self, expression, null, true),
             .Transform => try @import("../transform/execution.zig").lower(self, expression, row.value.transform),

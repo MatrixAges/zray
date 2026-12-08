@@ -20,6 +20,16 @@ export default function (in: Input): Output {
         return false
     }
 
+    if (in.kind == ExpressionKind.Map) {
+        if (in.target != Kind.Map && in.target != Kind.Set) {
+            return false
+        }
+
+        if (in.target == Kind.Set && count != 0) {
+            return false
+        }
+    }
+
     const is_tuple = in.kind == ExpressionKind.Tuple
 
     const condition = match {
@@ -48,40 +58,60 @@ export default function (in: Input): Output {
             const check = current.check
             const context = check.context
             const table = context.table
-            const item =
-                context.expressions.extra[current.first + current.index]
-            const first = table.first[integers.widen(check.type_id)]
+            const type_index = integers.widen(check.type_id)
+            const first = table.first[type_index]
 
-            if (check.kind == ExpressionKind.Template) {
-                const index = integers.widen(item)
-
-                if (index >= context.index) {
-                    current.valid = false
-                } else {
-                    const type_id = context.expressions.types[index]
-
-                    current.valid =
-                        type_id != 0 &&
-                        kind(
-                            table.kinds[integers.widen(
-                                type_id
-                            )]
-                        ) == Kind.Scalar
-                }
-            } else {
-                const expected = match {
-                    check.kind == ExpressionKind.List => first,
-                    _ => table.children[integers.widen(
-                        first
-                    ) + current.index]
-                }
-
-                current.valid = typed({
+            if (check.kind == ExpressionKind.Map) {
+                const pair_base = current.first + 2 * current.index
+                const valid_key = typed({
                     expressions: context.expressions,
                     index: context.index,
-                    id: item,
-                    type_id: expected
+                    id: context.expressions.extra[pair_base],
+                    type_id: first
                 })
+                const valid_value = typed({
+                    expressions: context.expressions,
+                    index: context.index,
+                    id: context.expressions.extra[pair_base + 1],
+                    type_id: table.second[type_index]
+                })
+
+                current.valid = valid_key && valid_value
+            } else {
+                const item =
+                    context.expressions.extra[current.first + current.index]
+
+                if (check.kind == ExpressionKind.Template) {
+                    const index = integers.widen(item)
+
+                    if (index >= context.index) {
+                        current.valid = false
+                    } else {
+                        const type_id = context.expressions.types[index]
+
+                        current.valid =
+                            type_id != 0 &&
+                            kind(
+                                table.kinds[integers.widen(
+                                    type_id
+                                )]
+                            ) == Kind.Scalar
+                    }
+                } else {
+                    const expected = match {
+                        check.kind == ExpressionKind.List => first,
+                        _ => table.children[integers.widen(
+                            first
+                        ) + current.index]
+                    }
+
+                    current.valid = typed({
+                        expressions: context.expressions,
+                        index: context.index,
+                        id: item,
+                        type_id: expected
+                    })
+                }
             }
 
             current.index += 1

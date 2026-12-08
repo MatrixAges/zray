@@ -70,7 +70,10 @@ export default function pairType(in: Input): Output {
     const old_first = old_types.first[old_idx]
     const new_first = new_types.first[new_idx]
 
-    if (kind == Kind.Optional || kind == Kind.List) {
+    const single_child =
+        kind == Kind.Optional || kind == Kind.List || kind == Kind.Set
+
+    if (single_child) {
         return pairType({
             state: next_state,
             old_types,
@@ -80,7 +83,7 @@ export default function pairType(in: Input): Output {
         })
     }
 
-    if (kind == Kind.Task) {
+    if (kind == Kind.Task || kind == Kind.Map) {
         const after_res = pairType({
             state: next_state,
             old_types,

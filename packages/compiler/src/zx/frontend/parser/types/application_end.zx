@@ -1,4 +1,8 @@
+import integers from "std:integer"
+
 import { Symbol } from "../../lexer/token_model"
+import flushExtra from "../extra_flush"
+import addItem from "./add_item"
 import addNode from "./add_node"
 import consume from "./consume"
 import copyFrame from "./copy_frame"
@@ -12,6 +16,13 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
+    if (in.control.token.symbol == Symbol.Comma) {
+        return consume({
+            state: addItem(in),
+            phase: Phase.Start
+        })
+    }
+
     if (in.control.token.symbol != Symbol.Greater) {
         return fail({
             state: in,
@@ -21,23 +32,65 @@ export default function (in: Input): Output {
     }
 
     const frame = copyFrame(in.frames[in.frames.length - 1])
-    const child = in.control.result
 
-    const frames = in.frames.pop()[0]
+    if (frame.count == 0) {
+        const child = in.control.result
+        const frames = in.frames.pop()[0]
+
+        const state = {
+            tree: in.tree,
+            frames: frames,
+            control: in.control
+        }
+
+        const completed = addNode({
+            state: state,
+            kind: TypeKind.Application,
+            name: frame.name,
+            child,
+            head: 0,
+            count: 0
+        })
+
+        return consume({
+            state: completed,
+            phase: Phase.Suffix
+        })
+    }
+
+    const updated = addItem(in)
+    const count = frame.count + 1
+    const frames = updated.frames.pop()[0]
+
+    const flushed = flushExtra({
+        extra_data: updated.tree.extra_data,
+        scratch: updated.control.scratch,
+        base: frame.head,
+        count
+    })
+
+    const first = flushed.extra_data[flushed.head]
 
     const state = {
-        tree: in.tree,
+        tree: {
+            nodes: updated.tree.nodes,
+            fields: updated.tree.fields,
+            extra_data: flushed.extra_data
+        },
         frames: frames,
-        control: in.control
+        control: {
+            ...updated.control,
+            scratch: flushed.scratch
+        }
     }
 
     const completed = addNode({
         state: state,
         kind: TypeKind.Application,
         name: frame.name,
-        child,
-        head: 0,
-        count: 0
+        child: integers.widen(first),
+        head: flushed.head,
+        count
     })
 
     return consume({

@@ -22,6 +22,8 @@ export default function (in: Input): Output {
             Kind.Optional => true,
             Kind.List => true,
             Kind.Task => true,
+            Kind.Set => true,
+            Kind.Map => true,
             _ => false
         }
     )
@@ -31,14 +33,14 @@ export default function (in: Input): Output {
             in.mapping[integers.widen(in.source.first[in.index])]
 
         const single = empty.push(first)[0]
+        const two_children = type_kind == Kind.Task || type_kind == Kind.Map
 
         return match {
-            type_kind ==
-                Kind.Task => single.push(
-                    in.mapping[integers.widen(
-                        in.source.second[in.index]
-                    )]
-                )[0],
+            two_children => single.push(
+                in.mapping[integers.widen(
+                    in.source.second[in.index]
+                )]
+            )[0],
             _ => single
         }
     }

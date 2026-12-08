@@ -3,6 +3,7 @@ import fail from "./fail"
 import frame from "./frame"
 import { Operation } from "./model"
 import replace from "./replace"
+import item from "./source/item"
 import { NodeKind } from "./source/model"
 import node from "./source/node"
 
@@ -70,7 +71,101 @@ export default function (in: Input): Output {
     )
 
     if (condition) {
-        if (value.kind == NodeKind.Application && value.name.text != "Array") {
+        if (value.kind == NodeKind.Application) {
+            const name = value.name.text
+
+            if (name == "Array" || name == "Set") {
+                if (value.count > 1) {
+                    return fail({
+                        state: in,
+                        code: "type_mismatch",
+                        message: match {
+                            name == "Array" => "Array requires 1 type argument",
+                            _ => "Set requires 1 type argument"
+                        },
+                        name: value.name
+                    })
+                }
+
+                const arg = match {
+                    value.count == 1 => item({
+                        source: in.context.source,
+                        position: value.position,
+                        reference: head.reference
+                    }).value,
+                    _ => value.child
+                }
+
+                const state = replace({
+                    state: in,
+                    frame: {
+                        ...head,
+                        operation: Operation.Wrap,
+                        name: value.name,
+                        list: name == "Array",
+                        set: name == "Set"
+                    }
+                })
+
+                const child = frame({
+                    operation: Operation.Node,
+                    name: {
+                        text: "",
+                        start: 0,
+                        end: 0
+                    },
+                    reference: arg
+                })
+
+                return {
+                    ...state,
+                    frames: state.frames.push(child)[0]
+                }
+            }
+
+            if (name == "Map") {
+                if (value.count != 2) {
+                    return fail({
+                        state: in,
+                        code: "type_mismatch",
+                        message: "Map requires 2 type arguments",
+                        name: value.name
+                    })
+                }
+
+                const first_arg = item({
+                    source: in.context.source,
+                    position: value.position,
+                    reference: head.reference
+                })
+
+                const state = replace({
+                    state: in,
+                    frame: {
+                        ...head,
+                        operation: Operation.Map,
+                        name: value.name,
+                        position: first_arg.next,
+                        waiting: false
+                    }
+                })
+
+                const child = frame({
+                    operation: Operation.Node,
+                    name: {
+                        text: "",
+                        start: 0,
+                        end: 0
+                    },
+                    reference: first_arg.value
+                })
+
+                return {
+                    ...state,
+                    frames: state.frames.push(child)[0]
+                }
+            }
+
             return fail({
                 state: in,
                 code: "unsupported",
@@ -84,7 +179,8 @@ export default function (in: Input): Output {
             frame: {
                 ...head,
                 operation: Operation.Wrap,
-                list: value.kind != NodeKind.Optional
+                list: value.kind == NodeKind.List,
+                set: false
             }
         })
 

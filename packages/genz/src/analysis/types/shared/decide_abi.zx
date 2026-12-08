@@ -1,0 +1,62 @@
+import lookup from "./lookup"
+import { Mode, Action } from "./model"
+
+import type { Input as Source, Entry, Decision, Request } from "./model"
+
+export type Input = {
+    source: Source,
+    entries: Entry[],
+    buckets: u32[],
+    decision: Decision,
+    first: u32,
+    second: u32
+}
+
+export type Output = Decision
+
+export default function (in: Input): Output {
+    const key_request: Request = {
+        id: in.first,
+        mode: Mode.Abi
+    }
+
+    const key_resolved = lookup({
+        source: in.source,
+        entries: in.entries,
+        buckets: in.buckets,
+        request: key_request
+    })
+
+    if (!key_resolved.found) {
+        return {
+            ...in.decision,
+            dependency: key_request
+        }
+    }
+
+    const val_request: Request = {
+        id: in.second,
+        mode: Mode.Abi
+    }
+
+    const val_resolved = lookup({
+        source: in.source,
+        entries: in.entries,
+        buckets: in.buckets,
+        request: val_request
+    })
+
+    if (!val_resolved.found) {
+        return {
+            ...in.decision,
+            dependency: val_request
+        }
+    }
+
+    return {
+        ...in.decision,
+        action: Action.Abi,
+        child: key_resolved.value,
+        second_child: val_resolved.value
+    }
+}

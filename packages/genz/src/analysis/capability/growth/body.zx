@@ -32,8 +32,14 @@ export default function (in: Input): Output {
                     CollectionKind.Push => true,
                     CollectionKind.Concat => true,
                     CollectionKind.Splice => true,
+                    CollectionKind.MapSet => true,
+                    CollectionKind.MapDelete => true,
+                    CollectionKind.SetAdd => true,
+                    CollectionKind.SetDelete => true,
                     _ => false
                 }
+            } else if (kind == ExpressionKind.Map) {
+                state.found = expressions.rhs[row] != 0
             } else if (kind == ExpressionKind.Call) {
                 const callee = integers.widen(expressions.extra[first])
 

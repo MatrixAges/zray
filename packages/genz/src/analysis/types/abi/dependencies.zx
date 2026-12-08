@@ -7,41 +7,79 @@ import type { Input, Plan } from "./model"
 
 export type Output = Plan
 
+export type StackItem = {
+    id: u32,
+    expanded: bool
+}
+
 export default function (in: Input): Output {
     const order: u32[] = []
+
+    const stack: StackItem[] = [{
+        id: in.root,
+        expanded: false
+    }]
 
     const result = loop({
         source: in,
         order,
-        index: in.root,
-        child: 0,
-        active: true
+        stack
     }, {
-        while: current => current.active,
+        while: current => current.stack.length != 0,
         next: current => {
-            const index = integers.widen(current.index)
+            const top_idx = current.stack.length - 1
+            const top = current.stack[top_idx]
+            const index = integers.widen(top.id)
             const cached = current.source.cached[index]
 
-            if (cached != max_u32) {
-                current.child = integers.widen(cached)
-                current.active = false
+            const already_ordered = cached != max_u32 || loop({
+                items: current.order,
+                target: top.id,
+                pos: 0,
+                found: false
+            }, {
+                while: scan => !scan.found && scan.pos < scan.items.length,
+                next: scan => {
+                    scan.found = scan.items[scan.pos] == scan.target
+                    scan.pos += 1
+                },
+                return: scan => scan.found
+            })
+
+            if (already_ordered) {
+                current.stack = current.stack.pop()[0]
+            } else if (top.expanded) {
+                current.stack = current.stack.pop()[0]
+                current.order = current.order.push(top.id)[0]
             } else {
-                current.order = current.order.push(current.index)[0]
                 const target = kind(current.source.types.kinds[index])
 
-                const condition = (
-                    match target {
-                        Kind.Optional => true,
-                        Kind.List => true,
-                        Kind.Task => true,
-                        _ => false
-                    }
-                )
+                const unary_dep = match target {
+                    Kind.Optional => true,
+                    Kind.List => true,
+                    Kind.Task => true,
+                    Kind.Set => true,
+                    _ => false
+                }
 
-                if (condition) {
-                    current.index = current.source.types.first[index]
+                if (unary_dep) {
+                    current.stack[top_idx].expanded = true
+                    current.stack = current.stack.push({
+                        id: current.source.types.first[index],
+                        expanded: false
+                    })[0]
+                } else if (target == Kind.Map) {
+                    current.stack[top_idx].expanded = true
+                    current.stack = current.stack.push({
+                        id: current.source.types.second[index],
+                        expanded: false
+                    })[0].push({
+                        id: current.source.types.first[index],
+                        expanded: false
+                    })[0]
                 } else {
-                    current.active = false
+                    current.stack = current.stack.pop()[0]
+                    current.order = current.order.push(top.id)[0]
                 }
             }
         }
@@ -50,6 +88,6 @@ export default function (in: Input): Output {
     return {
         source: in,
         order: result.order,
-        child: integers.narrow(result.child)
+        child: 0
     }
 }

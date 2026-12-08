@@ -253,6 +253,14 @@ fn collectInBody(
             .list => |items| {
                 for (items) |item| try stack.append(scratch, .{ .expr = item, .loop_ctx = frame.loop_ctx, .root_expr = frame.root_expr });
             },
+            .map => |entries| {
+                for (0..entries.len) |i| {
+                    const entry = entries.at(i);
+
+                    try stack.append(scratch, .{ .expr = entry.key, .loop_ctx = frame.loop_ctx, .root_expr = frame.root_expr });
+                    try stack.append(scratch, .{ .expr = entry.value, .loop_ctx = frame.loop_ctx, .root_expr = frame.root_expr });
+                }
+            },
             .tuple => |items| {
                 for (items) |item| try stack.append(scratch, .{ .expr = item, .loop_ctx = frame.loop_ctx, .root_expr = frame.root_expr });
             },
@@ -342,13 +350,18 @@ fn inspectLoopExpr(
 
             if (op_kind == .slice) return;
 
+            switch (op_kind) {
+                .map_get, .map_has, .map_set, .map_delete, .set_add, .set_has, .set_delete => return,
+                else => {},
+            }
+
             const transferred = isTransferred(plan, op.target);
 
             const in_place = switch (op_kind) {
                 .push, .concat => (flags.frontier or flags.buffered) and transferred,
                 .pop => (flags.retract or flags.buffered) and transferred,
                 .splice, .sort, .reverse => flags.in_place and transferred,
-                .slice => true,
+                .slice, .map_get, .map_has, .map_set, .map_delete, .set_add, .set_has, .set_delete => true,
             };
 
             if (in_place) return;
@@ -360,7 +373,7 @@ fn inspectLoopExpr(
                 .splice => .list_splice,
                 .sort => .list_sort,
                 .reverse => .list_reverse,
-                .slice => unreachable,
+                .slice, .map_get, .map_has, .map_set, .map_delete, .set_add, .set_has, .set_delete => unreachable,
             };
 
             const span = spanAt(program, expr_id);

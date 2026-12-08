@@ -36,7 +36,8 @@ export type Row = {
     list?: u64,
     application?: {
         name: Name,
-        argument: u64
+        argument: u64,
+        arguments: u64[]
     },
     intersection?: {
         left: u64,
@@ -130,7 +131,12 @@ export default function (in: Input): Output {
                 kind: Kind.application,
                 application: {
                     name,
-                    argument: node.child
+                    argument: node.child,
+                    arguments:
+                        match node.count {
+                            0 => [node.child],
+                            _ => parts.items
+                        }
                 }
             },
             TypeKind.Intersection => {

@@ -38,7 +38,10 @@ export default function hashType(in: Input): Output {
         ])
     }
 
-    if (kind == Kind.Optional || kind == Kind.List) {
+    const single_child =
+        kind == Kind.Optional || kind == Kind.List || kind == Kind.Set
+
+    if (single_child) {
         const child = hashType({
             types,
             tid: types.first[index],
@@ -57,7 +60,7 @@ export default function hashType(in: Input): Output {
         )
     }
 
-    if (kind == Kind.Task) {
+    if (kind == Kind.Task || kind == Kind.Map) {
         const res = hashType({
             types,
             tid: types.first[index],

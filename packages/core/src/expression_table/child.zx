@@ -35,6 +35,10 @@ export default function (in: Input): Output {
         return index < count ? extra[first + index] : null
     }
 
+    if (kind == ExpressionKind.Map) {
+        return index < 2 * count ? extra[first + index] : null
+    }
+
     if (kind == ExpressionKind.Conditional || kind == ExpressionKind.ListUpdate) {
         return match index {
             0 => rhs,

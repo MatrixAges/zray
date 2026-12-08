@@ -1,0 +1,49 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import { ExpressionsKind } from "../../../../printer/model/expressions"
+import { map_type_name, set_type_name } from "../../abi/const"
+
+import type { Build } from "../model"
+
+export type Input = {
+    state: Build,
+    start: u32,
+    is_map: bool,
+    first: u32,
+    second: u32
+}
+
+export type Output = Build
+
+export default function (in: Input): Output {
+    const callee_name = in.is_map ? map_type_name : set_type_name
+    const key_expr = in.state.values[integers.widen(in.first)]
+
+    const args = match {
+        in.is_map => [
+            key_expr,
+            in.state.values[integers.widen(in.second)]
+        ],
+        _ => [key_expr]
+    }
+
+    const with_ident = {
+        ...in.state,
+        tags: in.state.tags.push(ExpressionsKind.Identifier)[0],
+        offsets: in.state.offsets.push(
+            integers.narrow(in.state.identifier.length)
+        )[0],
+        identifier: in.state.identifier.push(bytes.fromText(callee_name))[0]
+    }
+
+    return {
+        ...with_ident,
+        tags: with_ident.tags.push(ExpressionsKind.Call)[0],
+        offsets: with_ident.offsets.push(
+            integers.narrow(with_ident.call_callee.length)
+        )[0],
+        call_callee: with_ident.call_callee.push(in.start)[0],
+        call_arguments: with_ident.call_arguments.push(args)[0]
+    }
+}

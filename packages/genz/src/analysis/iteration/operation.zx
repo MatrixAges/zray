@@ -53,14 +53,26 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.ListOperation) {
-        if (
-            decodeCollectionKind(
-                in.input.expressions
-                    .extra[integers.widen(
-                        in.input.expressions.lhs[in.index]
-                    )]
-            ) == CollectionKind.Slice
-        ) {
+        const op_kind = decodeCollectionKind(
+            in.input.expressions
+                .extra[integers.widen(
+                    in.input.expressions.lhs[in.index]
+                )]
+        )
+
+        const non_list_op = match op_kind {
+            CollectionKind.Slice => true,
+            CollectionKind.MapGet => true,
+            CollectionKind.MapHas => true,
+            CollectionKind.MapSet => true,
+            CollectionKind.MapDelete => true,
+            CollectionKind.SetAdd => true,
+            CollectionKind.SetHas => true,
+            CollectionKind.SetDelete => true,
+            _ => false
+        }
+
+        if (non_list_op) {
             return false
         }
 

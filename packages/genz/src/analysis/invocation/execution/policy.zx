@@ -64,7 +64,10 @@ export default function (in: Input): Output {
     const operand_sym_idx = integers.widen(operand_symbol)
     const borrow_self = in.caller_borrow_input && operand_symbol == 0
     const borrow_len = in.caller_borrowed_symbols.length
-    const borrow_alias = operand_sym_idx < borrow_len && in.caller_borrowed_symbols[operand_sym_idx]
+
+    const borrow_alias =
+        operand_sym_idx < borrow_len && in.caller_borrowed_symbols[operand_sym_idx]
+
     const operand_borrow = borrow_self || borrow_alias
 
     const operand_self_input =

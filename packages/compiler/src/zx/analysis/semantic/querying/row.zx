@@ -26,19 +26,22 @@ export default function (in: Input): Output {
         return true
     }
 
-    const valid_native_references = in.native_references && (
-        type_kind == Kind.List || type_kind == Kind.Task
-    )
+    const single_ref = match type_kind {
+        Kind.Optional => true,
+        Kind.List => true,
+        Kind.Set => true,
+        _ => false
+    }
 
-    const condition = (
-        - type_kind == Kind.Optional
-        - or (
-            valid_native_references
-        )
-    )
-
-    if (condition) {
+    if (single_ref) {
         return in.flags[integers.widen(selected.first)]
+    }
+
+    if (type_kind == Kind.Task || type_kind == Kind.Map) {
+        return (
+            in.flags[integers.widen(selected.first)] ||
+                in.flags[integers.widen(selected.second)]
+        )
     }
 
     if (type_kind != Kind.Tuple && type_kind != Kind.Object) {

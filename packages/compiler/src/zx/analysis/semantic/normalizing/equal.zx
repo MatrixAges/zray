@@ -30,6 +30,8 @@ export default function (in: Input): Output {
             Kind.Optional => true,
             Kind.List => true,
             Kind.Task => true,
+            Kind.Map => true,
+            Kind.Set => true,
             _ => false
         }
     )
@@ -40,7 +42,10 @@ export default function (in: Input): Output {
             id: source.first
         }) == target.first
 
-        return first && (source.kind != Kind.Task || reference({
+        const two_children =
+            source.kind == Kind.Task || source.kind == Kind.Map
+
+        return first && (!two_children || reference({
             mapping: in.mapping,
             id: source.second
         }) == target.second)

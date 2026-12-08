@@ -52,6 +52,24 @@ export default function (in: Input): Output {
         }
     }
 
+    const is_map_or_set_op = match operation {
+        CollectionKind.MapGet => true,
+        CollectionKind.MapHas => true,
+        CollectionKind.MapSet => true,
+        CollectionKind.MapDelete => true,
+        CollectionKind.SetAdd => true,
+        CollectionKind.SetHas => true,
+        CollectionKind.SetDelete => true,
+        _ => false
+    }
+
+    if (is_map_or_set_op) {
+        return {
+            ...in.base,
+            value: Knowledge.None
+        }
+    }
+
     return {
         ...in.base,
         operation: match operation {

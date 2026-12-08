@@ -1,0 +1,191 @@
+import { SequenceKind } from "core/expression_table/append/model"
+import append from "core/expression_table/append/sequence"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { ExprKind } from "../../../../../frontend/parser/expressions/state/model"
+import constant from "../../../../constants/lookup"
+import lookup from "../../../bindings/lookup"
+import { NameKind } from "../../../source/model"
+import readName from "../../../source/name"
+import payload from "../../../types/payload"
+import injected from "../../injected/lookup"
+import { Phase } from "../model"
+
+import type { Work } from "../model"
+
+export type Input = Work
+
+export type Output = {
+    handled: bool,
+    work: Work
+}
+
+export default function (in: Input): Output {
+    const node = in.source.tree.nodes[in.node]
+    const callee = in.source.tree.nodes[node.first]
+
+    const unhandled: Output = {
+        handled: false,
+        work: in
+    }
+
+    if (callee.kind != ExprKind.Field) {
+        return unhandled
+    }
+
+    const owner = in.source.tree.nodes[callee.first]
+
+    if (owner.kind != ExprKind.Identifier) {
+        return unhandled
+    }
+
+    const owner_name = readName({
+        source: in.source,
+        kind: NameKind.Expression,
+        index: callee.first
+    }).text
+
+    const is_map = owner_name == "Map"
+    const is_set = owner_name == "Set"
+
+    if (!is_map && !is_set) {
+        return unhandled
+    }
+
+    if (lookup({
+        active: in.state.local.active,
+        names: in.state.local.symbols.names,
+        scope_floor: 0,
+        name: owner_name
+    }) != null) {
+        return unhandled
+    }
+
+    if (in.source.constant_values != null && constant({
+        active: in.state.local.active,
+        names: in.state.local.symbols.names,
+        constants: in.source.constant_values,
+        name: owner_name
+    }) != null) {
+        return unhandled
+    }
+
+    const has_injected =
+        in.state.local.expression_bindings.length != 0 ||
+        in.state.local.expression_units.length != 0
+
+    if (has_injected) {
+        const root_binding = injected({
+            local: in.state.local,
+            source: in.source,
+            node: callee.first
+        })
+
+        const member_binding = injected({
+            local: in.state.local,
+            source: in.source,
+            node: node.first
+        })
+
+        const shadowed =
+            root_binding.unit || root_binding.symbol != null
+
+        const member_shadowed =
+            member_binding.unit || member_binding.symbol != null
+
+        if (shadowed || member_shadowed) {
+            return unhandled
+        }
+    }
+
+    const method_name = readName({
+        source: in.source,
+        kind: NameKind.Expression,
+        index: node.first
+    })
+
+    const hint = payload({
+        types: in.state.types,
+        expected: in.expected
+    })
+
+    const expected_kind = is_map ? Kind.Map : Kind.Set
+
+    const wrong_kind = hint != null && row({
+        tables: {
+            base: in.state.types.context.base,
+            delta: in.state.types.delta
+        },
+        id: hint
+    }).kind != expected_kind
+
+    const error_message = match {
+        method_name.text != "empty" => match {
+            is_map => "unknown Map operation",
+            _ => "unknown Set operation"
+        },
+        node.count != 0 => match {
+            is_map => "Map.empty requires 0 arguments",
+            _ => "Set.empty requires 0 arguments"
+        },
+        hint == null => match {
+            is_map => "Map.empty() requires a declared Map type",
+            _ => "Set.empty() requires a declared Set type"
+        },
+        wrong_kind => match {
+            is_map => "Map.empty() requires a Map target type",
+            _ => "Set.empty() requires a Set target type"
+        },
+        _ => ""
+    }
+
+    if (error_message != "" || hint == null) {
+        const bad_name = method_name.text != "empty"
+
+        return {
+            handled: true,
+            work: {
+                ...in,
+                state: {
+                    ...in.state,
+                    diagnostic: {
+                        code: bad_name ? "name" : "type_mismatch",
+                        message: error_message,
+                        start: bad_name ? method_name.start : node.span.start,
+                        end: bad_name ? method_name.end : node.span.end
+                    }
+                }
+            }
+        }
+    }
+
+    const empty_values: u32[] = []
+
+    const result = append({
+        table: in.state.local.expressions,
+        metadata: {
+            type_id: hint,
+            span_start: node.span.start,
+            span_end: node.span.end
+        },
+        kind: SequenceKind.Map,
+        values: empty_values
+    })
+
+    return {
+        handled: true,
+        work: {
+            ...in,
+            state: {
+                ...in.state,
+                local: {
+                    ...in.state.local,
+                    expressions: result.table
+                }
+            },
+            value: result.id,
+            phase: Phase.Complete
+        }
+    }
+}

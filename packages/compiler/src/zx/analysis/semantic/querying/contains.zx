@@ -62,16 +62,23 @@ export default function (in: Input): Output {
             const local = delta ? node - base_count : node
             const tag = kind(tbl.kinds[local])
 
+            const single_ref = match tag {
+                Kind.Optional => true,
+                Kind.List => true,
+                Kind.Set => true,
+                _ => false
+            }
+
             if (tag == target) {
                 state.found = true
-            } else if (tag == Kind.Optional || tag == Kind.List) {
+            } else if (single_ref) {
                 const child = integers.widen(tbl.first[local])
 
                 if (!state.seen[child]) {
                     state.seen[child] = true
                     state.stack = state.stack.push(child)[0]
                 }
-            } else if (tag == Kind.Task) {
+            } else if (tag == Kind.Task || tag == Kind.Map) {
                 const first_child = integers.widen(tbl.first[local])
                 const second_child = integers.widen(tbl.second[local])
 

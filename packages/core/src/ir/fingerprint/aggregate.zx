@@ -73,6 +73,13 @@ export default function (in: Input): Output {
                 first: first + 1 + 2 * count,
                 count: integers.widen(extra[first])
             })
+        case ExpressionKind.Map:
+            return writeWords({
+                output: out,
+                values: extra,
+                first,
+                count: 2 * count
+            })
         default:
             return writeWords({
                 output: out,

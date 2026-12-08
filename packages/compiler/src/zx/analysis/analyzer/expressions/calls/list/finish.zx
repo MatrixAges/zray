@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { type_id_bool, type_id_void } from "core/const"
 import append from "core/expression_table/append/collection"
 import update from "core/expression_table/append/update"
 import { CollectionKind } from "core/expression_table/kinds"
@@ -50,11 +51,14 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.kind == CollectionKind.Slice) {
+    const boolean_op =
+        in.kind == CollectionKind.MapHas || in.kind == CollectionKind.SetHas
+
+    if (in.kind == CollectionKind.Slice || boolean_op) {
         const result = append({
             table: in.state.local.expressions,
             metadata: {
-                type_id: list,
+                type_id: boolean_op ? type_id_bool : list,
                 span_start: in.span.start,
                 span_end: in.span.end
             },
@@ -75,22 +79,44 @@ export default function (in: Input): Output {
         }
     }
 
-    const element = row({
+    const target_row = row({
         tables: {
             base: in.state.types.context.base,
             delta: in.state.types.delta
         },
         id: list
-    }).first
+    })
 
-    const payload_type = in.kind == CollectionKind.Splice ? list : 0
+    const optional_target = match in.kind {
+        CollectionKind.Pop => target_row.first,
+        CollectionKind.MapGet => target_row.second,
+        CollectionKind.MapSet => target_row.second,
+        CollectionKind.MapDelete => target_row.second,
+        _ => type_id_void
+    }
+
+    const needs_optional =
+        match in.kind {
+            CollectionKind.Pop => true,
+            CollectionKind.MapGet => true,
+            CollectionKind.MapSet => true,
+            CollectionKind.MapDelete => true,
+            _ => false
+        }
+
+    const payload_type = match {
+        in.kind == CollectionKind.Splice => list,
+        in.kind == CollectionKind.SetAdd || in.kind == CollectionKind.SetDelete =>
+            type_id_bool,
+        _ => type_id_void
+    }
 
     const slot = match {
-        in.kind == CollectionKind.Pop => construct({
+        needs_optional => construct({
             state: in.state,
             candidate: {
                 kind: Kind.Optional,
-                first: element,
+                first: optional_target,
                 second: 0,
                 label: "",
                 children: [],
@@ -112,6 +138,31 @@ export default function (in: Input): Output {
         return {
             state: slot.state,
             value: 0
+        }
+    }
+
+    if (in.kind == CollectionKind.MapGet) {
+        const result = append({
+            table: slot.state.local.expressions,
+            metadata: {
+                type_id: slot.id,
+                span_start: in.span.start,
+                span_end: in.span.end
+            },
+            kind: in.kind,
+            target: in.target,
+            arguments: in.values
+        })
+
+        return {
+            state: {
+                ...slot.state,
+                local: {
+                    ...slot.state.local,
+                    expressions: result.table
+                }
+            },
+            value: result.id
         }
     }
 

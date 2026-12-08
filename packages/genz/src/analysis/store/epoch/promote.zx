@@ -898,9 +898,112 @@ export default function (in: Input): Output {
         fallible: false
     }))
 
+    // ZxMap fast path
+    const s_entries = text({
+        state: call_psf.state,
+        kind: K.String,
+        value: bytes.fromText("entries")
+    })
+
+    const s_ctrl = text({
+        state: s_entries.state,
+        kind: K.String,
+        value: bytes.fromText("ctrl")
+    })
+
+    const s_slots = text({
+        state: s_ctrl.state,
+        kind: K.String,
+        value: bytes.fromText("slots")
+    })
+
+    const s_bmask = text({
+        state: s_slots.state,
+        kind: K.String,
+        value: bytes.fromText("bucket_mask")
+    })
+
+    const has_entries = builtin({
+        state: s_bmask.state,
+        name: Builtin.HasField,
+        arguments: [
+            t_id.id,
+            s_entries.id
+        ]
+    })
+
+    const has_ctrl = builtin({
+        state: has_entries.state,
+        name: Builtin.HasField,
+        arguments: [
+            t_id.id,
+            s_ctrl.id
+        ]
+    })
+
+    const has_slots = builtin({
+        state: has_ctrl.state,
+        name: Builtin.HasField,
+        arguments: [
+            t_id.id,
+            s_slots.id
+        ]
+    })
+
+    const has_bmask = builtin({
+        state: has_slots.state,
+        name: Builtin.HasField,
+        arguments: [
+            t_id.id,
+            s_bmask.id
+        ]
+    })
+
+    const has_ec = binary({
+        state: has_bmask.state,
+        operator: Op.LogicalAnd,
+        left: has_entries.id,
+        right: has_ctrl.id
+    })
+
+    const has_sb = binary({
+        state: has_ec.state,
+        operator: Op.LogicalAnd,
+        left: has_slots.id,
+        right: has_bmask.id
+    })
+
+    const has_map_fields = binary({
+        state: has_sb.state,
+        operator: Op.LogicalAnd,
+        left: has_ec.id,
+        right: has_sb.id
+    })
+
+    const ct_has_map = comptime({
+        state: has_map_fields.state,
+        value: has_map_fields.id
+    })
+
+    const call_promote_map = checked(invoke({
+        state: ct_has_map.state,
+        target: val_id.id,
+        path: ["promoteEpoch"],
+        arguments: [
+            dst_id.id,
+            src_id.id,
+            map_id.id,
+            map_alloc_id.id,
+            stats_id.id,
+            claim_id.id,
+            promote_fn.id,
+            ac_fn.id
+        ]
+    }))
+
     // Union
     const eq_uni = binary({
-        state: call_psf.state,
+        state: call_promote_map.state,
         operator: Op.Equal,
         left: ti.id,
         right: lit_uni.id
@@ -1233,8 +1336,21 @@ export default function (in: Input): Output {
         condition: ct_has_plc.id
     })
 
+    const zxm_outer = open(str_b0)
+
+    const str_b0_map = branch({
+        scope: {
+            ...zxm_outer,
+            state: result({
+                state: zxm_outer.state,
+                value: call_promote_map.id
+            })
+        },
+        condition: ct_has_map.id
+    })
+
     const str_b1 = binding({
-        state: str_b0,
+        state: str_b0_map,
         name: bytes.fromText("out"),
         type_expr: t_id.id,
         value: val_id.id,

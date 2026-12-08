@@ -58,12 +58,19 @@ export default function (in: Input): Output {
         ExpressionKind.List => true,
         ExpressionKind.Tuple => true,
         ExpressionKind.Object => true,
+        ExpressionKind.Map => true,
         _ => false
     }
 
     if (aggregate) {
         const object = kind == ExpressionKind.Object
-        const length = object ? integers.widen(extra[first]) : count
+
+        const length = match {
+            object => integers.widen(extra[first]),
+            kind == ExpressionKind.Map => count * 2,
+            _ => count
+        }
+
         const start = object ? first + 1 + 2 * count : first
 
         return {

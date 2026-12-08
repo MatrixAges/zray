@@ -9,7 +9,7 @@ pub const Type = union(enum) {
     list: *const Type,
     tuple: []const *const Type,
     enumeration: []const Name,
-    application: struct { name: Name, argument: *const Type },
+    application: struct { name: Name, argument: *const Type, arguments: []const *const Type = &.{} },
     selection: struct { name: Name, base: *const Type, keys: []const Name },
     intersection: struct { left: *const Type, right: *const Type, span: Span },
     tagged_union: []const EnumVariant,

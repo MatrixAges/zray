@@ -119,6 +119,7 @@ fn inputWordWidth(types: ir.TypeTable, id: ir.TypeId, depth: u8) u64 {
         },
         .optional => |inner| inputWordWidth(types, inner, depth + 1) + 1,
         .list => 3,
+        .map, .set => 6,
         .object => |fields| blk: {
             var total: u64 = 1;
 

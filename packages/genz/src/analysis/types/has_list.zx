@@ -1,4 +1,12 @@
 import integers from "std:integer"
+import {
+    kind_list,
+    kind_map,
+    kind_object,
+    kind_optional,
+    kind_set,
+    kind_tuple
+} from "core/type_table/const"
 
 import type { Table } from "core/type_table/model"
 
@@ -26,16 +34,22 @@ export default function (in: Input): Output {
 
             current.stack = current.stack.pop()[0]
 
-            if (kind == 3) {
+            if (kind == kind_list) {
                 current.found = true
-            } else if (kind == 2) {
+            } else if (kind == kind_optional || kind == kind_set) {
                 current.stack =
                     current.stack.push(current.types.first[index])[0]
-            } else if (kind == 1 || kind == 4) {
+            } else if (kind == kind_map) {
+                current.stack = current.stack
+                    .push(current.types.first[index])[0]
+                    .push(
+                        current.types.second[index]
+                    )[0]
+            } else if (kind == kind_object || kind == kind_tuple) {
                 current.stack = loop({
                     types: current.types,
                     stack: current.stack,
-                    object: kind == 1,
+                    object: kind == kind_object,
                     position: first,
                     end: first + count
                 }, {

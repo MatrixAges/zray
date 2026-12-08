@@ -33,8 +33,13 @@ export default function (in: Input): Output {
 
     const union_type = result.kind == Kind.TaggedUnion
 
+    const collection =
+        result.kind == Kind.List ||
+        result.kind == Kind.Map ||
+        result.kind == Kind.Set
+
     return (
-        - result.kind == Kind.List
+        - (collection)
         - or result.kind == Kind.Object
         - or result.kind == Kind.Tuple
         - or result.kind == Kind.Task

@@ -51,13 +51,14 @@ export default function (in: Input): Output {
             const is_opt = cur.kind == NodeKind.Optional
             const is_list = cur.kind == NodeKind.List
             const is_sel = cur.kind == NodeKind.Selection
-            const is_arr = cur.kind == NodeKind.Application && cur.name.text == "Array"
+            const is_app_single =
+                cur.kind == NodeKind.Application && cur.count <= 1
 
             const single_child = (
                 - is_opt
                 - or is_list
                 - or is_sel
-                - or is_arr
+                - or is_app_single
             )
 
             if (cur.kind == NodeKind.Named) {
@@ -89,7 +90,7 @@ export default function (in: Input): Output {
                         enumeration: false,
                         index: cur.position
                     })[0]
-            } else if (cur.kind == NodeKind.Tuple) {
+            } else if (cur.kind == NodeKind.Tuple || cur.kind == NodeKind.Application) {
                 state.pending = loop({
                     pending: state.pending,
                     pos: cur.position,

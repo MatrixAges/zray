@@ -1,7 +1,14 @@
-import { kind_list, kind_object, kind_scalar, scalar_string } from "core/type_table/const"
+import {
+    kind_list,
+    kind_map,
+    kind_object,
+    kind_scalar,
+    kind_set,
+    scalar_string
+} from "core/type_table/const"
 
 import { Kind } from "../unification/model"
-import { length_name } from "./const"
+import { length_name, size_name } from "./const"
 import { Route } from "./model"
 
 import type { Receiver } from "./model"
@@ -20,6 +27,10 @@ export default function (in: Input): Output {
     }
 
     const length = in.name == length_name
+    const size = in.name == size_name
+
+    const known_map_or_set =
+        in.type_kind == kind_map || in.type_kind == kind_set
 
     return match in.kind {
         Kind.Unknown => match {
@@ -30,6 +41,7 @@ export default function (in: Input): Output {
         Kind.Sequence => length ? Route.RequireList : Route.InvalidInferred,
         Kind.List => length ? Route.Length : Route.InvalidInferred,
         Kind.Known => match {
+            size && known_map_or_set => Route.Length,
             !length => Route.InvalidDeclared,
             in.type_kind == kind_list => Route.Length,
             in.type_kind == kind_scalar && in.type_argument == scalar_string =>

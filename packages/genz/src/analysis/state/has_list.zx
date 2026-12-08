@@ -60,9 +60,12 @@ export default function (in: Input): Output {
                         first + integers.widen(state.types.second[state.index])
                     state.found = false
                 } else {
+                    const second = integers.widen(state.types.second[state.index])
                     const listed = match target {
                         Kind.List => true,
                         Kind.Optional => state.values[first],
+                        Kind.Set => state.values[first],
+                        Kind.Map => state.values[first] || state.values[second],
                         _ => false
                     }
 
@@ -128,7 +131,15 @@ export default function (in: Input): Output {
                             first + integers.widen(cur.types.second[cur.index])
                         cur.found = false
                     } else {
-                        if (target == Kind.Optional && cur.values[first]) {
+                        const second = integers.widen(cur.types.second[cur.index])
+                        const has_nested = match target {
+                            Kind.Optional => cur.values[first],
+                            Kind.Set => cur.values[first],
+                            Kind.Map => cur.values[first] || cur.values[second],
+                            _ => false
+                        }
+
+                        if (has_nested) {
                             cur.values[cur.index] = true
                             cur.changed = true
                         }

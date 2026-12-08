@@ -1,0 +1,67 @@
+import mapPlan from "../../calls/map/plan"
+import items from "../../items"
+import next from "../lists/next"
+
+import type { TypeRow } from "core/type_table/model"
+import type { Work, ListCall, Method } from "../model"
+
+export type Input = {
+    work: Work,
+    frame: Method,
+    name: string,
+    target: TypeRow
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const work = in.work
+    const node = work.source.tree.nodes[in.frame.node]
+
+    const planned = mapPlan({
+        name: in.name,
+        count: node.count,
+        kind: in.target.kind,
+        key: in.target.first,
+        value: in.target.second
+    })
+
+    if (planned.message != "") {
+        return {
+            ...work,
+            state: {
+                ...work.state,
+                diagnostic: {
+                    code: planned.code,
+                    message: planned.message,
+                    start: node.span.start,
+                    end: node.span.end
+                }
+            }
+        }
+    }
+
+    const call: ListCall = {
+        node: in.frame.node,
+        target: work.value,
+        kind: planned.kind,
+        replacement: false,
+        arguments: items({
+            extra_data: work.source.tree.extra_data,
+            head: node.head,
+            count: node.count
+        }),
+        hints: planned.hints,
+        index: 0,
+        values: []
+    }
+
+    return next({
+        ...work,
+        frames: {
+            ...work.frames,
+            methods: work.frames.methods.pop()[0],
+            lists: work.frames.lists.push(call)[0]
+        }
+    })
+}

@@ -31,6 +31,7 @@ pub const Expression = struct {
         tuple: @FieldType(Original, "tuple"),
         tuple_field: @FieldType(Original, "tuple_field"),
         template: @FieldType(Original, "template"),
+        map: MapEntries,
         list_operation: @FieldType(Original, "list_operation"),
         transform: @FieldType(Original, "transform"),
         scope: struct { bindings: Bindings, result: ir.ExprId },
@@ -84,6 +85,14 @@ pub const ObjectFields = struct {
     }
 };
 
+pub const MapEntries = struct {
+    words: []const u32,
+    len: usize,
+    pub fn at(self: MapEntries, index: usize) ir.MapEntry {
+        return .{ .key = @fromBackingInt(self.words[index * 2]), .value = @fromBackingInt(self.words[index * 2 + 1]) };
+    }
+};
+
 pub const UnionMatchArms = struct {
     variants: []const u32,
     symbols: []const u32,
@@ -131,6 +140,7 @@ pub const Reader = struct {
             .List => .{ .list = ids(ir.ExprId, extra[first..][0..count]) },
             .Tuple => .{ .tuple = ids(ir.ExprId, extra[first..][0..count]) },
             .Template => .{ .template = ids(ir.ExprId, extra[first..][0..count]) },
+            .Map => .{ .map = .{ .words = extra[first..][0 .. 2 * count], .len = count } },
             .Field => .{ .field = .{ .target = @fromBackingInt(lhs), .index = rhs } },
             .TupleField => .{ .tuple_field = .{ .target = @fromBackingInt(lhs), .index = rhs } },
             .Index => .{ .index = .{ .target = @fromBackingInt(lhs), .index = @fromBackingInt(rhs) } },

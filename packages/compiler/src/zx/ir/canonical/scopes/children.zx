@@ -23,17 +23,20 @@ export default function (in: Input): Output {
             ExpressionKind.List => true,
             ExpressionKind.Tuple => true,
             ExpressionKind.Template => true,
+            ExpressionKind.Map => true,
             _ => false
         }
     )
 
     if (condition) {
+        const raw_count = integers.widen(expressions.rhs[payload])
+
         return {
             state: sequence({
                 state: in.state,
                 values: expressions.extra,
                 first: integers.widen(expressions.lhs[payload]),
-                count: integers.widen(expressions.rhs[payload]),
+                count: kind == ExpressionKind.Map ? 2 * raw_count : raw_count,
                 depth,
                 flags
             }),

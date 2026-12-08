@@ -48,6 +48,7 @@ pub fn expression(self: *Storage, allocator: std.mem.Allocator, input: ir.Expres
         .list => |items| .{ .List, appendIds(self, items), @intCast(items.len) },
         .tuple => |items| .{ .Tuple, appendIds(self, items), @intCast(items.len) },
         .template => |items| .{ .Template, appendIds(self, items), @intCast(items.len) },
+        .map => |entries| .{ .Map, mapEntries(self, entries), @intCast(entries.len) },
         .binary => |value| .{ .Binary, appendWords(self, &.{ @backingInt(value.left), @backingInt(value.right) }), operator(model.BinaryOperator, value.operator) },
         .conditional => |value| .{ .Conditional, appendWords(self, &.{ @backingInt(value.yes), @backingInt(value.no) }), @backingInt(value.condition) },
         .list_update => |value| .{ .ListUpdate, appendWords(self, &.{ @backingInt(value.index), @backingInt(value.value) }), @backingInt(value.target) },
@@ -98,6 +99,17 @@ fn appendIds(self: *Storage, values: anytype) u32 {
     const first: u32 = @intCast(self.extra.items.len);
 
     for (values) |value| self.extra.appendAssumeCapacity(@backingInt(value));
+
+    return first;
+}
+
+fn mapEntries(self: *Storage, entries: []const ir.MapEntry) u32 {
+    const first: u32 = @intCast(self.extra.items.len);
+
+    for (entries) |entry| {
+        self.extra.appendAssumeCapacity(@backingInt(entry.key));
+        self.extra.appendAssumeCapacity(@backingInt(entry.value));
+    }
 
     return first;
 }
