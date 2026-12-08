@@ -1,15 +1,6 @@
-import {
-    comma,
-    print_width,
-    indent_width,
-    no_operator,
-    access_dot,
-    open_call,
-    open_list,
-    keyword_case,
-    keyword_default
-} from "./const"
-import { pipeline, condition_bullet } from "./const"
+import { access_dot, comma, greater, indent_width, less } from "./const"
+import { keyword_case, keyword_default, no_operator, open_call } from "./const"
+import { condition_bullet, open_list, pipeline, print_width } from "./const"
 import operatorPriority from "./operator"
 import segmentWidth from "./segment_width"
 import shouldWrap from "./should_wrap"
@@ -222,9 +213,13 @@ export default function (in: Input): Output {
             current.column += token.text.length + (line ? 0 : token.gap)
             current.pending = needed && inline_comment
 
+            const paired_angle =
+                partner != null && (token.text == less || token.text == greater)
+            const reset_priority = bullet || paired_angle
+
             if (!token.comment) {
                 current.previous_priority = match {
-                    bullet => no_operator,
+                    reset_priority => no_operator,
                     _ => operatorPriority(token.text)
                 }
             }

@@ -1,33 +1,16 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
-import capacityFor from "core/bytes/index/fixed_capacity"
 import readBool from "core/column_view/bool"
 import readU32 from "core/column_view/u32"
-import { max_u64 } from "core/const"
 
 import type { Input, Meta, Pending, State } from "./model"
 
 export type Output = State
 
 export default function (in: Input): Output {
-    const capacity = capacityFor({
-        count: in.unit_count,
-        limit: max_u64
-    })
-
-    const empty_buckets: u64[] = []
-
-    const buckets = loop(empty_buckets, {
-        while: items => items.length < capacity,
-        next: items => {
-            items = items.push(0)[0]
-        }
-    })
-
-    const mask = capacity == 0 ? 0 : capacity - 1
+    const empty_index: Map<string, u64> = Map.empty()
 
     const indexed = loop({
-        buckets,
+        units: empty_index,
         row: 0
     }, {
         while: state => state.row < in.unit_count,
@@ -36,38 +19,11 @@ export default function (in: Input): Output {
                 ...in.unit_ids,
                 row: state.row
             }))
-            const key = bytes.fromText(in.names[id])
 
-            const slot = loop({
-                pos: integers.andBits(bytes.hash(key), mask),
-                done: false
-            }, {
-                while: probe => !probe.done,
-                next: probe => {
-                    const entry = state.buckets[probe.pos]
-
-                    if (entry == 0) {
-                        probe.done = true
-                    } else {
-                        const existing_id = integers.widen(readU32({
-                            ...in.unit_ids,
-                            row: entry - 1
-                        }))
-
-                        if (in.names[existing_id] == in.names[id]) {
-                            probe.done = true
-                        } else {
-                            probe.pos = integers.andBits(probe.pos + 1, mask)
-                        }
-                    }
-                },
-                return: probe => probe.pos
-            })
-
-            state.buckets = state.buckets.splice(slot, 1, [state.row + 1])[0]
+            state.units = state.units.set(in.names[id], state.row)[0]
             state.row += 1
         },
-        return: state => state.buckets
+        return: state => state.units
     })
 
     const empty_meta: Meta[] = []
@@ -80,51 +36,20 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.file_names.length,
         next: state => {
-            if (state.index < in.initializers || capacity == 0) {
+            if (state.index < in.initializers || in.unit_count == 0) {
                 state.meta = state.meta.push({
                     variant: 0,
                     inlined: false
                 })[0]
-                state.index += 1
             } else {
-                const name = in.file_names[state.index]
-                const key = bytes.fromText(name)
+                const unit_row = indexed.get(in.file_names[state.index])
 
-                const found = loop({
-                    pos: integers.andBits(bytes.hash(key), mask),
-                    unit: 0,
-                    done: false
-                }, {
-                    while: probe => !probe.done,
-                    next: probe => {
-                        const entry = indexed[probe.pos]
-
-                        if (entry == 0) {
-                            probe.done = true
-                        } else {
-                            const existing_id = integers.widen(readU32({
-                                ...in.unit_ids,
-                                row: entry - 1
-                            }))
-
-                            if (in.names[existing_id] == name) {
-                                probe.unit = entry
-                                probe.done = true
-                            } else {
-                                probe.pos = integers.andBits(probe.pos + 1, mask)
-                            }
-                        }
-                    },
-                    return: probe => probe.unit
-                })
-
-                if (found == 0) {
+                if (unit_row == null) {
                     state.meta = state.meta.push({
                         variant: 0,
                         inlined: false
                     })[0]
                 } else {
-                    const unit_row = found - 1
                     const idx = integers.widen(readU32({
                         ...in.unit_ids,
                         row: unit_row
@@ -173,9 +98,9 @@ export default function (in: Input): Output {
                         })[0]
                     }
                 }
-
-                state.index += 1
             }
+
+            state.index += 1
         },
         return: state => ({
             meta: state.meta,

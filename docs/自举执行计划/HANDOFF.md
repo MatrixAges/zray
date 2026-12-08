@@ -1,37 +1,33 @@
 # Self-Hosting & Carbon Rectification Execution Handoff
 
-> **Updated**: 2026-12-08 (after Wave 197 = `Stage 4D` / `S4-D4` Part 1)
-> **Baseline Commit**: pending Wave 197 push on `master` (parent: `a26b68a9b`, Wave 196)
-> **Promoted Stage0 Generator**: `.zig-cache/verification-tmp/w197-stage2/bin/zxc-bootstrap` (`w197-stage2`, supports `ir_version=39`, `Map<K, V>`, `Set<K>`, `#{...}`, `.slice(start, end)`)
+> **Updated**: 2026-12-08 (after Wave 198 = `Stage 4D` / `S4-D4` Final Tier 2 Closing Milestone)
+> **Baseline Commit**: pending Wave 198 push on `master` (parent: `39445eda8`, Wave 197)
+> **Promoted Stage0 Generator**: `.zig-cache/verification-tmp/w198-stage2/bin/zxc-bootstrap` (`w198-stage2`, `12.00 MB`, SHA-256 `7817b7e152f9826c0ecd31e4c27bd99cb5ea0585fccad6dc86363b406247aa70`, Tier 2 clean-cache bitwise fixpoint verified)
 > **Execution Mode**: `CODEX_DELEGATION=off` (Antigravity native coordinator + bounded verification via `scripts/run_bounded.py`; manually started `/goal` session has no 45–60m / 120m / 4-compaction / 1200-step limits and must NOT call `relay_goal_session.py`).
 
 ## 1. Current Completion State
 
 - `docs/todos_diagnosis.md` progress:
-    - **Stage 0, 1A, 1B, 1C, 2A, 2B, 2C, `100x` Cold/Warm Compile Architecture (`Phase A1/A2/B1/B2/C1/C2`), Stage 3A, 3B, 3C, Stage 4A, Stage 4B (`S4-B1` + `S4-B2`), Stage 4C, and `Stage 4D` (`S4-D1`/`D2`/`D3`)**: **`[x]` COMPLETE**.
-    - **Final Remaining Item in `docs/todos_diagnosis.md` (`Stage 4D` / `S4-D4`)**:
-        - **Part 1 (Done in Wave 197)**: Added `"ZxMap"`/`"ZxSet"` to `root_scope.zx` `seeds`; dogfooded zero-copy `.slice(start, end)` in 9 `packages/compiler/src/zx/analysis/` files; fixed `genz` cross-module `Map`/`Set` inlining bug (`inline/expression/copy.zx` `ExpressionKind.Map => SequenceKind.Map`), state hashing (`state/material.zx`), and borrow width (`state/borrowing/eligible_input.zx`); promoted `.zig-cache/verification-tmp/w197-stage2/bin/zxc-bootstrap`; verified multi-module `Map`/`Set` in `test-map-set` Test 10 (`10/10`) + full Tier 1 (`compiler` `380 + 39`, `cli` `69 steps / 35 tests`).
-        - **Part 2 (Next Wave — Tier 2 Final Milestone)**:
-            1. Fix the `zxc fmt` comma-inside-`<...>` line-wrap quirk observed on `Map<K, V>` in `packages/lint/src/source/` so `Map<string, u64>` formats cleanly on one line when short.
-            2. Dogfood `Map<K, V>` / `Set<K>` (compiled with promoted `w197-stage2`) across high-leverage compiler `.zx` parallel key/value array lookups (e.g., `regular_calls/`, `function_sources/updates/`, `inference/sequences/defaults/`, `inference/object_closure/layout/`).
-            3. Run **Tier 2 clean-cache 3-stage milestone** (`stage1 == stage2 == stage3`, 5 manifests byte-identical, 3 cold `main` benchmarks, target regression matrix), refresh pinned `stage0`, and check `[x]` on `S4-D4` and `Stage 4D` in `docs/todos_diagnosis.md`.
-    - Strict rule: **Do NOT start any Zig deletion from `docs/todos_self_hosted.md` until `S4-D4` is `[x]` and all of `docs/todos_diagnosis.md` is 100% complete.**
+    - **ALL STAGES COMPLETE (`100% [x]`)**: Stage 0, 1A, 1B, 1C, 2A, 2B, 2C, `100x` Cold/Warm Compile Architecture (`Phase A1/A2/B1/B2/C1/C2`), Stage 3A, 3B, 3C, Stage 4A, Stage 4B, Stage 4C, and Stage 4D (`S4-D1`/`D2`/`D3`/`D4`) are all **`[x]`**.
+- **Active Mainline**: Transition cleanly to **`docs/todos_self_hosted.md`** (final Zig -> RX/ZX self-hosting migration, enforced by `--wave-gate` going forward once `SH-*` starts).
 
-## 2. Wave 197 Summary (`Stage 4D` / `S4-D4` Part 1)
+## 2. Wave 198 Summary (`Stage 4D` / `S4-D4` Tier 2 Closing Milestone)
 
-- **Compiler Root Scope & Zero-Copy Slice Dogfooding (`packages/compiler`)**:
-    - Added `"ZxMap"` and `"ZxSet"` to `seeds` in `packages/compiler/src/backends/zig/output/type_shards/root_scope.zx`.
-    - Replaced 9 in-bounds `.splice(..., [])[1]` sites in `packages/compiler/src/zx/analysis/` with `.slice(start, end)`.
-- **Genz Cross-Module `Map`/`Set` Fix (`packages/genz`)**:
-    - Fixed `packages/genz/src/analysis/inline/expression/copy.zx` mapping `ExpressionKind.Map => SequenceKind.Map` (previously fell through to `copyComposite -> copyObject`, corrupting inlined `Map`/`Set` literals/`empty()` into `Object` rows and causing `IndexOutOfBounds` -> `OutOfMemory` in `object_input.zx`).
-    - Updated `packages/genz/src/analysis/state/material.zx` (`Kind.Set` hashing `first`, `Kind.Map` hashing `first` + `second` with `needed > keys.length` forward-ref guard) and `packages/genz/src/analysis/state/borrowing/eligible_input.zx` (`Kind.Map || Kind.Set => 6`).
-- **Promoted Bootstrap & Verification**:
-    - `w197-stage1` smoke: `wall=8.08s max_rss=226MB bin=12.00MB` (`STAGE1_SMOKE=PASS`).
-    - `w197-stage2` smoke (promoted): `wall=6.01s max_rss=232MB bin=12.00MB` (`STAGE1_SMOKE=PASS`).
-    - `packages/test` with `w197-stage2`: `test-map-set` **`10/10`** (including multi-module Test 10), `test-slice-views` **`3/3`**.
-    - `packages/compiler` (`test`: `380/380`, `test-rx`: `39/39`) and `packages/cli` (`build`: `69 steps`, `test`: `35/35`, plus 4 CLI multi-module `Map`/`Set` bisect cases): all PASS.
+- **Generic `<...>` Layout & Formatting Fix (`packages/lint`, `packages/test`)**:
+    - Added `packages/lint/src/layout/generic_angle.zx` and updated `packages/lint/src/layout/scan.zx` and `packages/lint/src/layout/breaks.zx` so paired generic `<...>` brackets track nesting on `stack` without breaking commas inside `Map<string, u64>` / `Map<string, u64?>` / `Map<string, Set<u64>>` when inside wrapped object braces `{ ... }`, while leaving comparison expressions (`a < b && c > d`) unaffected.
+    - Restored single-line `Map<string, u64>` in `packages/test/tests/collections/s4b1_map_set_test.zig` (`helper_zx`).
+- **Compiler `Set<string>` & `Map<string, u64>` Dogfooding (`packages/compiler`)**:
+    - 1-file pilot: rewrote `packages/compiler/src/backends/zig/regular_calls/select.zx` to use `Set<string>` instead of `bytes`/`pathIndex`/`probe`/`flags` (`w198-pilot-stage1`: `wall=6.05s max_rss=240MB bin=12.00MB STAGE1_SMOKE=PASS`).
+    - Expanded `Map<string, u64>` to `packages/compiler/src/backends/zig/function_files/collect.zx`, `packages/compiler/src/backends/facade/unit_meta/prepare.zx`, and `packages/compiler/src/backends/zig/function_sources/updates/commit.zx`, eliminating manual `capacityFor` + `buckets` open-addressing probe loops.
+- **Tier 2 Clean-Cache 3-Stage Fixpoint & Matrix Verification**:
+    - `w198-stage1`: `wall=6.74s max_rss=243MB bin=12.00MB` (`STAGE1_SMOKE=PASS`).
+    - `w198-stage2` (clean cache): `72.21s real` (`202.35s user`, `max_rss=1047740416` bytes / ~999.2 MB), `smoke_stage1.py` `wall=5.93s max_rss=242MB bin=12.00MB`.
+    - `w198-stage3` (clean cache): `72.26s real` (`202.99s user`, `max_rss=1052360704` bytes / ~1003.6 MB).
+    - Bitwise fixpoint (`shasum -a 256`): `w198-stage2 == w198-stage3` (`7817b7e152f9826c0ecd31e4c27bd99cb5ea0585fccad6dc86363b406247aa70`, `SHA_MATCH=PASS`).
+    - 4-manifest 0-diff (`main.json`, `execution.json`, `io.json`, `host.json` -> `0_DIFF`) and 3 cold `smoke_stage1.py` rounds on `w198-stage2`: `5.57s / 240MB`, `5.57s / 242MB`, `5.59s / 236MB` (`12.00MB`, `STAGE1_SMOKE=PASS`).
+    - Tier 2 regression matrix (`w198-stage2`): `packages/compiler` (`test`: `28/28 steps; 380/380`, `test-rx`: `21/21 steps; 39/39`), `packages/cli` (`build`: `69/69`, `test`: `99/99 steps; 35/35`, plus `fmt`/`lint`/`lint --warn-loop-copy` and `FMT_ROUNDTRIP=PASS`), and `packages/test` 7 suites (`69/69 steps; 53/53 tests`).
 
-## 3. Next Wave Target (`Stage 4D` / `S4-D4` Tier 2 Closing Wave)
+## 3. Next Wave Target (`docs/todos_self_hosted.md` — `SH-0` / `SH-1`)
 
-- Use `-Dstage0="$PWD/.zig-cache/verification-tmp/w197-stage2/bin/zxc-bootstrap"` (`w197-stage2`, preserved alongside `w192-stage2`).
-- Fix `zxc fmt` comma handling inside `<...>` (`Map<K, V>`), dogfood `Map<K, V>`/`Set<K>` in compiler `.zx` modules, run Tier 2 clean-cache 3-stage self-compile (`stage1 == stage2 == stage3`) + cold benchmark + final `stage0` refresh, tick `S4-D4` & `Stage 4D` `[x]` in `docs/todos_diagnosis.md`, then transition cleanly into `docs/todos_self_hosted.md` on the following wave.
+- Use `-Dstage0="$PWD/.zig-cache/verification-tmp/w198-stage2/bin/zxc-bootstrap"`.
+- Check `docs/todos_self_hosted.md` starting from **`SH-0` (`packages/genz` remaining boundary violation clearance: `mutable_opaque` + 4 `.d.zx` items)** and **`SH-1` (`pkgs` + `lint` + `dsl` small-package self-hosting closure)**, applying `audit_wave.py --base HEAD --wave-gate --check-serve` once `todos_self_hosted.md` begins.

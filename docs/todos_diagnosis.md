@@ -66,7 +66,7 @@ flowchart TD
 | **4A**      | §3.2 / §9.1(2–4)                         | **2A + 2B**                      | 2 轨         | `zx/analysis/{semantic,analyzer}`, `genz/src/{zx/types.zig,analysis/{collections,uniqueness}}`, `cli/src/cli`                                             | 新增语言类型与内置方法                          | `[x]`                                                           |
 | **4B**      | §9.1(1,6)                                | **2A + 3A**                      | 2 轨         | `core`, `compiler/src/{zx,rx}`, `genz/src`                                                                                                                | 新增 `Map<K,V>`/`Set<K>` 与并发运行时           | `[x]`（`S4-B1` / `S4-B2` 全量完结）                             |
 | **4C**      | §8.1 / §9.1(5)                           | Stage 0（`std:json` 需 `S4-A1`） | 3 轨         | `packages/std`                                                                                                                                            | 仅标准库包，可提前独立穿插                      | `[x]`（`S4-C1` / `S4-C2` / `S4-C3` 全量完结）                   |
-| **4D**      | §7.3 / §7.4 / §7.5 / §9.3                | `D1–D3` 独立；`D4` 需 Stage 1–4  | 3–4 轨       | `cli`, `lint`, `pkgs`, `test`（`D4` 跨编译器）                                                                                                            | `D1–D3` 无自编译风险；`D4` 需全量回归与刷引导器 | `[ ]`（`S4-D1`/`D2`/`D3` `[x]`；余 `S4-D4`）                    |
+| **4D**      | §7.3 / §7.4 / §7.5 / §9.3                | `D1–D3` 独立；`D4` 需 Stage 1–4  | 3–4 轨       | `cli`, `lint`, `pkgs`, `test`（`D4` 跨编译器）                                                                                                            | `D1–D3` 无自编译风险；`D4` 需全量回归与刷引导器 | `[x]`（`S4-D1`..`S4-D4` 全量完结）                              |
 
 ---
 
@@ -277,7 +277,7 @@ flowchart TD
             - [x] 新增 `std:time`（`monotonicNs`, `nowUnixNs(io): i64`, `sleepMs`）、`std:crypto` CSPRNG（`randomBytes`, `randomUuidV4`）、`std:string` 零拷贝检索切片族（`trim`/`startsWith`/`endsWith`/`indexOf`/`split`/`lines`）、`std:math` 浮点函数族与 `std:fs`（`readRange`, `chmod`, `mkdtemp`, `readdirMetadataBytes`）
             - [x] （前置：`S4-A1` 递归类型 `[x]`）新增 `std:json`（递归 `JsonValue` + RFC 8259 零拷贝 `parse` / `tryParse` / `stringify` / `stringifyPretty`）
 
-    - [ ] **Stage 4D（并行组：`D1 / D2 / D3` 完全独立随时可并行；`D4` 为 Stage 1–4 终验收口）**
+    - [x] **Stage 4D（并行组：`D1 / D2 / D3` 完全独立随时可并行；`D4` 为 Stage 1–4 终验收口）**
         - [x] **轨道 `S4-D1`：CLI 增量构建、`--watch` 事件驱动与 `fmt`/`lint` 单次解析并发化（§7.3 / §7.4，OWNS: `packages/cli`, `packages/lint`, `packages/compiler/src/{root.zig,zx/frontend/{module_result.zig,syntax/program/order}}`）**
             - [x] `cli/build/native.zig`（`fingerprintModules` 流式 Blake3 指纹，删 `json(bundle.modules)`）、大工程分区 `.o` 缓存与 `cli/build/lru.zig` `.zxc/build/lru_manifest.bin` 16 项 LRU 清理
             - [x] `cli/watch/driver/storage.zig` 持久化 `SemanticCache`/`GenerationCache` 并经 `cli/watch/events.zig` 改用 `kqueue`/`inotify` + 30ms 去抖定向失效；`cli/rx/load.zig` `check-rx` 顶层共享单次 `WorkspaceSnapshot`
@@ -287,9 +287,9 @@ flowchart TD
         - [x] **轨道 `S4-D3`：`packages/test` 测试二进制合流与单进程 Node 批量运行器（§7.5，OWNS: `packages/test`）**
             - [x] `packages/test/build.zig` 与 `build/consolidate.zig` 按子系统自动合流测试入口二进制（~767 -> ~19 个可执行体、保留 309 个 `b.step`）、`build/runtime.zig` 经 `scripts/batch_compile_suites.mjs` 合并为 6 组批量 `zxc` 编译，并以 `.ok` 印记 + `build/source_inputs.zig` 消除全部 `has_side_effects = true`
             - [x] 新增 `packages/test/scripts/batch_node_runner.mjs` 在单 Node 进程内支持 `--check`、`vm.compileFunction` `--syntax-check` 与 `node:worker_threads` `--suites`（JS/WASM/N-API/SIMD 批量并发）
-        - [ ] **轨道 `S4-D4`：终局反哺简化自举源码并刷清全量基线（§9.3.5，前置：Stage 1–4 全部核心原语 `[x]`）**
-            - [ ] 用新落地的 `Map<K, V>` / `Set<K>`、平铺 `T[]`、零拷贝 `slice` 与 `std:*` 纯值模块替换编译器自举源码中的手搓平行切片数组与冗余辅助模块
-            - [ ] 执行清缓存三阶段自编译（`stage1 == stage2 == stage3`）、全量回归套件与冷基准，刷新固定引导器；并在下方 `100x 冷态编译 RSS 与墙钟架构升级` 与本清单全部 `[x]` 后切换主线至 [todos_self_hosted.md](todos_self_hosted.md)
+        - [x] **轨道 `S4-D4`：终局反哺简化自举源码并刷清全量基线（§9.3.5，前置：Stage 1–4 全部核心原语 `[x]`）**
+            - [x] 用新落地的 `Map<K, V>` / `Set<K>`、平铺 `T[]`、零拷贝 `slice` 与 `std:*` 纯值模块替换编译器自举源码中的手搓平行切片数组与冗余辅助模块
+            - [x] 执行清缓存三阶段自编译（`stage1 == stage2 == stage3`）、全量回归套件与冷基准，刷新固定引导器；并在下方 `100x 冷态编译 RSS 与墙钟架构升级` 与本清单全部 `[x]` 后切换主线至 [todos_self_hosted.md](todos_self_hosted.md)
 
 ---
 

@@ -1017,16 +1017,14 @@ test "S4-B1: multi-module project passes Map<string, u64> and Set<u64> across mo
 
     const helper_zx =
         \\export type Input = {
-        \\    counts: Map<string,
-        \\    u64>,
+        \\    counts: Map<string, u64>,
         \\    seen: Set<u64>,
         \\    extra_key: string,
         \\    extra_id: u64
         \\}
         \\
         \\export type Output = {
-        \\    counts: Map<string,
-        \\    u64>,
+        \\    counts: Map<string, u64>,
         \\    seen: Set<u64>
         \\}
         \\

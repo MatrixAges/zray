@@ -6,11 +6,14 @@ import {
     open_list,
     close_list,
     comma,
+    less,
+    greater,
     keyword_case,
     keyword_default
 } from "./const"
 import { no_operator } from "./const"
 import gapWidth from "./gap"
+import genericAngleOpen from "./generic_angle"
 import operatorPriority from "./operator"
 
 import type { Graph, Input } from "./model"
@@ -48,9 +51,24 @@ export default function (in: Input): Output {
         while: current => current.index < current.input.tokens.length,
         next: current => {
             const token = current.input.tokens[current.index]
+            const parent: u64? = match {
+                current.stack.length == 0 => null,
+                _ => current.stack[current.stack.length - 1]
+            }
+            const generic_close =
+                token.text == greater &&
+                parent != null &&
+                current.input.tokens[parent].text == less
+            const generic_open =
+                token.text == less &&
+                genericAngleOpen({
+                    tokens: current.input.tokens,
+                    index: current.index
+                })
             const closing =
                 (
                     - token.closing
+                    - or generic_close
                     - or token.text == close_object
                     - or token.text == close_call
                     - or token.text == close_list
@@ -58,14 +76,11 @@ export default function (in: Input): Output {
             const opening =
                 (
                     - token.opening
+                    - or generic_open
                     - or token.text == open_object
                     - or token.text == open_call
                     - or token.text == open_list
                 )
-            const parent: u64? = match {
-                current.stack.length == 0 => null,
-                _ => current.stack[current.stack.length - 1]
-            }
             const previous = match {
                 current.index == 0 => "",
                 _ => current.input.tokens[current.index - 1].text
@@ -89,7 +104,16 @@ export default function (in: Input): Output {
                     prior_selection ? 1 : 0
                 )
 
-            const previous_operator = operatorPriority(previous) != no_operator
+            const previous_generic_open =
+                parent != null && parent + 1 == current.index && previous == less
+            const previous_generic_close =
+                current.index != 0 &&
+                current.partners[current.index - 1] != null &&
+                previous == greater
+            const previous_operator =
+                operatorPriority(previous) != no_operator &&
+                !previous_generic_open &&
+                !previous_generic_close
 
             const condition = (
                 - token.boundary
