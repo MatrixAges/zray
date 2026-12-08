@@ -1,0 +1,87 @@
+import type { State as Known } from "core/integer/map/model"
+import type { Tables } from "core/type_table/model"
+import type {
+    TypeHashIndex
+} from "../../../../zx/analysis/semantic/types/index/model"
+import type { Storage } from "../fields/shape"
+import type { Kind } from "../unification/model"
+
+export type NodeColumns = {
+    parents: u32[],
+    kinds: Kind[],
+    arguments: u32[],
+    members: u32[][],
+    fields: Storage?[],
+    allowed: u16?[],
+    fallback: u8?[],
+    readiness_keys: u32?[],
+    ranks: u8[],
+    readiness_producers: bool[]
+}
+
+export type GraphState = {
+    nodes: NodeColumns,
+    tables: Tables,
+    known: Known,
+    assignment_keys: u64[],
+    assignment_buckets: u32[],
+    base_index?: TypeHashIndex
+}
+
+export type PendingBindings = {
+    collisions_left: u32[],
+    collisions_right: u32[],
+    collision_messages: string[],
+    lookup_candidates: u32[][],
+    lookup_values: u32[],
+    uses: u32[]
+}
+
+export type PendingNonNull = {
+    sources: u32[],
+    values: u32[]
+}
+
+export type PendingLengths = {
+    targets: u32[],
+    values: u32[]
+}
+
+export type PendingIndexes = {
+    targets: u32[],
+    values: u32[],
+    resolved: bool[],
+    positions: u64?[]
+}
+
+export type PendingSequences = {
+    values: u32[],
+    elements: u32[][]
+}
+
+export type PendingAssignments = {
+    left: u32[],
+    right: u32[]
+}
+
+export type PendingObjects = {
+    construction_results: u32[],
+    part_first: u64[],
+    part_count: u64[],
+    part_names: string?[],
+    part_values: u32[],
+    selection_results: u32[],
+    selection_sources: u32[],
+    selection_keys: string[][],
+    selection_omit: bool[]
+}
+
+export type PendingState = {
+    bindings: PendingBindings,
+    non_null: PendingNonNull,
+    lengths: PendingLengths,
+    indexes: PendingIndexes,
+    sequences: PendingSequences,
+    assignments: PendingAssignments,
+    objects: PendingObjects
+}

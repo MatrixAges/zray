@@ -1,5 +1,4 @@
 import integers from "std:integer"
-import memory from "memory"
 
 import type { Input as Publish } from "../unification/fields/publish"
 import type { Row, View } from "./model"
@@ -23,11 +22,7 @@ export default function (in: Input): Output {
 
     const names: string[] = match {
         right_storage == null => [],
-        _ => memory.borrowStringRange(
-            right_storage.names,
-            0,
-            frame.right_members.length
-        )
+        _ => right_storage.names.slice(0, frame.right_members.length)
     }
 
     const alignment = row.alignment

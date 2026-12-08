@@ -1,0 +1,84 @@
+export type Input = {
+    old_len: u64,
+    new_len: u64,
+    row_map: u64[],
+    dep_starts: u64[],
+    dep_ends: u64[],
+    dep_targets: u64[]
+}
+
+export type Output = {
+    starts: u64[],
+    ends: u64[],
+    targets: u64[]
+}
+
+export default function (in: Input): Output {
+    const invalid: u64 = 18446744073709551615
+    const empty: u64[] = []
+
+    const init_starts = loop({
+        idx: 0,
+        items: empty
+    }, {
+        while: s => s.idx < in.new_len + 1,
+        next: s => {
+            s.items = s.items.push(0)[0]
+            s.idx += 1
+        },
+        return: s => s.items
+    })
+
+    const init_ends = loop({
+        idx: 0,
+        items: empty
+    }, {
+        while: s => s.idx < in.new_len,
+        next: s => {
+            s.items = s.items.push(0)[0]
+            s.idx += 1
+        },
+        return: s => s.items
+    })
+
+    return loop({
+        old_row: 0,
+        starts: init_starts,
+        ends: init_ends,
+        targets: empty
+    }, {
+        while: s => s.old_row < in.old_len,
+        next: s => {
+            const new_row = in.row_map[s.old_row]
+
+            if (new_row != invalid) {
+                const start = in.dep_starts[s.old_row]
+                const end = in.dep_ends[s.old_row]
+
+                s.starts[new_row] = s.targets.length
+
+                s.targets = loop({
+                    cursor: start,
+                    items: s.targets
+                }, {
+                    while: t => t.cursor < end,
+                    next: t => {
+                        t.items =
+                            t.items.push(in.row_map[in.dep_targets[t.cursor]])[0]
+                        t.cursor += 1
+                    },
+                    return: t => t.items
+                })
+
+                s.ends[new_row] = s.targets.length
+            }
+
+            s.old_row += 1
+        },
+        return: s => ({
+            starts: s.starts,
+            ends: s.ends,
+            targets: s.targets
+        })
+    })
+}

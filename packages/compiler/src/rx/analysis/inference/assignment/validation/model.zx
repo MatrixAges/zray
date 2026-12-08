@@ -1,7 +1,14 @@
+import type {
+    Plan
+} from "../../../../../zx/analysis/semantic/merging/publication/model"
+import type {
+    TypeHashIndex
+} from "../../../../../zx/analysis/semantic/types/index/model"
 import type { Graph } from "../../optional/model"
 import type { Diagnostic, SpanSource } from "../../projections/site"
 import type {
-    Outcome as ResolveOutcome,
+    BaseCounts,
+    Reject,
     Session as Resolver,
     State as ResolveState
 } from "../../resolve/model"
@@ -18,13 +25,9 @@ export type Columns = Edges & {
     parents: u32[]
 }
 
-export type Cursor = {
+export type Result = {
     index: u64,
     source_type?: u32,
-    resolved?: u32
-}
-
-export type Result = Cursor.Pick("index", "source_type") & {
     node: u32,
     action: Action
 }
@@ -35,27 +38,37 @@ export type Request = {
     columns: Columns
 }
 
-export type Iteration = Cursor & {
-    request: Request,
-    diagnostic?: Diagnostic
+export type ResolvedNode = {
+    node: u32,
+    type_id: u32
 }
 
-export type State = {
+export type LoopState = {
+    request: Request,
+    resolver: Resolver,
+    base_counts: BaseCounts,
     index: u64,
     source_type?: u32,
+    node: u32,
     resolving: bool,
     resolve_state?: ResolveState,
-    prepared: bool
+    prepared: bool,
+    done: bool,
+    index_changed: bool,
+    resolved_nodes: ResolvedNode[],
+    diagnostic?: Diagnostic,
+    reject?: Reject
 }
 
-export type StepInput = {
-    request: Request,
-    state?: State
+export type AdvanceInput = {
+    state: LoopState,
+    resolved?: u32
 }
 
 export type StepOutcome = {
-    done: bool,
-    state: State,
-    resolve?: ResolveOutcome,
-    diagnostic?: Diagnostic
+    publication?: Plan,
+    resolved_nodes: ResolvedNode[],
+    base_index?: TypeHashIndex,
+    diagnostic?: Diagnostic,
+    reject?: Reject
 }

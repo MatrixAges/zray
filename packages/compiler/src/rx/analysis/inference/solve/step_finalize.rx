@@ -4,33 +4,31 @@
     <Args in={Solve.LoopState} out={Solve.StepOutcome} />
 
     <If on={$in.outcome.cursor.phase == Solve.Phase.FinalizeNonNull}>
+        <Call fn="project_non_null" in={$in.request} />
+
         <Call
             module="../non_null/replay"
             in={{
-                view: $in.request.non_null,
+                view: $ctx.project_non_null,
                 infer_source: true,
                 next: $in.outcome.cursor.next
             }}
         />
 
         <If on={!$ctx.replay.done}>
-            <Return
-                value={{
-                    running: false,
-                    action: Solve.Action.NonNull,
-                    cursor: {
+            <Call
+                fn="normalize_non_null"
+                in={[
+                    {
                         ...$in.outcome.cursor,
                         next: $ctx.replay.next
                     },
-                    non_null: $ctx.replay.pick([
-                        "infer",
-                        "register",
-                        "row",
-                        "left",
-                        "right"
-                    ])
-                }}
+                    $ctx.replay,
+                    null
+                ]}
             />
+
+            <Return value={$ctx.normalize_non_null} />
         </If>
 
         <If on={$in.request.revision != $in.outcome.cursor.revision}>
@@ -64,9 +62,17 @@
 
     <If on={$in.outcome.cursor.phase == Solve.Phase.FinalizeSelection}>
         <Call
+            fn="project_objects"
+            in={{
+                request: $in.request,
+                cache: $in.outcome.cursor.readiness_cache
+            }}
+        />
+
+        <Call
             module="../selection/select"
             in={{
-                view: $in.request.objects,
+                view: $ctx.project_objects,
                 final: true,
                 state: $in.outcome.cursor.selection,
                 reply: $in.reply != null ? $in.reply.objects : null
@@ -75,17 +81,18 @@
 
         <If on={!$ctx.select.done}>
             <Call
-                fn="object_step"
-                in={[
-                    {
+                module="step_objects"
+                in={{
+                    request: $in.request,
+                    cursor: {
                         ...$in.outcome.cursor,
                         selection: $ctx.select.state
                     },
-                    $ctx.select.outcome
-                ]}
+                    outcome: $ctx.select.outcome
+                }}
             />
 
-            <Return value={$ctx.object_step} />
+            <Return value={$ctx.step_objects} />
         </If>
 
         <If on={$in.request.revision != $in.outcome.cursor.revision}>
@@ -120,9 +127,17 @@
 
     <If on={$in.outcome.cursor.phase == Solve.Phase.FinalizeConstruction}>
         <Call
+            fn="project_objects"
+            in={{
+                request: $in.request,
+                cache: $in.outcome.cursor.readiness_cache
+            }}
+        />
+
+        <Call
             module="../construction/construct"
             in={{
-                view: $in.request.objects,
+                view: $ctx.project_objects,
                 final: true,
                 state: $in.outcome.cursor.construction,
                 reply: $in.reply != null ? $in.reply.objects : null
@@ -131,17 +146,18 @@
 
         <If on={!$ctx.construct.done}>
             <Call
-                fn="object_step"
-                in={[
-                    {
+                module="step_objects"
+                in={{
+                    request: $in.request,
+                    cursor: {
                         ...$in.outcome.cursor,
                         construction: $ctx.construct.state
                     },
-                    $ctx.construct.outcome
-                ]}
+                    outcome: $ctx.construct.outcome
+                }}
             />
 
-            <Return value={$ctx.object_step} />
+            <Return value={$ctx.step_objects} />
         </If>
 
         <If on={$in.request.revision != $in.outcome.cursor.revision}>
@@ -168,7 +184,8 @@
                 cursor: {
                     ...$in.outcome.cursor,
                     phase: Solve.Phase.FinalizeLengths,
-                    construction: null
+                    construction: null,
+                    readiness_cache: null
                 }
             }}
         />

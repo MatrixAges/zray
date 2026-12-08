@@ -1,0 +1,40 @@
+import integers from "std:integer"
+
+import { Action, RegisterMode } from "./model"
+import { SpanSource } from "./span_site"
+
+import type { RegisterRequest } from "../assignment/model"
+import type { Cursor, StepOutcome as Output } from "./model"
+
+export type Input = [Cursor, RegisterRequest?]
+
+export default function (in: Input): Output {
+    const [cursor, maybe_reg] = in
+
+    if (maybe_reg == null) {
+        return {
+            running: true,
+            action: Action.Step,
+            cursor
+        }
+    }
+
+    const reg = maybe_reg
+
+    return {
+        running: false,
+        action: Action.Register,
+        cursor,
+        register: {
+            mode: RegisterMode.Payload,
+            types: [
+                reg.right
+            ],
+            budget: reg.budget,
+            site: {
+                source: SpanSource.Node,
+                row: integers.widen(reg.left)
+            }
+        }
+    }
+}

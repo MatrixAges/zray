@@ -1,0 +1,35 @@
+import type { Table as TypeTable } from "core/type_table/model"
+import type { DeltaBatch as Output, DeltaInput as Input } from "./model"
+
+export default function (in: Input): Output {
+    const base = in.resolver.tables.base
+    const counts = in.base_counts
+
+    const delta: TypeTable = {
+        kinds: base.kinds.slice(counts.kinds, base.kinds.length),
+        first: base.first.slice(counts.kinds, base.first.length),
+        second: base.second.slice(counts.kinds, base.second.length),
+        labels: base.labels.slice(counts.kinds, base.labels.length),
+        children: match {
+            counts.children == base.children.length => [],
+            _ => base.children.slice(counts.children, base.children.length)
+        },
+        field_types: match {
+            counts.field_types == base.field_types.length => [],
+            _ => base.field_types.slice(counts.field_types, base.field_types.length)
+        },
+        field_names: match {
+            counts.field_names == base.field_names.length => [],
+            _ => base.field_names.slice(counts.field_names, base.field_names.length)
+        },
+        names: match {
+            counts.names == base.names.length => [],
+            _ => base.names.slice(counts.names, base.names.length)
+        }
+    }
+
+    return {
+        delta,
+        base_labels: base.labels.slice(0, counts.kinds)
+    }
+}

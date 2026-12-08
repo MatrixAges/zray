@@ -1,0 +1,100 @@
+<Module>
+    <Type from="model" as="Validation" />
+    <Type from="../../resolve/model" as="Resolve" />
+
+    <Args in={Validation.LoopState} out={Validation.LoopState} />
+
+    <If on={$in.resolving}>
+        <Call
+            module="../../resolve/run"
+            in={{
+                resolver: $in.resolver,
+                state: $in.resolve_state,
+                node: $in.node,
+                prepared: $in.prepared
+            }}
+        />
+
+        <If on={$ctx.run.kind == Resolve.StepKind.Prepare}>
+            <Return
+                value={{
+                    ...$in,
+                    resolve_state: $ctx.run.state,
+                    prepared: true
+                }}
+            />
+        </If>
+
+        <If on={$ctx.run.kind == Resolve.StepKind.Record}>
+            <Call
+                fn="../../resolve/apply_resolve"
+                in={{
+                    resolver: $in.resolver,
+                    outcome: $ctx.run
+                }}
+            />
+
+            <Call
+                fn="record_resolved"
+                in={{
+                    nodes: $in.resolved_nodes,
+                    node: $ctx.run.node,
+                    type_id: $ctx.run.type_id
+                }}
+            />
+
+            <Return
+                value={{
+                    ...$in,
+                    resolver: $ctx.apply_resolve,
+                    resolve_state: $ctx.run.state,
+                    prepared: false,
+                    index_changed: $in.index_changed ||
+                        $ctx.run.refreshed != null ||
+                        $ctx.run.insertion != null,
+                    resolved_nodes: $ctx.record_resolved
+                }}
+            />
+        </If>
+
+        <If
+            on={$ctx.run.kind == Resolve.StepKind.Reject ||
+                $ctx.run.kind == Resolve.StepKind.RejectType}
+        >
+            <Return
+                value={{
+                    ...$in,
+                    done: true,
+                    resolving: false,
+                    resolve_state: $ctx.run.state,
+                    prepared: false,
+                    reject: {
+                        node: $ctx.run.node,
+                        type_error: $ctx.run.kind == Resolve.StepKind.RejectType,
+                        code: $ctx.run.code ?? "",
+                        message: $ctx.run.message ?? ""
+                    }
+                }}
+            />
+        </If>
+
+        <Call
+            module="advance"
+            in={{
+                state: $in,
+                resolved: $ctx.run.type_id
+            }}
+        />
+
+        <Return value={$ctx.advance} />
+    </If>
+
+    <Call
+        module="advance"
+        in={{
+            state: $in
+        }}
+    />
+
+    <Return value={$ctx.advance} />
+</Module>

@@ -1,0 +1,47 @@
+import { SpanSource as SiteSource } from "../projections/site"
+
+export enum SpanSource {
+    Node,
+    Assignment,
+    Length,
+    Index,
+    IndexPosition,
+    Sequence,
+    SequenceElement,
+    Selection,
+    Construction,
+    ConstructionPart,
+    NonNull,
+    BindingCollision,
+    BindingLookup,
+    ValueUse
+}
+
+export type SpanSite = {
+    source: SpanSource,
+    row: u64
+}
+
+export type Input = [SiteSource, u64]
+
+export type Output = SpanSite
+
+export default function (in: Input): Output {
+    const [spans, row] = in
+
+    const source = match spans {
+        SiteSource.Node => SpanSource.Node,
+        SiteSource.Assignment => SpanSource.Assignment,
+        SiteSource.Length => SpanSource.Length,
+        SiteSource.Index => SpanSource.Index,
+        SiteSource.IndexPosition => SpanSource.IndexPosition,
+        SiteSource.Sequence => SpanSource.Sequence,
+        SiteSource.SequenceElement => SpanSource.SequenceElement,
+        _ => SpanSource.Selection
+    }
+
+    return {
+        source,
+        row
+    }
+}

@@ -1,16 +1,10 @@
-import type { State as KnownTypes } from "core/integer/map/model"
 import type { ReadColumn } from "memory"
-import type {
-    Cursor as DefaultsCursor,
-    DefaultColumns
-} from "../../input_defaults/model"
+import type { GraphState } from "../../../inference/solve/views"
 
 export type Request = {
     modules: u64,
     shortcuts: ReadColumn,
-    fixed: bool[],
-    default_columns: DefaultColumns,
-    default_known: KnownTypes
+    fixed: bool[]
 }
 
 export type Cursor = {
@@ -41,21 +35,22 @@ export type RowPublish = {
 
 export type DefaultsOpen = {
     unused: u64,
-    parents: u32[]
+    inputs: u32[],
+    edges_left: u32[],
+    edges_right: u32[],
+    graph: GraphState
 }
 
 export type StepRequest = {
     request: Request,
     row?: u64,
     publish?: RowPublish,
-    defaults_open?: DefaultsOpen,
-    defaults_next?: DefaultsCursor
+    defaults_open?: DefaultsOpen
 }
 
 export type StepOutcome = {
     shortcut: bool,
     port?: Port,
-    defaults?: DefaultsCursor,
-    default_input?: u32,
+    default_inputs?: u32[],
     default_type?: u32
 }

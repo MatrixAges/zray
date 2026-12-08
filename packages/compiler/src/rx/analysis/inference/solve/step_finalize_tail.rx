@@ -4,17 +4,20 @@
     <Args in={Solve.LoopState} out={Solve.StepOutcome} />
 
     <If on={$in.outcome.cursor.phase == Solve.Phase.FinalizeLengths}>
-        <Call module="../projections/validate" in={$in.request.lengths} />
+        <Call fn="project_lengths" in={$in.request} />
+
+        <Call module="../projections/validate" />
 
         <If on={$ctx.validate != null}>
-            <Return
-                value={{
-                    running: false,
-                    action: Solve.Action.RejectDiagnostic,
-                    cursor: $in.outcome.cursor,
-                    diagnostic: $ctx.validate
-                }}
+            <Call
+                fn="normalize_diagnostic"
+                in={[
+                    $in.outcome.cursor,
+                    $ctx.validate
+                ]}
             />
+
+            <Return value={$ctx.normalize_diagnostic} />
         </If>
 
         <Return
@@ -31,38 +34,43 @@
     </If>
 
     <If on={$in.outcome.cursor.phase == Solve.Phase.FinalizeBindings}>
+        <Call fn="project_bindings" in={$in.request} />
+
         <Call
             module="../bindings/run"
             in={{
-                view: $in.request.bindings,
+                view: $ctx.project_bindings,
                 final: true,
                 start: $in.outcome.cursor.next
             }}
         />
 
         <If on={$ctx.run.diagnostic != null}>
-            <Return
-                value={{
-                    running: false,
-                    action: Solve.Action.RejectBinding,
-                    cursor: $in.outcome.cursor,
-                    binding_diagnostic: $ctx.run.diagnostic
-                }}
+            <Call
+                fn="reject_binding"
+                in={[
+                    $in.outcome.cursor,
+                    $ctx.run.diagnostic
+                ]}
             />
+
+            <Return value={$ctx.reject_binding} />
         </If>
 
         <If on={!$ctx.run.done}>
-            <Return
-                value={{
-                    running: false,
-                    action: Solve.Action.UnifyBinding,
-                    cursor: {
+            <Call
+                fn="unify_binding"
+                in={[
+                    {
                         ...$in.outcome.cursor,
                         next: $ctx.run.next_start
                     },
-                    unify: $ctx.run.unify
-                }}
+                    $ctx.run.unify,
+                    $in.request.pending.bindings.lookup_values
+                ]}
             />
+
+            <Return value={$ctx.unify_binding} />
         </If>
 
         <Return
@@ -71,46 +79,57 @@
                 action: Solve.Action.Step,
                 cursor: {
                     ...$in.outcome.cursor,
-                    phase: Solve.Phase.FinalizeValidation,
-                    validation: null
+                    phase: Solve.Phase.FinalizeValidation
                 }
             }}
         />
     </If>
 
     <If on={$in.outcome.cursor.phase == Solve.Phase.FinalizeValidation}>
-        <Call
-            module="../assignment/validation/run"
-            in={{
-                request: $in.request.validation,
-                state: $in.outcome.cursor.validation
-            }}
-        />
+        <Call fn="project_validation" in={$in.request} />
+
+        <Call module="../assignment/validation/run" />
 
         <If on={$ctx.run.diagnostic != null}>
-            <Return
-                value={{
-                    running: false,
-                    action: Solve.Action.RejectDiagnostic,
-                    cursor: $in.outcome.cursor,
-                    diagnostic: $ctx.run.diagnostic
-                }}
+            <Call
+                fn="normalize_diagnostic"
+                in={[
+                    $in.outcome.cursor,
+                    $ctx.run.diagnostic
+                ]}
             />
+
+            <Return value={$ctx.normalize_diagnostic} />
         </If>
 
-        <If on={!$ctx.run.done}>
-            <Return
-                value={{
-                    running: false,
-                    action: Solve.Action.Resolve,
-                    cursor: {
-                        ...$in.outcome.cursor,
-                        validation: $ctx.run.state
-                    },
-                    resolve: $ctx.run.resolve
+        <If on={$ctx.run.reject != null}>
+            <Call
+                fn="reject_node"
+                in={{
+                    cursor: $in.outcome.cursor,
+                    type_construction: $ctx.run.reject.type_error,
+                    code: $ctx.run.reject.code,
+                    message: $ctx.run.reject.message,
+                    node: $ctx.run.reject.node
                 }}
             />
+
+            <Return value={$ctx.reject_node} />
         </If>
+
+        <Return
+            value={{
+                running: false,
+                action: Solve.Action.Done,
+                cursor: {
+                    ...$in.outcome.cursor,
+                    phase: Solve.Phase.Done
+                },
+                publication: $ctx.run.publication,
+                resolved_nodes: $ctx.run.resolved_nodes,
+                base_index: $ctx.run.base_index
+            }}
+        />
     </If>
 
     <Return

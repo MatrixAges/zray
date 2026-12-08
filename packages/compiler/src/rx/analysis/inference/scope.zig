@@ -2,7 +2,6 @@ const std = @import("std");
 const rx = @import("rx");
 const zx = @import("zx");
 const Graph = @import("types.zig");
-const bindings = @import("bindings.zig");
 pub const Binding = struct { name: []const u8, value: Graph.Id, span: zx.Span = .{ .start = 0, .end = 0 } };
 pub const Storage = std.MultiArrayList(Binding);
 
@@ -29,11 +28,8 @@ pub fn publishParallel(graph: *Graph, active_scope: *Storage, allocator: std.mem
     try register(graph, incoming, incoming, saved.items(.span), message, active_scope, allocator, true);
 }
 
-const binding_host = @import("bindings.zig");
 const registration = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxScopeRegister", "rx_scope_register");
 const Input = registration.ValueInput;
-const TopologyField = @FieldType(Input, "topology");
-const Topology = zx.facade.DerefOne(TopologyField);
 const ActiveField = @FieldType(Input, "active");
 const Active = zx.facade.DerefOne(ActiveField);
 
@@ -42,11 +38,8 @@ fn columns(rows: Storage.Slice) Active {
 }
 
 fn register(graph: *Graph, active: Active, incoming: Active, spans: []const zx.Span, message: []const u8, output: *Storage, allocator: std.mem.Allocator, parallel: bool) zx.Error!void {
-    const graph_view = binding_host.view(Topology, graph);
-    const topology: Topology = .{ .graph = graph_view, .parents = graph.parents() };
-
     const input: Input = .{
-        .topology = topology,
+        .graph = graph.graphState(@FieldType(Input, "graph"), null),
         .active = active,
         .incoming = incoming,
         .parallel = parallel,
@@ -88,17 +81,13 @@ fn register(graph: *Graph, active: Active, incoming: Active, spans: []const zx.S
 
 const lookup = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxScopeLookup", "rx_scope_lookup");
 const LookupInput = lookup.ValueInput;
-const LookupTopologyField = @FieldType(LookupInput, "topology");
-const LookupTopology = zx.facade.DerefOne(LookupTopologyField);
 const LookupActiveField = @FieldType(LookupInput, "active");
 
 pub fn read(graph: *Graph, rows: Storage.Slice, facts: []const []const u8, name: []const u8, identifier: bool, span: zx.Span) zx.Error!Reference {
-    const graph_view = binding_host.view(LookupTopology, graph);
-    const topology: LookupTopology = .{ .graph = graph_view, .parents = graph.parents() };
     const active: zx.facade.DerefOne(LookupActiveField) = .{ .names = rows.items(.name), .values = @ptrCast(rows.items(.value)) };
 
     const query: LookupInput = .{
-        .topology = topology,
+        .graph = graph.graphState(@FieldType(LookupInput, "graph"), null),
         .active = active,
         .name = name,
         .start = 0,

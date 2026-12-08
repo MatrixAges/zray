@@ -36,21 +36,6 @@
             </If>
         </Case>
 
-        <Case value={Facade.Op.RxKnownLookup}>
-            <Call fn="tagged/inference/unwrap_rx_known_lookup" in={$in} />
-
-            <If on={$ctx.unwrap_rx_known_lookup != null}>
-                <Call
-                    fn="../inference/known/find"
-                    in={$ctx.unwrap_rx_known_lookup}
-                />
-
-                <Call fn="tagged/inference/wrap_rx_known_lookup" />
-
-                <Return value={$ctx.wrap_rx_known_lookup} />
-            </If>
-        </Case>
-
         <Case value={Facade.Op.RxEnumMember}>
             <Call fn="tagged/inference/unwrap_rx_enum_member" in={$in} />
 
@@ -153,21 +138,6 @@
                 <Call fn="tagged/inference/wrap_rx_scalar_restriction" />
 
                 <Return value={$ctx.wrap_rx_scalar_restriction} />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.RxObjectView}>
-            <Call fn="tagged/inference/unwrap_rx_object_view" in={$in} />
-
-            <If on={$ctx.unwrap_rx_object_view != null}>
-                <Call
-                    fn="../inference/fields/view"
-                    in={$ctx.unwrap_rx_object_view}
-                />
-
-                <Call fn="tagged/inference/wrap_rx_object_view" />
-
-                <Return value={$ctx.wrap_rx_object_view} />
             </If>
         </Case>
 

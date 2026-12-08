@@ -1,0 +1,31 @@
+import integers from "std:integer"
+
+import { Action } from "./model"
+import { SpanSource } from "./span_site"
+
+import type { Cursor, StepOutcome as Output } from "./model"
+
+export type Input = {
+    cursor: Cursor,
+    type_construction: bool,
+    code: string,
+    message: string,
+    node?: u32
+}
+
+export default function (in: Input): Output {
+    return {
+        running: false,
+        action: Action.Reject,
+        cursor: in.cursor,
+        reject: {
+            type_construction: in.type_construction,
+            code: in.code,
+            message: in.message,
+            site: {
+                source: SpanSource.Node,
+                row: integers.widen(in.node ?? 0)
+            }
+        }
+    }
+}

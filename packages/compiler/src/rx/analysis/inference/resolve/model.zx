@@ -1,4 +1,4 @@
-import type { Tables } from "core/type_table/model"
+import type { Table as TypeTable, Tables } from "core/type_table/model"
 import type {
     Plan
 } from "../../../../zx/analysis/semantic/merging/publication/model"
@@ -85,4 +85,34 @@ export type Outcome = {
     publication?: Plan,
     refreshed?: TypeHashIndex,
     insertion?: Link
+}
+
+export type BaseCounts = {
+    kinds: u64,
+    children: u64,
+    field_names: u64,
+    field_types: u64,
+    names: u64
+}
+
+export type DeltaBatch = {
+    delta: TypeTable,
+    base_labels: string[]
+}
+
+export type DeltaInput = {
+    resolver: Session,
+    base_counts: BaseCounts
+}
+
+export type ApplyInput = {
+    resolver: Session,
+    outcome: Outcome
+}
+
+export type Reject = {
+    node: u32,
+    type_error: bool,
+    code: string,
+    message: string
 }

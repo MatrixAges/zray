@@ -1,0 +1,71 @@
+<Module>
+    <Type from="model" as="Signatures" />
+    <Type from="../../inference/resolve/model" as="Resolve" />
+
+    <Args in={Signatures.LoopState} out={Signatures.LoopState} />
+
+    <If on={$in.unresolved != null}>
+        <Call
+            module="../../inference/resolve/run"
+            in={{
+                resolver: $in.resolver,
+                state: $in.resolve,
+                node: $in.unresolved,
+                prepared: $in.prepared
+            }}
+        />
+
+        <If on={$ctx.run.kind == Resolve.StepKind.Prepare}>
+            <Return
+                value={{
+                    ...$in,
+                    resolve: $ctx.run.state,
+                    prepared: true
+                }}
+            />
+        </If>
+
+        <If on={$ctx.run.kind == Resolve.StepKind.Record}>
+            <Call
+                fn="../../inference/resolve/apply_resolve"
+                in={{
+                    resolver: $in.resolver,
+                    outcome: $ctx.run
+                }}
+            />
+
+            <Return
+                value={{
+                    ...$in,
+                    resolver: $ctx.apply_resolve,
+                    resolve: $ctx.run.state,
+                    prepared: false
+                }}
+            />
+        </If>
+
+        <If
+            on={$ctx.run.kind == Resolve.StepKind.Reject ||
+                $ctx.run.kind == Resolve.StepKind.RejectType}
+        >
+            <Return
+                value={{
+                    ...$in,
+                    done: true,
+                    resolve: $ctx.run.state,
+                    prepared: false,
+                    reject: {
+                        node: $ctx.run.node,
+                        type_error: $ctx.run.kind == Resolve.StepKind.RejectType,
+                        code: $ctx.run.code ?? "",
+                        message: $ctx.run.message ?? ""
+                    }
+                }}
+            />
+        </If>
+    </If>
+
+    <Call module="advance" in={$in} />
+
+    <Return value={$ctx.advance} />
+</Module>

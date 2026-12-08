@@ -12,8 +12,12 @@
 
             <If on={$ctx.unwrap_rx_register_known_types != null}>
                 <Call
-                    module="../inference/known/run.rx"
+                    fn="../inference/known/from_graph"
                     in={$ctx.unwrap_rx_register_known_types}
+                />
+
+                <Call
+                    module="../inference/known/run.rx"
                 />
 
                 <Call fn="tagged/inference/wrap_rx_register_known_types" />
@@ -97,48 +101,22 @@
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxUpdateObjectReadiness}>
-            <Call fn="tagged/inference/unwrap_rx_update_object_readiness" in={$in} />
-
-            <If on={$ctx.unwrap_rx_update_object_readiness != null}>
-                <Call
-                    module="../inference/object_closure/update.rx"
-                    in={$ctx.unwrap_rx_update_object_readiness}
-                />
-
-                <Call fn="tagged/inference/wrap_rx_update_object_readiness" />
-
-                <Return value={$ctx.wrap_rx_update_object_readiness} />
-            </If>
-        </Case>
-
         <Case value={Facade.Operation.RxOptionalQuery}>
             <Call fn="tagged/inference/unwrap_rx_optional_query" in={$in} />
 
             <If on={$ctx.unwrap_rx_optional_query != null}>
                 <Call
-                    module="../inference/optional/run.rx"
+                    fn="../inference/optional/project_graph"
                     in={$ctx.unwrap_rx_optional_query}
+                />
+
+                <Call
+                    module="../inference/optional/run.rx"
                 />
 
                 <Call fn="tagged/inference/wrap_rx_optional_query" />
 
                 <Return value={$ctx.wrap_rx_optional_query} />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.RxResolveIndex}>
-            <Call fn="tagged/inference/unwrap_rx_resolve_index" in={$in} />
-
-            <If on={$ctx.unwrap_rx_resolve_index != null}>
-                <Call
-                    module="../inference/index/immediate.rx"
-                    in={$ctx.unwrap_rx_resolve_index}
-                />
-
-                <Call fn="tagged/inference/wrap_rx_resolve_index" />
-
-                <Return value={$ctx.wrap_rx_resolve_index} />
             </If>
         </Case>
 

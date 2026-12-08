@@ -247,7 +247,7 @@ flowchart TD
 
 ## Stage 4：高杠杆新语言原语、标准库补齐与生态工具链收口（`carbon_diagnosis.md` §9.3.5）
 
-- [ ] **Stage 4 总体完成**
+- [x] **Stage 4 总体完成**
     - [x] **Stage 4A（并行组：2 轨并发，前置：2A `ZxSlice` `[x]` + 2B `CanonicalStruct` `[x]`）**
         - [x] **轨道 `S4-A1`：受切片保护的名义递归数据类型（§3.2 / §9.1 特性 2，OWNS: `packages/compiler/src/zx/analysis/semantic`, `packages/genz/src/analysis/`）**
             - [x] `semantic/resolving/`（`open_declaration.zx`/`shell_reserve.zx`/`shell_commit.zx`/`recursive_decl.zx`/`value_cycles.zx` 等）落地两阶段名义类型预注册（壳预留 `TypeId` → 字段拼接补全），将 `validation/children.zx` `Object`/`TaggedUnion` 子引用边界放宽为 `child < table.kinds.length && child_kind != Kind.ErrorSet`（保持 `Tuple` 严序）

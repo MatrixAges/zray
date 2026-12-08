@@ -1,52 +1,15 @@
 <Module>
     <Type from="model" as="Signatures" />
-    <Type from="../../inference/resolve/model" as="Resolve" />
 
-    <Args in={Signatures.StepRequest} out={Signatures.StepOutcome} />
+    <Args in={Signatures.Request} out={Signatures.StepOutcome} />
 
-    <If on={$in.state != null}>
-        <If on={$in.state.unresolved != null}>
-            <Call
-                module="../../inference/resolve/run"
-                in={{
-                    resolver: $in.request.resolver,
-                    state: $in.state.resolve,
-                    prepared: $in.state.prepared
-                }}
-            />
+    <Call fn="init_loop" in={$in} />
 
-            <If on={$ctx.run.kind != Resolve.StepKind.Complete}>
-                <Return
-                    value={{
-                        done: false,
-                        state: {
-                            ...$in.state,
-                            resolve: $ctx.run.state,
-                            prepared: $ctx.run.kind == Resolve.StepKind.Prepare
-                        },
-                        resolve: $ctx.run
-                    }}
-                />
-            </If>
-        </If>
+    <Loop on={!$in.done}>
+        <Call module="loop_step" />
+    </Loop>
 
-        <Call
-            module="advance"
-            in={{
-                ...$in.state.omit([
-                    "resolve",
-                    "prepared"
-                ]),
-                request: $in.request
-            }}
-        />
+    <Call module="finish_loop" />
 
-        <Return value={$ctx.advance} />
-    </If>
-
-    <Call fn="open_cursor" in={$in.request} />
-
-    <Call module="advance" />
-
-    <Return value={$ctx.advance} />
+    <Return value={$ctx.finish_loop} />
 </Module>

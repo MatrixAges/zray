@@ -1,8 +1,7 @@
 <Module>
     <Type from="model" as="Validation" />
-    <Type from="../../resolve/model" as="Resolve" />
 
-    <Args in={Validation.Iteration} out={Validation.StepOutcome} />
+    <Args in={Validation.AdvanceInput} out={Validation.LoopState} />
 
     <Call fn="scan" in={$in} />
 
@@ -10,57 +9,44 @@
         <Call
             fn="reject"
             in={[
-                $in,
+                $in.state,
                 $ctx.scan.index
             ]}
         />
 
         <Return
             value={{
+                ...$in.state,
+                index: $ctx.scan.index,
+                resolving: false,
+                prepared: false,
                 done: true,
-                state: {
-                    index: $ctx.scan.index,
-                    resolving: false,
-                    prepared: false
-                },
-                diagnostic: $ctx.reject.diagnostic
+                diagnostic: $ctx.reject
             }}
         />
     </If>
 
     <If on={$ctx.scan.action == Validation.Action.Resolve}>
-        <Call
-            module="../../resolve/run"
-            in={{
-                resolver: $in.request.resolver,
-                node: $ctx.scan.node,
-                prepared: false
-            }}
-        />
-
         <Return
             value={{
-                done: false,
-                state: {
-                    index: $ctx.scan.index,
-                    source_type: $ctx.scan.source_type,
-                    resolving: true,
-                    resolve_state: $ctx.run.state,
-                    prepared: $ctx.run.kind == Resolve.StepKind.Prepare
-                },
-                resolve: $ctx.run
+                ...$in.state,
+                index: $ctx.scan.index,
+                source_type: $ctx.scan.source_type,
+                node: $ctx.scan.node,
+                resolving: true,
+                resolve_state: null,
+                prepared: false
             }}
         />
     </If>
 
     <Return
         value={{
-            done: true,
-            state: {
-                index: $ctx.scan.index,
-                resolving: false,
-                prepared: false
-            }
+            ...$in.state,
+            index: $ctx.scan.index,
+            resolving: false,
+            prepared: false,
+            done: true
         }}
     />
 </Module>

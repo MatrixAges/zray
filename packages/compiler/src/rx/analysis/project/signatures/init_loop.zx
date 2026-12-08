@@ -1,0 +1,45 @@
+import openCursor from "./open_cursor"
+
+import type { Session as Resolver } from "../../inference/resolve/model"
+import type { LoopState as Output, Request as Input } from "./model"
+
+export default function (in: Input): Output {
+    const cursor = openCursor({})
+
+    const { nodes, tables, base_index } = in.graph
+
+    const base = tables.base
+
+    const resolver: Resolver = {
+        graph: {
+            kinds: nodes.kinds,
+            arguments: nodes.arguments,
+            members: nodes.members,
+            allowed: nodes.allowed,
+            fallback: nodes.fallback,
+            fields: nodes.fields
+        },
+        parents: nodes.parents,
+        tables,
+        base_index
+    }
+
+    return {
+        ...cursor,
+        done: false,
+        ports: in.columns.ports,
+        resolver,
+        base_counts: {
+            kinds: base.kinds.length,
+            children: base.children.length,
+            field_names: base.field_names.length,
+            field_types: base.field_types.length,
+            names: base.names.length
+        },
+        unresolved: null,
+        resolve: null,
+        prepared: false,
+        table: null,
+        reject: null
+    }
+}

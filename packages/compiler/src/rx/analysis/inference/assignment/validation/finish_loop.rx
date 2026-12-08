@@ -1,0 +1,67 @@
+<Module>
+    <Type from="model" as="Validation" />
+
+    <Type
+        from="../../../../../zx/analysis/semantic/merging/publication/model"
+        as="Publication"
+    />
+
+    <Args in={Validation.LoopState} out={Validation.StepOutcome} />
+
+    <If on={$in.reject != null}>
+        <Return
+            value={{
+                resolved_nodes: $in.resolved_nodes,
+                reject: $in.reject
+            }}
+        />
+    </If>
+
+    <If on={$in.diagnostic != null}>
+        <Return
+            value={{
+                resolved_nodes: $in.resolved_nodes,
+                diagnostic: $in.diagnostic
+            }}
+        />
+    </If>
+
+    <If on={$in.resolver.tables.base.kinds.length == $in.base_counts.kinds}>
+        <Return
+            value={{
+                resolved_nodes: $in.resolved_nodes
+            }}
+        />
+    </If>
+
+    <Call
+        fn="../../resolve/build_delta"
+        in={{
+            resolver: $in.resolver,
+            base_counts: $in.base_counts
+        }}
+    />
+
+    <Call
+        fn="../../../../../zx/analysis/semantic/merging/empty_origins"
+        in={{}}
+    />
+
+    <Call
+        module="../../../../../zx/analysis/semantic/merging/publication/write"
+        in={{
+            delta: $ctx.build_delta.delta,
+            origins: $ctx.empty_origins,
+            base_labels: $ctx.build_delta.base_labels,
+            text_mode: Publication.TextMode.Own
+        }}
+    />
+
+    <Return
+        value={{
+            publication: $ctx.write,
+            resolved_nodes: $in.resolved_nodes,
+            base_index: $in.index_changed ? $in.resolver.base_index : null
+        }}
+    />
+</Module>

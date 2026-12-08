@@ -1,0 +1,60 @@
+import type { Cache } from "../object_closure/cache"
+import type { Update } from "../object_closure/model"
+import type { ObjectStepInput } from "./model"
+
+export type Input = ObjectStepInput
+
+export type Output = Update
+
+export default function (in: Input): Output {
+    const empty_topology: u64 = 18446744073709551615
+
+    const empty_cache: Cache = {
+        revision: 0,
+        topology: empty_topology,
+        construction_count: 0,
+        index: [
+            [],
+            []
+        ],
+        edges: [
+            [],
+            [],
+            [],
+            []
+        ],
+        marks: [
+            [],
+            []
+        ]
+    }
+
+    const { request, cursor, outcome } = in
+
+    const cached = cursor.readiness_cache
+    const objects = request.pending.objects
+    const update = outcome != null ? outcome.update : null
+
+    return {
+        cache: cached ?? empty_cache,
+        layout: {
+            kinds: request.graph.nodes.kinds,
+            parents: request.graph.nodes.parents,
+            readiness_keys: request.graph.nodes.readiness_keys,
+            columns: objects.pick([
+                "construction_results",
+                "part_first",
+                "part_count",
+                "part_names",
+                "part_values",
+                "selection_results",
+                "selection_sources"
+            ])
+        },
+        revision: request.object_revision,
+        topology: request.object_topology,
+        rebuild: cached == null || cached.topology != request.object_topology,
+        spread: update != null ? update.spread : false,
+        key: update != null ? update.key : 0
+    }
+}

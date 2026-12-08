@@ -1,0 +1,53 @@
+import { SpanSource } from "../projections/site"
+
+import type { Request as Assignments } from "../assignment/application/round"
+import type { Request } from "./model"
+
+export type Input = Request
+
+export type Output = Assignments
+
+export default function (in: Input): Output {
+    const { graph, pending } = in
+    const { nodes, tables } = graph
+
+    return {
+        view: {
+            graph: {
+                kinds: nodes.kinds,
+                arguments: nodes.arguments,
+                types: {
+                    kinds: tables.base.kinds,
+                    children: tables.base.first
+                }
+            },
+            allowed: nodes.allowed,
+            parents: nodes.parents,
+            known: graph.known
+        },
+        nodes: {
+            kinds: nodes.kinds,
+            allowed: nodes.allowed
+        },
+        rows: {
+            edges: {
+                left: pending.assignments.left,
+                right: pending.assignments.right
+            },
+            spans: SpanSource.Assignment
+        },
+        sequences: {
+            sequence: {
+                values: pending.sequences.values,
+                elements: pending.sequences.elements
+            },
+            members: nodes.members,
+            spans: SpanSource.Sequence
+        },
+        indexes: {
+            values: pending.indexes.values,
+            resolved: pending.indexes.resolved
+        },
+        node_spans: SpanSource.Node
+    }
+}

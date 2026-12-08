@@ -10,10 +10,12 @@ export type Input = Target
 export type Output = Current
 
 export default function (in: Input): Output {
-    const graph = in.graph
+    const { nodes, tables } = in.graph
+
+    const base = tables.base
 
     const root = representative({
-        parents: graph.parents,
+        parents: nodes.parents,
         value: in.node
     })
 
@@ -21,12 +23,12 @@ export default function (in: Input): Output {
 
     return describe({
         root,
-        kind: graph.kinds[index],
-        argument: graph.arguments[index],
-        allowed: graph.allowed[index],
-        types: graph.pick([
-            "type_kinds",
-            "type_arguments"
-        ])
+        kind: nodes.kinds[index],
+        argument: nodes.arguments[index],
+        allowed: nodes.allowed[index],
+        types: {
+            type_kinds: base.kinds,
+            type_arguments: base.first
+        }
     })
 }

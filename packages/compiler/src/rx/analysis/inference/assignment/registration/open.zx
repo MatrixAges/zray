@@ -1,15 +1,35 @@
 import empty from "core/integer/wide_index/empty"
 
-import type { Cursor as Output, Request as Input } from "./workflow"
+import type { Cursor as Output, GraphRequest as Input } from "./workflow"
 
 export default function (in: Input): Output {
+    const { graph, values, targets, repeated, declared } = in
+    const { nodes, tables, known, assignment_keys, assignment_buckets } = graph
+
+    const base = tables.base
+
     return {
-        request: in,
+        request: {
+            storage: {
+                keys: assignment_keys,
+                buckets: assignment_buckets,
+                parents: nodes.parents
+            },
+            values,
+            targets,
+            repeated,
+            types: {
+                kinds: base.kinds,
+                children: base.first
+            },
+            declared,
+            table: known
+        },
         next: 0,
         rows: [],
         declared: [],
         slots: empty({}),
         overflow: false,
-        table: in.table
+        table: known
     }
 }

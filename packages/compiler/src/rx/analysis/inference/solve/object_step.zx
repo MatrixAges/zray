@@ -1,19 +1,206 @@
-import { Action } from "./model"
+import { ObjectAction } from "../object_closure/action"
+import {
+    Action,
+    RegisterMode,
+    WrapLeft,
+    WrapRight
+} from "./model"
+import spanSite from "./span_site"
+import { SpanSource } from "./span_site"
 
-import type { ObjectOutcome } from "../object_closure/action"
-import type { Cursor, StepOutcome as Output } from "./model"
+import type {
+    FieldExpectations,
+    ObjectStepInput,
+    StepOutcome as Output
+} from "./model"
 
-export type Input = [Cursor, ObjectOutcome?]
+export type Input = ObjectStepInput
 
 export default function (in: Input): Output {
-    const [cursor, objects] = in
+    const { request, cursor, outcome } = in
 
-    const running = objects == null
+    if (outcome == null) {
+        return {
+            running: true,
+            action: Action.Step,
+            cursor
+        }
+    }
 
-    return {
-        running,
-        action: running ? Action.Step : Action.Objects,
-        cursor,
-        objects
+    const in_construction = cursor.construction != null
+    const objects = request.pending.objects
+    const construction_row = cursor.construction != null ? cursor.construction.first : 0
+    const selection_row = cursor.selection != null ? cursor.selection.row : 0
+
+    const default_site = {
+        source: in_construction ? SpanSource.Construction : SpanSource.Selection,
+        row: in_construction ? construction_row : selection_row
+    }
+
+    const object_result = match {
+        in_construction => objects.construction_results[construction_row],
+        _ => objects.selection_results[selection_row]
+    }
+
+    const row_offset = outcome.row ?? 0
+
+    const part_row = match {
+        in_construction => objects.part_first[construction_row] + row_offset,
+        _ => 0
+    }
+
+    const batch = outcome.expectations
+
+    const expectations: FieldExpectations? = match {
+        batch != null => {
+            sources: batch.sources,
+            targets: batch.targets,
+            site: default_site
+        },
+        _ => null
+    }
+
+    const changes_shape = match outcome.action {
+        ObjectAction.InferField => true,
+        ObjectAction.UnifyFields => true,
+        ObjectAction.ApplyFieldAccess => true,
+        _ => false
+    }
+
+    const extent_node: u32? = changes_shape ? object_result : null
+
+    const part_site = {
+        source: SpanSource.ConstructionPart,
+        row: part_row
+    }
+
+    const diag = outcome.diagnostic
+
+    const reject_site = match {
+        diag != null => spanSite([
+            diag.spans,
+            diag.row
+        ]),
+        _ => default_site
+    }
+
+    return match outcome.action {
+        ObjectAction.RegisterSource => {
+            running: false,
+            action: Action.Register,
+            cursor,
+            expectations,
+            register: {
+                mode: RegisterMode.Source,
+                types: [
+                    outcome.type_id
+                ],
+                site: part_site
+            }
+        },
+        ObjectAction.ExpectFields => {
+            running: false,
+            action: Action.Expect,
+            cursor,
+            expectations
+        },
+        ObjectAction.InferField => {
+            running: false,
+            action: Action.Field,
+            cursor,
+            extent_node,
+            expectations,
+            field: {
+                source_value: objects.part_values[part_row],
+                name: outcome.name,
+                target: outcome.target,
+                object_result,
+                site: default_site
+            }
+        },
+        ObjectAction.RegisterFields => {
+            running: false,
+            action: Action.Register,
+            cursor,
+            expectations,
+            register: {
+                mode: RegisterMode.Members,
+                types: outcome.members,
+                site: default_site
+            }
+        },
+        ObjectAction.UnifyFields => {
+            running: false,
+            action: Action.Unify,
+            cursor,
+            extent_node,
+            expectations,
+            unify: {
+                items: [
+                    {
+                        left: outcome.target,
+                        right: outcome.source,
+                        left_wrap: WrapLeft.None,
+                        right_wrap: WrapRight.None,
+                        layers: 0,
+                        site: default_site,
+                        unify: true
+                    }
+                ]
+            }
+        },
+        ObjectAction.ApplyFieldAccess => {
+            running: false,
+            action: Action.Field,
+            cursor,
+            extent_node,
+            expectations,
+            field: {
+                source_value: 0,
+                name: "",
+                target: 0,
+                access: outcome.field_access,
+                object_result,
+                site: default_site
+            }
+        },
+        ObjectAction.RejectConstruction => {
+            running: false,
+            action: Action.Reject,
+            cursor,
+            reject: {
+                type_construction: false,
+                code: "type_mismatch",
+                message: outcome.message,
+                site: outcome.row != null ? part_site : default_site
+            }
+        },
+        ObjectAction.RejectField => {
+            running: false,
+            action: Action.Reject,
+            cursor,
+            reject: {
+                type_construction: false,
+                code: outcome.name_error ? "name" : "type_mismatch",
+                message: outcome.message,
+                site: default_site
+            }
+        },
+        ObjectAction.RejectSelection => {
+            running: false,
+            action: Action.Reject,
+            cursor,
+            reject: {
+                type_construction: false,
+                code: diag != null && diag.unsupported ? "unsupported" : "type_mismatch",
+                message: diag != null ? diag.message : outcome.message,
+                site: reject_site
+            }
+        },
+        _ => {
+            running: true,
+            action: Action.Step,
+            cursor
+        }
     }
 }

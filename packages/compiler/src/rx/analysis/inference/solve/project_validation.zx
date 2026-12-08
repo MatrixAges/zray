@@ -1,0 +1,43 @@
+import { SpanSource } from "../projections/site"
+
+import type { Request as Validation } from "../assignment/validation/model"
+import type { Request } from "./model"
+
+export type Input = Request
+
+export type Output = Validation
+
+export default function (in: Input): Output {
+    const { graph, pending } = in
+    const { nodes, tables } = graph
+
+    return {
+        resolver: {
+            graph: {
+                kinds: nodes.kinds,
+                arguments: nodes.arguments,
+                members: nodes.members,
+                fields: nodes.fields,
+                allowed: nodes.allowed,
+                fallback: nodes.fallback
+            },
+            parents: nodes.parents,
+            tables,
+            base_index: graph.base_index
+        },
+        spans: SpanSource.Assignment,
+        columns: {
+            left: pending.assignments.left,
+            right: pending.assignments.right,
+            graph: {
+                kinds: nodes.kinds,
+                arguments: nodes.arguments,
+                types: {
+                    kinds: tables.base.kinds,
+                    children: tables.base.first
+                }
+            },
+            parents: nodes.parents
+        }
+    }
+}

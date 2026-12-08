@@ -4,10 +4,12 @@
     <Args in={Solve.LoopState} out={Solve.StepOutcome} />
 
     <If on={$in.outcome.cursor.phase == Solve.Phase.InferDefaultsCreate}>
+        <Call fn="project_assignments" in={$in.request} />
+
         <Call
             module="../assignment/classes/create"
             in={{
-                input: $in.request.assignments.pick([
+                input: $ctx.project_assignments.pick([
                     "view",
                     "nodes",
                     "rows"
@@ -18,28 +20,33 @@
         />
 
         <If on={$ctx.create.depth_origin != null}>
-            <Return
-                value={{
-                    running: false,
-                    action: Solve.Action.AssignmentDepth,
+            <Call
+                fn="reject_node"
+                in={{
                     cursor: $in.outcome.cursor,
+                    type_construction: false,
+                    code: "unsupported",
+                    message: "type inference nesting exceeds 256 levels",
                     node: $ctx.create.depth_origin
                 }}
             />
+
+            <Return value={$ctx.reject_node} />
         </If>
 
         <If on={$ctx.create.register != null}>
-            <Return
-                value={{
-                    running: false,
-                    action: Solve.Action.RegisterPayload,
-                    cursor: {
+            <Call
+                fn="register_payload"
+                in={[
+                    {
                         ...$in.outcome.cursor,
                         classes_state: $ctx.create.state
                     },
-                    register: $ctx.create.register
-                }}
+                    $ctx.create.register
+                ]}
             />
+
+            <Return value={$ctx.register_payload} />
         </If>
 
         <Return
@@ -76,13 +83,23 @@
         <Return value={$ctx.step_default_apply} />
     </If>
 
-    <Call module="../index/defaults" in={$in.request.indexes} />
+    <Call fn="project_indexes" in={$in.request} />
+
+    <Call module="../index/defaults" />
 
     <If on={$ctx.defaults != null}>
+        <Call
+            fn="span_site"
+            in={[
+                $ctx.defaults.site.spans,
+                $ctx.defaults.site.row
+            ]}
+        />
+
         <Return
             value={{
                 running: false,
-                action: Solve.Action.DefaultIndex,
+                action: Solve.Action.Unify,
                 cursor: {
                     ...$in.outcome.cursor,
                     phase: Solve.Phase.PropagateWatchlist,
@@ -90,7 +107,19 @@
                     seeded: true,
                     next: 0
                 },
-                default_index: $ctx.defaults
+                unify: {
+                    items: [
+                        {
+                            left: $ctx.defaults.target,
+                            right: $ctx.defaults.value,
+                            left_wrap: Solve.WrapLeft.ListPayload,
+                            right_wrap: Solve.WrapRight.None,
+                            layers: 0,
+                            site: $ctx.span_site,
+                            unify: true
+                        }
+                    ]
+                }
             }}
         />
     </If>

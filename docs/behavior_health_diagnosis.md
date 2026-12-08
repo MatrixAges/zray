@@ -1,34 +1,39 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-07 14:22`
-- **当前状态**：发现方向优先级跑偏（**(b)/(f) `Stage 2C` 收口后连续 2+ 波纯推进 `Stage 4` 新特性并把 `100x` 冷态主线后置，且 [todos_diagnosis.md](todos_diagnosis.md) 缺少 `Phase A2 / B2 / C1+C2` 显式追踪条目，存在跳过 `100x` 冷态优化直接切入自举的风险**）
-- **目标会话**：`db2b3f09-24d2-4cde-bc80-7a309a0a952e`（用户于 `2026-12-07T05:24–05:33` 手动启用 `/goal` + `Neon (High)` 推进 `/be-delusional` 100x 优化并免除时间/压缩/步数硬上限，并于 `08:15` 明确重申 **100 倍目标包含冷构建时间**）
+- **最新更新时间**：`2026-12-08 10:22`
+- **当前状态**：发现实现失控未回退与长时间只读空转跑偏（**(b)/(f) Wave 201 `SH4-F` 未做小切片试点直接一次性新建 88 个文件 + `constraints.zig` 巨型桥接（`+209L` / `ptrCast=+27`），连续 3 轮触发 `12.27–12.72 GB` OOM 严重退化未按红线回退重设计**；**(a)/(f) 第 3 次被 `OOM_GUARD` 强杀后已在 330+ 连续只读步中空转超 20 分钟（0 次编辑、0 次隔离测试）且上下文再度逼近压缩**）
+- **目标会话**：`db2b3f09-24d2-4cde-bc80-7a309a0a952e`（用户手动启用 `/goal` + `Gemini 4 Neon (High)` 推进 `100x` 与自举，免除会话级 120m/4 压缩/1200 步硬上限，但仍严格受“先小切片试点、RSS > 1.5x 立即回退、2 轮严重退化止损、禁扩面救火”约束）
 
 ## 1. 核查发现的既得成果与跑偏事实
 
-1. **已验证的正向进展（务必保留，勿回退）**：
-    - 自 `07:21` 纠偏后，会话已干净消除手写 Zig 旁路、完成 `Stage 2B`（`507–515 MB / 8.45s`）与 `Stage 2C`（`S2-C3`、`S2-C1`、`S2-C2`）全量收口并刷新固定引导器 `stage2c-clean-stage2`（`stage2 == stage3` SHA-256 `9427e23c...`，冷态 `main.json` `7.50s–7.60s` / `530–547 MB` / `11.47 MB`、`ZXC_PROFILE=1` `7.23s`），随后干净交付 `S4-A1`（递归 ADT）与 `S4-C3 std:json`（`stage1` 冷 `smoke` `7.52s / 535 MB / 12.50 MB`），零新增四类越界、零 Zig 退回、零 worktree、零 `--serve`/孤儿 `zig` 进程。
-    - 当前正在推进 `S4-A2a`（零拷贝 `array.slice`/`string.slice`，已修改 `core/error_effects`、`compiler/zx` 与 `genz` 相关文件）。
-2. **(b)/(f) 方向优先级偏离 `100x` 冷态优化主线**：
-    - 用户 `05:24`（`/be-delusional` 100x RSS 与执行耗时）与 `08:15`（明确包含冷构建时间）为最高优先级；先前 `docs/behavior_health_diagnosis.md` 与 `11:58` 版 `HANDOFF.md` 均要求 `Stage 2C` 后立即推进 [100x 诊断报告](perf_rss_100x_diagnosis.md) 中的 **`Phase A2 -> Phase B2 -> Phase C1+C2`**。
-    - 但自 `12:38`（`f3e4478c8`）关闭 `Stage 2` 以来近 **1 小时 44 分钟**内，会话在 `HANDOFF.md` 中将 `Stage 4` 调至 `Phase A2/B2` 之前，连续执行 `S4-A1`、`S4-C3 std:json`、当前 `S4-A2a` 并已排队下一波 `S4-A2b`（后续还有 `S4-B1`、`S4-D4`），对 `Phase A2`（`execution_genz_facade` 4 大按值变体 `819 KB __const` + `236 KB` 栈帧）、`Phase B2`（`535 MB -> <= 150 MB -> <= 10–30 MB` 流式 `O(1)` 模块工作集、`source_graph` 去重与前端 Arena 释放、`03_infer` 并发化、`469` 共享模块去重、`9.06 MB` `types.zig` 压缩）与 `Phase C1+C2`（内容寻址模块级二进制 IR/emit 缓存与冷/热 Honest Floor 证明）**零进展**，冷态 `max_rss` 仍停在 `535–546 MB`、冷墙钟仍停在 `7.52s`。
-    - **清单漏项风险**：[todos_diagnosis.md](todos_diagnosis.md) 当前仅余 `S4-A2`、`S4-B1`、`S4-D4`，**未将 `Phase A2 / Phase B2 / Phase C1+C2` 显式登记为 `[ ]` 门禁项**，且 `S4-D4` 结尾直接写明“切换主线至 [todos_self_hosted.md](todos_self_hosted.md)”；若继续只按现有复选框推完 `Stage 4`，将在冷态指标仍未突破 `535 MB / 7.52s` 时提前结束诊断期并遗漏核心 `100x` 冷态改造。
-3. **(d) 历史 Swarm worker 遗留检查**：
-    - `12:06–12:09Z` 派出的最后 2 个 Swarm worker（`56a354f5`、`f1f30e8d`）虽已 `RUN_STATE_IDLE`，但会话记录中在 `12:09:09Z` `swarm(status)` 后未见对应 `swarm(action="kill")` 调用。
+1. **已验证的既得成果（健康，务必保持）**：
+    - `Wave 186–193` 已按 [user_request.log](user_request.log) 落实端到端 `zray -> bin` 冷/热 `100x` 优化（`bin/zxc-bootstrap` 冷态 `105s / 3.64 GB -> 54.65s / 952.1 MiB`，热态 `0.41s / 44.2 MiB`；`zxc build` 冷态 `7.75s / 1.05 GB -> 4.31s / 312.6 MiB`，热态 `18.1–39.1 ms / 13.8 MiB`；`main.json` 冷态 `14.98s / 1,010 MB -> 5.56s / 236 MB`），并在 [perf_rss_100x_diagnosis.md](perf_rss_100x_diagnosis.md) 严格隔离冷/热 Honest Floor 账本，未放宽 `1200 MB / 12s / 13 MB` 红线。
+    - `Wave 194–198` 已收口 `Stage 4` 与 `w198-stage2` Tier 2 三阶段逐比特不动点（`5.57s / 236–242 MB / 12.00 MB`）；`Wave 199–200` 在 [todos_self_hosted.md](todos_self_hosted.md) `SH2-E` 干净清退 `loop_copy.zig`（`-604L`）、`string_append.zig`（`-1,099L`）与 `map_runtime.zig`（`-2,044L`），`w200-stage1` 保持 `6.25s / 250 MB / 12.43 MB`；Swarm worker 均已及时 `kill`，零多余 `worktree`，零 `--serve`/孤儿 `zig` 进程。
+2. **(b)/(f) Wave 201 违背“先小切片试点”并在连续 3 轮 12.3–12.7 GB OOM 后未回退/重设计**：
+    - `14:24Z` 起在未验证最小切片的前提下，直接派出 3 个 Swarm worker 一次性新建 **88 个** `packages/compiler/src/rx/analysis/project/solver/**` 文件，并在 [constraints.zig](file:///Users/xwd/Documents/MatrixAges/zxc/packages/compiler/src/rx/analysis/project/constraints.zig) 加入 `+233/-24`（`+209L`、`MAX_SINGLE=+209 > 50`）与 **`ptrCast=+27`** 的巨型打包桥接 `runSolveProject`（把全量 `Graph`/`Pending` 数组打包进单个 RX `SolveProjectReq` 状态机往返）。
+    - 随后 `w201-pilot-stage1` 在 `smoke_stage1.py` 连续 3 轮发生 **~50 倍峰值 RSS 暴涨**（基线 `250 MB`）：
+        - 第 1 轮（`14:46:57Z`, step `18090`）：`max_rss=12267MB`（`STAGE1_SMOKE=FAIL`，`wall=8.77s`）；
+        - 第 2 轮（`14:52:51Z`, step `18171`）：`OOM_GUARD` 击穿 `12,288 MB`（实测 `12,310.3 MB`，`exit=137`）；
+        - 第 3 轮（`15:01:09Z`, step `18306`）：继续堆叠 `*_query.rx` 与 `*_detach.zx` 补丁后反升至 **`12,715.3 MB`** 再次被 `OOM_GUARD` 强杀（`exit=137`）。
+    - 违反 [AGENTS.md](../AGENTS.md) “相对固定基线 RSS > 1.5x 即判定该方案有缺陷，必须立即回退或重设计，严禁带病扩面”与“大改后连续 2 轮定位仍严重退化严禁无新证据空转”。
+3. **(a)/(f) 近 20+ 分钟（`15:01:09Z` -> `15:21:00Z+`）在 330+ 只读步中持续空转猜测**：
+    - 第 3 次被 `OOM_GUARD` 强杀后，会话已连续 **330+ 步（超 20 分钟）** 执行纯只读 `read_file` / `git grep`（**0 次源码编辑、0 次隔离测试或可证伪复现**），`15:05:03Z` 发生 1 次上下文压缩后当前 `cache_read_tokens` 已再达 `284K+`，在 `CollectionKind.Concat`、`SignatureQuery`、`fixpoint_detach`、`cursor.frames`、`range_object_fields`、`memory.*`、`.slice()`、`unify_detach_frame` 间不断猜测漂移。
+4. **顺带遗留检查**：
+    - [todos_diagnosis.md](todos_diagnosis.md) 第 250 行 `- [ ] **Stage 4 总体完成**` 在下属子项全 `[x]` 后遗漏勾选；`.zig-cache/verification-tmp/w201-pilot-stage1` 残留失败产物待清理。
 
 ## 2. 对目标会话（`db2b3f09-24d2-4cde-bc80-7a309a0a952e`）的明确纠偏指令
 
-1. **完整收口当前进行中的 `S4-A2a`（严禁浪费丢弃在途工作）**：
-    - 继续完成当前工作区已改动的 `S4-A2a`（零拷贝 `array.slice`/`string.slice`），按 Tier 1 完成测试、门禁审计（`audit_wave.py`、`check_repo_rules.py`、`smoke_stage1.py`）并正常全量提交推送。
-    - 收口或下次使用 Swarm 前先执行 `swarm(action="status")`，对任何遗留 `waiting` worker 立即 `swarm(action="kill")`。
-2. **立即补齐 [todos_diagnosis.md](todos_diagnosis.md) 中的 `100x` 冷态优化任务条目**：
-    - 按 [AGENTS.md](../AGENTS.md)“发现清单缺漏直接修订再实行”原则，在 [todos_diagnosis.md](todos_diagnosis.md) 显式增补（不得写入 `Wave NNN` 编号）并置于“切换至 [todos_self_hosted.md](todos_self_hosted.md)”前置条件之内：
-        - **`Phase A2`**：拆分 `execution_model.zx`（`execution_genz_facade`）4 个巨型按值变体，消灭 `819 KB __const` 全零模板与 `236 KB` 栈帧；
-        - **`Phase B2`**：消除 `source_graph` 双次构图并在进入 `emit` 前释放一次性前端 Arena、推进 `03_infer` 并发化与 `O(1)` 模块流式工作集（目标冷态 `max_rss` `535 MB -> <= 150 MB -> <= 10–30 MB`）、消除 `execution` 与 `main` `469` 共享模块重复编译、压缩 `types.zig`/`types/`（`9.06 MB`）；
-        - **`Phase C1+C2`**：建立内容寻址模块级二进制 IR/emit 零拷贝缓存并输出冷态（空缓存）vs 热增量严格隔离的 Honest Floor 量化与不可压缩物理下限证明。
-3. **`S4-A2a` 提交后立即将主火力切回 `100x` 冷态主线（`Phase A2 -> Phase B2 -> Phase C1+C2`），不与功能波混做**：
-    - 不要在未动 `Phase A2/B2/C1+C2` 的情况下继续连续只推 `S4-A2b -> S4-B1 -> S4-D4`；每项 `100x` 改造严格遵循**先 1–2 模块/最小调用链试点**，用空 `out+cache` 冷态实测 `smoke_stage1.py` 与 `ZXC_PROFILE=1`（严禁拿热缓存充数、严禁放宽 `1200 MB / 12s / 13 MB` 红线或 `--allow-perf-regression`），若 `RSS > 1.5x` 或 `wall > +3s` 立即回退重设计。
-    - 其余 `Stage 4` 剩余项（`S4-A2b`、`S4-B1`、`S4-D4`）可在达成阶段性冷态跃迁后独立分波收口（保持性能/ABI 波与新特性波严格分离），全部 `[x]` 后再转入 [todos_self_hosted.md](todos_self_hosted.md)；当前手动 `/goal` 会话保持连续推进，**禁止调用 `relay_goal_session.py` 停机**。
+1. **立即停止对 88 文件 `solver/` 大方案继续只读空转与打补丁，先归档思路并干净还原 `HEAD`**：
+    - 如需保留当前设计参考，先将当前修改与新建的 `solver/` 导出保存为 `.zig-cache/verification-tmp/w201-solver-oom-attempt.patch`（随后物理删去未跟踪的新建 `solver/` / `detach.zx` / `*solve_project*` 文件），执行 `git checkout -- packages/compiler/` 回到干净基线 `d1ffdb803`，并删除 `.zig-cache/verification-tmp/w201-pilot-stage1`。
+    - 若从近期排查中确有独立可复现的 `genz/uniqueness` 或 `unify` 真实缺陷证据，**只能单独写 1 个最小 `packages/test` 复现单测独立定位与修复**，严禁继续把它绑在 88 文件巨型 `SolveProject` 迁移上带病硬撞。
+2. **严禁再造 `constraints.zig` 巨型打包桥（`+209L` / `ptrCast=+27`），改为最小正交切片试点后再推进**：
+    - 彻底放弃“用 `+200L` Zig + 27 处 `@ptrCast` 把全量 `Graph`/`Pending` 打包进单个巨型 RX `SolveProject` 状态往返”的重桥方案；重新选择下列低风险、可真正净删 Zig 的小切片轨道（每次先改 1–2 个独立入口并即刻跑 `smoke_stage1.py` 实测 `RSS <= 260 MB`）：
+        - **选项 A（若继续 `SH4-F` `constraints.zig`）**：按阶段拆分垂直吞并而非整块打包，例如先仅迁出完全可独立删除 Zig 代码的一小步（保持零新增 `@ptrCast`、`constraints.zig` 净删行数且不引入大嵌套可变数组跨模块值传递），验证 `smoke_stage1.py` 与 `audit_wave.py --wave-gate` 趋势正常后再扩面；
+        - **选项 B（或先推进结构更独立的 `SH-1` `lint`/`pkgs`/`dsl` + `SH2-E`/`SH2-F`）**：如清零 `packages/lint/src/{root,source}.zig`、`packages/pkgs/src/root.zig` 与 `genz/src/zx/{iteration,expression_map,module/frame}.zig`，同样遵循“先小切片 `smoke_stage1.py` 验证 -> 扩面 -> 过 `--wave-gate`（`PROD_ZIG_NET <= -1,000`、`DEL_FILES >= 2`、`MAX_SINGLE <= 50`、`ptrCast=+0`）”。
+    - 无论选哪条轨道，一旦新切片实测 `RSS > 1.5x`（`> 375 MB`）或连续 2 轮定位仍严重退化，**立即回退改切片边界，绝不允许第 3 轮继续空转**。
+3. **收口纪律与规则保持**：
+    - 下一波提交前顺手补勾 [todos_diagnosis.md](todos_diagnosis.md) 第 250 行 `- [x] **Stage 4 总体完成**`（保留本次巡检更新后的 `AGENTS.md` 与本文件正常状态）。
+    - 保持手动 `/goal` 会话连续推进（**禁止调用 `relay_goal_session.py` 停机**），严禁调宽 `smoke_stage1.py` 默认红线（`1200 MB / 12s / 13 MB`），全程保持 `-Dgenerated-partitions=4` 与 `ZXC_RESIDENT_GENERATOR=0`。
 
 ## 3. 使用说明
 

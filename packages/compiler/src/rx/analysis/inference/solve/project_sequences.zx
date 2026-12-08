@@ -1,0 +1,35 @@
+import { SpanSource } from "../projections/site"
+
+import type { Replay as Sequences } from "../sequences/workflow"
+import type { Request } from "./model"
+
+export type Input = Request
+
+export type Output = Sequences
+
+export default function (in: Input): Output {
+    const { graph, pending } = in
+    const { nodes, tables } = graph
+
+    return {
+        graph: {
+            parents: nodes.parents,
+            kinds: nodes.kinds,
+            arguments: nodes.arguments,
+            members: nodes.members,
+            type_kinds: tables.base.kinds,
+            type_first: tables.base.first,
+            type_second: tables.base.second,
+            type_children: tables.base.children
+        },
+        values: pending.sequences.values,
+        elements: pending.sequences.elements,
+        spans: SpanSource.Sequence,
+        known: graph.known,
+        assignments: {
+            keys: graph.assignment_keys,
+            buckets: graph.assignment_buckets,
+            parents: nodes.parents
+        }
+    }
+}

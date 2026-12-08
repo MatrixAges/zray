@@ -1,5 +1,6 @@
 import type { State as KnownTypes } from "core/integer/map/model"
 import type { Storage } from "../fields/shape"
+import type { GraphState } from "../solve/views"
 import type { Rooted } from "../unification/admission/model"
 import type { Action, Operands, Step } from "../unification/application/model"
 import type { Output as Alignment } from "../unification/fields/model"
@@ -123,7 +124,10 @@ export type ChildInput = {
     right: u32
 }
 
-export type MergeInput = Request & {
+export type MergeInput = {
+    graph: GraphState,
+    void_type: u32,
+    depth: u64,
     left?: u32,
     right?: u32,
     cursor?: Cursor,

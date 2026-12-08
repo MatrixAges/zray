@@ -1,0 +1,29 @@
+import type { LoopState as Output, Request as Input, ResolvedNode } from "./model"
+
+export default function (in: Input): Output {
+    const base = in.resolver.tables.base
+    const resolved_nodes: ResolvedNode[] = []
+
+    return {
+        request: in,
+        resolver: in.resolver,
+        base_counts: {
+            kinds: base.kinds.length,
+            children: base.children.length,
+            field_names: base.field_names.length,
+            field_types: base.field_types.length,
+            names: base.names.length
+        },
+        index: 0,
+        source_type: null,
+        node: 0,
+        resolving: false,
+        resolve_state: null,
+        prepared: false,
+        done: false,
+        index_changed: false,
+        resolved_nodes,
+        diagnostic: null,
+        reject: null
+    }
+}

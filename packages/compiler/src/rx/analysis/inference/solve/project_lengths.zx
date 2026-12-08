@@ -1,0 +1,31 @@
+import { SpanSource } from "../projections/site"
+
+import type { Replay as Lengths } from "../projections/model"
+import type { Request } from "./model"
+
+export type Input = Request
+
+export type Output = Lengths
+
+export default function (in: Input): Output {
+    const { graph, pending } = in
+    const { nodes, tables } = graph
+
+    return {
+        kinds: nodes.kinds,
+        arguments: nodes.arguments,
+        types: {
+            kinds: tables.base.kinds,
+            first: tables.base.first,
+            second: tables.base.second,
+            field_names: tables.base.field_names,
+            field_types: tables.base.field_types
+        },
+        allowed: nodes.allowed,
+        parents: nodes.parents,
+        known: graph.known,
+        targets: pending.lengths.targets,
+        values: pending.lengths.values,
+        spans: SpanSource.Length
+    }
+}

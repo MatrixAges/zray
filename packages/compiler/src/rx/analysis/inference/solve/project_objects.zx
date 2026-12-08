@@ -1,0 +1,102 @@
+import { SpanSource } from "../projections/site"
+
+import type { Cache } from "../object_closure/cache"
+import type { View } from "../object_closure/replay"
+import type { Request } from "./model"
+
+export type Input = {
+    request: Request,
+    cache?: Cache
+}
+
+export type Output = View
+
+export default function (in: Input): Output {
+    const empty_topology: u64 = 18446744073709551615
+
+    const empty_cache: Cache = {
+        revision: 0,
+        topology: empty_topology,
+        construction_count: 0,
+        index: [
+            [],
+            []
+        ],
+        edges: [
+            [],
+            [],
+            [],
+            []
+        ],
+        marks: [
+            [],
+            []
+        ]
+    }
+
+    const { request, cache } = in
+    const { graph, pending } = request
+    const { nodes, tables } = graph
+    const { objects } = pending
+
+    const columns = {
+        kinds: nodes.kinds,
+        arguments: nodes.arguments,
+        members: nodes.members,
+        types: {
+            kinds: tables.base.kinds,
+            first: tables.base.first,
+            second: tables.base.second,
+            field_names: tables.base.field_names,
+            field_types: tables.base.field_types
+        },
+        fields: nodes.fields,
+        allowed: nodes.allowed
+    }
+
+    return {
+        graph: {
+            columns,
+            parents: nodes.parents,
+            known: graph.known,
+            assignments: {
+                keys: graph.assignment_keys,
+                buckets: graph.assignment_buckets,
+                parents: nodes.parents
+            }
+        },
+        constructions: {
+            columns,
+            parents: nodes.parents,
+            results: objects.construction_results,
+            parts: objects.part_count
+        },
+        construction: {
+            first: objects.part_first,
+            count: objects.part_count,
+            names: objects.part_names,
+            values: objects.part_values
+        },
+        selections: {
+            parents: nodes.parents,
+            kinds: nodes.kinds,
+            sources: objects.selection_sources,
+            revision: request.object_revision,
+            topology: request.object_topology,
+            readiness_keys: nodes.readiness_keys,
+            spans: SpanSource.Selection
+        },
+        selection: {
+            results: objects.selection_results,
+            keys: objects.selection_keys,
+            omit: objects.selection_omit
+        },
+        readiness: {
+            kinds: nodes.kinds,
+            revision: request.object_revision,
+            topology: request.object_topology,
+            readiness_keys: nodes.readiness_keys,
+            cache: cache ?? empty_cache
+        }
+    }
+}

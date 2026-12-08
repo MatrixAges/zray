@@ -1,0 +1,151 @@
+import compactDeps from "./compact_reachable_deps"
+
+export type CompactRequest = {
+    zx_count: u64,
+    old_rx_end: u64,
+    old_len: u64,
+    order: u64[],
+    entry: u64,
+    additional_roots: u64[],
+    has_deps: bool,
+    dep_starts: u64[],
+    dep_ends: u64[],
+    dep_targets: u64[]
+}
+
+export type CompactOutcome = {
+    changed: bool,
+    selected_count: u64,
+    row_map: u64[],
+    new_order: u64[],
+    new_entry: u64,
+    new_roots: u64[],
+    new_dep_starts: u64[],
+    new_dep_ends: u64[],
+    new_dep_targets: u64[]
+}
+
+export type Input = CompactRequest
+
+export type Output = CompactOutcome
+
+export default function (in: Input): Output {
+    const invalid: u64 = 18446744073709551615
+    const empty: u64[] = []
+
+    const init_map = loop({
+        idx: 0,
+        map: empty
+    }, {
+        while: s => s.idx < in.old_len,
+        next: s => {
+            s.map = s.map.push(s.idx < in.zx_count ? s.idx : invalid)[0]
+            s.idx += 1
+        },
+        return: s => s.map
+    })
+
+    const selected = loop({
+        idx: 0,
+        selected_count: 0,
+        map: init_map
+    }, {
+        while: s => s.idx < in.order.length,
+        next: s => {
+            const row = in.order[s.idx]
+            const in_rx_range = row >= in.zx_count && row < in.old_rx_end
+
+            if (in_rx_range && s.map[row] == invalid) {
+                s.map[row] = in.zx_count + s.selected_count
+                s.selected_count += 1
+            }
+
+            s.idx += 1
+        },
+        return: s => s
+    })
+
+    if (selected.selected_count == in.old_rx_end - in.zx_count) {
+        return {
+            changed: false,
+            selected_count: selected.selected_count,
+            row_map: [],
+            new_order: [],
+            new_entry: in.entry,
+            new_roots: [],
+            new_dep_starts: [],
+            new_dep_ends: [],
+            new_dep_targets: []
+        }
+    }
+
+    const row_map = loop({
+        row: in.old_rx_end,
+        offset: 0,
+        map: selected.map
+    }, {
+        while: s => s.row < in.old_len,
+        next: s => {
+            s.map[s.row] = in.zx_count + selected.selected_count + s.offset
+            s.row += 1
+            s.offset += 1
+        },
+        return: s => s.map
+    })
+
+    const new_order = loop({
+        idx: 0,
+        items: empty
+    }, {
+        while: s => s.idx < in.order.length,
+        next: s => {
+            s.items = s.items.push(row_map[in.order[s.idx]])[0]
+            s.idx += 1
+        },
+        return: s => s.items
+    })
+
+    const new_entry = row_map[in.entry]
+
+    const new_roots = loop({
+        idx: 0,
+        items: empty
+    }, {
+        while: s => s.idx < in.additional_roots.length,
+        next: s => {
+            s.items = s.items.push(row_map[in.additional_roots[s.idx]])[0]
+            s.idx += 1
+        },
+        return: s => s.items
+    })
+
+    const new_len = in.zx_count + selected.selected_count + (in.old_len - in.old_rx_end)
+
+    const deps = match {
+        in.has_deps => compactDeps({
+            old_len: in.old_len,
+            new_len,
+            row_map,
+            dep_starts: in.dep_starts,
+            dep_ends: in.dep_ends,
+            dep_targets: in.dep_targets
+        }),
+        _ => ({
+            starts: empty,
+            ends: empty,
+            targets: empty
+        })
+    }
+
+    return {
+        changed: true,
+        selected_count: selected.selected_count,
+        row_map,
+        new_order,
+        new_entry,
+        new_roots,
+        new_dep_starts: deps.starts,
+        new_dep_ends: deps.ends,
+        new_dep_targets: deps.targets
+    }
+}

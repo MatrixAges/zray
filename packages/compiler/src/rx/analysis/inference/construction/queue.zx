@@ -13,8 +13,10 @@ export type Rows = {
 }
 
 export type PartRows = {
-    names: string?[][],
-    values: u32[][]
+    first: u64[],
+    count: u64[],
+    names: string?[],
+    values: u32[]
 }
 
 export type Input = [Rows, PartRows, Graph, u64]
@@ -42,6 +44,9 @@ export default function (in: Input): Output {
                 parents,
                 value: results[row]
             })
+            const start = sources.first[row]
+            const end = start + sources.count[row]
+
             const needs_replay = match {
                 parts[row] == 0 => requiresReplay({
                     columns,
@@ -50,8 +55,8 @@ export default function (in: Input): Output {
                 _ => !settled({
                     graph,
                     root,
-                    names: sources.names[row],
-                    values: sources.values[row]
+                    names: sources.names.slice(start, end),
+                    values: sources.values.slice(start, end)
                 })
             }
 

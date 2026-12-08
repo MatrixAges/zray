@@ -1,0 +1,40 @@
+import type { GraphState } from "../solve/views"
+import type { Request as Output } from "./model"
+
+export type Input = [GraphState, u32]
+
+export default function (in: Input): Output {
+    const [graph, void_type] = in
+    const { nodes, tables, known } = graph
+
+    return {
+        depth: 0,
+        view: {
+            parents: nodes.parents,
+            graph: {
+                kinds: nodes.kinds,
+                members: nodes.members,
+                arguments: nodes.arguments
+            },
+            types: tables.base.pick([
+                "kinds",
+                "first",
+                "second",
+                "children",
+                "field_types",
+                "field_names"
+            ]),
+            allowed: nodes.allowed,
+            fallback: nodes.fallback,
+            fields: nodes.fields,
+            ranks: nodes.ranks,
+            readiness_keys: nodes.readiness_keys,
+            readiness_producers: nodes.readiness_producers,
+            void_type
+        },
+        forest: {
+            parents: nodes.parents,
+            known
+        }
+    }
+}

@@ -1,8 +1,13 @@
 import type {
-    Outcome as ResolveOutcome,
+    Plan
+} from "../../../../zx/analysis/semantic/merging/publication/model"
+import type {
+    BaseCounts,
+    Reject,
     Session as Resolver,
     State as ResolveState
 } from "../../inference/resolve/model"
+import type { GraphState } from "../../inference/solve/views"
 import type { Kind } from "../../inference/unification/model"
 
 export enum Stage {
@@ -23,12 +28,6 @@ export type Cursor = {
 
 export type Result = Cursor.Pick("bindings", "tasks", "inputs", "outputs")
 
-export type Nodes = {
-    parents: u32[],
-    kinds: Kind[],
-    arguments: u32[]
-}
-
 export type Ports = {
     inputs: u32[],
     outputs: u32[],
@@ -42,34 +41,36 @@ export type Table = Ports & {
 }
 
 export type Columns = {
-    nodes: Nodes,
     ports: Table
 }
 
 export type Request = {
-    resolver: Resolver,
+    graph: GraphState,
     columns: Columns
 }
 
-export type Iteration = Cursor & {
-    request: Request,
+export type PublishState = Cursor & {
+    ports: Table,
+    parents: u32[],
+    kinds: Kind[],
+    arguments: u32[],
     unresolved?: u32
 }
 
-export type State = Cursor & {
+export type LoopState = Cursor & {
+    done: bool,
+    ports: Table,
+    resolver: Resolver,
+    base_counts: BaseCounts,
     unresolved?: u32,
     resolve?: ResolveState,
-    prepared: bool
-}
-
-export type StepRequest = {
-    request: Request,
-    state?: State
+    prepared: bool,
+    table?: Result,
+    reject?: Reject
 }
 
 export type StepOutcome = {
-    done: bool,
-    state: State,
-    resolve?: ResolveOutcome,
-    table?: Result
+    table?: Result,
+    publication?: Plan,
+    reject?: Reject
 }

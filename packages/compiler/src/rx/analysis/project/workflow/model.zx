@@ -4,14 +4,18 @@ import type {
     StepRequest as SolveRequest
 } from "../../inference/solve/model"
 import type {
+    CompactOutcome,
+    CompactRequest
+} from "../compact_reachable"
+import type {
     StepOutcome as CollectionOutcome,
     StepRequest as CollectionRequest
 } from "../constraints/collection/model"
 import type { Batch, Request as PortsRequest } from "../constraints/ports/model"
 import type { Input as LookupInput } from "../entry/lookup"
 import type {
-    StepOutcome as SignaturesOutcome,
-    StepRequest as SignaturesRequest
+    Request as SignaturesRequest,
+    StepOutcome as SignaturesOutcome
 } from "../signatures/model"
 
 export enum Reuse {
@@ -34,7 +38,8 @@ export enum Request {
     Ports(PortsRequest),
     Collection(CollectionRequest),
     Solve(SolveRequest),
-    Signatures(SignaturesRequest)
+    Signatures(SignaturesRequest),
+    Compact(CompactRequest)
 }
 
 export enum Outcome {
@@ -45,5 +50,6 @@ export enum Outcome {
     Batches(Batch[]),
     Collection(CollectionOutcome),
     Solve(SolveOutcome),
-    Signatures(SignaturesOutcome)
+    Signatures(SignaturesOutcome),
+    Compact(CompactOutcome)
 }

@@ -1,0 +1,14 @@
+import { Request } from "../model"
+
+import type { CompactRequest } from "../../compact_reachable"
+
+export type Input = Request
+
+export type Output = CompactRequest?
+
+export default function (in: Input): Output {
+    return match in {
+        Request.Compact(value) => value,
+        _ => null
+    }
+}

@@ -1,19 +1,19 @@
 import { incompatible_assignment } from "./const"
 
-import type { Iteration as Output } from "./model"
+import type { Diagnostic } from "../../projections/site"
+import type { LoopState } from "./model"
 
-export type Input = [Output, u64]
+export type Input = [LoopState, u64]
+
+export type Output = Diagnostic
 
 export default function (in: Input): Output {
-    const [cursor, row] = in
+    const [state, row] = in
 
     return {
-        ...cursor,
-        diagnostic: {
-            spans: cursor.request.spans,
-            row,
-            message: incompatible_assignment,
-            unsupported: false
-        }
+        spans: state.request.spans,
+        row,
+        message: incompatible_assignment,
+        unsupported: false
     }
 }

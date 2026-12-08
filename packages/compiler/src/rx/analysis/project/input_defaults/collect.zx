@@ -1,0 +1,89 @@
+import integers from "std:integer"
+import { scalar_void } from "core/type_table/const"
+
+import representative from "../../inference/forest/borrowed_root"
+import indexReferences from "./index_references"
+import referenced from "./referenced"
+import seenRoot from "./seen_root"
+
+import type { Collected } from "./model"
+
+export type Input = [Collected, u32[]]
+
+export type Output = {
+    default_inputs: u32[],
+    default_type: u32
+}
+
+export default function (in: Input): Output {
+    const [collected, parents] = in
+
+    const initial = indexReferences([
+        collected,
+        parents
+    ])
+
+    const { edges, fixed, inputs } = initial.columns
+
+    const protected = initial.protected
+
+    const protected_root: u32? = match {
+        protected == null => null,
+        _ => representative({
+            parents,
+            value: protected
+        })
+    }
+
+    const out: u32[] = []
+    const roots: u32[] = []
+
+    return loop({
+        next: 0,
+        marked: initial.marked,
+        out,
+        roots
+    }, {
+        while: state => state.next < inputs.length,
+        next: state => {
+            const index = state.next
+
+            state.next += 1
+
+            if (!fixed[index]) {
+                const value = inputs[index]
+                const root = representative({
+                    parents,
+                    value
+                })
+
+                if (state.marked.length == 0) {
+                    const result = referenced({
+                        edges,
+                        parents,
+                        root,
+                        index: 0,
+                        found: false
+                    })
+
+                    if (!result.found && !seenRoot([
+                        state.roots,
+                        root
+                    ])) {
+                        state.out = state.out.push(value)[0]
+                        state.roots = state.roots.push(root)[0]
+                    }
+                } else if (!state.marked[integers.widen(root)]) {
+                    if (protected_root == null || protected_root != root) {
+                        state.marked[integers.widen(root)] = true
+                        state.out = state.out.push(value)[0]
+                    }
+                }
+            }
+        },
+        return: state => ({
+            default_inputs: state.out,
+            default_type: scalar_void
+        })
+    })
+}

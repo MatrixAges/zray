@@ -1,0 +1,109 @@
+import { Route } from "../fields/model"
+import { Action, WrapLeft, WrapRight } from "./model"
+import spanSite from "./span_site"
+
+import type { LengthOutcome } from "../projections/application"
+import type { WatchUpdate } from "../watchlist/model"
+import type { Cursor, StepOutcome as Output, UnifyItem } from "./model"
+
+export type Input = [Cursor, LengthOutcome?, WatchUpdate?]
+
+export default function (in: Input): Output {
+    const [cursor, maybe_app, watch_update] = in
+
+    if (maybe_app == null) {
+        return {
+            running: true,
+            action: Action.Step,
+            cursor
+        }
+    }
+
+    const app = maybe_app
+
+    const site = spanSite([
+        app.site.spans,
+        app.site.row
+    ])
+
+    if (app.message != null) {
+        return {
+            running: false,
+            action: Action.Reject,
+            cursor,
+            watch_update,
+            reject: {
+                type_construction: false,
+                code: "type_mismatch",
+                message: app.message,
+                site
+            }
+        }
+    }
+
+    const items: UnifyItem[] = match {
+        app.node != null => [
+            {
+                left: app.node,
+                right: app.value,
+                left_wrap: WrapLeft.None,
+                right_wrap: WrapRight.None,
+                layers: 0,
+                site,
+                unify: true
+            }
+        ],
+        app.route == Route.Open => [
+            {
+                left: app.root,
+                right: app.value,
+                left_wrap: WrapLeft.OpenLength,
+                right_wrap: WrapRight.None,
+                layers: 0,
+                site,
+                unify: true
+            }
+        ],
+        app.route == Route.RequireList => [
+            {
+                left: app.target,
+                right: 0,
+                left_wrap: WrapLeft.ListPayload,
+                right_wrap: WrapRight.None,
+                layers: 0,
+                site,
+                unify: false
+            },
+            {
+                left: app.plan_value,
+                right: app.value,
+                left_wrap: WrapLeft.Known,
+                right_wrap: WrapRight.None,
+                layers: 0,
+                site,
+                unify: true
+            }
+        ],
+        _ => [
+            {
+                left: app.plan_value,
+                right: app.value,
+                left_wrap: WrapLeft.Known,
+                right_wrap: WrapRight.None,
+                layers: 0,
+                site,
+                unify: true
+            }
+        ]
+    }
+
+    return {
+        running: false,
+        action: Action.Unify,
+        cursor,
+        watch_update,
+        unify: {
+            items
+        }
+    }
+}

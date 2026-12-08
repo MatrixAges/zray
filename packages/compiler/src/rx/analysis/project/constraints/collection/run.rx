@@ -33,37 +33,31 @@
 
     <If on={$in.defaults_open != null}>
         <Call
-            fn="../../input_defaults/index_references"
+            fn="../../input_defaults/collect"
             in={[
                 {
-                    default_columns: $in.request.default_columns,
-                    default_known: $in.request.default_known,
+                    default_columns: {
+                        inputs: $in.defaults_open.inputs,
+                        fixed: $in.request.fixed,
+                        edges: {
+                            left: $in.defaults_open.edges_left,
+                            right: $in.defaults_open.edges_right
+                        }
+                    },
+                    default_known: $in.defaults_open.graph.known,
                     unused: $in.defaults_open.unused
                 },
-                $in.defaults_open.parents
+                $in.defaults_open.graph.nodes.parents
             ]}
         />
 
         <Return
             value={{
                 shortcut: false,
-                defaults: $ctx.index_references
+                default_inputs: $ctx.collect.default_inputs,
+                default_type: $ctx.collect.default_type
             }}
         />
-    </If>
-
-    <If on={$in.defaults_next != null}>
-        <Call fn="../../input_defaults/next" in={$in.defaults_next} />
-
-        <Call
-            fn="default_outcome"
-            in={[
-                $in.defaults_next,
-                $ctx.next
-            ]}
-        />
-
-        <Return value={$ctx.default_outcome} />
     </If>
 
     <Return

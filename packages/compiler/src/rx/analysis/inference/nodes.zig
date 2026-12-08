@@ -1,8 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const Graph = @import("types.zig");
-const generated = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxObjectView", "rx_object_view");
-pub const Kind = @FieldType(generated.ValueInput, "kind");
+pub const Kind = std.meta.Elem(@FieldType(@FieldType(Graph.GraphState, "nodes"), "kinds"));
 
 const Row = struct {
     parent: u32,
@@ -10,7 +9,7 @@ const Row = struct {
     rank: u8 = 0,
     argument: u32,
     members: []const u32,
-    field_storage: @import("object_closure/replay.zig").StorageSlot = null,
+    field_storage: @import("../project/constraints.zig").Solver.StorageSlot = null,
     readiness_key: ?u32 = null,
     readiness_producer: bool = false,
     span: zx.Span,

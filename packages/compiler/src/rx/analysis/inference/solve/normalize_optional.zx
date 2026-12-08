@@ -1,0 +1,61 @@
+import integers from "std:integer"
+
+import { Action, WrapLeft, WrapRight } from "./model"
+import { SpanSource } from "./span_site"
+
+import type {
+    OptionalRequest
+} from "../assignment/application/materialization/model"
+import type { Cursor, StepOutcome as Output, UnifyItem } from "./model"
+
+export type Input = [Cursor, OptionalRequest[]?]
+
+export default function (in: Input): Output {
+    const [cursor, maybe_optionals] = in
+
+    if (maybe_optionals == null) {
+        return {
+            running: true,
+            action: Action.Step,
+            cursor
+        }
+    }
+
+    const optionals = maybe_optionals
+    const empty: UnifyItem[] = []
+
+    const items = loop({
+        idx: 0,
+        items: empty
+    }, {
+        while: state => state.idx < optionals.length,
+        next: state => {
+            const opt = optionals[state.idx]
+            const row = integers.narrow(opt.row)
+
+            state.items = state.items.push({
+                left: row,
+                right: opt.payload,
+                left_wrap: WrapLeft.None,
+                right_wrap: WrapRight.OptionalLayers,
+                layers: opt.layers,
+                site: {
+                    source: SpanSource.Node,
+                    row: integers.widen(opt.node)
+                },
+                unify: true
+            })[0]
+            state.idx += 1
+        },
+        return: state => state.items
+    })
+
+    return {
+        running: false,
+        action: Action.Unify,
+        cursor,
+        unify: {
+            items
+        }
+    }
+}

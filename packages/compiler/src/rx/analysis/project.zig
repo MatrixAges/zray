@@ -392,39 +392,62 @@ pub const Derivation = struct {
         if (options.select_reachable_rx) try self.compactReachableRx();
     }
     fn compactReachableRx(self: *Derivation) std.mem.Allocator.Error!void {
+        const Solver = @import("project/constraints.zig").Solver;
+        const CompactInput = zx.facade.DerefOne(@FieldType(Solver.RuleInput, "Compact"));
         const graph_model = @import("project/source_graph/model.zig");
         const deps = &self.dependencies.?;
         const zx_count = deps.sources.zx_count;
         const old_rx_end = deps.sources.rx_end;
         const old_len = deps.modules.len;
         const store_count = old_len - old_rx_end;
-        const row_map = try self.backing.alloc(usize, old_len);
+        var scratch = std.heap.ArenaAllocator.init(self.backing);
 
-        defer self.backing.free(row_map);
-        @memset(row_map, std.math.maxInt(usize));
+        defer scratch.deinit();
 
-        for (0..zx_count) |i| row_map[i] = i;
+        const temp = scratch.allocator();
+        const has_deps = deps.source_dependencies != null;
+        const order = try temp.alloc(u64, deps.order.len);
 
-        var selected_count: usize = 0;
+        for (order, deps.order) |*dst, v| dst.* = v;
 
-        for (deps.order) |row| {
-            if (row >= zx_count and row < old_rx_end and row_map[row] == std.math.maxInt(usize)) {
-                row_map[row] = zx_count + selected_count;
-                selected_count += 1;
-            }
-        }
+        const roots = try temp.alloc(u64, deps.additional_roots.len);
 
-        if (selected_count == old_rx_end - zx_count) return;
+        for (roots, deps.additional_roots) |*dst, v| dst.* = v;
 
-        for (old_rx_end..old_len, 0..) |row, i| {
-            row_map[row] = zx_count + selected_count + i;
-        }
+        const req_val: CompactInput = .{
+            .zx_count = zx_count,
+            .old_rx_end = old_rx_end,
+            .old_len = old_len,
+            .order = order,
+            .entry = deps.entry,
+            .additional_roots = roots,
+            .has_deps = has_deps,
+            .dep_starts = if (deps.source_dependencies) |d| d.starts else &.{},
+            .dep_ends = if (deps.source_dependencies) |d| d.ends else &.{},
+            .dep_targets = if (deps.source_dependencies) |d| d.targets else &.{},
+        };
 
+        const req: Solver.RuleInput = .{ .Compact = zx.facade.ref(@FieldType(Solver.RuleInput, "Compact"), &req_val) };
+
+        const res = Solver.callBorrowed(temp, &req) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        const out = switch (res) {
+            .Compact => |v| v,
+            else => unreachable,
+        };
+
+        if (!out.changed) return;
+
+        const row_map = out.row_map;
+        const selected_count: usize = @intCast(out.selected_count);
         const new_sources = try self.frame_allocator.alloc(rx.ModuleSource, selected_count);
 
         for (deps.order) |row| {
             if (row >= zx_count and row < old_rx_end) {
-                new_sources[row_map[row] - zx_count] = self.sources[row - zx_count];
+                new_sources[@intCast(row_map[row] - zx_count)] = self.sources[row - zx_count];
             }
         }
 
@@ -438,109 +461,52 @@ pub const Derivation = struct {
         const old_slice = deps.modules;
 
         for (0..old_len) |old_row| {
-            const new_row = row_map[old_row];
+            const mapped_row = row_map[old_row];
 
-            if (new_row == std.math.maxInt(usize)) continue;
+            if (mapped_row == std.math.maxInt(u64)) continue;
 
             var mod = old_slice.get(old_row);
 
-            if (mod.dependencies.len != 0) {
-                var needs_remap = false;
-
-                for (mod.dependencies) |edge| {
-                    if (edge.target == .source and edge.target.source >= zx_count) {
-                        needs_remap = true;
-
-                        break;
-                    }
-                }
-
-                if (needs_remap) {
+            for (mod.dependencies) |edge| {
+                if (edge.target == .source and edge.target.source >= zx_count) {
                     const edges = try self.allocator.dupe(graph_model.Edge, mod.dependencies);
 
-                    for (edges) |*edge| {
-                        if (edge.target == .source) {
-                            const mapped = row_map[edge.target.source];
+                    for (edges) |*e| {
+                        if (e.target == .source) {
+                            const mapped = row_map[e.target.source];
 
-                            std.debug.assert(mapped != std.math.maxInt(usize));
+                            std.debug.assert(mapped != std.math.maxInt(u64));
 
-                            edge.target = .{ .source = mapped };
+                            e.target = .{ .source = @intCast(mapped) };
                         }
                     }
 
                     mod.dependencies = edges;
+
+                    break;
                 }
             }
 
-            new_modules.set(new_row, mod);
+            new_modules.set(@intCast(mapped_row), mod);
         }
 
         const new_slice = new_modules.slice();
-        const new_order = try self.allocator.alloc(usize, deps.order.len);
+        const new_order = try self.allocator.alloc(usize, out.new_order.len);
+        const new_roots = try self.allocator.alloc(usize, out.new_roots.len);
 
-        for (deps.order, new_order) |old_row, *dst| {
-            const mapped = row_map[old_row];
-
-            std.debug.assert(mapped != std.math.maxInt(usize));
-
-            dst.* = mapped;
-        }
+        for (new_order, out.new_order) |*dst, v| dst.* = @intCast(v);
+        for (new_roots, out.new_roots) |*dst, v| dst.* = @intCast(v);
 
         deps.order = new_order;
-        deps.entry = row_map[deps.entry];
-
-        const new_roots = try self.allocator.alloc(usize, deps.additional_roots.len);
-
-        for (deps.additional_roots, new_roots) |old_row, *dst| {
-            const mapped = row_map[old_row];
-
-            std.debug.assert(mapped != std.math.maxInt(usize));
-
-            dst.* = mapped;
-        }
-
+        deps.entry = @intCast(out.new_entry);
         deps.additional_roots = new_roots;
 
-        if (deps.source_dependencies) |old_deps| {
-            const new_starts = try self.allocator.alloc(u64, new_len + 1);
-            const new_ends = try self.allocator.alloc(u64, new_len);
-
-            @memset(new_starts, 0);
-            @memset(new_ends, 0);
-
-            var targets_len: usize = 0;
-
-            for (0..old_len) |old_row| {
-                if (row_map[old_row] == std.math.maxInt(usize)) continue;
-
-                targets_len += @intCast(old_deps.ends[old_row] - old_deps.starts[old_row]);
-            }
-
-            const new_targets = try self.allocator.alloc(u64, targets_len);
-            var cursor: usize = 0;
-
-            for (0..old_len) |old_row| {
-                const new_row = row_map[old_row];
-
-                if (new_row == std.math.maxInt(usize)) continue;
-
-                const s: usize = @intCast(old_deps.starts[old_row]);
-                const e: usize = @intCast(old_deps.ends[old_row]);
-                new_starts[new_row] = cursor;
-
-                for (old_deps.targets[s..e]) |old_target| {
-                    const mapped = row_map[@intCast(old_target)];
-
-                    std.debug.assert(mapped != std.math.maxInt(usize));
-
-                    new_targets[cursor] = mapped;
-                    cursor += 1;
-                }
-
-                new_ends[new_row] = cursor;
-            }
-
-            deps.source_dependencies = .{ .starts = new_starts, .ends = new_ends, .targets = new_targets };
+        if (has_deps) {
+            deps.source_dependencies = .{
+                .starts = try self.allocator.dupe(u64, out.new_dep_starts),
+                .ends = try self.allocator.dupe(u64, out.new_dep_ends),
+                .targets = try self.allocator.dupe(u64, out.new_dep_targets),
+            };
         }
 
         deps.modules = new_slice;

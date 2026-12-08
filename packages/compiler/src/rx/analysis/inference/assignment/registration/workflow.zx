@@ -2,6 +2,7 @@ import type { State as Table } from "core/integer/map/model"
 import type { Index } from "core/integer/wide_index/model"
 import type { Action } from "../../known/model"
 import type { Types } from "../../optional/model"
+import type { GraphState } from "../../solve/views"
 import type { Insertion } from "./model"
 
 export type Storage = {
@@ -18,6 +19,14 @@ export type Request = {
     types: Types,
     declared: bool,
     table: Table
+}
+
+export type GraphRequest = {
+    graph: GraphState,
+    values: u32[],
+    targets: u32[],
+    repeated?: u32,
+    declared: bool
 }
 
 export type Declared = {

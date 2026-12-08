@@ -1,0 +1,46 @@
+import { Action } from "./model"
+import spanSite from "./span_site"
+
+import type { StepOutcome as SequenceOutcome } from "../sequences/workflow"
+import type { WatchUpdate } from "../watchlist/model"
+import type { Cursor, StepOutcome as Output } from "./model"
+
+export type Input = [Cursor, SequenceOutcome, WatchUpdate?]
+
+export default function (in: Input): Output {
+    const [cursor, seq, watch_update] = in
+
+    const diag = seq.diagnostic
+
+    if (diag != null) {
+        return {
+            running: false,
+            action: Action.Reject,
+            cursor,
+            watch_update,
+            reject: {
+                type_construction: false,
+                code: diag.unsupported ? "unsupported" : "type_mismatch",
+                message: diag.message,
+                site: spanSite([
+                    diag.spans,
+                    diag.row
+                ])
+            }
+        }
+    }
+
+    return {
+        running: false,
+        action: Action.Expect,
+        cursor,
+        watch_update,
+        expect: {
+            sequence_row: seq.row,
+            declared: seq.declared,
+            repeated: seq.repeated,
+            argument: seq.argument,
+            members: seq.members
+        }
+    }
+}

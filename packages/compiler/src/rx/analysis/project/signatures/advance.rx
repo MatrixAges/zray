@@ -1,19 +1,43 @@
 <Module>
     <Type from="model" as="Signatures" />
-    <Type from="../../inference/resolve/model" as="Resolve" />
 
-    <Args in={Signatures.Iteration} out={Signatures.StepOutcome} />
+    <Args in={Signatures.LoopState} out={Signatures.LoopState} />
 
-    <Call fn="publish" in={$in} />
+    <Call
+        fn="publish"
+        in={{
+            module: $in.module,
+            binding: $in.binding,
+            output: $in.output,
+            bindings: $in.bindings,
+            tasks: $in.tasks,
+            inputs: $in.inputs,
+            outputs: $in.outputs,
+            ports: $in.ports,
+            parents: $in.resolver.parents,
+            kinds: $in.resolver.graph.kinds,
+            arguments: $in.resolver.graph.arguments,
+            unresolved: null
+        }}
+    />
 
     <If on={$ctx.publish.unresolved == null}>
         <Return
             value={{
+                ...$in,
+                ...$ctx.publish.pick([
+                    "module",
+                    "binding",
+                    "output",
+                    "bindings",
+                    "tasks",
+                    "inputs",
+                    "outputs",
+                    "unresolved"
+                ]),
                 done: true,
-                state: {
-                    ...$ctx.publish.omit(["request"]),
-                    prepared: false
-                },
+                resolve: null,
+                prepared: false,
                 table: $ctx.publish.pick([
                     "bindings",
                     "tasks",
@@ -24,24 +48,21 @@
         />
     </If>
 
-    <Call
-        module="../../inference/resolve/run"
-        in={{
-            resolver: $in.request.resolver,
-            node: $ctx.publish.unresolved,
-            prepared: false
-        }}
-    />
-
     <Return
         value={{
-            done: false,
-            state: {
-                ...$ctx.publish.omit(["request"]),
-                resolve: $ctx.run.state,
-                prepared: $ctx.run.kind == Resolve.StepKind.Prepare
-            },
-            resolve: $ctx.run
+            ...$in,
+            ...$ctx.publish.pick([
+                "module",
+                "binding",
+                "output",
+                "bindings",
+                "tasks",
+                "inputs",
+                "outputs",
+                "unresolved"
+            ]),
+            resolve: null,
+            prepared: false
         }}
     />
 </Module>

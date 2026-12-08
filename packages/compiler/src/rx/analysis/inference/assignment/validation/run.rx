@@ -1,54 +1,15 @@
 <Module>
     <Type from="model" as="Validation" />
-    <Type from="../../resolve/model" as="Resolve" />
 
-    <Args in={Validation.StepInput} out={Validation.StepOutcome} />
+    <Args in={Validation.Request} out={Validation.StepOutcome} />
 
-    <If on={$in.state != null && $in.state.resolving}>
-        <Call
-            module="../../resolve/run"
-            in={{
-                resolver: $in.request.resolver,
-                state: $in.state.resolve_state,
-                prepared: $in.state.prepared
-            }}
-        />
+    <Call fn="init_loop" in={$in} />
 
-        <If on={$ctx.run.kind != Resolve.StepKind.Complete}>
-            <Return
-                value={{
-                    done: false,
-                    state: {
-                        ...$in.state,
-                        resolve_state: $ctx.run.state,
-                        prepared: $ctx.run.kind == Resolve.StepKind.Prepare
-                    },
-                    resolve: $ctx.run
-                }}
-            />
-        </If>
+    <Loop on={!$in.done}>
+        <Call module="loop_step" />
+    </Loop>
 
-        <Call
-            module="advance"
-            in={{
-                request: $in.request,
-                index: $in.state.index,
-                source_type: $in.state.source_type,
-                resolved: $ctx.run.type_id
-            }}
-        />
+    <Call module="finish_loop" />
 
-        <Return value={$ctx.advance} />
-    </If>
-
-    <Call
-        module="advance"
-        in={{
-            request: $in.request,
-            index: $in.state != null ? $in.state.index : 0,
-            source_type: $in.state != null ? $in.state.source_type : null
-        }}
-    />
-
-    <Return value={$ctx.advance} />
+    <Return value={$ctx.finish_loop} />
 </Module>

@@ -1,6 +1,5 @@
 import type { SpanSource } from "../projections/site"
 import type { Site } from "../projections/site"
-import type { IndexInput } from "../sequences/model"
 import type { EffectInput, Input } from "./model"
 
 export type Replay = Input.Omit("start") & {
@@ -20,20 +19,12 @@ export type Application = EffectInput & {
     value: u32
 }
 
-export type Immediate = IndexInput & {
-    value: u32
-}
-
 export type ApplicationOutcome = {
     site: Site,
     declared: bool,
     left: u32,
     right: u32,
     message?: string
-}
-
-export type Outcome = ApplicationOutcome & {
-    append: bool
 }
 
 export type StepInput = {

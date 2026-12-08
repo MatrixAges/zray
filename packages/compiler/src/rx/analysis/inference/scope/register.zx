@@ -2,10 +2,21 @@ import { Collision, Status } from "../bindings/model"
 import inspect from "../bindings/node"
 import collision from "./collision"
 
+import type { Topology } from "../bindings/model"
 import type { DeferredPair, Input, Output } from "./registration"
 
 export default function (in: Input): Output {
-    const { topology, active, incoming } = in
+    const { graph, active, incoming } = in
+
+    const nodes = graph.nodes
+
+    const topology: Topology = {
+        graph: {
+            kinds: nodes.kinds,
+            arguments: nodes.arguments
+        },
+        parents: nodes.parents
+    }
 
     const deferred: DeferredPair[] = []
     const conflict_row: u64? = null

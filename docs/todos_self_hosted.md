@@ -194,7 +194,7 @@ flowchart TD
         - [ ] **轨道 `SH4-D`：`inference/types.zig`（1,094L）与 `sequences.zig` 自举清零（OWNS: `packages/compiler/src/rx/analysis/inference/{types*,sequences*,unification}`）**
             - [ ] 将路径折半并查集状态（平铺 `UfNode[]`）与序列索引表全面迁入纯 ZX 结构与规则，物理删除 `types.zig` / `sequences.zig`
         - [ ] **轨道 `SH4-E`：`inference/object_closure/` 与 `forest/`/`index/`/`solve/` 残留 `.zig` 清零（OWNS: `packages/compiler/src/rx/analysis/inference/{object_closure,forest,index,solve,construction,selection,non_null}`）**
-            - [ ] 将 `object_closure/replay.zig` 等过渡驱动吸收进纯 RX/ZX 闭包推进链并 `git rm`
+            - [x] 将 `object_closure/replay.zig`（347L）与 `inference/bindings.zig`（75L）等过渡驱动吸收进 `RxExecuteInference` + 统一 `GraphState` 闭包推进闭环并整文件 `git rm`（同步清理 `sequences.zig`/`types.zig`/`constraints.zig`/`signatures.zig`/`scope.zig` 并退役 `RxResolveIndex`/`RxKnownLookup`/`RxObjectView`）
 
     - [ ] **`SH-4.3`：`rx/analysis/project/{constraints,mixed}` 与 `rx/analysis/` 剩余收口（并行组：2 轨并行，前置：`SH-4.2` `[x]`）**
         - 执行条件：集中消灭千行大文件 `constraints.zig`（1,180L）与混合项目增量调度器 `mixed/`（`ahead`/`reuse` 等）。

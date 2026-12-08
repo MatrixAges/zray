@@ -5,9 +5,17 @@
 
     <If on={$in.outcome.cursor.phase == Solve.Phase.PropagateConstruction}>
         <Call
+            fn="project_objects"
+            in={{
+                request: $in.request,
+                cache: $in.outcome.cursor.readiness_cache
+            }}
+        />
+
+        <Call
             module="../construction/construct"
             in={{
-                view: $in.request.objects,
+                view: $ctx.project_objects,
                 final: false,
                 state: $in.outcome.cursor.construction,
                 reply: $in.reply != null ? $in.reply.objects : null
@@ -16,17 +24,18 @@
 
         <If on={!$ctx.construct.done}>
             <Call
-                fn="object_step"
-                in={[
-                    {
+                module="step_objects"
+                in={{
+                    request: $in.request,
+                    cursor: {
                         ...$in.outcome.cursor,
                         construction: $ctx.construct.state
                     },
-                    $ctx.construct.outcome
-                ]}
+                    outcome: $ctx.construct.outcome
+                }}
             />
 
-            <Return value={$ctx.object_step} />
+            <Return value={$ctx.step_objects} />
         </If>
 
         <Return
@@ -44,9 +53,17 @@
 
     <If on={$in.outcome.cursor.phase == Solve.Phase.PropagateSelection}>
         <Call
+            fn="project_objects"
+            in={{
+                request: $in.request,
+                cache: $in.outcome.cursor.readiness_cache
+            }}
+        />
+
+        <Call
             module="../selection/select"
             in={{
-                view: $in.request.objects,
+                view: $ctx.project_objects,
                 final: false,
                 state: $in.outcome.cursor.selection,
                 reply: $in.reply != null ? $in.reply.objects : null
@@ -55,17 +72,18 @@
 
         <If on={!$ctx.select.done}>
             <Call
-                fn="object_step"
-                in={[
-                    {
+                module="step_objects"
+                in={{
+                    request: $in.request,
+                    cursor: {
                         ...$in.outcome.cursor,
                         selection: $ctx.select.state
                     },
-                    $ctx.select.outcome
-                ]}
+                    outcome: $ctx.select.outcome
+                }}
             />
 
-            <Return value={$ctx.object_step} />
+            <Return value={$ctx.step_objects} />
         </If>
 
         <If on={$in.outcome.cursor.seeded}>
@@ -98,26 +116,30 @@
     </If>
 
     <If on={$in.outcome.cursor.phase == Solve.Phase.PropagateLengths}>
+        <Call fn="project_lengths" in={$in.request} />
+
         <Call
             module="../projections/advance"
             in={{
-                request: $in.request.lengths,
+                request: $ctx.project_lengths,
                 row: $in.outcome.cursor.next
             }}
         />
 
         <If on={!$ctx.advance.done}>
-            <Return
-                value={{
-                    running: false,
-                    action: Solve.Action.ApplyLength,
-                    cursor: {
+            <Call
+                fn="normalize_length"
+                in={[
+                    {
                         ...$in.outcome.cursor,
                         next: $ctx.advance.next_row
                     },
-                    length: $ctx.advance.application
-                }}
+                    $ctx.advance.application,
+                    null
+                ]}
             />
+
+            <Return value={$ctx.normalize_length} />
         </If>
 
         <Return
@@ -133,26 +155,30 @@
         />
     </If>
 
+    <Call fn="project_indexes" in={$in.request} />
+
     <Call
         module="../index/advance"
         in={{
-            request: $in.request.indexes,
+            request: $ctx.project_indexes,
             row: $in.outcome.cursor.next
         }}
     />
 
     <If on={!$ctx.advance.done}>
-        <Return
-            value={{
-                running: false,
-                action: Solve.Action.Index,
-                cursor: {
+        <Call
+            fn="normalize_index"
+            in={[
+                {
                     ...$in.outcome.cursor,
                     next: $ctx.advance.next_row
                 },
-                index: $ctx.advance
-            }}
+                $ctx.advance,
+                null
+            ]}
         />
+
+        <Return value={$ctx.normalize_index} />
     </If>
 
     <If on={$in.request.revision != $in.outcome.cursor.revision}>

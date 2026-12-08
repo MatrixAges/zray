@@ -1,0 +1,27 @@
+import type { GraphState } from "../solve/views"
+import type { Request as Output } from "./workflow"
+
+export type GraphRequest = {
+    graph: GraphState,
+    members: u32[],
+    remaining?: u64
+}
+
+export type Input = GraphRequest
+
+export default function (in: Input): Output {
+    const { nodes, tables, known } = in.graph
+
+    const base = tables.base
+
+    return {
+        members: in.members,
+        types: {
+            kinds: base.kinds,
+            children: base.first
+        },
+        remaining: in.remaining,
+        end: nodes.parents.length,
+        table: known
+    }
+}

@@ -10,17 +10,20 @@
     </If>
 
     <If on={$in.outcome.cursor.phase == Solve.Phase.PropagateBindingsValidate}>
-        <Call module="../bindings/validate" in={$in.request.bindings} />
+        <Call fn="project_bindings" in={$in.request} />
+
+        <Call module="../bindings/validate" />
 
         <If on={$ctx.validate != null}>
-            <Return
-                value={{
-                    running: false,
-                    action: Solve.Action.RejectBinding,
-                    cursor: $in.outcome.cursor,
-                    binding_diagnostic: $ctx.validate
-                }}
+            <Call
+                fn="reject_binding"
+                in={[
+                    $in.outcome.cursor,
+                    $ctx.validate
+                ]}
             />
+
+            <Return value={$ctx.reject_binding} />
         </If>
 
         <Return
@@ -38,38 +41,43 @@
     </If>
 
     <If on={$in.outcome.cursor.phase == Solve.Phase.PropagateBindings}>
+        <Call fn="project_bindings" in={$in.request} />
+
         <Call
             module="../bindings/run"
             in={{
-                view: $in.request.bindings,
+                view: $ctx.project_bindings,
                 final: false,
                 start: $in.outcome.cursor.next
             }}
         />
 
         <If on={$ctx.run.diagnostic != null}>
-            <Return
-                value={{
-                    running: false,
-                    action: Solve.Action.RejectBinding,
-                    cursor: $in.outcome.cursor,
-                    binding_diagnostic: $ctx.run.diagnostic
-                }}
+            <Call
+                fn="reject_binding"
+                in={[
+                    $in.outcome.cursor,
+                    $ctx.run.diagnostic
+                ]}
             />
+
+            <Return value={$ctx.reject_binding} />
         </If>
 
         <If on={!$ctx.run.done}>
-            <Return
-                value={{
-                    running: false,
-                    action: Solve.Action.UnifyBinding,
-                    cursor: {
+            <Call
+                fn="unify_binding"
+                in={[
+                    {
                         ...$in.outcome.cursor,
                         next: $ctx.run.next_start
                     },
-                    unify: $ctx.run.unify
-                }}
+                    $ctx.run.unify,
+                    $in.request.pending.bindings.lookup_values
+                ]}
             />
+
+            <Return value={$ctx.unify_binding} />
         </If>
 
         <If on={$in.outcome.cursor.seeded}>
@@ -100,33 +108,31 @@
     </If>
 
     <If on={$in.outcome.cursor.phase == Solve.Phase.PropagateNonNull}>
+        <Call fn="project_non_null" in={$in.request} />
+
         <Call
             module="../non_null/replay"
             in={{
-                view: $in.request.non_null,
+                view: $ctx.project_non_null,
                 infer_source: false,
                 next: $in.outcome.cursor.next
             }}
         />
 
         <If on={!$ctx.replay.done}>
-            <Return
-                value={{
-                    running: false,
-                    action: Solve.Action.NonNull,
-                    cursor: {
+            <Call
+                fn="normalize_non_null"
+                in={[
+                    {
                         ...$in.outcome.cursor,
                         next: $ctx.replay.next
                     },
-                    non_null: $ctx.replay.pick([
-                        "infer",
-                        "register",
-                        "row",
-                        "left",
-                        "right"
-                    ])
-                }}
+                    $ctx.replay,
+                    null
+                ]}
             />
+
+            <Return value={$ctx.normalize_non_null} />
         </If>
 
         <Return
@@ -143,26 +149,30 @@
     </If>
 
     <If on={$in.outcome.cursor.phase == Solve.Phase.PropagateSequences}>
+        <Call fn="project_sequences" in={$in.request} />
+
         <Call
             module="../sequences/advance"
             in={{
-                request: $in.request.sequences,
+                request: $ctx.project_sequences,
                 row: $in.outcome.cursor.next
             }}
         />
 
         <If on={$ctx.advance.diagnostic != null || !$ctx.advance.done}>
-            <Return
-                value={{
-                    running: false,
-                    action: Solve.Action.ExpectSequence,
-                    cursor: {
+            <Call
+                fn="normalize_sequence"
+                in={[
+                    {
                         ...$in.outcome.cursor,
                         next: $ctx.advance.next_row
                     },
-                    sequence: $ctx.advance
-                }}
+                    $ctx.advance,
+                    null
+                ]}
             />
+
+            <Return value={$ctx.normalize_sequence} />
         </If>
 
         <Return

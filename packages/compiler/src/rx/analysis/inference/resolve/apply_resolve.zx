@@ -1,0 +1,78 @@
+import integers from "std:integer"
+
+import { Kind } from "../unification/model"
+import applyIndex from "./apply_index"
+
+import type { Table as TypeTable } from "core/type_table/model"
+import type { ApplyInput as Input, Session as Resolver } from "./model"
+
+export type Output = Resolver
+
+export default function (in: Input): Output {
+    const { resolver, outcome } = in
+
+    const delta_plan = outcome.publication
+
+    const base: TypeTable = match {
+        delta_plan == null => resolver.tables.base,
+        _ => ({
+            kinds: resolver.tables.base.kinds.concat(delta_plan.delta.kinds)[0],
+            first: resolver.tables.base.first.concat(delta_plan.delta.first)[0],
+            second: resolver.tables.base.second.concat(delta_plan.delta.second)[0],
+            labels: resolver.tables.base.labels.concat(delta_plan.delta.labels)[0],
+            children: match {
+                delta_plan.delta.children.length == 0 =>
+                    resolver.tables.base.children,
+                _ =>
+                    resolver.tables.base.children.concat(
+                        delta_plan.delta.children
+                    )[0]
+            },
+            field_types: match {
+                delta_plan.delta.field_types.length == 0 =>
+                    resolver.tables.base.field_types,
+                _ =>
+                    resolver.tables.base.field_types.concat(
+                        delta_plan.delta.field_types
+                    )[0]
+            },
+            field_names: match {
+                delta_plan.delta.field_names.length == 0 =>
+                    resolver.tables.base.field_names,
+                _ =>
+                    resolver.tables.base.field_names.concat(
+                        delta_plan.delta.field_names
+                    )[0]
+            },
+            names: match {
+                delta_plan.delta.names.length == 0 =>
+                    resolver.tables.base.names,
+                _ =>
+                    resolver.tables.base.names.concat(delta_plan.delta.names)[0]
+            }
+        })
+    }
+
+    const base_index = applyIndex({
+        current: resolver.base_index,
+        refreshed: outcome.refreshed,
+        insertion: outcome.insertion
+    })
+
+    const node = integers.widen(outcome.node)
+    const type_id = outcome.type_id ?? 0
+
+    return {
+        ...resolver,
+        graph: {
+            ...resolver.graph,
+            kinds: resolver.graph.kinds.with(node, Kind.Known),
+            arguments: resolver.graph.arguments.with(node, type_id)
+        },
+        tables: {
+            ...resolver.tables,
+            base
+        },
+        base_index
+    }
+}

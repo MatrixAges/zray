@@ -108,6 +108,18 @@
                 <Return value={$ctx.wrap_signatures} />
             </If>
         </Case>
+
+        <Case value={Kind.RequestKind.Compact}>
+            <Call fn="unwrap_compact" in={$in} />
+
+            <If on={$ctx.unwrap_compact != null}>
+                <Call fn="../../compact_reachable" in={$ctx.unwrap_compact} />
+
+                <Call fn="wrap_compact" />
+
+                <Return value={$ctx.wrap_compact} />
+            </If>
+        </Case>
     </Switch>
 
     <Call fn="wrap_reuse" in={Model.Reuse.Fresh} />

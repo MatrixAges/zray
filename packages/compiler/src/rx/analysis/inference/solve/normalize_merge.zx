@@ -1,0 +1,46 @@
+import integers from "std:integer"
+
+import { Action, WrapLeft, WrapRight } from "./model"
+import { SpanSource } from "./span_site"
+
+import type { MergeRequest } from "../assignment/application/workflow"
+import type { Cursor, StepOutcome as Output } from "./model"
+
+export type Input = [Cursor, MergeRequest?]
+
+export default function (in: Input): Output {
+    const [cursor, maybe_merge] = in
+
+    if (maybe_merge == null) {
+        return {
+            running: true,
+            action: Action.Step,
+            cursor
+        }
+    }
+
+    const merge = maybe_merge
+    const left = integers.narrow(merge.row)
+
+    return {
+        running: false,
+        action: Action.Unify,
+        cursor,
+        unify: {
+            items: [
+                {
+                    left,
+                    right: merge.right,
+                    left_wrap: WrapLeft.None,
+                    right_wrap: WrapRight.None,
+                    layers: 0,
+                    site: {
+                        source: SpanSource.Node,
+                        row: merge.row
+                    },
+                    unify: true
+                }
+            ]
+        }
+    }
+}

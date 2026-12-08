@@ -3,9 +3,12 @@ import candidate from "./candidate"
 import candidates from "./candidates"
 import { implicit_input_name } from "./const"
 
+import type { Topology } from "../bindings/model"
+import type { GraphState } from "../solve/views"
 import type { LookupResult as Output, Query } from "./model"
 
-export type Input = Query & {
+export type Input = Query.Omit("topology") & {
+    graph: GraphState,
     facts: string[],
     identifier: bool
 }
@@ -14,7 +17,15 @@ export default function (in: Input): Output {
     const missing: u32? = null
     const active = in.active
     const name = in.name
-    const topology = in.topology
+    const nodes = in.graph.nodes
+
+    const topology: Topology = {
+        graph: {
+            kinds: nodes.kinds,
+            arguments: nodes.arguments
+        },
+        parents: nodes.parents
+    }
 
     const matches = loop({
         next: in.start,

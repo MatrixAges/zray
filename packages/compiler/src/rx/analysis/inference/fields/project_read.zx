@@ -1,0 +1,44 @@
+import integers from "std:integer"
+
+import { Kind } from "../unification/model"
+
+import type { GraphState } from "../solve/views"
+import type { Inferred, Input as Output } from "./view"
+import type { ReadInput } from "./workflow"
+
+export type Input = ReadInput
+
+export default function (in: Input): Output {
+    const { nodes, tables } = in.graph
+
+    const index = integers.widen(in.root)
+    const kind = nodes.kinds[index]
+    const storage = nodes.fields[index]
+    const members = nodes.members[index]
+
+    const inferred: Inferred? = match {
+        kind != Kind.Object => null,
+        storage != null => {
+            names: storage.names.slice(0, members.length),
+            values: members,
+            capacity: storage.names.length,
+            published: storage.published
+        },
+        _ => null
+    }
+
+    return {
+        kind,
+        argument: nodes.arguments[index],
+        restricted: nodes.allowed[index] != null,
+        inferred_count: kind == Kind.Object ? members.length : 0,
+        inferred,
+        types: tables.base.pick([
+            "kinds",
+            "first",
+            "second",
+            "field_names",
+            "field_types"
+        ])
+    }
+}

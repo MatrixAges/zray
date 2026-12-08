@@ -2,21 +2,34 @@ import accepts from "../../optional/known"
 import endpoint from "./endpoint"
 import { Action } from "./model"
 
-import type { Iteration, Result } from "./model"
+import type { Graph } from "../../optional/model"
+import type { AdvanceInput, Result } from "./model"
 
-export type Input = Iteration
+export type Input = AdvanceInput
 
 export type Output = Result
 
 export default function (in: Input): Output {
-    const { graph, left, right, parents } = in.request.columns
+    const { left, right } = in.state.request.columns
 
-    const source: u32? = in.source_type == null ? in.resolved : in.source_type
-    const target: u32? = in.source_type == null ? null : in.resolved
+    const resolver = in.state.resolver
+
+    const graph: Graph = {
+        kinds: resolver.graph.kinds,
+        arguments: resolver.graph.arguments,
+        types: {
+            kinds: resolver.tables.base.kinds,
+            children: resolver.tables.base.first
+        }
+    }
+
+    const parents = resolver.parents
+    const source: u32? = in.state.source_type == null ? in.resolved : in.state.source_type
+    const target: u32? = in.state.source_type == null ? null : in.resolved
     const no_node: u32 = 0
 
     return loop({
-        index: in.index,
+        index: in.state.index,
         source_type: source,
         target_type: target,
         node: no_node,
@@ -25,16 +38,16 @@ export default function (in: Input): Output {
         while: state => state.action == Action.Scan && state.index < left.length,
         next: state => {
             if (state.source_type == null) {
-                const source = endpoint({
+                const src = endpoint({
                     graph,
                     parents,
                     value: left[state.index]
                 })
 
-                state.source_type = source.known
+                state.source_type = src.known
 
-                if (source.known == null) {
-                    state.node = source.node
+                if (src.known == null) {
+                    state.node = src.node
                     state.action = Action.Resolve
                 }
             }

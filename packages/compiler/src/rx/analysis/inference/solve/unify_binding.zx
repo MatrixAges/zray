@@ -1,0 +1,43 @@
+import { Action, WrapLeft, WrapRight } from "./model"
+import { SpanSource } from "./span_site"
+
+import type { Unify } from "../bindings/workflow"
+import type { Cursor, StepOutcome as Output } from "./model"
+
+export type Input = [Cursor, Unify?, u32[]]
+
+export default function (in: Input): Output {
+    const [cursor, maybe_unify, lookup_values] = in
+
+    if (maybe_unify == null) {
+        return {
+            running: true,
+            action: Action.Step,
+            cursor
+        }
+    }
+
+    const unify = maybe_unify
+
+    return {
+        running: false,
+        action: Action.Unify,
+        cursor,
+        unify: {
+            items: [
+                {
+                    left: lookup_values[unify.row],
+                    right: unify.right,
+                    left_wrap: WrapLeft.None,
+                    right_wrap: WrapRight.None,
+                    layers: 0,
+                    site: {
+                        source: SpanSource.BindingLookup,
+                        row: unify.row
+                    },
+                    unify: true
+                }
+            ]
+        }
+    }
+}

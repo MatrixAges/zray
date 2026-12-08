@@ -1,0 +1,30 @@
+<Module>
+    <Type from="model" as="Solve" />
+    <Type from="../object_closure/action" as="Objects" />
+
+    <Args in={Solve.ObjectStepInput} out={Solve.StepOutcome} />
+
+    <If on={$in.outcome != null}>
+        <If on={$in.outcome.action == Objects.ObjectAction.UpdateReadiness}>
+            <Call fn="build_readiness_update" in={$in} />
+
+            <Call module="../object_closure/update" />
+
+            <Return
+                value={{
+                    running: true,
+                    action: Solve.Action.Step,
+                    cursor: {
+                        ...$in.cursor,
+                        readiness_cache: $ctx.update.cache
+                    },
+                    ready_reply: $ctx.update.ready
+                }}
+            />
+        </If>
+    </If>
+
+    <Call fn="object_step" in={$in} />
+
+    <Return value={$ctx.object_step} />
+</Module>

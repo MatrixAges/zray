@@ -13,22 +13,24 @@
             ready_queue: $in.outcome.cursor.watch_ready,
             ready_index: $in.outcome.cursor.watch_ready_index,
             watch: $in.request.watch,
-            parents: $in.request.lengths.parents,
-            kinds: $in.request.lengths.kinds,
-            nonnull_sources: $in.request.non_null.sources,
-            sequence_values: $in.request.sequences.values,
-            length_targets: $in.request.lengths.targets,
-            index_targets: $in.request.indexes.targets,
-            index_resolved: $in.request.indexes.resolved
+            parents: $in.request.graph.nodes.parents,
+            kinds: $in.request.graph.nodes.kinds,
+            nonnull_sources: $in.request.pending.non_null.sources,
+            sequence_values: $in.request.pending.sequences.values,
+            length_targets: $in.request.pending.lengths.targets,
+            index_targets: $in.request.pending.indexes.targets,
+            index_resolved: $in.request.pending.indexes.resolved
         }}
     />
 
     <If on={$ctx.next.ready != null}>
         <If on={$ctx.next.ready.lane == Watch.WatchLane.NonNull}>
+            <Call fn="project_non_null" in={$in.request} />
+
             <Call
                 module="../non_null/replay"
                 in={{
-                    view: $in.request.non_null,
+                    view: $ctx.project_non_null,
                     infer_source: false,
                     next: $ctx.next.ready.row,
                     single: true
@@ -36,11 +38,10 @@
             />
 
             <If on={!$ctx.replay.done}>
-                <Return
-                    value={{
-                        running: false,
-                        action: Solve.Action.NonNull,
-                        cursor: {
+                <Call
+                    fn="normalize_non_null"
+                    in={[
+                        {
                             ...$in.outcome.cursor,
                             watch_seeded: true,
                             watched_lengths: $ctx.next.watched_lengths,
@@ -48,16 +49,12 @@
                             watch_ready_index: $ctx.next.ready_index,
                             watch_ready: $ctx.next.ready_queue
                         },
-                        non_null: $ctx.replay.pick([
-                            "infer",
-                            "register",
-                            "row",
-                            "left",
-                            "right"
-                        ]),
-                        watch_update: $ctx.next.update
-                    }}
+                        $ctx.replay,
+                        $ctx.next.update
+                    ]}
                 />
+
+                <Return value={$ctx.normalize_non_null} />
             </If>
 
             <If on={$ctx.next.update == null}>
@@ -95,21 +92,22 @@
         </If>
 
         <If on={$ctx.next.ready.lane == Watch.WatchLane.Sequence}>
+            <Call fn="project_sequences" in={$in.request} />
+
             <Call
                 module="../sequences/advance"
                 in={{
-                    request: $in.request.sequences,
+                    request: $ctx.project_sequences,
                     row: $ctx.next.ready.row,
                     single: true
                 }}
             />
 
             <If on={$ctx.advance.diagnostic != null || !$ctx.advance.done}>
-                <Return
-                    value={{
-                        running: false,
-                        action: Solve.Action.ExpectSequence,
-                        cursor: {
+                <Call
+                    fn="normalize_sequence"
+                    in={[
+                        {
                             ...$in.outcome.cursor,
                             watch_seeded: true,
                             watched_lengths: $ctx.next.watched_lengths,
@@ -117,10 +115,12 @@
                             watch_ready_index: $ctx.next.ready_index,
                             watch_ready: $ctx.next.ready_queue
                         },
-                        sequence: $ctx.advance,
-                        watch_update: $ctx.next.update
-                    }}
+                        $ctx.advance,
+                        $ctx.next.update
+                    ]}
                 />
+
+                <Return value={$ctx.normalize_sequence} />
             </If>
 
             <If on={$ctx.next.update == null}>
@@ -158,21 +158,22 @@
         </If>
 
         <If on={$ctx.next.ready.lane == Watch.WatchLane.Length}>
+            <Call fn="project_lengths" in={$in.request} />
+
             <Call
                 module="../projections/advance"
                 in={{
-                    request: $in.request.lengths,
+                    request: $ctx.project_lengths,
                     row: $ctx.next.ready.row,
                     single: true
                 }}
             />
 
             <If on={!$ctx.advance.done}>
-                <Return
-                    value={{
-                        running: false,
-                        action: Solve.Action.ApplyLength,
-                        cursor: {
+                <Call
+                    fn="normalize_length"
+                    in={[
+                        {
                             ...$in.outcome.cursor,
                             watch_seeded: true,
                             watched_lengths: $ctx.next.watched_lengths,
@@ -180,10 +181,12 @@
                             watch_ready_index: $ctx.next.ready_index,
                             watch_ready: $ctx.next.ready_queue
                         },
-                        length: $ctx.advance.application,
-                        watch_update: $ctx.next.update
-                    }}
+                        $ctx.advance.application,
+                        $ctx.next.update
+                    ]}
                 />
+
+                <Return value={$ctx.normalize_length} />
             </If>
 
             <If on={$ctx.next.update == null}>
@@ -220,21 +223,22 @@
             />
         </If>
 
+        <Call fn="project_indexes" in={$in.request} />
+
         <Call
             module="../index/advance"
             in={{
-                request: $in.request.indexes,
+                request: $ctx.project_indexes,
                 row: $ctx.next.ready.row,
                 single: true
             }}
         />
 
         <If on={!$ctx.advance.done}>
-            <Return
-                value={{
-                    running: false,
-                    action: Solve.Action.Index,
-                    cursor: {
+            <Call
+                fn="normalize_index"
+                in={[
+                    {
                         ...$in.outcome.cursor,
                         watch_seeded: true,
                         watched_lengths: $ctx.next.watched_lengths,
@@ -242,10 +246,12 @@
                         watch_ready_index: $ctx.next.ready_index,
                         watch_ready: $ctx.next.ready_queue
                     },
-                    index: $ctx.advance,
-                    watch_update: $ctx.next.update
-                }}
+                    $ctx.advance,
+                    $ctx.next.update
+                ]}
             />
+
+            <Return value={$ctx.normalize_index} />
         </If>
 
         <If on={$ctx.next.update == null}>

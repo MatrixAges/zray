@@ -1,0 +1,49 @@
+import integers from "std:integer"
+
+import emptyIndex from "../../../../zx/analysis/semantic/types/index/empty"
+
+import type {
+    Link,
+    TypeHashIndex
+} from "../../../../zx/analysis/semantic/types/index/model"
+
+export type Input = {
+    current?: TypeHashIndex,
+    refreshed?: TypeHashIndex,
+    insertion?: Link
+}
+
+export type Output = TypeHashIndex?
+
+export default function (in: Input): Output {
+    const { current, refreshed, insertion } = in
+
+    if (refreshed == null && insertion == null) {
+        return current
+    }
+
+    const started = refreshed ?? (current ?? emptyIndex({}))
+
+    if (insertion == null) {
+        return started
+    }
+
+    if (insertion.hash == 0) {
+        return {
+            buckets: started.buckets,
+            next_in_bucket: started.next_in_bucket.push(0)[0],
+            hashes: started.hashes.push(0)[0]
+        }
+    }
+
+    return {
+        buckets: started.buckets.with(
+            insertion.slot,
+            integers.narrow(started.hashes.length + 1)
+        ),
+        next_in_bucket: started.next_in_bucket.push(
+            started.buckets[insertion.slot]
+        )[0],
+        hashes: started.hashes.push(insertion.hash)[0]
+    }
+}

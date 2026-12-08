@@ -1,5 +1,4 @@
 import integers from "std:integer"
-import memory from "memory"
 
 import { Action } from "../unification/application/model"
 import { Kind } from "../unification/model"
@@ -23,7 +22,7 @@ export default function (in: Input): Output {
 
         const incoming: string[] = match {
             storage == null => [],
-            _ => memory.borrowStringRange(storage.names, 0, frame.left_members.length)
+            _ => storage.names.slice(0, frame.left_members.length)
         }
 
         return {
@@ -38,20 +37,12 @@ export default function (in: Input): Output {
 
     const existing: string[] = match {
         left_storage == null => [],
-        _ => memory.borrowStringRange(
-            left_storage.names,
-            0,
-            frame.left_members.length
-        )
+        _ => left_storage.names.slice(0, frame.left_members.length)
     }
 
     const incoming: string[] = match {
         right_storage == null => [],
-        _ => memory.borrowStringRange(
-            right_storage.names,
-            0,
-            frame.right_members.length
-        )
+        _ => right_storage.names.slice(0, frame.right_members.length)
     }
 
     return {

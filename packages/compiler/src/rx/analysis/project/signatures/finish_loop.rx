@@ -1,0 +1,56 @@
+<Module>
+    <Type from="model" as="Signatures" />
+
+    <Type
+        from="../../../../zx/analysis/semantic/merging/publication/model"
+        as="Publication"
+    />
+
+    <Args in={Signatures.LoopState} out={Signatures.StepOutcome} />
+
+    <If on={$in.reject != null}>
+        <Return
+            value={{
+                reject: $in.reject
+            }}
+        />
+    </If>
+
+    <If on={$in.resolver.tables.base.kinds.length == $in.base_counts.kinds}>
+        <Return
+            value={{
+                table: $in.table
+            }}
+        />
+    </If>
+
+    <Call
+        fn="../../inference/resolve/build_delta"
+        in={{
+            resolver: $in.resolver,
+            base_counts: $in.base_counts
+        }}
+    />
+
+    <Call
+        fn="../../../../zx/analysis/semantic/merging/empty_origins"
+        in={{}}
+    />
+
+    <Call
+        module="../../../../zx/analysis/semantic/merging/publication/write"
+        in={{
+            delta: $ctx.build_delta.delta,
+            origins: $ctx.empty_origins,
+            base_labels: $ctx.build_delta.base_labels,
+            text_mode: Publication.TextMode.Own
+        }}
+    />
+
+    <Return
+        value={{
+            table: $in.table,
+            publication: $ctx.write
+        }}
+    />
+</Module>

@@ -22,7 +22,13 @@
         <Call
             module="../bindings/require"
             in={{
-                topology: $in.topology,
+                topology: {
+                    graph: {
+                        kinds: $in.graph.nodes.kinds,
+                        arguments: $in.graph.nodes.arguments
+                    },
+                    parents: $in.graph.nodes.parents
+                },
                 value: $ctx.lookup.value
             }}
         />

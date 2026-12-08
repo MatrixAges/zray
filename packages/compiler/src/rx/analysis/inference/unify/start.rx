@@ -3,15 +3,21 @@
 
     <Args in={Walk.MergeInput} out={Walk.StepState} />
 
+    <Call
+        fn="project_graph"
+        in={[
+            $in.graph,
+            $in.void_type
+        ]}
+    />
+
     <If on={$in.left != null && $in.right != null}>
         <Call
             module="dispatch"
             in={{
-                ...$in.pick([
-                    "depth",
-                    "view",
-                    "forest"
-                ]),
+                depth: $in.depth,
+                view: $ctx.project_graph.view,
+                forest: $ctx.project_graph.forest,
                 left: $in.left,
                 right: $in.right
             }}
@@ -26,8 +32,8 @@
             in={{
                 cursor: {
                     ...$in.cursor,
-                    view: $in.view,
-                    forest: $in.forest
+                    view: $ctx.project_graph.view,
+                    forest: $ctx.project_graph.forest
                 },
                 ...$in.child
             }}

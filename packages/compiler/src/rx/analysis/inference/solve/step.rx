@@ -9,9 +9,12 @@
         <Case value={Solve.Stage.Propagate}>
             <Call module="step_propagate" in={$in} />
 
+            <Call fn="next_reply" in={$ctx.step_propagate.ready_reply} />
+
             <Return
                 value={{
                     request: $in.request,
+                    reply: $ctx.next_reply,
                     outcome: $ctx.step_propagate
                 }}
             />
@@ -20,9 +23,12 @@
         <Case value={Solve.Stage.Defaults}>
             <Call module="step_defaults" in={$in} />
 
+            <Call fn="next_reply" in={$ctx.step_defaults.ready_reply} />
+
             <Return
                 value={{
                     request: $in.request,
+                    reply: $ctx.next_reply,
                     outcome: $ctx.step_defaults
                 }}
             />
@@ -31,9 +37,12 @@
         <Default>
             <Call module="step_finalize" in={$in} />
 
+            <Call fn="next_reply" in={$ctx.step_finalize.ready_reply} />
+
             <Return
                 value={{
                     request: $in.request,
+                    reply: $ctx.next_reply,
                     outcome: $ctx.step_finalize
                 }}
             />

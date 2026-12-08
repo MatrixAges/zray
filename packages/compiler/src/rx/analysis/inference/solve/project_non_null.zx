@@ -1,0 +1,26 @@
+import type { View as NonNull } from "../non_null/model"
+import type { Request } from "./model"
+
+export type Input = Request
+
+export type Output = NonNull
+
+export default function (in: Input): Output {
+    const { graph, pending } = in
+    const { nodes, tables } = graph
+
+    return {
+        graph: {
+            kinds: nodes.kinds,
+            arguments: nodes.arguments,
+            types: {
+                kinds: tables.base.kinds,
+                children: tables.base.first
+            }
+        },
+        parents: nodes.parents,
+        sources: pending.non_null.sources,
+        values: pending.non_null.values,
+        known: graph.known
+    }
+}

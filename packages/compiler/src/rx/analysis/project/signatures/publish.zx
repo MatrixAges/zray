@@ -4,14 +4,14 @@ import { Kind } from "../../inference/unification/model"
 import { Stage } from "./model"
 import publishTasks from "./task_types"
 
-import type { Iteration } from "./model"
+import type { PublishState } from "./model"
 
-export type Input = Iteration
+export type Input = PublishState
 
-export type Output = Iteration
+export type Output = PublishState
 
 export default function (in: Input): Output {
-    const { nodes, ports } = in.request.columns
+    const { ports, parents, kinds, arguments } = in
 
     const unresolved: u32? = null
 
@@ -42,21 +42,21 @@ export default function (in: Input): Output {
             }
             const root = loop({
                 value,
-                parent: nodes.parents[integers.widen(value)]
+                parent: parents[integers.widen(value)]
             }, {
                 while: current => current.value != current.parent,
                 next: current => {
                     current.value = current.parent
-                    current.parent = nodes.parents[integers.widen(current.parent)]
+                    current.parent = parents[integers.widen(current.parent)]
                 },
                 return: current => current.value
             })
             const row = integers.widen(root)
 
-            if (nodes.kinds[row] != Kind.Known) {
+            if (kinds[row] != Kind.Known) {
                 state.unresolved = root
             } else {
-                const type_id = nodes.arguments[row]
+                const type_id = arguments[row]
 
                 switch (stage) {
                     case Stage.Bindings:

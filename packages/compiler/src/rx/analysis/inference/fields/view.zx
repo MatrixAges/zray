@@ -1,6 +1,5 @@
 import integers from "std:integer"
 import { kind_object } from "core/type_table/const"
-import memory from "memory"
 
 import { Kind } from "../unification/model"
 
@@ -106,12 +105,12 @@ export default function (in: Input): Output {
         mode,
         count,
         names: match mode {
-            Mode.Declared => memory.borrowStringRange(types.field_names, first, count),
+            Mode.Declared => types.field_names.slice(first, first + count),
             Mode.Inferred => inferred_names,
             _ => []
         },
         values: match mode {
-            Mode.Declared => memory.borrowU32Range(types.field_types, first, count),
+            Mode.Declared => types.field_types.slice(first, first + count),
             Mode.Inferred => inferred_values,
             _ => []
         },

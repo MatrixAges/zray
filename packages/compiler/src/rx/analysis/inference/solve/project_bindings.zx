@@ -1,0 +1,29 @@
+import type { View as BindingsView } from "../bindings/workflow"
+import type { Request } from "./model"
+
+export type Input = Request
+
+export type Output = BindingsView
+
+export default function (in: Input): Output {
+    const { nodes } = in.graph
+    const { bindings } = in.pending
+
+    return {
+        topology: {
+            graph: {
+                kinds: nodes.kinds,
+                arguments: nodes.arguments
+            },
+            parents: nodes.parents
+        },
+        candidates: bindings.lookup_candidates,
+        values: bindings.lookup_values,
+        collisions: {
+            left: bindings.collisions_left,
+            right: bindings.collisions_right,
+            messages: bindings.collision_messages
+        },
+        uses: bindings.uses
+    }
+}

@@ -3,13 +3,15 @@
 
     <Args in={Solve.DefaultApplyState} out={Solve.StepOutcome} />
 
+    <Call fn="project_assignments" in={$in.request} />
+
     <If on={$in.outcome.cursor.phase == Solve.Phase.InferDefaultsPropagate}>
         <If on={$in.outcome.cursor.merge != null}>
             <Call
                 module="../assignment/application/merge_next"
                 in={{
                     request: {
-                        view: $in.request.assignments.view,
+                        view: $ctx.project_assignments.view,
                         classes: $in.classes.pick([
                             "groups",
                             "representatives"
@@ -21,42 +23,48 @@
             />
 
             <If on={$ctx.merge_next.depth_node != null}>
-                <Return
-                    value={{
-                        running: false,
-                        action: Solve.Action.AssignmentDepth,
+                <Call
+                    fn="reject_node"
+                    in={{
                         cursor: $in.outcome.cursor,
+                        type_construction: false,
+                        code: "unsupported",
+                        message: "type inference nesting exceeds 256 levels",
                         node: $ctx.merge_next.depth_node
                     }}
                 />
+
+                <Return value={$ctx.reject_node} />
             </If>
 
             <If on={$ctx.merge_next.register != null}>
-                <Return
-                    value={{
-                        running: false,
-                        action: Solve.Action.RegisterPayload,
-                        cursor: {
+                <Call
+                    fn="register_payload"
+                    in={[
+                        {
                             ...$in.outcome.cursor,
                             merge: $ctx.merge_next.cursor
                         },
-                        register: $ctx.merge_next.register
-                    }}
+                        $ctx.merge_next.register
+                    ]}
                 />
+
+                <Return value={$ctx.register_payload} />
             </If>
 
             <If on={$ctx.merge_next.merge != null}>
-                <Return
-                    value={{
-                        running: false,
-                        action: Solve.Action.MergeClass,
-                        cursor: {
+                <Call
+                    fn="normalize_merge"
+                    in={[
+                        {
                             ...$in.outcome.cursor,
                             merge: $ctx.merge_next.cursor
                         },
-                        merge_class: $ctx.merge_next.merge
-                    }}
+                        $ctx.merge_next.merge
+                    ]}
                 />
+
+                <Return value={$ctx.normalize_merge} />
             </If>
 
             <If on={$in.request.revision != $in.outcome.cursor.revision}>
@@ -95,7 +103,7 @@
         <Call
             module="../sequences/defaults/run"
             in={{
-                ...$in.request.assignments,
+                ...$ctx.project_assignments,
                 payloads: $in.classes.pick([
                     "initial",
                     "registered"
@@ -108,21 +116,30 @@
         />
 
         <If on={$ctx.run.diagnostic != null}>
-            <Return
-                value={{
-                    running: false,
-                    action: Solve.Action.RejectDiagnostic,
-                    cursor: $in.outcome.cursor,
-                    diagnostic: $ctx.run.diagnostic
-                }}
+            <Call
+                fn="normalize_diagnostic"
+                in={[
+                    $in.outcome.cursor,
+                    $ctx.run.diagnostic
+                ]}
             />
+
+            <Return value={$ctx.normalize_diagnostic} />
         </If>
 
         <If on={$ctx.run.require_list != null}>
+            <Call
+                fn="span_site"
+                in={[
+                    $ctx.run.require_list.site.spans,
+                    $ctx.run.require_list.site.row
+                ]}
+            />
+
             <Return
                 value={{
                     running: false,
-                    action: Solve.Action.RequireSequenceList,
+                    action: Solve.Action.Unify,
                     cursor: {
                         ...$in.outcome.cursor,
                         phase: Solve.Phase.PropagateWatchlist,
@@ -131,7 +148,19 @@
                         classes: null,
                         next: 0
                     },
-                    site_value: $ctx.run.require_list
+                    unify: {
+                        items: [
+                            {
+                                left: $ctx.run.require_list.value,
+                                right: 0,
+                                left_wrap: Solve.WrapLeft.ListPayload,
+                                right_wrap: Solve.WrapRight.None,
+                                layers: 0,
+                                site: $ctx.span_site,
+                                unify: false
+                            }
+                        ]
+                    }
                 }}
             />
         </If>
@@ -152,7 +181,7 @@
     <Call
         module="../assignment/application/materialization/materialize"
         in={{
-            ...$in.request.assignments,
+            ...$ctx.project_assignments,
             payloads: $in.classes.pick([
                 "initial",
                 "registered"
@@ -166,31 +195,33 @@
     />
 
     <If on={$ctx.materialize.diagnostic != null}>
-        <Return
-            value={{
-                running: false,
-                action: Solve.Action.RejectDiagnostic,
-                cursor: $in.outcome.cursor,
-                diagnostic: $ctx.materialize.diagnostic
-            }}
+        <Call
+            fn="normalize_diagnostic"
+            in={[
+                $in.outcome.cursor,
+                $ctx.materialize.diagnostic
+            ]}
         />
+
+        <Return value={$ctx.normalize_diagnostic} />
     </If>
 
     <If
         on={$ctx.materialize.optionals != null &&
             $ctx.materialize.optionals.length != 0}
     >
-        <Return
-            value={{
-                running: false,
-                action: Solve.Action.MaterializeOptional,
-                cursor: {
+        <Call
+            fn="normalize_optional"
+            in={[
+                {
                     ...$in.outcome.cursor,
                     materialization: $ctx.materialize.state
                 },
-                optionals: $ctx.materialize.optionals
-            }}
+                $ctx.materialize.optionals
+            ]}
         />
+
+        <Return value={$ctx.normalize_optional} />
     </If>
 
     <If on={$in.request.revision != $in.outcome.cursor.revision}>

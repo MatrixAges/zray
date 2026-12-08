@@ -1,5 +1,4 @@
 import integers from "std:integer"
-import memory from "memory"
 
 import { Kind } from "../model"
 import { Action } from "./model"
@@ -62,11 +61,10 @@ export default function (in: Input): Output {
     const first = integers.widen(argument)
     const count = integers.widen(in.types.second[type_index])
     const values = action == Action.KnownTuple ? in.types.children : in.types.field_types
-    const right_members = memory.borrowU32Range(values, first, count)
+    const right_members = values.slice(first, first + count)
 
     const right_names = match action {
-        Action.KnownObject =>
-            memory.borrowStringRange(in.types.field_names, first, count),
+        Action.KnownObject => in.types.field_names.slice(first, first + count),
         _ => []
     }
 

@@ -22,8 +22,10 @@ export default function (in: Input): Output {
         root
     })
 
-    const names = view.construction.names[row]
-    const values = view.construction.values[row]
+    const start = view.construction.first[row]
+    const end = start + view.construction.count[row]
+    const names = view.construction.names.slice(start, end)
+    const values = view.construction.values.slice(start, end)
 
     return {
         mode: shape.mode,

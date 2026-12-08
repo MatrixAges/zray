@@ -1,58 +1,35 @@
 import type {
-    OptionalRequest,
+    Plan
+} from "../../../../zx/analysis/semantic/merging/publication/model"
+import type {
+    TypeHashIndex
+} from "../../../../zx/analysis/semantic/types/index/model"
+import type {
     State as MaterializationState
 } from "../assignment/application/materialization/model"
-import type { Request as Assignments } from "../assignment/application/round"
-import type {
-    Cursor as MergeCursor,
-    MergeRequest
-} from "../assignment/application/workflow"
+import type { Cursor as MergeCursor } from "../assignment/application/workflow"
 import type { Created as CreatedClasses } from "../assignment/classes/model"
 import type { State as ClassesState } from "../assignment/classes/request"
-import type { RegisterRequest, Registered } from "../assignment/model"
-import type {
-    Request as Validation,
-    State as ValidationState
-} from "../assignment/validation/model"
-import type {
-    Diagnostic as BindingDiagnostic,
-    Unify,
-    View as BindingsView
-} from "../bindings/workflow"
+import type { Registered } from "../assignment/model"
+import type { ResolvedNode } from "../assignment/validation/model"
 import type { State as ConstructionState } from "../construction/workflow"
-import type {
-    Replay as Indexes,
-    DefaultCandidate,
-    StepOutcome as IndexOutcome
-} from "../index/workflow"
-import type { View as NonNull } from "../non_null/model"
+import type { Outcome as AccessOutcome } from "../fields/workflow"
 import type { ObjectOutcome, StepReply as ObjectsReply } from "../object_closure/action"
-import type { View as Objects } from "../object_closure/replay"
-import type { LengthOutcome } from "../projections/application"
-import type { Replay as Lengths } from "../projections/model"
-import type { Diagnostic as SiteDiagnostic } from "../projections/site"
-import type { Outcome as ResolveOutcome } from "../resolve/model"
+import type { Cache } from "../object_closure/cache"
 import type { State as SelectionState } from "../selection/workflow"
-import type {
-    DefaultSite,
-    Replay as Sequences,
-    StepOutcome as SequenceOutcome
-} from "../sequences/workflow"
 import type { WatchItem, WatchUpdate, WatchView } from "../watchlist/model"
+import type { SpanSite } from "./span_site"
+import type { GraphState, PendingState } from "./views"
 
 export type Request = {
     revision: u64,
     void_revision: u64,
+    object_revision: u64,
+    object_topology: u64,
     has_objects: bool,
     watch: WatchView,
-    bindings: BindingsView,
-    non_null: NonNull,
-    lengths: Lengths,
-    indexes: Indexes,
-    assignments: Assignments,
-    objects: Objects,
-    sequences: Sequences,
-    validation: Validation
+    graph: GraphState,
+    pending: PendingState
 }
 
 export enum Stage {
@@ -99,40 +76,93 @@ export type Cursor = {
     object_check_revision: u64,
     construction?: ConstructionState,
     selection?: SelectionState,
+    readiness_cache?: Cache,
     classes_state?: ClassesState,
     classes?: CreatedClasses,
     merge?: MergeCursor,
-    materialization?: MaterializationState,
-    validation?: ValidationState
+    materialization?: MaterializationState
 }
 
 export enum Action {
     Step,
     Done,
-    UnifyBinding,
-    RejectBinding,
-    NonNull,
-    ExpectSequence,
-    Objects,
-    ApplyLength,
-    Index,
-    AssignmentDepth,
-    RegisterPayload,
-    MergeClass,
-    RequireSequenceList,
-    MaterializeOptional,
-    DefaultIndex,
-    Resolve,
-    RejectDiagnostic,
-    WatchUpdate
+    WatchUpdate,
+    Unify,
+    Expect,
+    Field,
+    Register,
+    Reject
 }
 
-export type NonNullAction = {
-    infer: bool,
-    register: bool,
-    row: u64,
+export enum WrapLeft {
+    None,
+    Known,
+    ListPayload,
+    OpenLength
+}
+
+export enum WrapRight {
+    None,
+    Known,
+    Optional,
+    OptionalLayers
+}
+
+export type UnifyItem = {
     left: u32,
-    right: u32
+    right: u32,
+    left_wrap: WrapLeft,
+    right_wrap: WrapRight,
+    layers: u64,
+    site: SpanSite,
+    unify: bool
+}
+
+export type UnifyEffect = {
+    items: UnifyItem[]
+}
+
+export type FieldExpectations = {
+    sources: u32[],
+    targets: u32[],
+    site: SpanSite
+}
+
+export type ExpectEffect = {
+    sequence_row: u64,
+    declared: bool,
+    repeated: bool,
+    argument: u32,
+    members: u32[]
+}
+
+export type FieldEffect = {
+    source_value: u32,
+    name: string,
+    target: u32,
+    access?: AccessOutcome,
+    object_result: u32,
+    site: SpanSite
+}
+
+export enum RegisterMode {
+    Payload,
+    Source,
+    Members
+}
+
+export type RegisterEffect = {
+    mode: RegisterMode,
+    types: u32[],
+    budget?: u64,
+    site: SpanSite
+}
+
+export type RejectEffect = {
+    type_construction: bool,
+    code: string,
+    message: string,
+    site: SpanSite
 }
 
 export type Reply = {
@@ -150,22 +180,19 @@ export type StepOutcome = {
     running: bool,
     action: Action,
     cursor: Cursor,
-    unify?: Unify,
-    binding_diagnostic?: BindingDiagnostic,
-    non_null?: NonNullAction,
-    sequence?: SequenceOutcome,
-    objects?: ObjectOutcome,
-    length?: LengthOutcome,
-    index?: IndexOutcome,
-    node?: u32,
-    register?: RegisterRequest,
-    merge_class?: MergeRequest,
-    site_value?: DefaultSite,
-    optionals?: OptionalRequest[],
-    default_index?: DefaultCandidate,
-    resolve?: ResolveOutcome,
-    diagnostic?: SiteDiagnostic,
-    watch_update?: WatchUpdate
+    ready_reply?: bool,
+    watch_update?: WatchUpdate,
+    mark_index?: u64,
+    extent_node?: u32,
+    expectations?: FieldExpectations,
+    unify?: UnifyEffect,
+    expect?: ExpectEffect,
+    field?: FieldEffect,
+    register?: RegisterEffect,
+    reject?: RejectEffect,
+    publication?: Plan,
+    resolved_nodes?: ResolvedNode[],
+    base_index?: TypeHashIndex
 }
 
 export type LoopState = {
@@ -176,4 +203,10 @@ export type LoopState = {
 
 export type DefaultApplyState = LoopState & {
     classes: CreatedClasses
+}
+
+export type ObjectStepInput = {
+    request: Request,
+    cursor: Cursor,
+    outcome?: ObjectOutcome
 }
