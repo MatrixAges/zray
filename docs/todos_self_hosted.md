@@ -79,18 +79,19 @@ flowchart TD
 
 ---
 
-## P0 优先专项：编译器无标注生命周期与所有权防崩四项机制（面向生产级防性能悬崖）
+## P0 优先专项：严格无标注生命周期模型（默认借用 + 显式 `copy` + 中间态编译报错 + `<Store>` 共享）
 
-- [ ] **编译器生命周期与所有权防崩机制落地（前置：`todos_diagnosis.md` `[x]`；先小切片试点实测再扩面，保持零标注、零运行时 GC 原则，与独立删 Zig 自举波次分离推进）**
-    - [ ] **机制 1：函数执行期只读临时借用不弱化 + `last-use` 字段自动剥离与移动（OWNS: `packages/genz/src/analysis/{uniqueness,state/ownership,access,expressions}`, `packages/compiler/src/rx/`）**
+- [ ] **严格无标注生命周期与防崩机制落地（前置：`todos_diagnosis.md` `[x]`；分 Step A → Step B 先小切片试点实测再扩面，保持零 `'a` 标注、零运行时 GC 原则，与独立删 Zig 自举波次分离推进）**
+    - [ ] **机制 1（Step A 消除伪共享前置）：函数执行期只读临时借用不弱化 + `last-use` 字段自动剥离与移动（OWNS: `packages/genz/src/analysis/{uniqueness,state/ownership,access,expressions}`, `packages/compiler/src/rx/`）**
         - [ ] 对纯只读且不将引用逃逸到返回值的入参或结构体字段，在函数执行期按 `*const` 临时借用且不发射 `zx_weaken`，返回后调用方保持 `.cap > 0` 独占权（避免大结构体跨调用污染无关兄弟字段）
-        - [ ] 在 `last-use`（源绑定后续不再使用）场景下对解构与 RX `.omit([...])` / 对象展开自动执行字段级 Move / Detach，消除手工“单 ZX 剥离”胶水与 RX `.omit()` 别名导致的内存暴涨
-    - [ ] **机制 2：循环迭代级未逃逸临时 `scratch` Arena 自动 `rewind` 回收（OWNS: `packages/genz/src/analysis/{iteration,statements,expressions}`, `packages/core/src/memory/arena.zig`）**
-        - [ ] 结合逃逸分析识别未逃逸出单次 `loop` / `<Loop>` 迭代的临时数组、字符串拼接与中间集合，自动路由至循环局部 `scratch` Arena 并在每轮迭代末尾调用 `rewindRetainingCapacity` 复用内存
-    - [ ] **机制 3：长循环不可静态唯一化 COW 状态双缓冲防爆兜底（OWNS: `packages/genz/src/analysis/{iteration,store}`, `packages/core/src/memory/arena.zig`）**
-        - [ ] 针对静态无法证明唯一性而持续走 COW 的长生命周期循环状态，复用双缓冲 `evacuate` 思路：在累计分配超过阈值时仅迁移存活状态并释放旧块，将峰值内存约束在 $O(\text{Live})$
-    - [ ] **机制 4：拷贝退化与 `zx_weaken` 默认强诊断（OWNS: `packages/genz/src/analysis/loop_copy`, `packages/cli/src/cli/lint`）**
-        - [ ] 将 `loop_copy` / `--warn-loop-copy` 扩展覆盖 RX `<Loop>` 与热点 `zx_weaken` 退化点并升级为默认 lint/check 提示，直接指出阻止原地更新的存活引用位置与原因
+        - [ ] 在 `last-use`（源绑定后续不再使用）场景下对解构、对象展开与 RX `.omit([...])` 自动执行字段级 Move / Detach，消除手工“单 ZX 剥离”胶水与 RX `.omit()` 别名导致的内存暴涨
+    - [ ] **机制 2（Step B 终局严格禁中间态）：显式复制语法 `copy(expr)` + 隐式 COW 共享中间态编译期硬报错（OWNS: `packages/compiler/src/{zx/frontend,zx/analysis,rx}`, `packages/genz/src/analysis/`）**
+        - [ ] 引入显式复制语法 `copy(expr)`（标量继续自动按值传递，聚合值需要独立副本时必须显式写 `copy(...)`；跨调用内存级共享统一走 `<Store>`）
+        - [ ] 先清零全仓伪共享并将极少数真实快照点显式标出为 `copy(...)`，随后**将任何隐式 COW 共享中间态升级为编译器硬报错**并彻底退役 `zx_weaken` 与隐式 COW 路径
+    - [ ] **机制 3：循环迭代级未逃逸临时 `scratch` Arena 自动 `rewind` 回收（OWNS: `packages/genz/src/analysis/{iteration,statements,expressions}`, `packages/core/src/memory/arena.zig`）**
+        - [ ] 结合逃逸分析识别未逃逸出单次 `loop` / `<Loop>` 迭代的临时数组、字符串拼接与中间集合（含循环内显式 `copy` 产生的临时值），自动路由至循环局部 `scratch` Arena 并在每轮迭代末尾调用 `rewindRetainingCapacity` 复用内存
+    - [ ] **机制 4：精准编译期冲突错误诊断（OWNS: `packages/genz/src/analysis/loop_copy`, `packages/compiler/src/`, `packages/cli/src/cli/lint`）**
+        - [ ] 当消费/修改触发中间态冲突被编译器拒收时，直接给出精准诊断（指出阻止独占转移的后续存活引用位置，并提示改写消除引用、显式 `copy(...)` 或改用 `<Store>`），并覆盖 ZX `loop` 与 RX `<Loop>`
 
 ---
 

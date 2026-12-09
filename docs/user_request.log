@@ -246,3 +246,4 @@ todos_diagnosis.md全部完成后再去做自举todos（todos_self_hosted.md）
 我的意思是 你的100倍优化目标 在耗时上不仅仅要看 zray代码到zig的耗时，更要看zray代码到二进制的总构建耗时
 而且你的100倍优化目标 在内存占用上 不仅仅要看zray到zig的rss 更要看zray代码到二进制的rss
 将编译器生命周期防崩四项机制（函数执行期只读临时借用不弱化+last-use字段自动剥离与RX omit移动、循环迭代级未逃逸scratch Arena自动rewind回收、长循环COW状态双缓冲防爆兜底、拷贝退化与zx_weaken默认强诊断覆盖RX Loop与ZX loop）写入优先执行事项，确保未来开发者自然编写不可变代码时不会轻易触发性能或内存崩坏
+所有权与生命周期采用严格模型：默认只读借用、新增显式复制语法 copy(expr)、内存级共享走 Store、严禁隐式 COW 共享中间态（遇到中间态编译器直接报错），并配合循环迭代级未逃逸 scratch Arena 自动 rewind 回收
