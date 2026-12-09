@@ -1,0 +1,216 @@
+import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeOptional from "core/expression_table/decode/optional"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+
+import readsCall from "./reads_call"
+import readsPush from "./reads_push"
+import readsPushSpan from "./reads_push_span"
+
+import type { Input, Point } from "./model"
+
+export type Output = Point[]
+
+export default function (in: Input): Output {
+    const empty: Point[] = []
+    const first = in.body.prepared.first
+    const stmt_reads = in.body.statement_reads
+
+    const initial_roots = readsPushSpan({
+        roots: empty,
+        first,
+        extra: stmt_reads,
+        base: 0,
+        span: stmt_reads.length
+    })
+
+    const kinds = in.body.expressions.kinds
+
+    return loop({
+        roots: initial_roots,
+        index: 0,
+        flow: in
+    }, {
+        while: state => state.index < kinds.length,
+        next: state => {
+            const index = state.index
+            const body = state.flow.body
+            const expressions = body.expressions
+            const prepared_first = body.prepared.first
+
+            if (body.seen[index]) {
+                const kind = expressions.kinds[index]
+                const lhs = expressions.lhs[index]
+                const rhs = expressions.rhs[index]
+
+                const is_await = kind == ExpressionKind.AwaitTask
+                const is_cancel = kind == ExpressionKind.CancelTask
+
+                const simple_read = match kind {
+                    ExpressionKind.Length => true,
+                    ExpressionKind.Index => true,
+                    ExpressionKind.Unary => true,
+                    ExpressionKind.AwaitTask => true,
+                    ExpressionKind.CancelTask => true,
+                    ExpressionKind.ListUpdate => true,
+                    _ => false
+                }
+
+                if (simple_read) {
+                    const whole =
+                        kind == ExpressionKind.Unary || is_await || is_cancel
+
+                    const target = match kind {
+                        ExpressionKind.ListUpdate => rhs,
+                        _ => lhs
+                    }
+
+                    state.roots = readsPush({
+                        roots: state.roots,
+                        first: prepared_first,
+                        node: target,
+                        whole
+                    })
+
+                    if (kind == ExpressionKind.Index) {
+                        state.roots = readsPush({
+                            roots: state.roots,
+                            first: prepared_first,
+                            node: rhs,
+                            whole: true
+                        })
+                    } else if (kind == ExpressionKind.ListUpdate) {
+                        const pos = integers.widen(lhs)
+
+                        state.roots = readsPush({
+                            roots: state.roots,
+                            first: prepared_first,
+                            node: expressions.extra[pos],
+                            whole: true
+                        })
+                        state.roots = readsPush({
+                            roots: state.roots,
+                            first: prepared_first,
+                            node: expressions.extra[pos + 1],
+                            whole: true
+                        })
+                    }
+                } else if (kind == ExpressionKind.Binary) {
+                    if (decodeBinaryOperator(rhs) != BinaryOperator.Coalesce) {
+                        const pos = integers.widen(lhs)
+
+                        state.roots = readsPush({
+                            roots: state.roots,
+                            first: prepared_first,
+                            node: expressions.extra[pos],
+                            whole: true
+                        })
+                        state.roots = readsPush({
+                            roots: state.roots,
+                            first: prepared_first,
+                            node: expressions.extra[pos + 1],
+                            whole: true
+                        })
+                    }
+                } else if (kind == ExpressionKind.UnionMatch) {
+                    const pos = integers.widen(lhs)
+
+                    state.roots = readsPush({
+                        roots: state.roots,
+                        first: prepared_first,
+                        node: expressions.extra[pos],
+                        whole: true
+                    })
+                } else if (kind == ExpressionKind.UnionValue) {
+                    const payload = decodeOptional(rhs)
+
+                    if (payload != null) {
+                        state.roots = readsPush({
+                            roots: state.roots,
+                            first: prepared_first,
+                            node: payload,
+                            whole: true
+                        })
+                    }
+                } else if (kind == ExpressionKind.Transform) {
+                    state.roots = readsPush({
+                        roots: state.roots,
+                        first: prepared_first,
+                        node: expressions.extra[integers.widen(lhs) + 1],
+                        whole: false
+                    })
+                } else if (kind == ExpressionKind.ListOperation) {
+                    const pos = integers.widen(lhs)
+                    const count = integers.widen(rhs)
+
+                    state.roots = readsPush({
+                        roots: state.roots,
+                        first: prepared_first,
+                        node: expressions.extra[pos + 1],
+                        whole: false
+                    })
+
+                    state.roots = readsPushSpan({
+                        roots: state.roots,
+                        first: prepared_first,
+                        extra: expressions.extra,
+                        base: pos + 2,
+                        span: count
+                    })
+                } else if (kind == ExpressionKind.Call) {
+                    state.roots = readsCall({
+                        roots: state.roots,
+                        flow: state.flow,
+                        pos: integers.widen(lhs)
+                    })
+                } else {
+                    const is_range = match kind {
+                        ExpressionKind.Template => true,
+                        ExpressionKind.List => true,
+                        ExpressionKind.Map => true,
+                        ExpressionKind.Parallel => true,
+                        ExpressionKind.Match => true,
+                        _ => false
+                    }
+
+                    if (is_range) {
+                        const pos = integers.widen(lhs)
+                        const count = integers.widen(rhs)
+                        const base = match kind {
+                            ExpressionKind.Match => pos + 2,
+                            _ => pos
+                        }
+                        const span = match kind {
+                            ExpressionKind.Map => count * 2,
+                            _ => count
+                        }
+
+                        if (kind == ExpressionKind.Match) {
+                            const subj = decodeOptional(expressions.extra[pos])
+
+                            if (subj != null) {
+                                state.roots = readsPush({
+                                    roots: state.roots,
+                                    first: prepared_first,
+                                    node: subj,
+                                    whole: true
+                                })
+                            }
+                        }
+
+                        state.roots = readsPushSpan({
+                            roots: state.roots,
+                            first: prepared_first,
+                            extra: expressions.extra,
+                            base,
+                            span
+                        })
+                    }
+                }
+            }
+
+            state.index += 1
+        },
+        return: state => state.roots
+    })
+}

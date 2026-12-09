@@ -14,6 +14,7 @@ export default function (in: Input): Output {
     const held = memory.borrowListBytes(table.held, index)
     const text_held = memory.borrowListBytes(table.text_held, index)
     const written = memory.borrowListBytes(table.written, index)
+    const read = memory.borrowListBytes(table.read, index)
     const out_held = memory.readColumnU32List(table.out_held, index)
 
     return bytes.join(bytes.fromText(""), [
@@ -24,6 +25,8 @@ export default function (in: Input): Output {
         bytes.mask(text_held, true_byte),
         bytes.encodeU32Le(integers.narrow(written.length)),
         bytes.mask(written, true_byte),
+        bytes.encodeU32Le(integers.narrow(read.length)),
+        bytes.mask(read, true_byte),
         bytes.encodeU32Le(integers.narrow(out_held.length)),
         bytes.encodeU32sLe(out_held),
         bytes.repeat(1, true_byte)

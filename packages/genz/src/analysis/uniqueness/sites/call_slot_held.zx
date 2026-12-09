@@ -1,5 +1,8 @@
 import integers from "std:integer"
 
+import { Role } from "../order/model"
+import slotLiveShallow from "./slot_live_shallow"
+
 import type { Expressions } from "core/expression_table/model"
 import type { Plan } from "./model"
 
@@ -10,6 +13,7 @@ export type Input = {
     held: bool[][],
     text_held: bool[][],
     written: bool[][],
+    read: bool[][],
     out_held: u32[][],
     return_only: bool[],
     symbols: u64,
@@ -87,8 +91,15 @@ export default function (in: Input): Output {
     const end = integers.widen(in.plan.first[root + 1])
 
     const scope = {
+        expressions,
         lo: in.plan.sites.lo,
         hi: in.plan.sites.hi,
+        role: in.plan.sites.role,
+        parent: in.plan.sites.parent,
+        delta: in.plan.sites.delta,
+        held: in.held,
+        written: in.written,
+        read: in.read,
         matrix,
         out_count,
         in_slot: in.in_slot,
@@ -116,15 +127,32 @@ export default function (in: Input): Output {
                 state.o_ready = false
             } else if (!state.o_ready) {
                 if (state.o < state.hi) {
-                    state.p = integers.widen(scope.matrix[state.o])
-                    state.p_end = integers.widen(scope.matrix[state.o + 1])
+                    const live_out =
+                        scope.role[state.k] != Role.argument ||
+                        slotLiveShallow({
+                            expressions: scope.expressions,
+                            held: scope.held,
+                            written: scope.written,
+                            read: scope.read,
+                            parent: scope.parent[state.k],
+                            delta: scope.delta[state.k],
+                            slot: state.o
+                        })
 
-                    if (
-                        state.p > state.p_end || state.p_end > scope.matrix.length
-                    ) {
-                        state.found = true
+                    if (!live_out) {
+                        state.o += 1
                     } else {
-                        state.o_ready = true
+                        state.p = integers.widen(scope.matrix[state.o])
+                        state.p_end = integers.widen(scope.matrix[state.o + 1])
+
+                        if (
+                            state.p > state.p_end ||
+                                state.p_end > scope.matrix.length
+                        ) {
+                            state.found = true
+                        } else {
+                            state.o_ready = true
+                        }
                     }
                 } else {
                     state.k += 1

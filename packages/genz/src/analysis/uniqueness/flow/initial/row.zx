@@ -43,12 +43,14 @@ export default function (in: Input): Output {
     const held: bool[] = []
     const text_held: bool[] = []
     const written: bool[] = []
+    const read: bool[] = []
     const out_held: u32[] = []
 
     const loop_initial = {
         held,
         text_held,
         written,
+        read,
         out_held,
         index: 0
     }
@@ -89,6 +91,7 @@ export default function (in: Input): Output {
 
             state.held = state.held.push(holds)[0]
             state.written = state.written.push(false)[0]
+            state.read = state.read.push(loop_scope.row.external)[0]
 
             if (loop_scope.row.text) {
                 state.text_held = state.text_held.push(text)[0]
@@ -100,6 +103,7 @@ export default function (in: Input): Output {
             "held",
             "text_held",
             "written",
+            "read",
             "out_held"
         ])
     })

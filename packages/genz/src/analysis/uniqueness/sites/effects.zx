@@ -8,6 +8,7 @@ import type { Effects as Output } from "./model"
 export type Input = {
     held: bool[][],
     written: bool[][],
+    read: bool[][],
     return_only: bool[]
 }
 
@@ -19,6 +20,7 @@ export default function (in: Input): Output {
     const result = loop({
         held: in.held,
         written: in.written,
+        read: in.read,
         kinds,
         limits,
         borrow_only,
@@ -28,11 +30,13 @@ export default function (in: Input): Output {
         next: current => {
             const held = current.held[current.index]
             const written = current.written[current.index]
+            const read = current.read[current.index]
             const count = held.length < written.length ? held.length : written.length
 
             const flags = loop({
                 held,
                 written,
+                read,
                 count,
                 observed: true,
                 consumed: true,
@@ -42,8 +46,10 @@ export default function (in: Input): Output {
                     (flags.observed || flags.consumed),
                 next: flags => {
                     const used = flags.held[flags.index] || flags.written[flags.index]
+                    const read_slot =
+                        flags.index < flags.read.length ? flags.read[flags.index] : true
 
-                    flags.observed = flags.observed && !used
+                    flags.observed = flags.observed && !used && read_slot
                     flags.consumed = flags.consumed && used
                     flags.index += 1
                 }

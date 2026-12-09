@@ -15,13 +15,14 @@ outputs: [][]Level = &.{},
 held: []const []const bool,
 text_held: []const []const bool,
 written: []const []const bool,
+read: []const []const bool,
 out_held: []const []const u32,
 return_only: []const bool,
 return_allocations: []const bool = &.{},
 effects: Basis.Effects,
 storage: ?Storage.Model = null,
 pub fn independent(basis: *const Basis) Self {
-    return .{ .held = basis.flow.held, .text_held = basis.flow.text_held, .written = basis.flow.written, .out_held = basis.flow.out_held, .return_only = basis.return_only, .effects = basis.effects };
+    return .{ .held = basis.flow.held, .text_held = basis.flow.text_held, .written = basis.flow.written, .read = basis.flow.read, .out_held = basis.flow.out_held, .return_only = basis.return_only, .effects = basis.effects };
 }
 
 pub const Updates = struct {
@@ -90,6 +91,7 @@ pub const Storage = struct {
             .externals = program.functions.externals,
             .held = @ptrCast(basis.flow.held),
             .written = @ptrCast(basis.flow.written),
+            .read = @ptrCast(basis.flow.read),
             .return_only = std.mem.sliceAsBytes(basis.return_only),
             .return_allocations = std.mem.sliceAsBytes(request.return_allocations),
         } else undefined;
@@ -121,6 +123,7 @@ pub const Storage = struct {
             .held = basis.flow.held,
             .text_held = basis.flow.text_held,
             .written = basis.flow.written,
+            .read = basis.flow.read,
             .out_held = basis.flow.out_held,
             .return_only = basis.return_only,
             .effects = basis.effects,

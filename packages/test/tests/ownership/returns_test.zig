@@ -1429,6 +1429,209 @@ test "csr out_held preserves call-site exclusivity for 50-slot (>2048) structs" 
     );
 }
 
+test "dead overwritten spread field omits weaken and cap zero" {
+    const types_src =
+        \\export type State = {
+        \\  a: u64[],
+        \\  b: u64[]
+        \\}
+        \\export default function (_: void): State {
+        \\  return { a: [], b: [] }
+        \\}
+    ;
+    const replace_src =
+        \\import type { State } from "./types"
+        \\
+        \\export type Input = { state: State, next: u64[] }
+        \\export type Output = State
+        \\
+        \\export default function (in: Input): Output {
+        \\  return { ...in.state, a: in.next }
+        \\}
+    ;
+    const main_src =
+        \\import replaceA from "./replace"
+        \\import type { State } from "./types"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (_: Input): Output {
+        \\  const s: State = { a: [1, 2], b: [10, 20] }
+        \\  const [next_a, _] = s.a.reverse()
+        \\  const res = replaceA({ state: s, next: next_a })
+        \\  return res.a[0] * 100 + res.b[0]
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "types.zx", .source = types_src },
+        .{ .path = "replace.zx", .source = replace_src },
+    }, expectNoWeakenInModulesAndEntry,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 210), out);
+        \\}
+    );
+}
+
+test "read-only helper ignores unread field and omits weaken" {
+    const inspect_src =
+        \\export type Input = { a: u64[], b: u64[] }
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  return in.b[0]
+        \\}
+    ;
+    const main_src =
+        \\import inspectB from "./inspect"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (_: Input): Output {
+        \\  const s = { a: [1, 2], b: [10, 20] }
+        \\  const [next_a, _] = s.a.reverse()
+        \\  return next_a[0] * 100 + inspectB(s)
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "inspect.zx", .source = inspect_src },
+    }, expectNoWeakenInModulesAndEntry,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 210), out);
+        \\}
+    );
+}
+
+test "spread helper that also reads overwritten field still preserves caller snapshot" {
+    const helper_src =
+        \\export type State = { a: u64[], b: u64[] }
+        \\export type Input = { state: State, next: u64[] }
+        \\export type Output = { state: State, sum: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\  const first = in.state.a[0]
+        \\  const updated = { ...in.state, a: in.next }
+        \\  return { state: updated, sum: first + updated.a[0] }
+        \\}
+    ;
+    const main_src =
+        \\import helper from "./helper"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (_: Input): Output {
+        \\  const s = { a: [1, 2], b: [10] }
+        \\  const [rev, _] = s.a.reverse()
+        \\  const res = helper({ state: s, next: rev })
+        \\  return res.sum
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "helper.zx", .source = helper_src },
+    }, null,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 3), out);
+        \\}
+    );
+}
+
+test "transitive read through sub-callee in spread helper preserves caller snapshot" {
+    const leaf_src =
+        \\export type Input = { a: u64[], b: u64[] }
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  return in.a[0]
+        \\}
+    ;
+    const outer_src =
+        \\import leaf from "./leaf"
+        \\
+        \\export type State = { a: u64[], b: u64[] }
+        \\export type Input = { state: State, next: u64[] }
+        \\export type Output = { state: State, sum: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\  const first = leaf(in.state)
+        \\  const updated = { ...in.state, a: in.next }
+        \\  return { state: updated, sum: first + updated.a[0] }
+        \\}
+    ;
+    const main_src =
+        \\import outer from "./outer"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (_: Input): Output {
+        \\  const s = { a: [1, 2], b: [10] }
+        \\  const [rev, _] = s.a.reverse()
+        \\  const res = outer({ state: s, next: rev })
+        \\  return res.sum
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "leaf.zx", .source = leaf_src },
+        .{ .path = "outer.zx", .source = outer_src },
+    }, null,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 3), out);
+        \\}
+    );
+}
+
+test "binary slice equality read protects caller field across earlier mutation" {
+    const eq_src =
+        \\export type Input = { a: u64[], expected: u64[] }
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  return in.a == in.expected ? 1 : 0
+        \\}
+    ;
+    const main_src =
+        \\import eqHelper from "./eq"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (_: Input): Output {
+        \\  const s = { a: [1, 2], expected: [1, 2] }
+        \\  const [rev, _] = s.a.reverse()
+        \\  return rev[0] * 10 + eqHelper(s)
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "eq.zx", .source = eq_src },
+    }, null,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 21), out);
+        \\}
+    );
+}
+
 comptime {
     _ = @import("loans/root.zig");
     _ = @import("reduce/root.zig");

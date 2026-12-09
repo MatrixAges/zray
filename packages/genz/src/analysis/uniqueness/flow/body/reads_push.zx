@@ -1,0 +1,49 @@
+import integers from "std:integer"
+
+import { buffer_slot } from "./const"
+
+import type { Point } from "./model"
+
+export type Input = {
+    roots: Point[],
+    first: u32[],
+    node: u32,
+    whole: bool
+}
+
+export type Output = Point[]
+
+export default function (in: Input): Output {
+    const first = in.first
+    const node_idx = integers.widen(in.node)
+    const count = first[node_idx + 1] - first[node_idx]
+
+    if (count == 0) {
+        return in.roots
+    }
+
+    if (!in.whole) {
+        return in.roots.push({
+            node: in.node,
+            slot: buffer_slot
+        })[0]
+    }
+
+    return loop({
+        roots: in.roots,
+        first,
+        node: in.node,
+        count,
+        slot: integers.narrow(0)
+    }, {
+        while: s => s.slot < s.count,
+        next: s => {
+            s.roots = s.roots.push({
+                node: s.node,
+                slot: s.slot
+            })[0]
+            s.slot += 1
+        },
+        return: s => s.roots
+    })
+}

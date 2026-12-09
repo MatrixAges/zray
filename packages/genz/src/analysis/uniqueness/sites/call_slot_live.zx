@@ -1,0 +1,68 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+
+import callSlotHeld from "./call_slot_held"
+
+import type { Query } from "./model"
+
+export type Input = {
+    query: Query,
+    site: u64,
+    slot: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const query = in.query
+    const sites = query.plan.sites
+    const parent = sites.parent[in.site]
+
+    if (parent == max_u32) {
+        return true
+    }
+
+    const slot_signed =
+        integers.widenSigned(integers.narrow(in.slot)) + sites.delta[in.site]
+
+    if (slot_signed < 0) {
+        return true
+    }
+
+    const parent_idx = integers.widen(parent)
+
+    const callee =
+        integers.widen(
+            query.expressions
+                .extra[integers.widen(
+                    query.expressions.lhs[parent_idx]
+                )]
+        )
+
+    const in_slot = integers.widen(integers.narrowSigned(slot_signed))
+
+    if (callee >= query.read.length) {
+        return true
+    }
+
+    const read_row = query.read[callee]
+
+    if (in_slot >= read_row.length || read_row[in_slot]) {
+        return true
+    }
+
+    return callSlotHeld({
+        plan: query.plan,
+        expressions: query.expressions,
+        counts: query.counts,
+        held: query.held,
+        text_held: query.text_held,
+        written: query.written,
+        read: query.read,
+        out_held: query.out_held,
+        return_only: query.return_only,
+        symbols: query.symbols,
+        call_node: parent_idx,
+        in_slot
+    })
+}

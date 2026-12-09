@@ -38,9 +38,18 @@ export default function (in: Input): Output {
         trusted
     })
 
-    const out_held = vector({
+    const read = checked({
         source,
         start: written.end,
+        stride: byte_width,
+        limit: boolean_limit,
+        mark: false,
+        trusted
+    })
+
+    const out_held = vector({
+        source,
+        start: read.end,
         width: word_width
     })
 
@@ -65,6 +74,8 @@ export default function (in: Input): Output {
         text_held_end: text_held.end,
         written_start: written.start,
         written_end: written.end,
+        read_start: read.start,
+        read_end: read.end,
         out_held_start: out_held.start,
         out_held_end: out_held.end
     }

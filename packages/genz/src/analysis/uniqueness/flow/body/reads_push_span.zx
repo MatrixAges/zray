@@ -1,0 +1,35 @@
+import readsPush from "./reads_push"
+
+import type { Point } from "./model"
+
+export type Input = {
+    roots: Point[],
+    first: u32[],
+    extra: u32[],
+    base: u64,
+    span: u64
+}
+
+export type Output = Point[]
+
+export default function (in: Input): Output {
+    return loop({
+        roots: in.roots,
+        pos: in.base,
+        end: in.base + in.span,
+        extra: in.extra,
+        first: in.first
+    }, {
+        while: s => s.pos < s.end,
+        next: s => {
+            s.roots = readsPush({
+                roots: s.roots,
+                first: s.first,
+                node: s.extra[s.pos],
+                whole: true
+            })
+            s.pos += 1
+        },
+        return: s => s.roots
+    })
+}

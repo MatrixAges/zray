@@ -13,6 +13,17 @@
     />
 
     <Call fn="definitions" in={$ctx.traverse.graph.definitions} />
+
+    <Call
+        fn="statement_reads"
+        in={{
+            control: $in.source.control,
+            expressions: $in.source.expressions,
+            counts: $in.counts,
+            seen: $ctx.traverse.seen
+        }}
+    />
+
     <Call fn="preparation" in={$in} />
 
     <Call module="prepare" />
@@ -22,6 +33,7 @@
             seen: $ctx.traverse.seen,
             definitions: $ctx.definitions,
             results: $ctx.traverse.graph.results,
+            statement_reads: $ctx.statement_reads,
             prepared: $ctx.prepare
         }}
     />

@@ -1,0 +1,67 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    held: bool[][],
+    written: bool[][],
+    read: bool[][],
+    parent: u32,
+    delta: i64,
+    slot: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (in.parent == max_u32) {
+        return true
+    }
+
+    const slot_signed =
+        integers.widenSigned(integers.narrow(in.slot)) + in.delta
+
+    if (slot_signed < 0) {
+        return true
+    }
+
+    const parent = integers.widen(in.parent)
+
+    if (parent >= in.expressions.lhs.length) {
+        return true
+    }
+
+    const lhs = integers.widen(in.expressions.lhs[parent])
+
+    if (lhs >= in.expressions.extra.length) {
+        return true
+    }
+
+    const callee = integers.widen(in.expressions.extra[lhs])
+
+    const tables_ok = (
+        - callee < in.held.length
+        - and callee < in.written.length
+        - and callee < in.read.length
+    )
+
+    if (!tables_ok) {
+        return true
+    }
+
+    const h = in.held[callee]
+    const w = in.written[callee]
+    const r = in.read[callee]
+    const target = integers.widen(integers.narrowSigned(slot_signed))
+
+    const out_of_range =
+        target >= h.length || target >= w.length || target >= r.length
+
+    if (out_of_range) {
+        return true
+    }
+
+    return h[target] || w[target] || r[target]
+}

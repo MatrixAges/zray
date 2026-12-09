@@ -8,12 +8,14 @@ export default function (in: Input): Output {
     const held: bool[][] = []
     const text_held: bool[][] = []
     const written: bool[][] = []
+    const read: bool[][] = []
     const out_held: u32[][] = []
 
     return loop({
         held,
         text_held,
         written,
+        read,
         out_held,
         index: 0
     }, {
@@ -32,6 +34,7 @@ export default function (in: Input): Output {
             state.held = state.held.push(value.held)[0]
             state.text_held = state.text_held.push(value.text_held)[0]
             state.written = state.written.push(value.written)[0]
+            state.read = state.read.push(value.read)[0]
             state.out_held = state.out_held.push(value.out_held)[0]
             state.index += 1
         },
@@ -39,6 +42,7 @@ export default function (in: Input): Output {
             "held",
             "text_held",
             "written",
+            "read",
             "out_held"
         ])
     })

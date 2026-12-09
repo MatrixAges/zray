@@ -2,6 +2,7 @@ import integers from "std:integer"
 
 import { Role } from "../order/model"
 import before from "./before"
+import callSlotLive from "./call_slot_live"
 import consumes from "./consumes"
 import exclusive from "./exclusive"
 
@@ -46,22 +47,32 @@ export default function (in: Input): Output {
                 left: in.left,
                 right
             })) {
-                const ordered = before({
-                    query: in.query,
-                    observation: right,
-                    consumer: in.left
-                })
                 const right_role = sites.role[right]
 
-                pair.found = !ordered || (
-                    right_role != Role.observe &&
-                        consumes({
-                            query: in.query,
-                            site: right,
-                            slot: in.slot,
-                            kind: right_role
-                        })
-                )
+                const live = right_role != Role.argument ||
+                    callSlotLive({
+                        query: in.query,
+                        site: right,
+                        slot: in.slot
+                    })
+
+                if (live) {
+                    const ordered = before({
+                        query: in.query,
+                        observation: right,
+                        consumer: in.left
+                    })
+
+                    pair.found = !ordered || (
+                        right_role != Role.observe &&
+                            consumes({
+                                query: in.query,
+                                site: right,
+                                slot: in.slot,
+                                kind: right_role
+                            })
+                    )
+                }
             }
 
             pair.index += 1

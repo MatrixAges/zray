@@ -1,0 +1,60 @@
+import integers from "std:integer"
+
+import type { Input as FlowInput, Point } from "./model"
+
+export type Input = {
+    roots: Point[],
+    flow: FlowInput,
+    pos: u64
+}
+
+export type Output = Point[]
+
+export default function (in: Input): Output {
+    const expressions = in.flow.body.expressions
+    const callee = expressions.extra[in.pos]
+    const argument = expressions.extra[in.pos + 1]
+    const self = callee == in.flow.function_index
+    const callee_idx = integers.widen(callee)
+
+    const r_row = match self {
+        true => in.flow.current.read,
+        _ => in.flow.read[callee_idx]
+    }
+
+    const w_row = match self {
+        true => in.flow.current.written,
+        _ => in.flow.written[callee_idx]
+    }
+
+    const t_row = match self {
+        true => in.flow.current.text_held,
+        _ => in.flow.text_held[callee_idx]
+    }
+
+    return loop({
+        roots: in.roots,
+        slot: 0,
+        r_row,
+        w_row,
+        t_row,
+        argument
+    }, {
+        while: s => s.slot < s.r_row.length,
+        next: s => {
+            const w_hit = s.slot < s.w_row.length && s.w_row[s.slot]
+            const t_hit = s.slot < s.t_row.length && s.t_row[s.slot]
+            const hit = s.r_row[s.slot] || w_hit || t_hit
+
+            if (hit) {
+                s.roots = s.roots.push({
+                    node: s.argument,
+                    slot: integers.narrow(s.slot)
+                })[0]
+            }
+
+            s.slot += 1
+        },
+        return: s => s.roots
+    })
+}

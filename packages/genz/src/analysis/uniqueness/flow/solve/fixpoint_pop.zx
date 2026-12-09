@@ -39,6 +39,7 @@ export default function (in: Input): Output {
     const held = in.rows.held[slot]
     const text_held = in.rows.text_held[slot]
     const written = in.rows.written[slot]
+    const read = in.rows.read[slot]
     const out_held = in.rows.out_held[slot]
 
     const flags_ok = loop({
@@ -70,7 +71,7 @@ export default function (in: Input): Output {
             return: state => state.ok
         })
 
-    const saturated = flags_ok &&
+    const write_ok = flags_ok &&
         loop({
             position: 0,
             ok: true
@@ -84,8 +85,25 @@ export default function (in: Input): Output {
                 state.position += 1
             },
             return: state => state.ok
-        }) &&
-        out_held.length == 0
+        })
+
+    const read_ok = write_ok &&
+        loop({
+            position: 0,
+            ok: true
+        }, {
+            while: state => state.ok && state.position < read.length,
+            next: state => {
+                if (!read[state.position]) {
+                    state.ok = false
+                }
+
+                state.position += 1
+            },
+            return: state => state.ok
+        })
+
+    const saturated = read_ok && out_held.length == 0
 
     if (saturated) {
         return {

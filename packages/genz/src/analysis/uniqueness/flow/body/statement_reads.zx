@@ -1,0 +1,121 @@
+import integers from "std:integer"
+import { StatementKind } from "core/control_table/model"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    control: Control,
+    expressions: Expressions,
+    counts: u32[],
+    seen: bool[]
+}
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const empty: u32[] = []
+    const kinds = in.control.statement_kinds
+
+    return loop({
+        roots: empty,
+        index: 0,
+        source: in
+    }, {
+        while: state => state.index < kinds.length,
+        next: state => {
+            const stmt_kinds = state.source.control.statement_kinds
+            const kind = stmt_kinds[state.index]
+            const payload =
+                integers.widen(state.source.control.statement_payloads[state.index])
+
+            if (kind == StatementKind.StoreSet) {
+                const expr = state.source.control.setter_values[payload]
+                const idx = integers.widen(expr)
+                const typ = integers.widen(state.source.expressions.types[idx])
+
+                if (state.source.seen[idx] && state.source.counts[typ] != 0) {
+                    state.roots = state.roots.push(expr)[0]
+                }
+            } else if (kind == StatementKind.Switch) {
+                const subj = state.source.control.selection_subjects[payload]
+                const subj_idx = integers.widen(subj)
+                const subj_type =
+                    integers.widen(state.source.expressions.types[subj_idx])
+
+                if (
+                    state.source.seen[subj_idx] &&
+                        state.source.counts[subj_type] != 0
+                ) {
+                    state.roots = state.roots.push(subj)[0]
+                }
+
+                const first =
+                    integers.widen(state.source.control.selection_first[payload])
+                const count =
+                    integers.widen(state.source.control.selection_count[payload])
+
+                state.roots = loop({
+                    roots: state.roots,
+                    pos: first,
+                    end: first + count,
+                    source: state.source
+                }, {
+                    while: s => s.pos < s.end,
+                    next: s => {
+                        const val = s.source.control.case_values[s.pos]
+
+                        if (val != null) {
+                            const v_idx = integers.widen(val)
+                            const v_type =
+                                integers.widen(s.source.expressions.types[v_idx])
+
+                            if (
+                                s.source.seen[v_idx] &&
+                                    s.source.counts[v_type] != 0
+                            ) {
+                                s.roots = s.roots.push(val)[0]
+                            }
+                        }
+
+                        s.pos += 1
+                    },
+                    return: s => s.roots
+                })
+            } else if (kind == StatementKind.Parallel) {
+                const first =
+                    integers.widen(state.source.control.parallel_first[payload])
+                const count =
+                    integers.widen(state.source.control.parallel_count[payload])
+
+                state.roots = loop({
+                    roots: state.roots,
+                    pos: first,
+                    end: first + count,
+                    source: state.source
+                }, {
+                    while: s => s.pos < s.end,
+                    next: s => {
+                        const val = s.source.control.parallel_values[s.pos]
+                        const v_idx = integers.widen(val)
+                        const v_type =
+                            integers.widen(s.source.expressions.types[v_idx])
+
+                        if (
+                            s.source.seen[v_idx] &&
+                                s.source.counts[v_type] != 0
+                        ) {
+                            s.roots = s.roots.push(val)[0]
+                        }
+
+                        s.pos += 1
+                    },
+                    return: s => s.roots
+                })
+            }
+
+            state.index += 1
+        },
+        return: state => state.roots
+    })
+}

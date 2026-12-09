@@ -39,13 +39,37 @@
         />
     </Task>
 
+    <Task name="read" out={$ctx.walk}>
+        <Call fn="reads" in={$in} />
+
+        <Call
+            fn="walk"
+            in={{
+                context: {
+                    body: $in.body,
+                    held: $in.held,
+                    out_held: $in.out_held,
+                    contents: true,
+                    function_index: $in.function_index,
+                    own: $ctx.slot_held.held,
+                    own_out: $ctx.slot_held.out_held,
+                    tracking: false
+                },
+                roots: $ctx.reads,
+                reached: $in.current.read
+            }}
+        />
+    </Task>
+
     <Return
         value={{
             held: $ctx.slot_held.held,
             text_held: $ctx.text.reached,
             written: $ctx.task.written.reached,
+            read: $ctx.task.read.reached,
             out_held: $ctx.slot_held.out_held,
-            changed: $ctx.slot_held.changed || $ctx.task.written.changed
+            changed: $ctx.slot_held.changed || $ctx.task.written.changed ||
+                $ctx.task.read.changed
         }}
     />
 </Module>

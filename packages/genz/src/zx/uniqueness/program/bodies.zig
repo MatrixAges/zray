@@ -102,6 +102,7 @@ pub const Prepared = struct {
             .held = summaries.held,
             .text_held = summaries.text_held,
             .written = summaries.written,
+            .read = summaries.read,
             .out_held = summaries.out_held,
             .effects = zx.facade.ref(@FieldType(Input, "effects"), &summaries.effects),
         };
