@@ -187,51 +187,6 @@
             </If>
         </Case>
 
-        <Case value={Facade.Op.PublicExports}>
-            <Call fn="exec_tagged/support/unwrap_public_exports" in={$in} />
-
-            <If on={$ctx.unwrap_public_exports != null}>
-                <Call
-                    module="../public_exports/build"
-                    in={$ctx.unwrap_public_exports}
-                />
-
-                <Call fn="exec_tagged/support/wrap_public_exports" />
-
-                <Return value={$ctx.wrap_public_exports} />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.GrowthDelivery}>
-            <Call fn="exec_tagged/support/unwrap_growth_delivery" in={$in} />
-
-            <If on={$ctx.unwrap_growth_delivery != null}>
-                <Call
-                    module="../iteration_value/growth/finish"
-                    in={$ctx.unwrap_growth_delivery}
-                />
-
-                <Call fn="exec_tagged/support/wrap_growth_delivery" />
-
-                <Return value={$ctx.wrap_growth_delivery} />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.StateEntryEmit}>
-            <Call fn="exec_tagged/support/unwrap_state_entry_emit" in={$in} />
-
-            <If on={$ctx.unwrap_state_entry_emit != null}>
-                <Call
-                    module="../state/entry/emit/execute"
-                    in={$ctx.unwrap_state_entry_emit}
-                />
-
-                <Call fn="exec_tagged/support/wrap_state_entry_emit" />
-
-                <Return value={$ctx.wrap_state_entry_emit} />
-            </If>
-        </Case>
-
         <Case value={Facade.Op.StateConversionEmit}>
             <Call
                 fn="exec_tagged/support/unwrap_state_conversion_emit"
@@ -240,46 +195,13 @@
 
             <If on={$ctx.unwrap_state_conversion_emit != null}>
                 <Call
-                    module="../state/conversion/emit/execute"
+                    module="../state/conversion/emit/run"
                     in={$ctx.unwrap_state_conversion_emit}
                 />
 
                 <Call fn="exec_tagged/support/wrap_state_conversion_emit" />
 
                 <Return value={$ctx.wrap_state_conversion_emit} />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.IterationTypesEmit}>
-            <Call
-                fn="exec_tagged/support/unwrap_iteration_types_emit"
-                in={$in}
-            />
-
-            <If on={$ctx.unwrap_iteration_types_emit != null}>
-                <Call
-                    module="../iteration/types/emit/execute"
-                    in={$ctx.unwrap_iteration_types_emit}
-                />
-
-                <Call fn="exec_tagged/support/wrap_iteration_types_emit" />
-
-                <Return value={$ctx.wrap_iteration_types_emit} />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.Construction}>
-            <Call fn="exec_tagged/support/unwrap_construction" in={$in} />
-
-            <If on={$ctx.unwrap_construction != null}>
-                <Call
-                    module="../construction/execute"
-                    in={$ctx.unwrap_construction}
-                />
-
-                <Call fn="exec_tagged/support/wrap_construction" />
-
-                <Return value={$ctx.wrap_construction} />
             </If>
         </Case>
     </Switch>

@@ -1,0 +1,172 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+import { Ownership } from "core/symbol_table/model"
+
+import fresh from "../../../../../ast/fresh"
+import effects from "../../../../../ast/rows/effects"
+import readAstOrigin from "../../../../../ast/rows/origin"
+import publishAstRows from "../../../../../ast/rows/publish"
+import { Layout } from "../../../../iteration/parameters/layout"
+import analyzeLoop from "../../../../string_append/analyze_loop"
+
+import type {
+    Request as LoopRequest
+} from "../../../../iteration/workflow/execute/flow_model"
+import type { Evaluation } from "../model"
+import type { HostOp, Pending, StringAppendSetup } from "./model"
+
+export type Input = {
+    eval: Evaluation,
+    pending: Pending,
+    next: LoopRequest
+}
+
+export type Output = {
+    pending: Pending,
+    op: HostOp
+}
+
+/// Updates tracked loop state on each host step and prepares one-shot string-append loop analysis when eligible.
+export default function (in: Input): Output {
+    const { eval, pending, next } = in
+
+    const idx = integers.widen(eval.id)
+    const first = integers.widen(eval.expressions.lhs[idx])
+    const param = eval.expressions.extra[first + 2]
+    const body = eval.expressions.extra[first + 5]
+    const upd = next.update
+
+    const next_ordinary = match {
+        upd != null => upd.projected != null && !upd.projected,
+        _ => pending.step_scope_ordinary
+    }
+
+    const has_fields = pending.has_fields || next.fields != null
+
+    const state_parameters = match {
+        next.begin != null => next.begin.parameters == Layout.State,
+        _ => pending.state_parameters
+    }
+
+    const child_id: u32? = next.child != null ? next.child.id : null
+    const body_idx = integers.widen(body)
+
+    const body_scope = child_id != null &&
+        child_id == body &&
+        eval.expressions.kinds[body_idx] == ExpressionKind.Scope
+
+    const scope_ready = next_ordinary && !has_fields && state_parameters
+    const eval_ready = !eval.inline_lists && eval.collection_loop == null
+    const ready = scope_ready && eval_ready
+    const eligible = !pending.string_append_checked && body_scope && ready
+
+    if (!eligible) {
+        return {
+            pending: {
+                ...pending,
+                continuation: next.continuation,
+                step_scope_ordinary: next_ordinary,
+                has_fields,
+                state_parameters
+            },
+            op: {
+                ...next.omit(["continuation"])
+            }
+        }
+    }
+
+    const empty_strs: string[] = []
+    const empty_u64: u64[] = []
+    const empty_own: Ownership[] = []
+
+    const analyzed = analyzeLoop({
+        types: eval.types,
+        symbols: {
+            names: empty_strs,
+            types: eval.object.symbol_types,
+            span_start: empty_u64,
+            span_end: empty_u64,
+            ownership: empty_own
+        },
+        expressions: eval.core_expressions,
+        expr_id: eval.id
+    })
+
+    if (analyzed == null) {
+        return {
+            pending: {
+                ...pending,
+                continuation: next.continuation,
+                step_scope_ordinary: next_ordinary,
+                has_fields,
+                state_parameters,
+                string_append_checked: true
+            },
+            op: {
+                ...next.omit(["continuation"])
+            }
+        }
+    }
+
+    const origin = readAstOrigin(eval.writer)
+    const empty_bytes: u8[][] = []
+
+    const names = loop({
+        pos: 0,
+        serial: origin.serial,
+        buf_names: empty_bytes,
+        init_names: empty_bytes
+    }, {
+        while: s => s.pos < analyzed.slots.length,
+        next: s => {
+            const buf = fresh({
+                serial: s.serial,
+                prefix: "zx_str_buf_"
+            })
+            const init = fresh({
+                serial: buf.serial,
+                prefix: "zx_str_init_"
+            })
+
+            s.serial = init.serial
+            s.buf_names = s.buf_names.push(buf.name)[0]
+            s.init_names = s.init_names.push(init.name)[0]
+            s.pos += 1
+        }
+    })
+
+    const committed = publishAstRows([
+        eval.writer,
+        {
+            effects: effects([
+                names.serial,
+                false
+            ])
+        }
+    ])
+
+    const setup: StringAppendSetup = {
+        state_symbol: param,
+        buf_names: names.buf_names,
+        init_names: names.init_names,
+        matches: analyzed.matches
+    }
+
+    return {
+        pending: {
+            ...pending,
+            continuation: next.continuation,
+            step_scope_ordinary: next_ordinary,
+            has_fields,
+            state_parameters,
+            state_symbol: param,
+            buf_names: names.buf_names,
+            init_names: names.init_names,
+            string_append_checked: true
+        },
+        op: {
+            ...next.omit(["continuation"]),
+            string_append: setup
+        }
+    }
+}

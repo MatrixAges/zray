@@ -27,8 +27,8 @@ import type { Columns as Statements } from "../../ast/statements/model"
 export type Input = {
     origin: Origin,
     shared_types: bool,
-    buf_names: string[],
-    init_names: string[],
+    buf_names: u8[][],
+    init_names: u8[][],
     loop_expr: u32
 }
 
@@ -125,14 +125,14 @@ export default function (in: Input): Output {
         next: s => {
             const with_buf = variable({
                 state: s.state,
-                name: bytes.fromText(in.buf_names[s.pos]),
+                name: in.buf_names[s.pos],
                 type_expr: slice_ctor.id,
                 value: empty_slice.id
             })
 
             s.state = variable({
                 state: with_buf,
-                name: bytes.fromText(in.init_names[s.pos]),
+                name: in.init_names[s.pos],
                 type_expr: bool_prim.id,
                 value: false_lit.id
             })

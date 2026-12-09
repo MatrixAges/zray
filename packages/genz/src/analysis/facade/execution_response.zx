@@ -8,9 +8,6 @@ import type {
 } from "../facts/workflow/model"
 import type { Outcome as LowerFunctionBodyOutput } from "../functions/body/execute/phase"
 import type {
-    Published as IterationTypesEmitOutput
-} from "../iteration/types/emit/execute_model"
-import type {
     Output as LowerEntryDeclarationsOutput
 } from "../module/workflow/execute/entry_program"
 import type {
@@ -21,11 +18,8 @@ import type {
 } from "../module/workflow/execute/signature/workflow"
 import type { Response as ExecuteSimdOutput } from "../simd/execute/model"
 import type {
-    Emitted as StateConversionEmitOutput
+    Dispatch as StateConversionEmitOutput
 } from "../state/conversion/emit/execute_model"
-import type {
-    Converted as StateEntryEmitOutput
-} from "../state/entry/emit/execute_model"
 import type { Output as SharedStateOutput } from "../types/cache/prepare_model"
 
 export type SharedStateWrapped = {
@@ -35,12 +29,6 @@ export type SharedStateWrapped = {
 export type SharedStateResponse = SharedStateOutput
 
 export type NativeDeclarationsResponse = u64
-
-export type PublicExportsResponse = u64
-
-export type GrowthDeliveryResponse = u32
-
-export type StateEntryEmitResponse = StateEntryEmitOutput
 
 export type StateConversionEmitResponse = StateConversionEmitOutput
 
@@ -58,10 +46,6 @@ export type LowerEntryDeclarationsResponse = LowerEntryDeclarationsOutput
 
 export type LowerFunctionDeclarationsResponse = LowerFunctionDeclarationsOutput
 
-export type IterationTypesEmitResponse = IterationTypesEmitOutput
-
-export type ConstructionResponse = u32
-
 export type LowerBufferedResponse = LowerBufferedOutput
 
 export type ExecuteSimdResponse = ExecuteSimdOutput
@@ -69,9 +53,6 @@ export type ExecuteSimdResponse = ExecuteSimdOutput
 export enum Response {
     SharedState(SharedStateWrapped),
     NativeDeclarations(NativeDeclarationsResponse),
-    PublicExports(PublicExportsResponse),
-    GrowthDelivery(GrowthDeliveryResponse),
-    StateEntryEmit(StateEntryEmitResponse),
     StateConversionEmit(StateConversionEmitResponse),
     AnalysisWorkflow(AnalysisWorkflowResponse),
     AnalysisReentry(AnalysisReentryResponse),
@@ -80,8 +61,7 @@ export enum Response {
     LowerFunctionBody(LowerFunctionBodyResponse),
     LowerEntryDeclarations(LowerEntryDeclarationsResponse),
     LowerFunctionDeclarations(LowerFunctionDeclarationsResponse),
-    IterationTypesEmit(IterationTypesEmitResponse),
-    Construction(ConstructionResponse),
     LowerBuffered(LowerBufferedResponse),
-    ExecuteSimd(ExecuteSimdResponse)
+    ExecuteSimd(ExecuteSimdResponse),
+    Empty(bool)
 }

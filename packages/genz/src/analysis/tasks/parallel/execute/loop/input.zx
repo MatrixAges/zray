@@ -1,0 +1,115 @@
+import integers from "std:integer"
+
+import { Mode } from "../../../../iteration/layout/model"
+
+import type { Source as RenewalSource } from "../../../../iteration/deferred/model"
+import type { PlanInput } from "../../../../iteration/workflow/execute/model"
+import type { Evaluation } from "../model"
+import type { ModeInput } from "./model"
+
+export type Input = {
+    eval: Evaluation,
+    mode: ModeInput,
+    dereferenced?: u32
+}
+
+export type Output = PlanInput
+
+/// Assembles `PlanInput` (including `RenewalSource`) for `LowerLoop` from `Parallel.Evaluation`.
+export default function (in: Input): Output {
+    const { eval, mode } = in
+
+    const idx = integers.widen(eval.id)
+    const first = integers.widen(eval.expressions.lhs[idx])
+    const extra = eval.expressions.extra
+
+    const initial = extra[first]
+    const condition_parameter = extra[first + 1]
+    const step_parameter = extra[first + 2]
+    const condition = extra[first + 4]
+    const body = extra[first + 5]
+    const postcondition = eval.expressions.rhs[idx] != 0
+    const type_id = eval.expressions.types[idx]
+
+    const renewal_source: RenewalSource? = match {
+        eval.renewals.keys.length != 0 => {
+            facts: {
+                expressions: eval.core_expressions,
+                types: eval.types,
+                selected: eval.projection.selected,
+                referenced: eval.object.borrowed,
+                roots: [
+                    condition,
+                    body
+                ],
+                state_type: type_id
+            },
+            records: eval.renewals
+        },
+        _ => null
+    }
+
+    return {
+        frame: eval.frame,
+        writer: eval.writer,
+        conversion: {
+            state: eval.conversion,
+            layouts: mode.layouts
+        },
+        consumer: mode.consumer,
+        ownership_facts: {
+            types: eval.types,
+            selected: eval.projection.selected,
+            counts: mode.slot_counts,
+            first: eval.update.first,
+            transfers: eval.update.transfers
+        },
+        result_queries: eval.store.queries,
+        result_element_storage: eval.projection.element_storage,
+        state_active: eval.store.active,
+        scratch: mode.scratch,
+        dereferenced: in.dereferenced,
+        id: eval.id,
+        type_id,
+        initial,
+        parameters: {
+            condition: condition_parameter,
+            step: step_parameter,
+            names: eval.references.names,
+            state: eval.references.state.pick([
+                "keys",
+                "buckets"
+            ]),
+            stack: eval.references.stack.pick([
+                "keys",
+                "buckets"
+            ])
+        },
+        condition,
+        body,
+        postcondition,
+        discard: mode.mode == Mode.Discard,
+        renewal_source,
+        growth_facts: {
+            shared: eval.update.shared,
+            may_grow: eval.update.may_grow,
+            inline_lists: eval.inline_lists
+        },
+        expressions: eval.core_expressions,
+        symbol_types: eval.object.symbol_types,
+        flags: eval.projection.flags,
+        environment: mode.environment,
+        layout_source: {
+            state_queries: eval.store.queries,
+            function_inputs: mode.function_inputs,
+            function_outputs: mode.function_outputs,
+            pure_functions: mode.pure_functions,
+            local_functions: mode.local_functions,
+            value_functions: eval.projection.value_functions,
+            identity_free_functions: mode.identity_free_functions,
+            symbol_count: mode.symbol_count,
+            mode: mode.mode,
+            fields_allowed: mode.fields_allowed
+        }
+    }
+}

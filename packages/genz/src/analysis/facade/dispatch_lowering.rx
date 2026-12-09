@@ -34,24 +34,6 @@
             </If>
         </Case>
 
-        <Case value={Facade.Op.ExecuteLoopLayout}>
-            <Call
-                fn="analysis_tagged/lowering/unwrap_execute_loop_layout"
-                in={$in}
-            />
-
-            <If on={$ctx.unwrap_execute_loop_layout != null}>
-                <Call
-                    module="../iteration/layout/execute"
-                    in={$ctx.unwrap_execute_loop_layout}
-                />
-
-                <Call fn="analysis_tagged/lowering/wrap_execute_loop_layout" />
-
-                <Return value={$ctx.wrap_execute_loop_layout} />
-            </If>
-        </Case>
-
         <Case value={Facade.Op.StableNames}>
             <Call fn="analysis_tagged/lowering/unwrap_stable_names" in={$in} />
 
@@ -91,21 +73,6 @@
                 <Call fn="analysis_tagged/lowering/wrap_reference_imports" />
 
                 <Return value={$ctx.wrap_reference_imports} />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.LoopFields}>
-            <Call fn="analysis_tagged/lowering/unwrap_loop_fields" in={$in} />
-
-            <If on={$ctx.unwrap_loop_fields != null}>
-                <Call
-                    module="../iteration/fields/plan"
-                    in={$ctx.unwrap_loop_fields}
-                />
-
-                <Call fn="analysis_tagged/lowering/wrap_loop_fields" />
-
-                <Return value={$ctx.wrap_loop_fields} />
             </If>
         </Case>
     </Switch>

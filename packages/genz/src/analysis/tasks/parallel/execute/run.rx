@@ -5,8 +5,101 @@
 
     <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
 
+    <If on={$in.growth != null}>
+        <Call
+            fn="model.header"
+            in={{
+                ...$in.expressions.pick([
+                    "kinds",
+                    "types"
+                ]),
+                id: $in.id
+            }}
+        />
+
+        <Call
+            module="../../../iteration_value/growth/finish"
+            in={{
+                frame: $in.frame,
+                writer: $in.writer,
+                types: $in.types,
+                records: $in.renewals,
+                selected: $in.projection.selected,
+                element_storage: $in.projection.element_storage,
+                owner: $in.id,
+                type_id: $ctx.header.type_id,
+                value: $in.growth.value,
+                normalize: $in.growth.normalize,
+                inline_lists: $in.inline_lists,
+                may_grow: $in.update.may_grow,
+                state_active: $in.store.active,
+                shared: $in.update.shared
+            }}
+        />
+
+        <Return
+            value={{
+                expression: $ctx.finish,
+                uses_context: false,
+                uses_io: false
+            }}
+        />
+    </If>
+
     <If on={$in.transform != null}>
-        <Call module="transform/run" in={$in} />
+        <Call
+            module="transform/run"
+            in={{
+                eval: $in,
+                transform: $in.transform
+            }}
+        />
+
+        <Return value={$ctx.run} />
+    </If>
+
+    <If on={$in.string_append != null && $in.resume == null}>
+        <Call
+            module="string_append/run"
+            in={{
+                eval: $in,
+                cursor: {
+                    ...$in.string_append,
+                    pos: 0,
+                    items: []
+                }
+            }}
+        />
+
+        <Return value={$ctx.run} />
+    </If>
+
+    <If on={$in.loop_mode != null}>
+        <If on={$in.resume != null && $in.resume.state.pending != null}>
+            <Call fn="pending/unwrap_loop" in={$in.resume.state.pending} />
+
+            <If on={$ctx.unwrap_loop != null}>
+                <Call
+                    module="loop/run"
+                    in={{
+                        eval: $in,
+                        mode: $in.loop_mode,
+                        pending: $ctx.unwrap_loop,
+                        reply: $in.resume.action
+                    }}
+                />
+
+                <Return value={$ctx.run} />
+            </If>
+        </If>
+
+        <Call
+            module="loop/run"
+            in={{
+                eval: $in,
+                mode: $in.loop_mode
+            }}
+        />
 
         <Return value={$ctx.run} />
     </If>
@@ -368,6 +461,63 @@
                     </If>
                 </Case>
 
+                <Case value={Pending.PendingKind.Transform}>
+                    <Call fn="transform/direct" in={$in} />
+
+                    <If on={$ctx.direct != null}>
+                        <Call
+                            module="transform/run"
+                            in={{
+                                eval: $in,
+                                transform: $ctx.direct
+                            }}
+                        />
+
+                        <Return value={$ctx.run} />
+                    </If>
+                </Case>
+
+                <Case value={Pending.PendingKind.StringAppend}>
+                    <If on={$in.resume.receipt.expression != null}>
+                        <Call
+                            fn="pending/unwrap_string_append"
+                            in={$in.resume.state.pending}
+                        />
+
+                        <If on={$ctx.unwrap_string_append != null}>
+                            <Call
+                                module="string_append/run"
+                                in={{
+                                    eval: $in,
+                                    cursor: $ctx.unwrap_string_append,
+                                    receipt: $in.resume.receipt.expression
+                                }}
+                            />
+
+                            <Return value={$ctx.run} />
+                        </If>
+                    </If>
+                </Case>
+
+                <Case value={Pending.PendingKind.Map}>
+                    <If on={$in.resume.receipt.expression != null}>
+                        <Call fn="pending/unwrap_map" in={$in.resume.state.pending} />
+
+                        <If on={$ctx.unwrap_map != null}>
+                            <Call
+                                module="map/run"
+                                in={{
+                                    eval: $in,
+                                    cursor: $ctx.unwrap_map,
+                                    receipt: $in.resume.receipt.expression
+                                }}
+                            />
+
+                            <Return value={$ctx.run} />
+                        </If>
+                    </If>
+                </Case>
+
                 <Case value={Pending.PendingKind.Future}>
                     <Call
                         fn="pending/unwrap_future"
@@ -416,6 +566,68 @@
             id: $in.id
         }}
     />
+
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.Transform}>
+        <Call fn="transform/direct" in={$in} />
+
+        <If on={$ctx.direct != null}>
+            <Call
+                module="transform/run"
+                in={{
+                    eval: $in,
+                    transform: $ctx.direct
+                }}
+            />
+
+            <Return value={$ctx.run} />
+        </If>
+
+        <Return
+            value={{
+                term: {
+                    id: $in.id,
+                    operation: Parallel.LowerTerm.Transform
+                },
+                uses_context: false,
+                uses_io: false
+            }}
+        />
+    </If>
+
+    <If
+        on={$ctx.header.kind == Parallel.ExpressionKind.Map ||
+            $ctx.header.kind == Parallel.ExpressionKind.Length ||
+            $ctx.header.kind == Parallel.ExpressionKind.ListOperation}
+    >
+        <Call
+            fn="map/check"
+            in={{
+                kinds: $in.expressions.kinds,
+                expr_types: $in.expressions.types,
+                lhs: $in.expressions.lhs,
+                rhs: $in.expressions.rhs,
+                extra: $in.expressions.extra,
+                type_kinds: $in.types.kinds,
+                id: $in.id
+            }}
+        />
+
+        <If on={$ctx.check != null}>
+            <Call
+                module="map/run"
+                in={{
+                    eval: $in,
+                    cursor: {
+                        ...$ctx.check,
+                        pos: 0,
+                        lowered: []
+                    }
+                }}
+            />
+
+            <Return value={$ctx.run} />
+        </If>
+    </If>
 
     <Call
         fn="../../../types/type_expression"
@@ -931,7 +1143,15 @@
                 "scope",
                 "task_start",
                 "call",
-                "materialize"
+                "materialize",
+                "growth",
+                "core_expressions",
+                "renewals",
+                "used",
+                "inline_lists",
+                "scratch",
+                "string_append",
+                "loop_mode"
             ]),
             expressions: $in.expressions.pick([
                 "kinds",

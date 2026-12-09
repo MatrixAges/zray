@@ -1,12 +1,14 @@
 import integers from "std:integer"
 
-import type { Selection } from "../../../functions/adapter/model"
+import eligiblePrototype from "../../../state/borrowing/eligible_prototype"
+
+import type { Adapter } from "./function_program"
 import type { Function } from "./model"
 import type { AdapterFlags } from "./operation"
 
 export type Input = [Function, AdapterFlags?]
 
-export type Output = Selection?
+export type Output = Adapter?
 
 export default function (in: Input): Output {
     const [source, flags] = in
@@ -20,16 +22,26 @@ export default function (in: Input): Output {
     const output_id = integers.widen(source.native_signatures.output_types[row])
 
     return {
-        eligibility: {
-            value: source.value_function,
-            tasks: flags.tasks,
-            io: flags.io,
-            process: flags.process,
-            stores: source.store_types.length != 0,
-            contracts: source.contracts,
-            input: source.queries[input_id],
-            output: source.queries[output_id]
+        selection: {
+            eligibility: {
+                value: source.value_function,
+                tasks: flags.tasks,
+                io: flags.io,
+                process: flags.process,
+                stores: source.store_types.length != 0,
+                contracts: source.contracts,
+                input: source.queries[input_id],
+                output: source.queries[output_id]
+            },
+            argument: source.adapter_argument
         },
-        argument: source.adapter_argument
+        borrow_input: eligiblePrototype({
+            types: source.native_types,
+            input_id: source.native_signatures.input_types[row],
+            state_active: false,
+            borrowed: null,
+            thread: false,
+            public_value: false
+        })
     }
 }

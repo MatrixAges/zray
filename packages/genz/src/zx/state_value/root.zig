@@ -94,52 +94,12 @@ pub const Scope = struct {
 };
 
 pub const Represent = struct {
-    const AstWriterStorage = @import("../construction/publication.zig").Writer;
     const emission = @import("conversion.zig").Emission;
 
     pub fn activate(self: *Lower) Lower.Error!Scope.Frame(.Represented) {
-        var cache = if (self.cache.count != 0) try represent(self) else Cache.empty;
+        var cache = if (self.cache.count != 0) try emission.represent(self) else Cache.empty;
         cache.allocator = self.allocator;
 
         return Scope.activate(self, .Represented, .{ .cache = cache, .state_active = true });
-    }
-    fn represent(self: *Lower) Lower.Error!Cache {
-        const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "StateEntryEmit", "state_entry_emit");
-        const Input = zx.facade.DerefOne(entry.Input);
-        const Facts = zx.facade.DerefField(Input, "facts");
-        var arena = std.heap.ArenaAllocator.init(self.workspace);
-        var storage: [1024]u8 = undefined;
-        var memory = std.heap.BufferFirstAllocator.init(&storage, arena.allocator());
-
-        defer arena.deinit();
-
-        const map = &self.cache;
-        var types: emission.Types = undefined;
-        var tables: emission.Tables = undefined;
-        const ast_writer = AstWriterStorage.init(self);
-        const writer = ast_writer.bind();
-        const source = emission.borrowSource(self, &writer, &types, &tables);
-
-        const facts: Facts = .{
-            .count = map.count,
-            .current_gen = map.current_gen,
-            .gens = map.gens.items,
-            .values = map.values.items,
-            .types = self.program.expressions.types,
-            .queries = source.queries,
-        };
-
-        const result = entry.executeCanonical(memory.allocator(), .{
-            .source = zx.facade.ref(@FieldType(Input, "source"), &source),
-            .facts = zx.facade.ref(@FieldType(Input, "facts"), &facts),
-        }) catch |err| return @import("../construction/publication.zig").failure(err);
-
-        var converted: Cache = .empty;
-
-        for (result.slots, result.values) |slot, value| {
-            try converted.put(self.allocator, @fromBackingInt(@as(u32, @intCast(slot))), @fromBackingInt(value));
-        }
-
-        return converted;
     }
 };

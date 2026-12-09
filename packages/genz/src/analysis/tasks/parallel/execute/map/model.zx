@@ -1,0 +1,35 @@
+import { MapOp } from "../../../../map_runtime/emit_operation"
+
+export { MapOp } from "../../../../map_runtime/emit_operation"
+
+export type Match = {
+    is_literal: bool,
+    op: MapOp,
+    target_id: u32,
+    first: u64,
+    count: u64
+}
+
+export type Cursor = Match & {
+    pos: u64,
+    lowered: u32[]
+}
+
+export type StepInput = {
+    cursor: Cursor,
+    receipt?: u32,
+    expr_types: u32[],
+    extra: u32[],
+    type_kinds: u8[],
+    type_first: u32[],
+    type_second: u32[],
+    id: u32,
+    state_active: bool
+}
+
+export type Advance = {
+    cursor: Cursor,
+    next_id?: u32,
+    map_type_id?: u32,
+    elem_type_id?: u32
+}

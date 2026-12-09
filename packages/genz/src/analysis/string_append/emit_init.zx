@@ -21,8 +21,8 @@ import type { State } from "../../ast/context/model"
 export type Input = {
     state: State,
     shared_types: bool,
-    buf_name: string,
-    init_name: string,
+    buf_name: u8[],
+    init_name: u8[],
     state_name: string,
     field_name: string
 }
@@ -40,12 +40,12 @@ export type Output = {
 export default function (in: Input): Output {
     const buf_ident = identifier({
         state: in.state,
-        name: bytes.fromText(in.buf_name)
+        name: in.buf_name
     })
 
     const init_ident = identifier({
         state: buf_ident.state,
-        name: bytes.fromText(in.init_name)
+        name: in.init_name
     })
 
     const u8_prim = primitive({

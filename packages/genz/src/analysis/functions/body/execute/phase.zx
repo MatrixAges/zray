@@ -31,7 +31,8 @@ export type PreludeState = Prelude.Omit(
 
 export type ValueScope = {
     mode: ValueMode,
-    reset: bool
+    reset: bool,
+    borrow_input: bool
 }
 
 export type Preparation = {
@@ -40,7 +41,8 @@ export type Preparation = {
     allows_allocation: bool,
     names: string[],
     used_fill: bool,
-    read_fill: u64
+    read_fill: u64,
+    borrow_input: bool
 }
 
 export type StatementsSync = {
@@ -57,6 +59,8 @@ export type StatementWork = {
 export type State = {
     stage: Stage,
     value: bool,
+    state_active: bool,
+    borrow_input: bool,
     errors?: u8[][],
     stmt?: StatementOutcome,
     effects: Effects,
@@ -84,6 +88,13 @@ export type Input = {
 
 export type Resume = Input.Omit("state") & {
     state: State
+}
+
+export type Lower = {
+    source: Body,
+    value: bool,
+    state_active: bool,
+    borrow_input: bool
 }
 
 export type Outcome = {

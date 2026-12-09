@@ -1,0 +1,15 @@
+import { PendingState } from "../model"
+
+import type { LoopPending } from "../model"
+
+export type Input = PendingState
+
+export type Output = LoopPending?
+
+    /// Extracts the iteration continuation state when `in` holds `PendingState.Loop`.
+export default function (in: Input): Output {
+    return match in {
+        PendingState.Loop(value) => value,
+        _ => null
+    }
+}

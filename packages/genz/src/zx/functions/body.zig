@@ -27,15 +27,11 @@ pub const Request = struct {
 
 pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!Result {
     const prior_borrow = self.borrow_input;
-
-    self.borrow_input = self.shouldBorrowInput(request.internal);
+    self.borrow_input = false;
     defer self.borrow_input = prior_borrow;
 
     const program = &self.program;
     const queries = self.state_plan.queries;
-    const ValueMode = zx.facade.DerefOptionalField(BodyInput, "value_mode");
-    const value_mode_val: ValueMode = if (request.aggregate) .{ .input = @fromBackingInt(@backingInt(queries[@backingInt(program.input_type)])), .output = @fromBackingInt(@backingInt(queries[@backingInt(program.output_type)])), .kinds = program.types.kinds, .first = program.types.first, .output_type = @backingInt(program.output_type), .state_active = self.state_active, .public_value = self.public_value_output } else undefined;
-    const value_mode: @FieldType(BodyInput, "value_mode") = if (request.aggregate) zx.facade.ref(@FieldType(BodyInput, "value_mode"), &value_mode_val) else null;
 
     if (!request.aggregate and !request.prototype_only) @import("context.zig").reset(self, .Body);
 
@@ -87,8 +83,8 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
     };
 
     const stmt_plain = !request.prototype_only and request.adapter == null;
-    var stmt_src: StatementsSource = if (stmt_plain) .{ .function_modes = zx.columns.slice(@FieldType(StatementsSource, "function_modes"), program.functions.store_modes), .io_functions = self.io_functions, .modules = self.function_modules, .local_regular = self.local_regular_function, .state_active = self.state_active, .scalar = self.entry_flags.scalar, .symbol_types = program.symbols.types, .symbol_names = program.symbols.names, .queries = zx.columns.slice(@FieldType(StatementsSource, "queries"), queries), .selected = self.state_plan.selected, .constructed_outputs = self.constructed_outputs, .value_functions = self.value_functions } else undefined;
-    var input: BodyInput = .{ .frame = @ptrCast(self), .writer = zx.columns.pointer(@FieldType(BodyInput, "writer"), &writer), .name = request.name, .input_id = @backingInt(program.input_type), .output_id = @backingInt(program.output_type), .store_count = program.stores.count(), .exported = request.exported, .inlined = self.entry_flags.inlined, .io = self.entry_flags.io, .process = self.entry_flags.process, .parallel = self.entry_flags.parallel, .value = self.value_output, .value_mode = value_mode, .public_value = self.public_value_output, .thread = self.thread_state, .borrow_input = self.borrow_input, .placement = zx.facade.ref(@FieldType(BodyInput, "placement"), &placement_val), .contracts = zx.facade.ref(@FieldType(BodyInput, "contracts"), &contracts_val), .transaction = zx.facade.ref(@FieldType(BodyInput, "transaction"), &transaction_val), .error_source = zx.facade.ref(@FieldType(BodyInput, "error_source"), &error_source_val), .selected_function = if (self.self_function) |id| @backingInt(id) else null, .prototype_only = request.prototype_only, .prototype_errors = request.errors, .adapter = if (request.adapter) |adapter| @backingInt(adapter) else null, .names_count = self.names.len, .used_count = self.used.len, .read_count = self.cache_reads.len, .statements = if (stmt_plain) zx.facade.ref(@FieldType(BodyInput, "statements"), &stmt_src) else null };
+    var stmt_src: StatementsSource = if (stmt_plain) .{ .function_modes = zx.columns.slice(@FieldType(StatementsSource, "function_modes"), program.functions.store_modes), .io_functions = self.io_functions, .modules = self.function_modules, .local_regular = self.local_regular_function, .state_active = self.state_active, .scalar = self.entry_flags.scalar, .symbol_types = program.symbols.types, .symbol_names = program.symbols.names, .selected = self.state_plan.selected, .constructed_outputs = self.constructed_outputs, .value_functions = self.value_functions } else undefined;
+    var input: BodyInput = .{ .frame = @ptrCast(self), .writer = zx.columns.pointer(@FieldType(BodyInput, "writer"), &writer), .name = request.name, .input_id = @backingInt(program.input_type), .output_id = @backingInt(program.output_type), .store_count = program.stores.count(), .exported = request.exported, .inlined = self.entry_flags.inlined, .io = self.entry_flags.io, .process = self.entry_flags.process, .parallel = self.entry_flags.parallel, .aggregate = request.aggregate, .internal = request.internal, .state_active = self.state_active, .borrowed = self.state_plan.borrowed, .queries = zx.columns.slice(@FieldType(BodyInput, "queries"), queries), .value = self.value_output, .public_value = self.public_value_output, .thread = self.thread_state, .placement = zx.facade.ref(@FieldType(BodyInput, "placement"), &placement_val), .contracts = zx.facade.ref(@FieldType(BodyInput, "contracts"), &contracts_val), .transaction = zx.facade.ref(@FieldType(BodyInput, "transaction"), &transaction_val), .error_source = zx.facade.ref(@FieldType(BodyInput, "error_source"), &error_source_val), .selected_function = if (self.self_function) |id| @backingInt(id) else null, .prototype_only = request.prototype_only, .prototype_errors = request.errors, .adapter = if (request.adapter) |adapter| @backingInt(adapter) else null, .names_count = self.names.len, .used_count = self.used.len, .read_count = self.cache_reads.len, .statements = if (stmt_plain) zx.facade.ref(@FieldType(BodyInput, "statements"), &stmt_src) else null };
 
     defer if (!request.prototype_only) {
         self.placement = .{};
@@ -144,8 +140,8 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
             try value_scope.open(self, value.mode);
             if (value.reset) @import("context.zig").reset(self, .Body);
 
-            self.borrow_input = self.shouldBorrowInput(request.internal);
-            input.borrow_input = self.borrow_input;
+            self.borrow_input = value.borrow_input;
+            input.state_active = self.state_active;
             input.value = self.value_output;
 
             if (stmt_plain) {
@@ -155,6 +151,7 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
 
             req.source = zx.facade.ref(@FieldType(Execution, "source"), &input);
         } else if (outcome.prepare) |prepare| {
+            self.borrow_input = prepare.borrow_input;
             self.placement = .{ .scratch_sites = prepare.placement.sites, .scratch_loops = prepare.placement.iterations, .store_backed = prepare.placement.store_backed, .ephemeral_getters = prepare.placement.ephemeral_getters, .proven_bounds = prepare.proven_bounds };
 
             for (self.names, prepare.names) |*dst, src| dst.* = try self.allocator.dupe(u8, src);

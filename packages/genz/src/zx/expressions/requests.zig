@@ -94,7 +94,7 @@ pub fn consumeConsumer(self: *Lower, allocator: std.mem.Allocator, source: anyty
         var request: Request = .{ .simd = null, .receipt = null, .host = zx.facade.ref(@FieldType(Request, "host"), &host), .consumer = zx.facade.ref(@FieldType(Request, "consumer"), &consumer) };
         const outcome = (try @import("evaluate.zig").runExchange(entry, self, allocator, &request, null)).consumer.?;
         const pending = outcome.pending orelse return outcome.root;
-        const result = try @import("../iteration.zig").consume(self, @fromBackingInt(pending.attempt.value), .{ .symbol = @fromBackingInt(pending.attempt.symbol), .result = @fromBackingInt(pending.attempt.result), .layout = pending.attempt.layout });
+        const result = try @import("evaluate.zig").consume(self, @fromBackingInt(pending.attempt.value), .{ .symbol = @fromBackingInt(pending.attempt.symbol), .result = @fromBackingInt(pending.attempt.result), .layout = pending.attempt.layout });
         progress = .{ .cursor = pending.cursor, .choice = pending.choice, .root = if (result) |v| @backingInt(v) else null };
     }
 }

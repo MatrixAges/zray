@@ -7,21 +7,6 @@
     <Call fn="exec_heavy_tagged/request_op" in={$in} />
 
     <Switch on={$ctx.request_op}>
-        <Case value={Facade.Op.LowerLoop}>
-            <Call fn="exec_heavy_tagged/unwrap_lower_loop" in={$in} />
-
-            <If on={$ctx.unwrap_lower_loop != null}>
-                <Call
-                    module="../iteration/workflow/execute/run"
-                    in={$ctx.unwrap_lower_loop}
-                />
-
-                <Call fn="exec_heavy_tagged/wrap_lower_loop" />
-
-                <Return value={$ctx.wrap_lower_loop} />
-            </If>
-        </Case>
-
         <Case value={Facade.Op.LowerParallel}>
             <Call fn="exec_heavy_tagged/unwrap_lower_parallel" in={$in} />
 

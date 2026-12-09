@@ -166,3 +166,29 @@ pub fn runSortWorker(self: *Lower, worker: *Lower, sw: anytype, comptime BodySta
 
     return .{ .value = value, .state = .{ .uses_allocator = worker.uses_allocator, .uses_io = worker.uses_io, .uses_process = worker.uses_process, .used = worker.used, .names = worker.names, .references = worker.reference_storage.items } };
 }
+
+pub fn lowerSortTransform(self: *Lower, id: zx.ir.ExprId, transform: zx.ir.Transform) Lower.Error!@import("../../node.zig").ExpressionId {
+    const eval = @import("../expressions/evaluate.zig");
+    const SortVal = zx.facade.DerefOptionalField(eval.TransformVal, "sort");
+    const Errors = @FieldType(SortVal, "errors");
+    const ErrFns = zx.facade.DerefField(Errors, "functions");
+    var worker: Lower = inherit(self, .Sort);
+
+    try reserve(&worker, self.allocator, .Sort);
+
+    const ast_writer = @import("../construction/publication.zig").Writer.init(&worker);
+    const writer = ast_writer.bind();
+    const Conversion = @import("../state_value/conversion.zig").Emission;
+    var w_types: Conversion.Types = undefined;
+    var w_tables: Conversion.Tables = undefined;
+    const conv = Conversion.borrowSource(&worker, &writer, &w_types, &w_tables);
+    var err_fns: ErrFns = undefined;
+    var err_ext: zx.facade.DerefOne(@FieldType(ErrFns, "external")) = undefined;
+
+    ir.FunctionTable.bind(ErrFns, &err_fns, &err_ext, &self.program.functions);
+
+    const sort_val: SortVal = .{ .auxiliary_base = self.task_declarations.count(), .errors = .{ .functions = zx.facade.ref(@FieldType(Errors, "functions"), &err_fns), .contracts = zx.columns.borrow(@FieldType(Errors, "contracts"), @as(*const zx.ir.ContractTable, &self.program.contracts)), .known = self.function_errors }, .control = zx.columns.pointer(@FieldType(SortVal, "control"), self.program.body.control), .root = if (self.program.body.root) |r| @backingInt(r) else null, .worker_writer = zx.columns.pointer(@FieldType(SortVal, "worker_writer"), &writer), .worker_conversion = zx.columns.pointer(@FieldType(SortVal, "worker_conversion"), &conv), .worker_names = worker.names, .worker_used = worker.used, .worker_state_active = worker.state_active };
+    var pass: eval.TransformPass = .{ .worker = &worker, .input = .{ .expressions = zx.columns.pointer(@FieldType(eval.TransformVal, "expressions"), &self.program.expressions), .used = self.used, .symbol_types = self.program.symbols.types, .parameters = @import("../../node/view.zig").slice([]const u32, transform.parameters), .kind = .Sort, .target = @backingInt(transform.target), .reusable = self.plan.get(id).in_place, .scratch = self.scratchFor(id), .body_expr = @backingInt(transform.body), .initial = if (transform.initial) |init_id| @backingInt(init_id) else null, .inline_lists = if (self.iteration_value) |it| it.inline_lists else false, .renewal_source = null, .sort = zx.facade.ref(@FieldType(eval.TransformVal, "sort"), &sort_val) } };
+
+    return eval.lowerTransformPass(self, id, &pass);
+}

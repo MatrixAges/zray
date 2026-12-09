@@ -30,8 +30,6 @@ fn GroupDescription(comptime group_count: usize, comptime column_count: usize) t
     };
 }
 
-const field_count = @typeInfo(node.Field).@"struct".field_names.len;
-
 pub const Dense = struct {
     pub const Error = payloads.Error;
 
@@ -55,19 +53,6 @@ pub const Plain = struct {
     const default_value: ?node.ExpressionId = null;
     const comptime_parameter = false;
 
-    columns: []const transfer.Column = undefined,
-    initial: usize = undefined,
-    description: GroupDescription(1, field_count) = .{},
-    pub fn bind(self: *Plain, comptime Input: type, allocator: *const std.mem.Allocator, columns: []const transfer.Column, lengths: []?u64, count: usize, existing: usize, borrowed: bool) Input {
-        self.columns = columns;
-        self.initial = existing;
-
-        return plainInput(Input, self.description.bind(allocator, &.{columns}), columns, lengths, count, existing, borrowed);
-    }
-
-    pub fn rollback(self: *const Plain, allocator: *const std.mem.Allocator) void {
-        rollbackGroups(allocator.*, &.{self.columns}, &.{self.initial});
-    }
     pub fn append(allocator: std.mem.Allocator, columns: anytype, count: usize, existing: usize, borrowed: bool) Error!void {
         const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "NodePlainAppend", "node_plain_append");
         const Input = @typeInfo(@TypeOf(entry.executeValue)).@"fn".param_types[1].?;

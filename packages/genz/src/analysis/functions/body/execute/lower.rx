@@ -2,15 +2,17 @@
     <Type from="model" as="Function" />
     <Type from="phase" as="Phase" />
 
-    <Args in={Function.Input} out={Phase.Outcome} />
+    <Args in={Phase.Lower} out={Phase.Outcome} />
 
-    <If on={$in.adapter != null}>
+    <If on={$in.source.adapter != null}>
         <Return
             value={{
                 state: {
                     stage: Phase.Stage.Prelude,
                     value: $in.value,
-                    errors: $in.prototype_errors,
+                    state_active: $in.state_active,
+                    borrow_input: $in.borrow_input,
+                    errors: $in.source.prototype_errors,
                     stmt: null,
                     effects: {
                         uses_context: false,
@@ -31,28 +33,28 @@
     <Call
         fn="../../../bounds/prove"
         in={{
-            expressions: $in.placement.expressions,
-            control: $in.transaction.control,
-            root: $in.transaction.block
+            expressions: $in.source.placement.expressions,
+            control: $in.source.transaction.control,
+            root: $in.source.transaction.block
         }}
     />
 
     <Call
         fn="error_request"
         in={{
-            source: $in,
+            source: $in.source,
             proven_bounds: $ctx.prove
         }}
     />
 
     <Call fn="../../errors/query" />
 
-    <If on={$in.prototype_only}>
+    <If on={$in.source.prototype_only}>
         <Call
             module="signature"
             in={{
                 source: {
-                    ...$in.pick([
+                    ...$in.source.pick([
                         "frame",
                         "writer",
                         "name",
@@ -63,12 +65,12 @@
                         "inlined",
                         "io",
                         "process",
-                        "value",
                         "public_value",
-                        "thread",
-                        "borrow_input"
+                        "thread"
                     ]),
-                    tasks: $in.placement.tasks || $in.parallel,
+                    value: $in.value,
+                    borrow_input: $in.borrow_input,
+                    tasks: $in.source.placement.tasks || $in.source.parallel,
                     state_active: null
                 },
                 errors: $ctx.query
@@ -90,7 +92,7 @@
         />
     </If>
 
-    <Call fn="placement_request" in={$in} />
+    <Call fn="placement_request" in={$in.source} />
 
     <Call module="placement" />
 
@@ -98,18 +100,20 @@
         module="../../context/prepare"
         in={{
             errors: $ctx.query,
-            count: $in.names_count,
-            used_count: $in.used_count,
-            read_count: $in.read_count
+            count: $in.source.names_count,
+            used_count: $in.source.used_count,
+            read_count: $in.source.read_count
         }}
     />
 
-    <If on={$in.transaction.count == 0}>
+    <If on={$in.source.transaction.count == 0}>
         <Return
             value={{
                 state: {
                     stage: Phase.Stage.Contracts,
                     value: $in.value,
+                    state_active: $in.state_active,
+                    borrow_input: $in.borrow_input,
                     errors: $ctx.query,
                     stmt: null,
                     effects: {
@@ -129,7 +133,8 @@
                     allows_allocation: $ctx.prepare.allows_allocation,
                     names: $ctx.prepare.names,
                     used_fill: $ctx.prepare.used_fill,
-                    read_fill: $ctx.prepare.read_fill
+                    read_fill: $ctx.prepare.read_fill,
+                    borrow_input: $in.borrow_input
                 }
             }}
         />
@@ -140,6 +145,8 @@
             state: {
                 stage: Phase.Stage.Statements,
                 value: $in.value,
+                state_active: $in.state_active,
+                borrow_input: $in.borrow_input,
                 errors: $ctx.query,
                 stmt: null,
                 effects: {
@@ -159,7 +166,8 @@
                 allows_allocation: $ctx.prepare.allows_allocation,
                 names: $ctx.prepare.names,
                 used_fill: $ctx.prepare.used_fill,
-                read_fill: $ctx.prepare.read_fill
+                read_fill: $ctx.prepare.read_fill,
+                borrow_input: $in.borrow_input
             }
         }}
     />

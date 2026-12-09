@@ -5,6 +5,7 @@ import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
 import type { Rows as Signatures } from "../../../external/declaration_model"
 import type { Argument as AdapterArgument } from "../../../functions/adapter/model"
+import type { Input as PublicExportsSource } from "../../../public_exports/model"
 import type { Source as Shape } from "../../../shape/model"
 import type { Query } from "../../../state/queries/model"
 import type { Rows as Exports } from "../../exports/source"
@@ -29,7 +30,8 @@ export type Entry = {
     frame: Lowering,
     shape: Shape.Omit("writer"),
     public: PublicFacts,
-    forward: ForwardFacts
+    forward: ForwardFacts,
+    public_exports?: PublicExportsSource.Omit("writer")
 }
 
 export type Target = {

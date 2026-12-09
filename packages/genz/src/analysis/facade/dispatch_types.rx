@@ -7,21 +7,6 @@
     <Call fn="analysis_tagged/request_op" in={$in} />
 
     <Switch on={$ctx.request_op}>
-        <Case value={Facade.Op.StoreState}>
-            <Call fn="analysis_tagged/types/unwrap_store_state" in={$in} />
-
-            <If on={$ctx.unwrap_store_state != null}>
-                <Call
-                    module="../capability/state/render"
-                    in={$ctx.unwrap_store_state}
-                />
-
-                <Call fn="analysis_tagged/types/wrap_store_state" />
-
-                <Return value={$ctx.wrap_store_state} />
-            </If>
-        </Case>
-
         <Case value={Facade.Op.AbiDefinitions}>
             <Call fn="analysis_tagged/types/unwrap_abi_definitions" in={$in} />
 
@@ -61,21 +46,6 @@
                 <Call fn="analysis_tagged/types/wrap_abi_view" />
 
                 <Return value={$ctx.wrap_abi_view} />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.StableTypeNames}>
-            <Call fn="analysis_tagged/types/unwrap_stable_type_names" in={$in} />
-
-            <If on={$ctx.unwrap_stable_type_names != null}>
-                <Call
-                    module="../names/type_names"
-                    in={$ctx.unwrap_stable_type_names}
-                />
-
-                <Call fn="analysis_tagged/types/wrap_stable_type_names" />
-
-                <Return value={$ctx.wrap_stable_type_names} />
             </If>
         </Case>
     </Switch>

@@ -3,10 +3,10 @@ const zx = @import("zx");
 const ir = zx.ir;
 pub const Uniqueness = @import("uniqueness/root.zig");
 const Self = @This();
-pub const LayoutType = std.meta.Elem(@FieldType(zx.facade.DerefOne(zx.facade.Operation(@import("generated_genz_analysis_facade"), "ExecuteLoopLayout", "execute_loop_layout").Input), "layouts"));
+pub const LayoutType = std.meta.Elem(@FieldType(zx.facade.DerefOptionalField(zx.facade.DerefOne(zx.facade.Operation(@import("generated_execution_genz_heavy_facade"), "LowerParallel", "lower_parallel").Input), "scope"), "layouts"));
 
 pub const Entry = struct {
-    pub const Flags = zx.facade.DerefOne(zx.facade.Operation(@import("generated_genz_emit_facade"), "EntryFlags", "entry_flags").Output);
+    pub const Flags = zx.facade.DerefOne(zx.facade.Operation(@import("generated_execution_genz_facade"), "AnalysisReentry", "analysis_reentry").Output);
 
     pub const Functions = struct {
         self_function: ?ir.FunctionId = null,

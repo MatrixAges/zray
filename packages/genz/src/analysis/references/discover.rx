@@ -1,18 +1,36 @@
 <Module>
     <Type from="model" as="Graph" />
 
-    <Args in={Graph.Input} out={Graph.State} />
+    <Args in={Graph.Request} out={Graph.Response} />
 
-    <Call fn="roots" in={$in} />
+    <If on={$in.thread != null}>
+        <Call fn="thread" in={$in.thread} />
 
-    <Call
-        fn="closure"
-        in={{
-            functions: $in.functions,
-            needed: $ctx.roots.needed,
-            count: $ctx.roots.count
-        }}
-    />
+        <Return
+            value={{
+                thread: $ctx.thread
+            }}
+        />
+    </If>
 
-    <Return value={$ctx.closure} />
+    <If on={$in.graph != null}>
+        <Call fn="roots" in={$in.graph} />
+
+        <Call
+            fn="closure"
+            in={{
+                functions: $in.graph.functions,
+                needed: $ctx.roots.needed,
+                count: $ctx.roots.count
+            }}
+        />
+
+        <Return
+            value={{
+                state: $ctx.closure
+            }}
+        />
+    </If>
+
+    <Return value={{}} />
 </Module>

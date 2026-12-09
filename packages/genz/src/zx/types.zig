@@ -31,10 +31,41 @@ const SharedTypes = struct {
     const borrow = @import("../node/view.zig").slice;
     const entry = zx.facade.OperationWith(@import("generated_execution_genz_facade"), "SharedState", "shared_state", .{ .wrap_out = true });
     const Input = zx.facade.DerefOne(entry.Input);
-    const Abi = zx.facade.DerefField(Input, "abi");
-    const Request = zx.facade.DerefField(Input, "request");
+    const Shared = zx.facade.DerefOptionalField(Input, "shared");
+    const Abi = zx.facade.DerefField(Shared, "abi");
+    const Request = zx.facade.DerefField(Shared, "request");
     const publication = @import("construction/publication.zig");
 
+    fn iteration(context: *@import("iteration_value/root.zig"), id: ir.TypeId) Lower.Error!node.ExpressionId {
+        if (context.types.get(id)) |value| return value;
+
+        const lowering = context.lowering;
+        const Iter = zx.facade.DerefOptionalField(Input, "iteration");
+        const PlanInput = zx.facade.DerefField(Iter, "source");
+        const types = ir.TypeTable.borrow(zx.facade.DerefField(PlanInput, "types"), lowering.program.types);
+        const cached = context.types.view(zx.facade.DerefField(PlanInput, "cached"));
+        const req: PlanInput = .{ .types = zx.facade.ref(@FieldType(PlanInput, "types"), &types), .cached = zx.facade.ref(@FieldType(PlanInput, "cached"), &cached), .root = @backingInt(id), .inline_lists = context.inline_lists };
+        var scratch = std.heap.ArenaAllocator.init(lowering.workspace);
+        var buffer: [std.heap.page_size_min]u8 = undefined;
+        var buffered = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+
+        defer scratch.deinit();
+
+        const ast_writer = publication.Writer.init(lowering);
+        const writer = ast_writer.bind();
+        const iter_call: Iter = .{ .frame = @ptrCast(lowering), .writer = zx.columns.pointer(@FieldType(Iter, "writer"), &writer), .source = zx.facade.ref(@FieldType(Iter, "source"), &req) };
+        const res = entry.executeCanonical(buffered.allocator(), .{ .shared = null, .iteration = zx.facade.ref(@FieldType(Input, "iteration"), &iter_call) }) catch |err| return publication.failure(err);
+        const published = res.iteration.?;
+
+        if (published.types.len != 0) {
+            try context.types.reserveKeys(lowering.allocator, published.types);
+            for (published.types, published.values) |type_id, value| try context.types.put(lowering.allocator, @fromBackingInt(type_id), @fromBackingInt(value));
+        }
+
+        try context.declarations.append(publication.unpackSpan(published.span));
+
+        return @fromBackingInt(published.root);
+    }
     fn fill(self: *Lower, id: ir.TypeId, mode: @FieldType(Request, "mode")) Lower.Error!void {
         var arena = std.heap.ArenaAllocator.init(self.workspace);
         var stack: [std.heap.page_size_min]u8 = undefined;
@@ -55,18 +86,21 @@ const SharedTypes = struct {
 
         const req_val: Request = .{ .id = @backingInt(id), .mode = mode };
 
-        const update = (entry.executeCanonical(temporary.allocator(), .{
-            .abi = zx.facade.ref(@FieldType(Input, "abi"), &abi_val),
+        const shared_val: Shared = .{
+            .abi = zx.facade.ref(@FieldType(Shared, "abi"), &abi_val),
             .selected = self.state_plan.selected,
             .borrowed = self.state_plan.borrowed,
             .keys = std.mem.sliceAsBytes(self.state_plan.keys),
-            .states = borrow(@FieldType(Input, "states"), self.state_types),
-            .state_layouts = borrow(@FieldType(Input, "state_layouts"), self.state_layouts),
-            .views = borrow(@FieldType(Input, "views"), self.view_types),
-            .abi_layouts = borrow(@FieldType(Input, "abi_layouts"), self.abi_layouts),
-            .request = zx.facade.ref(@FieldType(Input, "request"), &req_val),
+            .states = borrow(@FieldType(Shared, "states"), self.state_types),
+            .state_layouts = borrow(@FieldType(Shared, "state_layouts"), self.state_layouts),
+            .views = borrow(@FieldType(Shared, "views"), self.view_types),
+            .abi_layouts = borrow(@FieldType(Shared, "abi_layouts"), self.abi_layouts),
+            .request = zx.facade.ref(@FieldType(Shared, "request"), &req_val),
             .track_touched = if (self.type_scratch) |scratch| scratch.columns.touched.len != 0 else false,
-        }) catch |err| return publication.failure(err)) orelse return error.OutOfMemory;
+        };
+
+        const out = entry.executeCanonical(temporary.allocator(), .{ .shared = zx.facade.ref(@FieldType(Input, "shared"), &shared_val), .iteration = null }) catch |err| return publication.failure(err);
+        const update = out.shared orelse return error.OutOfMemory;
 
         try publication.appendRows(self, expressions, &update.expressions, if (update.borrow_text) .BorrowingText else .Owned);
 
@@ -101,10 +135,25 @@ const TypeDefinitions = struct {
 
         defer abi_scratch.deinit();
 
-        const force_growth = if (!self.shared_types and declarations != null)
-            try needsStringAppendGrowth(self, abi_scratch.allocator())
-        else
-            false;
+        const GrowthScan = zx.facade.DerefOptionalField(Input, "growth_scan");
+        const scan = !self.shared_types and declarations != null;
+        var scan_ext: zx.facade.DerefOne(@FieldType(@FieldType(GrowthScan, "functions"), "external")) = undefined;
+        var growth_scan: GrowthScan = undefined;
+
+        if (scan) {
+            const program: *const ir.Program = &self.program;
+            growth_scan.types = ir.TypeTable.borrow(@FieldType(GrowthScan, "types"), program.types);
+            growth_scan.body_symbols = zx.columns.borrow(@FieldType(GrowthScan, "body_symbols"), &program.symbols);
+            growth_scan.body_expressions = zx.columns.borrow(@FieldType(GrowthScan, "body_expressions"), &program.expressions);
+
+            ir.FunctionTable.bind(@FieldType(GrowthScan, "functions"), &growth_scan.functions, &scan_ext, &program.functions);
+
+            const fn_syms = try abi_scratch.allocator().alloc(std.meta.Elem(@FieldType(GrowthScan, "function_symbols")), program.functions.symbols.len);
+
+            for (program.functions.symbols, 0..) |*sym, i| fn_syms[i] = zx.columns.borrow(@TypeOf(fn_syms[i]), @as(*const ir.SymbolTable, sym));
+
+            growth_scan.function_symbols = fn_syms;
+        }
 
         const input: Input = .{
             .types = zx.facade.ref(@FieldType(Input, "types"), &types),
@@ -119,7 +168,8 @@ const TypeDefinitions = struct {
             .declaration_base = @intCast(self.builder.nodes.declaration_rows.tags.items.len),
             .shared_types = self.shared_types,
             .reuse_workspace = self.type_scratch != null,
-            .force_growth = force_growth,
+            .force_growth = false,
+            .growth_scan = if (scan) zx.facade.ref(@FieldType(Input, "growth_scan"), &growth_scan) else null,
         };
 
         const result = (@import("zx").columns.invoke(generated.executeValue, abi_scratch.allocator(), &input) catch |err|
@@ -145,33 +195,6 @@ const TypeDefinitions = struct {
 
         self.uses_allocator = self.uses_allocator or result.uses_allocator;
     }
-    fn needsStringAppendGrowth(self: *Lower, scratch: std.mem.Allocator) Lower.Error!bool {
-        const entry = @import("generated_genz_exports").string_append_program_needs_growth;
-        const Param = @typeInfo(@TypeOf(entry)).@"fn".param_types[1].?;
-        const Input = zx.facade.DerefOne(Param);
-        var functions: zx.facade.DerefField(Input, "functions") = undefined;
-        var functions_ext: zx.facade.DerefOne(@FieldType(@TypeOf(functions), "external")) = undefined;
-
-        ir.FunctionTable.bind(@TypeOf(functions), &functions, &functions_ext, &self.program.functions);
-
-        const fn_syms = try scratch.alloc(std.meta.Elem(@FieldType(Input, "function_symbols")), self.program.functions.symbols.len);
-
-        for (self.program.functions.symbols, 0..) |*sym, i| fn_syms[i] = zx.columns.borrow(@TypeOf(fn_syms[i]), sym);
-
-        const types = ir.TypeTable.borrow(zx.facade.DerefField(Input, "types"), self.program.types);
-        const body_symbols = zx.columns.borrow(zx.facade.DerefField(Input, "body_symbols"), @as(*const @TypeOf(self.program.symbols), &self.program.symbols));
-        const body_expressions = zx.columns.borrow(zx.facade.DerefField(Input, "body_expressions"), @as(*const ir.ExpressionTable, &self.program.expressions));
-
-        const input: Input = .{
-            .types = zx.facade.ref(@FieldType(Input, "types"), &types),
-            .body_symbols = zx.facade.ref(@FieldType(Input, "body_symbols"), &body_symbols),
-            .body_expressions = zx.facade.ref(@FieldType(Input, "body_expressions"), &body_expressions),
-            .functions = zx.facade.ref(@FieldType(Input, "functions"), &functions),
-            .function_symbols = fn_syms,
-        };
-
-        return entry(scratch, zx.facade.ref(Param, &input)) catch |err| return @import("construction/publication.zig").failure(err);
-    }
 };
 
 pub const ExportNames = struct {
@@ -192,18 +215,6 @@ pub const ExportNames = struct {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => unreachable,
         };
-    }
-};
-
-pub const Scalar = struct {
-    pub fn check(types: ir.TypeTable, type_id: ir.TypeId) bool {
-        const scalar_fn = @import("generated_genz_exports").scalar_type;
-        const ScalarParam = @typeInfo(@TypeOf(scalar_fn)).@"fn".param_types[1].?;
-        const req: zx.facade.DerefOne(ScalarParam) = .{ .kinds = types.kinds, .first = types.first, .type_id = @backingInt(type_id) };
-        var storage: [1024]u8 = undefined;
-        var memory = std.heap.FixedBufferAllocator.init(&storage);
-
-        return scalar_fn(memory.allocator(), zx.facade.ref(ScalarParam, &req)) catch |err| std.debug.panic("scalar type query failed: {s}", .{@errorName(err)});
     }
 };
 
@@ -313,11 +324,11 @@ pub fn materializeType(frame: *anyopaque, id: u32, representation: @import("expr
         .StateType => try get(self, self.state_types, type_id),
         .StateLayout => try get(self, self.state_layouts, type_id),
         .ViewType => try get(self, self.view_types, type_id),
-        .IterationType => try @import("iteration_value/types.zig").get(self.iteration_resources.?.context, type_id),
-        .IterationItem => try @import("iteration_value/types.zig").get(self.iteration_resources.?.context, self.program.typeOf(type_id).list),
+        .IterationType => try SharedTypes.iteration(self.iteration_resources.?.context, type_id),
+        .IterationItem => try SharedTypes.iteration(self.iteration_resources.?.context, self.program.typeOf(type_id).list),
         .Layout => try self.layoutExpr(type_id),
         .Type => try self.typeExpr(type_id),
-        .ActiveIterationType => try @import("iteration_value/types.zig").get(self.iteration_value.?, type_id),
+        .ActiveIterationType => try SharedTypes.iteration(self.iteration_value.?, type_id),
     });
 }
 

@@ -207,7 +207,15 @@ fn appendStatementRows(self: *Lower, source: anytype, ownership: Ast.AstPayloadO
     const target = &self.builder.nodes.statements;
 
     return switch (ownership) {
-        .Hoisted => if (@hasField(@TypeOf(source), "variable_name")) self.hoistReferences(&source) else unreachable,
+        .Hoisted => if (@hasField(@TypeOf(source), "variable_name")) {
+            if (source.tags.len == 0) return;
+            try self.reference_storage.ensureUnusedCapacity(self.allocator, 1);
+
+            const start: u32 = @intCast(target.tags.items.len);
+
+            payloads.append(self.allocator, target, &source, .selected, true, false) catch |err| return failure(err);
+            self.reference_storage.appendAssumeCapacity(packSpan(.{ .start = start, .len = @intCast(source.tags.len) }));
+        } else unreachable,
         .Selected => payloads.append(self.allocator, target, &source, .selected, true, false) catch |err| failure(err),
         .SelectedBorrowingText => payloads.append(self.allocator, target, &source, .selected, true, true) catch |err| failure(err),
         else => appendRows(self, target, &source, ownership),
@@ -223,20 +231,6 @@ pub fn appendRows(self: *Lower, target: anytype, source: anytype, mode: Ast.AstP
     };
 
     return result catch |err| failure(err);
-}
-
-pub fn appendAstFragment(self: *Lower, out: anytype) Lower.Error!node.ExpressionId {
-    if (!out.valid) return error.OutOfMemory;
-
-    const exprs = view.join(zx.facade.val(out.expressions), zx.facade.val(out.forms));
-    const stmts = view.join(zx.facade.val(out.statements), zx.facade.val(out.variables));
-
-    try appendRows(self, &self.builder.nodes.expressions, &exprs, .Owned);
-    try appendRows(self, &self.builder.nodes.statements, &stmts, .Owned);
-
-    self.serial = @intCast(out.serial);
-
-    return @fromBackingInt(out.root);
 }
 
 const Span = packed struct(u64) { count: u32, start: u32 };

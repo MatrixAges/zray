@@ -1,0 +1,67 @@
+import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
+import decodeTransform from "core/expression_table/decode/transform_kind"
+import { TransformKind } from "core/expression_table/kinds"
+
+import sourceFlags from "../../../../collections/workflow/source_flags"
+
+import type { Source as RenewalSource } from "../../../../iteration/deferred/model"
+import type { Evaluation, TransformInput } from "../model"
+
+export type Input = Evaluation
+
+export type Output = TransformInput?
+
+    /// Builds non-sort `TransformInput` (with `Reduce` renewal facts) from `Evaluation`, or `null` for `Sort`.
+export default function (in: Input): Output {
+    const idx = integers.widen(in.id)
+    const first = integers.widen(in.expressions.lhs[idx])
+    const count = integers.widen(in.expressions.rhs[idx])
+    const kind = decodeTransform(in.expressions.extra[first])
+
+    if (kind == TransformKind.Sort) {
+        return null
+    }
+
+    const flags = sourceFlags({
+        id: in.id,
+        flags: in.projection.flags
+    })
+
+    const has_renewals = kind == TransformKind.Reduce &&
+        in.renewals.keys.length != 0
+
+    const body_expr = in.expressions.extra[first + 2]
+    const empty_roots: u32[] = []
+
+    const renewal_source: RenewalSource? = match {
+        has_renewals => {
+            facts: {
+                expressions: in.core_expressions,
+                types: in.types,
+                selected: in.projection.selected,
+                referenced: in.object.borrowed,
+                roots: empty_roots,
+                state_type: in.expressions.types[idx]
+            },
+            records: in.renewals
+        },
+        _ => null
+    }
+
+    return {
+        expressions: in.core_expressions,
+        used: in.used,
+        symbol_types: in.object.symbol_types,
+        parameters: in.expressions.extra.slice(first + 4, first + 4 + count),
+        kind,
+        target: in.expressions.extra[first + 1],
+        reusable: flags.in_place,
+        scratch: in.scratch,
+        body_expr,
+        initial: decodeOptional(in.expressions.extra[first + 3]),
+        inline_lists: in.inline_lists,
+        renewal_source,
+        sort: null
+    }
+}

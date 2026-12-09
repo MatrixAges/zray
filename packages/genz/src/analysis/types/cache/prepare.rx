@@ -4,34 +4,49 @@
 
     <Args in={Cache.Input} out={Cache.Output} />
 
-    <Call
-        module="../shared/build"
-        in={$in.omit(["track_touched"])}
-    />
+    <If on={$in.iteration != null}>
+        <Call module="../../iteration/types/emit/execute" in={$in.iteration} />
 
-    <If on={!$ctx.build.valid}>
-        <Return value={null} />
+        <Return
+            value={{
+                iteration: $ctx.execute
+            }}
+        />
     </If>
 
-    <Call
-        fn="publish_shared"
-        in={{
-            entries: $ctx.build.entries,
-            columns: {
-                abi_types: $in.abi.cached,
-                state_types: $in.states,
-                views: $in.views,
-                track_touched: $in.track_touched
-            }
-        }}
-    />
+    <If on={$in.shared != null}>
+        <Call module="../shared/build" in={$in.shared.omit(["track_touched"])} />
 
-    <Return
-        value={{
-            entries: $ctx.build.entries,
-            expressions: $ctx.build.expressions,
-            touched: $ctx.publish_shared,
-            borrow_text: $in.request.mode == Shared.Mode.Abi && $in.abi.names != null
-        }}
-    />
+        <If on={!$ctx.build.valid}>
+            <Return value={{}} />
+        </If>
+
+        <Call
+            fn="publish_shared"
+            in={{
+                entries: $ctx.build.entries,
+                columns: {
+                    abi_types: $in.shared.abi.cached,
+                    state_types: $in.shared.states,
+                    views: $in.shared.views,
+                    track_touched: $in.shared.track_touched
+                }
+            }}
+        />
+
+        <Return
+            value={{
+                shared: {
+                    entries: $ctx.build.entries,
+                    expressions: $ctx.build.expressions,
+                    touched: $ctx.publish_shared,
+                    borrow_text:
+                        $in.shared.request.mode == Shared.Mode.Abi &&
+                        $in.shared.abi.names != null
+                }
+            }}
+        />
+    </If>
+
+    <Return value={{}} />
 </Module>

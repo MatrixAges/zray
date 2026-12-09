@@ -1,0 +1,15 @@
+import { PendingState } from "../model"
+
+import type { StringAppendCursor } from "../model"
+
+export type Input = PendingState
+
+export type Output = StringAppendCursor?
+
+    /// Extracts the `StringAppend` lowering cursor when `in` holds `PendingState.StringAppend`.
+export default function (in: Input): Output {
+    return match in {
+        PendingState.StringAppend(value) => value,
+        _ => null
+    }
+}

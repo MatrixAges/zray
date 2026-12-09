@@ -144,48 +144,7 @@ fn typeDeclarationsWithText(allocator: std.mem.Allocator, backing: std.mem.Alloc
 }
 
 pub fn publicEntry(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, members: []const PublicMember) Error![]u8 {
-    var arena = std.heap.ArenaAllocator.init(backing);
-
-    defer arena.deinit();
-
-    const temporary = arena.allocator();
-    var lower = try initialize(temporary, backing, program, names, facts, null, !program.type_only);
-    const prefix = try lower.declarations();
-    const suffix = try appendPublicExports(&lower, names, members);
-
-    std.debug.assert(prefix.start + prefix.len == suffix.start);
-
-    return @import("../render.zig").renderStored(allocator, lower.builder.nodes, .{ .start = prefix.start, .len = prefix.len + suffix.len });
-}
-
-fn appendPublicExports(lower: *Lower, names: Names, members: []const PublicMember) Error!@import("../node/stored.zig").Declarations {
-    const ast = @import("construction/publication.zig");
-    const entry_module = zx.facade.Operation(@import("generated_execution_genz_facade"), "PublicExports", "public_exports");
-    const Input = zx.facade.DerefOne(entry_module.Input);
-    const member_names = zx.memory.borrowTextColumn("name", members);
-    const functions = zx.memory.borrowReadColumn(ir.FunctionId, "function", members);
-    const constant_names = zx.memory.borrowTextColumn("name", lower.program.constant_exports);
-    const type_names = zx.memory.borrowTextColumn("name", lower.program.exports);
-    const storage = ast.Writer.init(lower);
-    const writer = storage.bind();
-
-    const input: Input = .{
-        .names = zx.columns.pointer(@FieldType(Input, "names"), &member_names),
-        .functions = zx.columns.pointer(@FieldType(Input, "functions"), &functions),
-        .count = members.len,
-        .paths = names.functions,
-        .values = lower.value_functions,
-        .type_only = lower.program.type_only,
-        .constants = zx.columns.pointer(@FieldType(Input, "constants"), &constant_names),
-        .constant_count = lower.program.constant_exports.len,
-        .types = zx.columns.pointer(@FieldType(Input, "types"), &type_names),
-        .type_count = lower.program.exports.len,
-        .writer = zx.columns.pointer(@FieldType(Input, "writer"), &writer),
-    };
-
-    const span = ast.unpackSpan(entry_module.executeCanonical(lower.allocator, input) catch |err| return ast.failure(err));
-
-    return .{ .start = span.start, .len = span.len };
+    return entryWithMembers(allocator, backing, program, names, facts, members);
 }
 
 pub fn entry(allocator: std.mem.Allocator, program: ir.Program, names: Names) Error![]u8 {
@@ -250,13 +209,18 @@ pub fn threadNeededFor(program: ir.Program, facts: Analysis, id: ir.FunctionId, 
 }
 
 fn entryPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis) Error![]u8 {
+    return entryWithMembers(allocator, backing, program, names, facts, &.{});
+}
+
+fn entryWithMembers(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, members: []const PublicMember) Error![]u8 {
     var arena = std.heap.ArenaAllocator.init(backing);
 
     defer arena.deinit();
 
     var lower = try initialize(arena.allocator(), backing, program, names, facts, null, !program.type_only);
+    const range = try @import("module/execution/frame.zig").lowerPublic(&lower, members);
 
-    return @import("../render.zig").renderStored(allocator, lower.builder.nodes, try lower.declarations());
+    return @import("../render.zig").renderStored(allocator, lower.builder.nodes, range);
 }
 
 fn typesPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis) Error![]u8 {
@@ -277,13 +241,9 @@ fn functionPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, pr
     var arena = std.heap.ArenaAllocator.init(backing);
 
     defer arena.deinit();
+    defer if (scratch) |storage| storage.reset();
 
-    const working = scratch;
-
-    defer if (working) |storage| storage.reset();
-
-    const temporary = arena.allocator();
-    var lower = try initialize(temporary, backing, program, names, facts, working, false);
+    var lower = try initialize(arena.allocator(), backing, program, names, facts, scratch, false);
     const declarations = try @import("module/execution/frame.zig").lowerFunction(&lower, id, regular, thread);
 
     return @import("../render.zig").renderStored(allocator, lower.builder.nodes, declarations);
@@ -308,15 +268,12 @@ const AbiView = struct {
     pub const Alias = zx.facade.DerefOne(std.meta.Elem(@FieldType(AbiInput, "aliases")));
 
     pub fn render(allocator: std.mem.Allocator, type_names: []const []const u8, aliases: []const Alias, imported: bool) std.mem.Allocator.Error![]u8 {
-        return renderGenerated(allocator, type_names, aliases, imported);
-    }
-    fn renderGenerated(allocator: std.mem.Allocator, type_names: []const []const u8, source: []const Alias, imported: bool) std.mem.Allocator.Error![]u8 {
         var arena = std.heap.ArenaAllocator.init(allocator);
 
         defer arena.deinit();
 
         const temporary = arena.allocator();
-        const input: AbiInput = .{ .names = type_names, .aliases = source, .imported = imported };
+        const input: AbiInput = .{ .names = type_names, .aliases = aliases, .imported = imported };
 
         const output = abi_generator.executeCanonical(temporary, input) catch |err| switch (err) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
@@ -338,9 +295,6 @@ pub const TypeBundle = struct {
         const roots = try appendNamespaces(self);
 
         return printer.renderStoredScoped(allocator, self.workspace, self.builder.nodes, &.{ type_range, roots });
-    }
-    pub fn extract(allocator: std.mem.Allocator, self: *Lower) Lower.Error!AstBundle {
-        return extractWithText(allocator, self, true);
     }
     pub fn extractWithText(allocator: std.mem.Allocator, self: *Lower, render_text: bool) Lower.Error!AstBundle {
         const type_range = try lowerTypes(self);

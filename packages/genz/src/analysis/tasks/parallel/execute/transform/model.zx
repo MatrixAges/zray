@@ -1,0 +1,41 @@
+import type { AstWriter } from "ast_rows"
+import type { Control } from "core/control_table/model"
+import type { TransformKind } from "core/expression_table/kinds"
+import type { Expressions as CoreExpressions } from "core/expression_table/model"
+import type { Source as Errors } from "../../../../functions/errors/query"
+import type { Source as RenewalSource } from "../../../../iteration/deferred/model"
+import type { Input as Sort } from "../../../../sorting/execute/model"
+import type { Source as Conversion } from "../../../../state/conversion/prepare/model"
+import type { WorkerState } from "../../../worker/execute/worker_snapshot"
+
+export type TransformSort = Sort.Pick("auxiliary_base") & {
+    errors: Errors,
+    control: Control,
+    root?: u32,
+    worker_writer: AstWriter,
+    worker_conversion: Conversion,
+    worker_names: u8[][],
+    worker_used: bool[],
+    worker_state_active: bool
+}
+
+export type TransformInput = {
+    expressions: CoreExpressions,
+    used: bool[],
+    symbol_types: u32[],
+    parameters: u32[],
+    kind: TransformKind,
+    target: u32,
+    reusable?: bool,
+    scratch?: bool,
+    body_expr: u32,
+    initial?: u32,
+    inline_lists: bool,
+    renewal_source?: RenewalSource,
+    sort?: TransformSort
+}
+
+export type TransformSortReply = {
+    value: u32,
+    state: WorkerState
+}

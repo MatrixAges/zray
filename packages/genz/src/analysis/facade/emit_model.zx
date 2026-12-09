@@ -1,11 +1,3 @@
-import type {
-    Input as RawEntryFlagsInput,
-    Flags as RawEntryFlagsOutput
-} from "../entry/model"
-import type {
-    Input as RawAppendReferencesInput,
-    Output as RawAppendReferencesOutput
-} from "../functions/references/model"
 import type { Render as RawGatewayHostInput } from "../gateway/host/model"
 import type { Input as RawCliHostInput } from "../host/input"
 import type {
@@ -40,10 +32,6 @@ export type NodePlainAppendInput = RawNodePlainAppendInput
 
 export type NodePlainAppendOutput = RawNodePlainAppendOutput
 
-export type AppendReferencesInput = RawAppendReferencesInput
-
-export type AppendReferencesOutput = RawAppendReferencesOutput
-
 export type GatewayHostInput = RawGatewayHostInput
 
 export type LibraryBuildInput = RawLibraryBuildInput
@@ -57,10 +45,6 @@ export type NodeNapiInput = RawNodeNapiInput
 export type NodeNapiOutput = RawNodeNapiOutput
 
 export type NodeHostInput = RawNodeHostInput
-
-export type EntryFlagsInput = RawEntryFlagsInput
-
-export type EntryFlagsOutput = RawEntryFlagsOutput
 
 export type NodeBlockCollectInput = RawNodeBlockCollectInput
 
@@ -77,14 +61,12 @@ export type TextBatch = {
 export enum Op {
     NodePayloadImport,
     NodePlainAppend,
-    AppendReferences,
     GatewayHost,
     LibraryBuild,
     CliHost,
     NodeNapi,
     NodeHost,
     WasmHost,
-    EntryFlags,
     NodeBlockCollect,
     PartitionGroups
 }
@@ -92,14 +74,12 @@ export enum Op {
 export enum Request {
     NodePayloadImport(NodePayloadImportInput),
     NodePlainAppend(NodePlainAppendInput),
-    AppendReferences(AppendReferencesInput),
     GatewayHost(GatewayHostInput),
     LibraryBuild(LibraryBuildInput),
     CliHost(CliHostInput),
     NodeNapi(NodeNapiInput),
     NodeHost(NodeHostInput),
     WasmHost(CliHostInput),
-    EntryFlags(EntryFlagsInput),
     NodeBlockCollect(NodeBlockCollectInput),
     PartitionGroups(PartitionGroupsInput)
 }
@@ -107,14 +87,12 @@ export enum Request {
 export enum Response {
     NodePayloadImport(NodePayloadImportOutput),
     NodePlainAppend(NodePlainAppendOutput),
-    AppendReferences(AppendReferencesOutput),
     GatewayHost(TextBatch),
     LibraryBuild(LibraryBuildOutput),
     CliHost(TextBatch),
     NodeNapi(NodeNapiOutput),
     NodeHost(TextBatch),
     WasmHost(TextBatch),
-    EntryFlags(EntryFlagsOutput),
     NodeBlockCollect(NodeBlockCollectOutput),
     PartitionGroups(PartitionGroupsOutput)
 }

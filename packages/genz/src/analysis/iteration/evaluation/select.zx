@@ -56,13 +56,20 @@ export default function (in: Input): Output {
         return Route.Unpack
     }
 
+    const list_op_kind = match source.expressions.kinds[row] {
+        ExpressionKind.ListOperation =>
+            source.expressions.extra[integers.widen(source.expressions.lhs[row])],
+        _ => 0
+    }
+
     return match source.expressions.kinds[row] {
         ExpressionKind.None => Route.None,
         ExpressionKind.Some => Route.Some,
         ExpressionKind.Binary => Route.Binary,
         ExpressionKind.Object => Route.Aggregate,
         ExpressionKind.Tuple => Route.Aggregate,
-        ExpressionKind.ListOperation => Route.Collection,
+        ExpressionKind.ListOperation =>
+            list_op_kind >= 7 ? Route.Unpack : Route.Collection,
         ExpressionKind.Conditional => Route.Conditional,
         ExpressionKind.Match => Route.Match,
         _ => Route.Unpack

@@ -1,0 +1,21 @@
+import integers from "std:integer"
+
+import type { Input as Output } from "../../value_mode/model"
+import type { Input as Body } from "./model"
+
+export type Input = Body
+
+export default function (in: Input): Output {
+    const input_index = integers.widen(in.input_id)
+    const output_index = integers.widen(in.output_id)
+
+    return {
+        input: in.queries[input_index],
+        output: in.queries[output_index],
+        kinds: in.placement.types.kinds,
+        first: in.placement.types.first,
+        output_type: in.output_id,
+        state_active: in.state_active,
+        public_value: in.public_value
+    }
+}

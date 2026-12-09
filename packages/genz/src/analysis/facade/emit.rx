@@ -36,21 +36,6 @@
             </If>
         </Case>
 
-        <Case value={Facade.Op.AppendReferences}>
-            <Call fn="emit_tagged/unwrap_append_references" in={$in} />
-
-            <If on={$ctx.unwrap_append_references != null}>
-                <Call
-                    module="../functions/references/append"
-                    in={$ctx.unwrap_append_references}
-                />
-
-                <Call fn="emit_tagged/wrap_append_references" />
-
-                <Return value={$ctx.wrap_append_references} />
-            </If>
-        </Case>
-
         <Case value={Facade.Op.GatewayHost}>
             <Call fn="emit_tagged/unwrap_gateway_host" in={$in} />
 
@@ -129,18 +114,6 @@
                 <Call fn="emit_tagged/wrap_wasm_host" />
 
                 <Return value={$ctx.wrap_wasm_host} />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.EntryFlags}>
-            <Call fn="emit_tagged/unwrap_entry_flags" in={$in} />
-
-            <If on={$ctx.unwrap_entry_flags != null}>
-                <Call module="../entry/analyze" in={$ctx.unwrap_entry_flags} />
-
-                <Call fn="emit_tagged/wrap_entry_flags" />
-
-                <Return value={$ctx.wrap_entry_flags} />
             </If>
         </Case>
 

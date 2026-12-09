@@ -1,0 +1,120 @@
+<Module>
+    <Type from="../model" as="Parallel" />
+    <Type from="model" as="Loop" />
+
+    <Args
+        in={{
+            eval: Parallel.Evaluation,
+            mode: Loop.ModeInput,
+            pending?: Loop.Pending,
+            reply?: Parallel.HostReply
+        }}
+        out={Parallel.Dispatch}
+    />
+
+    <Call
+        fn="resume"
+        in={{
+            pending: $in.pending,
+            reply: $in.reply
+        }}
+    />
+
+    <Call
+        fn="input"
+        in={{
+            eval: $in.eval,
+            mode: $in.mode,
+            dereferenced: $ctx.resume.dereferenced
+        }}
+    />
+
+    <Call
+        module="../../../../iteration/workflow/execute/run"
+        in={{
+            ...$ctx.input,
+            continuation: $ctx.resume.continuation,
+            reply: $ctx.resume.receipt
+        }}
+    />
+
+    <If on={$ctx.run.dereference != null && $ctx.run.dereference}>
+        <Call fn="../pending/make_loop" in={$ctx.resume.pending} />
+        <Call fn="step_action" in={{}} />
+
+        <Return
+            value={{
+                uses_context: false,
+                uses_io: false,
+                pending: $ctx.make_loop,
+                action: $ctx.step_action
+            }}
+        />
+    </If>
+
+    <If on={$ctx.run.next != null}>
+        <Call
+            fn="next_step"
+            in={{
+                eval: $in.eval,
+                pending: $ctx.resume.pending,
+                next: $ctx.run.next
+            }}
+        />
+
+        <Call fn="../pending/make_loop" in={$ctx.next_step.pending} />
+
+        <Call
+            fn="step_action"
+            in={{
+                op: $ctx.next_step.op
+            }}
+        />
+
+        <Return
+            value={{
+                uses_context: false,
+                uses_io: false,
+                pending: $ctx.make_loop,
+                action: $ctx.step_action
+            }}
+        />
+    </If>
+
+    <If on={$ctx.run.expression != null}>
+        <If on={$ctx.resume.pending.string_append_used}>
+            <Call
+                fn="wrap_sa"
+                in={{
+                    eval: $in.eval,
+                    buf_names: $ctx.resume.pending.buf_names,
+                    init_names: $ctx.resume.pending.init_names,
+                    loop_expr: $ctx.run.expression
+                }}
+            />
+
+            <Return
+                value={{
+                    expression: $ctx.wrap_sa,
+                    uses_context: false,
+                    uses_io: false
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                expression: $ctx.run.expression,
+                uses_context: false,
+                uses_io: false
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            uses_context: false,
+            uses_io: false
+        }}
+    />
+</Module>

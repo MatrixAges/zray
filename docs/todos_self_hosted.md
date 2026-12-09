@@ -113,13 +113,13 @@ flowchart TD
     - [ ] **`SH-2.1`：AST 构建与表达式/值转换层迁入 RX/ZX（并行组：3 轨并行，前置：`SH-0` `[x]`）**
         - 执行条件：3 轨按子目录严格互斥拆分，总计约 4,500L，禁止跨轨修改共享 `node.zig` 签名（如需扩展接口，先单步对齐或留待 `SH-2.2`）。
         - [ ] **轨道 `SH2-A`：`genz/src/node/` 与 `render/builder` 收口（OWNS: `packages/genz/src/node`, `packages/genz/src/{render,node,builder}.zig`）**
-            - [ ] 将 `node/import_payloads.zig`（396L）、`columns.zig`（190L）等剩余节点模块的数据构造与校验迁入纯 ZX + `ast` 生成模型（`node/import_module.zig` 164L 与 `NodeModuleCommit` 已物理删除）
-            - [ ] 收口 `render.zig`（255L）、`node.zig`（130L）、`builder.zig`（84L）中非 I/O 的声明排序/分批/块折叠逻辑至 RX/ZX，物理删除已空置的 `.zig` 子模块
+            - [ ] 将 `node/import_payloads.zig`（396L）、`columns.zig`（190L）等剩余节点模块的数据构造与校验迁入纯 ZX + `ast` 生成模型（`node/import_module.zig` 164L 与 `NodeModuleCommit` 已物理删除，`node/import_payloads.zig` `Plain.{bind,rollback}` 与 `node.zig` `BinaryOperator.spelling` 已清理）
+            - [ ] 收口 `render.zig`、`node.zig`、`builder.zig` 中非 I/O 的声明排序/分批/块折叠逻辑至 RX/ZX，物理删除已空置的 `.zig` 子模块（`render.zig` 已合并共享 `BorrowedAst`/`chunksForSpan` 去重 `-61L`）
         - [ ] **轨道 `SH2-B`：`genz/src/zx/{expressions,functions,statements,invocation,construction}` 迁入（OWNS: `packages/genz/src/zx/{expressions,functions,statements,invocation,construction}`）**
-            - [ ] 将 `expressions/{evaluate,requests}.zig`、`functions/{body,scope,context}.zig` 的剩余桥接缩窄至纯 RX/ZX（`statements/traversal/host.zig` 205L、`scope.zig` 217L、`scope/reuse.zig` 96L 与 `DirectAstRange`/`MembersGet`/`ExecuteStatementTraversal`/`LowerScopeBindings`/`ExecuteTaskStart` 已吸收并物理删除）
-            - [ ] 将 `construction/publication.zig`（277L）端到端吸收进纯 RX/ZX 流水线并整文件 `git rm`（`invocation/execute.zig` 295L 与 `LowerInvocation`/`LowerIterationCall` 已吸收并物理删除）
+            - [ ] 将 `expressions/{evaluate,requests}.zig`、`functions/{body,scope,context}.zig` 的剩余桥接缩窄至纯 RX/ZX（`statements/traversal/host.zig` 205L、`scope.zig` 217L、`scope/reuse.zig` 96L、`growth.zig` 154L 与 `DirectAstRange`/`MembersGet`/`ExecuteStatementTraversal`/`LowerScopeBindings`/`ExecuteTaskStart`/`GrowthDelivery`/`AppendReferences`/`EntryFlags` 已吸收并物理删除；`shouldBorrowInput` 与 `ValueMode` 已并入 `LowerFunctionBody` 与 `module/workflow/execute/`）
+            - [ ] 将 `construction/publication.zig`（277L）端到端吸收进纯 RX/ZX 流水线并整文件 `git rm`（`invocation/execute.zig` 295L 与 `LowerInvocation`/`LowerIterationCall`/`Construction` 已吸收并物理删除）
         - [ ] **轨道 `SH2-C`：`genz/src/zx/{state_value,iteration_value,value_call,transform,collections}` 迁入（OWNS: `packages/genz/src/zx/{state_value,iteration_value,value_call,transform,collections}`）**
-            - [ ] 迁出 `state_value/`（6f / 447L）、`iteration_value/`（`Iteration.Literals` 与 `IterationLiterals` 已吸收并瘦身 `root.zig`）、`collections/workflow.zig`（81L）的迭代降级与值转换逻辑至 `analysis/` RX/ZX（`transform/execution.zig` 235L、`value_call/locals.zig` 119L 与 `ExecuteTransform`/`ValueBlockRegister` 已吸收并物理删除）
+            - [ ] 迁出 `state_value/`（6f / 447L）、`iteration_value/`（`Iteration.Literals` 与 `IterationLiterals` 已吸收并瘦身 `root.zig`，`iteration_value/types.zig` 55L 与 `IterationTypesEmit`/`StateEntryEmit` 已吸收并物理删除）、`collections/workflow.zig`（81L）的迭代降级与值转换逻辑至 `analysis/` RX/ZX（`transform/execution.zig` 235L、`value_call/locals.zig` 119L 与 `ExecuteTransform`/`ValueBlockRegister` 已吸收并物理删除）
             - [ ] 物理删除上述子目录全部桥接 `.zig` 文件
 
     - [ ] **`SH-2.2`：唯一性求解器与 `genz/zx` 核心层自举（并行组：3 轨并行，前置：`SH-2.1` `[x]`）**
@@ -128,7 +128,7 @@ flowchart TD
             - [ ] 将 `driver.zig`、`visits.zig` 及摘要调度逻辑继续迁入纯 RX/ZX 拓扑求解流水线（`ahead.zig` 501L 与 `work.zig` 203L 已物理删除，`Revisions`/`Work` 调度与 `VisitBatch` 已并入 `UniquenessProgram` RX/ZX）
             - [ ] 仅保留极薄线程派发与原子状态数组读边界（严守保护目录 `analysis/uniqueness/atomic/` 红线），物理删除其余 `uniqueness/*.zig`
         - [ ] **轨道 `SH2-E`：`genz/src/zx/` 核心层清零（OWNS: `packages/genz/src/zx` 排除已分配子目录）**
-            - [ ] 将 `expression_map.zig`（322L）、`iteration.zig`（290L）、`types.zig`（284L）、`modules.zig` 等的核心映射/循环/类型组装逻辑完全收口至 `genz/src/analysis/`
+            - [ ] 将 `expression_map.zig`、`types.zig`、`modules.zig`、`names.zig`、`references.zig`、`function_analysis/`、`render.zig`、`lower.zig` 等的核心映射/类型/导出组装逻辑完全收口至 `genz/src/analysis/`（`iteration.zig` 396L 与 `iteration/execution/frame.zig` 166L 已吸收并物理删除，`LowerLoop`/`LoopFields`/`StoreState`/`ExecuteLoopLayout`/`StableTypeNames`/`PublicExports`/`string_append_program_needs_growth`/`reference_thread`/`scalar_type`/`borrow_eligible_input` 已退役）
             - [x] 迁出 `genz/src/zx/loop_copy.zig`（604L）至纯 `analysis/loop_copy/` RX/ZX 并仅留薄边界适配
             - [x] 迁出 `genz/src/zx/string_append.zig`（1,099L）分析、AST 发射与缓冲区封装至纯 `analysis/string_append/`（复用 `analysis/growth/` 公共声明）并整文件删除 `string_append.zig`
             - [x] 迁出 `genz/src/zx/map_runtime.zig`（2,044L）运行时 `ZxMap`/`ZxSet` AST 声明与操作发射至 `genz/src/analysis/` 并整文件删除 `map_runtime.zig`

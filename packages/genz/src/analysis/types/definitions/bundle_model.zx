@@ -2,6 +2,7 @@ import type { Input as Origin } from "../../../ast/context/model"
 import type { Columns as FieldColumns } from "../../../ast/fields/model"
 import type { Output as Growth } from "../../growth/declarations/model"
 import type { Output as MapDecls } from "../../map_runtime/declarations/model"
+import type { GrowthInput } from "../../string_append/model"
 import type {
     Input as State,
     Output as StateOutput,
@@ -22,7 +23,8 @@ export type Input = Definitions.Omit("base", "field_base") & State.Pick(
     declaration_base: u32,
     shared_types: bool,
     reuse_workspace: bool,
-    force_growth: bool
+    force_growth: bool,
+    growth_scan?: GrowthInput
 }
 
 export type Rows = {
@@ -49,6 +51,7 @@ export type GrowthLayout = {
     declaration_base: u32,
     exported: bool,
     force_growth: bool,
+    growth_scan?: GrowthInput,
     abi: Output,
     state: StateOutput
 }

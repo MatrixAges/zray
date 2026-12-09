@@ -4,7 +4,15 @@
     <Args in={Phase.Resume} out={Phase.Outcome} />
 
     <If on={$in.state.stage == Phase.Stage.Prepare}>
-        <Call module="lower" in={$in.source} />
+        <Call
+            module="lower"
+            in={{
+                source: $in.source,
+                value: $in.state.value,
+                state_active: $in.state.state_active,
+                borrow_input: $in.state.borrow_input
+            }}
+        />
 
         <Return value={$ctx.lower} />
     </If>

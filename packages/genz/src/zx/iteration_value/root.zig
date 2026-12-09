@@ -50,3 +50,52 @@ pub fn callWithArgument(context: *Self, id: ir.ExprId, prepared: anytype) Lower.
 
     return if (prepared.iteration.value_call) try @import("../expressions/evaluate.zig").callValue(self, id) else try self.regular(id);
 }
+
+pub const LoopGuard = struct {
+    const state_scope = @import("../state_value/root.zig").Scope;
+    const Repr = @typeInfo(@typeInfo(@TypeOf(@import("../state_value/root.zig").enter)).@"fn".return_type.?).error_union.payload;
+
+    lowering: *Lower,
+    c_id: u32,
+    s_id: u32,
+    body_id: u32,
+    body: Statements,
+    drained: std.ArrayList(u64) = .empty,
+    context: Self = undefined,
+    resources: Resources = undefined,
+    resources_open: bool = false,
+    initial_scope: ?state_scope.Frame(.Iteration) = null,
+    representation: Repr = null,
+    fields: ?@import("../expressions/evaluate.zig").LoopProjection = null,
+    step_scope: union(enum) { None, Projected: state_scope.Frame(.Projected), Ordinary: state_scope.Frame(.Deferred) } = .None,
+    params: @import("../functions/context.zig").LoopParams = .{},
+    previous_spans: ?*Statements,
+    scoped_bindings: []const u32 = &.{},
+    previous_bindings: ?*[]const u32,
+    string_appends: ?Lower.StringAppendLoop = null,
+    param_kind: enum { Plain, Stack, State, Deep } = .Plain,
+    pub fn init(l: *Lower, extra: []const u32) LoopGuard {
+        return .{ .lowering = l, .c_id = extra[1], .s_id = extra[2], .body_id = extra[5], .body = l.builder.statementSequence(l.workspace), .previous_spans = l.iteration_spans, .previous_bindings = l.scoped_bindings };
+    }
+    pub fn deinit(self: *LoopGuard) void {
+        const l = self.lowering;
+
+        @import("../expressions/evaluate.zig").restoreLoopUpdate(self);
+
+        if (self.initial_scope) |s| s.restore();
+
+        self.params.release(l, self.c_id, self.s_id);
+        if (self.representation) |s| s.restore();
+
+        self.body.deinit();
+        l.cache.removeKeys(self.scoped_bindings);
+
+        l.scoped_bindings = self.previous_bindings;
+
+        if (self.resources_open) self.resources.pop();
+
+        self.drained.deinit(l.workspace);
+
+        l.iteration_spans = self.previous_spans;
+    }
+};

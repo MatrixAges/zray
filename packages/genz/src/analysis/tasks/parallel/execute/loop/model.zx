@@ -1,0 +1,56 @@
+import type { LoopConsumer } from "lowering_host"
+import type {
+    Environment as CallEnvironment
+} from "../../../../functions/requests/reference/model"
+import type { Mode as LoopMode } from "../../../../iteration/layout/model"
+import type {
+    Continuation as LoopContinuation,
+    Reply as LoopReply,
+    Request as LoopRequest
+} from "../../../../iteration/workflow/execute/flow_model"
+import type { TemplateMatch } from "../../../../string_append/model"
+import type { Layout } from "../../../../types/layout"
+
+export type ModeInput = {
+    mode: LoopMode,
+    consumer?: LoopConsumer,
+    scratch: bool,
+    layouts: Layout[],
+    slot_counts: u32[],
+    symbol_count: u64,
+    fields_allowed: bool,
+    pure_functions: bool[],
+    local_functions: bool[],
+    identity_free_functions: bool[],
+    function_inputs: u32[],
+    function_outputs: u32[],
+    environment: CallEnvironment
+}
+
+export type StringAppendSetup = {
+    state_symbol: u32,
+    buf_names: u8[][],
+    init_names: u8[][],
+    matches: TemplateMatch[]
+}
+
+export type HostOp = LoopRequest.Omit("continuation") & {
+    string_append?: StringAppendSetup
+}
+
+export type HostReply = {
+    reply: LoopReply,
+    string_append_used: bool
+}
+
+export type Pending = {
+    continuation?: LoopContinuation,
+    step_scope_ordinary: bool,
+    has_fields: bool,
+    state_parameters: bool,
+    state_symbol: u32,
+    buf_names: u8[][],
+    init_names: u8[][],
+    string_append_checked: bool,
+    string_append_used: bool
+}

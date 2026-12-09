@@ -1,4 +1,7 @@
-import type { Selection } from "../../../functions/adapter/model"
+import type {
+    Argument as AdapterArgument,
+    Selection
+} from "../../../functions/adapter/model"
 import type { FunctionForm } from "../model"
 import type { Function as Source } from "./model"
 import type { State as Operation } from "./operation"
@@ -13,10 +16,15 @@ export enum Phase {
     Auxiliary
 }
 
+export type Adapter = {
+    selection: Selection,
+    borrow_input: bool
+}
+
 export type State = {
     phase: Phase,
     form: FunctionForm,
-    adapter?: Selection
+    adapter?: Adapter
 }
 
 export type Next = {

@@ -1,4 +1,3 @@
-import type { Execute as ConstructionInput } from "../construction/execute_model"
 import type { Input as AnalysisReentryInput } from "../entry/model"
 import type { Input as LowerBufferedInput } from "../expressions/evaluate/buffered_model"
 import type {
@@ -6,10 +5,6 @@ import type {
     Basis as BasisWorkflowInput
 } from "../facts/workflow/model"
 import type { Input as LowerFunctionBodyInput } from "../functions/body/execute/phase"
-import type {
-    Execute as IterationTypesEmitInput
-} from "../iteration/types/emit/execute_model"
-import type { Input as GrowthDeliveryInput } from "../iteration_value/growth/model"
 import type {
     Input as LowerEntryDeclarationsInput
 } from "../module/workflow/execute/entry_program"
@@ -20,20 +15,15 @@ import type {
     Request as LowerModuleSignaturesInput
 } from "../module/workflow/execute/signature/workflow"
 import type { Target as NativeDeclarationsInput } from "../native_namespaces/emit/model"
-import type { Input as PublicExportsInput } from "../public_exports/model"
 import type { Request as ExecuteSimdInput } from "../simd/execute/model"
 import type {
-    Execute as StateConversionEmitInput
+    Request as StateConversionEmitInput
 } from "../state/conversion/emit/execute_model"
-import type { Execute as StateEntryEmitInput } from "../state/entry/emit/execute_model"
 import type { Input as SharedStateInput } from "../types/cache/prepare_model"
 
 export enum Op {
     SharedState,
     NativeDeclarations,
-    PublicExports,
-    GrowthDelivery,
-    StateEntryEmit,
     StateConversionEmit,
     AnalysisWorkflow,
     AnalysisReentry,
@@ -42,8 +32,6 @@ export enum Op {
     LowerFunctionBody,
     LowerEntryDeclarations,
     LowerFunctionDeclarations,
-    IterationTypesEmit,
-    Construction,
     LowerBuffered,
     ExecuteSimd
 }
@@ -51,12 +39,6 @@ export enum Op {
 export type SharedStateRequest = SharedStateInput
 
 export type NativeDeclarationsRequest = NativeDeclarationsInput
-
-export type PublicExportsRequest = PublicExportsInput
-
-export type GrowthDeliveryRequest = GrowthDeliveryInput
-
-export type StateEntryEmitRequest = StateEntryEmitInput
 
 export type StateConversionEmitRequest = StateConversionEmitInput
 
@@ -74,10 +56,6 @@ export type LowerEntryDeclarationsRequest = LowerEntryDeclarationsInput
 
 export type LowerFunctionDeclarationsRequest = LowerFunctionDeclarationsInput
 
-export type IterationTypesEmitRequest = IterationTypesEmitInput
-
-export type ConstructionRequest = ConstructionInput
-
 export type LowerBufferedRequest = LowerBufferedInput
 
 export type ExecuteSimdRequest = ExecuteSimdInput
@@ -85,9 +63,6 @@ export type ExecuteSimdRequest = ExecuteSimdInput
 export enum Request {
     SharedState(SharedStateRequest),
     NativeDeclarations(NativeDeclarationsRequest),
-    PublicExports(PublicExportsRequest),
-    GrowthDelivery(GrowthDeliveryRequest),
-    StateEntryEmit(StateEntryEmitRequest),
     StateConversionEmit(StateConversionEmitRequest),
     AnalysisWorkflow(AnalysisWorkflowRequest),
     AnalysisReentry(AnalysisReentryRequest),
@@ -96,8 +71,6 @@ export enum Request {
     LowerFunctionBody(LowerFunctionBodyRequest),
     LowerEntryDeclarations(LowerEntryDeclarationsRequest),
     LowerFunctionDeclarations(LowerFunctionDeclarationsRequest),
-    IterationTypesEmit(IterationTypesEmitRequest),
-    Construction(ConstructionRequest),
     LowerBuffered(LowerBufferedRequest),
     ExecuteSimd(ExecuteSimdRequest)
 }

@@ -5,14 +5,18 @@
     <Args in={Program.Bodies} out={Program.Next} />
 
     <If on={$in.state.phase == Program.Phase.Types && $in.state.adapter != null}>
-        <Call module="../../../functions/adapter/argument" in={$in.state.adapter} />
+        <Call
+            module="../../../functions/adapter/argument"
+            in={$in.state.adapter.selection}
+        />
 
         <Call
             fn="local_body"
             in={[
                 false,
                 false,
-                $ctx.argument
+                $ctx.argument,
+                $in.state.adapter.borrow_input
             ]}
         />
 
@@ -41,7 +45,8 @@
             in={[
                 true,
                 false,
-                null
+                null,
+                false
             ]}
         />
 
@@ -64,7 +69,8 @@
             in={[
                 true,
                 true,
-                null
+                null,
+                false
             ]}
         />
 

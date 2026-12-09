@@ -1,0 +1,56 @@
+import { AstPayloadOwnership } from "ast_rows"
+import { requireAllocation } from "memory"
+
+import effects from "../../../../../ast/rows/effects"
+import readAstOrigin from "../../../../../ast/rows/origin"
+import publishAstRows from "../../../../../ast/rows/publish"
+import emitAppend from "../../../../string_append/emit_append"
+
+import type { Evaluation } from "../model"
+import type { Cursor } from "./model"
+
+export type Input = {
+    eval: Evaluation,
+    cursor: Cursor
+}
+
+export type Output = u32
+
+/// Emits and publishes an exclusive string-append AST block for a matched template expression.
+export default function (in: Input): Output {
+    const { eval, cursor } = in
+
+    const out = emitAppend({
+        origin: readAstOrigin(eval.writer),
+        shared_types: eval.update.shared,
+        buf_name: cursor.buf_name,
+        init_name: cursor.init_name,
+        state_name: cursor.state_name,
+        field_name: cursor.field_name,
+        suffix_items: cursor.items
+    })
+
+    requireAllocation(out.valid)
+
+    const published = publishAstRows([
+        eval.writer,
+        {
+            expression: {
+                source: out.expressions,
+                forms: out.forms,
+                ownership: AstPayloadOwnership.Owned
+            },
+            statement: {
+                source: out.statements,
+                variables: out.variables,
+                ownership: AstPayloadOwnership.Owned
+            },
+            effects: effects([
+                out.serial,
+                true
+            ])
+        }
+    ])
+
+    return out.root
+}

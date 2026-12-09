@@ -1,0 +1,61 @@
+import { HostReply } from "../model"
+
+import type {
+    Continuation as LoopContinuation,
+    Reply as LoopReply
+} from "../../../../iteration/workflow/execute/flow_model"
+import type { Pending } from "./model"
+
+export type Input = {
+    pending?: Pending,
+    reply?: HostReply
+}
+
+export type Output = {
+    pending: Pending,
+    continuation?: LoopContinuation,
+    receipt?: LoopReply,
+    dereferenced?: u32
+}
+
+/// Extracts current loop continuation, reply, or dereferenced loop expression from host resume data.
+export default function (in: Input): Output {
+    const empty_names: u8[][] = []
+
+    const current: Pending = in.pending ?? {
+        step_scope_ordinary: false,
+        has_fields: false,
+        state_parameters: false,
+        state_symbol: 0,
+        buf_names: empty_names,
+        init_names: empty_names,
+        string_append_checked: false,
+        string_append_used: false
+    }
+
+    const r = in.reply
+
+    if (r == null) {
+        return {
+            pending: current
+        }
+    }
+
+    return match r {
+        HostReply.LoopDereferenced(value) => {
+            pending: current,
+            dereferenced: value
+        },
+        HostReply.Loop(host) => {
+            pending: {
+                ...current,
+                string_append_used: current.string_append_used || host.string_append_used
+            },
+            continuation: current.continuation,
+            receipt: host.reply
+        },
+        _ => {
+            pending: current
+        }
+    }
+}

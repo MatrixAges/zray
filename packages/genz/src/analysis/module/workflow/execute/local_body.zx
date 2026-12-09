@@ -8,10 +8,10 @@ import {
 
 import type { BodyRequest as Output } from "./operation"
 
-export type Input = [bool, bool, u32?]
+export type Input = [bool, bool, u32?, bool]
 
 export default function (in: Input): Output {
-    const [aggregate, thread, adapter_id] = in
+    const [aggregate, thread, adapter_id, borrow_input] = in
 
     const text = match {
         thread => thread_member,
@@ -27,6 +27,7 @@ export default function (in: Input): Output {
         internal: true,
         public_value_output: false,
         requested: false,
+        borrow_input,
         adapter_id
     }
 }

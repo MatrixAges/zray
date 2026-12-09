@@ -1,0 +1,37 @@
+<Module>
+    <Type from="execute_model" as="Conversion" />
+
+    <Args in={Conversion.Request} out={Conversion.Dispatch} />
+
+    <If on={$in.construct != null}>
+        <Call module="../../../construction/execute" in={$in.construct} />
+
+        <Return
+            value={{
+                construct: $ctx.execute
+            }}
+        />
+    </If>
+
+    <If on={$in.entry != null}>
+        <Call module="../../entry/emit/execute" in={$in.entry} />
+
+        <Return
+            value={{
+                entry: $ctx.execute
+            }}
+        />
+    </If>
+
+    <If on={$in.conversion != null}>
+        <Call module="execute" in={$in.conversion} />
+
+        <Return
+            value={{
+                conversion: $ctx.execute
+            }}
+        />
+    </If>
+
+    <Return value={{}} />
+</Module>

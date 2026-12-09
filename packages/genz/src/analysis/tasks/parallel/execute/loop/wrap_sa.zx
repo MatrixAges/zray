@@ -1,0 +1,55 @@
+import { AstPayloadOwnership } from "ast_rows"
+import { requireAllocation } from "memory"
+
+import effects from "../../../../../ast/rows/effects"
+import readAstOrigin from "../../../../../ast/rows/origin"
+import publishAstRows from "../../../../../ast/rows/publish"
+import wrapBuffers from "../../../../string_append/wrap_buffers"
+
+import type { Evaluation } from "../model"
+
+export type Input = {
+    eval: Evaluation,
+    buf_names: u8[][],
+    init_names: u8[][],
+    loop_expr: u32
+}
+
+export type Output = u32
+
+/// Wraps a completed loop expression in reusable `ZxSlice(u8)` growth buffer declarations.
+export default function (in: Input): Output {
+    const { eval, buf_names, init_names, loop_expr } = in
+
+    const out = wrapBuffers({
+        origin: readAstOrigin(eval.writer),
+        shared_types: eval.update.shared,
+        buf_names,
+        init_names,
+        loop_expr
+    })
+
+    requireAllocation(out.valid)
+
+    const published = publishAstRows([
+        eval.writer,
+        {
+            expression: {
+                source: out.expressions,
+                forms: out.forms,
+                ownership: AstPayloadOwnership.Owned
+            },
+            statement: {
+                source: out.statements,
+                variables: out.variables,
+                ownership: AstPayloadOwnership.Owned
+            },
+            effects: effects([
+                out.serial,
+                false
+            ])
+        }
+    ])
+
+    return out.root
+}

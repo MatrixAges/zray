@@ -6,7 +6,6 @@ import type { Query } from "../../../state/queries/model"
 import type { Source as Placement } from "../../../uniqueness/order/placement_model"
 import type { Source as Errors } from "../../errors/query"
 import type { Input as Contracts } from "../../precondition/execute/model"
-import type { Input as ValueMode } from "../../value_mode/model"
 
 export type Transaction = {
     mode: StoreMode,
@@ -26,7 +25,6 @@ export type StatementsSource = {
     scalar: bool,
     symbol_types: u32[],
     symbol_names: string[],
-    queries: Query[],
     selected: bool[],
     constructed_outputs: bool[],
     value_functions: bool[]
@@ -44,11 +42,14 @@ export type Input = {
     io: bool,
     process: bool,
     parallel: bool,
+    aggregate: bool,
+    internal: bool,
+    state_active: bool,
+    borrowed: bool[],
+    queries: Query[],
     value: bool,
-    value_mode?: ValueMode,
     public_value: bool,
     thread: bool,
-    borrow_input: bool,
     placement: Placement,
     error_source: Errors,
     selected_function?: u32,
@@ -86,10 +87,10 @@ export type SignatureSource = Input.Pick(
     "process",
     "value",
     "public_value",
-    "thread",
-    "borrow_input"
+    "thread"
 ) & {
     tasks: bool,
+    borrow_input: bool,
     state_active?: bool
 }
 

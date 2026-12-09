@@ -70,25 +70,6 @@ pub const BinaryOperator = enum {
     logical_and,
     logical_or,
     coalesce,
-    pub fn spelling(self: BinaryOperator) []const u8 {
-        return switch (self) {
-            .add => "+",
-            .saturating_add => "+|",
-            .shift_left => "<<",
-            .subtract => "-",
-            .multiply => "*",
-            .divide => "/",
-            .equal => "==",
-            .not_equal => "!=",
-            .less => "<",
-            .less_equal => "<=",
-            .greater => ">",
-            .greater_equal => ">=",
-            .logical_and => "and",
-            .logical_or => "or",
-            .coalesce => "orelse",
-        };
-    }
 };
 
 pub const SelectionArm = struct { value: ?ExpressionId = null, capture: ?[]const u8 = null, result: ExpressionId };

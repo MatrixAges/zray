@@ -9,7 +9,8 @@
             in={{
                 source: {
                     ...$in.source,
-                    value: $in.state.value
+                    value: $in.state.value,
+                    state_active: $in.state.state_active
                 },
                 state: $in.state,
                 reply: $in.reply
@@ -19,14 +20,26 @@
         <Return value={$ctx.resume} />
     </If>
 
-    <If on={$in.source.value_mode != null}>
-        <Call module="../../value_mode/plan" in={$in.source.value_mode} />
+    <If on={$in.source.aggregate}>
+        <Call fn="value_mode_request" in={$in.source} />
+
+        <Call module="../../value_mode/plan" />
+
+        <Call
+            fn="borrow_check"
+            in={{
+                source: $in.source,
+                state_active: $ctx.plan.enter || $in.source.state_active
+            }}
+        />
 
         <Return
             value={{
                 state: {
                     stage: Phase.Stage.Prepare,
                     value: $ctx.plan.value_output,
+                    state_active: $ctx.plan.enter || $in.source.state_active,
+                    borrow_input: $ctx.borrow_check,
                     stmt: null,
                     effects: {
                         uses_context: false,
@@ -41,13 +54,30 @@
                 },
                 open_value: {
                     mode: $ctx.plan,
-                    reset: !$in.source.prototype_only
+                    reset: !$in.source.prototype_only,
+                    borrow_input: $ctx.borrow_check
                 }
             }}
         />
     </If>
 
-    <Call module="lower" in={$in.source} />
+    <Call
+        fn="borrow_check"
+        in={{
+            source: $in.source,
+            state_active: $in.source.state_active
+        }}
+    />
+
+    <Call
+        module="lower"
+        in={{
+            source: $in.source,
+            value: $in.source.value,
+            state_active: $in.source.state_active,
+            borrow_input: $ctx.borrow_check
+        }}
+    />
 
     <Return value={$ctx.lower} />
 </Module>

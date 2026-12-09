@@ -1,0 +1,17 @@
+import { HostAction } from "../model"
+
+import type { HostOp } from "./model"
+
+export type Input = {
+    op?: HostOp
+}
+
+export type Output = HostAction
+
+/// Wraps a `LoopHostOp` into `HostAction.LoopStep`, or yields `HostAction.LoopDereference`.
+export default function (in: Input): Output {
+    return match {
+        in.op != null => HostAction.LoopStep(in.op),
+        _ => HostAction.LoopDereference
+    }
+}

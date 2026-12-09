@@ -3,19 +3,11 @@ import type { Input as AbiViewInput } from "../abi/view/model"
 import type { Input as FunctionFactsInput } from "../facts/model"
 import type { Output as InlinePublishInput } from "../inline/apply"
 import type { Input as InlinePrepareInput } from "../inline/prepare_model"
-import type { Input as LoopFieldsInput } from "../iteration/fields/model"
+import type { Request as StableNamesInput } from "../names/model"
 import type {
-    Request as ExecuteLoopLayoutInput
-} from "../iteration/layout/execute_model"
-import type {
-    TypeSource as StableTypeNamesInput,
-    Input as StableNamesInput
-} from "../names/model"
-import type {
-    Input as ReferenceGraphInput,
-    Imports as ReferenceImportsInput
+    Imports as ReferenceImportsInput,
+    Request as ReferenceGraphInput
 } from "../references/model"
-import type { Input as StoreStateInput } from "../store/state/model"
 import type { Input as AbiDefinitionsInput } from "../types/definitions/bundle_model"
 import type {
     Input as UniquenessFunctionPrepareInput
@@ -80,18 +72,14 @@ export enum Op {
     UniquenessFunctionVisit,
     UniquenessFunctionPrepare,
     UniquenessProgram,
-    StoreState,
     InlinePrepare,
     InlinePublish,
-    ExecuteLoopLayout,
     AbiDefinitions,
     AbiTypeNames,
     AbiView,
-    StableTypeNames,
     StableNames,
     ReferenceGraph,
-    ReferenceImports,
-    LoopFields
+    ReferenceImports
 }
 
 export type FunctionFactsRequest = FunctionFactsInput
@@ -128,13 +116,9 @@ export type UniquenessFunctionPrepareRequest = UniquenessFunctionPrepareInput
 
 export type UniquenessProgramRequest = UniquenessProgramInput
 
-export type StoreStateRequest = StoreStateInput
-
 export type InlinePrepareRequest = InlinePrepareInput
 
 export type InlinePublishRequest = InlinePublishInput
-
-export type ExecuteLoopLayoutRequest = ExecuteLoopLayoutInput
 
 export type AbiDefinitionsRequest = AbiDefinitionsInput
 
@@ -142,15 +126,11 @@ export type AbiTypeNamesRequest = AbiTypeNamesInput
 
 export type AbiViewRequest = AbiViewInput
 
-export type StableTypeNamesRequest = StableTypeNamesInput
-
 export type StableNamesRequest = StableNamesInput
 
 export type ReferenceGraphRequest = ReferenceGraphInput
 
 export type ReferenceImportsRequest = ReferenceImportsInput
-
-export type LoopFieldsRequest = LoopFieldsInput
 
 export enum Request {
     FunctionFacts(FunctionFactsRequest),
@@ -170,16 +150,12 @@ export enum Request {
     UniquenessFunctionVisit(UniquenessFunctionVisitRequest),
     UniquenessFunctionPrepare(UniquenessFunctionPrepareRequest),
     UniquenessProgram(UniquenessProgramRequest),
-    StoreState(StoreStateRequest),
     InlinePrepare(InlinePrepareRequest),
     InlinePublish(InlinePublishRequest),
-    ExecuteLoopLayout(ExecuteLoopLayoutRequest),
     AbiDefinitions(AbiDefinitionsRequest),
     AbiTypeNames(AbiTypeNamesRequest),
     AbiView(AbiViewRequest),
-    StableTypeNames(StableTypeNamesRequest),
     StableNames(StableNamesRequest),
     ReferenceGraph(ReferenceGraphRequest),
-    ReferenceImports(ReferenceImportsRequest),
-    LoopFields(LoopFieldsRequest)
+    ReferenceImports(ReferenceImportsRequest)
 }

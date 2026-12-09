@@ -144,22 +144,30 @@ pub const Generated = struct {
         else
             renderStoredRows(allocator, workspace, nodes, .range, ranges[0]);
     }
+
+    const BorrowedAst = struct {
+        expressions: schema.Expressions,
+        statements: schema.Statements,
+        declarations: schema.Declarations,
+        fields: schema.Fields,
+        arms: schema.Arms,
+        fn init(nodes: *const Storage) @This() {
+            return .{ .expressions = view.rows(schema.Expressions, &nodes.expressions), .statements = view.rows(schema.Statements, &nodes.statements), .declarations = view.rows(schema.Declarations, &nodes.declaration_rows), .fields = view.members(schema.Fields, &nodes.field_columns), .arms = view.members(schema.Arms, &nodes.arm_columns) };
+        }
+        fn bind(self: *const @This()) schema.Ast {
+            return .{ .expressions = zx.facade.ref(@FieldType(schema.Ast, "expressions"), &self.expressions), .statements = zx.facade.ref(@FieldType(schema.Ast, "statements"), &self.statements), .declarations = zx.facade.ref(@FieldType(schema.Ast, "declarations"), &self.declarations), .fields = zx.facade.ref(@FieldType(schema.Ast, "fields"), &self.fields), .arms = zx.facade.ref(@FieldType(schema.Ast, "arms"), &self.arms) };
+        }
+    };
+    fn chunksForSpan(allocator: std.mem.Allocator, ast: *const schema.Ast, first: u32, count: u32) std.mem.Allocator.Error!@typeInfo(Batch).optional.child {
+        const span_value: zx.facade.DerefOptionalField(Selection, "span") = .{ .first = first, .count = count };
+        const ast_item = zx.facade.ref(AstElem, ast);
+
+        return (try selectedChunks(allocator, &.{ .ast = &.{ast_item}, .span = zx.facade.ref(@FieldType(Selection, "span"), &span_value), .ranges = null, .indices = null })) orelse return error.OutOfMemory;
+    }
     pub fn renderDeclarationSlices(allocator: std.mem.Allocator, workspace: std.mem.Allocator, nodes: *const Storage, rows: []const u32) std.mem.Allocator.Error![]const []const u8 {
         const Span = struct { start: usize, len: usize };
-        const expressions = view.rows(schema.Expressions, &nodes.expressions);
-        const statements = view.rows(schema.Statements, &nodes.statements);
-        const declaration_rows = view.rows(schema.Declarations, &nodes.declaration_rows);
-        const fields = view.members(schema.Fields, &nodes.field_columns);
-        const arms = view.members(schema.Arms, &nodes.arm_columns);
-
-        const ast = schema.Ast{
-            .expressions = zx.facade.ref(@FieldType(schema.Ast, "expressions"), &expressions),
-            .statements = zx.facade.ref(@FieldType(schema.Ast, "statements"), &statements),
-            .declarations = zx.facade.ref(@FieldType(schema.Ast, "declarations"), &declaration_rows),
-            .fields = zx.facade.ref(@FieldType(schema.Ast, "fields"), &fields),
-            .arms = zx.facade.ref(@FieldType(schema.Ast, "arms"), &arms),
-        };
-
+        const borrowed = BorrowedAst.init(nodes);
+        const ast = borrowed.bind();
         const sources = try allocator.alloc([]const u8, rows.len);
 
         errdefer allocator.free(sources);
@@ -176,39 +184,23 @@ pub const Generated = struct {
 
         defer arena.deinit();
 
-        const ast_item = zx.facade.ref(AstElem, &ast);
-
         for (rows, spans) |row, *span_out| {
-            if (row >= declaration_rows.tags.len) return error.OutOfMemory;
+            if (row >= borrowed.declarations.tags.len) return error.OutOfMemory;
 
-            const span_value: zx.facade.DerefOptionalField(Selection, "span") = .{ .first = row, .count = 1 };
-
-            const input: Selection = .{
-                .ast = &.{ast_item},
-                .span = zx.facade.ref(@FieldType(Selection, "span"), &span_value),
-                .ranges = null,
-                .indices = null,
-            };
-
-            const batch = (try selectedChunks(arena.allocator(), &input)) orelse return error.OutOfMemory;
+            const batch = try chunksForSpan(arena.allocator(), &ast, row, 1);
             const start = text_buf.items.len;
             const size = std.math.cast(usize, batch.size) orelse return error.OutOfMemory;
 
             try text_buf.ensureUnusedCapacity(allocator, size);
             for (batch.chunks) |chunk| text_buf.appendSliceAssumeCapacity(chunk);
-
-            while (text_buf.items.len > start and text_buf.items[text_buf.items.len - 1] == '\n') {
-                text_buf.items.len -= 1;
-            }
+            while (text_buf.items.len > start and text_buf.items[text_buf.items.len - 1] == '\n') text_buf.items.len -= 1;
 
             span_out.* = .{ .start = start, .len = text_buf.items.len - start };
 
             arena.reset(64 << 10);
         }
 
-        for (spans, sources) |span, *dst| {
-            dst.* = if (span.len == 0) &.{} else text_buf.items[span.start .. span.start + span.len];
-        }
+        for (spans, sources) |span, *dst| dst.* = if (span.len == 0) &.{} else text_buf.items[span.start .. span.start + span.len];
 
         return sources;
     }
@@ -222,20 +214,8 @@ pub const Generated = struct {
             .scoped => []const Range,
         },
     ) std.mem.Allocator.Error![]u8 {
-        const expressions = view.rows(schema.Expressions, &nodes.expressions);
-        const statements = view.rows(schema.Statements, &nodes.statements);
-        const declaration_rows = view.rows(schema.Declarations, &nodes.declaration_rows);
-        const fields = view.members(schema.Fields, &nodes.field_columns);
-        const arms = view.members(schema.Arms, &nodes.arm_columns);
-
-        const ast = schema.Ast{
-            .expressions = zx.facade.ref(@FieldType(schema.Ast, "expressions"), &expressions),
-            .statements = zx.facade.ref(@FieldType(schema.Ast, "statements"), &statements),
-            .declarations = zx.facade.ref(@FieldType(schema.Ast, "declarations"), &declaration_rows),
-            .fields = zx.facade.ref(@FieldType(schema.Ast, "fields"), &fields),
-            .arms = zx.facade.ref(@FieldType(schema.Ast, "arms"), &arms),
-        };
-
+        const borrowed = BorrowedAst.init(nodes);
+        const ast = borrowed.bind();
         var arena = zx.Arena.init(workspace);
 
         defer arena.deinit();
@@ -247,25 +227,12 @@ pub const Generated = struct {
 
             if (shape == .scoped) {
                 for (rows) |range| try appendSpan(allocator, &output, &arena, &ast, range);
-            } else {
-                try appendSpan(allocator, &output, &arena, &ast, rows);
-            }
+            } else try appendSpan(allocator, &output, &arena, &ast, rows);
 
             return output.toOwnedSlice(allocator);
         }
 
-        const ast_item = zx.facade.ref(AstElem, &ast);
-        const span_value: zx.facade.DerefOptionalField(Selection, "span") = .{ .first = rows.start, .count = rows.len };
-
-        const input: Selection = .{
-            .ast = &.{ast_item},
-            .span = zx.facade.ref(@FieldType(Selection, "span"), &span_value),
-            .ranges = null,
-            .indices = null,
-        };
-
-        const result = try selectedChunks(arena.allocator(), &input);
-        const batch = result orelse unreachable;
+        const batch = try chunksForSpan(arena.allocator(), &ast, rows.start, rows.len);
 
         return measuredBytes(allocator, batch.chunks, batch.size);
     }
@@ -274,20 +241,14 @@ pub const Generated = struct {
 
         while (offset < range.len) {
             const step: u32 = @min(256, range.len - offset);
-            const ast_item = zx.facade.ref(AstElem, ast);
-            const span_value: zx.facade.DerefOptionalField(Selection, "span") = .{ .first = range.start + offset, .count = step };
-            const input: Selection = .{ .ast = &.{ast_item}, .span = zx.facade.ref(@FieldType(Selection, "span"), &span_value), .ranges = null, .indices = null };
-            const batch = (try selectedChunks(arena.allocator(), &input)) orelse unreachable;
+            const batch = try chunksForSpan(arena.allocator(), ast, range.start + offset, step);
             const size = std.math.cast(usize, batch.size) orelse return error.OutOfMemory;
 
             if (output.capacity == 0) {
                 const batches = (range.len - offset + step - 1) / step;
-                const estimated = if (batches > 1) size *| batches else size;
 
-                try output.ensureTotalCapacityPrecise(allocator, estimated);
-            } else {
-                try output.ensureUnusedCapacity(allocator, size);
-            }
+                try output.ensureTotalCapacityPrecise(allocator, if (batches > 1) size *| batches else size);
+            } else try output.ensureUnusedCapacity(allocator, size);
 
             for (batch.chunks) |chunk| output.appendSliceAssumeCapacity(chunk);
 

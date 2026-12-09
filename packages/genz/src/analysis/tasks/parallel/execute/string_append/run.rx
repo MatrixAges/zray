@@ -1,0 +1,63 @@
+<Module>
+    <Type from="../model" as="Parallel" />
+    <Type from="model" as="SA" />
+
+    <Args
+        in={{
+            eval: Parallel.Evaluation,
+            cursor: SA.Cursor,
+            receipt?: u32
+        }}
+        out={Parallel.Dispatch}
+    />
+
+    <Call
+        fn="advance"
+        in={{
+            cursor: $in.cursor,
+            receipt: $in.receipt,
+            kinds: $in.eval.expressions.kinds,
+            expr_types: $in.eval.expressions.types,
+            lhs: $in.eval.expressions.lhs,
+            rhs: $in.eval.expressions.rhs,
+            extra: $in.eval.expressions.extra,
+            strings: $in.eval.expressions.strings,
+            types_first: $in.eval.types.first,
+            id: $in.eval.id
+        }}
+    />
+
+    <If on={$ctx.advance.next_id != null}>
+        <Call fn="../pending/make_string_append" in={$ctx.advance.cursor} />
+
+        <Return
+            value={{
+                uses_context: false,
+                uses_io: false,
+                pending: $ctx.make_string_append,
+                work: {
+                    expression: {
+                        id: $ctx.advance.next_id,
+                        layout: false
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        fn="emit"
+        in={{
+            eval: $in.eval,
+            cursor: $ctx.advance.cursor
+        }}
+    />
+
+    <Return
+        value={{
+            expression: $ctx.emit,
+            uses_context: false,
+            uses_io: false
+        }}
+    />
+</Module>

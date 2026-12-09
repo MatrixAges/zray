@@ -1,7 +1,16 @@
+import type {
+    Execute as IterationInput,
+    Published as IterationOutput
+} from "../../iteration/types/emit/execute_model"
 import type { Input as Shared, Output as Built } from "../shared/model"
 
-export type Input = Shared & {
+export type SharedInput = Shared & {
     track_touched: bool
+}
+
+export type Input = {
+    shared?: SharedInput,
+    iteration?: IterationInput
 }
 
 export type Update = Built.Omit("valid") & {
@@ -9,4 +18,7 @@ export type Update = Built.Omit("valid") & {
     borrow_text: bool
 }
 
-export type Output = Update?
+export type Output = {
+    shared?: Update,
+    iteration?: IterationOutput
+}

@@ -1,0 +1,87 @@
+import integers from "std:integer"
+import decodeKind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { MapOp } from "./model"
+
+import type { Advance as Output, StepInput as Input } from "./model"
+
+/// Advances map/set operand lowering or resolves any required container/element type expression once all operands are ready.
+export default function (in: Input): Output {
+    const {
+        cursor,
+        receipt,
+        expr_types,
+        extra,
+        type_kinds,
+        type_first,
+        type_second
+    } = in
+
+    const lowered = match {
+        receipt != null => cursor.lowered.push(receipt)[0],
+        _ => cursor.lowered
+    }
+
+    const pos = match {
+        receipt != null => cursor.pos + 1,
+        _ => cursor.pos
+    }
+
+    const total = cursor.is_literal ? cursor.count * 2 : 1 + cursor.count
+
+    if (pos < total) {
+        const next_id = match {
+            cursor.is_literal => extra[cursor.first + pos],
+            pos == 0 => cursor.target_id,
+            _ => extra[cursor.first + 1 + pos]
+        }
+
+        return {
+            cursor: {
+                ...cursor,
+                pos,
+                lowered
+            },
+            next_id
+        }
+    }
+
+    const updated = {
+        ...cursor,
+        pos,
+        lowered
+    }
+
+    if (cursor.is_literal) {
+        return {
+            cursor: updated,
+            map_type_id: cursor.count > 0 ? expr_types[integers.widen(in.id)] : null
+        }
+    }
+
+    const op = cursor.op
+
+    const needs_elem = match op {
+        MapOp.MapGet => in.state_active,
+        MapOp.MapSet => in.state_active,
+        MapOp.MapDelete => in.state_active,
+        _ => false
+    }
+
+    const target_type = match {
+        needs_elem => integers.widen(expr_types[integers.widen(cursor.target_id)]),
+        _ => 0
+    }
+
+    const val_t = needs_elem ? integers.widen(type_second[target_type]) : 0
+
+    const is_list_elem = needs_elem &&
+        val_t < type_kinds.length &&
+        decodeKind(type_kinds[val_t]) == Kind.List
+
+    return {
+        cursor: updated,
+        elem_type_id: is_list_elem ? type_first[val_t] : null
+    }
+}

@@ -71,7 +71,7 @@ stack_symbols: @import("members.zig") = .empty,
 reference_storage: std.ArrayList(u64) = .empty,
 iteration_resources: ?*const @import("iteration_value/root.zig").Resources = null,
 iteration_value: ?*@import("iteration_value/root.zig") = null,
-loop_fields: ?*const @import("iteration.zig").Projection = null,
+loop_fields: ?*const @import("expressions/evaluate.zig").LoopProjection = null,
 layout_types: []const @import("function_analysis.zig").LayoutType = &.{},
 slot_counts: []const u32 = &.{},
 growth_functions: []const bool = &.{},
@@ -111,38 +111,6 @@ pub inline fn borrowFrame(frame: *anyopaque) *Self {
     return @ptrCast(@alignCast(frame));
 }
 
-pub fn shouldBorrowInput(self: *const Self, internal: bool) bool {
-    if (!internal or self.thread_state or self.public_value_output) return false;
-
-    switch (self.program.types.get(self.program.input_type)) {
-        .object, .tuple, .tagged_union => {},
-        else => return false,
-    }
-
-    const borrow_fn = @import("generated_genz_exports").borrow_eligible_input;
-    const Param = @typeInfo(@TypeOf(borrow_fn)).@"fn".param_types[1].?;
-    const Input = zx.facade.DerefOne(Param);
-    const types = zx.ir.TypeTable.borrow(zx.facade.DerefField(Input, "types"), self.program.types);
-
-    const input: Input = .{
-        .types = zx.facade.ref(@FieldType(Input, "types"), &types),
-        .input_id = @backingInt(self.program.input_type),
-        .state_active = self.state_active,
-        .borrowed = self.state_plan.borrowed,
-        .thread = self.thread_state,
-        .public_value = self.public_value_output,
-    };
-
-    var arena = std.heap.ArenaAllocator.init(self.workspace);
-
-    defer arena.deinit();
-
-    var buffer: [4096]u8 = undefined;
-    var memory = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-
-    return borrow_fn(memory.allocator(), zx.facade.ref(Param, &input)) catch |err| std.debug.panic("borrow eligibility query failed: {s}", .{@errorName(err)});
-}
-
 pub fn refreshEntry(self: *Self) Error!void {
     self.entry_flags = try @import("function_analysis.zig").Entry.analyze(self.workspace, self.program, .{ .local = self.local_functions, .pure = self.pure_functions, .io = self.io_functions, .process = self.process_functions, .tasks = self.task_functions, .self_function = self.self_function, .state_queries = self.state_plan.queries });
 }
@@ -161,16 +129,12 @@ pub fn declarations(self: *Self) Error!ModuleDeclarations {
     return @import("module/execution/frame.zig").lower(self);
 }
 
-pub fn hoistReferences(self: *Self, source: anytype) Error!void {
-    return References.append(self, source);
-}
-
 const Probe = @import("expression_map.zig").Probe;
 
 pub fn expr(self: *Self, id: ir.ExprId) Error!node.ExpressionId {
     const value = try evaluate(self, id, null);
 
-    return @import("growth.zig").finish(self, id, value);
+    return @import("expressions/evaluate.zig").finishGrowth(self, id, value);
 }
 
 pub fn exprWithCache(self: *Self, id: ir.ExprId, probe: Probe) Error!node.ExpressionId {
@@ -178,7 +142,7 @@ pub fn exprWithCache(self: *Self, id: ir.ExprId, probe: Probe) Error!node.Expres
 
     const value = try evaluate(self, id, probe);
 
-    return @import("growth.zig").finish(self, id, value);
+    return @import("expressions/evaluate.zig").finishGrowth(self, id, value);
 }
 
 inline fn evaluate(self: *Self, id: ir.ExprId, prior: ?Probe) Error!node.ExpressionId {
@@ -226,105 +190,8 @@ pub fn scratchFor(self: *Self, id: ?ir.ExprId) ?bool {
     return site;
 }
 
-pub fn construct(self: *Self, id: ir.TypeId, value: node.ExpressionId) Error!node.ExpressionId {
-    const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "Construction", "construction");
-    const publication = @import("construction/publication.zig");
-    const Input = zx.facade.DerefOne(entry.Input);
-    const Preparation = zx.facade.DerefField(Input, "preparation");
-    const index = @backingInt(id);
-    const Borrow = zx.facade.DerefField(Preparation, "borrow");
-    const Functions = zx.facade.DerefField(Borrow, "functions");
-    var scratch = std.heap.ArenaAllocator.init(self.workspace);
-    var buffer: [std.heap.page_size_min]u8 = undefined;
-    var buffered = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
-
-    defer scratch.deinit();
-
-    const program: *const ir.Program = &self.program;
-    const types = ir.TypeTable.borrow(zx.facade.DerefField(Borrow, "types"), program.types);
-    const functions = zx.columns.borrow(Functions, &program.functions);
-
-    const borrow: Borrow = .{
-        .types = zx.facade.ref(@FieldType(Borrow, "types"), &types),
-        .functions = zx.facade.ref(@FieldType(Borrow, "functions"), &functions),
-        .expressions = zx.columns.pointer(@FieldType(Borrow, "expressions"), &program.expressions),
-        .stores = zx.columns.pointer(@FieldType(Borrow, "stores"), &program.stores),
-        .contracts = zx.columns.borrow(@FieldType(Borrow, "contracts"), &program.contracts),
-        .output_type = @backingInt(program.output_type),
-        .function_limit = if (self.self_function) |function_id| @backingInt(function_id) else program.functions.count(),
-        .iteration = self.iteration_value != null or self.loop_fields != null,
-        .borrowed = self.state_plan.borrowed,
-    };
-
-    const ast_writer = publication.Writer.init(self);
-    const writer = ast_writer.bind();
-    const ast_cols = publication.borrowExpressionColumns(zx.facade.DerefField(Input, "ast"), self);
-
-    const prep: Preparation = .{
-        .frame = @ptrCast(self),
-        .id = index,
-        .active = self.state_active,
-        .selected = self.state_plan.selected,
-        .element_storage = self.state_plan.element_storage,
-        .borrow = zx.facade.ref(@FieldType(Preparation, "borrow"), &borrow),
-        .target = null,
-    };
-
-    const input: Input = .{
-        .writer = zx.columns.pointer(@FieldType(Input, "writer"), &writer),
-        .ast = zx.facade.ref(@FieldType(Input, "ast"), &ast_cols),
-        .preparation = zx.facade.ref(@FieldType(Input, "preparation"), &prep),
-        .value = @backingInt(value),
-    };
-
-    const root = entry.executeCanonical(buffered.allocator(), input) catch |err| return publication.failure(err);
-
-    return @fromBackingInt(root);
-}
-
 pub fn fresh(self: *Self, prefix: []const u8) Error![]const u8 {
     self.serial += 1;
 
     return std.fmt.allocPrint(self.allocator, "{s}_{d}", .{ prefix, self.serial });
 }
-
-pub const References = struct {
-    const Lower = Self;
-    const payloads = @import("../node/import_payloads.zig");
-
-    pub fn append(self: *Lower, source: anytype) Lower.Error!void {
-        if (source.tags.len == 0) return;
-        try self.reference_storage.ensureUnusedCapacity(self.allocator, 1);
-
-        const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "AppendReferences", "append_references");
-        const Input = @typeInfo(@TypeOf(entry.executeValue)).@"fn".param_types[1].?;
-        const Payload = zx.facade.DerefField(Input, "payload");
-        const target = &self.builder.nodes.statements;
-        var binding: payloads.Binding(@TypeOf(target), zx.facade.DerefOne(@TypeOf(source)), .selected) = .{};
-        const payload = binding.bind(Payload, &self.allocator, target, source, true, false);
-        const input: Input = .{ .payload = zx.facade.ref(@FieldType(Input, "payload"), &payload) };
-        var scratch_buf: [2048]u8 = undefined;
-        var arena = std.heap.ArenaAllocator.init(self.allocator);
-
-        defer arena.deinit();
-
-        var fallback = std.heap.BufferFirstAllocator.init(&scratch_buf, arena.allocator());
-
-        const result = entry.executeValue(fallback.allocator(), input) catch |err| {
-            binding.rollback(&self.allocator);
-
-            return switch (err) {
-                error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-                else => unreachable,
-            };
-        };
-
-        payloads.appendHeaders(target, source.tags, result.payload);
-
-        switch (result.payload.check) {
-            .Valid => self.reference_storage.appendAssumeCapacity(result.span),
-            .Invalid => unreachable,
-            .Exhausted => return error.OutOfMemory,
-        }
-    }
-};

@@ -1,0 +1,88 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+import decodeKind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { MapOp } from "./model"
+
+import type { Match } from "./model"
+
+export type Input = {
+    kinds: ExpressionKind[],
+    expr_types: u32[],
+    lhs: u32[],
+    rhs: u32[],
+    extra: u32[],
+    type_kinds: u8[],
+    id: u32
+}
+
+export type Output = Match?
+
+    /// Returns map/set lowering metadata when `id` is a `Map` literal, `.length` on `Map`/`Set`, or `Map`/`Set` collection op.
+export default function (in: Input): Output {
+    const idx = integers.widen(in.id)
+    const kind = in.kinds[idx]
+
+    if (kind == ExpressionKind.Map) {
+        return {
+            is_literal: true,
+            op: MapOp.Length,
+            target_id: 0,
+            first: integers.widen(in.lhs[idx]),
+            count: integers.widen(in.rhs[idx])
+        }
+    }
+
+    if (kind == ExpressionKind.Length) {
+        const target_id = in.lhs[idx]
+        const target_type = integers.widen(in.expr_types[integers.widen(target_id)])
+
+        if (target_type >= in.type_kinds.length) {
+            return null
+        }
+
+        const target_kind = decodeKind(in.type_kinds[target_type])
+
+        if (target_kind == Kind.Map || target_kind == Kind.Set) {
+            return {
+                is_literal: false,
+                op: MapOp.Length,
+                target_id,
+                first: 0,
+                count: 0
+            }
+        }
+
+        return null
+    }
+
+    if (kind != ExpressionKind.ListOperation) {
+        return null
+    }
+
+    const first = integers.widen(in.lhs[idx])
+    const raw_op = in.extra[first]
+
+    if (raw_op < 7) {
+        return null
+    }
+
+    const op = match raw_op {
+        7 => MapOp.MapGet,
+        8 => MapOp.MapHas,
+        9 => MapOp.MapSet,
+        10 => MapOp.MapDelete,
+        11 => MapOp.SetAdd,
+        12 => MapOp.SetHas,
+        _ => MapOp.SetDelete
+    }
+
+    return {
+        is_literal: false,
+        op,
+        target_id: in.extra[first + 1],
+        first,
+        count: integers.widen(in.rhs[idx])
+    }
+}

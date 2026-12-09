@@ -1,0 +1,88 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { SuffixItem } from "../../../../string_append/emit_copy"
+import type { Cursor } from "./model"
+
+export type Input = {
+    cursor: Cursor,
+    receipt?: u32,
+    kinds: ExpressionKind[],
+    expr_types: u32[],
+    lhs: u32[],
+    rhs: u32[],
+    extra: u32[],
+    strings: string[],
+    types_first: u32[],
+    id: u32
+}
+
+export type Output = {
+    cursor: Cursor,
+    next_id?: u32
+}
+
+/// Scans `Template` items after `first_non_empty`, recording lowered scalars and yielding the next child expression.
+export default function (in: Input): Output {
+    const { cursor, receipt, kinds, expr_types, lhs, rhs, extra, strings, types_first } =
+        in
+
+    const idx = integers.widen(in.id)
+    const first = integers.widen(lhs[idx])
+    const count = integers.widen(rhs[idx])
+
+    const prev_item = match {
+        receipt != null => integers.widen(extra[first + cursor.pos]),
+        _ => 0
+    }
+
+    const prev_scalar = match {
+        receipt != null => types_first[integers.widen(expr_types[prev_item])],
+        _ => 0
+    }
+
+    const next_item: SuffixItem[] = match {
+        receipt != null => cursor.items.push({
+            expr_id: receipt,
+            scalar: prev_scalar
+        })[0],
+        _ => cursor.items
+    }
+
+    const start_pos = match {
+        receipt != null => cursor.pos + 1,
+        _ => integers.widen(cursor.first_non_empty) + 1
+    }
+
+    const zero_u32: u32 = 0
+
+    const scan = loop({
+        pos: start_pos,
+        found: false,
+        next_id: zero_u32
+    }, {
+        while: s => !s.found && s.pos < count,
+        next: s => {
+            const item_id = extra[first + s.pos]
+            const item_idx = integers.widen(item_id)
+            const empty_str = kinds[item_idx] == ExpressionKind.String &&
+                strings[integers.widen(lhs[item_idx])].length == 0
+
+            if (empty_str) {
+                s.pos += 1
+            } else {
+                s.found = true
+                s.next_id = item_id
+            }
+        }
+    })
+
+    return {
+        cursor: {
+            ...cursor,
+            pos: scan.pos,
+            items: next_item
+        },
+        next_id: scan.found ? scan.next_id : null
+    }
+}

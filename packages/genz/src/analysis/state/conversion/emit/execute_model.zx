@@ -4,7 +4,12 @@ import type {
     StateConversion,
     StatementValue
 } from "ast_rows"
+import type { Execute as ConstructionExecute } from "../../../construction/execute_model"
 import type { Ast as OriginAst } from "../../../construction/model"
+import type {
+    Converted as EntryConverted,
+    Execute as EntryExecute
+} from "../../entry/emit/execute_model"
 import type { Input as Preparation } from "../prepare/model"
 import type { Output } from "./model"
 
@@ -27,9 +32,21 @@ export type Execute = Preparation.Omit("check_view") & {
     projection?: ProjectionExtra
 }
 
+export type Request = {
+    conversion?: Execute,
+    construct?: ConstructionExecute,
+    entry?: EntryExecute
+}
+
 export type Bound = StatementValue
 
 export type Emitted = StateConversion
+
+export type Dispatch = {
+    conversion?: Emitted,
+    construct?: u32,
+    entry?: EntryConverted
+}
 
 export type PublishAst = {
     writer: AstWriter,

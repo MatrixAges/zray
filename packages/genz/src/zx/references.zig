@@ -11,9 +11,11 @@ comptime {
 
 pub const Reachability = struct { needed: []const bool, count: usize };
 
+const graph_op = zx.facade.Operation(@import("generated_genz_analysis_facade"), "ReferenceGraph", "reference_graph");
+const Req = zx.facade.DerefOne(graph_op.Input);
+
 pub fn plan(allocator: std.mem.Allocator, workspace: std.mem.Allocator, functions: ir.FunctionTable, roots: []const *const ir.Program, members: []const ir.FunctionId) std.mem.Allocator.Error!Reachability {
-    const generated = zx.facade.Operation(@import("generated_genz_analysis_facade"), "ReferenceGraph", "reference_graph");
-    const Input = zx.facade.DerefOne(generated.Input);
+    const Input = zx.facade.DerefOptionalField(Req, "graph");
     const Functions = zx.facade.DerefField(Input, "functions");
     const Roots = zx.facade.DerefField(Input, "roots");
     const Layout = zx.facade.DerefField(Roots, "layout");
@@ -49,7 +51,7 @@ pub fn plan(allocator: std.mem.Allocator, workspace: std.mem.Allocator, function
         .members = @as([]const u32, @ptrCast(members)),
     };
 
-    const result = generated.executeCanonical(scratch.allocator(), input) catch |err| return failure(err);
+    const result = (graph_op.executeCanonical(scratch.allocator(), .{ .graph = zx.facade.ref(@FieldType(Req, "graph"), &input), .thread = null }) catch |err| return failure(err)).state.?;
 
     return .{ .needed = try allocator.dupe(bool, result.needed), .count = @intCast(result.count) };
 }
@@ -61,25 +63,14 @@ pub fn imports(allocator: std.mem.Allocator, workspace: std.mem.Allocator, expre
 
     defer scratch.deinit();
 
-    const temporary = scratch.allocator();
-
-    const input = Input{
-        .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), &expressions),
-        .contracts = zx.columns.borrow(@FieldType(Input, "contracts"), &contracts),
-        .names = names,
-        .members = @as([]const u32, @ptrCast(members)),
-        .native = null,
-    };
-
-    const output = generated.executeCanonical(temporary, input) catch |err| return failure(err);
+    const input = Input{ .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), &expressions), .contracts = zx.columns.borrow(@FieldType(Input, "contracts"), &contracts), .names = names, .members = @as([]const u32, @ptrCast(members)), .native = null };
+    const output = generated.executeCanonical(scratch.allocator(), input) catch |err| return failure(err);
 
     return allocator.dupe([]const u8, output);
 }
 
 pub fn thread(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, roots: []const *const ir.Program, names: []const []const u8, needed: []const bool, value_functions: []const bool) std.mem.Allocator.Error![]const bool {
-    const thread_fn = @import("generated_genz_exports").reference_thread;
-    const Param = @typeInfo(@TypeOf(thread_fn)).@"fn".param_types[1].?;
-    const Input = zx.facade.DerefOne(Param);
+    const Input = zx.facade.DerefOptionalField(Req, "thread");
     var scratch = std.heap.ArenaAllocator.init(workspace);
 
     defer scratch.deinit();
@@ -98,16 +89,8 @@ pub fn thread(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progra
         try tables.appendSlice(temporary, contracts.expressions);
     }
 
-    const input: Input = .{
-        .tables = zx.columns.slice(@FieldType(Input, "tables"), @as([]const ir.ExpressionTable, tables.items)),
-        .input_types = program.functions.input_types,
-        .output_types = program.functions.output_types,
-        .value_functions = value_functions,
-        .types_kinds = program.types.kinds,
-        .names = names,
-    };
-
-    const result = thread_fn(temporary, zx.facade.ref(Param, &input)) catch |err| return failure(err);
+    const input: Input = .{ .tables = zx.columns.slice(@FieldType(Input, "tables"), @as([]const ir.ExpressionTable, tables.items)), .input_types = program.functions.input_types, .output_types = program.functions.output_types, .value_functions = value_functions, .types_kinds = program.types.kinds, .names = names };
+    const result = (graph_op.executeCanonical(temporary, .{ .graph = null, .thread = zx.facade.ref(@FieldType(Req, "thread"), &input) }) catch |err| return failure(err)).thread.?;
 
     return allocator.dupe(bool, result);
 }

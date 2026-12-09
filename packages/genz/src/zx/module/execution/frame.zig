@@ -130,7 +130,7 @@ fn Delivery(comptime Record: type) type {
 
                         try context.clear(lowering);
 
-                        const adapter_borrow = lowering.shouldBorrowInput(req.internal);
+                        const adapter_borrow = req.borrow_input;
                         const prior_borrow = lowering.borrow_input;
                         const prior_name = if (lowering.names.len != 0) lowering.names[0] else "";
                         lowering.borrow_input = adapter_borrow;
@@ -217,6 +217,10 @@ fn Delivery(comptime Record: type) type {
 }
 
 pub fn lower(self: *Lower) Lower.Error!Stored {
+    return lowerPublic(self, &.{});
+}
+
+pub fn lowerPublic(self: *Lower, members: []const @import("../../modules.zig").PublicMember) Lower.Error!Stored {
     const type_only = self.program.type_only;
     const local = self.function_modules == null;
     var frame = init(self);
@@ -277,6 +281,24 @@ pub fn lower(self: *Lower) Lower.Error!Stored {
     };
 
     const shape_val: Shape = .{ .types = zx.facade.ref(@FieldType(Shape, "types"), &table), .input = @backingInt(self.program.input_type), .output = @backingInt(self.program.output_type) };
+    const PublicExports = zx.facade.DerefOptionalField(Input, "public_exports");
+    const pub_member_names = if (members.len != 0) zx.memory.borrowTextColumn("name", members) else undefined;
+    const pub_functions = if (members.len != 0) zx.memory.borrowReadColumn(ir.FunctionId, "function", members) else undefined;
+    const pub_const_names = if (members.len != 0) zx.memory.borrowTextColumn("name", self.program.constant_exports) else undefined;
+    const pub_type_names = if (members.len != 0) zx.memory.borrowTextColumn("name", self.program.exports) else undefined;
+
+    const pub_exports: PublicExports = if (members.len != 0) .{
+        .names = zx.columns.pointer(@FieldType(PublicExports, "names"), &pub_member_names),
+        .functions = zx.columns.pointer(@FieldType(PublicExports, "functions"), &pub_functions),
+        .count = members.len,
+        .paths = self.function_modules.?,
+        .values = self.value_functions,
+        .type_only = type_only,
+        .constants = zx.columns.pointer(@FieldType(PublicExports, "constants"), &pub_const_names),
+        .constant_count = self.program.constant_exports.len,
+        .types = zx.columns.pointer(@FieldType(PublicExports, "types"), &pub_type_names),
+        .type_count = self.program.exports.len,
+    } else undefined;
 
     const input: Input = .{
         .@"resume" = null,
@@ -296,6 +318,7 @@ pub fn lower(self: *Lower) Lower.Error!Stored {
         .public = zx.facade.ref(@FieldType(Input, "public"), &pub_val),
         .forward = zx.facade.ref(@FieldType(Input, "forward"), &fwd_val),
         .shape = zx.facade.ref(@FieldType(Input, "shape"), &shape_val),
+        .public_exports = if (members.len != 0) zx.facade.ref(@FieldType(Input, "public_exports"), &pub_exports) else null,
     };
 
     return frame.execute(entry, input);

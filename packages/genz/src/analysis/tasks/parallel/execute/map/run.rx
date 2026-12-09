@@ -1,0 +1,118 @@
+<Module>
+    <Type from="../model" as="Parallel" />
+    <Type from="model" as="Map" />
+
+    <Args
+        in={{
+            eval: Parallel.Evaluation,
+            cursor: Map.Cursor,
+            receipt?: u32
+        }}
+        out={Parallel.Dispatch}
+    />
+
+    <Call
+        fn="advance"
+        in={{
+            cursor: $in.cursor,
+            receipt: $in.receipt,
+            expr_types: $in.eval.expressions.types,
+            extra: $in.eval.expressions.extra,
+            type_kinds: $in.eval.types.kinds,
+            type_first: $in.eval.types.first,
+            type_second: $in.eval.types.second,
+            id: $in.eval.id,
+            state_active: $in.eval.store.active
+        }}
+    />
+
+    <If on={$ctx.advance.next_id != null}>
+        <Call fn="../pending/make_map" in={$ctx.advance.cursor} />
+
+        <Return
+            value={{
+                uses_context: false,
+                uses_io: false,
+                pending: $ctx.make_map,
+                work: {
+                    expression: {
+                        id: $ctx.advance.next_id,
+                        layout: false
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <If on={$ctx.advance.map_type_id != null}>
+        <Call
+            fn="../../../../types/type_expression"
+            in={[
+                $in.eval.frame,
+                $ctx.advance.map_type_id,
+                false
+            ]}
+        />
+
+        <Call
+            fn="emit"
+            in={{
+                eval: $in.eval,
+                cursor: $ctx.advance.cursor,
+                map_type_expr: $ctx.type_expression
+            }}
+        />
+
+        <Return
+            value={{
+                expression: $ctx.emit,
+                uses_context: false,
+                uses_io: false
+            }}
+        />
+    </If>
+
+    <If on={$ctx.advance.elem_type_id != null}>
+        <Call
+            fn="../../../../types/type_expression"
+            in={[
+                $in.eval.frame,
+                $ctx.advance.elem_type_id,
+                false
+            ]}
+        />
+
+        <Call
+            fn="emit"
+            in={{
+                eval: $in.eval,
+                cursor: $ctx.advance.cursor,
+                opt_elem_type_expr: $ctx.type_expression
+            }}
+        />
+
+        <Return
+            value={{
+                expression: $ctx.emit,
+                uses_context: false,
+                uses_io: false
+            }}
+        />
+    </If>
+
+    <Call
+        fn="emit"
+        in={{
+            eval: $in.eval,
+            cursor: $ctx.advance.cursor
+        }}
+    />
+
+    <Return
+        value={{
+            expression: $ctx.emit,
+            uses_context: false,
+            uses_io: false
+        }}
+    />
+</Module>

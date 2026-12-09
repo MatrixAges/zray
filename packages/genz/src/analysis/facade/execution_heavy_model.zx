@@ -1,16 +1,13 @@
-import type { Input as LowerLoopInput } from "../iteration/workflow/execute/flow_model"
 import type { Evaluation as LowerParallelInput } from "../tasks/parallel/execute/model"
 
 export enum Op {
-    LowerParallel,
-    LowerLoop
+    Empty,
+    LowerParallel
 }
 
 export type LowerParallelRequest = LowerParallelInput
 
-export type LowerLoopRequest = LowerLoopInput
-
 export enum Request {
-    LowerParallel(LowerParallelRequest),
-    LowerLoop(LowerLoopRequest)
+    Empty(bool),
+    LowerParallel(LowerParallelRequest)
 }
