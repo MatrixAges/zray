@@ -15,7 +15,8 @@ export type Input = {
     row: u64,
     source: Source,
     order: Plan,
-    escapes: bool
+    escapes: bool,
+    store_count: u64
 }
 
 export type Output = bool
@@ -31,10 +32,20 @@ export default function (in: Input): Output {
 
     const type_id = expressions.types[row]
 
-    if (in.escapes && !storageFree([
+    const storage_free = storageFree([
         types,
         type_id
-    ])) {
+    ])
+
+    const repetition = repeated[row]
+
+    if (in.store_count == 0) {
+        const skip_site = repetition == max_u32 || in.escapes || storage_free
+
+        if (skip_site) {
+            return false
+        }
+    } else if (in.escapes && !storage_free) {
         return false
     }
 
@@ -56,8 +67,6 @@ export default function (in: Input): Output {
     if (!possible) {
         return false
     }
-
-    const repetition = repeated[row]
 
     if (repetition == max_u32) {
         return true

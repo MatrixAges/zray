@@ -9,13 +9,15 @@ export type Output = State
 export default function (in: Input): Output {
     const local = in.source.uses_scratch % 2 == 1
     const iteration = in.source.uses_scratch >= 2
+    const has_store = in.source.store_count > 0
 
     const selected = match {
         local => build({
             state: in.context,
             types: in.optional_type,
             bind_allocator: true,
-            iteration: false
+            iteration: false,
+            has_store
         }),
         _ => {
             state: in.context,
@@ -27,7 +29,8 @@ export default function (in: Input): Output {
         iteration || in.source.loop_scratch => build({
             ...selected,
             bind_allocator: iteration,
-            iteration: true
+            iteration: true,
+            has_store
         }),
         _ => selected
     }

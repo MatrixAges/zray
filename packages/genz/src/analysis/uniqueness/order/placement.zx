@@ -23,7 +23,8 @@ export default function (in: Input): Output {
         row,
         source,
         order,
-        escapes: escapes[row]
+        escapes: escapes[row],
+        store_count: in.store_count
     }))[0]
 
     const nested = nestedScopes({
@@ -68,6 +69,15 @@ export default function (in: Input): Output {
             current.row += 1
         }
     })
+
+    if (in.store_count == 0) {
+        return {
+            sites: selected.sites,
+            iterations: selected.iterations,
+            store_backed: [],
+            ephemeral_getters: []
+        }
+    }
 
     return {
         sites: selected.sites,

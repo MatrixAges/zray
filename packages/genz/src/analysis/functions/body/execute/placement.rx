@@ -3,10 +3,13 @@
 
     <Args in={Placement.Request} out={Placement.Output} />
 
-    <If on={$in.store_count != 0 && !$in.tasks}>
+    <If on={!$in.tasks}>
         <Call
             fn="../../../uniqueness/order/placement_prefilter"
-            in={$in.expressions}
+            in={{
+                expressions: $in.expressions,
+                store_count: $in.store_count
+            }}
         />
 
         <If on={$ctx.placement_prefilter}>

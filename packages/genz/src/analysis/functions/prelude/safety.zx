@@ -26,13 +26,15 @@ export default function (in: Input): Output {
         arguments: [value.id]
     })
 
+    const scratch_active = uses_scratch != 0 || loop_scratch
+
     return {
         source: {
             ...request.omit(["writer"]),
             bases,
             task_type,
-            uses_allocator: uses_allocator || uses_scratch != 0 || loop_scratch,
-            uses_context: uses_context || uses_scratch != 0 || loop_scratch
+            uses_allocator: uses_allocator || scratch_active,
+            uses_context: uses_context || (request.store_count > 0 && scratch_active)
         },
         context: expression({
             state: call.state,

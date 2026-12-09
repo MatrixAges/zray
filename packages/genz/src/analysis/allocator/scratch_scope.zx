@@ -32,15 +32,84 @@ export type Input = {
     state: State,
     types: u32[],
     bind_allocator: bool,
-    iteration: bool
+    iteration: bool,
+    has_store: bool
 }
 
-export type Output = Input.Omit("bind_allocator", "iteration")
+export type Output = Input.Omit("bind_allocator", "iteration", "has_store")
 
 export default function (in: Input): Output {
     const arena_name = in.iteration ? iteration_arena_name : scratch_arena_name
     const view_name = in.iteration ? iteration_backing_name : scratch_backing_name
     const result_name = in.iteration ? iteration_allocator_name : scratch_allocator_name
+
+    if (!in.has_store) {
+        const durable = identifier({
+            state: in.state,
+            name: bytes.fromText(allocator_name)
+        })
+
+        const arena_type = standard({
+            state: durable.state,
+            path: [
+                heap_name,
+                arena_type_name
+            ]
+        })
+
+        const init = method({
+            state: arena_type.state,
+            target: arena_type.id,
+            path: [init_name],
+            arguments: [durable.id]
+        })
+
+        const declared = variable({
+            state: init.state,
+            name: bytes.fromText(arena_name),
+            value: init.id
+        })
+
+        const arena = identifier({
+            state: declared,
+            name: bytes.fromText(arena_name)
+        })
+
+        const release = method({
+            state: arena.state,
+            target: arena.id,
+            path: ["deinit"],
+            arguments: []
+        })
+
+        const deferred = deferExpression({
+            state: release.state,
+            value: release.id
+        })
+
+        if (!in.bind_allocator) {
+            return {
+                state: deferred,
+                types: in.types
+            }
+        }
+
+        const scratch = method({
+            state: deferred,
+            target: arena.id,
+            path: [allocator_method],
+            arguments: []
+        })
+
+        return {
+            state: binding({
+                state: scratch.state,
+                name: bytes.fromText(result_name),
+                value: scratch.id
+            }),
+            types: in.types
+        }
+    }
 
     const owner = identifier({
         state: in.state,
@@ -69,16 +138,16 @@ export default function (in: Input): Output {
         name: bytes.fromText(view_name)
     })
 
-    const durable = identifier({
+    const store_durable = identifier({
         state: child.state,
         name: bytes.fromText(allocator_name)
     })
 
     const selected = binary({
-        state: durable.state,
+        state: store_durable.state,
         operator: Operator.Coalesce,
         left: child.id,
-        right: durable.id
+        right: store_durable.id
     })
 
     const arena_type = standard({
@@ -146,7 +215,7 @@ export default function (in: Input): Output {
         state: has_backing.state,
         condition: has_backing.id,
         yes: scratch.id,
-        no: durable.id
+        no: store_durable.id
     })
 
     return {

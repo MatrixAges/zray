@@ -9,30 +9,74 @@ import {
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = Expressions
+export type Input = {
+    expressions: Expressions,
+    store_count: u64
+}
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    return in.kinds.some(
-        (kind, row) => match kind {
-            ExpressionKind.Call => true,
-            ExpressionKind.ListUpdate => true,
-            ExpressionKind.ListOperation => match decodeCollectionKind(
-                in.extra[integers.widen(
-                    in.lhs[row]
-                )]
-            ) {
-                CollectionKind.Slice => false,
-                CollectionKind.MapGet => false,
-                CollectionKind.MapHas => false,
-                CollectionKind.SetHas => false,
-                _ => true
-            },
-            ExpressionKind.Transform =>
-                decodeTransformKind(in.extra[integers.widen(in.lhs[row])]) ==
-                TransformKind.Map,
-            _ => false
-        }
-    )
+    const expressions = in.expressions
+
+    if (in.store_count != 0) {
+        return expressions.kinds.some(
+            (kind, row) => match kind {
+                ExpressionKind.Call => true,
+                ExpressionKind.ListUpdate => true,
+                ExpressionKind.ListOperation => match decodeCollectionKind(
+                    expressions.extra[integers.widen(
+                        expressions.lhs[row]
+                    )]
+                ) {
+                    CollectionKind.Slice => false,
+                    CollectionKind.MapGet => false,
+                    CollectionKind.MapHas => false,
+                    CollectionKind.SetHas => false,
+                    _ => true
+                },
+                ExpressionKind.Transform =>
+                    decodeTransformKind(
+                        expressions.extra[integers.widen(
+                            expressions.lhs[row]
+                        )]
+                    ) ==
+                    TransformKind.Map,
+                _ => false
+            }
+        )
+    }
+
+    return loop({
+        expressions,
+        has_iteration: false,
+        has_candidate: false,
+        row: 0
+    }, {
+        while: state => !(state.has_iteration && state.has_candidate) &&
+            state.row < state.expressions.kinds.length,
+        next: state => {
+            const kind = state.expressions.kinds[state.row]
+
+            if (kind == ExpressionKind.Iteration) {
+                state.has_iteration = true
+            } else if (kind == ExpressionKind.Call) {
+                state.has_candidate = true
+            } else if (kind == ExpressionKind.Transform) {
+                const transform_kind = decodeTransformKind(
+                    state.expressions
+                        .extra[integers.widen(
+                            state.expressions.lhs[state.row]
+                        )]
+                )
+
+                if (transform_kind == TransformKind.Map) {
+                    state.has_candidate = true
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => state.has_iteration && state.has_candidate
+    })
 }
