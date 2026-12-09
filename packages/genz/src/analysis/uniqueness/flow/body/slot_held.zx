@@ -1,19 +1,17 @@
 import integers from "std:integer"
 
-import retain from "./retain"
-import returns from "./returns"
 import slotCheck from "./slot_check"
+import slotFlat from "./slot_flat"
 import slotQuick from "./slot_quick"
-import slotWalk from "./slot_walk"
+import slotStep from "./slot_step"
 import visited from "./visited"
-import walk from "./walk"
 
-import type { Body, Point, Result, Summary } from "./model"
+import type { Body, Point, Result, State, Summary } from "./model"
 
 export type Input = {
     body: Body,
     held: bool[][],
-    out_held: bool[][],
+    out_held: u32[][],
     function_index: u32,
     current: Summary,
     text: Result
@@ -21,7 +19,7 @@ export type Input = {
 
 export type Output = {
     held: bool[],
-    out_held: bool[],
+    out_held: u32[],
     changed: bool
 }
 
@@ -31,48 +29,91 @@ export default function (in: Input): Output {
     const r0 = has_results ? integers.widen(in.body.results[0]) : 0
     const first = in.body.prepared.first
     const out_count = has_results ? integers.widen(first[r0 + 1] - first[r0]) : 0
-    const flat = in_count == 0 || out_count <= 1 || out_count * in_count > 2048
+    const prev_len = in.current.out_held.length
+    const prev_ok = prev_len >= out_count + 1
+
+    const prev_hdr =
+        prev_ok && integers.widen(in.current.out_held[0]) == out_count + 1
+
+    const prev_end =
+        prev_ok && integers.widen(in.current.out_held[out_count]) == prev_len
+
+    const has_prev = out_count >= 2 && prev_hdr && prev_end
+
+    const any_prev_held = loop({
+        index: 0,
+        found: false
+    }, {
+        while: s => !s.found && s.index < in_count,
+        next: s => {
+            if (in.current.held[s.index]) {
+                s.found = true
+            }
+
+            s.index += 1
+        },
+        return: s => s.found
+    })
+
+    const kept_held = !has_prev && any_prev_held
+    const flat = in_count == 0 || out_count <= 1 || kept_held
 
     if (flat) {
-        const walked = walk({
-            context: {
-                body: in.body,
-                held: in.held,
-                out_held: in.out_held,
-                contents: true,
-                function_index: in.function_index,
-                own: in.current.held,
-                own_out: in.current.out_held,
-                tracking: true
-            },
-            roots: returns(in.body),
-            reached: in.current.held
+        return slotFlat({
+            body: in.body,
+            held: in.held,
+            out_held: in.out_held,
+            function_index: in.function_index,
+            current: in.current,
+            text: in.text,
+            narrowed: false
         })
-
-        const merged = retain({
-            held: walked,
-            text: in.text
-        })
-
-        return {
-            held: merged.reached,
-            out_held: [],
-            changed: merged.changed
-        }
     }
 
     const text_reached = in.text.reached
-    const has_prev = in.current.out_held.length == out_count * in_count
+    const empty_text_slots: u32[] = []
+
+    const text_slots = loop({
+        list: empty_text_slots,
+        index: 0
+    }, {
+        while: s => s.index < in_count && s.index < text_reached.length,
+        next: s => {
+            if (text_reached[s.index]) {
+                s.list = s.list.push(integers.narrow(s.index))[0]
+            }
+
+            s.index += 1
+        },
+        return: s => s.list
+    })
+
     const init_pending: Point[] = []
     const init_visited = visited(integers.widen(first[first.length - 1]))
+    const init_visited_log: u32[] = []
     const init_expanded = in.body.expressions.kinds.map(kind => false)[0]
+    const init_expanded_log: u32[] = []
+    const empty_reached: bool[] = []
+    const empty_reached_log: u32[] = []
 
-    const prep = match {
+    const prep: State = match {
         has_prev => ({
-            found: true,
-            pending: init_pending,
-            visited: init_visited,
-            expanded: init_expanded
+            remaining: in_count,
+            queue: {
+                count: 0,
+                pending: init_pending,
+                visited: init_visited,
+                visited_log: init_visited_log,
+                visited_count: 0
+            },
+            expanded: init_expanded,
+            expanded_log: init_expanded_log,
+            expanded_count: 0,
+            reached: empty_reached,
+            reached_log: empty_reached_log,
+            reached_count: 0,
+            changed: false,
+            every: false
         }),
         _ => slotQuick({
             body: in.body,
@@ -80,14 +121,20 @@ export default function (in: Input): Output {
             out_held: in.out_held,
             function_index: in.function_index,
             current: in.current,
-            text_reached,
             pending: init_pending,
             visited: init_visited,
-            expanded: init_expanded
+            visited_log: init_visited_log,
+            visited_count: 0,
+            expanded: init_expanded,
+            expanded_log: init_expanded_log,
+            expanded_count: 0
         })
     }
 
-    if (!prep.found) {
+    const no_quick_reach = !prep.every && !prep.changed
+    const no_held = !has_prev && no_quick_reach && text_slots.length == 0
+
+    if (no_held) {
         return {
             held: in.current.held,
             out_held: [],
@@ -97,121 +144,82 @@ export default function (in: Input): Output {
 
     const union_seed = in.current.held.map(flag => false)[0]
     const reached_seed = in.current.held.map(flag => false)[0]
+    const reached_log_seed: u32[] = []
 
     const roots_seed: Point[] = in.body.results.map(node => ({
         node,
         slot: 0
     }))[0]
 
-    const init_matrix: bool[] = []
+    const offsets_seed: u32[] = [integers.narrow(out_count + 1)]
+    const edges_seed: u32[] = []
+    const max_edges: u64 = 8192
 
     const slots = loop({
         slot: 0,
-        matrix: init_matrix,
+        offsets: offsets_seed,
+        edges: edges_seed,
         union_held: union_seed,
+        union_count: 0,
         reached: reached_seed,
+        reached_log: reached_log_seed,
         roots: roots_seed,
-        pending: prep.pending,
-        visited: prep.visited,
+        pending: prep.queue.pending,
+        visited: prep.queue.visited,
+        visited_log: prep.queue.visited_log,
+        visited_count: prep.queue.visited_count,
         expanded: prep.expanded,
-        slot_changed: false
+        expanded_log: prep.expanded_log,
+        expanded_count: prep.expanded_count,
+        slot_changed: false,
+        overflow: false
     }, {
-        while: state => state.slot < out_count,
+        while: state => !state.overflow && state.slot < out_count,
         next: state => {
-            const base = state.slot * in_count
-            const out_slot = integers.narrow(state.slot)
-
-            state.reached = loop({
-                row: state.reached,
-                index: 0
-            }, {
-                while: s => s.index < in_count,
-                next: s => {
-                    s.row[s.index] = match {
-                        has_prev => in.current.out_held[base + s.index],
-                        _ => in.current.held[s.index]
-                    }
-
-                    s.index += 1
-                },
-                return: s => s.row
+            state = slotStep({
+                body: in.body,
+                held: in.held,
+                out_held: in.out_held,
+                function_index: in.function_index,
+                current: in.current,
+                has_prev,
+                in_count,
+                out_count,
+                max_edges,
+                text_slots,
+                ...state
             })
-
-            state.roots = loop({
-                roots: state.roots,
-                index: 0
-            }, {
-                while: s => s.index < in.body.results.length,
-                next: s => {
-                    s.roots[s.index] = {
-                        node: in.body.results[s.index],
-                        slot: out_slot
-                    }
-                    s.index += 1
-                },
-                return: s => s.roots
-            })
-
-            const walked = slotWalk({
-                context: {
-                    body: in.body,
-                    held: in.held,
-                    out_held: in.out_held,
-                    contents: true,
-                    function_index: in.function_index,
-                    own: in.current.held,
-                    own_out: in.current.out_held,
-                    tracking: false
-                },
-                roots: state.roots,
-                reached: state.reached,
-                pending: state.pending,
-                visited: state.visited,
-                expanded: state.expanded
-            })
-
-            state.reached = walked.reached
-            state.pending = walked.pending
-            state.visited = walked.visited
-            state.expanded = walked.expanded
-
-            const absorbed = loop({
-                matrix: state.matrix,
-                union_held: state.union_held,
-                slot_changed: state.slot_changed || walked.changed,
-                index: 0
-            }, {
-                while: s => s.index < in_count,
-                next: s => {
-                    const t = s.index < text_reached.length && text_reached[s.index]
-                    const bit = state.reached[s.index] || t
-
-                    if (t && !state.reached[s.index]) {
-                        s.slot_changed = true
-                    }
-
-                    if (bit && !s.union_held[s.index]) {
-                        s.union_held[s.index] = true
-                    }
-
-                    s.matrix = s.matrix.push(bit)[0]
-                    s.index += 1
-                },
-                return: s => s.omit(["index"])
-            })
-
-            state.matrix = absorbed.matrix
-            state.union_held = absorbed.union_held
-            state.slot_changed = absorbed.slot_changed
-            state.slot += 1
         },
-        return: state => state.omit(["slot"])
+        return: state => state.pick([
+            "offsets",
+            "edges",
+            "union_held",
+            "union_count",
+            "slot_changed",
+            "overflow"
+        ])
     })
 
+    if (slots.overflow) {
+        return slotFlat({
+            body: in.body,
+            held: in.held,
+            out_held: in.out_held,
+            function_index: in.function_index,
+            current: in.current,
+            text: in.text,
+            narrowed: has_prev
+        })
+    }
+
     return slotCheck({
-        matrix: slots.matrix,
+        offsets: slots.offsets,
+        edges: slots.edges,
         union_held: slots.union_held,
+        union_count: slots.union_count,
+        out_count,
         current_held: in.current.held,
+        has_prev,
         slot_changed: slots.slot_changed,
         text_changed: in.text.changed
     })

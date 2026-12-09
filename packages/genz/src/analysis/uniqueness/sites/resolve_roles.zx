@@ -52,7 +52,14 @@ export default function (in: Input): Output {
                 if (known && observes) {
                     current.role = Role.observe
                 } else if (kind == Role.use) {
-                    current.role = Role.use
+                    const is_ret = source.effects.return_only[callee]
+                    const in_out = callee < source.out_held.length
+                    const has_matrix =
+                        is_ret && in_out && source.out_held[callee].length != 0
+
+                    if (!has_matrix) {
+                        current.role = Role.use
+                    }
                 }
             }
 

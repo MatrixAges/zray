@@ -1,33 +1,31 @@
 import returns from "./returns"
 import slotWalk from "./slot_walk"
 
-import type { Body, Point, Summary } from "./model"
+import type { Body, Point, State, Summary } from "./model"
 
 export type Input = {
     body: Body,
     held: bool[][],
-    out_held: bool[][],
+    out_held: u32[][],
     function_index: u32,
     current: Summary,
-    text_reached: bool[],
     pending: Point[],
     visited: u64[],
-    expanded: bool[]
+    visited_log: u32[],
+    visited_count: u64,
+    expanded: bool[],
+    expanded_log: u32[],
+    expanded_count: u64
 }
 
-export type Output = {
-    found: bool,
-    pending: Point[],
-    visited: u64[],
-    expanded: bool[]
-}
+export type Output = State
 
 export default function (in: Input): Output {
     const empty: bool[] = []
+    const empty_log: u32[] = []
     const in_count = in.current.held.length
-    const text_reached = in.text_reached
 
-    const quick = slotWalk({
+    return slotWalk({
         context: {
             body: in.body,
             held: in.held,
@@ -39,30 +37,16 @@ export default function (in: Input): Output {
             tracking: true
         },
         roots: returns(in.body),
+        remaining: in_count,
         reached: empty.concat(in.current.held)[0],
+        reached_log: empty_log,
+        reached_count: 0,
         pending: in.pending,
         visited: in.visited,
-        expanded: in.expanded
+        visited_log: in.visited_log,
+        visited_count: in.visited_count,
+        expanded: in.expanded,
+        expanded_log: in.expanded_log,
+        expanded_count: in.expanded_count
     })
-
-    const found = loop({
-        index: 0,
-        found: false
-    }, {
-        while: s => !s.found && s.index < in_count,
-        next: s => {
-            const t = s.index < text_reached.length && text_reached[s.index]
-
-            s.found = quick.reached[s.index] || t
-            s.index += 1
-        },
-        return: s => s.found
-    })
-
-    return {
-        found,
-        pending: quick.pending,
-        visited: quick.visited,
-        expanded: quick.expanded
-    }
 }

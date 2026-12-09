@@ -13,13 +13,15 @@ output: [][]Level = &.{},
 inputs: [][]Level = &.{},
 outputs: [][]Level = &.{},
 held: []const []const bool,
+text_held: []const []const bool,
 written: []const []const bool,
+out_held: []const []const u32,
 return_only: []const bool,
 return_allocations: []const bool = &.{},
 effects: Basis.Effects,
 storage: ?Storage.Model = null,
 pub fn independent(basis: *const Basis) Self {
-    return .{ .held = basis.flow.held, .written = basis.flow.written, .return_only = basis.return_only, .effects = basis.effects };
+    return .{ .held = basis.flow.held, .text_held = basis.flow.text_held, .written = basis.flow.written, .out_held = basis.flow.out_held, .return_only = basis.return_only, .effects = basis.effects };
 }
 
 pub const Updates = struct {
@@ -117,7 +119,9 @@ pub const Storage = struct {
             .inputs = adoptRows(prepared.rows.inputs),
             .outputs = adoptRows(prepared.rows.outputs),
             .held = basis.flow.held,
+            .text_held = basis.flow.text_held,
             .written = basis.flow.written,
+            .out_held = basis.flow.out_held,
             .return_only = basis.return_only,
             .effects = basis.effects,
             .storage = model,

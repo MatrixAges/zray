@@ -2,6 +2,7 @@ import integers from "std:integer"
 import { max_u32 } from "core/const"
 
 import { Role } from "../order/model"
+import callSlotHeld from "./call_slot_held"
 
 import type { Expressions } from "core/expression_table/model"
 import type { IterationEffects, Plan } from "./model"
@@ -9,8 +10,13 @@ import type { IterationEffects, Plan } from "./model"
 export type Input = {
     plan: Plan,
     expressions: Expressions,
+    counts: u32[],
     held: bool[][],
+    text_held: bool[][],
     written: bool[][],
+    out_held: u32[][],
+    return_only: bool[],
+    symbols: u64,
     iterations: IterationEffects,
     site: u64,
     slot: u64
@@ -36,27 +42,21 @@ export default function (in: Input): Output {
             return true
         }
 
-        const callee =
-            integers.widen(
-                in.expressions.extra[integers.widen(
-                    in.expressions.lhs[parent]
-                )]
-            )
-
-        if (callee >= in.held.length || callee >= in.written.length) {
-            return true
-        }
-
         const target = integers.widen(integers.narrowSigned(slot_signed))
-        const held = in.held[callee]
-        const written = in.written[callee]
 
-        return (
-            - target >= held.length
-            - or held[target]
-            - or target >= written.length
-            - or written[target]
-        )
+        return callSlotHeld({
+            plan: in.plan,
+            expressions: in.expressions,
+            counts: in.counts,
+            held: in.held,
+            text_held: in.text_held,
+            written: in.written,
+            out_held: in.out_held,
+            return_only: in.return_only,
+            symbols: in.symbols,
+            call_node: parent,
+            in_slot: target
+        })
     }
 
     if (role == Role.initial) {

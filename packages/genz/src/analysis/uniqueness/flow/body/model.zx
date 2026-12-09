@@ -51,7 +51,7 @@ export type Input = {
     held: bool[][],
     text_held: bool[][],
     written: bool[][],
-    out_held: bool[][],
+    out_held: u32[][],
     current: Summary
 }
 
@@ -83,14 +83,20 @@ export type Point = {
 export type Queue = {
     count: u64,
     pending: Point[],
-    visited: u64[]
+    visited: u64[],
+    visited_log: u32[],
+    visited_count: u64
 }
 
 export type State = {
     remaining: u64,
     queue: Queue,
     expanded: bool[],
+    expanded_log: u32[],
+    expanded_count: u64,
     reached: bool[],
+    reached_log: u32[],
+    reached_count: u64,
     changed: bool,
     every: bool
 }
@@ -98,11 +104,11 @@ export type State = {
 export type Context = {
     body: Body,
     held: bool[][],
-    out_held: bool[][],
+    out_held: u32[][],
     contents: bool,
     function_index: u32,
     own: bool[],
-    own_out: bool[],
+    own_out: u32[],
     tracking: bool
 }
 
@@ -121,4 +127,24 @@ export type Step = {
     state: State,
     context: Context,
     point: Point
+}
+
+export type SlotState = {
+    slot: u64,
+    offsets: u32[],
+    edges: u32[],
+    union_held: bool[],
+    union_count: u64,
+    reached: bool[],
+    reached_log: u32[],
+    roots: Point[],
+    pending: Point[],
+    visited: u64[],
+    visited_log: u32[],
+    visited_count: u64,
+    expanded: bool[],
+    expanded_log: u32[],
+    expanded_count: u64,
+    slot_changed: bool,
+    overflow: bool
 }

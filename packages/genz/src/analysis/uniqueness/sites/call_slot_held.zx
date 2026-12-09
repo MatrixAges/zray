@@ -1,0 +1,146 @@
+import integers from "std:integer"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Plan } from "./model"
+
+export type Input = {
+    plan: Plan,
+    expressions: Expressions,
+    counts: u32[],
+    held: bool[][],
+    text_held: bool[][],
+    written: bool[][],
+    out_held: u32[][],
+    return_only: bool[],
+    symbols: u64,
+    call_node: u64,
+    in_slot: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const expressions = in.expressions
+    const call_node = in.call_node
+
+    const callee =
+        integers.widen(
+            expressions.extra[integers.widen(
+                expressions.lhs[call_node]
+            )]
+        )
+
+    if (callee >= in.held.length || callee >= in.written.length) {
+        return true
+    }
+
+    const held = in.held[callee]
+    const written = in.written[callee]
+
+    const out_of_range =
+        in.in_slot >= held.length || in.in_slot >= written.length
+
+    if (out_of_range || written[in.in_slot]) {
+        return true
+    }
+
+    if (!held[in.in_slot]) {
+        return false
+    }
+
+    const ret_only =
+        callee < in.return_only.length && in.return_only[callee]
+
+    if (!ret_only) {
+        return true
+    }
+
+    const has_text_row = callee < in.text_held.length
+
+    if (!has_text_row) {
+        return true
+    }
+
+    const text_slots = in.text_held[callee]
+
+    const is_text_held =
+        in.in_slot < text_slots.length && text_slots[in.in_slot]
+
+    if (is_text_held || callee >= in.out_held.length) {
+        return true
+    }
+
+    const matrix = in.out_held[callee]
+    const out_type = integers.widen(expressions.types[call_node])
+    const out_count = integers.widen(in.counts[out_type])
+
+    const hdr_ok = out_count >= 2 && matrix.length >= out_count + 1
+    const base_ok = hdr_ok && integers.widen(matrix[0]) == out_count + 1
+    const csr_ok = base_ok && integers.widen(matrix[out_count]) == matrix.length
+
+    if (!csr_ok) {
+        return true
+    }
+
+    const root = in.symbols + call_node
+    const first = integers.widen(in.plan.first[root])
+    const end = integers.widen(in.plan.first[root + 1])
+
+    const scope = {
+        lo: in.plan.sites.lo,
+        hi: in.plan.sites.hi,
+        matrix,
+        out_count,
+        in_slot: in.in_slot,
+        end
+    }
+
+    return loop({
+        k: first,
+        o: 0,
+        hi: 0,
+        p: 0,
+        p_end: 0,
+        k_ready: false,
+        o_ready: false,
+        found: false
+    }, {
+        while: state => !state.found && state.k < scope.end,
+        next: state => {
+            if (!state.k_ready) {
+                const raw_hi = integers.widen(scope.hi[state.k])
+
+                state.o = integers.widen(scope.lo[state.k])
+                state.hi = raw_hi < scope.out_count ? raw_hi : scope.out_count
+                state.k_ready = true
+                state.o_ready = false
+            } else if (!state.o_ready) {
+                if (state.o < state.hi) {
+                    state.p = integers.widen(scope.matrix[state.o])
+                    state.p_end = integers.widen(scope.matrix[state.o + 1])
+
+                    if (
+                        state.p > state.p_end || state.p_end > scope.matrix.length
+                    ) {
+                        state.found = true
+                    } else {
+                        state.o_ready = true
+                    }
+                } else {
+                    state.k += 1
+                    state.k_ready = false
+                }
+            } else if (state.p < state.p_end) {
+                if (integers.widen(scope.matrix[state.p]) == scope.in_slot) {
+                    state.found = true
+                } else {
+                    state.p += 1
+                }
+            } else {
+                state.o += 1
+                state.o_ready = false
+            }
+        },
+        return: state => state.found
+    })
+}

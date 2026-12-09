@@ -1,52 +1,59 @@
 export type Input = {
-    matrix: bool[],
+    offsets: u32[],
+    edges: u32[],
     union_held: bool[],
+    union_count: u64,
+    out_count: u64,
     current_held: bool[],
+    has_prev: bool,
     slot_changed: bool,
     text_changed: bool
 }
 
 export type Output = {
     held: bool[],
-    out_held: bool[],
+    out_held: u32[],
     changed: bool
 }
 
 export default function (in: Input): Output {
     const in_count = in.union_held.length
 
-    const summary = loop({
+    const union_changed = loop({
         index: 0,
-        union_changed: false,
-        precise: false
+        changed: false
     }, {
-        while: s => s.index < in.matrix.length,
+        while: s => !s.changed && s.index < in_count,
         next: s => {
-            const col = s.index % in_count
-
-            if (in.union_held[col] != in.current_held[col]) {
-                s.union_changed = true
-            }
-
-            if (in.union_held[col] && !in.matrix[s.index]) {
-                s.precise = true
+            if (in.union_held[s.index] != in.current_held[s.index]) {
+                s.changed = true
             }
 
             s.index += 1
         },
-        return: s => s.omit(["index"])
+        return: s => s.changed
     })
 
-    const empty: bool[] = []
+    const precise = in.edges.length < in.out_count * in.union_count
+    const empty: u32[] = []
 
     const out_held = match {
-        summary.precise => in.matrix,
+        precise => in.offsets.concat(in.edges)[0],
         _ => empty
     }
+
+    const narrowed = in.has_prev && !precise
+
+    const changed = (
+        - in.slot_changed
+        - or union_changed
+        - or in.text_changed
+        - or narrowed
+    )
 
     return {
         held: in.union_held,
         out_held,
-        changed: in.slot_changed || summary.union_changed || in.text_changed
+        changed
     }
 }

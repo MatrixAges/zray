@@ -2,6 +2,7 @@ import integers from "std:integer"
 import { max_u32 } from "core/const"
 
 import { Role } from "../order/model"
+import callSlotHeld from "./call_slot_held"
 
 import type { Query } from "./model"
 
@@ -53,14 +54,6 @@ export default function (in: Input): Output {
     }
 
     const parent = integers.widen(sites.parent[in.site])
-
-    const callee =
-        integers.widen(
-            query.expressions.extra[integers.widen(
-                query.expressions.lhs[parent]
-            )]
-        )
-
     const slot_signed = integers.widenSigned(in.slot) + sites.delta[in.site]
 
     if (slot_signed < 0) {
@@ -69,15 +62,19 @@ export default function (in: Input): Output {
 
     const slot = integers.widen(integers.narrowSigned(slot_signed))
 
-    const held = query.held[callee]
-    const written = query.written[callee]
-
-    const consumed = (
-        - slot >= held.length
-        - or held[slot]
-        - or slot >= written.length
-        - or written[slot]
-    )
+    const consumed = callSlotHeld({
+        plan: query.plan,
+        expressions: query.expressions,
+        counts: query.counts,
+        held: query.held,
+        text_held: query.text_held,
+        written: query.written,
+        out_held: query.out_held,
+        return_only: query.return_only,
+        symbols: query.symbols,
+        call_node: parent,
+        in_slot: slot
+    })
 
     return consumed ? Role.use : Role.observe
 }

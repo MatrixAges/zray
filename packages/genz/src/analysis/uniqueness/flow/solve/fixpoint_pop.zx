@@ -85,20 +85,7 @@ export default function (in: Input): Output {
             },
             return: state => state.ok
         }) &&
-        loop({
-            position: 0,
-            ok: true
-        }, {
-            while: state => state.ok && state.position < out_held.length,
-            next: state => {
-                if (!out_held[state.position]) {
-                    state.ok = false
-                }
-
-                state.position += 1
-            },
-            return: state => state.ok
-        })
+        out_held.length == 0
 
     if (saturated) {
         return {

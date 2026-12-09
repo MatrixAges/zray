@@ -9,7 +9,7 @@ const Error = std.mem.Allocator.Error;
 const retaining = @import("generated_genz_exports").uniqueness_retain_flow;
 const Retention = zx.facade.DerefOne(@typeInfo(@TypeOf(retaining)).@"fn".param_types[1].?);
 pub const Effects = zx.facade.DerefOne(@typeInfo(@typeInfo(@TypeOf(@import("generated_genz_exports").uniqueness_effects)).@"fn".return_type.?).error_union.payload);
-pub const Flow = struct { held: []const []const bool, text_held: []const []const bool, written: []const []const bool };
+pub const Flow = struct { held: []const []const bool, text_held: []const []const bool, written: []const []const bool, out_held: []const []const u32 };
 
 /// What every body analysis of a program reads and none writes: the list slots of each type, and which input slots
 /// each function's output can hold and its updates may write in place. They depend only on the types and function
@@ -94,7 +94,7 @@ pub fn create(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progra
 
     return .{
         .slots = Slots.bindGenerated(program.types, zx.facade.val(retained.slots.?)),
-        .flow = .{ .held = flow_ret.held, .text_held = flow_ret.text_held, .written = flow_ret.written },
+        .flow = .{ .held = flow_ret.held, .text_held = flow_ret.text_held, .written = flow_ret.written, .out_held = flow_ret.out_held },
         .return_only = eff_ret.return_only,
         .effects = zx.columns.view(Effects, eff_ret),
         .contents = contents,

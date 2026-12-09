@@ -35,12 +35,28 @@ export default function (in: Input): Output {
         return nodes.finish[boundary] <= nodes.time[consumer]
     }
 
+    const parent = sites.parent[in.consumer]
+
+    if (sites.role[in.observation] == Role.argument && other_parent != max_u32) {
+        if (other_parent == parent) {
+            return false
+        }
+
+        const other_idx = integers.widen(other_parent)
+        const consumer_time = nodes.time[consumer]
+
+        if (
+            nodes.time[other_idx] < consumer_time &&
+                consumer_time < nodes.finish[other_idx]
+        ) {
+            return false
+        }
+    }
+
     if (seen < nodes.time[consumer]) {
         return other_parent == max_u32 ||
             nodes.finish[integers.widen(other_parent)] <= nodes.time[consumer]
     }
-
-    const parent = sites.parent[in.consumer]
 
     if (parent == max_u32) {
         return seen < nodes.finish[consumer]

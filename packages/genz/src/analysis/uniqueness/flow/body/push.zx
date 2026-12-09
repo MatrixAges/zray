@@ -40,9 +40,25 @@ export default function (in: Input): Output {
         })[0]
     }
 
+    const visited_log = match {
+        previous != 0 => in.queue.visited_log,
+        in.queue.visited_count < in.queue.visited_log.length => in.queue.visited_log.with(
+            in.queue.visited_count,
+            integers.narrow(word)
+        ),
+        _ => in.queue.visited_log.push(integers.narrow(word))[0]
+    }
+
+    const visited_count = match {
+        previous == 0 => in.queue.visited_count + 1,
+        _ => in.queue.visited_count
+    }
+
     return {
         count: in.queue.count + 1,
         pending,
-        visited: in.queue.visited.with(word, integers.orBits(previous, mask))
+        visited: in.queue.visited.with(word, integers.orBits(previous, mask)),
+        visited_log,
+        visited_count
     }
 }

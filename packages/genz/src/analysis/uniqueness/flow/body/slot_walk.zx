@@ -1,47 +1,59 @@
+import integers from "std:integer"
+
 import push from "./push"
-import remaining from "./remaining"
 import step from "./step"
 
-import type { Context, Point } from "./model"
+import type { Context, Point, State } from "./model"
 
 export type Input = {
     context: Context,
     roots: Point[],
+    remaining: u64,
     reached: bool[],
+    reached_log: u32[],
+    reached_count: u64,
     pending: Point[],
     visited: u64[],
-    expanded: bool[]
+    visited_log: u32[],
+    visited_count: u64,
+    expanded: bool[],
+    expanded_log: u32[],
+    expanded_count: u64
 }
 
-export type Output = {
-    reached: bool[],
-    changed: bool,
-    pending: Point[],
-    visited: u64[],
-    expanded: bool[]
-}
+export type Output = State
 
 export default function (in: Input): Output {
-    if (in.roots.length == 0 || remaining(in.reached) == 0) {
+    if (in.roots.length == 0 || in.remaining == 0) {
         return {
+            remaining: in.remaining,
+            queue: {
+                count: 0,
+                pending: in.pending,
+                visited: in.visited,
+                visited_log: in.visited_log,
+                visited_count: in.visited_count
+            },
+            expanded: in.expanded,
+            expanded_log: in.expanded_log,
+            expanded_count: in.expanded_count,
             reached: in.reached,
+            reached_log: in.reached_log,
+            reached_count: in.reached_count,
             changed: false,
-            pending: in.pending,
-            visited: in.visited,
-            expanded: in.expanded
+            every: false
         }
     }
 
     const cleared_visited = loop({
         visited: in.visited,
+        log: in.visited_log,
+        count: in.visited_count,
         index: 0
     }, {
-        while: state => state.index < state.visited.length,
+        while: state => state.index < state.count,
         next: state => {
-            if (state.visited[state.index] != 0) {
-                state.visited[state.index] = 0
-            }
-
+            state.visited[integers.widen(state.log[state.index])] = 0
             state.index += 1
         },
         return: state => state.visited
@@ -49,20 +61,18 @@ export default function (in: Input): Output {
 
     const cleared_expanded = loop({
         expanded: in.expanded,
+        log: in.expanded_log,
+        count: in.expanded_count,
         index: 0
     }, {
-        while: state => state.index < state.expanded.length,
+        while: state => state.index < state.count,
         next: state => {
-            if (state.expanded[state.index]) {
-                state.expanded[state.index] = false
-            }
-
+            state.expanded[integers.widen(state.log[state.index])] = false
             state.index += 1
         },
         return: state => state.expanded
     })
 
-    const count = remaining(in.reached)
     const first = in.context.body.prepared.first
     const readonly_roots = in.roots
 
@@ -70,7 +80,9 @@ export default function (in: Input): Output {
         queue: {
             count: 0,
             pending: in.pending,
-            visited: cleared_visited
+            visited: cleared_visited,
+            visited_log: in.visited_log,
+            visited_count: 0
         },
         index: 0
     }, {
@@ -88,11 +100,15 @@ export default function (in: Input): Output {
 
     const readonly_context = in.context
 
-    const result = loop({
-        remaining: count,
+    return loop({
+        remaining: in.remaining,
         queue: seeded,
         expanded: cleared_expanded,
+        expanded_log: in.expanded_log,
+        expanded_count: 0,
         reached: in.reached,
+        reached_log: in.reached_log,
+        reached_count: in.reached_count,
         changed: false,
         every: false
     }, {
@@ -108,39 +124,4 @@ export default function (in: Input): Output {
             })
         }
     })
-
-    if (!result.every) {
-        return {
-            reached: result.reached,
-            changed: result.changed,
-            pending: result.queue.pending,
-            visited: result.queue.visited,
-            expanded: result.expanded
-        }
-    }
-
-    const filled = loop({
-        reached: result.reached,
-        changed: result.changed,
-        index: 0
-    }, {
-        while: state => state.index < state.reached.length,
-        next: state => {
-            if (!state.reached[state.index]) {
-                state.reached[state.index] = true
-                state.changed = true
-            }
-
-            state.index += 1
-        },
-        return: state => state.omit(["index"])
-    })
-
-    return {
-        reached: filled.reached,
-        changed: filled.changed,
-        pending: result.queue.pending,
-        visited: result.queue.visited,
-        expanded: result.expanded
-    }
 }

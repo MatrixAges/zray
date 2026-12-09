@@ -255,7 +255,11 @@ pub const OrderedRows = struct {
                 var columns: [fields.len]type = undefined;
 
                 for (fields, &columns) |field, *column| {
-                    column.* = if (std.mem.eql(u8, field, "grew") or (kind == .planned and !std.mem.eql(u8, field, "flags")))
+                    const is_read_col = std.mem.eql(u8, field, "grew") or
+                        (kind == .planned and !std.mem.eql(u8, field, "flags")) or
+                        (kind == .flowed and std.mem.eql(u8, field, "out_held"));
+
+                    column.* = if (is_read_col)
                         memory.ReadColumn
                     else
                         memory.ListColumn;

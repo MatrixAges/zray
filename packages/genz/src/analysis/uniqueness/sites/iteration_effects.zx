@@ -84,7 +84,10 @@ export default function (in: Input): Output {
         symbols: in.source.symbols,
         symbol_count: in.source.symbols.length,
         held: in.source.held,
+        text_held: in.source.text_held,
         written: in.source.written,
+        out_held: in.source.out_held,
+        return_only: in.source.effects.return_only,
         sorted
     }
 
@@ -153,8 +156,12 @@ export default function (in: Input): Output {
                 const slot_readonly = iterationSlotReadOnly({
                     plan: compute_scope.plan,
                     expressions: compute_scope.expressions,
+                    counts: compute_scope.counts,
                     held: compute_scope.held,
+                    text_held: compute_scope.text_held,
                     written: compute_scope.written,
+                    out_held: compute_scope.out_held,
+                    return_only: compute_scope.return_only,
                     iterations: {
                         offset: state.offset,
                         length: state.length,

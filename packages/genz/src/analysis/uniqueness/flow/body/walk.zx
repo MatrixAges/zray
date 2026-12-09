@@ -27,12 +27,17 @@ export default function (in: Input): Output {
     const first = in.context.body.prepared.first
     const pending: Point[] = []
     const seen = visited(integers.widen(first[first.length - 1]))
+    const empty_visited_log: u32[] = []
+    const empty_expanded_log: u32[] = []
+    const empty_reached_log: u32[] = []
 
     const queue_initial = {
         queue: {
             count: 0,
             pending,
-            visited: seen
+            visited: seen,
+            visited_log: empty_visited_log,
+            visited_count: 0
         },
         index: 0
     }
@@ -63,7 +68,11 @@ export default function (in: Input): Output {
             remaining: count,
             queue,
             expanded: expanded,
+            expanded_log: empty_expanded_log,
+            expanded_count: 0,
             reached: in.reached,
+            reached_log: empty_reached_log,
+            reached_count: 0,
             changed: false,
             every: false
         }

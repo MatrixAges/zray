@@ -1077,6 +1077,358 @@ test "loop returning read-only initial field preserves result under post-loop mu
     );
 }
 
+test "partial output projection of spread-returning callee omits zx_weaken on unused fields" {
+    const main_src =
+        \\import updateA from "./update_a"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const a: u64[] = [1, 2]
+        \\  const b: u64[] = [10, 20, 30]
+        \\  const res = updateA({ a, b })
+        \\  const [rev, _] = b.reverse()
+        \\  return res.a[0] * 100 + rev[0]
+        \\}
+    ;
+    const update_a_src =
+        \\export type Input = { a: u64[], b: u64[] }
+        \\export type Output = Input
+        \\
+        \\export default function (in: Input): Output {
+        \\  const [next_a, _] = in.a.push(9)
+        \\  return {
+        \\    ...in,
+        \\    a: next_a
+        \\  }
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "update_a.zx", .source = update_a_src },
+    }, expectNoWeakenInEntry,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 130), out);
+        \\}
+    );
+}
+
+test "partial output projection inside spread return omits zx_weaken across caller and callee" {
+    const main_src =
+        \\import wrapStep from "./wrap_step"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const a: u64[] = [1, 2]
+        \\  const b: u64[] = [10, 20, 30]
+        \\  const out = wrapStep({ a, b })
+        \\  const [rev, _] = out.b.reverse()
+        \\  return out.a[2] * 100 + rev[0]
+        \\}
+    ;
+    const wrap_step_src =
+        \\import step from "./step"
+        \\
+        \\export type State = { a: u64[], b: u64[] }
+        \\export type Input = State
+        \\export type Output = State
+        \\
+        \\export default function (in: Input): Output {
+        \\  const stepped = step({ state: in, extra: 7 })
+        \\  return {
+        \\    ...in,
+        \\    a: stepped.state.a
+        \\  }
+        \\}
+    ;
+    const step_src =
+        \\export type State = { a: u64[], b: u64[] }
+        \\export type Input = { state: State, extra: u64 }
+        \\export type Output = { state: State, id: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\  const [next_a, _] = in.state.a.push(in.extra)
+        \\  return {
+        \\    state: {
+        \\      ...in.state,
+        \\      a: next_a
+        \\    },
+        \\    id: in.extra
+        \\  }
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "wrap_step.zx", .source = wrap_step_src },
+        .{ .path = "step.zx", .source = step_src },
+    }, expectNoWeakenInModulesAndEntry,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 730), out);
+        \\}
+    );
+}
+
+test "live projected output field preserves original list under post-call mutation" {
+    const main_src =
+        \\import updateA from "./update_a"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const a: u64[] = [1, 2]
+        \\  const b: u64[] = [10, 20, 30]
+        \\  const res = updateA({ a, b })
+        \\  const [rev, _] = b.reverse()
+        \\  return res.b[0] * 100 + rev[0]
+        \\}
+    ;
+    const update_a_src =
+        \\export type Input = { a: u64[], b: u64[] }
+        \\export type Output = Input
+        \\
+        \\export default function (in: Input): Output {
+        \\  const [next_a, _] = in.a.push(9)
+        \\  return {
+        \\    ...in,
+        \\    a: next_a
+        \\  }
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "update_a.zx", .source = update_a_src },
+    }, null,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 1030), out);
+        \\}
+    );
+}
+
+test "out_held tracks swapped fields across spread-like returns under mutation" {
+    const main_src =
+        \\import swap from "./swap"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const a: u64[] = [1, 2]
+        \\  const b: u64[] = [10, 20, 30]
+        \\  const res = swap({ a, b })
+        \\  const [rev, _] = b.reverse()
+        \\  return res.a[0] * 100 + rev[0]
+        \\}
+    ;
+    const swap_src =
+        \\export type Input = { a: u64[], b: u64[] }
+        \\export type Output = Input
+        \\
+        \\export default function (in: Input): Output {
+        \\  return {
+        \\    a: in.b,
+        \\    b: in.a
+        \\  }
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "swap.zx", .source = swap_src },
+    }, null,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 1030), out);
+        \\}
+    );
+}
+
+test "text_held guard protects 0-slot string views derived from input slice" {
+    const d_zx_src =
+        \\export declare function asText(in: u8[]): string concurrent
+    ;
+    const zig_host_src =
+        \\pub fn asText(in: []const u8) []const u8 {
+        \\    return in;
+        \\}
+    ;
+    const main_src =
+        \\import tag from "./tag"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const a: u8[] = [1, 2]
+        \\  const b: u8[] = [65, 66, 67]
+        \\  const res = tag({ a, b })
+        \\  const [rev, _] = b.reverse()
+        \\  return (res.label == "ABC" ? 100 : 0) + rev[0]
+        \\}
+    ;
+    const tag_src =
+        \\import host from "zig:host"
+        \\
+        \\export type Input = { a: u8[], b: u8[] }
+        \\export type Output = { a: u8[], label: string }
+        \\
+        \\export default function (in: Input): Output {
+        \\  return {
+        \\    a: in.a,
+        \\    label: host.asText(in.b)
+        \\  }
+        \\}
+    ;
+
+    try runEmittedModulesWithNativeTest(
+        std.testing.allocator,
+        &.{
+            .{ .path = "main.zx", .source = main_src },
+            .{ .path = "tag.zx", .source = tag_src },
+        },
+        &.{.{ .specifier = "zig:host", .path = "host.d.zx", .source = d_zx_src, .module = "host" }},
+        .{ .name = "host", .source = zig_host_src },
+        null,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 167), out);
+        \\}
+        ,
+    );
+}
+
+test "same-call aliased fields protect observed field when peer field mutates" {
+    const main_src =
+        \\import mutatePeer from "./mutate_peer"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const xs: u64[] = [10, 20, 30]
+        \\  return mutatePeer({ b: xs, a: xs })
+        \\}
+    ;
+    const mutate_peer_src =
+        \\export type Input = { b: u64[], a: u64[] }
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const [rev, _] = in.b.reverse()
+        \\  return in.a[0] * 100 + rev[0]
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "mutate_peer.zx", .source = mutate_peer_src },
+    }, null,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 1030), out);
+        \\}
+    );
+}
+
+test "csr out_held preserves call-site exclusivity for 50-slot (>2048) structs" {
+    const types_src =
+        \\export type Ten = {
+        \\  f0: u64[],
+        \\  f1: u64[],
+        \\  f2: u64[],
+        \\  f3: u64[],
+        \\  f4: u64[],
+        \\  f5: u64[],
+        \\  f6: u64[],
+        \\  f7: u64[],
+        \\  f8: u64[],
+        \\  f9: u64[]
+        \\}
+        \\export type Fifty = {
+        \\  g0: Ten,
+        \\  g1: Ten,
+        \\  g2: Ten,
+        \\  g3: Ten,
+        \\  g4: Ten
+        \\}
+        \\
+        \\export default function (_: void): Fifty {
+        \\  return {
+        \\    g0: { f0: [], f1: [], f2: [], f3: [], f4: [], f5: [], f6: [], f7: [], f8: [], f9: [] },
+        \\    g1: { f0: [], f1: [], f2: [], f3: [], f4: [], f5: [], f6: [], f7: [], f8: [], f9: [] },
+        \\    g2: { f0: [], f1: [], f2: [], f3: [], f4: [], f5: [], f6: [], f7: [], f8: [], f9: [] },
+        \\    g3: { f0: [], f1: [], f2: [], f3: [], f4: [], f5: [], f6: [], f7: [], f8: [], f9: [] },
+        \\    g4: { f0: [], f1: [], f2: [], f3: [], f4: [], f5: [], f6: [], f7: [], f8: [], f9: [] }
+        \\  }
+        \\}
+    ;
+    const helper_src =
+        \\import type { Fifty } from "./types"
+        \\
+        \\export type Input = Fifty
+        \\export type Output = Fifty
+        \\
+        \\export default function (in: Input): Output {
+        \\  const [next_f0, _] = in.g0.f0.push(7)
+        \\  return {
+        \\    ...in,
+        \\    g0: {
+        \\      ...in.g0,
+        \\      f0: next_f0
+        \\    }
+        \\  }
+        \\}
+    ;
+    const main_src =
+        \\import emptyFifty from "./types"
+        \\import helper from "./helper"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const seed = emptyFifty({})
+        \\  const head: u64[] = [1]
+        \\  const tail: u64[] = [20]
+        \\  const s = {
+        \\    ...seed,
+        \\    g0: { ...seed.g0, f0: head },
+        \\    g4: { ...seed.g4, f9: tail }
+        \\  }
+        \\  const res = helper(s)
+        \\  const [mut, _] = tail.push(30)
+        \\  return res.g0.f0[res.g0.f0.length - 1] * 100 + mut[mut.length - 1]
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "types.zx", .source = types_src },
+        .{ .path = "helper.zx", .source = helper_src },
+    }, expectNoWeakenInModulesAndEntry,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 730), out);
+        \\}
+    );
+}
+
 comptime {
     _ = @import("loans/root.zig");
     _ = @import("reduce/root.zig");

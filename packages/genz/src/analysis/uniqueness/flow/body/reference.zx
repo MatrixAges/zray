@@ -26,9 +26,19 @@ export default function (in: Input): Output {
         const index = integers.widen(slot)
 
         if (index < state.reached.length && !state.reached[index]) {
+            const reached_log = match {
+                state.reached_count < state.reached_log.length => state.reached_log.with(
+                    state.reached_count,
+                    slot
+                ),
+                _ => state.reached_log.push(slot)[0]
+            }
+
             return {
                 ...state,
                 reached: state.reached.with(index, true),
+                reached_log,
+                reached_count: state.reached_count + 1,
                 changed: true,
                 remaining: state.remaining - 1
             }

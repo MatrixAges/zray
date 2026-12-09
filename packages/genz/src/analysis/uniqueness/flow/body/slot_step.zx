@@ -1,0 +1,234 @@
+import integers from "std:integer"
+
+import slotWalk from "./slot_walk"
+
+import type { Body, SlotState, Summary } from "./model"
+
+export type Input = SlotState & {
+    body: Body,
+    held: bool[][],
+    out_held: u32[][],
+    function_index: u32,
+    current: Summary,
+    has_prev: bool,
+    in_count: u64,
+    out_count: u64,
+    max_edges: u64,
+    text_slots: u32[]
+}
+
+export type Output = SlotState
+
+export default function (in: Input): Output {
+    const out_slot = integers.narrow(in.slot)
+
+    const prev_start =
+        in.has_prev ? integers.widen(in.current.out_held[in.slot]) : 0
+
+    const prev_end =
+        in.has_prev ? integers.widen(in.current.out_held[in.slot + 1]) : 0
+
+    const seeded = loop({
+        reached: in.reached,
+        reached_log: in.reached_log,
+        reached_count: 0,
+        index: prev_start
+    }, {
+        while: s => s.index < prev_end,
+        next: s => {
+            const entry = in.current.out_held[s.index]
+            const idx = integers.widen(entry)
+
+            if (idx < in.in_count && !s.reached[idx]) {
+                s.reached[idx] = true
+                s.reached_log = match {
+                    s.reached_count < s.reached_log.length => s.reached_log.with(
+                        s.reached_count,
+                        entry
+                    ),
+                    _ => s.reached_log.push(entry)[0]
+                }
+                s.reached_count += 1
+            }
+
+            s.index += 1
+        },
+        return: s => s.omit(["index"])
+    })
+
+    const roots = loop({
+        roots: in.roots,
+        index: 0
+    }, {
+        while: s => s.index < in.body.results.length,
+        next: s => {
+            s.roots[s.index] = {
+                node: in.body.results[s.index],
+                slot: out_slot
+            }
+            s.index += 1
+        },
+        return: s => s.roots
+    })
+
+    const {
+        queue,
+        expanded,
+        expanded_log,
+        expanded_count,
+        reached,
+        reached_log,
+        reached_count,
+        changed,
+        every
+    } = slotWalk({
+        context: {
+            body: in.body,
+            held: in.held,
+            out_held: in.out_held,
+            contents: true,
+            function_index: in.function_index,
+            own: in.current.held,
+            own_out: in.current.out_held,
+            tracking: false
+        },
+        roots,
+        remaining: in.in_count - seeded.reached_count,
+        reached: seeded.reached,
+        reached_log: seeded.reached_log,
+        reached_count: seeded.reached_count,
+        pending: in.pending,
+        visited: in.visited,
+        visited_log: in.visited_log,
+        visited_count: in.visited_count,
+        expanded: in.expanded,
+        expanded_log: in.expanded_log,
+        expanded_count: in.expanded_count
+    })
+
+    if (every) {
+        return {
+            slot: in.slot,
+            offsets: in.offsets,
+            edges: in.edges,
+            union_held: in.union_held,
+            union_count: in.union_count,
+            reached,
+            reached_log,
+            roots,
+            pending: queue.pending,
+            visited: queue.visited,
+            visited_log: queue.visited_log,
+            visited_count: queue.visited_count,
+            expanded,
+            expanded_log,
+            expanded_count,
+            slot_changed: in.slot_changed,
+            overflow: true
+        }
+    }
+
+    const with_text = loop({
+        reached,
+        reached_log,
+        reached_count,
+        slot_changed: in.slot_changed || changed,
+        index: 0
+    }, {
+        while: s => s.index < in.text_slots.length,
+        next: s => {
+            const slot_u32 = in.text_slots[s.index]
+            const slot_idx = integers.widen(slot_u32)
+
+            if (!s.reached[slot_idx]) {
+                s.reached[slot_idx] = true
+                s.reached_log = match {
+                    s.reached_count < s.reached_log.length =>
+                        s.reached_log.with(s.reached_count, slot_u32),
+                    _ => s.reached_log.push(slot_u32)[0]
+                }
+                s.reached_count += 1
+                s.slot_changed = true
+            }
+
+            s.index += 1
+        },
+        return: s => s.omit(["index"])
+    })
+
+    if (in.edges.length + with_text.reached_count > in.max_edges) {
+        return {
+            slot: in.slot,
+            offsets: in.offsets,
+            edges: in.edges,
+            union_held: in.union_held,
+            union_count: in.union_count,
+            reached: with_text.reached,
+            reached_log: with_text.reached_log,
+            roots,
+            pending: queue.pending,
+            visited: queue.visited,
+            visited_log: queue.visited_log,
+            visited_count: queue.visited_count,
+            expanded,
+            expanded_log,
+            expanded_count,
+            slot_changed: with_text.slot_changed,
+            overflow: true
+        }
+    }
+
+    const absorbed = loop({
+        reached: with_text.reached,
+        reached_log: with_text.reached_log,
+        count: with_text.reached_count,
+        union_held: in.union_held,
+        union_count: in.union_count,
+        edges: in.edges,
+        index: 0
+    }, {
+        while: s => s.index < s.count,
+        next: s => {
+            const slot_u32 = s.reached_log[s.index]
+            const slot_idx = integers.widen(slot_u32)
+
+            s.reached[slot_idx] = false
+
+            if (!s.union_held[slot_idx]) {
+                s.union_held[slot_idx] = true
+                s.union_count += 1
+            }
+
+            s.edges = s.edges.push(slot_u32)[0]
+            s.index += 1
+        },
+        return: s => s.omit([
+            "index",
+            "count"
+        ])
+    })
+
+    const next_edges = absorbed.edges
+
+    return {
+        slot: in.slot + 1,
+        offsets: in.offsets.push(
+            integers.narrow(in.out_count + 1 + next_edges.length)
+        )[0],
+        edges: next_edges,
+        union_held: absorbed.union_held,
+        union_count: absorbed.union_count,
+        reached: absorbed.reached,
+        reached_log: absorbed.reached_log,
+        roots,
+        pending: queue.pending,
+        visited: queue.visited,
+        visited_log: queue.visited_log,
+        visited_count: queue.visited_count,
+        expanded,
+        expanded_log,
+        expanded_count,
+        slot_changed: with_text.slot_changed,
+        overflow: false
+    }
+}

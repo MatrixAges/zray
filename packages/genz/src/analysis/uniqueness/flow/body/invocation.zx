@@ -30,12 +30,18 @@ export default function (in: Input): Output {
 
     const in_count = values.length
     const out_slot = integers.widen(in.point.slot)
-    const base = out_slot * in_count
+    const min_csr = out_values.length >= 3
+    const row_bound = min_csr ? integers.widen(out_values[0]) : 0
 
-    const has_out = out_values.length != 0
-    const non_zero = in_count != 0
-    const in_bounds = base + in_count <= out_values.length
-    const has_slice = has_out && non_zero && in_bounds
+    const csr_header_ok =
+        min_csr && row_bound >= 3 && row_bound <= out_values.length
+
+    const has_csr = csr_header_ok && out_slot + 1 < row_bound
+    const row_start = has_csr ? integers.widen(out_values[out_slot]) : 0
+    const row_end = has_csr ? integers.widen(out_values[out_slot + 1]) : 0
+
+    const has_slice =
+        has_csr && row_start <= row_end && row_end <= out_values.length
 
     const skip_expanded = !has_slice && !self && in.state.expanded[payload]
 
@@ -43,9 +49,26 @@ export default function (in: Input): Output {
         return in.state
     }
 
+    const skip_record = has_slice || self
+
     const expanded = match {
-        has_slice || self => in.state.expanded,
+        skip_record => in.state.expanded,
         _ => in.state.expanded.with(payload, true)
+    }
+
+    const expanded_log = match {
+        skip_record => in.state.expanded_log,
+        in.state.expanded_count < in.state.expanded_log.length =>
+            in.state.expanded_log.with(
+                in.state.expanded_count,
+                integers.narrow(payload)
+            ),
+        _ => in.state.expanded_log.push(integers.narrow(payload))[0]
+    }
+
+    const expanded_count = match {
+        skip_record => in.state.expanded_count,
+        _ => in.state.expanded_count + 1
     }
 
     const argument =
@@ -57,28 +80,33 @@ export default function (in: Input): Output {
         ) + 1]
 
     const first = body.prepared.first
+    const loop_end = has_slice ? row_end : in_count
 
     return {
         ...in.state,
         expanded,
+        expanded_log,
+        expanded_count,
         queue: loop({
             queue: in.state.queue,
-            slot: 0
+            slot: has_slice ? row_start : 0
         }, {
-            while: state => state.slot < in_count,
+            while: state => state.slot < loop_end,
             next: state => {
-                const relevant = match {
-                    has_slice => out_values[base + state.slot],
-                    _ => values[state.slot]
-                }
+                const relevant = has_slice || values[state.slot]
 
                 if (relevant) {
+                    const arg_slot = match {
+                        has_slice => out_values[state.slot],
+                        _ => integers.narrow(state.slot)
+                    }
+
                     state.queue = push({
                         queue: state.queue,
                         first,
                         point: {
                             node: argument,
-                            slot: integers.narrow(state.slot)
+                            slot: arg_slot
                         }
                     })
                 }

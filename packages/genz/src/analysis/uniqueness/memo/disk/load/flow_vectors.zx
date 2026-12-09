@@ -1,3 +1,5 @@
+import bytes from "std:bytes"
+
 import booleanVector from "./boolean_vector"
 
 import type { Input as Source, Flowed as Shape } from "../model"
@@ -26,10 +28,6 @@ export default function (in: Input): Output {
             start: shape.written_start,
             end: shape.written_end
         }),
-        out_held: booleanVector({
-            source,
-            start: shape.out_held_start,
-            end: shape.out_held_end
-        })
+        out_held: bytes.readU32sLe(source, shape.out_held_start, shape.out_held_end)
     }
 }

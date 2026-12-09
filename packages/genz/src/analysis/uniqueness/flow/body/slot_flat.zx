@@ -1,0 +1,49 @@
+import retain from "./retain"
+import returns from "./returns"
+import walk from "./walk"
+
+import type { Body, Result, Summary } from "./model"
+
+export type Input = {
+    body: Body,
+    held: bool[][],
+    out_held: u32[][],
+    function_index: u32,
+    current: Summary,
+    text: Result,
+    narrowed: bool
+}
+
+export type Output = {
+    held: bool[],
+    out_held: u32[],
+    changed: bool
+}
+
+export default function (in: Input): Output {
+    const walked = walk({
+        context: {
+            body: in.body,
+            held: in.held,
+            out_held: in.out_held,
+            contents: true,
+            function_index: in.function_index,
+            own: in.current.held,
+            own_out: in.current.out_held,
+            tracking: true
+        },
+        roots: returns(in.body),
+        reached: in.current.held
+    })
+
+    const merged = retain({
+        held: walked,
+        text: in.text
+    })
+
+    return {
+        held: merged.reached,
+        out_held: [],
+        changed: merged.changed || in.narrowed
+    }
+}

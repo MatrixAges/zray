@@ -1,6 +1,8 @@
+import { word_width } from "../encoding/const"
 import { boolean_limit, byte_width } from "./const"
 import boolean from "./fields/boolean"
 import checked from "./fields/checked"
+import vector from "./fields/vector"
 
 import type { Flowed, Record as Input } from "./model"
 
@@ -36,14 +38,15 @@ export default function (in: Input): Output {
         trusted
     })
 
-    const out_held = checked({
+    const out_held = vector({
         source,
         start: written.end,
-        stride: byte_width,
-        limit: boolean_limit,
-        mark: false,
-        trusted
+        width: word_width
     })
+
+    if (out_held.end == 0) {
+        return null
+    }
 
     const end = boolean({
         source,
