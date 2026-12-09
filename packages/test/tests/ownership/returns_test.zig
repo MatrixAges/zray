@@ -287,6 +287,123 @@ test "callee buffer reuse operations do not corrupt caller owned list" {
     }
 }
 
+test "partial destructuring preserves sibling field exclusivity and emits no zx_weaken" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const s = { a: [1, 2], b: [3, 4] }
+        \\  const { a } = s
+        \\  const [a2, _] = a.push(5)
+        \\  const [b2, _] = s.b.push(6)
+        \\  return a2.length + b2.length + a2[2] + b2[2]
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, expectNoWeakenInEntry,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 17), out);
+        \\}
+    );
+}
+
+test "last-use destructuring with object spread override omits zx_weaken" {
+    const main_src =
+        \\import update from "./update"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const s = { a: [1, 2], b: [3, 4] }
+        \\  const out = update(s)
+        \\  return out.a.length + out.b.length + out.a[2]
+        \\}
+    ;
+    const update_src =
+        \\export type Input = { a: u64[], b: u64[] }
+        \\export type Output = Input
+        \\
+        \\export default function (in: Input): Output {
+        \\  const s = { a: in.a, b: in.b }
+        \\  const { a } = s
+        \\  const [a2, _] = a.push(9)
+        \\  return { ...s, a: a2 }
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "update.zx", .source = update_src },
+    }, expectNoWeakenInEntry,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 14), out);
+        \\}
+    );
+}
+
+test "destructured part aliased with later source field read preserves original contents" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const s = { a: [1, 2, 3], b: [4, 5] }
+        \\  const { a } = s
+        \\  const [next_a, _] = s.a.reverse()
+        \\  return a[0] * 100 + next_a[0] * 10 + s.b.length
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, null,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 132), out);
+        \\}
+    );
+}
+
+test "loop-captured destructured part is protected across iterations" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const s = { a: [1, 2, 3], b: [4, 5] }
+        \\  const { a } = s
+        \\  return loop({ i: 0, acc: 0 }, {
+        \\    while: st => st.i < 3,
+        \\    next: st => {
+        \\      const [rev, _] = a.reverse()
+        \\      st.acc += rev[0] * 10 + a[0]
+        \\      st.i += 1
+        \\    },
+        \\    return: st => st.acc + s.b.length
+        \\  })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, null,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 95), out);
+        \\}
+    );
+}
+
 comptime {
     _ = @import("loans/root.zig");
     _ = @import("reduce/root.zig");

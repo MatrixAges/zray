@@ -5,7 +5,7 @@ import type { Input as Source, Frame } from "./model"
 export type Input = {
     source: Source,
     frame: Frame,
-    payload: u64
+    member: u64
 }
 
 export type Output = {
@@ -22,7 +22,16 @@ export default function (in: Input): Output {
         integers.widen(source.expressions.types[integers.widen(frame.node)])
 
     const owner = integers.widen(source.layout.unwrapped[type_id])
-    const member = integers.widen(source.expressions.rhs[in.payload])
+    const member = in.member
+
+    if (member >= source.layout.offsets[owner].length) {
+        return {
+            first: 0,
+            last: 0,
+            offset: 0
+        }
+    }
+
     const offset = source.layout.offsets[owner][member]
     const member_type = source.layout.members[owner][member]
     const start = integers.widenSigned(offset) - frame.delta

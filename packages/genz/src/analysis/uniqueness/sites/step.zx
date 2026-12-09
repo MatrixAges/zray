@@ -83,6 +83,12 @@ export default function (in: Input): Output {
         arms: arms.count
     }
 
+    const base_window = {
+        first: integers.widenSigned(frame.lo),
+        last: integers.widenSigned(frame.hi),
+        offset: integers.narrow(0)
+    }
+
     if (role == Role.flow || role == Role.member) {
         const type_id =
             integers.widen(source.expressions.types[integers.widen(parent)])
@@ -119,12 +125,30 @@ export default function (in: Input): Output {
         }
     }
 
-    if (role == Role.bind) {
+    if (role == Role.bind || role == Role.part) {
         const symbol = integers.widen(edges.index[edge])
+
+        const window = match {
+            role == Role.part => projectedRange({
+                source,
+                frame,
+                member: integers.widen(source.def_index[symbol])
+            }),
+            _ => base_window
+        }
+
+        if (role == Role.part && window.first >= window.last) {
+            return none
+        }
 
         return {
             kind: StepKind.Bind,
-            frame: path,
+            frame: {
+                ...path,
+                delta: frame.delta - integers.widenSigned(window.offset),
+                lo: integers.narrowSigned(window.first),
+                hi: integers.narrowSigned(window.last)
+            },
             cursor: 0,
             first: integers.widen(in.walk.references.first[symbol]),
             end: integers.widen(in.walk.references.first[symbol + 1]),
@@ -139,27 +163,32 @@ export default function (in: Input): Output {
         _ => source.expressions.kinds[parent_index]
     }
 
-    const projected = target == ExpressionKind.Field ||
-        target == ExpressionKind.TupleField
-
     const payload = parent == max_u32 ? 0 : parent_index
 
-    const projection_target = match {
-        projected => source.expressions.lhs[payload],
-        _ => max_u32
-    }
+    const is_field = target == ExpressionKind.Field ||
+        target == ExpressionKind.TupleField
 
-    if (projected && projection_target == frame.node) {
-        const window = projectedRange({
-            source,
-            frame,
-            payload
-        })
+    const push_proj = is_field && source.expressions.lhs[payload] == frame.node
+    const push_opt = target == ExpressionKind.OptionalValue
 
+    if (push_proj || push_opt) {
         const next_first = in.walk.consumers.first[parent_index]
         const next_end = in.walk.consumers.first[parent_index + 1]
 
-        if (window.first >= window.last || next_first == next_end) {
+        if (next_first == next_end) {
+            return none
+        }
+
+        const window = match {
+            push_proj => projectedRange({
+                source,
+                frame,
+                member: integers.widen(source.expressions.rhs[payload])
+            }),
+            _ => base_window
+        }
+
+        if (push_proj && window.first >= window.last) {
             return none
         }
 
@@ -172,28 +201,6 @@ export default function (in: Input): Output {
                 delta: frame.delta - integers.widenSigned(window.offset),
                 lo: integers.narrowSigned(window.first),
                 hi: integers.narrowSigned(window.last)
-            },
-            cursor: integers.widen(next_first),
-            first: 0,
-            end: 0,
-            site: empty_site
-        }
-    }
-
-    if (target == ExpressionKind.OptionalValue) {
-        const next_first = in.walk.consumers.first[parent_index]
-        const next_end = in.walk.consumers.first[parent_index + 1]
-
-        if (next_first == next_end) {
-            return none
-        }
-
-        return {
-            kind: StepKind.Push,
-            frame: {
-                ...path,
-                node: parent,
-                end: integers.widen(next_end)
             },
             cursor: integers.widen(next_first),
             first: 0,

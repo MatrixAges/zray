@@ -1,7 +1,8 @@
 import integers from "std:integer"
+import { max_u32 } from "core/const"
 
 import expression from "./expression"
-import { Action, Definition } from "./model"
+import { Action, Definition, Role } from "./model"
 import publish from "./publish"
 import applyBatch from "./walk/apply_batch"
 import batch from "./walk/batch"
@@ -180,6 +181,23 @@ export default function (in: Input): Output {
 
                         if (step.update_index) {
                             current.def_index[step.symbol] = step.index
+
+                            if (detailed) {
+                                current.edge_parent =
+                                    current.edge_parent.push(max_u32)[0]
+                                current.edge_child =
+                                    current.edge_child.push(step.value)[0]
+                                current.edge_role =
+                                    current.edge_role.push(Role.part)[0]
+                                current.edge_index =
+                                    current.edge_index.push(
+                                        integers.narrow(
+                                            step.symbol
+                                        )
+                                    )[0]
+                                current.edge_region =
+                                    current.edge_region.push(current.active_region)[0]
+                            }
                         }
                     }
 
