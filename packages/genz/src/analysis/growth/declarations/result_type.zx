@@ -6,7 +6,7 @@ import {
     ExpressionsBuiltinName,
     ExpressionsKind
 } from "../../../printer/model/expressions"
-import { list_name } from "./const"
+import { dst_name, list_name } from "./const"
 import fallible from "./fallible"
 import { Method } from "./model"
 import wrapper from "./wrapper"
@@ -52,6 +52,28 @@ export default function (in: Input): Output {
             state: in.state,
             payload: in.state.symbols.unit
         })
+    }
+
+    if (in.method == Method.ConvertFields) {
+        return {
+            state: in.state,
+            id: in.state.symbols.unit
+        }
+    }
+
+    if (in.method == Method.ConvertValue || in.method == Method.Convert) {
+        const dst = identifier({
+            state: in.state.context,
+            name: bytes.fromText(dst_name)
+        })
+
+        return {
+            state: {
+                ...in.state,
+                context: dst.state
+            },
+            id: dst.id
+        }
     }
 
     const buffer = wrapper({

@@ -1,0 +1,50 @@
+import bytes from "std:bytes"
+
+import call from "../../../ast/context/call"
+import identifier from "../../../ast/context/identifier"
+import result from "../../../ast/statements/builder/result"
+import { convert_value_name } from "../const"
+import complete from "./complete"
+import { dst_name, src_name } from "./const"
+import { Method } from "./model"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const dst = identifier({
+        state: in.context,
+        name: bytes.fromText(dst_name)
+    })
+
+    const src = identifier({
+        state: dst.state,
+        name: bytes.fromText(src_name)
+    })
+
+    const helper = identifier({
+        state: src.state,
+        name: bytes.fromText(convert_value_name)
+    })
+
+    const converted = call({
+        state: helper.state,
+        callee: helper.id,
+        arguments: [
+            dst.id,
+            src.id
+        ],
+        fallible: false
+    })
+
+    return complete({
+        state: {
+            ...in,
+            context: converted.state,
+            statements: result({
+                state: in.statements,
+                value: converted.id
+            })
+        },
+        method: Method.Convert
+    })
+}

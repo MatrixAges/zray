@@ -20,6 +20,36 @@
                 <Return value={$ctx.wrap_rx_expression_scope} />
             </If>
         </Case>
+
+        <Case value={Facade.Op.RxResolveContracts}>
+            <Call fn="tagged/inference/unwrap_rx_resolve_contracts" in={$in} />
+
+            <If on={$ctx.unwrap_rx_resolve_contracts != null}>
+                <Call
+                    module="../project/contracts/resolve.rx"
+                    in={$ctx.unwrap_rx_resolve_contracts}
+                />
+
+                <Call fn="tagged/inference/wrap_rx_resolve_contracts" />
+
+                <Return value={$ctx.wrap_rx_resolve_contracts} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.RxResolveStoreFields}>
+            <Call fn="tagged/inference/unwrap_rx_resolve_store_fields" in={$in} />
+
+            <If on={$ctx.unwrap_rx_resolve_store_fields != null}>
+                <Call
+                    module="../store/type/resolve_fields.rx"
+                    in={$ctx.unwrap_rx_resolve_store_fields}
+                />
+
+                <Call fn="tagged/inference/wrap_rx_resolve_store_fields" />
+
+                <Return value={$ctx.wrap_rx_resolve_store_fields} />
+            </If>
+        </Case>
     </Switch>
 
     <Call fn="tagged/empty_response" in={true} />

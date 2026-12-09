@@ -13,7 +13,11 @@ import {
     exact_name,
     writable_name,
     target_name,
-    path_name
+    path_name,
+    dst_name,
+    idx_name,
+    out_name,
+    src_name
 } from "./const"
 import { Method } from "./model"
 import parameterType from "./parameter_type"
@@ -61,6 +65,20 @@ export default function (in: Input): Output {
             exact_name,
             minimum_name
         ],
+        Method.ConvertFields => [
+            dst_name,
+            idx_name,
+            out_name,
+            src_name
+        ],
+        Method.ConvertValue => [
+            dst_name,
+            src_name
+        ],
+        Method.Convert => [
+            dst_name,
+            src_name
+        ],
         _ => [
             allocator_name,
             target_name,
@@ -84,6 +102,8 @@ export default function (in: Input): Output {
 
             const is_comptime = match name {
                 t_name => true,
+                dst_name => true,
+                idx_name => true,
                 frontier_name => true,
                 "_" => true,
                 exact_name => true,

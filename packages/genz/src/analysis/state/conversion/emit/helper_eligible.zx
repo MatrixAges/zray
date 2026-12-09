@@ -1,0 +1,77 @@
+import integers from "std:integer"
+
+import { Mode, Operation } from "../model"
+
+import type { Input } from "./model"
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const minimum_nodes: u64 = 6
+    const count = in.plan.kinds.length
+
+    if (count < minimum_nodes) {
+        return false
+    }
+
+    const root_mode = in.plan.modes[0]
+
+    const supported_root = match root_mode {
+        Mode.Value => true,
+        Mode.Pointer => true,
+        Mode.Layout => true,
+        Mode.AbiView => true,
+        Mode.ViewAbi => true,
+        Mode.ViewValue => true,
+        Mode.ViewLayout => true,
+        _ => false
+    }
+
+    if (!supported_root) {
+        return false
+    }
+
+    return loop({
+        index: 0,
+        ok: true,
+        saw_borrowed: false
+    }, {
+        while: state => state.ok && state.index < count,
+        next: state => {
+            const kind = in.plan.kinds[state.index]
+
+            const supported_kind = match kind {
+                Operation.Value => true,
+                Operation.Object => true,
+                Operation.Tuple => true,
+                Operation.Optional => true,
+                Operation.Borrowed => true,
+                _ => false
+            }
+
+            const type_idx = integers.widen(in.plan.types[state.index])
+
+            const referenced =
+                type_idx < in.referenced.length && in.referenced[type_idx]
+
+            const no_origins = in.origins[state.index].length == 0
+            const not_unboxed = !in.unboxed[type_idx]
+
+            const valid_node = (
+                - supported_kind
+                - and no_origins
+                - and not_unboxed
+                - and !referenced
+            )
+
+            if (!valid_node) {
+                state.ok = false
+            } else if (kind == Operation.Borrowed) {
+                state.saw_borrowed = true
+            }
+
+            state.index += 1
+        },
+        return: state => state.ok && state.saw_borrowed
+    })
+}

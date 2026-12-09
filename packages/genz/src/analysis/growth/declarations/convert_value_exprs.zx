@@ -1,0 +1,148 @@
+import bytes from "std:bytes"
+
+import address from "../../../ast/context/address"
+import call from "../../../ast/context/call"
+import identifier from "../../../ast/context/identifier"
+import method from "../../../ast/context/method"
+import nullValue from "../../../ast/context/null_value"
+import undef from "../../../ast/context/undefined"
+import { convert_fields_name, convert_value_name } from "../const"
+import { out_name } from "./const"
+import predicates from "./convert_value_preds"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = {
+    state: State,
+    dst: u32,
+    src: u32,
+    src_deref: u32,
+    c_same: u32,
+    c_ptr: u32,
+    c_opt: u32,
+    c_struct: u32,
+    c_from: u32,
+    call_ptr: u32,
+    call_opt: u32,
+    opt_null: u32,
+    from_slice: u32,
+    out_id: u32,
+    call_fields: u32,
+    undef_val: u32,
+    view_call: u32
+}
+
+export default function (in: Input): Output {
+    const p = predicates(in)
+    const st = p.state
+
+    const { symbols } = st
+
+    const cap_v = identifier({
+        state: st.context,
+        name: bytes.fromText("v")
+    })
+
+    const cap_v_addr = address({
+        state: cap_v.state,
+        value: cap_v.id
+    })
+
+    const conv_fn = identifier({
+        state: cap_v_addr.state,
+        name: bytes.fromText(convert_value_name)
+    })
+
+    const call_ptr = call({
+        state: conv_fn.state,
+        callee: conv_fn.id,
+        arguments: [
+            p.dst,
+            p.src_deref
+        ],
+        fallible: false
+    })
+
+    const call_opt = call({
+        state: call_ptr.state,
+        callee: conv_fn.id,
+        arguments: [
+            p.opt_child,
+            cap_v_addr.id
+        ],
+        fallible: false
+    })
+
+    const opt_null = nullValue(call_opt.state)
+
+    const from_slice = method({
+        state: opt_null.state,
+        target: p.dst,
+        path: ["fromSlice"],
+        arguments: [
+            p.src_deref,
+            symbols.zero
+        ]
+    })
+
+    const out_id = identifier({
+        state: from_slice.state,
+        name: bytes.fromText(out_name)
+    })
+
+    const out_addr = address({
+        state: out_id.state,
+        value: out_id.id
+    })
+
+    const fields_fn = identifier({
+        state: out_addr.state,
+        name: bytes.fromText(convert_fields_name)
+    })
+
+    const call_fields = call({
+        state: fields_fn.state,
+        callee: fields_fn.id,
+        arguments: [
+            p.dst,
+            symbols.zero,
+            out_addr.id,
+            p.src
+        ],
+        fallible: false
+    })
+
+    const undef_val = undef(call_fields.state)
+
+    const view_call = method({
+        state: undef_val.state,
+        target: p.src_deref,
+        path: ["view"],
+        arguments: []
+    })
+
+    return {
+        state: {
+            ...st,
+            context: view_call.state
+        },
+        dst: p.dst,
+        src: p.src,
+        src_deref: p.src_deref,
+        c_same: p.c_same,
+        c_ptr: p.c_ptr,
+        c_opt: p.c_opt,
+        c_struct: p.c_struct,
+        c_from: p.c_from,
+        call_ptr: call_ptr.id,
+        call_opt: call_opt.id,
+        opt_null: opt_null.id,
+        from_slice: from_slice.id,
+        out_id: out_id.id,
+        call_fields: call_fields.id,
+        undef_val: undef_val.id,
+        view_call: view_call.id
+    }
+}

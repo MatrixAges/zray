@@ -50,7 +50,16 @@ export default function (in: Input): Output {
     const is_exported = tree.function_exported[row] && !tree.function_abi_export[row]
     const regular_call = is_exported && tree.function_calling_convention[row] == null
     const is_large = in.ast[0].statements.tags.length >= 120
-    const module_entry = regular_call && is_call && is_large
+
+    const unprefixed =
+        !tree.function_abi_export[row] &&
+        tree.function_calling_convention[row] == null
+
+    const noinline_helper =
+        unprefixed && bytes.equals(name, bytes.fromText("zxConvert"))
+
+    const large_entry = regular_call && is_call && is_large
+    const module_entry = large_entry || noinline_helper
 
     const inlined = match {
         tree.function_inlined[row] => exported.push({

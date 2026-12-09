@@ -67,36 +67,6 @@
             </If>
         </Case>
 
-        <Case value={Kind.RequestKind.ResolveContracts}>
-            <Call fn="unwrap_contracts" in={$in} />
-
-            <If on={$ctx.unwrap_contracts != null}>
-                <Call
-                    module="../../contracts/resolve"
-                    in={$ctx.unwrap_contracts}
-                />
-
-                <Call fn="wrap_contracts" />
-
-                <Return value={$ctx.wrap_contracts} />
-            </If>
-        </Case>
-
-        <Case value={Kind.RequestKind.ResolveStoreFields}>
-            <Call fn="unwrap_store_fields" in={$in} />
-
-            <If on={$ctx.unwrap_store_fields != null}>
-                <Call
-                    module="../../../store/type/resolve_fields"
-                    in={$ctx.unwrap_store_fields}
-                />
-
-                <Call fn="wrap_store_fields" />
-
-                <Return value={$ctx.wrap_store_fields} />
-            </If>
-        </Case>
-
         <Case value={Kind.RequestKind.Compact}>
             <Call fn="unwrap_compact" in={$in} />
 

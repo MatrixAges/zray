@@ -80,7 +80,8 @@ pub const Solver = struct {
 
         try types.initialize();
 
-        const ContractsReq = zx.facade.DerefOne(@FieldType(Solver.RuleInput, "ResolveContracts"));
+        const contracts_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxResolveContracts", "rx_resolve_contracts");
+        const ContractsReq = contracts_rule.ValueInput;
         comptime _ = zx.memory.borrowNamedRows("type_id", @as([]const zx.ir.Export, &.{}));
         const module_children = zx.memory.borrowSliceColumn(&.{ "source", "node", "children" }, loaded.modules);
         const module_imports = zx.memory.borrowReadColumn([]const zx.ir.Export, "type_imports", loaded.modules);
@@ -96,9 +97,9 @@ pub const Solver = struct {
             .stride = @sizeOf(zx.ir.Export),
         };
 
-        const declared = switch (try callBorrowed(temp, &.{ .ResolveContracts = zx.facade.ref(@FieldType(Solver.RuleInput, "ResolveContracts"), &contracts_req) })) {
-            .Contracts => |value| value,
-            else => unreachable,
+        const declared = contracts_rule.executeCanonical(temp, contracts_req) catch |err| switch (@as(anyerror, err)) {
+            error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            else => return frontend.project.executionError(err),
         };
 
         if (declared.diagnostic) |issue| {

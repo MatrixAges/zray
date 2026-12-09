@@ -1,6 +1,10 @@
+import bytes from "std:bytes"
+
 import { standard_name } from "../../../ast/context/const"
 import constSlice from "../../../ast/context/const_slice"
+import identifier from "../../../ast/context/identifier"
 import imported from "../../../ast/context/import_path"
+import pointer from "../../../ast/context/pointer"
 import primitive from "../../../ast/context/primitive"
 import { ExpressionsPrimitive } from "../../../printer/model/expressions"
 import {
@@ -13,6 +17,10 @@ import {
     frontier_name,
     exact_name,
     writable_name,
+    dst_name,
+    idx_name,
+    out_name,
+    src_name,
     mem_name,
     allocator_type_name
 } from "./const"
@@ -28,6 +36,26 @@ export type Input = {
 export default function (in: Input): Output {
     if (in.name == path_name) {
         return pathType(in.state)
+    }
+
+    if (in.name == out_name) {
+        const dst = identifier({
+            state: in.state.context,
+            name: bytes.fromText(dst_name)
+        })
+
+        const value = pointer({
+            state: dst.state,
+            value: dst.id
+        })
+
+        return {
+            state: {
+                ...in.state,
+                context: value.state
+            },
+            id: value.id
+        }
     }
 
     if (in.name == allocator_name) {
@@ -64,7 +92,13 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.name == target_name || in.name == list_name) {
+    const is_anytype = (
+        - in.name == target_name
+        - or in.name == list_name
+        - or in.name == src_name
+    )
+
+    if (is_anytype) {
         const value = primitive({
             state: in.state.context,
             value: ExpressionsPrimitive.Anytype
@@ -81,6 +115,8 @@ export default function (in: Input): Output {
 
     const id = match in.name {
         t_name => in.state.symbols.type_type,
+        dst_name => in.state.symbols.type_type,
+        idx_name => in.state.symbols.size,
         frontier_name => in.state.symbols.boolean,
         "_" => in.state.symbols.boolean,
         exact_name => in.state.symbols.boolean,

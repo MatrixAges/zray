@@ -1,9 +1,5 @@
 import type { ReadColumn } from "memory"
 import type {
-    Input as StoreFieldsResolveInput,
-    Output as StoreFieldsResolveOutput
-} from "../../store/type/resolve_model"
-import type {
     CompactOutcome,
     CompactRequest
 } from "../compact_reachable"
@@ -11,10 +7,6 @@ import type { InferOutcome } from "../constraints/infer/model"
 import type {
     RawInferRequest
 } from "../constraints/infer/prepare/model"
-import type {
-    Input as ContractsResolveInput,
-    Output as ContractsResolveOutput
-} from "../contracts/resolve_model"
 import type { Input as LookupInput } from "../entry/lookup"
 
 export enum Reuse {
@@ -35,8 +27,6 @@ export enum Request {
     Lookup(LookupInput),
     Shortcuts(ReadColumn),
     Infer(RawInferRequest),
-    ResolveContracts(ContractsResolveInput),
-    ResolveStoreFields(StoreFieldsResolveInput),
     Compact(CompactRequest)
 }
 
@@ -46,7 +36,5 @@ export enum Outcome {
     EntryRow(u64?),
     Shortcuts(u64[]),
     Infer(InferOutcome),
-    Contracts(ContractsResolveOutput),
-    StoreFields(StoreFieldsResolveOutput),
     Compact(CompactOutcome)
 }

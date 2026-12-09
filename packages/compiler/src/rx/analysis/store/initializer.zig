@@ -124,19 +124,17 @@ pub const FieldTypes = struct {
     pub const Resolved = union(enum) { resolved: struct { types: zx.ir.TypeStorage, fields: []const zx.ir.TypeId }, diagnostic: expression.Diagnostic };
 
     pub fn resolve(allocator: std.mem.Allocator, temporary: std.mem.Allocator, _: []const u8, layout: Layout, base: zx.ir.TypeTable, aliases: []const zx.ir.Export) std.mem.Allocator.Error!Resolved {
-        const Solver = @import("../project/constraints.zig").Solver;
-        const Req = zx.facade.DerefOne(@FieldType(Solver.RuleInput, "ResolveStoreFields"));
+        const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxResolveStoreFields", "rx_resolve_store_fields");
+        const Req = rule.ValueInput;
         const Aliases = @FieldType(Req, "aliases");
         const rows = zx.ir.Export.borrowNames(aliases);
         const alias_view: Aliases = .{ .group = null, .rows = if (rows.count == 0) null else zx.columns.pointer(@typeInfo(@FieldType(Aliases, "rows")).optional.child, &rows), .row_count = rows.count, .names = &.{}, .ids = &.{} };
         const req: Req = .{ .text = layout.text, .names = layout.names, .ends = layout.ends, .expressions = layout.expressions, .base = zx.ir.TypeTable.borrow(@FieldType(Req, "base"), base), .aliases = alias_view };
 
-        const out = Solver.callBorrowed(temporary, &.{ .ResolveStoreFields = zx.facade.ref(@FieldType(Solver.RuleInput, "ResolveStoreFields"), &req) }) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
+        const result = rule.executeCanonical(temporary, req) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => unreachable,
         };
-
-        const result = out.StoreFields;
 
         if (result.diagnostic) |issue| return .{ .diagnostic = try locateDiagnostic(temporary, layout, issue.field, issue.relative, std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), issue.code) orelse .syntax, issue.message) };
 

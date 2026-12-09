@@ -3,6 +3,14 @@
 
     <Args in={Conversion.Input} out={Conversion.Output} />
 
+    <Call fn="helper_eligible" in={$in} />
+
+    <If on={$ctx.helper_eligible}>
+        <Call fn="helper_call" in={$in} />
+
+        <Return value={$ctx.helper_call} />
+    </If>
+
     <Call fn="initialize" in={$in} />
 
     <Call

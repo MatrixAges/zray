@@ -1,0 +1,163 @@
+import bytes from "std:bytes"
+
+import binding from "../../../ast/statements/builder/binding"
+import branch from "../../../ast/statements/builder/branch"
+import close from "../../../ast/statements/builder/close"
+import elseBranch from "../../../ast/statements/builder/else_branch"
+import evaluate from "../../../ast/statements/builder/evaluate"
+import open from "../../../ast/statements/builder/open"
+import result from "../../../ast/statements/builder/result"
+import complete from "./complete"
+import { out_name } from "./const"
+import exprs from "./convert_value_exprs"
+import { Method } from "./model"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const e = exprs(in)
+    const st = e.state
+
+    const s1_yes_scope = open(st.statements)
+
+    const s1_yes_ret = result({
+        state: s1_yes_scope.state,
+        value: e.src_deref
+    })
+
+    const s1_yes = close(s1_yes_ret)
+
+    const s1_no_scope = open(s1_yes.state)
+    const s2_yes_scope = open(s1_no_scope.state)
+
+    const s2_yes_ret = result({
+        state: s2_yes_scope.state,
+        value: e.call_ptr
+    })
+
+    const s2_yes = close(s2_yes_ret)
+
+    const s2_no_scope = open(s2_yes.state)
+    const s3_yes_scope = open(s2_no_scope.state)
+    const s3_opt_scope = open(s3_yes_scope.state)
+
+    const s3_opt_ret = result({
+        state: s3_opt_scope.state,
+        value: e.call_opt
+    })
+
+    const s3_opt_branch = branch({
+        scope: {
+            ...s3_opt_scope,
+            state: s3_opt_ret
+        },
+        condition: e.src_deref,
+        capture: bytes.fromText("v")
+    })
+
+    const s3_null_ret = result({
+        state: s3_opt_branch,
+        value: e.opt_null
+    })
+
+    const s3_yes = close(s3_null_ret)
+
+    const s3_no_scope = open(s3_yes.state)
+    const s4_yes_scope = open(s3_no_scope.state)
+    const s4_from_yes_scope = open(s4_yes_scope.state)
+
+    const s4_from_yes_ret = result({
+        state: s4_from_yes_scope.state,
+        value: e.from_slice
+    })
+
+    const s4_from_yes = close(s4_from_yes_ret)
+
+    const s4_from_no_scope = open(s4_from_yes.state)
+
+    const s4_out_var = binding({
+        state: s4_from_no_scope.state,
+        name: bytes.fromText(out_name),
+        type_expr: e.dst,
+        value: e.undef_val,
+        mutable: true
+    })
+
+    const s4_call_fields = evaluate({
+        state: s4_out_var,
+        value: e.call_fields,
+        discard: false
+    })
+
+    const s4_out_ret = result({
+        state: s4_call_fields,
+        value: e.out_id
+    })
+
+    const s4_from_branch = elseBranch({
+        scope: {
+            ...s4_from_no_scope,
+            state: s4_out_ret
+        },
+        condition: e.c_from,
+        yes_first: s4_from_yes.first,
+        yes_count: s4_from_yes.count
+    })
+
+    const s4_yes = close(s4_from_branch)
+
+    const s4_no_scope = open(s4_yes.state)
+
+    const s4_no_ret = result({
+        state: s4_no_scope.state,
+        value: e.view_call
+    })
+
+    const s4_branch = elseBranch({
+        scope: {
+            ...s4_no_scope,
+            state: s4_no_ret
+        },
+        condition: e.c_struct,
+        yes_first: s4_yes.first,
+        yes_count: s4_yes.count
+    })
+
+    const s3_branch = elseBranch({
+        scope: {
+            ...s3_no_scope,
+            state: s4_branch
+        },
+        condition: e.c_opt,
+        yes_first: s3_yes.first,
+        yes_count: s3_yes.count
+    })
+
+    const s2_branch = elseBranch({
+        scope: {
+            ...s2_no_scope,
+            state: s3_branch
+        },
+        condition: e.c_ptr,
+        yes_first: s2_yes.first,
+        yes_count: s2_yes.count
+    })
+
+    const stmts = elseBranch({
+        scope: {
+            ...s1_no_scope,
+            state: s2_branch
+        },
+        condition: e.c_same,
+        yes_first: s1_yes.first,
+        yes_count: s1_yes.count
+    })
+
+    return complete({
+        state: {
+            ...st,
+            statements: stmts
+        },
+        method: Method.ConvertValue
+    })
+}
