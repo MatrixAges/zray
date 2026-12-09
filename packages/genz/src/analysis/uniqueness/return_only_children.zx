@@ -1,0 +1,43 @@
+import integers from "std:integer"
+
+export type Input = {
+    pure_value: bool[],
+    nested_collection: bool[],
+    members: u32[],
+    first: u64,
+    count: u64
+}
+
+export type Output = {
+    pure: bool,
+    nested: bool
+}
+
+export default function (in: Input): Output {
+    const result = loop({
+        pure_value: in.pure_value,
+        nested_collection: in.nested_collection,
+        members: in.members,
+        first: in.first,
+        count: in.count,
+        index: 0,
+        pure: true,
+        nested: false
+    }, {
+        while: current => current.index < current.count,
+        next: current => {
+            const child = integers.widen(
+                current.members[current.first + current.index]
+            )
+
+            current.pure = current.pure && current.pure_value[child]
+            current.nested = current.nested || current.nested_collection[child]
+            current.index += 1
+        }
+    })
+
+    return {
+        pure: result.pure,
+        nested: result.nested
+    }
+}

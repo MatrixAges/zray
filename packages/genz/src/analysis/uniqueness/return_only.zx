@@ -1,38 +1,133 @@
+import integers from "std:integer"
+
 import body from "../calls/body"
 import noParallel from "../control/no_parallel"
+import returnOnlyTypes from "./return_only_types"
 
-import type { Table as Input } from "core/function_table/model"
+import type { Table as Functions } from "core/function_table/model"
+import type { Types } from "./slots/model"
+
+export type Input = {
+    functions: Functions,
+    types: Types,
+    counts: u32[]
+}
 
 export type Output = bool[]
 
 export default function (in: Input): Output {
-    const allowed = in.externals.map(value => false)[0]
+    const { functions, types, counts } = in
 
-    return loop({
-        allowed,
+    const type_info = returnOnlyTypes({
+        types,
+        counts
+    })
+
+    const total = functions.externals.length
+    const seed = functions.externals.map(value => false)[0]
+
+    const initial = loop({
+        functions,
+        counts,
+        type_info,
+        allowed: seed,
         index: 0
     }, {
         while: state => state.index < state.allowed.length,
         next: state => {
             const index = state.index
+            const ext = state.functions.externals[index]
+            const store_free = state.functions.stores[index].paths.length == 0
 
-            if (
-                in.externals[index] == null &&
-                    in.stores[index].paths.length == 0
-            ) {
-                state.allowed[index] = noParallel(
-                    in.control[index].statement_kinds
-                ) && body({
-                    expressions: in.expressions[index],
-                    contracts: in.contracts[index],
-                    allowed: state.allowed,
-                    self_function: null,
-                    limit: index
-                })
+            if (ext != null) {
+                const ext_idx = integers.widen(ext)
+                const in_id = integers.widen(state.functions.input_types[index])
+                const out_id = integers.widen(state.functions.output_types[index])
+                const both_lists =
+                    state.counts[in_id] != 0 && state.counts[out_id] != 0
+                const flat_in = !state.type_info.nested_collection[in_id]
+                const flat_out = !state.type_info.nested_collection[out_id]
+                const flat_pair = flat_in && flat_out
+                const flat_lists = !both_lists || flat_pair
+                const pure_in = state.type_info.pure_value[in_id]
+                const pure_out = state.type_info.pure_value[out_id]
+                const pure_values = pure_in && pure_out
+                const concurrent = state.functions.external.concurrent[ext_idx]
+                const no_io = !state.functions.external.io[ext_idx]
+                const no_proc = !state.functions.external.process[ext_idx]
+                const safe_ext = (
+                    - concurrent
+                    - and no_io
+                    - and no_proc
+                )
+                const pure_ext = (
+                    - store_free
+                    - and safe_ext
+                    - and pure_values
+                    - and flat_lists
+                )
+
+                state.allowed[index] = pure_ext
+            } else {
+                const local_safe = noParallel(
+                    state.functions.control[index].statement_kinds
+                )
+
+                state.allowed[index] = store_free && local_safe
             }
 
             state.index += 1
         },
         return: state => state.allowed
+    })
+
+    return loop({
+        functions,
+        total,
+        allowed: initial,
+        changed: true
+    }, {
+        while: outer => outer.changed,
+        next: outer => {
+            const pass = loop({
+                functions: outer.functions,
+                total: outer.total,
+                allowed: outer.allowed,
+                index: 0,
+                changed: false
+            }, {
+                while: inner => inner.index < inner.total,
+                next: inner => {
+                    const index = inner.index
+                    const is_local = inner.functions.externals[index] == null
+                    const active = is_local && inner.allowed[index]
+
+                    if (active) {
+                        const ok = body({
+                            expressions: inner.functions.expressions[index],
+                            contracts: inner.functions.contracts[index],
+                            allowed: inner.allowed,
+                            self_function: index,
+                            limit: inner.total
+                        })
+
+                        if (!ok) {
+                            inner.allowed[index] = false
+                            inner.changed = true
+                        }
+                    }
+
+                    inner.index += 1
+                },
+                return: inner => ({
+                    allowed: inner.allowed,
+                    changed: inner.changed
+                })
+            })
+
+            outer.allowed = pass.allowed
+            outer.changed = pass.changed
+        },
+        return: outer => outer.allowed
     })
 }

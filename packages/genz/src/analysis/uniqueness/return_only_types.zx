@@ -1,0 +1,77 @@
+import integers from "std:integer"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import returnOnlyChildren from "./return_only_children"
+
+import type { Types } from "./slots/model"
+
+export type Input = {
+    types: Types,
+    counts: u32[]
+}
+
+export type Output = {
+    pure_value: bool[],
+    nested_collection: bool[]
+}
+
+export default function (in: Input): Output {
+    const { types, counts } = in
+
+    const pure_value = types.kinds.map(code => false)[0]
+    const nested_collection = types.kinds.map(code => true)[0]
+
+    return loop({
+        types,
+        counts,
+        pure_value,
+        nested_collection,
+        index: 0
+    }, {
+        while: state => state.index < state.types.kinds.length,
+        next: state => {
+            const index = state.index
+            const target = kind(state.types.kinds[index])
+            const first = integers.widen(state.types.first[index])
+
+            const leaf_pure = (
+                - target == Kind.Scalar
+                - or target == Kind.ErrorSet
+                - or target == Kind.Enumeration
+            )
+
+            if (leaf_pure) {
+                state.pure_value[index] = true
+                state.nested_collection[index] = false
+            } else if (target == Kind.Optional) {
+                state.pure_value[index] = state.pure_value[first]
+                state.nested_collection[index] = state.nested_collection[first]
+            } else if (target == Kind.List) {
+                state.pure_value[index] = state.pure_value[first]
+                state.nested_collection[index] =
+                    state.counts[first] != 0 || state.nested_collection[first]
+            } else if (target == Kind.Object || target == Kind.Tuple) {
+                const children = returnOnlyChildren({
+                    pure_value: state.pure_value,
+                    nested_collection: state.nested_collection,
+                    members: match {
+                        target == Kind.Object => state.types.field_types,
+                        _ => state.types.children
+                    },
+                    first,
+                    count: integers.widen(state.types.second[index])
+                })
+
+                state.pure_value[index] = children.pure
+                state.nested_collection[index] = children.nested
+            }
+
+            state.index += 1
+        },
+        return: state => state.pick([
+            "pure_value",
+            "nested_collection"
+        ])
+    })
+}

@@ -87,7 +87,27 @@ fn runEmittedModulesTest(
     check_source: ?fn (bundle: *const compiler.zig.ModuleBundle) anyerror!void,
     runner_code: []const u8,
 ) !void {
-    var analysis = try compiler.project.analyze(allocator, sources, .{ .entry = "main.zx", .root_dir = "/project" });
+    return runEmittedModulesWithNativeTest(allocator, sources, &.{}, null, check_source, runner_code);
+}
+
+const NativeHostModule = struct {
+    name: []const u8,
+    source: []const u8,
+};
+
+fn runEmittedModulesWithNativeTest(
+    allocator: std.mem.Allocator,
+    sources: []const compiler.project.Source,
+    native_interfaces: []const compiler.project.NativeInterface,
+    host_module: ?NativeHostModule,
+    check_source: ?fn (bundle: *const compiler.zig.ModuleBundle) anyerror!void,
+    runner_code: []const u8,
+) !void {
+    var analysis = try compiler.project.analyze(allocator, sources, .{
+        .entry = "main.zx",
+        .root_dir = "/project",
+        .native_interfaces = native_interfaces,
+    });
 
     defer analysis.deinit();
 
@@ -132,8 +152,42 @@ fn runEmittedModulesTest(
 
     defer allocator.free(runner_path);
 
+    var argv: std.ArrayList([]const u8) = .empty;
+
+    defer argv.deinit(allocator);
+
+    var host_path: ?[]const u8 = null;
+
+    defer if (host_path) |p| allocator.free(p);
+
+    var root_arg: ?[]const u8 = null;
+
+    defer if (root_arg) |a| allocator.free(a);
+
+    var host_arg: ?[]const u8 = null;
+
+    defer if (host_arg) |a| allocator.free(a);
+
+    try argv.appendSlice(allocator, &.{ "zig", "test" });
+
+    if (host_module) |hm| {
+        const host_file = try std.fmt.allocPrint(allocator, "{s}.zig", .{hm.name});
+
+        defer allocator.free(host_file);
+
+        try tmp.dir.writeFile(std.testing.io, .{ .sub_path = host_file, .data = hm.source });
+
+        host_path = try std.fs.path.join(allocator, &.{ dir_path, host_file });
+        root_arg = try std.fmt.allocPrint(allocator, "-Mroot={s}", .{runner_path});
+        host_arg = try std.fmt.allocPrint(allocator, "-M{s}={s}", .{ hm.name, host_path.? });
+
+        try argv.appendSlice(allocator, &.{ "--dep", hm.name, root_arg.?, host_arg.? });
+    } else {
+        try argv.append(allocator, runner_path);
+    }
+
     const proc = try std.process.run(allocator, std.testing.io, .{
-        .argv = &.{ "zig", "test", runner_path },
+        .argv = argv.items,
         .timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } },
     });
 
@@ -401,6 +455,224 @@ test "loop-captured destructured part is protected across iterations" {
         \\    const out = try entry.callValue(std.testing.allocator);
         \\    try std.testing.expectEqual(@as(u64, 95), out);
         \\}
+    );
+}
+
+test "self-recursive pure read-only callee omits zx_weaken and preserves caller exclusivity" {
+    const main_src =
+        \\import sumTail from "./sum_tail"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const xs: u64[] = [10, 20, 30]
+        \\  const total = sumTail({ items: xs, index: 0 })
+        \\  const [next, _] = xs.push(99)
+        \\  return total + next.length + next[3]
+        \\}
+    ;
+    const sum_tail_src =
+        \\export type Input = { items: u64[], index: u64 }
+        \\export type Output = u64
+        \\
+        \\export default function self(in: Input): Output {
+        \\  if (in.index >= in.items.length) {
+        \\    return 0
+        \\  }
+        \\  return in.items[in.index] + self({ items: in.items, index: in.index + 1 })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "sum_tail.zx", .source = sum_tail_src },
+    }, expectNoWeakenInEntry,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 163), out);
+        \\}
+    );
+}
+
+test "mutually-recursive pure read-only callees omit zx_weaken and preserve caller exclusivity" {
+    const main_src =
+        \\import evenSum from "./even_sum"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const xs: u64[] = [1, 2, 3, 4]
+        \\  const total = evenSum({ items: xs, index: 0 })
+        \\  const [next, _] = xs.push(7)
+        \\  return total + next.length + next[4]
+        \\}
+    ;
+    const even_sum_src =
+        \\import oddSum from "./odd_sum"
+        \\
+        \\export type Input = { items: u64[], index: u64 }
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  if (in.index >= in.items.length) {
+        \\    return 0
+        \\  }
+        \\  return in.items[in.index] * 2 + oddSum({ items: in.items, index: in.index + 1 })
+        \\}
+    ;
+    const odd_sum_src =
+        \\import evenSum from "./even_sum"
+        \\
+        \\export type Input = { items: u64[], index: u64 }
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  if (in.index >= in.items.length) {
+        \\    return 0
+        \\  }
+        \\  return in.items[in.index] + evenSum({ items: in.items, index: in.index + 1 })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "even_sum.zx", .source = even_sum_src },
+        .{ .path = "odd_sum.zx", .source = odd_sum_src },
+    }, expectNoWeakenInEntry,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 26), out);
+        \\}
+    );
+}
+
+test "recursive slice-returning callee preserves original list contents under mutation" {
+    const main_src =
+        \\import tailView from "./tail_view"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const xs: u64[] = [5, 6, 7]
+        \\  const view = tailView({ items: xs, steps: 2 })
+        \\  const [rev, _] = xs.reverse()
+        \\  return view[0] * 100 + view.length * 10 + rev[0]
+        \\}
+    ;
+    const tail_view_src =
+        \\export type Input = { items: u64[], steps: u64 }
+        \\export type Output = u64[]
+        \\
+        \\export default function self(in: Input): Output {
+        \\  if (in.steps == 0 || in.items.length == 0) {
+        \\    return in.items
+        \\  }
+        \\  return self({ items: in.items.slice(1, in.items.length), steps: in.steps - 1 })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "tail_view.zx", .source = tail_view_src },
+    }, null,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 717), out);
+        \\}
+    );
+}
+
+test "pure concurrent external functions omit zx_weaken and protect slice aliases" {
+    const d_zx_src =
+        \\export declare function widenU32(value: u32): u64 concurrent
+        \\export declare function bytesEquals(left: u8[], right: u8[]): bool concurrent
+        \\export declare function bytesSlice(in: u8[], start: u64, end: u64): u8[] concurrent
+    ;
+    const zig_host_src =
+        \\pub fn widenU32(value: u32) u64 {
+        \\    return value;
+        \\}
+        \\pub fn bytesEquals(left: []const u8, right: []const u8) bool {
+        \\    return @import("std").mem.eql(u8, left, right);
+        \\}
+        \\pub fn bytesSlice(in: []const u8, start: u64, end: u64) []const u8 {
+        \\    return in[@intCast(start)..@intCast(end)];
+        \\}
+    ;
+    const read_only_main =
+        \\import helper from "./helper"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const buf: u8[] = [10, 20]
+        \\  const eq = helper({ left: buf, right: [10, 20], n: 3 })
+        \\  const [next, _] = buf.push(30)
+        \\  return (eq ? 100 : 0) + next.length + next[2]
+        \\}
+    ;
+    const helper_src =
+        \\import host from "zig:host"
+        \\
+        \\export type Input = { left: u8[], right: u8[], n: u32 }
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\  const n = host.widenU32(in.n)
+        \\  return n == 3 && host.bytesEquals(in.left, in.right)
+        \\}
+    ;
+
+    try runEmittedModulesWithNativeTest(
+        std.testing.allocator,
+        &.{
+            .{ .path = "main.zx", .source = read_only_main },
+            .{ .path = "helper.zx", .source = helper_src },
+        },
+        &.{.{ .specifier = "zig:host", .path = "host.d.zx", .source = d_zx_src, .module = "host" }},
+        .{ .name = "host", .source = zig_host_src },
+        expectNoWeakenInEntry,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 133), out);
+        \\}
+        ,
+    );
+
+    const slice_alias_main =
+        \\import host from "zig:host"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const buf: u8[] = [1, 2, 3, 4]
+        \\  const sub = host.bytesSlice(buf, 0, 2)
+        \\  const [rev, _] = buf.reverse()
+        \\  return sub[0] * 100 + sub[1] * 10 + rev[0]
+        \\}
+    ;
+
+    try runEmittedModulesWithNativeTest(
+        std.testing.allocator,
+        &.{.{ .path = "main.zx", .source = slice_alias_main }},
+        &.{.{ .specifier = "zig:host", .path = "host.d.zx", .source = d_zx_src, .module = "host" }},
+        .{ .name = "host", .source = zig_host_src },
+        null,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 124), out);
+        \\}
+        ,
     );
 }
 
