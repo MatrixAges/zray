@@ -2,6 +2,9 @@ import type {
     Plan
 } from "../../../../zx/analysis/semantic/merging/publication/model"
 import type {
+    TypeHashIndex
+} from "../../../../zx/analysis/semantic/types/index/model"
+import type {
     BaseCounts,
     Reject,
     Session as Resolver,
@@ -46,7 +49,8 @@ export type Columns = {
 
 export type Request = {
     graph: GraphState,
-    columns: Columns
+    columns: Columns,
+    base_counts: BaseCounts
 }
 
 export type PublishState = Cursor & {
@@ -72,5 +76,6 @@ export type LoopState = Cursor & {
 export type StepOutcome = {
     table?: Result,
     publication?: Plan,
+    base_index?: TypeHashIndex,
     reject?: Reject
 }

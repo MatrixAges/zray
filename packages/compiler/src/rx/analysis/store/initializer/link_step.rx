@@ -1,0 +1,69 @@
+<Module>
+    <Type from="workflow" as="Workflow" />
+
+    <Args in={Workflow.LinkEnv} out={Workflow.LinkEnv} />
+
+    <Call
+        fn="../../program/lower/link_input"
+        in={{
+            program: $in.items[$in.state.index],
+            builder: $in.state.builder,
+            active: [],
+            borrow_text: false,
+            copy_tag: $in.copy_tag
+        }}
+    />
+
+    <Call module="../../program/linking/run" />
+
+    <If
+        on={$ctx.run.rejected != null ||
+            $ctx.run.initial == null ||
+            $ctx.run.linked == null}
+    >
+        <Return
+            value={{
+                items: $in.items,
+                copy_tag: $in.copy_tag,
+                state: {
+                    index: $in.state.index + 1,
+                    builder: $in.state.builder,
+                    evaluation: $in.state.evaluation,
+                    invalid_link: true
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        fn="../../program/lower/append_inline"
+        in={{
+            builder: $in.state.builder,
+            table: $in.items[$in.state.index].expressions.pick([
+                "kinds",
+                "types",
+                "spans"
+            ]),
+            linking: $ctx.run,
+            borrow_text: false
+        }}
+    />
+
+    <Call
+        fn="push_eval"
+        in={{
+            index: $in.state.index,
+            builder: $ctx.append_inline.builder,
+            evaluation: $in.state.evaluation,
+            expr_id: $ctx.append_inline.expr_id
+        }}
+    />
+
+    <Return
+        value={{
+            items: $in.items,
+            copy_tag: $in.copy_tag,
+            state: $ctx.push_eval
+        }}
+    />
+</Module>

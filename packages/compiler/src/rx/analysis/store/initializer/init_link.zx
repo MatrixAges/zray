@@ -1,0 +1,52 @@
+import type { InlineProgram } from "../../program/lower/model"
+import type { LinkEnv } from "./workflow"
+
+export type Input = {
+    items: InlineProgram[],
+    void_type: u32,
+    copy_tag: u8
+}
+
+export type Output = LinkEnv
+
+export default function (in: Input): Output {
+    return {
+        items: in.items,
+        copy_tag: in.copy_tag,
+        state: {
+            index: 0,
+            builder: {
+                sym_text: {
+                    names: ["in"],
+                    borrowed: [false],
+                    ownership: [in.copy_tag]
+                },
+                sym_loc: {
+                    types: [in.void_type],
+                    span_start: [0],
+                    span_end: [0]
+                },
+                exprs: {
+                    kinds: [],
+                    lhs: [],
+                    rhs: [],
+                    types: [],
+                    spans: []
+                },
+                tail: {
+                    extra: [],
+                    strings: [],
+                    string_borrowed: []
+                },
+                stores: {
+                    paths: [],
+                    types: [],
+                    readable: [],
+                    writable: []
+                }
+            },
+            evaluation: [],
+            invalid_link: false
+        }
+    }
+}

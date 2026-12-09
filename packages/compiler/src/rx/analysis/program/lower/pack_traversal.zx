@@ -1,0 +1,36 @@
+import type { Output as ControlOutput } from "../control/model"
+import type { Request as TraversalRequest } from "../statements/traversal/workflow"
+import type { Input as ProgramInput } from "./model"
+
+export type Input = {
+    program: ProgramInput,
+    layout: ControlOutput,
+    active: u64,
+    capture_statement: u32,
+    capture_constant: u32
+}
+
+export type Output = TraversalRequest
+
+export default function (in: Input): Output {
+    const { program, layout } = in
+
+    const capture = layout.capture
+
+    return {
+        capacity: layout.capacity,
+        block_firsts: layout.block_firsts,
+        block_counts: layout.block_counts,
+        capture: capture != null ? capture.control : null,
+        capture_statement: in.capture_statement,
+        capture_constant: in.capture_constant,
+        active: in.active,
+        root: program.flow.root,
+        expected: layout.expected,
+        implicit_return: layout.implicit_return,
+        base_functions: program.base_functions,
+        layout: layout.layout,
+        borrow_root: program.retain_metadata,
+        shape: program.flow.shape.omit(["calls"])
+    }
+}

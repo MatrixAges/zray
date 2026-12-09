@@ -1,5 +1,6 @@
 <Module>
     <Type from="model" as="M" />
+    <Type from="../../../inference/solve/model" as="Solve" />
 
     <Args in={M.InferRequest} out={M.InferOutcome} />
 
@@ -26,7 +27,8 @@
             fn="collect/finish"
             in={{
                 collect: $ctx.defaults,
-                solve: null
+                solve: null,
+                signatures: null
             }}
         />
 
@@ -37,11 +39,36 @@
 
     <Call module="../../../inference/solve/run" />
 
+    <If on={$ctx.run.outcome.action != Solve.Action.Done}>
+        <Call
+            fn="collect/finish"
+            in={{
+                collect: $ctx.defaults,
+                solve: $ctx.run,
+                signatures: null
+            }}
+        />
+
+        <Return value={$ctx.finish} />
+    </If>
+
+    <Call
+        fn="collect/to_signatures"
+        in={{
+            base: $in.tables.base,
+            collect: $ctx.defaults,
+            solve: $ctx.run
+        }}
+    />
+
+    <Call module="../../signatures/collect_signatures" />
+
     <Call
         fn="collect/finish"
         in={{
             collect: $ctx.defaults,
-            solve: $ctx.run
+            solve: $ctx.run,
+            signatures: $ctx.collect_signatures
         }}
     />
 

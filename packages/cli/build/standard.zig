@@ -28,9 +28,13 @@ pub const fs = struct {
     pub const readFileOptional = shared.fs.readFileOptional;
     pub const realpath = shared.fs.realpath;
     pub const rename = shared.fs.rename;
+    pub const rmdir = shared.fs.rmdir;
     pub const unlinkIfExists = shared.fs.unlinkIfExists;
     pub const writeFileAtomic = shared.fs.writeFileAtomic;
 
+    pub fn readdirMetadata(allocator: std.mem.Allocator, io: std.Io, input: []const u8) !FileSystem.readdirMetadata.Output {
+        return columns.view(FileSystem.readdirMetadata.Output, try shared.fs.readdirMetadata(allocator, io, input));
+    }
     pub fn readFilePrefix(allocator: std.mem.Allocator, io: std.Io, input: FileSystem.readFilePrefix.Input) !?[]const u8 {
         const Input = @typeInfo(@TypeOf(shared.fs.readFilePrefix)).@"fn".param_types[2].?;
 

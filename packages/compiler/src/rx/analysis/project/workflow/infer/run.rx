@@ -67,21 +67,6 @@
             </If>
         </Case>
 
-        <Case value={Kind.RequestKind.Signatures}>
-            <Call fn="unwrap_signatures" in={$in} />
-
-            <If on={$ctx.unwrap_signatures != null}>
-                <Call
-                    module="../../signatures/collect_signatures"
-                    in={$ctx.unwrap_signatures}
-                />
-
-                <Call fn="wrap_signatures" />
-
-                <Return value={$ctx.wrap_signatures} />
-            </If>
-        </Case>
-
         <Case value={Kind.RequestKind.Compact}>
             <Call fn="unwrap_compact" in={$in} />
 

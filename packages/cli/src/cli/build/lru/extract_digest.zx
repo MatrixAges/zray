@@ -1,0 +1,51 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import { digest_hex_len } from "./const"
+import isHexDigest from "./is_hex_digest"
+
+export type Input = string[]
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const empty: string? = null
+
+    return loop({
+        idx: 0,
+        found: empty
+    }, {
+        while: s => s.found == null && s.idx < in.length,
+        next: s => {
+            const arg = in[s.idx]
+            const raw = bytes.fromText(arg)
+            const posix = bytes.indexOfText(raw, 0, ".zxc/build/")
+            const win = bytes.indexOfText(raw, 0, ".zxc\\build\\")
+            const found_pos = posix != null ? posix : win
+
+            if (found_pos != null) {
+                const start = found_pos + 11
+
+                if (start + digest_hex_len <= raw.length) {
+                    const sep = bytes.indexOfAny(
+                        raw,
+                        start,
+                        bytes.fromText("/\\")
+                    )
+                    const end = sep ?? raw.length
+
+                    if (end - start == digest_hex_len) {
+                        const candidate = encoding.sliceBytes(arg, start, end)
+
+                        if (isHexDigest(candidate)) {
+                            s.found = candidate
+                        }
+                    }
+                }
+            }
+
+            s.idx += 1
+        },
+        return: s => s.found
+    })
+}

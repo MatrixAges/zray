@@ -1,16 +1,11 @@
 const std = @import("std");
-const rx = @import("rx");
 const zx = @import("zx");
 const ir = zx.ir;
+const frontend = @import("frontend");
 const Module = @import("module.zig");
-const Statements = @import("program/statements.zig");
 pub const scratch_backing = std.heap.page_allocator;
-
-pub const CaptureParameters = struct {
-    names: []const []const u8,
-    positions: []const u32,
-    types: []const ir.TypeId,
-};
+pub const Error = std.mem.Allocator.Error || error{ InvalidModule, UnreachableFlow, IncompleteFlow };
+pub const CaptureParameters = struct { names: []const []const u8, positions: []const u32, types: []const ir.TypeId };
 
 pub const Options = struct {
     owner: []const u8,
@@ -21,171 +16,19 @@ pub const Options = struct {
     calls: []const Module.Call,
     native_modules: ir.NativeModuleTable,
     shared_functions: ir.FunctionTable,
-    store_initializers: []const @import("frontend").project.compiled.StoreInitializer = &.{},
+    store_initializers: []const frontend.project.compiled.StoreInitializer = &.{},
     flow: *const Flow,
     retain_metadata: bool = false,
     split_functions: bool = false,
 };
 
-pub const Result = struct {
-    program: ir.Program,
-    function_suffix: ir.FunctionTable,
-    store_initializers: []const @import("frontend").project.compiled.StoreInitializer,
-};
-
-pub fn lower(allocator: std.mem.Allocator, contract: Options) Builder.Error!Result {
-    var builder = Builder{ .allocator = allocator, .types = contract.types, .native_modules = contract.native_modules, .base_functions = contract.shared_functions };
-
-    defer builder.linking_scratch.deinit();
-    defer builder.store_initializers.deinit();
-
-    try builder.mergeInitializers(contract.store_initializers, .{ .count = contract.shared_functions.count() });
-
-    builder.checked_initializers = contract.store_initializers;
-
-    const body = try lowerBody(&builder, contract);
-    const suffix = builder.functions.view();
-
-    const functions = if (contract.split_functions)
-        builder.base_functions
-    else
-        try @import("frontend").project.artifact.function_table.join(allocator, builder.base_functions, suffix);
-
-    return .{ .store_initializers = builder.store_initializers.rows.items, .function_suffix = if (contract.split_functions) suffix else .{}, .program = .{
-        .file_name = try allocator.dupe(u8, contract.owner),
-        .types = contract.types,
-        .symbols = builder.symbols.view(),
-        .expressions = builder.expressions.view(),
-        .input_type = contract.input_type,
-        .output_type = contract.output_type,
-        .body = body,
-        .functions = functions,
-        .stores = builder.stores.view(),
-        .store_mode = .orchestration,
-        .native_modules = contract.native_modules,
-    } };
-}
-
-fn lowerBody(builder: *Builder, contract: Options) Builder.Error!ir.ControlBody {
-    var buffer: [std.heap.page_size_min]u8 = undefined;
-    var arena = std.heap.ArenaAllocator.init(scratch_backing);
-    var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-
-    defer arena.deinit();
-
-    const temporary = scratch.allocator();
-    const layout = try planControl(temporary, contract);
-    const start = zx.Span{ .start = 0, .end = 0 };
-
-    if (layout.capture) |capture| {
-        try publishCapture(builder, capture);
-    } else {
-        const input = try builder.symbol("$in", contract.input_type, start);
-
-        if (@backingInt(contract.input_type) != @backingInt(ir.Scalar.void)) try builder.bindings.append(builder.allocator, input);
-    }
-
-    const statements = Statements{ .builder = builder, .flow = contract.flow, .calls = contract.calls, .retain_metadata = contract.retain_metadata };
-
-    return statements.lower(temporary, layout, @intCast(contract.flow.units.len - 1));
-}
-
-fn planControl(allocator: std.mem.Allocator, contract: Options) Builder.Error!zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxControlLayout", "rx_control_layout").ValueOutput {
-    const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxControlLayout", "rx_control_layout");
-    const shape = contract.flow;
-    const Input = rule.ValueInput;
-    const ShapeField = @FieldType(Input, "shape");
-    const Shape = zx.facade.DerefOne(ShapeField);
-    const StepsField = @FieldType(Shape, "steps");
-    const Steps = zx.facade.DerefOne(StepsField);
-    const UnitsField = @FieldType(Shape, "units");
-    const CallsField = @FieldType(Shape, "calls");
-    const CaptureOptChild = @typeInfo(@FieldType(Input, "capture")).optional.child;
-
-    const steps_val: Steps = .{
-        .kinds = zx.columns.slice(@FieldType(Steps, "kinds"), @as([]const Flow.Kind, shape.steps.items(.kind))),
-        .outputs = zx.columns.slice(@FieldType(Steps, "outputs"), @as([]const Flow.Publish, shape.steps.items(.output))),
-        .firsts = shape.steps.items(.first),
-        .counts = shape.steps.items(.count),
-        .exhaustive = shape.steps.items(.exhaustive),
-    };
-
-    const units_val: zx.facade.DerefOne(UnitsField) = .{ .firsts = shape.units.items(.first), .counts = shape.units.items(.count), .blocks = shape.units.items(.block) };
-    const calls_val: zx.facade.DerefOne(CallsField) = .{ .getters = shape.calls.items(.getters), .publishes = shape.calls.items(.publishes) };
-
-    const shape_val: Shape = .{
-        .steps = steps_val,
-        .units = units_val,
-        .cases = shape.cases.items(.body),
-        .calls = calls_val,
-    };
-
-    const capture_val: zx.facade.DerefOne(CaptureOptChild) = if (contract.captures) |captures| .{
-        .types = zx.columns.storage.view([]const u32, captures.types),
-        .source = captures.names,
-        .positions = captures.positions,
-        .input_type = @backingInt(contract.input_type),
-    } else undefined;
-
-    const planned = rule.executeCanonical(allocator, .{
-        .shape = shape_val,
-        .capture = if (contract.captures != null) capture_val else null,
-        .void_output = @backingInt(contract.output_type) == @backingInt(ir.Scalar.void),
-    }) catch |err| switch (@as(anyerror, err)) {
-        error.IndexOutOfBounds => return error.InvalidModule,
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-        else => unreachable,
-    };
-
-    return switch (planned.status) {
-        .Ready => planned,
-        .Unreachable => error.UnreachableFlow,
-        .Incomplete => error.IncompleteFlow,
-        .Overflow => error.OutOfMemory,
-    };
-}
-
-fn publishCapture(builder: *Builder, plan: anytype) Builder.Error!void {
-    const allocator = builder.allocator;
-
-    errdefer {
-        for (builder.symbols.names.items) |name| allocator.free(name);
-
-        builder.symbols.deinit(allocator);
-        builder.expressions.deinit(allocator);
-        builder.bindings.deinit(allocator);
-    }
-
-    try builder.symbols.appendFresh(allocator, zx.columns.view(ir.SymbolTable, plan.symbols), 0, false);
-
-    const plan_exprs = plan.expressions;
-
-    inline for (@typeInfo(ir.ExpressionStorage).@"struct".field_names) |name| {
-        if (comptime @hasField(@TypeOf(plan_exprs), name)) {
-            const column = &@field(builder.expressions, name);
-
-            try column.appendSlice(allocator, zx.columns.slice([]const std.meta.Elem(@TypeOf(column.items)), @field(plan_exprs, name)));
-        }
-    }
-
-    try builder.bindings.ensureUnusedCapacity(allocator, plan.control.constant_symbols.len);
-
-    builder.bindings.appendSliceAssumeCapacity(@ptrCast(plan.control.constant_symbols));
-}
+pub const Result = struct { program: ir.Program, function_suffix: ir.FunctionTable, store_initializers: []const frontend.project.compiled.StoreInitializer };
 
 pub const Flow = struct {
     const FlowRows = @This();
     pub const Kind = enum { Call, Parallel, Return, Task, Selection };
     pub const Publish = enum { None, Evaluate, Constant };
-    pub const Step = struct {
-        kind: Kind,
-        output: Publish = .None,
-        first: u32 = 0,
-        count: u32 = 0,
-        exhaustive: bool = false,
-        value: ?*const ir.Program = null,
-        name: ?[]const u8 = null,
-    };
+    pub const Step = struct { kind: Kind, output: Publish = .None, first: u32 = 0, count: u32 = 0, exhaustive: bool = false, value: ?*const ir.Program = null, name: ?[]const u8 = null };
     pub const Case = struct { body: u32, value: ?*const ir.Program };
     pub const Call = struct { getters: u32, publishes: bool };
     const Unit = struct { first: u32, count: u32, block: bool };
@@ -196,17 +39,15 @@ pub const Flow = struct {
     calls: std.MultiArrayList(Call) = .{},
     pub fn reserveSteps(self: *FlowRows, allocator: std.mem.Allocator, count: u32) std.mem.Allocator.Error!u32 {
         const first = try index(self.steps.len);
-        const end = std.math.add(u32, first, count) catch return error.OutOfMemory;
 
-        try self.steps.resize(allocator, end);
+        try self.steps.resize(allocator, std.math.add(u32, first, count) catch return error.OutOfMemory);
 
         return first;
     }
     pub fn reserveCases(self: *FlowRows, allocator: std.mem.Allocator, count: u32) std.mem.Allocator.Error!u32 {
         const first = try index(self.cases.len);
-        const end = std.math.add(u32, first, count) catch return error.OutOfMemory;
 
-        try self.cases.resize(allocator, end);
+        try self.cases.resize(allocator, std.math.add(u32, first, count) catch return error.OutOfMemory);
 
         return first;
     }
@@ -224,323 +65,244 @@ pub const Flow = struct {
     }
 };
 
-pub const Builder = struct {
-    const Self = @This();
-    const Registry = @import("frontend").project.compiled.InitializerRegistry;
-    pub const InitializerRange = Registry.Range;
-    const StoreInitializer = @import("frontend").project.compiled.StoreInitializer;
-    pub const Error = std.mem.Allocator.Error || error{ InvalidModule, UnreachableFlow, IncompleteFlow };
-
-    allocator: std.mem.Allocator,
-    types: ir.TypeTable,
-    native_modules: ir.NativeModuleTable,
-    symbols: ir.SymbolStorage = .{},
-    expressions: ir.ExpressionStorage = .{},
-    functions: ir.FunctionStorage = .{},
-    base_functions: ir.FunctionTable = .{},
-    store_initializers: Registry = .{},
-    checked_initializers: []const StoreInitializer = &.{},
-    stores: ir.StoreStorage = .{},
-    bindings: std.ArrayList(ir.SymbolId) = .empty,
-    linking_scratch: std.heap.ArenaAllocator = .init(scratch_backing),
-    pub fn symbol(self: *Self, name: []const u8, type_id: ir.TypeId, span: zx.Span) std.mem.Allocator.Error!ir.SymbolId {
-        const id: ir.SymbolId = @fromBackingInt(@intCast(self.symbols.count()));
-
-        try self.symbols.append(self.allocator, .{ .name = try self.allocator.dupe(u8, name), .type_id = type_id, .span = span });
-
-        return id;
-    }
-    pub fn seedExpression(self: *Self, value: ir.Expression) std.mem.Allocator.Error!ir.ExprId {
-        const id: ir.ExprId = @fromBackingInt(@intCast(self.expressions.count()));
-        _ = try self.expressions.append(self.allocator, value);
-
-        return id;
-    }
-    pub fn expressionSpan(self: *const Self, id: ir.ExprId) zx.Span {
-        const index = @as(usize, @backingInt(id)) * 2;
-
-        return .{ .start = @intCast(self.expressions.spans.items[index]), .end = @intCast(self.expressions.spans.items[index + 1]) };
-    }
-
-    pub fn expressionType(self: *const Self, id: ir.ExprId) ir.TypeId {
-        return @fromBackingInt(self.expressions.types.items[@backingInt(id)]);
-    }
-
-    pub fn linkFailure(err: anyerror) Error {
-        return if (err == error.OutOfMemory) error.OutOfMemory else error.InvalidModule;
-    }
-
-    pub fn mergeInitializers(self: *Self, values: []const StoreInitializer, range: Registry.Range) Error!void {
-        self.store_initializers.merge(self.allocator, values, range, &.{ .prefix = &self.base_functions, .local = &self.functions }, false) catch |err| return linkFailure(err);
-    }
-};
-
-pub const StoreBindings = struct {
-    const Binding = @import("store.zig").Binding;
-    const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxProgramStoreBind", "rx_program_store_bind");
+pub fn lower(allocator: std.mem.Allocator, contract: Options) Error!Result {
+    const Registry = frontend.project.compiled.InitializerRegistry;
+    const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxLowerProgram", "rx_lower_program");
     const Input = rule.ValueInput;
-    const SourceField = @FieldType(Input, "source");
-    const Source = zx.facade.DerefOne(SourceField);
-    const SlotsField = @FieldType(Source, "slots");
-    const Slots = zx.facade.DerefOne(SlotsField);
-    const GettersOptChild = @typeInfo(@FieldType(Source, "getters")).optional.child;
-    const Getters = zx.facade.DerefOne(GettersOptChild);
-    const GetterInputOptChild = @typeInfo(@FieldType(Input, "getters")).optional.child;
-    const GetterInput = zx.facade.DerefOne(GetterInputOptChild);
-    const GetterOutputOpt = @FieldType(rule.ValueOutput, "getters");
-    const GetterOutput = zx.facade.DerefOne(@typeInfo(GetterOutputOpt).optional.child);
+    const FlowVal = zx.facade.DerefOne(@FieldType(Input, "flow"));
+    const ShapeVal = zx.facade.DerefOne(@FieldType(FlowVal, "shape"));
+    const StepsVal = zx.facade.DerefOne(@FieldType(ShapeVal, "steps"));
+    const StepElem, const CaseElem = .{ std.meta.Elem(@FieldType(FlowVal, "step_values")), std.meta.Elem(@FieldType(FlowVal, "case_values")) };
+    const LowerCall = std.meta.Elem(@FieldType(Input, "calls"));
+    const SharedSpec = @typeInfo(@FieldType(LowerCall, "shared")).optional.child;
+    const InlineProgram, const GettersVal = .{ @FieldType(LowerCall, "argument"), @FieldType(LowerCall, "getters") };
+    const CaptureVal = @typeInfo(@FieldType(Input, "capture")).optional.child;
+    const BaseFns = zx.facade.DerefOne(@FieldType(Input, "base_functions"));
+    const Binding = @import("store.zig").Binding;
+    const TextCol = @TypeOf(zx.memory.borrowTextColumn("path", @as([]const Binding, &.{})));
+    const ReadCol = @TypeOf(zx.memory.borrowReadColumn(ir.TypeId, "type_id", @as([]const Binding, &.{})));
+    const GetterColumns = struct { paths: TextCol, names: TextCol, types: ReadCol };
+    var local_functions: ir.FunctionStorage = .{};
 
-    pub fn write(builder: *Builder, source: ir.StoreTable, target: []u32) Builder.Error!void {
-        std.debug.assert(source.count() == target.len);
+    errdefer local_functions.deinit(allocator);
 
-        if (target.len == 0) return;
+    var store_initializers: Registry = .{};
 
-        var buffer: [1024]u8 = undefined;
-        var first = std.heap.BufferFirstAllocator.init(&buffer, builder.allocator);
-        var scratch = std.heap.ArenaAllocator.init(first.allocator());
+    defer store_initializers.deinit();
+    store_initializers.merge(allocator, contract.store_initializers, .{ .count = contract.shared_functions.count() }, &.{ .prefix = &contract.shared_functions, .local = &local_functions }, false) catch |err| return linkFailure(err);
 
-        defer scratch.deinit();
+    var buffer: [std.heap.page_size_min]u8 = undefined;
+    var arena = std.heap.ArenaAllocator.init(scratch_backing);
+    var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
 
-        const slots = zx.columns.view(Slots, source);
-        const source_val: Source = .{ .slots = slots, .getters = null };
-        _ = try bind(builder, scratch.allocator(), &source_val, target, null);
+    defer arena.deinit();
+
+    const temp = scratch.allocator();
+    const packed_calls = try temp.alloc(LowerCall, contract.calls.len);
+    const getter_cols = try temp.alloc(GetterColumns, contract.calls.len);
+
+    for (contract.calls, 0..) |*call, i| {
+        const fn_id: ir.FunctionId = if (call.function_id) |id| id else blk: {
+            const ft = frontend.project.artifact.function_table;
+            const ext = try ft.extend(temp, call.callee.functions, contract.shared_functions, call.callee_suffix, null);
+            const first = std.math.add(usize, contract.shared_functions.count(), local_functions.count()) catch return error.OutOfMemory;
+            const r = try ft.range(first, std.math.cast(usize, ext.total) orelse return error.OutOfMemory, contract.shared_functions.count(), contract.types.count(), contract.native_modules.count());
+            var nodes: frontend.ArtifactNodes = .{ .allocator = allocator, .types = .{ .identity = r.types }, .functions = .{ .range = .{ .first = r.first, .count = r.count, .prefix = r.prefix } }, .native_modules = .{ .range = .{ .first = 0, .count = r.native_modules } } };
+
+            nodes.appendFunctions(&local_functions, ext.tail, temp) catch |err| return linkFailure(err);
+            nodes.appendProgram(&local_functions, &call.callee, temp) catch |err| return linkFailure(err);
+
+            break :blk @fromBackingInt(r.root);
+        };
+
+        const exp = &call.callee;
+
+        const shared_val: SharedSpec = if (call.function_id) |id| .{
+            .file_name = exp.file_name, .input_type = @backingInt(exp.input_type), .output_type = @backingInt(exp.output_type),
+            .ownership = @backingInt(exp.output_ownership), .store_mode = @backingInt(exp.store_mode),
+            .stores = zx.columns.pointer(@FieldType(SharedSpec, "stores"), &exp.stores), .index = @backingInt(id),
+            .has_suffix = call.callee_suffix != null, .init_count = call.store_initializers.len,
+            .init_verified = contract.store_initializers.len, .init_same_storage = call.store_initializers.ptr == contract.store_initializers.ptr,
+        } else undefined;
+
+        const arg_span: zx.Span = if (call.input_omitted) call.argument.symbols.at(0).span else .{ .start = 0, .end = 0 };
+        const getter_span: zx.Span = if (call.getters.len != 0) call.argument.symbols.at(0).span else .{ .start = 0, .end = 0 };
+        getter_cols[i] = .{ .paths = zx.memory.borrowTextColumn("path", call.getters), .names = zx.memory.borrowTextColumn("name", call.getters), .types = zx.memory.borrowReadColumn(ir.TypeId, "type_id", call.getters) };
+
+        packed_calls[i] = .{
+            .function_id = @backingInt(fn_id), .is_shared = call.function_id != null, .shared = if (call.function_id != null) shared_val else null,
+            .explicit_input = !call.input_omitted, .argument_start = arg_span.start, .argument_end = arg_span.end,
+            .argument = packInlineProgram(InlineProgram, &call.argument),
+            .callee_stores = zx.columns.view(@FieldType(LowerCall, "callee_stores"), call.callee.stores), .callee_output_type = @backingInt(exp.output_type),
+            .getters = .{ .paths = zx.columns.pointer(@FieldType(GettersVal, "paths"), &getter_cols[i].paths), .names = zx.columns.pointer(@FieldType(GettersVal, "names"), &getter_cols[i].names), .types = zx.columns.pointer(@FieldType(GettersVal, "types"), &getter_cols[i].types), .count = call.getters.len },
+            .getter_span = .{ .start = getter_span.start, .end = getter_span.end }, .out_name = call.out,
+            .loop_field = if (call.loop) |l| switch (l) { .field => |f| f, .predicate => null } else null,
+            .loop_predicate = if (call.loop) |l| switch (l) { .predicate => |p| packInlineProgram(InlineProgram, p), .field => null } else null,
+        };
     }
 
-    fn bind(builder: *Builder, scratch: std.mem.Allocator, source: *const Source, target: ?[]u32, getters: ?*const GetterInput) Builder.Error!GetterOutputOpt {
-        const storage = &builder.stores;
-        const existing = storage.paths.items.len;
-        const registered = zx.columns.view(Slots, storage.view());
+    const steps, const cases, const units, const shape_calls = .{ contract.flow.steps.slice(), contract.flow.cases.slice(), contract.flow.units.slice(), contract.flow.calls.slice() };
+    const step_values = try temp.alloc(StepElem, steps.len);
 
-        const input: Input = .{
-            .registered = registered,
-            .source = source.*,
-            .count = if (target) |slots| slots.len else source.getters.?.count,
-            .getters = if (getters) |g| g.* else null,
-        };
+    for (steps.items(.value), step_values) |p, *slot| slot.* = try packOptInline(StepElem, InlineProgram, temp, p);
 
-        const result = rule.executeCanonical(scratch, input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-            else => return error.InvalidModule,
-        };
+    const case_values = try temp.alloc(CaseElem, cases.len);
 
-        if (!result.compatible) return error.InvalidModule;
+    for (cases.items(.value), case_values) |p, *slot| slot.* = try packOptInline(CaseElem, InlineProgram, temp, p);
 
-        const slots = result.slots;
-        const total = slots.paths.len;
+    const shape_val: ShapeVal = .{
+        .steps = .{ .kinds = zx.columns.slice(@FieldType(StepsVal, "kinds"), @as([]const Flow.Kind, steps.items(.kind))), .outputs = zx.columns.slice(@FieldType(StepsVal, "outputs"), @as([]const Flow.Publish, steps.items(.output))), .firsts = steps.items(.first), .counts = steps.items(.count), .exhaustive = steps.items(.exhaustive) },
+        .units = .{ .firsts = units.items(.first), .counts = units.items(.count), .blocks = units.items(.block) },
+        .cases = cases.items(.body),
+        .calls = .{ .getters = shape_calls.items(.getters), .publishes = shape_calls.items(.publishes) },
+    };
 
-        if (total > std.math.maxInt(u32)) return error.OutOfMemory;
-        try zx.columns.storage.reserve(storage, builder.allocator, total - existing);
-        try Linker.writeText(builder.allocator, storage.paths.unusedCapacitySlice()[0 .. total - existing], .{ .borrowed = false, .values = slots.paths[existing..] });
+    const capture_val: zx.facade.DerefOne(CaptureVal) = if (contract.captures) |captures| .{ .types = zx.columns.storage.view([]const u32, captures.types), .source = captures.names, .positions = captures.positions, .input_type = @backingInt(contract.input_type) } else undefined;
+    const base_fns: BaseFns = .{ .files = contract.shared_functions.files, .input_types = contract.shared_functions.input_types, .output_types = contract.shared_functions.output_types, .ownership = std.mem.sliceAsBytes(contract.shared_functions.ownership), .store_modes = std.mem.sliceAsBytes(contract.shared_functions.store_modes), .stores = zx.columns.slice(@FieldType(BaseFns, "stores"), contract.shared_functions.stores) };
 
-        storage.paths.items.len = total;
+    const out = rule.executeCanonical(temp, .{
+        .flow = .{ .shape = shape_val, .step_values = step_values, .step_names = steps.items(.name), .case_values = case_values, .root = @intCast(contract.flow.units.len - 1) },
+        .capture = if (contract.captures != null) capture_val else null, .calls = packed_calls, .base_functions = base_fns,
+        .input_type = @backingInt(contract.input_type), .output_type = @backingInt(contract.output_type), .void_type = @backingInt(ir.Scalar.void),
+        .copy_tag = @backingInt(ir.SymbolTable.Ownership.Copy), .borrowed_tag = @backingInt(ir.SymbolTable.Ownership.Borrowed), .retain_metadata = contract.retain_metadata,
+    }) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        error.UnreachableFlow => return error.UnreachableFlow,
+        error.IncompleteFlow => return error.IncompleteFlow,
+        else => return error.InvalidModule,
+    };
 
-        storage.types.appendSliceAssumeCapacity(slots.types[existing..]);
-        storage.handles.appendNTimesAssumeCapacity("", total - existing);
+    switch (out.status) { .Ready => {}, .Unreachable => return error.UnreachableFlow, .Incomplete => return error.IncompleteFlow, .Overflow => return error.OutOfMemory }
+    if (out.reject) return error.InvalidModule;
+    for (out.check_initializers) |call_idx| store_initializers.merge(allocator, contract.calls[call_idx].store_initializers, .{ .count = contract.shared_functions.count() + local_functions.count() }, &.{ .prefix = &contract.shared_functions, .local = &local_functions }, false) catch |err| return linkFailure(err);
 
-        storage.readable.items.len = total;
-        storage.writable.items.len = total;
+    const out_builder, const table = .{ out.builder.?, out.table.? };
+    var symbols: ir.SymbolStorage, var expressions: ir.ExpressionStorage, var stores: ir.StoreStorage = .{ .{}, .{}, .{} };
 
-        @memcpy(storage.readable.items, slots.readable);
-        @memcpy(storage.writable.items, slots.writable);
+    errdefer { zx.columns.storage.deinit(&symbols, allocator); expressions.deinit(allocator); zx.columns.storage.deinit(&stores, allocator); }
 
-        if (target) |destination| @memcpy(destination, result.mapping);
+    try materializeSymbols(allocator, out_builder.sym_text, out_builder.sym_loc, &symbols);
+    try materializeExpressions(allocator, out_builder.exprs, out_builder.tail, &expressions);
+    try materializeStores(allocator, out_builder.stores, &stores);
 
-        return result.getters;
+    var cols: ir.ControlStorage = .{};
+
+    errdefer cols.deinit(allocator);
+
+    inline for (@typeInfo(zx.facade.DerefOne(@TypeOf(table))).@"struct".field_names) |name| {
+        const col = &@field(cols, name);
+
+        try col.appendSlice(allocator, zx.columns.slice([]const std.meta.Elem(@TypeOf(col.items)), @field(table, name)));
     }
-    pub fn publishGetters(builder: *Builder, scratch: std.mem.Allocator, first_constant: u32, getters: []const Binding, span: zx.Span) Builder.Error!@FieldType(GetterOutput, "constants") {
-        const count = getters.len;
-        const expressions = &builder.expressions;
-        const symbols = &builder.symbols;
 
-        if (count > std.math.maxInt(u32) - symbols.count()) return error.OutOfMemory;
-        try expressions.reserveHeaders(builder.allocator, count);
-        try builder.bindings.ensureUnusedCapacity(builder.allocator, count);
+    try cols.block_first.appendSlice(allocator, out.block_firsts);
+    try cols.block_count.appendSlice(allocator, out.block_counts);
 
-        const SpanField = @FieldType(GetterInput, "span");
-        const span_val: zx.facade.DerefOne(SpanField) = .{ .start = span.start, .end = span.end };
+    const suffix = local_functions.view();
+    const functions = if (contract.split_functions) contract.shared_functions else try frontend.project.artifact.function_table.join(allocator, contract.shared_functions, suffix);
 
-        const input: GetterInput = .{
-            .span = span_val,
-            .first_symbol = @intCast(symbols.count()),
-            .first_expression = @intCast(expressions.count()),
-            .first_constant = first_constant,
-            .copy_tag = @backingInt(ir.SymbolTable.Ownership.Copy),
-        };
+    return .{
+        .store_initializers = store_initializers.rows.items, .function_suffix = if (contract.split_functions) suffix else .{},
+        .program = .{
+            .file_name = try allocator.dupe(u8, contract.owner), .types = contract.types,
+            .symbols = zx.columns.storage.items(ir.SymbolTable, &symbols), .expressions = expressions.view(),
+            .input_type = contract.input_type, .output_type = contract.output_type, .body = try cols.finish(allocator, @fromBackingInt(out.block)),
+            .functions = functions, .stores = zx.columns.storage.items(ir.StoreTable, &stores), .store_mode = .orchestration, .native_modules = contract.native_modules,
+        },
+    };
+}
 
-        const paths = zx.memory.borrowTextColumn("path", getters);
-        const names = zx.memory.borrowTextColumn("name", getters);
-        const types = zx.memory.borrowReadColumn(zx.ir.TypeId, "type_id", getters);
+pub fn packInlineProgram(comptime Target: type, source: *const ir.Program) Target {
+    return .{
+        .function_count = source.functions.count(), .store_count = source.stores.count(),
+        .control = .{ .root = if (source.body.root) |root| @backingInt(root) else null, .control = zx.columns.pointer(@FieldType(@FieldType(Target, "control"), "control"), source.body.control) },
+        .source = .{ .names = source.symbols.names, .types = source.symbols.types, .span_start = source.symbols.span_start, .span_end = source.symbols.span_end },
+        .expressions = zx.columns.view(@FieldType(Target, "expressions"), source.expressions),
+    };
+}
 
-        const incoming: Getters = .{
-            .paths = zx.columns.pointer(@FieldType(Getters, "paths"), &paths),
-            .names = zx.columns.pointer(@FieldType(Getters, "names"), &names),
-            .types = zx.columns.pointer(@FieldType(Getters, "types"), &types),
-            .count = getters.len,
-        };
+fn dupeText(allocator: std.mem.Allocator, dst: [][]const u8, src: []const []const u8, borrowed: ?[]const bool) std.mem.Allocator.Error!void {
+    var initialized: usize = 0;
 
-        const empty = zx.columns.view(Slots, @as(ir.StoreTable, .{}));
-        const source_val: Source = .{ .slots = empty, .getters = incoming };
-        const result = (try bind(builder, scratch, &source_val, null, &input)).?;
+    errdefer for (dst[0..initialized], 0..) |value, i| if (borrowed == null or !borrowed.?[i]) allocator.free(value);
 
-        try Linker.publishSymbols(builder, result.symbols);
+    for (dst, src, 0..) |*slot, value, i| {
+        slot.* = if (borrowed != null and borrowed.?[i]) value else try allocator.dupe(u8, value);
+        initialized += 1;
+    }
+}
 
-        inline for (@typeInfo(zx.facade.DerefOne(@TypeOf(result.expressions))).@"struct".field_names) |name| {
-            const column = &@field(expressions, name);
+pub fn materializeSymbols(allocator: std.mem.Allocator, sym_text: anytype, sym_loc: anytype, out: *ir.SymbolStorage) std.mem.Allocator.Error!void {
+    const count = sym_text.names.len;
 
-            column.appendSliceAssumeCapacity(zx.columns.slice([]const std.meta.Elem(@TypeOf(column.items)), @field(result.expressions, name)));
+    if (count == 0) return;
+    try zx.columns.storage.reserve(out, allocator, count);
+    try dupeText(allocator, out.names.unusedCapacitySlice()[0..count], sym_text.names, sym_text.borrowed);
+
+    out.names.items.len += count;
+
+    out.types.appendSliceAssumeCapacity(sym_loc.types);
+    out.span_start.appendSliceAssumeCapacity(sym_loc.span_start);
+    out.span_end.appendSliceAssumeCapacity(sym_loc.span_end);
+
+    for (sym_text.ownership) |tag| out.ownership.appendAssumeCapacity(@fromBackingInt(@as(u2, @intCast(tag))));
+}
+
+pub fn materializeExpressions(allocator: std.mem.Allocator, exprs: anytype, tail: anytype, out: *ir.ExpressionStorage) std.mem.Allocator.Error!void {
+    const count = exprs.kinds.len;
+
+    if (count != 0) {
+        try out.reserveHeaders(allocator, count);
+
+        out.kinds.appendSliceAssumeCapacity(zx.columns.slice([]const std.meta.Elem(@TypeOf(out.kinds.items)), exprs.kinds));
+        out.types.appendSliceAssumeCapacity(zx.columns.slice([]const std.meta.Elem(@TypeOf(out.types.items)), exprs.types));
+        out.lhs.appendSliceAssumeCapacity(exprs.lhs);
+        out.rhs.appendSliceAssumeCapacity(exprs.rhs);
+        out.spans.appendSliceAssumeCapacity(exprs.spans);
+    }
+
+    if (tail.extra.len != 0) try out.extra.appendSlice(allocator, tail.extra);
+
+    if (tail.strings.len != 0) {
+        try out.strings.ensureUnusedCapacity(allocator, tail.strings.len);
+        try dupeText(allocator, out.strings.unusedCapacitySlice()[0..tail.strings.len], tail.strings, tail.string_borrowed);
+
+        out.strings.items.len += tail.strings.len;
+    }
+}
+
+fn materializeStores(allocator: std.mem.Allocator, stores: anytype, out: *ir.StoreStorage) std.mem.Allocator.Error!void {
+    const count = stores.paths.len;
+
+    if (count == 0) return;
+    try zx.columns.storage.reserve(out, allocator, count);
+    try dupeText(allocator, out.paths.unusedCapacitySlice()[0..count], stores.paths, null);
+
+    out.paths.items.len += count;
+
+    out.types.appendSliceAssumeCapacity(stores.types);
+    out.handles.appendNTimesAssumeCapacity("", count);
+    out.readable.appendSliceAssumeCapacity(stores.readable);
+    out.writable.appendSliceAssumeCapacity(stores.writable);
+}
+
+fn packOptInline(comptime Elem: type, comptime InlineProgram: type, allocator: std.mem.Allocator, maybe_prog: ?*const ir.Program) std.mem.Allocator.Error!Elem {
+    const Child = @typeInfo(Elem).optional.child;
+
+    if (maybe_prog) |prog| {
+        if (comptime @typeInfo(Child) == .pointer) {
+            const ptr = try allocator.create(InlineProgram);
+            ptr.* = packInlineProgram(InlineProgram, prog);
+
+            return ptr;
         }
 
-        builder.bindings.appendSliceAssumeCapacity(@ptrCast(result.constants.constant_symbols));
-
-        return result.constants;
-    }
-};
-
-/// Borrowed symbol names and string literals must outlive the destination program.
-pub const inlineValue = Linker.inlineValue;
-
-const Linker = struct {
-    const entry = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxInlineExpression", "rx_inline_expression");
-    const Request = entry.ValueInput;
-    const PlanField = @FieldType(Request, "plan");
-    const ControlField = @FieldType(Request, "control");
-    const Control = zx.facade.DerefOne(ControlField);
-    const ScopeField = @FieldType(Request, "scope");
-    const SourceField = @FieldType(Request, "source");
-    const SourcePayload = zx.facade.DerefOne(SourceField);
-    const NamesField = @FieldType(SourcePayload, "names");
-    const ExprsField = @FieldType(Request, "expressions");
-    const Error = Builder.Error;
-
-    fn run(builder: *Builder, program: *const ir.Program, borrow_text: bool, allocator: std.mem.Allocator) Error!ir.ExprId {
-        const target = builder.symbols.view();
-        const table = &program.expressions;
-        const storage = &builder.expressions;
-        const expressions = zx.columns.view(zx.facade.DerefOne(ExprsField), table.*);
-
-        const plan_val: zx.facade.DerefOne(PlanField) = .{
-            .base = storage.count(),
-            .function_count = program.functions.count(),
-            .store_count = program.stores.count(),
-        };
-
-        const control_val: Control = .{
-            .root = if (program.body.root) |root| @backingInt(root) else null,
-            .control = zx.columns.pointer(@FieldType(Control, "control"), program.body.control),
-        };
-
-        const scope_val: zx.facade.DerefOne(ScopeField) = .{ .active = @ptrCast(builder.bindings.items), .target_names = target.names, .target_types = target.types };
-        const names_val: zx.facade.DerefOne(NamesField) = .{ .values = program.symbols.names, .borrowed = borrow_text };
-
-        const source_val: SourcePayload = .{
-            .names = names_val,
-            .types = program.symbols.types,
-            .span_start = program.symbols.span_start,
-            .span_end = program.symbols.span_end,
-            .copy_tag = @backingInt(ir.SymbolTable.Ownership.Copy),
-        };
-
-        const input: Request = .{
-            .plan = plan_val,
-            .control = control_val,
-            .scope = scope_val,
-            .source = source_val,
-            .expressions = expressions,
-            .base_extra = storage.extra.items.len,
-            .base_strings = storage.strings.items.len,
-        };
-
-        const planned = entry.executeCanonical(allocator, input) catch |err| switch (@as(anyerror, err)) {
-            error.Overflow, error.IntegerOverflow => return error.InvalidModule,
-            else => return executionError(err),
-        };
-
-        if (planned.rejected) |status| {
-            return switch (status) {
-                .Ready => unreachable,
-                .InvalidModule => error.InvalidModule,
-                .OutOfMemory => error.OutOfMemory,
-            };
-        }
-
-        const initial = planned.initial orelse return error.InvalidModule;
-        const linked = planned.linked orelse return error.InvalidModule;
-        const extra = linked.extra;
-        const strings = linked.strings;
-
-        try storage.reserveHeaders(builder.allocator, @intCast(initial.count));
-        try storage.reserveColumns(builder.allocator, &.{"extra"}, extra.len);
-        try storage.reserveColumns(builder.allocator, &.{"strings"}, strings.len);
-
-        const text = storage.strings.unusedCapacitySlice()[0..strings.len];
-
-        try writeText(builder.allocator, text, .{ .borrowed = borrow_text, .values = strings });
-
-        errdefer if (!borrow_text) {
-            for (text) |value| builder.allocator.free(value);
-        };
-
-        if (planned.publication.?.symbols) |rows| try publishSymbols(builder, rows);
-
-        storage.extra.appendSliceAssumeCapacity(extra);
-
-        storage.strings.items.len += strings.len;
-
-        storage.lhs.appendSliceAssumeCapacity(linked.lhs);
-        storage.rhs.appendSliceAssumeCapacity(linked.rhs);
-
-        for (initial.ranges) |range| {
-            const start: usize = @intCast(range.start);
-            const end: usize = @intCast(range.end);
-
-            storage.kinds.appendSliceAssumeCapacity(table.kinds[start..end]);
-            storage.types.appendSliceAssumeCapacity(table.types[start..end]);
-            storage.spans.appendSliceAssumeCapacity(table.spans[start * 2 .. end * 2]);
-        }
-
-        return @fromBackingInt(initial.returned);
-    }
-    fn executionError(err: anyerror) Error {
-        return switch (err) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-            error.IndexOutOfBounds, error.InvalidModule => error.InvalidModule,
-            else => unreachable,
-        };
+        return packInlineProgram(InlineProgram, prog);
     }
 
-    /// Borrowed symbol names and string literals must live as long as the destination program.
-    fn inlineValue(builder: *Builder, program: ir.Program, borrow_text: bool) Builder.Error!ir.ExprId {
-        var buffer: [std.heap.page_size_min / 4]u8 = undefined;
-        var scratch = std.heap.BufferFirstAllocator.init(&buffer, builder.linking_scratch.allocator());
-        defer _ = builder.linking_scratch.reset(.retain_capacity);
+    return null;
+}
 
-        return run(builder, &program, borrow_text, scratch.allocator());
-    }
-    fn writeText(allocator: std.mem.Allocator, target: [][]const u8, text: anytype) std.mem.Allocator.Error!void {
-        if (text.borrowed) {
-            @memcpy(target, text.values);
-
-            return;
-        }
-
-        var initialized: usize = 0;
-
-        errdefer for (target[0..initialized]) |value| allocator.free(value);
-
-        for (target, text.values) |*slot, value| {
-            slot.* = try allocator.dupe(u8, value);
-            initialized += 1;
-        }
-    }
-
-    fn publishSymbols(builder: *Builder, rows: anytype) std.mem.Allocator.Error!void {
-        const source: ir.SymbolTable = .{
-            .names = rows.names.values,
-            .types = rows.types,
-            .span_start = rows.span_start,
-            .span_end = rows.span_end,
-        };
-
-        try builder.symbols.appendFresh(builder.allocator, source, 0, rows.names.borrowed);
-    }
-};
+fn linkFailure(err: anyerror) Error {
+    return if (err == error.OutOfMemory) error.OutOfMemory else error.InvalidModule;
+}

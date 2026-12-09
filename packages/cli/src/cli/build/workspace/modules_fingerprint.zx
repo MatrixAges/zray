@@ -1,0 +1,60 @@
+import bytes from "std:bytes"
+import crypto from "std:crypto/blake3"
+import encoding from "std:encoding"
+
+export type ModuleSpec = {
+    name: string,
+    source: string,
+    imports: string[]
+}
+
+export type Input = ModuleSpec[]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const initial_chunks: u8[][] = [
+        bytes.fromText("zxc.modules.blake3.v1"),
+        bytes.encodeU64Le(in.length)
+    ]
+
+    const chunks = loop({
+        idx: 0,
+        chunks: initial_chunks
+    }, {
+        while: s => s.idx < in.length,
+        next: s => {
+            const mod = in[s.idx]
+            const mod_name = bytes.fromText(mod.name)
+            const source_digest = crypto.blake3(bytes.fromText(mod.source))
+            const prefix = bytes.concatAll([
+                bytes.encodeU64Le(mod_name.length),
+                mod_name,
+                source_digest,
+                bytes.encodeU64Le(mod.imports.length)
+            ])
+
+            const with_mod = s.chunks.push(prefix)[0]
+            s.chunks = loop({
+                imp_idx: 0,
+                chunks: with_mod
+            }, {
+                while: it => it.imp_idx < mod.imports.length,
+                next: it => {
+                    const imp = bytes.fromText(mod.imports[it.imp_idx])
+                    const chunk = bytes.concatAll([
+                        bytes.encodeU64Le(imp.length),
+                        imp
+                    ])
+                    it.chunks = it.chunks.push(chunk)[0]
+                    it.imp_idx += 1
+                },
+                return: it => it.chunks
+            })
+            s.idx += 1
+        },
+        return: s => s.chunks
+    })
+
+    return encoding.encodeHex(crypto.blake3(bytes.concatAll(chunks)))
+}

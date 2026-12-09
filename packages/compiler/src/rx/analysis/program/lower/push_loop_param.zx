@@ -1,0 +1,41 @@
+import integers from "std:integer"
+
+import type { Span } from "../capture/model"
+import type { BuilderState } from "./model"
+
+export type Input = {
+    builder: BuilderState,
+    type_id: u32,
+    span: Span,
+    borrowed_tag: u8
+}
+
+export type Output = {
+    builder: BuilderState,
+    symbol: u32
+}
+
+export default function (in: Input): Output {
+    const { builder, type_id, span } = in
+
+    const sym_text = builder.sym_text
+    const sym_loc = builder.sym_loc
+    const id = integers.narrow(sym_text.names.length)
+
+    return {
+        builder: {
+            ...builder,
+            sym_text: {
+                names: sym_text.names.push("$in")[0],
+                borrowed: sym_text.borrowed.push(false)[0],
+                ownership: sym_text.ownership.push(in.borrowed_tag)[0]
+            },
+            sym_loc: {
+                types: sym_loc.types.push(type_id)[0],
+                span_start: sym_loc.span_start.push(span.start)[0],
+                span_end: sym_loc.span_end.push(span.end)[0]
+            }
+        },
+        symbol: id
+    }
+}

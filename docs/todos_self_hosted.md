@@ -187,7 +187,7 @@ flowchart TD
         - [ ] **轨道 `SH4-B`：`rx/analysis/project/prepare.zig`（1,010L）与 `flow.zig`（719L）自举清零（OWNS: `packages/compiler/src/rx/analysis/project/{prepare*,flow*}`）**
             - [ ] 利用 `Map<K,V>` 与平铺列表将属性预解析、作用域图构建与控制流图降级迁入纯 ZX/RX，物理删除 `prepare.zig` 与 `flow.zig`
         - [ ] **轨道 `SH4-C`：`rx/analysis/flow_compile.zig`（716L）与 `rx/analysis/program.zig` 自举清零（OWNS: `packages/compiler/src/rx/analysis/{flow_compile*,program*}`）**
-            - [ ] 将 RX 编排节点（`<Call>`/`<Loop>`/`<If>`/`<Switch>`/`<Parallel>`）到 `zx.ir` 的降级规则全面迁入 ZX/RX 并 `git rm`
+            - [ ] 将 RX 编排节点（`<Call>`/`<Loop>`/`<If>`/`<Switch>`/`<Parallel>`）到 `zx.ir` 的降级规则全面迁入 ZX/RX 并 `git rm`（已合并 `RxExecuteStatements`/`RxInlineExpression`/`RxProgramStoreBind`/`RxControlLayout` 为单一 `RxLowerProgram`，物理删除 `rx/analysis/program/statements.zig` 并瘦身 `program.zig` `-284L`、`store/initializer.zig` `-29L` 与 `expression.zig` `-48L`）
 
     - [ ] **`SH-4.2`：`compiler/src/rx/analysis/inference/` RX 类型推理核心自举（并行组：2–3 轨并行，前置：`SH-4.1` `[x]`）**
         - 执行条件：`inference/` 含 `types.zig`（1,094L）、`object_closure/replay.zig`、`sequences.zig` 等重型模块；按 `types/unification`、`object_closure/forest`、`solve/construction` 正交拆轨推进。
@@ -200,7 +200,7 @@ flowchart TD
         - 执行条件：集中消灭千行大文件 `constraints.zig`（1,180L）与混合项目增量调度器 `mixed/`（`ahead`/`reuse` 等）。
         - [ ] **轨道 `SH4-F`：`rx/analysis/project/constraints.zig`（1,180L）全面自举清零（OWNS: `packages/compiler/src/rx/analysis/project/constraints*`）**
             - [x] 将 Ports 初始化、模块流/表达式约束收集、Per-Variable Watchlist 求解循环、类型表发布与状态机收敛端到端迁入 `RxExecuteInference` 纯 RX `<Loop>` + ZX，整文件物理删除 `project/constraints/step_scratch.zig` 并大幅瘦身 `constraints.zig`（`-531L` 至 `525L`）/ `flow.zig`（`-164L`）/ `contracts.zig`（`-68L`）/ `signatures.zig`（`-38L`）
-            - [ ] 进一步剥离 `constraints.zig` 剩余属性打包与 `Signature` 宿主胶水并视入口收敛情况 `git rm constraints.zig`
+            - [ ] 进一步剥离 `constraints.zig` 剩余属性打包与宿主胶水并视入口收敛情况 `git rm constraints.zig`（已将 `Signatures` 零拷贝折入 `RxExecuteInference` / `InferOutcome`，退役 `Signatures` workflow 入口并瘦身 `constraints.zig` `-42L`）
         - [ ] **轨道 `SH4-G`：`rx/analysis/project/mixed/`（`ahead`/`reuse`）与 `rx/analysis/` 剩余 `.zig` 清零（OWNS: `packages/compiler/src/rx/analysis/project/{mixed,*}`）**
             - [ ] 将红绿早期截断增量复用调度、重定位表构建与并发预取协调迁入 RX/ZX 并删除剩余 `.zig`
 
@@ -234,7 +234,7 @@ flowchart TD
         - [ ] **轨道 `SH5-E`：`cli/src/cli/watch/`（1,077L / 6f）事件驱动会话自举（OWNS: `packages/cli/src/cli/watch`）**
             - [ ] 将增量文件失效、会话缓存复用与重启决策全数迁入 RX/ZX/`<Store>`，仅留最小 `kqueue`/`inotify` 系统事件读取 `.d.zx`
         - [ ] **轨道 `SH5-F`：`cli/src/cli/build/native.zig`（331L）与增量产物指纹自举（OWNS: `packages/cli/src/cli/build`）**
-            - [ ] 将 Zig 工具链参数构造、LRU 产物清理与指纹计算迁入 ZX，仅留子进程 `zig build-exe`/链接器调用原语
+            - [ ] 将 Zig 工具链参数构造、LRU 产物清理、模块指纹计算与 `loop_copy` 源码收集迁入纯 RX/ZX，仅留子进程 `zig build-exe`/链接器与原子文件系统调用原语（已物理删除 `cli/src/cli/build/lru.zig` `-154L` 并迁出 `modules_fingerprint` 与 `loop_copy_collect`、瘦身 `native.zig` `-36L` 与 `loop_copy.zig` `-157L`）
 
     - [ ] **`SH-5.3`：`cli` 外围子命令与包管理自举收口（并行组：3 轨并行，前置：`SH-5.2` `[x]`）**
         - 执行条件：清理 `cli` 剩余全部业务 `.zig` 并把 `cli` `.d.zx` 边界压缩至纯 OS/进程/终端原语。

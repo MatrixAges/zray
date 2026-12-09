@@ -6,41 +6,34 @@ const sources = @import("sources.zig");
 const Libraries = @import("library/inputs.zig");
 const Options = std.meta.Child(@import("cli_source").arguments.Output);
 
-const skipped_dirs = [_][]const u8{
-    ".git",
-    ".zig-cache",
-    ".zxc",
-    "zig-out",
-    "node_modules",
-    "docs",
-};
+fn collectFiles(io: std.Io, allocator: std.mem.Allocator, options: Options, strict: bool, stderr: *std.Io.Writer) !?[]const []const u8 {
+    const raw_inputs: []const []const u8 = if (options.inputs.len != 0) options.inputs else &.{options.input};
+    const collected = try @import("cli_source").loop_copy_collect.executeIn(allocator, .{ .inputs = raw_inputs, .strict = strict }, io);
+
+    if (collected.rejected_input) |bad| {
+        try stderr.print("{s}: unsupported input for check; expected .zx source or directory\n", .{bad});
+        try stderr.flush();
+
+        return null;
+    }
+
+    return collected.files;
+}
 
 /// Executes `zxc check` across one or more `.zx` files or directories, running semantic checking
 /// and emitting `warning[perf-loop-copy]` diagnostics when `options.warn_loop_copy` is set.
 pub fn runCheck(io: std.Io, backing: std.mem.Allocator, options: Options, stderr: *std.Io.Writer) !bool {
-    const raw_inputs: []const []const u8 = if (options.inputs.len != 0) options.inputs else &.{options.input};
-    const files = try collectZxFiles(io, backing, raw_inputs, true, stderr);
+    var arena = std.heap.ArenaAllocator.init(backing);
 
-    defer {
-        for (files) |path| backing.free(path);
+    defer arena.deinit();
 
-        backing.free(files);
-    }
+    const files = (try collectFiles(io, arena.allocator(), options, true, stderr)) orelse return false;
 
-    if (files.len == 0) {
-        try stderr.flush();
-
-        return false;
-    }
+    if (files.len == 0) { try stderr.flush(); return false; }
 
     var all_ok = true;
 
-    for (files) |file_path| {
-        const ok = try inspectFile(io, backing, file_path, options.project, options.warn_loop_copy, true, stderr);
-
-        if (!ok) all_ok = false;
-    }
-
+    for (files) |file_path| { if (!try inspectFile(io, backing, file_path, options.project, options.warn_loop_copy, true, stderr)) all_ok = false; }
     try stderr.flush();
 
     return all_ok;
@@ -50,19 +43,13 @@ pub fn runCheck(io: std.Io, backing: std.mem.Allocator, options: Options, stderr
 pub fn reportForInputs(io: std.Io, backing: std.mem.Allocator, options: Options, stderr: *std.Io.Writer) !void {
     if (!options.warn_loop_copy) return;
 
-    const raw_inputs: []const []const u8 = if (options.inputs.len != 0) options.inputs else &.{options.input};
-    const files = try collectZxFiles(io, backing, raw_inputs, false, stderr);
+    var arena = std.heap.ArenaAllocator.init(backing);
 
-    defer {
-        for (files) |path| backing.free(path);
+    defer arena.deinit();
 
-        backing.free(files);
-    }
+    const files = (try collectFiles(io, arena.allocator(), options, false, stderr)).?;
 
-    for (files) |file_path| {
-        _ = try inspectFile(io, backing, file_path, options.project, true, false, stderr);
-    }
-
+    for (files) |file_path| _ = try inspectFile(io, backing, file_path, options.project, true, false, stderr);
     try stderr.flush();
 }
 
@@ -75,15 +62,7 @@ pub fn reportForSource(io: std.Io, backing: std.mem.Allocator, path: []const u8,
     try stderr.flush();
 }
 
-fn inspectFile(
-    io: std.Io,
-    backing: std.mem.Allocator,
-    path: []const u8,
-    project_path: ?[]const u8,
-    emit_loop_copy: bool,
-    report_errors: bool,
-    stderr: *std.Io.Writer,
-) !bool {
+fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project_path: ?[]const u8, emit_loop_copy: bool, report_errors: bool, stderr: *std.Io.Writer) !bool {
     var arena = std.heap.ArenaAllocator.init(backing);
 
     defer arena.deinit();
@@ -106,9 +85,7 @@ fn inspectFile(
     const resolved_entry = try std.fs.path.resolve(allocator, &.{ cwd, path });
     var project_opts = loaded.project;
 
-    if (std.mem.endsWith(u8, path, ".zx")) {
-        project_opts.entry = resolved_entry;
-    }
+    if (std.mem.endsWith(u8, path, ".zx")) project_opts.entry = resolved_entry;
 
     const entry_read = sources.readText(io, allocator, project_opts.entry, null) catch |err| {
         if (report_errors) try stderr.print("{s}: read failed ({s})\n", .{ path, @errorName(err) });
@@ -130,9 +107,7 @@ fn inspectFile(
         return false;
     };
 
-    if (!detected.has_rx) {
-        project_opts.compiled_libraries = libs.libraries.items;
-    }
+    if (!detected.has_rx) project_opts.compiled_libraries = libs.libraries.items;
 
     var analyzed = try compiler.analyzeProjectWithCache(allocator, detected.sources, project_opts, &parse_cache);
 
@@ -157,103 +132,13 @@ fn inspectFile(
 
             var exported_ids: std.ArrayList(zx.ir.FunctionId) = .empty;
 
-            for (analyzed.public_functions) |item| {
-                if (item.id) |fn_id| try exported_ids.append(allocator, fn_id);
-            }
+            for (analyzed.public_functions) |item| if (item.id) |fn_id| try exported_ids.append(allocator, fn_id);
 
             const warnings = try compiler.loop_copy.analyze(allocator, backing, program, exported_ids.items);
 
-            for (warnings) |warning| {
-                try compiler.loop_copy.formatWarning(stderr, path, entry_read.source, warning);
-            }
+            for (warnings) |warning| try compiler.loop_copy.formatWarning(stderr, path, entry_read.source, warning);
 
             return true;
         },
     }
-}
-
-fn collectZxFiles(
-    io: std.Io,
-    allocator: std.mem.Allocator,
-    inputs: []const []const u8,
-    strict: bool,
-    stderr: *std.Io.Writer,
-) ![]const []u8 {
-    var files: std.ArrayList([]u8) = .empty;
-
-    errdefer {
-        for (files.items) |path| allocator.free(path);
-
-        files.deinit(allocator);
-    }
-
-    for (inputs) |input| {
-        if (isDirectory(io, input)) {
-            try walkDirectory(io, allocator, input, &files);
-        } else if (std.mem.endsWith(u8, input, ".zx")) {
-            try files.append(allocator, try allocator.dupe(u8, input));
-        } else if (strict) {
-            try stderr.print("{s}: unsupported input for check; expected .zx source or directory\n", .{input});
-
-            return try allocator.alloc([]u8, 0);
-        }
-    }
-
-    std.mem.sort([]u8, files.items, {}, struct {
-        fn less(_: void, a: []const u8, b: []const u8) bool {
-            return std.mem.order(u8, a, b) == .lt;
-        }
-    }.less);
-
-    return files.toOwnedSlice(allocator);
-}
-
-fn walkDirectory(io: std.Io, allocator: std.mem.Allocator, dir_path: []const u8, out: *std.ArrayList([]u8)) !void {
-    var dir = std.Io.Dir.cwd().openDir(io, dir_path, .{ .iterate = true }) catch return;
-
-    defer dir.close(io);
-
-    var subdirs: std.ArrayList([]u8) = .empty;
-
-    defer {
-        for (subdirs.items) |sub| allocator.free(sub);
-
-        subdirs.deinit(allocator);
-    }
-
-    var it = dir.iterate();
-
-    while (try it.next(io)) |entry| {
-        if (entry.kind == .directory) {
-            if (isSkippedDir(entry.name)) continue;
-            try subdirs.append(allocator, try joinPath(allocator, dir_path, entry.name));
-        } else if (entry.kind == .file or entry.kind == .sym_link) {
-            if (!std.mem.endsWith(u8, entry.name, ".zx")) continue;
-            try out.append(allocator, try joinPath(allocator, dir_path, entry.name));
-        }
-    }
-
-    for (subdirs.items) |sub| {
-        try walkDirectory(io, allocator, sub, out);
-    }
-}
-
-fn isDirectory(io: std.Io, path: []const u8) bool {
-    const stat = std.Io.Dir.cwd().statFile(io, path, .{ .follow_symlinks = true }) catch return false;
-
-    return stat.kind == .directory;
-}
-
-fn isSkippedDir(name: []const u8) bool {
-    for (skipped_dirs) |skip| {
-        if (std.mem.eql(u8, name, skip)) return true;
-    }
-
-    return false;
-}
-
-fn joinPath(allocator: std.mem.Allocator, base: []const u8, name: []const u8) ![]u8 {
-    if (std.mem.eql(u8, base, ".")) return allocator.dupe(u8, name);
-
-    return std.fs.path.join(allocator, &.{ base, name });
 }

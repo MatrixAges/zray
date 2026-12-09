@@ -1,0 +1,20 @@
+import type { BuilderState } from "../../program/lower/model"
+import type { LinkState } from "./workflow"
+
+export type Input = {
+    index: u64,
+    builder: BuilderState,
+    evaluation: u32[],
+    expr_id: u32
+}
+
+export type Output = LinkState
+
+export default function (in: Input): Output {
+    return {
+        index: in.index + 1,
+        builder: in.builder,
+        evaluation: in.evaluation.push(in.expr_id)[0],
+        invalid_link: false
+    }
+}

@@ -1,0 +1,179 @@
+import type { Control as ControlTable } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Span } from "../capture/model"
+import type { Shape as ControlShape, Status } from "../control/model"
+import type { Table as WriteTable } from "../control/write/table"
+import type { Actual as BaseFunctions } from "../functions/model"
+import type {
+    CallLink,
+    HostWriteEffect,
+    Reply,
+    Scan,
+    SharedCall
+} from "../statements/traversal/workflow"
+import type { GetterRows, Slots } from "../store/model"
+
+export type CaptureInput = {
+    source: string[],
+    positions: u32[],
+    types: u32[],
+    input_type: u32
+}
+
+export type InlineControl = {
+    root?: u32,
+    control: ControlTable
+}
+
+export type InlineSymbols = {
+    names: string[],
+    types: u32[],
+    span_start: u64[],
+    span_end: u64[]
+}
+
+export type InlineProgram = {
+    function_count: u64,
+    store_count: u64,
+    control: InlineControl,
+    source: InlineSymbols,
+    expressions: Expressions
+}
+
+export type SharedCallSpec = SharedCall
+
+export type LowerCall = {
+    function_id: u32,
+    is_shared: bool,
+    shared?: SharedCallSpec,
+    explicit_input: bool,
+    argument_start: u64,
+    argument_end: u64,
+    argument: InlineProgram,
+    callee_stores: Slots,
+    callee_output_type: u32,
+    getters: GetterRows,
+    getter_span: Span,
+    out_name?: string,
+    loop_field?: u32,
+    loop_predicate?: InlineProgram
+}
+
+export type FlowInput = {
+    shape: ControlShape,
+    step_values: (InlineProgram?)[],
+    step_names: (string?)[],
+    case_values: (InlineProgram?)[],
+    root: u32
+}
+
+export type Input = {
+    flow: FlowInput,
+    capture?: CaptureInput,
+    calls: LowerCall[],
+    base_functions: BaseFunctions,
+    input_type: u32,
+    output_type: u32,
+    void_type: u32,
+    copy_tag: u8,
+    borrowed_tag: u8,
+    retain_metadata: bool
+}
+
+export type SymbolText = {
+    names: string[],
+    borrowed: bool[],
+    ownership: u8[]
+}
+
+export type SymbolLoc = {
+    types: u32[],
+    span_start: u64[],
+    span_end: u64[]
+}
+
+export type ExprCols = Expressions.Pick("kinds", "lhs", "rhs", "types", "spans")
+
+export type ExprTail = {
+    extra: u32[],
+    strings: string[],
+    string_borrowed: bool[]
+}
+
+export type BuilderState = {
+    sym_text: SymbolText,
+    sym_loc: SymbolLoc,
+    exprs: ExprCols,
+    tail: ExprTail,
+    stores: Slots
+}
+
+export type StepCtrl = {
+    reject: bool,
+    paused: bool,
+    reply?: Reply,
+    mapping: u32[]
+}
+
+export type LoopState = {
+    scan: Scan,
+    builder: BuilderState,
+    bindings: u32[],
+    check_initializers: u32[],
+    ctrl: StepCtrl
+}
+
+export type LoopEnv = {
+    req: Input,
+    state: LoopState
+}
+
+export type ValueTarget = {
+    row: u64,
+    borrowed: bool,
+    define_task: bool
+}
+
+export type AdvanceSummary = {
+    scan: Scan,
+    paused: bool,
+    reject: bool,
+    write?: HostWriteEffect,
+    prepare_call?: u64,
+    link_call?: CallLink,
+    constant_count: u32,
+    evaluate_value?: ValueTarget,
+    open_case?: u64
+}
+
+export type Output = {
+    status: Status,
+    reject: bool,
+    block: u32,
+    block_firsts: u32[],
+    block_counts: u32[],
+    table?: WriteTable,
+    builder?: BuilderState,
+    check_initializers: u32[]
+}
+
+export type LinkFulfill = {
+    builder: BuilderState,
+    bindings: u32[],
+    check_initializers: u32[],
+    ctrl: StepCtrl
+}
+
+export type WriteApply = {
+    builder: BuilderState,
+    bindings: u32[],
+    write: HostWriteEffect,
+    mapping: u32[],
+    copy_tag: u8,
+    borrowed_tag: u8
+}
+
+export type WriteResult = {
+    builder: BuilderState,
+    bindings: u32[]
+}

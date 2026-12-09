@@ -1,0 +1,117 @@
+<Module>
+    <Type from="model" as="M" />
+    <Type from="../statements/traversal/workflow" as="Traversal" />
+
+    <Args
+        in={{
+            program: M.InlineProgram?,
+            task_name: string?,
+            define_task: bool,
+            borrow_text: bool,
+            copy_tag: u8,
+            builder: M.BuilderState,
+            bindings: u32[],
+            check_initializers: u32[]
+        }}
+        out={M.LinkFulfill}
+    />
+
+    <If on={$in.program != null}>
+        <Call
+            fn="link_input"
+            in={{
+                program: $in.program,
+                builder: $in.builder,
+                active: $in.bindings,
+                borrow_text: $in.borrow_text,
+                copy_tag: $in.copy_tag
+            }}
+        />
+
+        <Call module="../linking/run" />
+
+        <If
+            on={$ctx.run.rejected != null ||
+                $ctx.run.initial == null ||
+                $ctx.run.linked == null}
+        >
+            <Return
+                value={{
+                    builder: $in.builder,
+                    bindings: $in.bindings,
+                    check_initializers: $in.check_initializers,
+                    ctrl: {
+                        reject: true,
+                        paused: false,
+                        mapping: []
+                    }
+                }}
+            />
+        </If>
+
+        <Call
+            fn="append_inline"
+            in={{
+                builder: $in.builder,
+                table: $in.program.expressions.pick([
+                    "kinds",
+                    "types",
+                    "spans"
+                ]),
+                linking: $ctx.run,
+                borrow_text: $in.borrow_text
+            }}
+        />
+
+        <Call
+            fn="append_task_sym"
+            in={{
+                builder: $ctx.append_inline.builder,
+                define_task: $in.define_task,
+                name: $in.task_name,
+                expr_id: $ctx.append_inline.expr_id,
+                copy_tag: $in.copy_tag
+            }}
+        />
+
+        <Return
+            value={{
+                builder: $ctx.append_task_sym.builder,
+                bindings: $in.bindings,
+                check_initializers: $in.check_initializers,
+                ctrl: {
+                    reject: false,
+                    paused: true,
+                    reply: {
+                        value: {
+                            id: $ctx.append_inline.expr_id,
+                            symbol: $ctx.append_task_sym.symbol_id
+                        },
+                        label: {
+                            id: $ctx.append_inline.expr_id
+                        }
+                    },
+                    mapping: []
+                }
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            builder: $in.builder,
+            bindings: $in.bindings,
+            check_initializers: $in.check_initializers,
+            ctrl: {
+                reject: false,
+                paused: true,
+                reply: {
+                    label: {
+                        id: null
+                    }
+                },
+                mapping: []
+            }
+        }}
+    />
+</Module>

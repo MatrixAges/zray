@@ -1,0 +1,27 @@
+import integers from "std:integer"
+
+import type { Span } from "../capture/model"
+import type { BuilderState } from "./model"
+
+export type Input = {
+    builder: BuilderState,
+    expr_id: u32
+}
+
+export type Output = {
+    span: Span,
+    type_id: u32
+}
+
+export default function (in: Input): Output {
+    const pos = integers.widen(in.expr_id)
+    const exprs = in.builder.exprs
+
+    return {
+        span: {
+            start: exprs.spans[pos * 2],
+            end: exprs.spans[pos * 2 + 1]
+        },
+        type_id: exprs.types[pos]
+    }
+}

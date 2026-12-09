@@ -2,7 +2,6 @@ const std = @import("std");
 const backend = @import("backend_protocol");
 const compiler = @import("compiler");
 const builtin = @import("builtin");
-const lru = @import("lru.zig");
 const source = @import("cli_source");
 const Compile = @import("../compilation/state.zig");
 const project_model = @import("../project.zig");
@@ -289,10 +288,11 @@ pub fn spawnBackend(allocator: std.mem.Allocator, io: std.Io, request: layouts.P
     }
 
     const captured = try backend.spawn(io, allocator, request.argv, &environment, request.request);
+    var lru_arena = std.heap.ArenaAllocator.init(allocator);
 
-    if (lru.extractBuildDigest(request.argv)) |digest| {
-        lru.recordAndPrune(io, allocator, ".zxc/build", digest, lru.default_max_entries);
-    }
+    defer lru_arena.deinit();
+
+    _ = source.build_lru_record_and_prune.executeIn(lru_arena.allocator(), .{ .argv = request.argv, .build_root = ".zxc/build", .max_entries = 16 }, io) catch {};
 
     return .{ .stdout = captured.stdout, .stderr = captured.stderr, .exited = captured.exited };
 }
@@ -312,45 +312,13 @@ fn reportNodeRenderFailure(context: *const Compile.Context, err: error{ OutOfMem
     return .failed;
 }
 
-fn hashU64(hasher: *std.crypto.hash.Blake3, value: u64) void {
-    var encoded: [8]u8 = undefined;
-
-    std.mem.writeInt(u64, &encoded, value, .little);
-    hasher.update(&encoded);
-}
-
-fn hashBytes(hasher: *std.crypto.hash.Blake3, data: []const u8) void {
-    hashU64(hasher, @intCast(data.len));
-    hasher.update(data);
-}
-
 fn fingerprintModules(allocator: std.mem.Allocator, modules: []const compiler.zig.ModuleFile) ![]const u8 {
-    var hasher = std.crypto.hash.Blake3.init(.{});
+    const Spec = std.meta.Elem(source.build_modules_fingerprint.Input);
+    const items = try allocator.alloc(Spec, modules.len);
 
-    hasher.update("zxc.modules.blake3.v1");
-    hashU64(&hasher, @intCast(modules.len));
+    for (modules, items) |module, *slot| slot.* = .{ .name = module.name, .source = module.source, .imports = module.imports };
 
-    for (modules) |module| {
-        hashBytes(&hasher, module.name);
-
-        var source_digest: [32]u8 = undefined;
-
-        std.crypto.hash.Blake3.hash(module.source, &source_digest, .{});
-        hasher.update(&source_digest);
-        hashU64(&hasher, @intCast(module.imports.len));
-
-        for (module.imports) |imp| {
-            hashBytes(&hasher, imp);
-        }
-    }
-
-    var digest: [32]u8 = undefined;
-
-    hasher.final(&digest);
-
-    const hex = std.fmt.bytesToHex(digest, .lower);
-
-    return allocator.dupe(u8, &hex);
+    return source.build_modules_fingerprint.executeIn(allocator, items);
 }
 
 fn fingerprintJson(allocator: std.mem.Allocator, value: anytype) ![]const u8 {

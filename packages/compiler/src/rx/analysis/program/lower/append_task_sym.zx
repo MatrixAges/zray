@@ -1,0 +1,49 @@
+import integers from "std:integer"
+
+import type { BuilderState } from "./model"
+
+export type Input = {
+    builder: BuilderState,
+    define_task: bool,
+    name?: string,
+    expr_id: u32,
+    copy_tag: u8
+}
+
+export type Output = {
+    builder: BuilderState,
+    symbol_id?: u32
+}
+
+export default function (in: Input): Output {
+    if (!in.define_task) {
+        return {
+            builder: in.builder
+        }
+    }
+
+    const { builder, expr_id } = in
+
+    const pos = integers.widen(expr_id)
+    const sym_text = builder.sym_text
+    const sym_loc = builder.sym_loc
+    const exprs = builder.exprs
+    const sym_id = integers.narrow(sym_text.names.length)
+
+    return {
+        builder: {
+            ...builder,
+            sym_text: {
+                names: sym_text.names.push(in.name ?? "")[0],
+                borrowed: sym_text.borrowed.push(false)[0],
+                ownership: sym_text.ownership.push(in.copy_tag)[0]
+            },
+            sym_loc: {
+                types: sym_loc.types.push(exprs.types[pos])[0],
+                span_start: sym_loc.span_start.push(exprs.spans[pos * 2])[0],
+                span_end: sym_loc.span_end.push(exprs.spans[pos * 2 + 1])[0]
+            }
+        },
+        symbol_id: sym_id
+    }
+}

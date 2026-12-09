@@ -1,0 +1,153 @@
+import type { Expressions } from "core/expression_table/model"
+import type { Output as LinkingOutput } from "../linking/workflow"
+import type { BuilderState, SymbolLoc, SymbolText } from "./model"
+
+export type Input = {
+    builder: BuilderState,
+    table: Expressions.Pick("kinds", "types", "spans"),
+    linking: LinkingOutput,
+    borrow_text: bool
+}
+
+export type Output = {
+    builder: BuilderState,
+    expr_id: u32
+}
+
+export default function (in: Input): Output {
+    const initial = in.linking.initial
+    const linked = in.linking.linked
+
+    if (initial == null || linked == null) {
+        return {
+            builder: in.builder,
+            expr_id: 0
+        }
+    }
+
+    const sym_rows = match {
+        in.linking.publication != null => in.linking.publication.symbols,
+        _ => null
+    }
+
+    const next_sym: {
+        sym_text: SymbolText,
+        sym_loc: SymbolLoc
+    }? = match {
+        sym_rows != null => loop({
+            idx: 0,
+            sym_text: in.builder.sym_text,
+            sym_loc: in.builder.sym_loc
+        }, {
+            while: s => s.idx < sym_rows.names.values.length,
+            next: s => {
+                const i = s.idx
+                s.sym_text.names =
+                    s.sym_text.names.push(sym_rows.names.values[i])[0]
+                s.sym_text.borrowed =
+                    s.sym_text.borrowed.push(sym_rows.names.borrowed)[0]
+                s.sym_text.ownership =
+                    s.sym_text.ownership.push(sym_rows.ownership[i])[0]
+                s.sym_loc.types = s.sym_loc.types.push(sym_rows.types[i])[0]
+                s.sym_loc.span_start =
+                    s.sym_loc.span_start.push(sym_rows.span_start[i])[0]
+                s.sym_loc.span_end =
+                    s.sym_loc.span_end.push(sym_rows.span_end[i])[0]
+                s.idx += 1
+            },
+            return: s => ({
+                sym_text: s.sym_text,
+                sym_loc: s.sym_loc
+            })
+        }),
+        _ => null
+    }
+
+    const builder = match {
+        next_sym != null => ({
+            ...in.builder,
+            sym_text: next_sym.sym_text,
+            sym_loc: next_sym.sym_loc
+        }),
+        _ => in.builder
+    }
+
+    const copied_headers = loop({
+        r: 0,
+        exprs: builder.exprs
+    }, {
+        while: rs => rs.r < initial.ranges.length,
+        next: rs => {
+            const range = initial.ranges[rs.r]
+
+            rs.exprs = loop({
+                pos: range.start,
+                exprs: rs.exprs
+            }, {
+                while: it => it.pos < range.end,
+                next: it => {
+                    const p = it.pos
+                    it.exprs.kinds = it.exprs.kinds.push(in.table.kinds[p])[0]
+                    it.exprs.types = it.exprs.types.push(in.table.types[p])[0]
+                    it.exprs.spans = it.exprs.spans
+                        .push(in.table.spans[p * 2])[0]
+                        .push(in.table.spans[p * 2 + 1])[0]
+                    it.pos += 1
+                },
+                return: it => it.exprs
+            })
+
+            rs.r += 1
+        },
+        return: rs => rs.exprs
+    })
+
+    const next_exprs = loop({
+        idx: 0,
+        exprs: copied_headers
+    }, {
+        while: s => s.idx < linked.lhs.length,
+        next: s => {
+            const i = s.idx
+            s.exprs.lhs = s.exprs.lhs.push(linked.lhs[i])[0]
+            s.exprs.rhs = s.exprs.rhs.push(linked.rhs[i])[0]
+            s.idx += 1
+        },
+        return: s => s.exprs
+    })
+
+    const tail_with_extra = loop({
+        idx: 0,
+        tail: builder.tail
+    }, {
+        while: s => s.idx < linked.extra.length,
+        next: s => {
+            s.tail.extra = s.tail.extra.push(linked.extra[s.idx])[0]
+            s.idx += 1
+        },
+        return: s => s.tail
+    })
+
+    const next_tail = loop({
+        idx: 0,
+        tail: tail_with_extra
+    }, {
+        while: s => s.idx < linked.strings.length,
+        next: s => {
+            s.tail.strings = s.tail.strings.push(linked.strings[s.idx])[0]
+            s.tail.string_borrowed =
+                s.tail.string_borrowed.push(in.borrow_text)[0]
+            s.idx += 1
+        },
+        return: s => s.tail
+    })
+
+    return {
+        builder: {
+            ...builder,
+            exprs: next_exprs,
+            tail: next_tail
+        },
+        expr_id: initial.returned
+    }
+}

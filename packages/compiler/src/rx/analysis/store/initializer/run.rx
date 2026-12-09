@@ -3,7 +3,18 @@
 
     <Args in={Initializer.Request} out={Initializer.Outcome} />
 
-    <If on={$in.invalid_link}>
+    <Call
+        fn="init_link"
+        in={{
+            items: $in.items,
+            void_type: $in.void_type,
+            copy_tag: $in.copy_tag
+        }}
+    />
+
+    <Call module="link_items" />
+
+    <If on={$ctx.link_items.invalid_link}>
         <Return
             value={{
                 message: "Store initializer expression cannot be linked"
@@ -22,15 +33,20 @@
     <Call
         fn="object_rows"
         in={[
-            $in.target,
+            {
+                expression: $ctx.link_items.builder.exprs.kinds.length,
+                extra: $ctx.link_items.builder.tail.extra.length,
+                type_id: $in.output_type
+            },
             $ctx.field_positions,
-            $in.evaluation
+            $ctx.link_items.evaluation
         ]}
     />
 
     <Return
         value={{
-            rows: $ctx.object_rows
+            rows: $ctx.object_rows,
+            builder: $ctx.link_items.builder
         }}
     />
 </Module>

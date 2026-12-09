@@ -1,0 +1,19 @@
+<Module>
+    <Args
+        in={{
+            stale: string[],
+            index: u64
+        }}
+        out={bool}
+    />
+
+    <If on={$in.stale.length == 0}>
+        <Return value={false} />
+    </If>
+
+    <Loop on={$in.index < $in.stale.length}>
+        <Call module="prune_step" in={$in} />
+    </Loop>
+
+    <Return value={true} />
+</Module>

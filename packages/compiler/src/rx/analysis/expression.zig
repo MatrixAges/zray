@@ -403,13 +403,6 @@ pub const Condition = struct {
             .indexed => |result| try assumeIndexed(allocator, result.source, result.output.expressions.nodes, result.output.result, present, scope),
         }
     }
-    pub fn assumeValue(allocator: std.mem.Allocator, expression: anytype, present: bool, scope: Facts) zx.Error!void {
-        if (comptime @TypeOf(expression) == *const zx.ast.Expression) return;
-
-        const context = expression.context;
-
-        return assumeIndexed(allocator, context.source, context.storage.expressions.nodes, expression.index, present, scope);
-    }
     fn assumeIndexed(allocator: std.mem.Allocator, source: []const u8, nodes: frontend.binding_path.IndexedNodes, index: u64, present: bool, scope: Facts) zx.Error!void {
         var arena = std.heap.ArenaAllocator.init(allocator);
 
@@ -437,45 +430,4 @@ pub const Condition = struct {
 
         for (outcome.rendered) |text| scope.facts.appendAssumeCapacity(try scope.allocator.dupe(u8, text));
     }
-    pub const Cases = struct {
-        const Parsed = frontend.ExpressionInput.Result;
-        const boolean_domain_size = 2;
-        const Self = @This();
-        allocator: std.mem.Allocator,
-        owner: []const u8,
-        pending: std.ArrayList(Parsed) = .empty,
-        taken: usize = 0,
-        pub fn deinit(self: *Self) void {
-            for (self.pending.items[self.taken..]) |*parsed| parsed.deinit();
-
-            self.pending.deinit(self.allocator);
-        }
-
-        pub fn label(self: *Self, attribute: rx.ast.Attribute) std.mem.Allocator.Error!Parsed {
-            if (self.taken == self.pending.items.len) return Attribute.parseBorrowed(self.allocator, attribute, self.owner);
-
-            const parsed = self.pending.items[self.taken];
-
-            self.taken += 1;
-
-            return parsed;
-        }
-        /// Retains the first labels for normal analysis in source order.
-        pub fn lookAhead(self: *Self, attribute: rx.ast.Attribute) std.mem.Allocator.Error!?bool {
-            const retain = self.pending.items.len < boolean_domain_size;
-
-            if (retain) try self.pending.ensureTotalCapacityPrecise(self.allocator, boolean_domain_size);
-
-            var parsed = try Attribute.parseBorrowed(self.allocator, attribute, self.owner);
-            const truth = boolean(&parsed);
-
-            if (retain) {
-                self.pending.appendAssumeCapacity(parsed);
-            } else {
-                parsed.deinit();
-            }
-
-            return truth;
-        }
-    };
 };

@@ -8,8 +8,6 @@ export default function (in: Input): Output {
 
     const { nodes, tables, base_index } = in.graph
 
-    const base = tables.base
-
     const resolver: Resolver = {
         graph: {
             kinds: nodes.kinds,
@@ -29,13 +27,7 @@ export default function (in: Input): Output {
         done: false,
         ports: in.columns.ports,
         resolver,
-        base_counts: {
-            kinds: base.kinds.length,
-            children: base.children.length,
-            field_names: base.field_names.length,
-            field_types: base.field_types.length,
-            names: base.names.length
-        },
+        base_counts: in.base_counts,
         unresolved: null,
         resolve: null,
         prepared: false,

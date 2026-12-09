@@ -4,7 +4,7 @@ const rx = @import("rx");
 const zx = @import("zx");
 const expression = @import("../expression.zig");
 const Declarations = @import("../project/prepare.zig").Declarations;
-const Builder = @import("../program.zig").Builder;
+const program_host = @import("../program.zig");
 pub const Value = union(enum) { program: zx.ir.Program, diagnostic: expression.Diagnostic };
 
 pub const Options = struct {
@@ -28,20 +28,17 @@ pub fn compile(allocator: std.mem.Allocator, backing: std.mem.Allocator, options
     var buffer: [4096]u8 = undefined;
     var local = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
     const temp = local.allocator();
-    var builder: Builder = .{ .allocator = allocator, .types = options.types.view(), .native_modules = options.native_modules };
-
-    defer builder.linking_scratch.deinit();
-
     var fields = try frontend.types.Fields.init(allocator, items.len);
+    var compiled = try std.ArrayList(expression.Result).initCapacity(temp, items.len);
 
-    _ = try builder.symbol("in", input_type, span);
-    const evaluation = try temp.alloc(u32, items.len);
-    var invalid_link = false;
+    defer {
+        for (compiled.items) |*item| item.deinit();
+
+        compiled.deinit(temp);
+    }
 
     for (items, 0..) |item, position| {
-        const name_attr = Declarations.attribute(item.name);
-        const value_attr = Declarations.attribute(item.value);
-        const type_id = options.field_types[@intCast(item.index)];
+        const name_attr, const value_attr, const type_id = .{ Declarations.attribute(item.name), Declarations.attribute(item.value), options.field_types[@intCast(item.index)] };
         var parsed = try expression.Attribute.parseBorrowed(backing, value_attr.*, options.owner);
 
         defer parsed.deinit();
@@ -51,35 +48,25 @@ pub fn compile(allocator: std.mem.Allocator, backing: std.mem.Allocator, options
             .native_modules = options.native_modules, .alias_columns = options.aliases, .expected = type_id, .scratch_backing = backing,
         }, false);
 
-        defer initial.deinit();
-
         if (initial.value == .diagnostic) {
             var issue = initial.value.diagnostic;
+
             issue.issue = try issue.issue.clone(allocator);
+
+            initial.deinit();
 
             return .{ .diagnostic = issue };
         }
 
         fields.set(position, try allocator.dupe(u8, name_attr.value), type_id);
-
-        if (!invalid_link) {
-            const linked = @import("../program.zig").inlineValue(&builder, initial.value.ir, false) catch |err| {
-                if (err == error.OutOfMemory) return error.OutOfMemory;
-
-                invalid_link = true;
-
-                continue;
-            };
-
-            evaluation[position] = @backingInt(linked);
-        }
+        compiled.appendAssumeCapacity(initial);
     }
 
     var reporter: zx.Reporter = .{};
     var table: frontend.types = .{ .allocator = allocator, .reporter = &reporter, .declarations = &.{}, .items = options.types.* };
     defer options.types.* = table.items;
 
-    const program = finish(&builder, &table, &reporter, &options, fields, evaluation, invalid_link, temp) catch |err| switch (err) {
+    const program = finish(allocator, &table, &reporter, &options, fields, compiled.items, temp) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.InvalidSource => return .{ .diagnostic = .{ .location = options.location, .issue = try reporter.diagnostic.?.clone(allocator) } },
     };
@@ -87,16 +74,16 @@ pub fn compile(allocator: std.mem.Allocator, backing: std.mem.Allocator, options
     return .{ .program = program };
 }
 
-fn finish(builder: *Builder, table: *frontend.types, reporter: *zx.Reporter, options: *const Options, fields: frontend.types.Fields, evaluation: []const u32, invalid_link: bool, temp: std.mem.Allocator) zx.Error!zx.ir.Program {
+fn finish(allocator: std.mem.Allocator, table: *frontend.types, reporter: *zx.Reporter, options: *const Options, fields: frontend.types.Fields, compiled: []const expression.Result, temp: std.mem.Allocator) zx.Error!zx.ir.Program {
     const output = try table.object(fields);
-    const storage = &builder.expressions;
-    const TargetField = @FieldType(entry.ValueInput, "target");
-    const target_val: zx.facade.DerefOne(TargetField) = .{ .expression = storage.count(), .extra = storage.extra.items.len, .type_id = @backingInt(output) };
+    const Item = std.meta.Elem(@FieldType(entry.ValueInput, "items"));
+    const packed_items = try temp.alloc(Item, compiled.len);
+
+    for (compiled, packed_items) |item, *slot| slot.* = program_host.packInlineProgram(Item, &item.value.ir);
 
     const out = entry.executeCanonical(temp, .{
-        .source = fields.names, .canonical = table.get(output).object.names,
-        .target = target_val,
-        .evaluation = evaluation, .invalid_link = invalid_link,
+        .source = fields.names, .canonical = table.get(output).object.names, .items = packed_items,
+        .void_type = @backingInt(input_type), .output_type = @backingInt(output), .copy_tag = @backingInt(zx.ir.SymbolTable.Ownership.Copy),
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => unreachable,
@@ -104,24 +91,28 @@ fn finish(builder: *Builder, table: *frontend.types, reporter: *zx.Reporter, opt
 
     if (out.message) |message| return reporter.fail(.contract, span, message);
 
-    const rows = out.rows.?;
+    const rows, const out_builder = .{ out.rows.?, out.builder.? };
+    var symbols: zx.ir.SymbolStorage, var expressions: zx.ir.ExpressionStorage = .{ .{}, .{} };
 
-    try storage.reserveObject(builder.allocator, rows.rhs, rows.evaluation_count);
+    errdefer { zx.columns.storage.deinit(&symbols, allocator); expressions.deinit(allocator); }
 
-    storage.extra.appendSliceAssumeCapacity(rows.extra_words);
+    try program_host.materializeSymbols(allocator, out_builder.sym_text, out_builder.sym_loc, &symbols);
+    try program_host.materializeExpressions(allocator, out_builder.exprs, out_builder.tail, &expressions);
+    try expressions.reserveObject(allocator, rows.rhs, rows.evaluation_count);
 
-    _ = storage.appendHeader(@fromBackingInt(@backingInt(rows.kind)), rows.lhs, rows.rhs, @fromBackingInt(rows.type_id), span);
+    expressions.extra.appendSliceAssumeCapacity(rows.extra_words);
+
+    _ = expressions.appendHeader(@fromBackingInt(@backingInt(rows.kind)), rows.lhs, rows.rhs, @fromBackingInt(rows.type_id), span);
 
     var program: zx.ir.Program = .{
         .file_name = options.owner, .types = table.items.view(), .native_modules = options.native_modules,
-        .symbols = builder.symbols.view(), .expressions = builder.expressions.view(),
-        .input_type = input_type, .output_type = output,
-        .body = try zx.ir.ControlBody.fromValues(builder.allocator, &.{.{ .result = @fromBackingInt(rows.root) }}),
+        .symbols = zx.columns.storage.items(zx.ir.SymbolTable, &symbols), .expressions = expressions.view(),
+        .input_type = input_type, .output_type = output, .body = try zx.ir.ControlBody.fromValues(allocator, &.{.{ .result = @fromBackingInt(rows.root) }}),
     };
 
-    program.output_ownership = try frontend.analyzeOwnership(builder.allocator, program, reporter);
+    program.output_ownership = try frontend.analyzeOwnership(allocator, program, reporter);
 
-    if (try frontend.validateIr(builder.allocator, program)) |issue| return reporter.fail(issue.code, issue.span, issue.message);
+    if (try frontend.validateIr(allocator, program)) |issue| return reporter.fail(issue.code, issue.span, issue.message);
 
     return program;
 }

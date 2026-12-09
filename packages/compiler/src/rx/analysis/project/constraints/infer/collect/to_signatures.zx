@@ -1,0 +1,78 @@
+import type { Table as TypeTable } from "core/type_table/model"
+import type { Result as SolveResult } from "../../../../inference/solve/model"
+import type { NodeColumns } from "../../../../inference/solve/views"
+import type { Request as SignaturesRequest } from "../../../signatures/model"
+import type { CollectState } from "../model"
+
+export type Input = {
+    base: TypeTable,
+    collect: CollectState,
+    solve: SolveResult
+}
+
+export type Output = SignaturesRequest
+
+export default function (in: Input): Output {
+    const { base, collect, solve } = in
+    const { ports } = collect
+
+    const empty_nodes: NodeColumns = {
+        parents: [],
+        kinds: [],
+        arguments: [],
+        members: [],
+        fields: [],
+        allowed: [],
+        fallback: [],
+        readiness_keys: [],
+        ranks: [],
+        readiness_producers: []
+    }
+
+    const empty_table: TypeTable = {
+        kinds: [],
+        first: [],
+        second: [],
+        labels: [],
+        children: [],
+        field_names: [],
+        field_types: [],
+        names: []
+    }
+
+    return {
+        graph: {
+            nodes: solve.nodes ?? empty_nodes,
+            tables: solve.tables ?? {
+                base: empty_table,
+                delta: empty_table
+            },
+            known: {
+                count: 0,
+                metadata: [],
+                keys: [],
+                values: []
+            },
+            assignment_keys: [],
+            assignment_buckets: [],
+            base_index: solve.base_index
+        },
+        columns: {
+            ports: {
+                inputs: ports.inputs,
+                outputs: ports.outputs,
+                binding_ends: ports.binding_ends,
+                task_ends: ports.task_ends,
+                binding_values: ports.binding_values,
+                task_offsets: ports.task_offsets
+            }
+        },
+        base_counts: {
+            kinds: base.kinds.length,
+            children: base.children.length,
+            field_names: base.field_names.length,
+            field_types: base.field_types.length,
+            names: base.names.length
+        }
+    }
+}

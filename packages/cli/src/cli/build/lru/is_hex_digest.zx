@@ -1,0 +1,31 @@
+import bytes from "std:bytes"
+
+import { digest_hex_len } from "./const"
+
+export type Input = string
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const raw = bytes.fromText(in)
+
+    if (raw.length != digest_hex_len) {
+        return false
+    }
+
+    return loop({
+        idx: 0,
+        ok: true
+    }, {
+        while: s => s.ok && s.idx < raw.length,
+        next: s => {
+            const c = raw[s.idx]
+            const is_digit = c >= 48 && c <= 57
+            const is_hex = c >= 97 && c <= 102
+
+            s.ok = is_digit || is_hex
+            s.idx += 1
+        },
+        return: s => s.ok
+    })
+}

@@ -1,0 +1,32 @@
+import integers from "std:integer"
+
+import type { Span } from "../capture/model"
+import type { Input as GetterInput } from "../linking/store_get/model"
+import type { BuilderState } from "./model"
+
+export type Input = {
+    builder: BuilderState,
+    span: Span,
+    first_constant: u32,
+    copy_tag: u8
+}
+
+export type Output = {
+    builder: BuilderState,
+    spec: GetterInput.Omit("getters", "slots")
+}
+
+export default function (in: Input): Output {
+    const spec: GetterInput.Omit("getters", "slots") = {
+        span: in.span,
+        first_symbol: integers.narrow(in.builder.sym_text.names.length),
+        first_expression: integers.narrow(in.builder.exprs.kinds.length),
+        first_constant: in.first_constant,
+        copy_tag: in.copy_tag
+    }
+
+    return {
+        builder: in.builder,
+        spec
+    }
+}

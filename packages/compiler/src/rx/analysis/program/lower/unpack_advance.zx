@@ -1,0 +1,32 @@
+import integers from "std:integer"
+
+import type { LoopState } from "../statements/traversal/workflow"
+import type { AdvanceSummary } from "./model"
+
+export type Input = LoopState
+
+export type Output = AdvanceSummary
+
+export default function (in: Input): Output {
+    const out = in.outcome
+    const ev = out.evaluate_value
+
+    return {
+        scan: in.scan,
+        paused: in.paused,
+        reject: out.reject,
+        write: out.write,
+        prepare_call: out.prepare_call != null ? integers.widen(out.prepare_call) : null,
+        link_call: out.link_call,
+        constant_count: out.constant_count ?? 0,
+        evaluate_value: match {
+            ev != null => ({
+                row: integers.widen(ev.row),
+                borrowed: ev.borrowed,
+                define_task: ev.define_task
+            }),
+            _ => null
+        },
+        open_case: out.open_case != null ? integers.widen(out.open_case) : null
+    }
+}

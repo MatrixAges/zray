@@ -26,7 +26,7 @@ import type {
     Pending as FlowPending,
     Reply as FlowReply
 } from "../../flow/traversal/operation"
-import type { Table as SignaturesTable } from "../../signatures/model"
+import type { Result as SignaturesResult } from "../../signatures/model"
 import type { Request as PortsRequest } from "../ports/model"
 
 export type GetterList = {
@@ -203,9 +203,9 @@ export type CollectState = {
 }
 
 export type InferOutcome = {
-    nodes: NodeColumns,
-    node_spans: Span[],
-    ports: SignaturesTable,
+    signatures?: SignaturesResult,
+    binding_ends: u64[],
+    task_ends: u64[],
     binding_names: string[],
     case_truths: bool?[][],
     reject?: SpanReject,

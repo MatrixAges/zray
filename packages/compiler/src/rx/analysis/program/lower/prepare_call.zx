@@ -1,0 +1,16 @@
+import type { CallPrepared } from "../statements/traversal/workflow"
+import type { LowerCall } from "./model"
+
+export type Input = LowerCall
+
+export type Output = CallPrepared
+
+export default function (in: Input): Output {
+    return {
+        explicit_input: in.explicit_input,
+        loop_call: in.loop_field != null || in.loop_predicate != null,
+        argument_start: in.argument_start,
+        argument_end: in.argument_end,
+        shared: in.shared
+    }
+}

@@ -1,0 +1,84 @@
+import bytes from "std:bytes"
+import { Kind, readdirMetadata } from "std:fs"
+
+import {
+    skip_docs,
+    skip_git,
+    skip_node_modules,
+    skip_zig_cache,
+    skip_zig_out,
+    skip_zxc
+} from "./const"
+
+export type State = {
+    dirs: string[],
+    files: string[]
+}
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    if (in.dirs.length == 0) {
+        return in
+    }
+
+    const dir_path = in.dirs[in.dirs.length - 1]
+    const rest_dirs = in.dirs.pop()[0]
+
+    const [err, entries] = try readdirMetadata(dir_path)
+
+    if (err != null) {
+        return {
+            dirs: rest_dirs,
+            files: in.files
+        }
+    }
+
+    const scanned = loop({
+        idx: 0,
+        dirs: rest_dirs,
+        files: in.files
+    }, {
+        while: s => s.idx < entries.length,
+        next: s => {
+            const entry = entries[s.idx]
+            const child = match {
+                dir_path == "." => entry.name,
+                _ => `${dir_path}/${entry.name}`
+            }
+            const raw = bytes.fromText(entry.name)
+            const has_zx = raw.length >= 3 &&
+                bytes.startsWithText(raw, raw.length - 3, ".zx")
+            const is_file = entry.kind == Kind.File ||
+                entry.kind == Kind.SymbolicLink
+
+            if (entry.kind == Kind.Directory) {
+                const skip = match entry.name {
+                    skip_git => true,
+                    skip_zig_cache => true,
+                    skip_zxc => true,
+                    skip_zig_out => true,
+                    skip_node_modules => true,
+                    skip_docs => true,
+                    _ => false
+                }
+
+                if (!skip) {
+                    s.dirs = s.dirs.push(child)[0]
+                }
+            } else if (is_file && has_zx) {
+                s.files = s.files.push(child)[0]
+            }
+
+            s.idx += 1
+        },
+        return: s => ({
+            dirs: s.dirs,
+            files: s.files
+        })
+    })
+
+    return scanned
+}

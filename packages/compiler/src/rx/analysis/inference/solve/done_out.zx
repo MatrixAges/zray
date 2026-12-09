@@ -65,6 +65,11 @@ export default function (in: Input): Output {
     return {
         outcome,
         nodes,
-        node_sites
+        node_sites,
+        tables: outcome.tables ?? in.state.meta.env.tables,
+        base_index: match {
+            outcome.base_index != null => outcome.base_index,
+            _ => in.state.meta.env.base_index
+        }
     }
 }

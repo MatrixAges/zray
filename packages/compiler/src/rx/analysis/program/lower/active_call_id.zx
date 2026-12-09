@@ -1,0 +1,27 @@
+import integers from "std:integer"
+
+import { Action } from "../statements/traversal/model"
+
+import type { Scan } from "../statements/traversal/workflow"
+
+export type Input = Scan
+
+export type Output = {
+    call_id: u32,
+    row: u64
+}
+
+export default function (in: Input): Output {
+    const event = in.events[in.row]
+    const pos = integers.widen(event.first + in.offset)
+
+    const call_id = match event.action {
+        Action.Parallel => event.first + in.offset,
+        _ => in.call_ids[pos]
+    }
+
+    return {
+        call_id,
+        row: integers.widen(call_id)
+    }
+}

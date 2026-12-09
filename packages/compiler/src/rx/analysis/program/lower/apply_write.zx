@@ -1,0 +1,150 @@
+import type { SymbolLoc, SymbolText, WriteApply, WriteResult } from "./model"
+
+export type Input = WriteApply
+
+export type Output = WriteResult
+
+export default function (in: Input): Output {
+    const eff = in.write
+    const emit = eff.emit_call
+
+    const seed_extra = match {
+        emit != null => in.builder.tail.extra
+            .push(emit.operands.function_id)[0]
+            .push(
+                emit.operands.argument
+            )[0],
+        _ => in.builder.tail.extra
+    }
+
+    const map_extra = match {
+        emit != null => loop({
+            idx: 0,
+            extra: seed_extra
+        }, {
+            while: s => s.idx < in.mapping.length,
+            next: s => {
+                s.extra = s.extra.push(in.mapping[s.idx])[0]
+                s.idx += 1
+            },
+            return: s => s.extra
+        }),
+        _ => seed_extra
+    }
+
+    const full_extra = match {
+        emit != null => loop({
+            idx: 0,
+            extra: map_extra
+        }, {
+            while: s => s.idx < emit.tail_extra.length,
+            next: s => {
+                s.extra = s.extra.push(emit.tail_extra[s.idx])[0]
+                s.idx += 1
+            },
+            return: s => s.extra
+        }),
+        _ => map_extra
+    }
+
+    const next_exprs = match {
+        emit != null => loop({
+            idx: 0,
+            exprs: in.builder.exprs
+        }, {
+            while: s => s.idx < emit.rows.length,
+            next: s => {
+                const r = emit.rows[s.idx]
+                s.exprs.kinds = s.exprs.kinds.push(r.kind)[0]
+                s.exprs.lhs = s.exprs.lhs.push(r.lhs)[0]
+                s.exprs.rhs = s.exprs.rhs.push(r.rhs)[0]
+                s.exprs.types = s.exprs.types.push(r.type_id)[0]
+                s.exprs.spans = s.exprs.spans.push(r.start)[0].push(r.end)[0]
+                s.idx += 1
+            },
+            return: s => s.exprs
+        }),
+        _ => in.builder.exprs
+    }
+
+    const next_syms: {
+        sym_text: SymbolText,
+        sym_loc: SymbolLoc
+    }? = match {
+        emit != null => loop({
+            idx: 0,
+            sym_text: in.builder.sym_text,
+            sym_loc: in.builder.sym_loc
+        }, {
+            while: s => s.idx < emit.symbols.length,
+            next: s => {
+                const row = emit.symbols[s.idx]
+                s.sym_text.names = s.sym_text.names.push(row.name)[0]
+                s.sym_text.borrowed = s.sym_text.borrowed.push(false)[0]
+                s.sym_text.ownership = s.sym_text.ownership.push(
+                    row.borrowed ? in.borrowed_tag : in.copy_tag
+                )[0]
+                s.sym_loc.types = s.sym_loc.types.push(row.type_id)[0]
+                s.sym_loc.span_start = s.sym_loc.span_start.push(row.start)[0]
+                s.sym_loc.span_end = s.sym_loc.span_end.push(row.end)[0]
+                s.idx += 1
+            },
+            return: s => ({
+                sym_text: s.sym_text,
+                sym_loc: s.sym_loc
+            })
+        }),
+        _ => null
+    }
+
+    const builder = match {
+        next_syms != null => ({
+            ...in.builder,
+            sym_text: next_syms.sym_text,
+            sym_loc: next_syms.sym_loc,
+            exprs: next_exprs,
+            tail: {
+                ...in.builder.tail,
+                extra: full_extra
+            }
+        }),
+        _ => in.builder
+    }
+
+    const empty_bs: u32[] = []
+    const bs = eff.bindings ?? empty_bs
+
+    const with_bs = loop({
+        idx: 0,
+        bindings: in.bindings
+    }, {
+        while: s => s.idx < bs.length,
+        next: s => {
+            s.bindings = s.bindings.push(bs[s.idx])[0]
+            s.idx += 1
+        },
+        return: s => s.bindings
+    })
+
+    const target_restore = eff.restore ?? with_bs.length
+
+    const after_restore = loop({
+        bindings: with_bs
+    }, {
+        while: s => s.bindings.length > target_restore,
+        next: s => {
+            s.bindings = s.bindings.pop()[0]
+        },
+        return: s => s.bindings
+    })
+
+    const bindings = match {
+        eff.binding != null => after_restore.push(eff.binding)[0],
+        _ => after_restore
+    }
+
+    return {
+        builder,
+        bindings
+    }
+}

@@ -1,0 +1,31 @@
+<Module>
+    <Args
+        in={{
+            stale: string[],
+            index: u64
+        }}
+        out={{
+            stale: string[],
+            index: u64
+        }}
+    />
+
+    <Call
+        module="remove_tree"
+        in={{
+            stack: [
+                $in.stale[$in.index]
+            ],
+            visited: [
+                false
+            ]
+        }}
+    />
+
+    <Return
+        value={{
+            stale: $in.stale,
+            index: $in.index + 1
+        }}
+    />
+</Module>

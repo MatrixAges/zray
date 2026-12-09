@@ -1,0 +1,15 @@
+export type Input = {
+    items: u32[],
+    call_id: u32,
+    needed: bool
+}
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    if (!in.needed) {
+        return in.items
+    }
+
+    return in.items.push(in.call_id)[0]
+}

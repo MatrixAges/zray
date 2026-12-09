@@ -22,48 +22,18 @@
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxExecuteStatements}>
-            <Call fn="tagged/program/unwrap_rx_execute_statements" in={$in} />
+        <Case value={Facade.Operation.RxLowerProgram}>
+            <Call fn="tagged/program/unwrap_rx_lower_program" in={$in} />
 
-            <If on={$ctx.unwrap_rx_execute_statements != null}>
+            <If on={$ctx.unwrap_rx_lower_program != null}>
                 <Call
-                    module="../program/statements/traversal/run.rx"
-                    in={$ctx.unwrap_rx_execute_statements}
+                    module="../program/lower/run.rx"
+                    in={$ctx.unwrap_rx_lower_program}
                 />
 
-                <Call fn="tagged/program/wrap_rx_execute_statements" />
+                <Call fn="tagged/program/wrap_rx_lower_program" />
 
-                <Return value={$ctx.wrap_rx_execute_statements} />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.RxInlineExpression}>
-            <Call fn="tagged/program/unwrap_rx_inline_expression" in={$in} />
-
-            <If on={$ctx.unwrap_rx_inline_expression != null}>
-                <Call
-                    module="../program/linking/run.rx"
-                    in={$ctx.unwrap_rx_inline_expression}
-                />
-
-                <Call fn="tagged/program/wrap_rx_inline_expression" />
-
-                <Return value={$ctx.wrap_rx_inline_expression} />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.RxProgramStoreBind}>
-            <Call fn="tagged/program/unwrap_rx_program_store_bind" in={$in} />
-
-            <If on={$ctx.unwrap_rx_program_store_bind != null}>
-                <Call
-                    module="../program/store/bind.rx"
-                    in={$ctx.unwrap_rx_program_store_bind}
-                />
-
-                <Call fn="tagged/program/wrap_rx_program_store_bind" />
-
-                <Return value={$ctx.wrap_rx_program_store_bind} />
+                <Return value={$ctx.wrap_rx_lower_program} />
             </If>
         </Case>
 

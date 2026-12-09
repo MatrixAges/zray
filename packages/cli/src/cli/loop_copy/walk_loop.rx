@@ -1,0 +1,19 @@
+<Module>
+    <Args
+        in={{
+            dirs: string[],
+            files: string[]
+        }}
+        out={string[]}
+    />
+
+    <If on={$in.dirs.length == 0}>
+        <Return value={$in.files} />
+    </If>
+
+    <Loop on={$in.dirs.length > 0}>
+        <Call fn="walk_step" in={$in} />
+    </Loop>
+
+    <Return value={$ctx.walk_step.files} />
+</Module>

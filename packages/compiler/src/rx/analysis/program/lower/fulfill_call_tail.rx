@@ -1,0 +1,131 @@
+<Module>
+    <Type from="model" as="M" />
+    <Type from="../capture/model" as="Capture" />
+    <Type from="../statements/traversal/workflow" as="Traversal" />
+
+    <Args
+        in={{
+            saved_bindings: u64,
+            call_id: u32,
+            call: M.LowerCall,
+            link: Traversal.CallLink,
+            getter_constants: Capture.ConstantColumns?,
+            arg_id: u32,
+            retain_metadata: bool,
+            copy_tag: u8,
+            borrowed_tag: u8,
+            builder: M.BuilderState,
+            bindings: u32[],
+            check_initializers: u32[]
+        }}
+        out={M.LinkFulfill}
+    />
+
+    <If on={$in.call.loop_predicate != null}>
+        <Call
+            fn="arg_meta"
+            in={{
+                builder: $in.builder,
+                expr_id: $in.arg_id
+            }}
+        />
+
+        <Call
+            fn="push_loop_param"
+            in={{
+                builder: $in.builder,
+                type_id: $ctx.arg_meta.type_id,
+                span: $ctx.arg_meta.span,
+                borrowed_tag: $in.borrowed_tag
+            }}
+        />
+
+        <Call
+            fn="link_input"
+            in={{
+                program: $in.call.loop_predicate,
+                builder: $ctx.push_loop_param.builder,
+                active: [
+                    $ctx.push_loop_param.symbol
+                ],
+                borrow_text: false,
+                copy_tag: $in.copy_tag
+            }}
+        />
+
+        <Call module="../linking/run" />
+
+        <If
+            on={$ctx.run.rejected != null ||
+                $ctx.run.initial == null ||
+                $ctx.run.linked == null}
+        >
+            <Return
+                value={{
+                    builder: $ctx.push_loop_param.builder,
+                    bindings: $in.bindings,
+                    check_initializers: $in.check_initializers,
+                    ctrl: {
+                        reject: true,
+                        paused: false,
+                        mapping: []
+                    }
+                }}
+            />
+        </If>
+
+        <Call
+            fn="append_inline"
+            in={{
+                builder: $ctx.push_loop_param.builder,
+                table: $in.call.loop_predicate.expressions.pick([
+                    "kinds",
+                    "types",
+                    "spans"
+                ]),
+                linking: $ctx.run,
+                borrow_text: false
+            }}
+        />
+
+        <Call
+            module="fulfill_call_stores"
+            in={{
+                saved_bindings: $in.saved_bindings,
+                call_id: $in.call_id,
+                call: $in.call,
+                looped: $in.link.looped,
+                check_init: $in.link.check_initializers,
+                getter_constants: $in.getter_constants,
+                arg_id: $in.arg_id,
+                loop_cp: $ctx.push_loop_param.symbol,
+                loop_cond: $ctx.append_inline.expr_id,
+                builder: $ctx.append_inline.builder,
+                bindings: $in.bindings,
+                check_initializers: $in.check_initializers
+            }}
+        />
+
+        <Return value={$ctx.fulfill_call_stores} />
+    </If>
+
+    <Call
+        module="fulfill_call_stores"
+        in={{
+            saved_bindings: $in.saved_bindings,
+            call_id: $in.call_id,
+            call: $in.call,
+            looped: $in.link.looped,
+            check_init: $in.link.check_initializers,
+            getter_constants: $in.getter_constants,
+            arg_id: $in.arg_id,
+            loop_cp: null,
+            loop_cond: null,
+            builder: $in.builder,
+            bindings: $in.bindings,
+            check_initializers: $in.check_initializers
+        }}
+    />
+
+    <Return value={$ctx.fulfill_call_stores} />
+</Module>

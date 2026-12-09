@@ -1,0 +1,99 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import integers from "std:integer"
+
+import { digest_hex_len, magic, max_cap } from "./const"
+import isHexDigest from "./is_hex_digest"
+
+export type Input = {
+    active_digest: string,
+    max_entries: u64,
+    existing?: u8[]
+}
+
+export type Output = {
+    entries: string[],
+    payload: u8[]
+}
+
+export default function (in: Input): Output {
+    const cap = in.max_entries < max_cap ? in.max_entries : max_cap
+    const magic_bytes = bytes.fromText(magic)
+    const header_len = magic_bytes.length + 4
+    const empty_bytes: u8[] = []
+    const data = in.existing ?? empty_bytes
+    const seeded: string[] = [in.active_digest]
+
+    const has_header = data.length >= header_len &&
+        bytes.startsWith(data, 0, magic_bytes)
+
+    const raw_count = match {
+        has_header => integers.widen(bytes.readU32Le(data, magic_bytes.length)),
+        _ => 0
+    }
+
+    const stored = match {
+        has_header && data.length >= header_len + raw_count * digest_hex_len => raw_count,
+        _ => 0
+    }
+
+    const entries = match {
+        stored > 0 => loop({
+            idx: 0,
+            entries: seeded
+        }, {
+            while: s => s.idx < stored && s.entries.length < cap,
+            next: s => {
+                const start = header_len + s.idx * digest_hex_len
+                const slice = bytes.slice(data, start, start + digest_hex_len)
+                const [err, entry] = try encoding.decodeUtf8(slice)
+
+                if (err == null && isHexDigest(entry)) {
+                    const dup = loop({
+                        j: 0,
+                        seen: false
+                    }, {
+                        while: d => !d.seen && d.j < s.entries.length,
+                        next: d => {
+                            d.seen = s.entries[d.j] == entry
+                            d.j += 1
+                        },
+                        return: d => d.seen
+                    })
+
+                    if (!dup) {
+                        s.entries = s.entries.push(entry)[0]
+                    }
+                }
+
+                s.idx += 1
+            },
+            return: s => s.entries
+        }),
+        _ => seeded
+    }
+
+    const count_u32 = integers.narrow(entries.length)
+
+    const empty_chunks: u8[][] = [
+        magic_bytes,
+        bytes.encodeU32Le(count_u32)
+    ]
+
+    const chunks = loop({
+        idx: 0,
+        chunks: empty_chunks
+    }, {
+        while: s => s.idx < entries.length,
+        next: s => {
+            s.chunks = s.chunks.push(bytes.fromText(entries[s.idx]))[0]
+            s.idx += 1
+        },
+        return: s => s.chunks
+    })
+
+    return {
+        entries,
+        payload: bytes.concatAll(chunks)
+    }
+}

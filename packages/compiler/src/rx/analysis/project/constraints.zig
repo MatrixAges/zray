@@ -9,7 +9,6 @@ const Prepared = @import("prepare.zig");
 const Inputs = @import("prepare.zig").CallInputs;
 const names = @import("../call.zig").result_name;
 const Contracts = @import("contracts.zig");
-const Signatures = @import("signatures.zig");
 
 pub const Solver = struct {
     const Derivation = @import("../project.zig").Derivation;
@@ -17,9 +16,7 @@ pub const Solver = struct {
     pub const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxExecuteInference", "rx_execute_inference");
     pub const RuleInput = rule.ValueInput;
     pub const InferInput = zx.facade.DerefOne(@FieldType(RuleInput, "Infer"));
-    pub const SignaturesInput = zx.facade.DerefOne(@FieldType(RuleInput, "Signatures"));
-    pub const GraphStateType = zx.facade.DerefOne(@FieldType(SignaturesInput, "graph"));
-    pub const BaseIndexType = zx.facade.DerefOptional(@FieldType(GraphStateType, "base_index"));
+    pub const BaseIndexType = zx.facade.DerefOptional(@FieldType(InferInput, "base_index"));
 
     pub fn empty(comptime T: type) T {
         var out: T = undefined;
@@ -175,46 +172,7 @@ pub const Solver = struct {
             try types.construction_index.apply(index_allocator, refreshed, &[_]struct { hash: u64, slot: u64 }{});
         }
 
-        const sig_base_view = types.items.view();
-        const sig_base_index = types.construction_index.view(BaseIndexType);
-        const SigTableType = @FieldType(@FieldType(GraphStateType, "tables"), "base");
-
-        const sig_input: SignaturesInput = .{
-            .graph = .{
-                .nodes = infer_out.nodes,
-                .tables = .{ .base = @TypeOf(sig_base_view).borrow(SigTableType, sig_base_view), .delta = emptyStruct(SigTableType) },
-                .known = emptyStruct(@FieldType(GraphStateType, "known")),
-                .assignment_keys = &.{},
-                .assignment_buckets = &.{},
-                .base_index = sig_base_index,
-            },
-            .columns = .{ .ports = infer_out.ports },
-        };
-
-        const sig_out = switch (try callBorrowed(temp, &.{ .Signatures = zx.facade.ref(@FieldType(RuleInput, "Signatures"), &sig_input) })) {
-            .Signatures => |value| value,
-            else => unreachable,
-        };
-
-        if (sig_out.reject) |rej| {
-            const sp = infer_out.node_spans[rej.node];
-
-            if (rej.type_error) return frontend.reportTypeConstruction(&types, .{ .start = 0, .end = 0 }, rej.code, try res_alloc.dupe(u8, rej.message));
-
-            const code = std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), rej.code) orelse unreachable;
-
-            return reporter.fail(code, .{ .start = @intCast(sp.start), .end = @intCast(sp.end) }, try res_alloc.dupe(u8, rej.message));
-        }
-
-        if (sig_out.publication) |plan| {
-            var writer: frontend.type_publication_view = undefined;
-
-            writer.init(.{ .allocator = res_alloc, .payload = res_alloc, .types = &types.items, .origins = null, .text_mode = .Own });
-
-            try writer.commit(plan);
-        }
-
-        const sig_table = sig_out.table.?;
+        const sig_table = infer_out.signatures.?;
         const owned_names = try res_alloc.alloc([]const u8, infer_out.binding_names.len);
 
         for (infer_out.binding_names, owned_names) |name, *slot| slot.* = try res_alloc.dupe(u8, name);
@@ -222,8 +180,8 @@ pub const Solver = struct {
         derivation.frame.resolved = .{
             .inputs = try res_alloc.dupe(u32, sig_table.inputs),
             .outputs = try res_alloc.dupe(u32, sig_table.outputs),
-            .binding_ends = try res_alloc.dupe(u64, infer_out.ports.binding_ends),
-            .task_ends = try res_alloc.dupe(u64, infer_out.ports.task_ends),
+            .binding_ends = try res_alloc.dupe(u64, infer_out.binding_ends),
+            .task_ends = try res_alloc.dupe(u64, infer_out.task_ends),
             .names = owned_names,
             .binding_types = try res_alloc.dupe(u32, sig_table.bindings),
             .task_types = try res_alloc.dupe(u32, sig_table.tasks),

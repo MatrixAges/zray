@@ -1,14 +1,38 @@
+import type { BuilderState, InlineProgram } from "../../program/lower/model"
 import type { Output as ObjectRows, Target } from "./object_rows"
 
 export type Request = {
     source: string[],
     canonical: string[],
-    target: Target,
-    evaluation: u32[],
-    invalid_link: bool
+    items: InlineProgram[],
+    void_type: u32,
+    output_type: u32,
+    copy_tag: u8
 }
 
 export type Outcome = {
     message?: string,
-    rows?: ObjectRows
+    rows?: ObjectRows,
+    builder?: BuilderState
 }
+
+export type LinkState = {
+    index: u64,
+    builder: BuilderState,
+    evaluation: u32[],
+    invalid_link: bool
+}
+
+export type LinkEnv = {
+    items: InlineProgram[],
+    copy_tag: u8,
+    state: LinkState
+}
+
+export type LinkOutcome = {
+    builder: BuilderState,
+    evaluation: u32[],
+    invalid_link: bool
+}
+
+export type RowTarget = Target

@@ -1,0 +1,107 @@
+import type { ConstantColumns } from "../capture/model"
+import type { Output as BindOutput } from "../store/model"
+import type { BuilderState } from "./model"
+
+export type Input = {
+    builder: BuilderState,
+    bindings: u32[],
+    bind: BindOutput
+}
+
+export type Output = {
+    builder: BuilderState,
+    bindings: u32[],
+    saved_bindings: u64,
+    getter_constants?: ConstantColumns
+}
+
+export default function (in: Input): Output {
+    const getters = in.bind.getters
+    const saved_bindings = in.bindings.length
+
+    const base_builder = {
+        ...in.builder,
+        stores: in.bind.slots
+    }
+
+    if (getters == null) {
+        return {
+            builder: base_builder,
+            bindings: in.bindings,
+            saved_bindings
+        }
+    }
+
+    const sym_rows = getters.symbols
+    const borrow_sym = sym_rows.names.borrowed
+
+    const next_sym = loop({
+        idx: 0,
+        sym_text: base_builder.sym_text,
+        sym_loc: base_builder.sym_loc
+    }, {
+        while: s => s.idx < sym_rows.names.values.length,
+        next: s => {
+            const i = s.idx
+            s.sym_text.names = s.sym_text.names.push(sym_rows.names.values[i])[0]
+            s.sym_text.borrowed = s.sym_text.borrowed.push(borrow_sym)[0]
+            s.sym_text.ownership =
+                s.sym_text.ownership.push(sym_rows.ownership[i])[0]
+            s.sym_loc.types = s.sym_loc.types.push(sym_rows.types[i])[0]
+            s.sym_loc.span_start =
+                s.sym_loc.span_start.push(sym_rows.span_start[i])[0]
+            s.sym_loc.span_end =
+                s.sym_loc.span_end.push(sym_rows.span_end[i])[0]
+            s.idx += 1
+        }
+    })
+
+    const ge = getters.expressions
+
+    const next_exprs = loop({
+        idx: 0,
+        exprs: base_builder.exprs
+    }, {
+        while: s => s.idx < ge.kinds.length,
+        next: s => {
+            const i = s.idx
+            s.exprs.kinds = s.exprs.kinds.push(ge.kinds[i])[0]
+            s.exprs.lhs = s.exprs.lhs.push(ge.lhs[i])[0]
+            s.exprs.rhs = s.exprs.rhs.push(ge.rhs[i])[0]
+            s.exprs.types = s.exprs.types.push(ge.types[i])[0]
+            s.exprs.spans = s.exprs.spans
+                .push(ge.spans[i * 2])[0]
+                .push(ge.spans[i * 2 + 1])[0]
+            s.idx += 1
+        },
+        return: s => s.exprs
+    })
+
+    const cs = getters.constants.constant_symbols
+
+    const bindings = loop({
+        idx: 0,
+        bindings: in.bindings
+    }, {
+        while: s => s.idx < cs.length,
+        next: s => {
+            s.bindings = s.bindings.push(cs[s.idx])[0]
+            s.idx += 1
+        },
+        return: s => s.bindings
+    })
+
+    const builder = {
+        ...base_builder,
+        sym_text: next_sym.sym_text,
+        sym_loc: next_sym.sym_loc,
+        exprs: next_exprs
+    }
+
+    return {
+        builder,
+        bindings,
+        saved_bindings,
+        getter_constants: getters.constants
+    }
+}

@@ -1,0 +1,101 @@
+import { Kind, readdirMetadata, rmdir, unlinkIfExists } from "std:fs"
+
+export type State = {
+    stack: string[],
+    visited: bool[]
+}
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    if (in.stack.length == 0) {
+        return in
+    }
+
+    const top = in.stack.length - 1
+    const dir = in.stack[top]
+    const expanded = in.visited[top]
+    const rest_stack = in.stack.pop()[0]
+    const rest_visited = in.visited.pop()[0]
+
+    if (expanded) {
+        const [rm_err, _] = try rmdir(dir)
+
+        const ok = rm_err == null
+
+        if (ok || !ok) {
+            return {
+                stack: rest_stack,
+                visited: rest_visited
+            }
+        }
+    }
+
+    const [rd_err, entries] = try readdirMetadata(dir)
+
+    if (rd_err != null) {
+        return {
+            stack: rest_stack,
+            visited: rest_visited
+        }
+    }
+
+    const empty_dirs: string[] = []
+
+    const scanned = loop({
+        idx: 0,
+        dirs: empty_dirs
+    }, {
+        while: s => s.idx < entries.length,
+        next: s => {
+            const entry = entries[s.idx]
+            const child = `${dir}/${entry.name}`
+
+            if (entry.kind == Kind.Directory) {
+                s.dirs = s.dirs.push(child)[0]
+            } else {
+                const [ul_err, _] = try unlinkIfExists(child)
+                const ignored = ul_err == null
+
+                if (ignored) {
+                    s.dirs = s.dirs
+                }
+            }
+
+            s.idx += 1
+        },
+        return: s => s.dirs
+    })
+
+    if (scanned.length == 0) {
+        const [rm_err, _] = try rmdir(dir)
+
+        const ok = rm_err == null
+
+        if (ok || !ok) {
+            return {
+                stack: rest_stack,
+                visited: rest_visited
+            }
+        }
+    }
+
+    return loop({
+        idx: 0,
+        stack: rest_stack.push(dir)[0],
+        visited: rest_visited.push(true)[0]
+    }, {
+        while: s => s.idx < scanned.length,
+        next: s => {
+            s.stack = s.stack.push(scanned[s.idx])[0]
+            s.visited = s.visited.push(false)[0]
+            s.idx += 1
+        },
+        return: s => ({
+            stack: s.stack,
+            visited: s.visited
+        })
+    })
+}

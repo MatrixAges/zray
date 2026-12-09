@@ -1,0 +1,209 @@
+<Module>
+    <Type from="model" as="M" />
+    <Type from="../control/model" as="Control" />
+
+    <Args in={M.Input} out={M.Output} />
+
+    <Call
+        module="../control/plan"
+        in={{
+            shape: $in.flow.shape,
+            capture: $in.capture,
+            void_output: $in.output_type == $in.void_type
+        }}
+    />
+
+    <If on={$ctx.plan.status != Control.Status.Ready}>
+        <Return
+            value={{
+                status: $ctx.plan.status,
+                reject: false,
+                block: 0,
+                block_firsts: [],
+                block_counts: [],
+                check_initializers: []
+            }}
+        />
+    </If>
+
+    <Call
+        fn="init_builder"
+        in={{
+            input: $in,
+            layout: $ctx.plan
+        }}
+    />
+
+    <Call
+        fn="../statements/traversal/walk"
+        in={{
+            shape: $in.flow.shape.omit([
+                "calls"
+            ]),
+            layout: $ctx.plan.layout,
+            borrow_root: $in.retain_metadata
+        }}
+    />
+
+    <Call
+        fn="pack_traversal"
+        in={{
+            program: $in,
+            layout: $ctx.plan,
+            active: $ctx.init_builder.bindings.length,
+            capture_statement: $ctx.init_builder.capture_statement,
+            capture_constant: $ctx.init_builder.capture_constant
+        }}
+    />
+
+    <Call
+        fn="../statements/traversal/start_scan"
+        in={[
+            $ctx.pack_traversal,
+            $ctx.walk
+        ]}
+    />
+
+    <Call
+        module="loop"
+        in={{
+            req: $in,
+            state: {
+                scan: $ctx.start_scan.scan,
+                builder: $ctx.init_builder.builder,
+                bindings: $ctx.init_builder.bindings,
+                check_initializers: [],
+                ctrl: {
+                    reject: false,
+                    paused: false,
+                    mapping: []
+                }
+            }
+        }}
+    />
+
+    <If on={$ctx.loop.ctrl.reject}>
+        <Return
+            value={{
+                status: Control.Status.Ready,
+                reject: true,
+                block: 0,
+                block_firsts: [],
+                block_counts: [],
+                check_initializers: []
+            }}
+        />
+    </If>
+
+    <Call
+        fn="../statements/traversal/select_block"
+        in={[
+            $ctx.loop.scan,
+            $in.flow.root
+        ]}
+    />
+
+    <If on={$ctx.plan.implicit_return && !$ctx.select_block.finished_implicit}>
+        <Call
+            fn="../control/write/result"
+            in={{
+                writer: $ctx.select_block.control.writer
+            }}
+        />
+
+        <Call
+            fn="../statements/traversal/apply_statement"
+            in={[
+                $ctx.select_block,
+                $ctx.result,
+                $in.flow.root
+            ]}
+        />
+
+        <Call
+            fn="../control/write/block_id"
+            in={{
+                layout: $ctx.apply_statement.control.layout,
+                unit: $in.flow.root
+            }}
+        />
+
+        <Call
+            fn="../control/write/finish_block"
+            in={{
+                control: $ctx.apply_statement.control,
+                block: $ctx.block_id,
+                expected: $ctx.plan.expected
+            }}
+        />
+
+        <If on={!$ctx.finish_block}>
+            <Return
+                value={{
+                    status: Control.Status.Ready,
+                    reject: true,
+                    block: 0,
+                    block_firsts: [],
+                    block_counts: [],
+                    check_initializers: []
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                status: Control.Status.Ready,
+                reject: false,
+                block: $ctx.block_id,
+                block_firsts: $ctx.plan.block_firsts,
+                block_counts: $ctx.plan.block_counts,
+                table: $ctx.apply_statement.table,
+                builder: $ctx.loop.builder,
+                check_initializers: $ctx.loop.check_initializers
+            }}
+        />
+    </If>
+
+    <Call
+        fn="../control/write/block_id"
+        in={{
+            layout: $ctx.select_block.control.layout,
+            unit: $in.flow.root
+        }}
+    />
+
+    <Call
+        fn="../control/write/finish_block"
+        in={{
+            control: $ctx.select_block.control,
+            block: $ctx.block_id,
+            expected: $ctx.plan.expected
+        }}
+    />
+
+    <If on={!$ctx.finish_block}>
+        <Return
+            value={{
+                status: Control.Status.Ready,
+                reject: true,
+                block: 0,
+                block_firsts: [],
+                block_counts: [],
+                check_initializers: []
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            status: Control.Status.Ready,
+            reject: false,
+            block: $ctx.block_id,
+            block_firsts: $ctx.plan.block_firsts,
+            block_counts: $ctx.plan.block_counts,
+            table: $ctx.select_block.table,
+            builder: $ctx.loop.builder,
+            check_initializers: $ctx.loop.check_initializers
+        }}
+    />
+</Module>

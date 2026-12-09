@@ -1,0 +1,129 @@
+import type { Output as ControlOutput } from "../control/model"
+import type { BuilderState, Input as ProgramInput } from "./model"
+
+export type Input = {
+    input: ProgramInput,
+    layout: ControlOutput
+}
+
+export type Output = {
+    builder: BuilderState,
+    bindings: u32[],
+    capture_statement: u32,
+    capture_constant: u32
+}
+
+export default function (in: Input): Output {
+    const { input, layout } = in
+
+    const capture = layout.capture
+
+    if (capture != null) {
+        const syms = capture.symbols
+        const exprs = capture.expressions
+        const sym_count = syms.names.length
+        const empty_bools: bool[] = []
+        const empty_tags: u8[] = []
+
+        const sym_borrowed = loop({
+            idx: 0,
+            out: empty_bools
+        }, {
+            while: s => s.idx < sym_count,
+            next: s => {
+                s.out = s.out.push(false)[0]
+                s.idx += 1
+            },
+            return: s => s.out
+        })
+
+        const sym_ownership = loop({
+            idx: 0,
+            out: empty_tags
+        }, {
+            while: s => s.idx < sym_count,
+            next: s => {
+                s.out = s.out.push(input.copy_tag)[0]
+                s.idx += 1
+            },
+            return: s => s.out
+        })
+
+        return {
+            builder: {
+                sym_text: {
+                    names: syms.names,
+                    borrowed: sym_borrowed,
+                    ownership: sym_ownership
+                },
+                sym_loc: {
+                    types: syms.types,
+                    span_start: syms.span_start,
+                    span_end: syms.span_end
+                },
+                exprs: {
+                    kinds: exprs.kinds,
+                    lhs: exprs.lhs,
+                    rhs: exprs.rhs,
+                    types: exprs.types,
+                    spans: exprs.spans
+                },
+                tail: {
+                    extra: exprs.extra,
+                    strings: [],
+                    string_borrowed: []
+                },
+                stores: {
+                    paths: [],
+                    types: [],
+                    readable: [],
+                    writable: []
+                }
+            },
+            bindings: capture.control.constant_symbols,
+            capture_statement: capture.statement,
+            capture_constant: capture.constant
+        }
+    }
+
+    const bindings: u32[] = match {
+        input.input_type != input.void_type => [0],
+        _ => []
+    }
+
+    return {
+        builder: {
+            sym_text: {
+                names: ["$in"],
+                borrowed: [false],
+                ownership: [input.copy_tag]
+            },
+            sym_loc: {
+                types: [input.input_type],
+                span_start: [0],
+                span_end: [0]
+            },
+            exprs: {
+                kinds: [],
+                lhs: [],
+                rhs: [],
+                types: [],
+                spans: []
+            },
+            tail: {
+                extra: [],
+                strings: [],
+                string_borrowed: []
+            },
+            stores: {
+                paths: [],
+                types: [],
+                readable: [],
+                writable: []
+            }
+        },
+        bindings,
+        capture_statement: 0,
+        capture_constant: 0
+    }
+}

@@ -1,6 +1,4 @@
-import type {
-    Plan
-} from "../../../../zx/analysis/semantic/merging/publication/model"
+import type { Tables } from "core/type_table/model"
 import type {
     TypeHashIndex
 } from "../../../../zx/analysis/semantic/types/index/model"
@@ -191,7 +189,7 @@ export type StepOutcome = {
     field?: FieldEffect,
     register?: RegisterEffect,
     reject?: RejectEffect,
-    publication?: Plan,
+    tables?: Tables,
     resolved_nodes?: ResolvedNode[],
     base_index?: TypeHashIndex
 }
@@ -199,7 +197,9 @@ export type StepOutcome = {
 export type Result = {
     outcome: StepOutcome,
     nodes?: NodeColumns,
-    node_sites?: SpanSite[]
+    node_sites?: SpanSite[],
+    tables?: Tables,
+    base_index?: TypeHashIndex
 }
 
 export type LoopState = {

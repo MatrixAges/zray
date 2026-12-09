@@ -1,0 +1,27 @@
+<Module>
+    <Type from="workflow" as="Workflow" />
+
+    <Args in={Workflow.LinkEnv} out={Workflow.LinkOutcome} />
+
+    <If on={$in.items.length == 0}>
+        <Return
+            value={{
+                builder: $in.state.builder,
+                evaluation: $in.state.evaluation,
+                invalid_link: false
+            }}
+        />
+    </If>
+
+    <Loop on={!$in.state.invalid_link && $in.state.index < $in.items.length}>
+        <Call module="link_step" in={$in} />
+    </Loop>
+
+    <Return
+        value={{
+            builder: $ctx.link_step.state.builder,
+            evaluation: $ctx.link_step.state.evaluation,
+            invalid_link: $ctx.link_step.state.invalid_link
+        }}
+    />
+</Module>

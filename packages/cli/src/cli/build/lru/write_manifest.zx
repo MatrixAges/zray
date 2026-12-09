@@ -1,0 +1,21 @@
+import bytes from "std:bytes"
+import { writeFileAtomic } from "std:fs"
+
+import { manifest_name } from "./const"
+
+export type Input = {
+    build_root: string,
+    payload: u8[]
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [err, _] = try writeFileAtomic({
+        path: bytes.fromText(`${in.build_root}/${manifest_name}`),
+        data: in.payload,
+        make_path: false
+    })
+
+    return err == null
+}

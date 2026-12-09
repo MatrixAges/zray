@@ -1,0 +1,114 @@
+<Module>
+    <Type from="model" as="M" />
+    <Type from="../linking/call/model" as="CallModel" />
+    <Type from="../linking/workflow" as="Linking" />
+    <Type from="../statements/traversal/workflow" as="Traversal" />
+
+    <Args
+        in={{
+            call_id: u32,
+            call: M.LowerCall,
+            link: Traversal.CallLink,
+            constant_count: u32,
+            retain_metadata: bool,
+            copy_tag: u8,
+            borrowed_tag: u8,
+            builder: M.BuilderState,
+            bindings: u32[],
+            check_initializers: u32[]
+        }}
+        out={M.LinkFulfill}
+    />
+
+    <If on={$in.call.getters.count > 0}>
+        <Call
+            fn="getter_spec"
+            in={{
+                builder: $in.builder,
+                span: $in.call.getter_span,
+                first_constant: $in.constant_count,
+                copy_tag: $in.copy_tag
+            }}
+        />
+
+        <Call
+            module="../store/bind"
+            in={{
+                registered: $ctx.getter_spec.builder.stores,
+                source: {
+                    slots: {
+                        paths: [],
+                        types: [],
+                        readable: [],
+                        writable: []
+                    },
+                    getters: $in.call.getters
+                },
+                count: $in.call.getters.count,
+                getters: $ctx.getter_spec.spec
+            }}
+        />
+
+        <If on={!$ctx.bind.compatible || $ctx.bind.getters == null}>
+            <Return
+                value={{
+                    builder: $ctx.getter_spec.builder,
+                    bindings: $in.bindings,
+                    check_initializers: $in.check_initializers,
+                    ctrl: {
+                        reject: true,
+                        paused: false,
+                        mapping: []
+                    }
+                }}
+            />
+        </If>
+
+        <Call
+            fn="append_getters"
+            in={{
+                builder: $ctx.getter_spec.builder,
+                bindings: $in.bindings,
+                bind: $ctx.bind
+            }}
+        />
+
+        <Call
+            module="fulfill_call_body"
+            in={{
+                saved_bindings: $ctx.append_getters.saved_bindings,
+                call_id: $in.call_id,
+                call: $in.call,
+                link: $in.link,
+                getter_constants: $ctx.append_getters.getter_constants,
+                retain_metadata: $in.retain_metadata,
+                copy_tag: $in.copy_tag,
+                borrowed_tag: $in.borrowed_tag,
+                builder: $ctx.append_getters.builder,
+                bindings: $ctx.append_getters.bindings,
+                check_initializers: $in.check_initializers
+            }}
+        />
+
+        <Return value={$ctx.fulfill_call_body} />
+    </If>
+
+    <Call
+        module="fulfill_call_body"
+        in={{
+            saved_bindings: $in.bindings.length,
+            call_id: $in.call_id,
+            call: $in.call,
+            link: $in.link,
+            getter_constants: null,
+            retain_metadata: $in.retain_metadata,
+            copy_tag: $in.copy_tag,
+            borrowed_tag: $in.borrowed_tag,
+            builder: $in.builder,
+            bindings: $in.bindings,
+            check_initializers: $in.check_initializers
+        }}
+    />
+
+    <Return value={$ctx.fulfill_call_body} />
+</Module>

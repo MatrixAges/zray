@@ -1,0 +1,18 @@
+export type Input = {
+    bindings: u32[],
+    target: u64
+}
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    return loop({
+        bindings: in.bindings
+    }, {
+        while: s => s.bindings.length > in.target,
+        next: s => {
+            s.bindings = s.bindings.pop()[0]
+        },
+        return: s => s.bindings
+    })
+}

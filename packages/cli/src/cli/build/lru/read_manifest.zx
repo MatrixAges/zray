@@ -1,0 +1,17 @@
+import { readFileOptional } from "std:fs"
+
+import { manifest_name } from "./const"
+
+export type Input = string
+
+export type Output = u8[]?
+
+export default function (in: Input): Output {
+    const [err, data] = try readFileOptional(`${in}/${manifest_name}`)
+
+    if (err != null) {
+        return null
+    }
+
+    return data
+}

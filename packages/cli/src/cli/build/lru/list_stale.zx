@@ -1,0 +1,51 @@
+import { Kind, readdirMetadata } from "std:fs"
+
+import isHexDigest from "./is_hex_digest"
+
+export type Input = {
+    build_root: string,
+    kept: string[]
+}
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    const [err, dir_entries] = try readdirMetadata(in.build_root)
+
+    const empty: string[] = []
+
+    if (err != null) {
+        return empty
+    }
+
+    return loop({
+        idx: 0,
+        out: empty
+    }, {
+        while: s => s.idx < dir_entries.length,
+        next: s => {
+            const entry = dir_entries[s.idx]
+
+            if (entry.kind == Kind.Directory && isHexDigest(entry.name)) {
+                const is_kept = loop({
+                    j: 0,
+                    matched: false
+                }, {
+                    while: k => !k.matched && k.j < in.kept.length,
+                    next: k => {
+                        k.matched = in.kept[k.j] == entry.name
+                        k.j += 1
+                    },
+                    return: k => k.matched
+                })
+
+                if (!is_kept) {
+                    s.out = s.out.push(`${in.build_root}/${entry.name}`)[0]
+                }
+            }
+
+            s.idx += 1
+        },
+        return: s => s.out
+    })
+}

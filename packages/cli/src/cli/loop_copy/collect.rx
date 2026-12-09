@@ -1,0 +1,39 @@
+<Module>
+    <Args
+        in={{
+            inputs: string[],
+            strict: bool
+        }}
+        out={{
+            files: string[],
+            rejected_input?: string
+        }}
+    />
+
+    <Call fn="classify_inputs" in={$in} />
+
+    <If on={$ctx.classify_inputs.rejected_input != null}>
+        <Return
+            value={{
+                files: [],
+                rejected_input: $ctx.classify_inputs.rejected_input
+            }}
+        />
+    </If>
+
+    <Call
+        module="walk_loop"
+        in={{
+            dirs: $ctx.classify_inputs.dirs,
+            files: $ctx.classify_inputs.files
+        }}
+    />
+
+    <Call fn="sort_paths" />
+
+    <Return
+        value={{
+            files: $ctx.sort_paths
+        }}
+    />
+</Module>

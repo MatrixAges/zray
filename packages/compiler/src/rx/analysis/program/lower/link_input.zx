@@ -1,0 +1,49 @@
+import type { Request as LinkingRequest } from "../linking/workflow"
+import type { BuilderState, InlineProgram } from "./model"
+
+export type Input = {
+    program: InlineProgram,
+    builder: BuilderState,
+    active: u32[],
+    borrow_text: bool,
+    copy_tag: u8
+}
+
+export type Output = LinkingRequest
+
+export default function (in: Input): Output {
+    const { program, builder } = in
+
+    return {
+        plan: {
+            base: builder.exprs.kinds.length,
+            function_count: program.function_count,
+            store_count: program.store_count
+        },
+        control: program.control,
+        scope: {
+            active: in.active,
+            target_names: builder.sym_text.names,
+            target_types: builder.sym_loc.types
+        },
+        source: {
+            names: {
+                values: program.source.names,
+                borrowed: in.borrow_text
+            },
+            types: program.source.types,
+            span_start: program.source.span_start,
+            span_end: program.source.span_end,
+            copy_tag: in.copy_tag
+        },
+        expressions: program.expressions.pick([
+            "kinds",
+            "lhs",
+            "rhs",
+            "extra",
+            "strings"
+        ]),
+        base_extra: builder.tail.extra.length,
+        base_strings: builder.tail.strings.length
+    }
+}

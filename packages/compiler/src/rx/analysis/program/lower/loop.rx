@@ -1,0 +1,14 @@
+<Module>
+    <Type from="model" as="M" />
+
+    <Args in={M.LoopEnv} out={M.LoopState} />
+
+    <Loop
+        on={!$in.state.ctrl.reject &&
+            $in.state.scan.row < $in.state.scan.events.length}
+    >
+        <Call module="step" in={$in} />
+    </Loop>
+
+    <Return value={$ctx.step.state} />
+</Module>

@@ -1,0 +1,34 @@
+import integers from "std:integer"
+
+import type { Unit } from "../linking/unit"
+import type { BuilderState } from "./model"
+
+export type Input = {
+    builder: BuilderState,
+    unit: Unit
+}
+
+export type Output = {
+    builder: BuilderState,
+    expr_id: u32
+}
+
+export default function (in: Input): Output {
+    const exprs = in.builder.exprs
+    const id = integers.narrow(exprs.kinds.length)
+    const u = in.unit
+
+    return {
+        builder: {
+            ...in.builder,
+            exprs: {
+                kinds: exprs.kinds.push(u.kind)[0],
+                lhs: exprs.lhs.push(0)[0],
+                rhs: exprs.rhs.push(0)[0],
+                types: exprs.types.push(u.type_id)[0],
+                spans: exprs.spans.push(u.start)[0].push(u.end)[0]
+            }
+        },
+        expr_id: id
+    }
+}

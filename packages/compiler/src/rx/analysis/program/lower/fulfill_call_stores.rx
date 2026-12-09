@@ -1,0 +1,135 @@
+<Module>
+    <Type from="model" as="M" />
+    <Type from="../capture/model" as="Capture" />
+
+    <Args
+        in={{
+            saved_bindings: u64,
+            call_id: u32,
+            call: M.LowerCall,
+            looped: bool,
+            check_init: bool,
+            getter_constants: Capture.ConstantColumns?,
+            arg_id: u32,
+            loop_cp?: u32,
+            loop_cond?: u32,
+            builder: M.BuilderState,
+            bindings: u32[],
+            check_initializers: u32[]
+        }}
+        out={M.LinkFulfill}
+    />
+
+    <Call
+        fn="pop_bindings"
+        in={{
+            bindings: $in.bindings,
+            target: $in.saved_bindings
+        }}
+    />
+
+    <Call
+        fn="record_initializer"
+        in={{
+            items: $in.check_initializers,
+            call_id: $in.call_id,
+            needed: $in.check_init
+        }}
+    />
+
+    <If on={$in.call.callee_stores.paths.length > 0}>
+        <Call
+            module="../store/bind"
+            in={{
+                registered: $in.builder.stores,
+                source: {
+                    slots: $in.call.callee_stores,
+                    getters: null
+                },
+                count: $in.call.callee_stores.paths.length,
+                getters: null
+            }}
+        />
+
+        <If on={!$ctx.bind.compatible}>
+            <Return
+                value={{
+                    builder: $in.builder,
+                    bindings: $ctx.pop_bindings,
+                    check_initializers: $ctx.record_initializer,
+                    ctrl: {
+                        reject: true,
+                        paused: false,
+                        mapping: []
+                    }
+                }}
+            />
+        </If>
+
+        <Call
+            fn="with_stores"
+            in={{
+                builder: $in.builder,
+                stores: $ctx.bind.slots
+            }}
+        />
+
+        <Call
+            fn="call_request"
+            in={{
+                builder: $ctx.with_stores,
+                call: $in.call,
+                arg_id: $in.arg_id,
+                looped: $in.looped,
+                loop_cp: $in.loop_cp,
+                loop_cond: $in.loop_cond
+            }}
+        />
+
+        <Return
+            value={{
+                builder: $ctx.call_request.builder,
+                bindings: $ctx.pop_bindings,
+                check_initializers: $ctx.record_initializer,
+                ctrl: {
+                    reject: false,
+                    paused: true,
+                    reply: {
+                        call_request: $ctx.call_request.request,
+                        getter_constants: $in.getter_constants
+                    },
+                    mapping: $ctx.bind.mapping
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        fn="call_request"
+        in={{
+            builder: $in.builder,
+            call: $in.call,
+            arg_id: $in.arg_id,
+            looped: $in.looped,
+            loop_cp: $in.loop_cp,
+            loop_cond: $in.loop_cond
+        }}
+    />
+
+    <Return
+        value={{
+            builder: $ctx.call_request.builder,
+            bindings: $ctx.pop_bindings,
+            check_initializers: $ctx.record_initializer,
+            ctrl: {
+                reject: false,
+                paused: true,
+                reply: {
+                    call_request: $ctx.call_request.request,
+                    getter_constants: $in.getter_constants
+                },
+                mapping: []
+            }
+        }}
+    />
+</Module>

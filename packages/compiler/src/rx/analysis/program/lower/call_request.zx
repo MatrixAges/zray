@@ -1,0 +1,49 @@
+import integers from "std:integer"
+
+import type { Input as CallRequest } from "../linking/call/model"
+import type { BuilderState, LowerCall } from "./model"
+
+export type Input = {
+    builder: BuilderState,
+    call: LowerCall,
+    arg_id: u32,
+    looped: bool,
+    loop_cp?: u32,
+    loop_cond?: u32
+}
+
+export type Output = {
+    builder: BuilderState,
+    request: CallRequest
+}
+
+export default function (in: Input): Output {
+    const { builder, call, arg_id } = in
+
+    const pos = integers.widen(arg_id)
+    const spans = builder.exprs.spans
+    const arg_type = builder.exprs.types[pos]
+
+    const request: CallRequest = {
+        start: spans[pos * 2],
+        end: spans[pos * 2 + 1],
+        expression: builder.exprs.kinds.length,
+        extra: builder.tail.extra.length,
+        symbol_count: builder.sym_text.names.length,
+        type_id: in.looped ? arg_type : call.callee_output_type,
+        output_type: call.callee_output_type,
+        function_id: call.function_id,
+        argument: arg_id,
+        store_count: call.callee_stores.paths.length,
+        looped: in.looped,
+        out_name: call.out_name,
+        loop_field: call.loop_field,
+        loop_cond_param: in.loop_cp,
+        loop_condition: in.loop_cond
+    }
+
+    return {
+        builder,
+        request
+    }
+}

@@ -1,0 +1,49 @@
+import bytes from "std:bytes"
+import { Kind, stat } from "std:fs"
+
+export type Input = {
+    inputs: string[],
+    strict: bool
+}
+
+export type Output = {
+    dirs: string[],
+    files: string[],
+    rejected_input?: string
+}
+
+export default function (in: Input): Output {
+    const empty: string[] = []
+    const no_reject: string? = null
+
+    return loop({
+        idx: 0,
+        dirs: empty,
+        files: empty,
+        rejected_input: no_reject
+    }, {
+        while: s => s.rejected_input == null && s.idx < in.inputs.length,
+        next: s => {
+            const path = in.inputs[s.idx]
+            const raw = bytes.fromText(path)
+            const has_zx = raw.length >= 3 &&
+                bytes.startsWithText(raw, raw.length - 3, ".zx")
+            const [err, info] = try stat(path)
+
+            if (err == null && info.kind == Kind.Directory) {
+                s.dirs = s.dirs.push(path)[0]
+            } else if (has_zx) {
+                s.files = s.files.push(path)[0]
+            } else if (in.strict) {
+                s.rejected_input = path
+            }
+
+            s.idx += 1
+        },
+        return: s => ({
+            dirs: s.dirs,
+            files: s.files,
+            rejected_input: s.rejected_input
+        })
+    })
+}
