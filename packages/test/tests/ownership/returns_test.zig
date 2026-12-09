@@ -208,6 +208,15 @@ fn expectNoWeakenInEntry(bundle: *const compiler.zig.ModuleBundle) !void {
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".cap = 0") == null);
 }
 
+fn expectNoWeakenInModulesAndEntry(bundle: *const compiler.zig.ModuleBundle) !void {
+    try expectNoWeakenInEntry(bundle);
+
+    for (bundle.modules) |mod| {
+        try std.testing.expect(std.mem.indexOf(u8, mod.source, "zx_weaken_") == null);
+        try std.testing.expect(std.mem.indexOf(u8, mod.source, ".cap = 0") == null);
+    }
+}
+
 fn expectOnlyFieldAWeakenedInEntry(bundle: *const compiler.zig.ModuleBundle) !void {
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ").b).cap = 0") == null);
 }
@@ -851,6 +860,219 @@ test "borrowed loop field mutated inside while condition preserves original cont
         \\test "runtime output" {
         \\    const out = try entry.callValue(std.testing.allocator);
         \\    try std.testing.expectEqual(@as(u64, 20), out);
+        \\}
+    );
+}
+
+test "read-only loop initial field skips zx_weaken and preserves post-loop exclusive mutation" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const xs: u64[] = [10, 20, 30]
+        \\  const empty: u64[] = []
+        \\  const acc = loop({ data: xs, acc: empty, i: 0 }, {
+        \\    while: s => s.i < s.data.length,
+        \\    next: s => {
+        \\      s.acc = s.acc.push(s.data[s.i] + 1)[0]
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.acc
+        \\  })
+        \\  const [rev, _] = xs.reverse()
+        \\  return acc[0] * 100 + acc[2] + rev[0]
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, expectNoWeakenInEntry,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 1161), out);
+        \\}
+    );
+}
+
+test "read-only loop initial field in spread return omits zx_weaken" {
+    const main_src =
+        \\import updateOwners from "./update"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const orig_ids: u64[] = [2, 4, 6]
+        \\  const orig_owners: u64[] = []
+        \\  const updated = updateOwners({ ids: orig_ids, owners: orig_owners })
+        \\  const [rev, _] = updated.ids.reverse()
+        \\  return rev[0] * 100 + updated.owners[0] + updated.owners[2]
+        \\}
+    ;
+    const update_src =
+        \\export type Input = {
+        \\  ids: u64[],
+        \\  owners: u64[]
+        \\}
+        \\export type Output = Input
+        \\
+        \\export default function (in: Input): Output {
+        \\  const empty: u64[] = []
+        \\  const owners = loop({ input: in, owners: empty, index: 0 }, {
+        \\    while: s => s.index < s.input.ids.length,
+        \\    next: s => {
+        \\      s.owners = s.owners.push(s.input.ids[s.index] * 10)[0]
+        \\      s.index += 1
+        \\    },
+        \\    return: s => s.owners
+        \\  })
+        \\  return {
+        \\    ...in,
+        \\    owners
+        \\  }
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "update.zx", .source = update_src },
+    }, expectNoWeakenInModulesAndEntry,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 680), out);
+        \\}
+    );
+}
+
+test "nested read-only inner loop capturing outer accumulator omits zx_weaken" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const empty: u64[] = []
+        \\  return loop({ acc: empty, step: 1, total: 0 }, {
+        \\    while: outer => outer.step <= 3,
+        \\    next: outer => {
+        \\      outer.acc = outer.acc.push(outer.step * 10)[0]
+        \\      const inner_sum = loop({ items: outer.acc, j: 0, sum: 0 }, {
+        \\        while: inner => inner.j < inner.items.length,
+        \\        next: inner => {
+        \\          inner.sum += inner.items[inner.j]
+        \\          inner.j += 1
+        \\        },
+        \\        return: inner => inner.sum
+        \\      })
+        \\      outer.total += inner_sum
+        \\      outer.step += 1
+        \\    },
+        \\    return: outer => outer.total
+        \\  })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, expectNoWeakenInEntry,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 100), out);
+        \\}
+    );
+}
+
+test "mutated loop initial field preserves outer post-loop read" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const xs: u64[] = [1, 2, 3]
+        \\  const count = loop({ xs, n: 1 }, {
+        \\    while: s => s.n > 0,
+        \\    next: s => {
+        \\      const [rev, _] = s.xs.reverse()
+        \\      s.xs = rev
+        \\      s.n -= 1
+        \\    },
+        \\    return: s => s.n
+        \\  })
+        \\  return xs[0] * 100 + xs[2] * 10 + count
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, null,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 130), out);
+        \\}
+    );
+}
+
+test "aliased read-only and mutated fields in same loop initial preserve read-only field" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const xs: u64[] = [1, 2, 3]
+        \\  return loop({ b: xs, a: xs, n: 1, acc: 0 }, {
+        \\    while: s => s.n > 0,
+        \\    next: s => {
+        \\      const [rev, _] = s.b.reverse()
+        \\      s.b = rev
+        \\      s.acc += s.b[0] * 10 + s.a[0]
+        \\      s.n -= 1
+        \\    },
+        \\    return: s => s.acc
+        \\  })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, null,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 31), out);
+        \\}
+    );
+}
+
+test "loop returning read-only initial field preserves result under post-loop mutation" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const xs: u64[] = [1, 2, 3]
+        \\  const out = loop({ xs, n: 1 }, {
+        \\    while: s => s.n > 0,
+        \\    next: s => {
+        \\      s.n -= 1
+        \\    },
+        \\    return: s => s.xs
+        \\  })
+        \\  const [rev, _] = xs.reverse()
+        \\  return out[0] * 100 + out[2] * 10 + rev[0]
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, null,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 133), out);
         \\}
     );
 }

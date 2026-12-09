@@ -1,0 +1,181 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { after, before, equal } from "./borrow_uses/const"
+import iterationSlotReadOnly from "./iteration_slot_readonly"
+
+import type {
+    Input as Source,
+    IterationEffects,
+    IterationEntry as Entry,
+    Plan
+} from "./model"
+
+export type Input = {
+    source: Source,
+    plan: Plan
+}
+
+export type Output = IterationEffects
+
+export default function (in: Input): Output {
+    const empty_entries: Entry[] = []
+    const expressions = in.source.expressions
+    const total = expressions.kinds.length
+
+    const collect_scope = {
+        kinds: expressions.kinds,
+        time: in.source.nodes.time,
+        finish: in.source.nodes.finish,
+        total
+    }
+
+    const collected = loop({
+        entries: empty_entries,
+        index: 0
+    }, {
+        while: state => state.index < collect_scope.total,
+        next: state => {
+            const i = state.index
+            const match_kind = collect_scope.kinds[i] == ExpressionKind.Iteration
+            const is_live = collect_scope.time[i] != max_u32
+
+            if (match_kind && is_live) {
+                state.entries = state.entries.push({
+                    id: integers.narrow(i),
+                    finish: collect_scope.finish[i]
+                })[0]
+            }
+
+            state.index += 1
+        },
+        return: state => state.entries
+    })
+
+    if (collected.length == 0) {
+        return {
+            offset: [],
+            length: [],
+            readonly: []
+        }
+    }
+
+    const sorted = collected.sort(
+        (left, right) => match {
+            left.finish < right.finish => before,
+            left.finish > right.finish => after,
+            left.id < right.id => before,
+            left.id > right.id => after,
+            _ => equal
+        }
+    )[0]
+
+    const zero: u32 = 0
+    const offset = expressions.kinds.map(kind => max_u32)[0]
+    const length = expressions.kinds.map(kind => zero)[0]
+    const empty_readonly: bool[] = []
+
+    const compute_scope = {
+        source: in.source,
+        plan: in.plan,
+        expressions,
+        counts: in.source.counts,
+        symbols: in.source.symbols,
+        symbol_count: in.source.symbols.length,
+        held: in.source.held,
+        written: in.source.written,
+        sorted
+    }
+
+    const computed = loop({
+        offset,
+        length,
+        readonly: empty_readonly,
+        iter_index: 0,
+        slot: 0,
+        base: zero
+    }, {
+        while: state => state.iter_index < compute_scope.sorted.length,
+        next: state => {
+            const iter = compute_scope.sorted[state.iter_index].id
+            const iter_idx = integers.widen(iter)
+            const lhs = integers.widen(compute_scope.expressions.lhs[iter_idx])
+            const initial = integers.widen(compute_scope.expressions.extra[lhs])
+            const cond_sym =
+                integers.widen(compute_scope.expressions.extra[lhs + 1])
+            const param_sym =
+                integers.widen(compute_scope.expressions.extra[lhs + 2])
+
+            const count = integers.widen(
+                compute_scope
+                    .counts[integers.widen(
+                        compute_scope.expressions.types[iter_idx]
+                    )]
+            )
+
+            const init_count = integers.widen(
+                compute_scope
+                    .counts[integers.widen(
+                        compute_scope.expressions.types[initial]
+                    )]
+            )
+            const cond_count = integers.widen(
+                compute_scope
+                    .counts[integers.widen(
+                        compute_scope.symbols[cond_sym]
+                    )]
+            )
+            const param_count = integers.widen(
+                compute_scope
+                    .counts[integers.widen(
+                        compute_scope.symbols[param_sym]
+                    )]
+            )
+
+            const valid = (
+                - count != 0
+                - and count == init_count
+                - and count == cond_count
+                - and count == param_count
+            )
+
+            if (!valid || state.slot >= count) {
+                if (valid && state.slot == count) {
+                    state.offset[iter_idx] = state.base
+                    state.length[iter_idx] = integers.narrow(count)
+                }
+
+                state.iter_index += 1
+                state.slot = 0
+                state.base = integers.narrow(state.readonly.length)
+            } else {
+                const slot_readonly = iterationSlotReadOnly({
+                    plan: compute_scope.plan,
+                    expressions: compute_scope.expressions,
+                    held: compute_scope.held,
+                    written: compute_scope.written,
+                    iterations: {
+                        offset: state.offset,
+                        length: state.length,
+                        readonly: state.readonly
+                    },
+                    symbols: compute_scope.symbol_count,
+                    iter,
+                    cond_sym,
+                    param_sym,
+                    slot: state.slot
+                })
+
+                state.readonly = state.readonly.push(slot_readonly)[0]
+                state.slot += 1
+            }
+        }
+    })
+
+    return {
+        offset: computed.offset,
+        length: computed.length,
+        readonly: computed.readonly
+    }
+}

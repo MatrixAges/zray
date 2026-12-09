@@ -1,0 +1,138 @@
+import integers from "std:integer"
+
+import { Role } from "../order/model"
+import iterationSiteConsumes from "./iteration_site_consumes"
+
+import type { Expressions } from "core/expression_table/model"
+import type { IterationEffects, Plan } from "./model"
+
+export type Input = {
+    plan: Plan,
+    expressions: Expressions,
+    held: bool[][],
+    written: bool[][],
+    iterations: IterationEffects,
+    symbols: u64,
+    iter: u32,
+    cond_sym: u64,
+    param_sym: u64,
+    slot: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const scope = {
+        plan: in.plan,
+        sites: in.plan.sites,
+        expressions: in.expressions,
+        held: in.held,
+        written: in.written,
+        iterations: in.iterations,
+        iter: in.iter,
+        slot: in.slot
+    }
+
+    const iter_root = in.symbols + integers.widen(in.iter)
+    const iter_first = integers.widen(in.plan.first[iter_root])
+    const iter_end = integers.widen(in.plan.first[iter_root + 1])
+
+    const iter_safe = loop({
+        index: iter_first,
+        safe: true
+    }, {
+        while: state => state.safe && state.index < iter_end,
+        next: state => {
+            const lo = integers.widen(scope.sites.lo[state.index])
+            const hi = integers.widen(scope.sites.hi[state.index])
+
+            if (scope.slot >= lo && scope.slot < hi) {
+                state.safe = false
+            }
+
+            state.index += 1
+        },
+        return: state => state.safe
+    })
+
+    if (!iter_safe) {
+        return false
+    }
+
+    const cond_first = integers.widen(in.plan.first[in.cond_sym])
+    const cond_end = integers.widen(in.plan.first[in.cond_sym + 1])
+
+    const cond_safe = loop({
+        index: cond_first,
+        safe: true
+    }, {
+        while: state => state.safe && state.index < cond_end,
+        next: state => {
+            const lo = integers.widen(scope.sites.lo[state.index])
+            const hi = integers.widen(scope.sites.hi[state.index])
+            const in_range = scope.slot >= lo && scope.slot < hi
+
+            if (
+                in_range &&
+                    iterationSiteConsumes({
+                        plan: scope.plan,
+                        expressions: scope.expressions,
+                        held: scope.held,
+                        written: scope.written,
+                        iterations: scope.iterations,
+                        site: state.index,
+                        slot: scope.slot
+                    })
+            ) {
+                state.safe = false
+            }
+
+            state.index += 1
+        },
+        return: state => state.safe
+    })
+
+    if (!cond_safe) {
+        return false
+    }
+
+    const param_first = integers.widen(in.plan.first[in.param_sym])
+    const param_end = integers.widen(in.plan.first[in.param_sym + 1])
+
+    return loop({
+        index: param_first,
+        safe: true
+    }, {
+        while: state => state.safe && state.index < param_end,
+        next: state => {
+            const lo = integers.widen(scope.sites.lo[state.index])
+            const hi = integers.widen(scope.sites.hi[state.index])
+            const in_range = scope.slot >= lo && scope.slot < hi
+
+            if (in_range) {
+                const same_iter = scope.sites.parent[state.index] == scope.iter
+                const uses_role = scope.sites.role[state.index] == Role.use
+                const zero_delta = scope.sites.delta[state.index] == 0
+                const self_carry = same_iter && uses_role && zero_delta
+
+                if (
+                    !self_carry &&
+                        iterationSiteConsumes({
+                            plan: scope.plan,
+                            expressions: scope.expressions,
+                            held: scope.held,
+                            written: scope.written,
+                            iterations: scope.iterations,
+                            site: state.index,
+                            slot: scope.slot
+                        })
+                ) {
+                    state.safe = false
+                }
+            }
+
+            state.index += 1
+        },
+        return: state => state.safe
+    })
+}

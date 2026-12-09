@@ -6,11 +6,17 @@ import consumes from "./consumes"
 import { Usage } from "./model"
 import slotUsage from "./slot_usage"
 
-import type { Input as Source, Plan, Query } from "./model"
+import type {
+    Input as Source,
+    IterationEffects,
+    Plan,
+    Query
+} from "./model"
 
 export type Input = {
     source: Source,
-    plan: Plan
+    plan: Plan,
+    iterations: IterationEffects
 }
 
 export type Output = Usage[]
@@ -26,7 +32,8 @@ export default function (in: Input): Output {
         def_loop: in.source.def_loop,
         symbols: in.source.symbols.length,
         held: in.source.held,
-        written: in.source.written
+        written: in.source.written,
+        iterations: in.iterations
     }
 
     return loop({
@@ -88,7 +95,9 @@ export default function (in: Input): Output {
                                 repeated => Usage.Shared,
                                 _ => Usage.Linear
                             }
-                            const is_arg = site_role == Role.argument
+                            const is_arg =
+                                site_role == Role.argument ||
+                                site_role == Role.initial
 
                             current.states = loop({
                                 states: current.states,
@@ -143,8 +152,12 @@ export default function (in: Input): Output {
 
                                 const lo = integers.widen(s.sites.lo[s.idx])
                                 const hi = integers.widen(s.sites.hi[s.idx])
-                                const not_uniform =
-                                    r == Role.argument || lo != 0 || hi < s.slot_count
+                                const not_uniform = (
+                                    - r == Role.argument
+                                    - or r == Role.initial
+                                    - or lo != 0
+                                    - or hi < s.slot_count
+                                )
 
                                 if (not_uniform) {
                                     s.uniform = false

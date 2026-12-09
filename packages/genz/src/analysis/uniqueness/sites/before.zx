@@ -1,6 +1,8 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
 
+import { Role } from "../order/model"
+
 import type { Query } from "./model"
 
 export type Input = {
@@ -19,7 +21,12 @@ export default function (in: Input): Output {
     const seen = nodes.time[observation]
     const other_parent = sites.parent[in.observation]
 
-    if (integers.widen(sites.edge[in.observation]) >= in.query.plan.edge_count) {
+    const extended =
+        integers.widen(sites.edge[in.observation]) >=
+        in.query.plan.edge_count ||
+        sites.role[in.observation] == Role.initial
+
+    if (extended) {
         const boundary = match {
             other_parent == max_u32 => observation,
             _ => integers.widen(other_parent)

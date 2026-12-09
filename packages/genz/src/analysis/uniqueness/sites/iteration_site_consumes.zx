@@ -1,0 +1,88 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+
+import { Role } from "../order/model"
+
+import type { Expressions } from "core/expression_table/model"
+import type { IterationEffects, Plan } from "./model"
+
+export type Input = {
+    plan: Plan,
+    expressions: Expressions,
+    held: bool[][],
+    written: bool[][],
+    iterations: IterationEffects,
+    site: u64,
+    slot: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const sites = in.plan.sites
+    const role = sites.role[in.site]
+
+    if (role == Role.observe) {
+        return false
+    }
+
+    const parent = integers.widen(sites.parent[in.site])
+
+    const slot_signed =
+        integers.widenSigned(integers.narrow(in.slot)) + sites.delta[in.site]
+
+    if (role == Role.argument) {
+        if (slot_signed < 0) {
+            return true
+        }
+
+        const callee =
+            integers.widen(
+                in.expressions.extra[integers.widen(
+                    in.expressions.lhs[parent]
+                )]
+            )
+
+        if (callee >= in.held.length || callee >= in.written.length) {
+            return true
+        }
+
+        const target = integers.widen(integers.narrowSigned(slot_signed))
+        const held = in.held[callee]
+        const written = in.written[callee]
+
+        return (
+            - target >= held.length
+            - or held[target]
+            - or target >= written.length
+            - or written[target]
+        )
+    }
+
+    if (role == Role.initial) {
+        if (parent >= in.iterations.offset.length) {
+            return true
+        }
+
+        const base = in.iterations.offset[parent]
+        const limit = integers.widenSigned(in.iterations.length[parent])
+
+        const out_of_bounds = (
+            - base == max_u32
+            - or slot_signed < 0
+            - or slot_signed >= limit
+        )
+
+        if (out_of_bounds) {
+            return true
+        }
+
+        const idx =
+            integers.widen(base) +
+            integers.widen(integers.narrowSigned(slot_signed))
+
+        return !in.iterations.readonly[idx]
+    }
+
+    return true
+}

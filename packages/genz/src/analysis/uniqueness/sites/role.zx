@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { max_u32 } from "core/const"
 
 import { Role } from "../order/model"
 
@@ -17,6 +18,36 @@ export default function (in: Input): Output {
     const sites = query.plan.sites
     const role = sites.role[in.site]
 
+    if (role == Role.initial) {
+        const parent = integers.widen(sites.parent[in.site])
+
+        const slot_signed =
+            integers.widenSigned(in.slot) + sites.delta[in.site]
+
+        if (parent >= query.iterations.offset.length) {
+            return Role.use
+        }
+
+        const base = query.iterations.offset[parent]
+        const limit = integers.widenSigned(query.iterations.length[parent])
+
+        const out_of_bounds = (
+            - base == max_u32
+            - or slot_signed < 0
+            - or slot_signed >= limit
+        )
+
+        if (out_of_bounds) {
+            return Role.use
+        }
+
+        const idx =
+            integers.widen(base) +
+            integers.widen(integers.narrowSigned(slot_signed))
+
+        return query.iterations.readonly[idx] ? Role.observe : Role.use
+    }
+
     if (role != Role.argument) {
         return role
     }
@@ -30,11 +61,13 @@ export default function (in: Input): Output {
             )]
         )
 
-    const slot = integers.widen(
-        integers.narrowSigned(
-            integers.widenSigned(in.slot) + sites.delta[in.site]
-        )
-    )
+    const slot_signed = integers.widenSigned(in.slot) + sites.delta[in.site]
+
+    if (slot_signed < 0) {
+        return Role.use
+    }
+
+    const slot = integers.widen(integers.narrowSigned(slot_signed))
 
     const held = query.held[callee]
     const written = query.written[callee]
