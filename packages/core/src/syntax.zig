@@ -17,21 +17,6 @@ pub const Lexed = struct {
     comments: []const Span,
 };
 
-pub fn isKeyword(name: []const u8) bool {
-    const keywords = [_][]const u8{
-        "export", "type", "default", "function", "const", "if",     "else",
-        "return", "true", "false",   "import",   "enum",  "switch", "null",
-        "let",    "var",  "for",     "while",    "new",   "throw",  "async",
-        "await",  "case", "break",   "match",    "try",   "cancel",
-    };
-
-    for (keywords) |keyword| {
-        if (std.mem.eql(u8, name, keyword)) return true;
-    }
-
-    return false;
-}
-
 pub const Operator = enum {
     coalesce,
     add,
@@ -129,18 +114,6 @@ pub const Borrowed = struct {
             else => Collection.Item,
         };
     }
-
-    pub fn typeKind(reference: anytype) std.meta.Tag(ast.Type) {
-        if (@TypeOf(reference) == *const ast.Type or @TypeOf(reference) == *ast.Type) return std.meta.activeTag(reference.*);
-
-        return reference.view.kind(reference.ref);
-    }
-
-    pub fn bindingName(pattern: anytype) ast.Name {
-        if (@TypeOf(pattern) == *const ast.BindingPattern or @TypeOf(pattern) == *ast.BindingPattern) return pattern.value.name;
-
-        return pattern.name();
-    }
 };
 
 pub const Header = struct {
@@ -183,9 +156,6 @@ pub const Header = struct {
             const item = self.program.imports[index];
 
             return (if (item.source_names.len == 0) item.names else item.source_names)[name];
-        }
-        pub fn constantCount(self: Native) usize {
-            return self.program.constants.len;
         }
         pub fn functionName(self: Native) ?ast.Name {
             return self.program.function_name;

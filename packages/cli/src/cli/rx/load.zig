@@ -51,7 +51,6 @@ pub const State = struct {
         self.call_sources = &.{};
     }
     fn closeFunctions(self: *State) void {
-        if (self.function) |*function| function.deinit();
         if (self.snapshot) |*snapshot| snapshot.deinit();
         if (self.scratch) |*scratch| scratch.deinit();
 
@@ -251,9 +250,7 @@ fn prepareCheckFunction(self: *State, index: u64, calls: []const SelectedCall) !
 
     const scratch = &self.scratch.?;
 
-    if (self.function) |*previous| {
-        previous.deinit();
-
+    if (self.function != null) {
         self.function = null;
         _ = scratch.reset(.retain_capacity);
     }
@@ -261,8 +258,13 @@ fn prepareCheckFunction(self: *State, index: u64, calls: []const SelectedCall) !
     const allocator = scratch.allocator();
     const function = self.loaded.?.data.functions[@intCast(index)];
     const path = try std.fs.path.resolve(allocator, &.{ self.root, function.path });
-    const selections = try allocator.dupe(Selection, calls);
-    self.function = Function.init(allocator, path, function.source, selections);
+
+    self.function = .{
+        .allocator = allocator,
+        .path = path,
+        .source = function.source,
+        .calls = try allocator.dupe(Selection, calls),
+    };
 
     return path;
 }
@@ -320,46 +322,20 @@ const Function = struct {
     calls: []const Selection,
     loaded: project.Loaded = undefined,
     detected: project_sources.Detected = undefined,
-    fn deinit(_: *Function) void {}
-
-    fn init(allocator: std.mem.Allocator, path: []const u8, source: []const u8, calls: []const Selection) Function {
-        return .{
-            .allocator = allocator,
-            .path = path,
-            .source = source,
-            .calls = calls,
-        };
-    }
 };
-
-fn pathWithinDir(path: []const u8, dir: []const u8) bool {
-    if (dir.len == 0 or path.len < dir.len) return false;
-    if (!std.mem.startsWith(u8, path, dir)) return false;
-    if (path.len == dir.len) return true;
-
-    const sep = path[dir.len];
-
-    return sep == '/' or sep == '\\';
-}
-
-fn canReuseRootProject(state: *const State, path: []const u8) bool {
-    if (state.loaded_project == null) return false;
-    if (state.config_path != null) return true;
-    if (!pathWithinDir(path, state.root)) return false;
-
-    for (state.project.package_scopes) |scope| {
-        if (scope.root.len > state.root.len and pathWithinDir(path, scope.root)) {
-            return false;
-        }
-    }
-
-    return true;
-}
 
 fn loadFunctionProject(state: *State, input: *Input) !void {
     const self = &state.function.?;
+    const scope_roots = zx.memory.borrowTextColumn("root", state.project.package_scopes);
+    const reuse_root = @import("cli_source").rx_reuse_root;
 
-    if (canReuseRootProject(state, self.path)) {
+    if (try reuse_root.executeIn(self.allocator, .{
+        .loaded = state.loaded_project != null,
+        .has_config = state.config_path != null,
+        .root = state.root,
+        .path = self.path,
+        .scope_roots = zx.columns.pointer(@FieldType(reuse_root.Input, "scope_roots"), &scope_roots),
+    })) {
         self.loaded = state.loaded_project.?;
         self.loaded.project.entry = self.path;
         input.load_issue = self.loaded.diagnostic;

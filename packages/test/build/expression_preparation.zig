@@ -17,7 +17,7 @@ pub fn add(b: *std.Build, programs: @import("parser_programs.zig").Programs, com
             .imports = &.{
                 .{ .name = "program", .module = program },
                 .{ .name = "zx", .module = frontend.import_table.get("zx").? },
-                .{ .name = "lexer", .module = frontend.import_table.get("lexer").? },
+                .{ .name = "lexer", .module = @import("lexer.zig").module(b, frontend, target, optimize) },
             },
         }) });
 

@@ -1,0 +1,72 @@
+import bytes from "std:bytes"
+import memory from "memory"
+
+import type { TextColumn } from "memory"
+
+export type Input = {
+    loaded: bool,
+    has_config: bool,
+    root: string,
+    path: string,
+    scope_roots: TextColumn
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (!in.loaded) {
+        return false
+    }
+
+    if (in.has_config) {
+        return true
+    }
+
+    const path_bytes = bytes.fromText(in.path)
+    const root_bytes = bytes.fromText(in.root)
+
+    if (root_bytes.length == 0 || path_bytes.length < root_bytes.length) {
+        return false
+    }
+
+    if (!bytes.startsWith(path_bytes, 0, root_bytes)) {
+        return false
+    }
+
+    if (path_bytes.length > root_bytes.length) {
+        const sep = path_bytes[root_bytes.length]
+
+        if (sep != 47 && sep != 92) {
+            return false
+        }
+    }
+
+    return loop({
+        idx: 0,
+        ok: true
+    }, {
+        while: s => s.ok && s.idx < in.scope_roots.count,
+        next: s => {
+            const scope_root = memory.readTextColumn(in.scope_roots, s.idx, false) ?? ""
+            const scope_bytes = bytes.fromText(scope_root)
+            const in_scope_len =
+                scope_bytes.length > root_bytes.length &&
+                path_bytes.length >= scope_bytes.length
+
+            if (in_scope_len && bytes.startsWith(path_bytes, 0, scope_bytes)) {
+                if (path_bytes.length == scope_bytes.length) {
+                    s.ok = false
+                } else {
+                    const sep = path_bytes[scope_bytes.length]
+
+                    if (sep == 47 || sep == 92) {
+                        s.ok = false
+                    }
+                }
+            }
+
+            s.idx += 1
+        },
+        return: s => s.ok
+    })
+}

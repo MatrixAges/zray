@@ -4,16 +4,14 @@
 
     <Args in={Receipt.Input} out={Receipt.Output} />
 
-    <Call fn="content_request" in={$in} />
+    <Call fn="read_receipt" in={$in} />
 
-    <Call fn="index.observe" />
-
-    <If on={$ctx.observe.kind == IO.PathKind.Missing}>
+    <If on={$ctx.read_receipt.missing}>
         <Return value={Receipt.Status.Missing} />
     </If>
 
-    <If on={$ctx.observe.text != null}>
-        <Call fn="decode" in={$ctx.observe.text} />
+    <If on={$ctx.read_receipt.text != null}>
+        <Call fn="decode" in={$ctx.read_receipt.text} />
 
         <If on={$ctx.decode.receipt == null}>
             <Return value={Receipt.Status.InvalidPackageReceipt} />

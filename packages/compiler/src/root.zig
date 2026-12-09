@@ -1,6 +1,5 @@
 const std = @import("std");
 const zx = @import("zx");
-const lint = @import("lint");
 const frontend = @import("frontend");
 const verified = @import("verified_compile.zig");
 pub const ir = zx.ir;
@@ -111,37 +110,6 @@ pub fn compileWithContext(allocator: std.mem.Allocator, source: []const u8, file
             error.UnverifiedContracts => return .{ .diagnostic = .{ .code = .contract, .span = .{ .start = 0, .end = 0 }, .message = "formal contract verification is required before code generation" } },
         } },
     };
-}
-
-pub fn checkSource(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!?Diagnostic {
-    if (std.mem.endsWith(u8, file_name, ".d.zx")) {
-        return switch (try frontend.formatNative(allocator, source)) {
-            .diagnostic => |issue| issue,
-            .source => |formatted| block: {
-                defer allocator.free(formatted.text);
-
-                const span = formatted.first_change orelse break :block null;
-
-                break :block .{
-                    .code = .style,
-                    .span = span,
-                    .message = "enum declarations must use one member per line; run zxc fmt",
-                };
-            },
-        };
-    }
-
-    var parsed = try frontend.parseAnalysisModule(allocator, source, file_name);
-
-    defer parsed.deinit();
-
-    if (std.mem.eql(u8, std.fs.path.basename(file_name), "index.zx") and parsed.diagnostic() == null) {
-        if (parsed.checkBarrel()) |issue| return issue;
-    }
-
-    if (try parsed.check(allocator)) |issue| return try issue.clone(allocator);
-
-    return null;
 }
 
 pub fn checkAndFormatSource(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!Result {

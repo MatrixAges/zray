@@ -1,17 +1,18 @@
+import crypto from "std:crypto"
 import encoding from "std:encoding"
-import { observe, Operation } from "snapshot_host"
+import { readFile } from "std:fs"
 
 export type Input = string
 
 export type Output = string
 
 export default function (in: Input): Output {
-    const path = in
+    const max_bytes: u64 = 1073741824
 
-    const result = observe({
-        operation: Operation.Digest,
-        path
+    const data = readFile({
+        path: in,
+        max_bytes
     })
 
-    return encoding.encodeHex(result.digest)
+    return encoding.encodeHex(crypto.sha256(data))
 }

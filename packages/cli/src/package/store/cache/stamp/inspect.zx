@@ -1,0 +1,124 @@
+import bytes from "std:bytes"
+import { Kind, readdirMetadata, readFile } from "std:fs"
+
+import {
+    digest_width,
+    maximum_unpacked,
+    package_directory,
+    receipt_file,
+    verified_stamp_file
+} from "../../const"
+
+export type Result = {
+    root: string,
+    pending: string[],
+    chunks: u8[][],
+    corrupt: bool,
+    failed: bool,
+    has_stamp: bool,
+    stamp_size: u64
+}
+
+export type Input = string
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const empty_chunks: u8[][] = []
+    const empty_pending: string[] = []
+    const zero_u64: u64 = 0
+    const stamp_len = digest_width + 1 + 64 + 1
+
+    const [dir_err, root_entries] = try readdirMetadata(in)
+
+    if (dir_err != null) {
+        return {
+            root: in,
+            pending: empty_pending,
+            chunks: empty_chunks,
+            corrupt: false,
+            failed: true,
+            has_stamp: false,
+            stamp_size: 0
+        }
+    }
+
+    const inspect = loop({
+        idx: 0,
+        has_receipt: false,
+        has_package: false,
+        has_stamp: false,
+        stamp_size: zero_u64
+    }, {
+        while: s => s.idx < root_entries.length,
+        next: s => {
+            const entry = root_entries[s.idx]
+
+            if (entry.name == receipt_file && entry.kind == Kind.File) {
+                s.has_receipt = true
+            } else if (
+                entry.name == package_directory && entry.kind == Kind.Directory
+            ) {
+                s.has_package = true
+            } else if (entry.name == verified_stamp_file && entry.kind == Kind.File) {
+                s.has_stamp = true
+                s.stamp_size = entry.size ?? zero_u64
+            }
+
+            s.idx += 1
+        },
+        return: s => s.pick([
+            "has_receipt",
+            "has_package",
+            "has_stamp",
+            "stamp_size"
+        ])
+    })
+
+    const has_valid_stamp = inspect.has_stamp && inspect.stamp_size == stamp_len
+
+    if (!inspect.has_receipt || !inspect.has_package) {
+        return {
+            root: in,
+            pending: empty_pending,
+            chunks: empty_chunks,
+            corrupt: false,
+            failed: true,
+            has_stamp: has_valid_stamp,
+            stamp_size: inspect.stamp_size
+        }
+    }
+
+    const [read_err, receipt_bytes] = try readFile({
+        path: `${in}/${receipt_file}`,
+        max_bytes: maximum_unpacked
+    })
+
+    if (read_err != null) {
+        return {
+            root: in,
+            pending: empty_pending,
+            chunks: empty_chunks,
+            corrupt: false,
+            failed: true,
+            has_stamp: has_valid_stamp,
+            stamp_size: inspect.stamp_size
+        }
+    }
+
+    const seed = empty_chunks
+        .push(bytes.encodeU64Le(receipt_bytes.length))[0]
+        .push(
+            receipt_bytes
+        )[0]
+
+    return {
+        root: in,
+        pending: [package_directory],
+        chunks: seed,
+        corrupt: false,
+        failed: false,
+        has_stamp: has_valid_stamp,
+        stamp_size: inspect.stamp_size
+    }
+}

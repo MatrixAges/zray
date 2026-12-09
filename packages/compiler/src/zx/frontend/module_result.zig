@@ -1,7 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
 const ProgramRule = zx.facade.Operation(@import("generated_parser"), "Program", "program");
-const lint = @import("lint");
 const parser = @import("parse.zig");
 const Header = zx.syntax.header;
 const inspection = zx.facade.Operation(@import("generated_parser"), "ProgramInspection", "program_inspection");
@@ -146,11 +145,6 @@ pub const Result = union(enum) {
 
         return if (body) |start| @intCast(start) else null;
     }
-    pub fn metadata(self: *const Self) struct { has_store: bool, function_start: usize } {
-        const outline = inspect(self.text().?, self.syntax(), .Outline, 0, 0);
-
-        return .{ .has_store = outline.has_store.?, .function_start = @intCast(outline.function_start.?) };
-    }
     pub fn checkBarrel(self: *const Self) ?zx.Diagnostic {
         const outline = inspect(self.text().?, self.syntax(), .Outline, 0, 0);
         const message = outline.text orelse return null;
@@ -219,8 +213,14 @@ pub const IndexedSyntax = struct {
     pub fn View(comptime Storage: type) type {
         return struct {
             const Self = @This();
-            pub const TypeView = @import("type_views").Indexed(Storage);
+            pub const TypeView = struct {
+                pub const Ref = union(enum) { node: usize, enumeration: usize };
+                source: []const u8,
+                storage: Storage,
+            };
+
             pub const Model = SyntaxModel(Self);
+
             source: []const u8,
             storage: Storage,
             types: TypeView,
@@ -289,42 +289,6 @@ pub const IndexedSyntax = struct {
                     object: Sequence(.fields),
                     map: Sequence(.map),
                 };
-
-                const selection_rule = zx.facade.Operation(@import("generated_parser"), "SyntaxSelection", "syntax_selection");
-                const Selection = selection_rule.ValueOutput;
-                const SelectionQuery = struct { offset: usize = 0, decode: bool = false, recognize: bool = false };
-
-                fn selectionResult(self: Expression, allocator: std.mem.Allocator, query: SelectionQuery) std.mem.Allocator.Error!Selection {
-                    const Input = selection_rule.ValueInput;
-                    const expressions = self.context.storage.expressions;
-
-                    const input: Input = .{
-                        .source = self.context.source,
-                        .node = self.index,
-                        .offset = query.offset,
-                        .decode = query.decode,
-                        .recognize = query.recognize,
-                        .nodes = zx.columns.slice(@FieldType(Input, "nodes"), expressions.nodes),
-                        .extra_data = expressions.extra_data,
-                    };
-
-                    return zx.columns.invoke(selection_rule.executeCanonical, allocator, &input) catch |err| generationError(err);
-                }
-                pub fn isObjectSelection(self: Expression) bool {
-                    var buffer: [2048]u8 = undefined;
-                    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-                    const result = self.selectionResult(scratch.allocator(), .{ .recognize = true }) catch unreachable;
-
-                    return result.recognized == true;
-                }
-                pub fn selection(self: Expression, allocator: std.mem.Allocator, offset: usize, decode: bool) std.mem.Allocator.Error!struct { names: []const []const u8, issue: ?zx.Diagnostic } {
-                    const result = try self.selectionResult(allocator, .{ .offset = offset, .decode = decode });
-
-                    return .{
-                        .names = result.names,
-                        .issue = if (result.message.len == 0) null else parser.Diagnostics.borrow(result),
-                    };
-                }
                 pub fn read(self: Expression) Value {
                     const context = self.context;
                     const node = context.storage.expressions.nodes[self.index];

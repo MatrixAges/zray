@@ -1,0 +1,184 @@
+import integers from "std:integer"
+import readU32 from "core/column_view/u32"
+import memory from "memory"
+
+import enqueueColumn from "./enqueue_column"
+import enqueueImports from "./enqueue_imports"
+import stripZigSuffix from "./strip_zig"
+
+import type { SelectInput, SelectOutput } from "./model"
+
+export type Input = SelectInput
+
+export type Output = SelectOutput
+
+export default function (in: Input): Output {
+    const empty_list: string[] = []
+    const empty_counts: Map<string, u64> = Map.empty()
+
+    const variants_by_name = loop({
+        row: 0,
+        counts: empty_counts
+    }, {
+        while: s => s.row < in.files.names.count,
+        next: s => {
+            const name = memory.readTextColumn(in.files.names, s.row, false) ?? ""
+            const variants =
+                memory.readTextListColumn(in.files.variants, s.row, false) ?? empty_list
+
+            s.counts = s.counts.set(name, variants.length)[0]
+            s.row += 1
+        },
+        return: s => s.counts
+    })
+
+    const empty_multi: Set<string> = Set.empty()
+    const empty_copied: Map<string, u64> = Map.empty()
+
+    const classified = loop({
+        row: 0,
+        multi_import: empty_multi,
+        copied_by_name: empty_copied
+    }, {
+        while: s => s.row < in.files.names.count,
+        next: s => {
+            const name = memory.readTextColumn(in.files.names, s.row, false) ?? ""
+            const inline_names =
+                memory.readTextListColumn(in.files.inline_names, s.row, false) ??
+                empty_list
+
+            if (inline_names.length != 0) {
+                s.copied_by_name = s.copied_by_name.set(name, s.row)[0]
+            } else {
+                const imports =
+                    memory.readTextListColumn(in.files.imports, s.row, false) ??
+                    empty_list
+                const zero: u64 = 0
+                const total = loop({
+                    idx: 0,
+                    variants: zero
+                }, {
+                    while: it => it.idx < imports.length && it.variants <= 1,
+                    next: it => {
+                        const count = variants_by_name.get(imports[it.idx])
+
+                        if (count != null) {
+                            it.variants += count
+                        }
+
+                        it.idx += 1
+                    },
+                    return: it => it.variants
+                })
+
+                if (total > 1) {
+                    s.multi_import = s.multi_import.add(name)[0]
+                } else {
+                    s.copied_by_name = s.copied_by_name.set(name, s.row)[0]
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => s.pick([
+            "multi_import",
+            "copied_by_name"
+        ])
+    })
+
+    const empty_seen: Set<string> = Set.empty()
+    const empty_queue: string[] = []
+
+    const after_entries = enqueueColumn({
+        column: in.entry_imports,
+        seen: empty_seen,
+        queue: empty_queue
+    })
+
+    const after_support = enqueueColumn({
+        column: in.support_imports,
+        seen: after_entries.seen,
+        queue: after_entries.queue
+    })
+
+    const bfs = loop({
+        cursor: 0,
+        seen: after_support.seen,
+        queue: after_support.queue
+    }, {
+        while: s => s.cursor < s.queue.length,
+        next: s => {
+            const file_row = classified.copied_by_name.get(s.queue[s.cursor])
+
+            if (file_row != null) {
+                const imports =
+                    memory.readTextListColumn(in.files.imports, file_row, false) ??
+                    empty_list
+                const next = enqueueImports({
+                    imports,
+                    seen: s.seen,
+                    queue: s.queue
+                })
+
+                s.seen = next.seen
+                s.queue = next.queue
+            }
+
+            s.cursor += 1
+        },
+        return: s => s.pick([
+            "seen",
+            "queue"
+        ])
+    })
+
+    const empty_decls: Set<string> = Set.empty()
+    const empty_decl_names: string[] = []
+
+    const root_decl_names = loop({
+        idx: 0,
+        decls: empty_decls,
+        names: empty_decl_names
+    }, {
+        while: s => s.idx < bfs.queue.length,
+        next: s => {
+            const decl = stripZigSuffix(bfs.queue[s.idx])
+
+            if (!s.decls.has(decl)) {
+                s.decls = s.decls.add(decl)[0]
+                s.names = s.names.push(decl)[0]
+            }
+
+            s.idx += 1
+        },
+        return: s => s.names
+    })
+
+    const empty_rows: u64[] = []
+
+    const selected_rows = loop({
+        row: 0,
+        rows: empty_rows
+    }, {
+        while: s => s.row < in.units.count,
+        next: s => {
+            const id = integers.widen(readU32({
+                ...in.units.ids,
+                row: s.row
+            }))
+            const name = in.function_names[id]
+
+            if (bfs.seen.has(name) || classified.multi_import.has(name)) {
+                s.rows = s.rows.push(s.row)[0]
+            }
+
+            s.row += 1
+        },
+        return: s => s.rows
+    })
+
+    return {
+        root_decl_names,
+        selected_rows
+    }
+}

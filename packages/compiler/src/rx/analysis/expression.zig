@@ -207,12 +207,12 @@ pub const Scope = struct {
             .indexed => |result| indexed(allocator, result.source, result.output.expressions.nodes, bindings, facts),
         };
     }
-    fn indexed(allocator: std.mem.Allocator, source: []const u8, nodes: frontend.binding_path.IndexedNodes, bindings: Bindings, facts: []const []const u8) std.mem.Allocator.Error!Selection {
+    fn indexed(allocator: std.mem.Allocator, source: []const u8, nodes: anytype, bindings: Bindings, facts: []const []const u8) std.mem.Allocator.Error!Selection {
         const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxExpressionScope", "rx_expression_scope");
 
         const request: rule.ValueInput = .{
             .source = source,
-            .nodes = zx.columns.slice(@FieldType(rule.ValueInput, "nodes"), nodes),
+            .nodes = if (@TypeOf(nodes) == @TypeOf(&.{})) &.{} else zx.columns.slice(@FieldType(rule.ValueInput, "nodes"), nodes),
             .names = bindings.names,
             .types = @ptrCast(bindings.types),
             .facts = facts,
@@ -403,7 +403,7 @@ pub const Condition = struct {
             .indexed => |result| try assumeIndexed(allocator, result.source, result.output.expressions.nodes, result.output.result, present, scope),
         }
     }
-    fn assumeIndexed(allocator: std.mem.Allocator, source: []const u8, nodes: frontend.binding_path.IndexedNodes, index: u64, present: bool, scope: Facts) zx.Error!void {
+    fn assumeIndexed(allocator: std.mem.Allocator, source: []const u8, nodes: anytype, index: u64, present: bool, scope: Facts) zx.Error!void {
         var arena = std.heap.ArenaAllocator.init(allocator);
 
         defer arena.deinit();
@@ -414,7 +414,7 @@ pub const Condition = struct {
 
         const outcome = rule.executeCanonical(scratch.allocator(), .{
             .source = source,
-            .nodes = zx.columns.slice(@FieldType(rule.ValueInput, "nodes"), nodes),
+            .nodes = if (@TypeOf(nodes) == @TypeOf(&.{})) &.{} else zx.columns.slice(@FieldType(rule.ValueInput, "nodes"), nodes),
             .names = scope.bindings,
             .implicit_input = scope.implicit_input,
             .condition = index,

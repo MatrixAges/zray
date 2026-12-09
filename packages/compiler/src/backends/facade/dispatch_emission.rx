@@ -117,13 +117,55 @@
             </If>
         </Case>
 
-        <Case value={Model.Operation.RegularCallsIndex}>
-            <If on={$in.regular_calls_index != null}>
-                <Call module="../zig/regular_calls/index" in={$in.regular_calls_index} />
+        <Case value={Model.Operation.RegularCallsPrepare}>
+            <If on={$in.regular_calls_prepare != null}>
+                <Call fn="../zig/regular_calls/prepare" in={$in.regular_calls_prepare} />
 
                 <Return
                     value={{
-                        regular_calls_index: $ctx.index
+                        regular_calls_prepare: $ctx.prepare
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.RegularCallsScan}>
+            <If on={$in.regular_calls_scan != null}>
+                <Call fn="../zig/regular_calls/scan" in={$in.regular_calls_scan} />
+
+                <Return
+                    value={{
+                        regular_calls_scan: $ctx.scan
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.LibrarySignatureSelect}>
+            <If on={$in.library_signature_select != null}>
+                <Call
+                    fn="../zig/signature_plan/select"
+                    in={$in.library_signature_select}
+                />
+
+                <Return
+                    value={{
+                        library_signature_select: $ctx.select
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.LibrarySignatureAssemble}>
+            <If on={$in.library_signature_assemble != null}>
+                <Call
+                    fn="../zig/signature_plan/assemble"
+                    in={$in.library_signature_assemble}
+                />
+
+                <Return
+                    value={{
+                        library_signature_assemble: $ctx.assemble
                     }}
                 />
             </If>

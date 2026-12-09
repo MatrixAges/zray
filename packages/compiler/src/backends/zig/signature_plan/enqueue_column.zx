@@ -1,0 +1,44 @@
+import memory from "memory"
+
+import enqueueImports from "./enqueue_imports"
+
+import type { ReadColumn } from "memory"
+
+export type Input = {
+    column: ReadColumn,
+    seen: Set<string>,
+    queue: string[]
+}
+
+export type Output = {
+    seen: Set<string>,
+    queue: string[]
+}
+
+export default function (in: Input): Output {
+    const empty: string[] = []
+
+    return loop({
+        row: 0,
+        seen: in.seen,
+        queue: in.queue
+    }, {
+        while: s => s.row < in.column.count,
+        next: s => {
+            const imports = memory.readTextListColumn(in.column, s.row, false) ?? empty
+            const next = enqueueImports({
+                imports,
+                seen: s.seen,
+                queue: s.queue
+            })
+
+            s.seen = next.seen
+            s.queue = next.queue
+            s.row += 1
+        },
+        return: s => s.pick([
+            "seen",
+            "queue"
+        ])
+    })
+}

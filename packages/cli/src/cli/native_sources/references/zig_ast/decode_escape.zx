@@ -1,0 +1,228 @@
+import integers from "std:integer"
+
+export type Input = {
+    source: string,
+    idx: u64,
+    end: u64
+}
+
+export type Output = {
+    bytes: u8[],
+    next: u64,
+    invalid: bool
+}
+
+export default function (in: Input): Output {
+    const empty_bytes: u8[] = []
+
+    const { source, idx, end } = in
+
+    if (idx + 1 >= end) {
+        return {
+            bytes: empty_bytes,
+            next: idx,
+            invalid: true
+        }
+    }
+
+    const esc = source[idx + 1]
+    const self_esc = esc == 92 || esc == 39 || esc == 34
+
+    if (esc == 110) {
+        const nl: u8 = 10
+
+        return {
+            bytes: [nl],
+            next: idx + 2,
+            invalid: false
+        }
+    } else if (esc == 114) {
+        const cr: u8 = 13
+
+        return {
+            bytes: [cr],
+            next: idx + 2,
+            invalid: false
+        }
+    } else if (esc == 116) {
+        const tab: u8 = 9
+
+        return {
+            bytes: [tab],
+            next: idx + 2,
+            invalid: false
+        }
+    } else if (self_esc) {
+        return {
+            bytes: [esc],
+            next: idx + 2,
+            invalid: false
+        }
+    } else if (esc == 120) {
+        if (idx + 3 >= end) {
+            return {
+                bytes: empty_bytes,
+                next: idx,
+                invalid: true
+            }
+        }
+
+        const a = source[idx + 2]
+        const b = source[idx + 3]
+
+        const hi = match {
+            a >= 48 && a <= 57 => a - 48,
+            a >= 97 && a <= 102 => a - 87,
+            a >= 65 && a <= 70 => a - 55,
+            _ => 255
+        }
+
+        const lo = match {
+            b >= 48 && b <= 57 => b - 48,
+            b >= 97 && b <= 102 => b - 87,
+            b >= 65 && b <= 70 => b - 55,
+            _ => 255
+        }
+
+        if (hi >= 16 || lo >= 16) {
+            return {
+                bytes: empty_bytes,
+                next: idx,
+                invalid: true
+            }
+        }
+
+        const byte: u8 = hi * 16 + lo
+
+        return {
+            bytes: [byte],
+            next: idx + 4,
+            invalid: false
+        }
+    } else if (esc == 117) {
+        const has_open = idx + 3 < end && source[idx + 2] == 123
+
+        if (!has_open) {
+            return {
+                bytes: empty_bytes,
+                next: idx,
+                invalid: true
+            }
+        }
+
+        const zero_u64: u64 = 0
+
+        const u_scan = loop({
+            k: idx + 3,
+            code: zero_u64,
+            digits: 0,
+            done: false,
+            bad: false
+        }, {
+            while: u => !u.done && !u.bad && u.k < end,
+            next: u => {
+                const d = source[u.k]
+
+                if (d == 125) {
+                    u.done = true
+                } else {
+                    const val = match {
+                        d >= 48 && d <= 57 => d - 48,
+                        d >= 97 && d <= 102 => d - 87,
+                        d >= 65 && d <= 70 => d - 55,
+                        _ => 255
+                    }
+
+                    if (val >= 16 || u.digits >= 6) {
+                        u.bad = true
+                    } else {
+                        u.code = u.code * 16 + integers.widenByte(val)
+                        u.digits += 1
+                        u.k += 1
+                    }
+                }
+            },
+            return: u => u.pick([
+                "k",
+                "code",
+                "digits",
+                "done",
+                "bad"
+            ])
+        })
+
+        const valid_uni = u_scan.done && !u_scan.bad && u_scan.digits > 0
+        const in_range = u_scan.code <= 1114111
+        const is_surr = u_scan.code >= 55296 && u_scan.code <= 57343
+        const ok_uni = valid_uni && in_range && !is_surr
+
+        if (!ok_uni) {
+            return {
+                bytes: empty_bytes,
+                next: idx,
+                invalid: true
+            }
+        }
+
+        const cp = u_scan.code
+        const zero_u8: u8 = 0
+
+        if (cp < 128) {
+            const [err0, b0] = try integers.narrowByte(cp)
+
+            return {
+                bytes: [b0 ?? zero_u8],
+                next: u_scan.k + 1,
+                invalid: false
+            }
+        } else if (cp < 2048) {
+            const [err0, b0] = try integers.narrowByte(192 + (cp / 64))
+            const [err1, b1] = try integers.narrowByte(128 + (cp % 64))
+
+            return {
+                bytes: [
+                    b0 ?? zero_u8,
+                    b1 ?? zero_u8
+                ],
+                next: u_scan.k + 1,
+                invalid: false
+            }
+        } else if (cp < 65536) {
+            const [err0, b0] = try integers.narrowByte(224 + (cp / 4096))
+            const [err1, b1] = try integers.narrowByte(128 + ((cp / 64) % 64))
+            const [err2, b2] = try integers.narrowByte(128 + (cp % 64))
+
+            return {
+                bytes: [
+                    b0 ?? zero_u8,
+                    b1 ?? zero_u8,
+                    b2 ?? zero_u8
+                ],
+                next: u_scan.k + 1,
+                invalid: false
+            }
+        }
+
+        const [err0, b0] = try integers.narrowByte(240 + (cp / 262144))
+        const [err1, b1] = try integers.narrowByte(128 + ((cp / 4096) % 64))
+        const [err2, b2] = try integers.narrowByte(128 + ((cp / 64) % 64))
+        const [err3, b3] = try integers.narrowByte(128 + (cp % 64))
+
+        return {
+            bytes: [
+                b0 ?? zero_u8,
+                b1 ?? zero_u8,
+                b2 ?? zero_u8,
+                b3 ?? zero_u8
+            ],
+            next: u_scan.k + 1,
+            invalid: false
+        }
+    }
+
+    return {
+        bytes: empty_bytes,
+        next: idx,
+        invalid: true
+    }
+}

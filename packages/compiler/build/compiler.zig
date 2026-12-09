@@ -5,7 +5,6 @@ pub const ModuleBinding = struct { metadata: entries.ModuleEntry, module: *std.B
 pub const ParserModules = struct {
     host_metadata: *std.Build.Step.Compile,
     standard: *std.Build.Module,
-    type_views: *std.Build.Module,
     nominal_data: *std.Build.Module,
     bindings: []const ModuleBinding,
     execution: *std.Build.Module,
@@ -22,13 +21,12 @@ pub const ParserModules = struct {
 
 pub const Modules = struct { frontend: *std.Build.Module, compiler: *std.Build.Module };
 
-pub fn create(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, core: *std.Build.Module, lexer: *std.Build.Module, parser: ParserModules, lint: *std.Build.Module) Modules {
+pub fn create(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, core: *std.Build.Module, parser: ParserModules, lint: *std.Build.Module) Modules {
     const frontend = b.createModule(.{
         .root_source_file = b.path("src/zx/frontend.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "lexer", .module = lexer },
             .{ .name = "zx", .module = core },
             .{ .name = "dsl", .module = b.dependency("dsl", .{ .target = target, .optimize = optimize }).module("dsl") },
             .{ .name = "lint", .module = lint },
@@ -36,7 +34,6 @@ pub fn create(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
         },
     });
 
-    frontend.addImport("type_views", parser.type_views);
     frontend.addImport("nominal_data", parser.nominal_data);
 
     frontend.addImport("xml_adapter", b.createModule(.{
@@ -101,15 +98,6 @@ pub fn create(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
 pub fn nominalData(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, core: *std.Build.Module) *std.Build.Module {
     return b.createModule(.{
         .root_source_file = b.path("src/zx/modules/nominal_origins/root.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{.{ .name = "zx", .module = core }},
-    });
-}
-
-pub fn typeViews(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, core: *std.Build.Module) *std.Build.Module {
-    return b.createModule(.{
-        .root_source_file = b.path("src/zx/analysis/types/view.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{.{ .name = "zx", .module = core }},

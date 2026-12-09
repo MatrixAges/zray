@@ -166,11 +166,3 @@ fn parseWithMode(comptime indexed: bool, copy_input: bool, allocator: std.mem.Al
 fn failed(arena: std.heap.ArenaAllocator, issue: zx.Diagnostic) InputResult {
     return .{ .native = .{ .arena = arena, .value = .{ .diagnostic = issue } } };
 }
-
-pub fn parseInteger(_: std.mem.Allocator, source: []const u8) std.mem.Allocator.Error!?u64 {
-    const rule = zx.facade.OperationWith(@import("generated_frontend_modules_facade"), "Integer", "integer", .{ .wrap_out = true });
-    var buffer: [2048]u8 = undefined;
-    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-
-    return rule.executeCanonical(scratch.allocator(), source) catch unreachable;
-}

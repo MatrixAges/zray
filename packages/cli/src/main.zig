@@ -190,12 +190,5 @@ fn invalid(writer: *std.Io.Writer, message: []const u8) !bool {
 }
 
 fn usage(writer: *std.Io.Writer) std.Io.Writer.Error!void {
-    try writer.writeAll(package_usage.manifest_usage ++ package_usage.init_usage ++ package_usage.install_usage);
-    try writer.writeAll("zxc lint <source.zx|source.rx|pkg.yaml|pkg.lock.json> [--kind manifest|index|lock] [--warn-loop-copy]\nzxc lint <source.zx|source.rx|pkg.yaml> --semantic [--project pkg.yaml] [--warn-loop-copy]\nzxc check <source.zx|dir> [--project pkg.yaml] [--warn-loop-copy]\nzxc lint pkg.yaml --workspace\n");
-    try writer.writeAll("Options for compile/build/verify/fpga: --no-cache --cache-stats\n");
-    try writer.writeAll("build --watch --run [-- application arguments]: restart native app after successful builds; stdin closed, stdout/stderr inherited\n");
-    try writer.writeAll("zxc verify <pkg.yaml> [--solver z3] [--out query.smt2]: verify all declared public modules\n");
-    try writer.writeAll("RX Call/Loop/Task/If/Switch and pure Parallel Call/Task branches: zxc <module.rx> [--out output.zig] or zxc build <module.rx> --out program; app build options apply; lib publishing uses build pkg.yaml --mode lib --out directory or a source entry\n");
-    try writer.writeAll(package_usage.index_usage);
-    try writer.writeAll("zxc <source.zx> [--project pkg.yaml] [--out output.zig] [--solver z3]\nzxc build <source.zx> --out program [--mode app|lib] [--host process|node] [--node-lib file] [--result json|discard] [--watch [--run]] [--project pkg.yaml] [--asm program.s] [--target triple] [--cpu features] [--optimize mode] [--solver z3]\nzxc fpga <source.zx> --out kernel.sv [--project pkg.yaml] [--solver z3] [--clocked]\nzxc verify <source.zx> [--project pkg.yaml] [--solver z3] [--out query.smt2]\nzxc fmt <source.zx|source.rx|pkg.yaml> [--check | --write] [--kind manifest|index]\nzxc check-rx <module.rx> [module.rx ...]\nzxc check-rx --entry <module.rx|gateway.gateway.rx|state.store.rx> [--project pkg.yaml]\n");
+    try writer.writeAll(package_usage.manifest_usage ++ package_usage.init_usage ++ package_usage.install_usage ++ package_usage.cli_check_usage ++ package_usage.index_usage ++ package_usage.cli_build_usage);
 }

@@ -9,7 +9,6 @@ pub fn build(b: *std.Build) void {
     standard.addImport("sha256_backend", b.dependency("zxc_std", .{ .target = target, .optimize = optimize }).module("sha256_backend"));
     standard.addImport("bytes_backend", b.dependency("zxc_std", .{ .target = target, .optimize = optimize }).module("bytes_backend"));
 
-    const lexer = @import("build/lexer.zig");
     const generator = @import("build/bootstrap_tool.zig").create(b, optimize, stage0);
     const parser = @import("build/parser.zig");
     const generated_partitions = b.option(u32, "generated-partitions", "Compile generated bootstrap functions as this many separately cached objects; artifacts link them by importing `generated_objects` (0 = one unit)") orelse 0;
@@ -52,7 +51,7 @@ pub fn build(b: *std.Build) void {
         if (binding.metadata.entry.owner == .core) core.addImport(binding.metadata.import_name, binding.module);
     }
 
-    const modules = @import("build/compiler.zig").create(b, target, optimize, core, lexer.module(b, target, optimize, core, parser_modules.get("frontend_syntax_facade")), parser_modules, lint);
+    const modules = @import("build/compiler.zig").create(b, target, optimize, core, parser_modules, lint);
 
     b.addNamedLazyPath("host_metadata_tool", parser_modules.host_metadata.getEmittedBin());
 

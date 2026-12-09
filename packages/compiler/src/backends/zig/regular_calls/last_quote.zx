@@ -1,0 +1,28 @@
+export type Input = {
+    raw: u8[],
+    start: u64,
+    end: u64
+}
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    const initial: u64? = null
+
+    return loop({
+        pos: in.end,
+        found: initial
+    }, {
+        while: s => s.pos > in.start && s.found == null,
+        next: s => {
+            const idx = s.pos - 1
+
+            if (in.raw[idx] == 34) {
+                s.found = idx
+            }
+
+            s.pos = idx
+        },
+        return: s => s.found
+    })
+}

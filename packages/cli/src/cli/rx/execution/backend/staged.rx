@@ -34,20 +34,15 @@
 
             <If on={!$ctx.retain}>
                 <Call
-                    fn="../../../publication/index.inspectDirectory"
+                    fn="../../../publication/stat_probe"
                     in={{
-                        path: $in.prepared.directory,
-                        follow_symlinks: false,
-                        probe: {
-                            file: $ctx.artifact_cache.binary_name
-                        }
+                        directory: $in.prepared.directory,
+                        file: $ctx.artifact_cache.binary_name,
+                        follow_symlinks: false
                     }}
                 />
 
-                <If
-                    on={$ctx.inspectDirectory.opened &&
-                        $ctx.inspectDirectory.file_size != null}
-                >
+                <If on={$ctx.stat_probe.opened && $ctx.stat_probe.file_size != null}>
                     <Call
                         fn="../../../publication/index.copyPublishedFile"
                         in={[

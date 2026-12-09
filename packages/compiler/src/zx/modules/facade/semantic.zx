@@ -4,26 +4,10 @@ import type { Ownership } from "core/symbol_table/model"
 import type { HostInput as AnalyzerInput } from "../../analysis/analyzer/context"
 import type { HostOutput as AnalyzerOutput } from "../../analysis/analyzer/output"
 import type {
-    Input as BindingPathWriteInput,
-    Output as BindingPathWriteOutput
-} from "../../analysis/binding_path/write"
-import type {
-    Input as BindingPathOverlapsInput,
-    Output as BindingPathOverlapsOutput
-} from "../../analysis/expression_program/bindings/path/overlaps"
-import type {
-    Input as BindingPathValidInput,
-    Output as BindingPathValidOutput
-} from "../../analysis/expression_program/bindings/path/valid"
-import type {
     Mode,
     HostInput as ExpressionAnalysisInput
 } from "../../analysis/expression_program/input"
 import type { HostResult } from "../../analysis/expression_program/model"
-import type {
-    Input as IntegerInput,
-    Output as IntegerOutput
-} from "../../analysis/integer/parse"
 import type {
     HostInput as TypeConstructionInput,
     HostPublication
@@ -81,10 +65,6 @@ import type {
 } from "../project/execution/signatures/publication_model"
 import type { Input as SourceSignatureInput, Result } from "../source_signature/model"
 
-export type IntegerResult = {
-    value: IntegerOutput
-}
-
 export type ResolvedNameLookupResult = {
     value: ResolvedNameLookupOutput
 }
@@ -117,12 +97,7 @@ export type AnalysisPublishBodyResponse = {
     }
 }
 
-export type BindingPathWriteResult = {
-    value: BindingPathWriteOutput
-}
-
 export type Request = {
-    integer?: IntegerInput,
     origin_validation?: OriginValidationInput,
     origin_materialization?: OriginMaterializationInput,
     type_merge?: Append,
@@ -144,14 +119,10 @@ export type Request = {
     source_signature?: SourceSignatureInput,
     project_finish_signature?: ProjectFinishSignatureInput,
     expression_analysis?: ExpressionAnalysisInput,
-    binding_path_valid?: BindingPathValidInput,
-    binding_path_overlaps?: BindingPathOverlapsInput,
-    binding_path_write?: BindingPathWriteInput,
     ir_validation?: Verification
 }
 
 export type Response = {
-    integer?: IntegerResult,
     origin_validation?: bool,
     origin_materialization?: Plan,
     type_merge?: Registration,
@@ -173,8 +144,5 @@ export type Response = {
     source_signature?: Result,
     project_finish_signature?: ProjectFinishSignatureOutput,
     expression_analysis?: HostResult,
-    binding_path_valid?: BindingPathValidOutput,
-    binding_path_overlaps?: BindingPathOverlapsOutput,
-    binding_path_write?: BindingPathWriteResult,
     ir_validation?: VerificationResult
 }

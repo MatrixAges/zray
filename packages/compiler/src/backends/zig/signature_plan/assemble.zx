@@ -1,0 +1,47 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import type { AssembleInput } from "./model"
+
+export type Input = AssembleInput
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const empty_decls: Set<string> = Set.empty()
+
+    const keep_decls = loop({
+        idx: 0,
+        decls: empty_decls
+    }, {
+        while: s => s.idx < in.root_decl_names.length,
+        next: s => {
+            s.decls = s.decls.add(in.root_decl_names[s.idx])[0]
+            s.idx += 1
+        },
+        return: s => s.decls
+    })
+
+    const empty_chunks: u8[][] = []
+    const newline_sep = bytes.fromText("\n\n")
+
+    const chunks = loop({
+        idx: 0,
+        chunks: empty_chunks
+    }, {
+        while: s => s.idx < in.names.length,
+        next: s => {
+            if (!in.exported[s.idx] || keep_decls.has(in.names[s.idx])) {
+                const with_src =
+                    s.chunks.push(bytes.fromText(in.sources[s.idx]))[0]
+
+                s.chunks = with_src.push(newline_sep)[0]
+            }
+
+            s.idx += 1
+        },
+        return: s => s.chunks
+    })
+
+    return encoding.decodeUtf8(bytes.concatAll(chunks))
+}

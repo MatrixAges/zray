@@ -1,0 +1,76 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import lastQuoteInRange from "./last_quote"
+
+export type Input = {
+    source: string,
+    name_to_group: Map<string, u64>,
+    group_has_call: bool[],
+    pending_groups: u64[]
+}
+
+export type Output = {
+    group_has_call: bool[],
+    pending_groups: u64[]
+}
+
+export default function (in: Input): Output {
+    const raw = bytes.fromText(in.source)
+    const needle = "\")).call("
+    const needle_len: u64 = 8
+    const zero: u64 = 0
+    const none: u64? = null
+
+    return loop({
+        cursor: zero,
+        group_has_call: in.group_has_call,
+        pending_groups: in.pending_groups
+    }, {
+        while: s => s.cursor <= raw.length,
+        next: s => {
+            const quote_end = bytes.indexOfText(raw, s.cursor, needle)
+
+            if (quote_end != null) {
+                const start = quote_end > 256 ? quote_end - 256 : zero
+                const rel_quote = lastQuoteInRange({
+                    raw,
+                    start,
+                    end: quote_end
+                })
+
+                if (rel_quote != null) {
+                    const name_start = rel_quote + 1
+                    const name = encoding.sliceBytes(in.source, name_start, quote_end)
+                    const direct = in.name_to_group.get(name)
+                    const group = match {
+                        direct != null => direct,
+                        quote_end >= name_start + 4 &&
+                            bytes.startsWithText(raw, quote_end - 4, ".zig") =>
+                            in.name_to_group.get(
+                                encoding.sliceBytes(
+                                    in.source,
+                                    name_start,
+                                    quote_end - 4
+                                )
+                            ),
+                        _ => none
+                    }
+
+                    if (group != null && !s.group_has_call[group]) {
+                        s.group_has_call[group] = true
+                        s.pending_groups = s.pending_groups.push(group)[0]
+                    }
+                }
+
+                s.cursor = quote_end + needle_len
+            } else {
+                s.cursor = raw.length + 1
+            }
+        },
+        return: s => s.pick([
+            "group_has_call",
+            "pending_groups"
+        ])
+    })
+}

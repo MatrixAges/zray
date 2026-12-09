@@ -22,7 +22,13 @@ pub const Fields = struct {
 
 const Origins = @import("../modules/nominal_origins.zig");
 pub const Shared = struct { origins: *Origins, origin: Origins.Origin };
-const NativeView = @import("type_views").Native;
+
+const NativeView = struct {
+    pub const Ref = *const zx.ast.Type;
+
+    items: []const zx.ast.Declaration,
+};
+
 const resolution = @import("types/resolve.zig");
 const ConstructionIndex = @import("types/hash_index.zig");
 

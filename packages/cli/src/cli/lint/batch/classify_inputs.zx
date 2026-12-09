@@ -1,0 +1,42 @@
+import { Kind, stat } from "std:fs"
+
+export type Input = {
+    inputs: string[],
+    linting: bool
+}
+
+export type Output = {
+    dirs: string[],
+    files: string[],
+    linting: bool
+}
+
+export default function (in: Input): Output {
+    const empty_dirs: string[] = []
+    const empty_files: string[] = []
+
+    return loop({
+        idx: 0,
+        dirs: empty_dirs,
+        files: empty_files
+    }, {
+        while: s => s.idx < in.inputs.length,
+        next: s => {
+            const path = in.inputs[s.idx]
+            const [err, info] = try stat(path)
+
+            if (err == null && info.kind == Kind.Directory) {
+                s.dirs = s.dirs.push(path)[0]
+            } else {
+                s.files = s.files.push(path)[0]
+            }
+
+            s.idx += 1
+        },
+        return: s => ({
+            dirs: s.dirs,
+            files: s.files,
+            linting: in.linting
+        })
+    })
+}

@@ -30,10 +30,6 @@ pub const Result = struct {
 
         self.* = undefined;
     }
-
-    pub fn publishInitializers(self: *Result, owned: std.mem.Allocator, backing: std.mem.Allocator, sources: []const Initializer.Borrowed) Error!void {
-        return self.publishInitializersWith(owned, backing, sources, true);
-    }
     pub fn publishInitializersWith(self: *Result, owned: std.mem.Allocator, backing: std.mem.Allocator, sources: []const Initializer.Borrowed, build_entries: bool) Error!void {
         if (sources.len == 0) return;
 

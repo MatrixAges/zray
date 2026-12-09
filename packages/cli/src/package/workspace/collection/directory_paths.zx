@@ -1,32 +1,30 @@
-import join from "../../../standard/path/join"
+import { Kind, readdirMetadata } from "std:fs"
 
-import type { DirectoryRows } from "snapshot_host"
+import join from "../../../standard/path/join"
 
 export type Input = {
     parent: string,
-    children?: DirectoryRows
+    dir_path: string
 }
 
 export type Output = string[]
 
 export default function (in: Input): Output {
+    const entries = readdirMetadata(in.dir_path)
     const paths: string[] = []
-    const children = in.children
-
-    if (children == null) {
-        return paths
-    }
 
     return loop({
         index: 0,
         paths
     }, {
-        while: row => row.index < children.names.length,
+        while: row => row.index < entries.length,
         next: row => {
-            if (children.tags[row.index] == children.directory_tag) {
+            const entry = entries[row.index]
+
+            if (entry.kind == Kind.Directory) {
                 const path = join([
                     in.parent,
-                    children.names[row.index]
+                    entry.name
                 ])
 
                 row.paths = row.paths.push(path)[0]

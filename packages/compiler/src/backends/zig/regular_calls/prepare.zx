@@ -1,0 +1,106 @@
+import integers from "std:integer"
+import readBool from "core/column_view/bool"
+import readU32 from "core/column_view/u32"
+
+import type { PrepareInput, PrepareOutput } from "./model"
+
+export type Input = PrepareInput
+
+export type Output = PrepareOutput
+
+export default function (in: Input): Output {
+    const empty_map: Map<string, u64> = Map.empty()
+    const empty_names: string[] = []
+    const empty_force_regular: bool[] = []
+    const empty_has_call: bool[] = []
+    const empty_groups: u64[] = []
+    const empty_values: bool[] = []
+    const empty_initial_regular: bool[] = []
+
+    const grouped = loop({
+        row: 0,
+        name_to_group: empty_map,
+        group_names: empty_names,
+        group_force_regular: empty_force_regular,
+        group_has_call: empty_has_call,
+        unit_group: empty_groups,
+        unit_values: empty_values,
+        initial_regular: empty_initial_regular
+    }, {
+        while: s => s.row < in.units.count,
+        next: s => {
+            const id = integers.widen(readU32({
+                ...in.units.ids,
+                row: s.row
+            }))
+            const is_val = in.values[id]
+            const regular = readBool({
+                column: in.units.regular,
+                row: s.row
+            })
+            const name = in.names[id]
+            const has_call = regular || !is_val
+            const existing = s.name_to_group.get(name)
+
+            if (existing == null) {
+                const group = s.group_names.length
+
+                s.name_to_group = s.name_to_group.set(name, group)[0]
+                s.group_names = s.group_names.push(name)[0]
+                s.group_force_regular = s.group_force_regular.push(regular)[0]
+                s.group_has_call = s.group_has_call.push(has_call)[0]
+                s.unit_group = s.unit_group.push(group)[0]
+            } else {
+                if (regular) {
+                    s.group_force_regular[existing] = true
+                }
+                if (has_call) {
+                    s.group_has_call[existing] = true
+                }
+
+                s.unit_group = s.unit_group.push(existing)[0]
+            }
+
+            s.unit_values = s.unit_values.push(is_val)[0]
+            s.initial_regular = s.initial_regular.push(regular)[0]
+            s.row += 1
+        },
+        return: s => s.pick([
+            "group_names",
+            "group_force_regular",
+            "group_has_call",
+            "unit_group",
+            "unit_values",
+            "initial_regular"
+        ])
+    })
+
+    const unit_regular = loop({
+        row: 0,
+        flags: grouped.initial_regular
+    }, {
+        while: s => s.row < in.units.count,
+        next: s => {
+            const id = integers.widen(readU32({
+                ...in.units.ids,
+                row: s.row
+            }))
+            const group = grouped.unit_group[s.row]
+
+            if (grouped.group_force_regular[group] && in.values[id]) {
+                s.flags[s.row] = true
+            }
+
+            s.row += 1
+        },
+        return: s => s.flags
+    })
+
+    return {
+        unit_regular,
+        unit_group: grouped.unit_group,
+        unit_values: grouped.unit_values,
+        group_names: grouped.group_names,
+        group_has_call: grouped.group_has_call
+    }
+}

@@ -1,0 +1,15 @@
+<Module>
+    <Type from="walk_step" as="Step" />
+
+    <Args in={Step.State} out={Step.State} />
+
+    <If on={$in.pending.length == 0 || $in.corrupt || $in.failed}>
+        <Return value={$in} />
+    </If>
+
+    <Loop on={$in.pending.length > 0 && !$in.corrupt && !$in.failed}>
+        <Call fn="walk_step" in={$in} />
+    </Loop>
+
+    <Return value={$ctx.walk_step} />
+</Module>

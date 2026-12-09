@@ -41,14 +41,12 @@ const empty_result: layouts.ObservationResult = .{
     .failure = null,
     .before = null,
     .after = null,
-    .entries = null,
     .started = null,
     .physical_path = null,
     .missing_target = false,
     .missing_parent = false,
     .digest = &.{},
     .length = null,
-    .text = null,
 };
 
 pub fn observe(allocator: std.mem.Allocator, io: std.Io, request: layouts.ObservationRequest) anyerror!layouts.ObservationResult {
@@ -75,37 +73,7 @@ pub fn observe(allocator: std.mem.Allocator, io: std.Io, request: layouts.Observ
 
             return result;
         },
-        .List => {
-            var result = empty_result;
-
-            result.entries = listDirectory(allocator, io, request.path.?) catch |err| failed: {
-                result.failure = @intFromError(err);
-
-                break :failed null;
-            };
-
-            return result;
-        },
-        .Digest => {
-            const file = try std.Io.Dir.cwd().openFile(io, request.path.?, .{ .allow_directory = @import("builtin").os.tag != .windows });
-
-            defer file.close(io);
-
-            return digestObservation(allocator, io, file, std.math.maxInt(u64));
-        },
-        .BoundedDigest, .BoundedText => return scopedRead(allocator, io, request),
-        .Access => {
-            std.Io.Dir.cwd().access(io, request.path.?, .{}) catch |err| {
-                var result = empty_result;
-
-                result.failure = @intFromError(err);
-                result.missing_target = err == error.FileNotFound;
-
-                return result;
-            };
-
-            return empty_result;
-        },
+        .BoundedDigest => return scopedRead(allocator, io, request),
         .ReportFailure => {
             const err = failure(request.failure.?);
 
@@ -162,28 +130,6 @@ fn readContent(io: std.Io, allocator: std.mem.Allocator, request: layouts.Observ
     result.physical_path = physical;
 }
 
-fn listDirectory(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !layouts.DirectoryRows {
-    const directory = try std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true });
-
-    defer directory.close(io);
-
-    var rows: std.MultiArrayList(struct { name: []const u8, tag: u8 }) = .empty;
-    var iterator = directory.iterate();
-
-    while (try iterator.next(io)) |entry| {
-        try rows.append(allocator, .{
-            .name = try allocator.dupe(u8, entry.name),
-            .tag = @backingInt(entry.kind),
-        });
-    }
-
-    return .{
-        .names = rows.items(.name),
-        .tags = rows.items(.tag),
-        .directory_tag = @backingInt(std.Io.File.Kind.directory),
-    };
-}
-
 pub const VersionFields = struct {
     view: layouts.FileVersion,
     fn init(self: *VersionFields, stat: std.Io.File.Stat, read_at: layouts.Timestamp) void {
@@ -217,36 +163,19 @@ pub fn physicalPath(io: std.Io, allocator: std.mem.Allocator, path: []const u8) 
 fn scopedRead(allocator: std.mem.Allocator, io: std.Io, request: layouts.ObservationRequest) !layouts.ObservationResult {
     const scope = request.file_scope.?;
     const path = request.path.?;
-
-    const root = std.Io.Dir.cwd().openDir(io, scope.root, .{ .follow_symlinks = false }) catch |err| {
-        if (scope.allow_missing == true and err == error.FileNotFound) return empty_result;
-
-        return err;
-    };
+    const root = try std.Io.Dir.cwd().openDir(io, scope.root, .{ .follow_symlinks = false });
 
     defer root.close(io);
 
-    const directory = if (scope.directory) |subdir| try root.openDir(io, subdir, .{ .follow_symlinks = false }) else root;
+    const directory = try root.openDir(io, scope.directory.?, .{ .follow_symlinks = false });
 
-    defer if (scope.directory != null) directory.close(io);
+    defer directory.close(io);
 
-    if (scope.inode) |inode| {
-        if ((try directory.stat(io)).inode != inode) return error.CorruptPackageStore;
-    } else if ((try directory.statFile(io, path, .{ .follow_symlinks = false })).kind != .file) return non_file;
+    if ((try directory.stat(io)).inode != scope.inode.?) return error.CorruptPackageStore;
 
     const file = try directory.openFile(io, path, .{ .follow_symlinks = false });
 
     defer file.close(io);
-
-    if (request.operation == .BoundedText) {
-        var buffer: [4096]u8 = undefined;
-        var reader = file.reader(io, &buffer);
-        var result = empty_result;
-        result.text = try reader.interface.allocRemaining(allocator, .limited64(scope.remaining));
-        result.kind = .File;
-
-        return result;
-    }
 
     const stat = try file.stat(io);
     const mode = if (comptime std.Io.File.Permissions.has_executable_bit) stat.permissions.toMode() & 0o100 != 0 else scope.executable.?;
@@ -255,13 +184,6 @@ fn scopedRead(allocator: std.mem.Allocator, io: std.Io, request: layouts.Observa
 
     return digestObservation(allocator, io, file, scope.remaining);
 }
-
-const non_file = invalid: {
-    var result = empty_result;
-    result.kind = .Other;
-
-    break :invalid result;
-};
 
 fn digestObservation(allocator: std.mem.Allocator, io: std.Io, file: std.Io.File, maximum: u64) !layouts.ObservationResult {
     const digest = (try digestStream(io, file, maximum)) orelse return empty_result;

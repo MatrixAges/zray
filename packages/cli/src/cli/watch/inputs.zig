@@ -203,12 +203,6 @@ pub const Snapshot = struct {
 
         self.* = undefined;
     }
-    pub fn find(self: Snapshot, allocator: std.mem.Allocator, path: []const u8) !?Row {
-        return @import("cli_source").snapshot_index.executeIn(allocator, .{
-            .rows = self.entries,
-            .path = path,
-        });
-    }
 
     pub fn prepareVersions(self: *Snapshot) !void {
         if (self.versions == null) self.versions = try self.arena.allocator().alloc(observation_read.VersionFields, self.values.len);

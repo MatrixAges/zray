@@ -7,15 +7,14 @@
 
     <If on={$in.phase == Toolchain.CachePhase.Start}>
         <Call
-            fn="index.inspectDirectory"
+            fn="../../publication/stat_probe"
             in={{
-                path: $in.cache.paths.root,
-                follow_symlinks: true,
-                probe: {}
+                directory: $in.cache.paths.root,
+                follow_symlinks: true
             }}
         />
 
-        <If on={$ctx.inspectDirectory.opened}>
+        <If on={$ctx.stat_probe.opened}>
             <Call
                 module="begin_probe"
                 in={{

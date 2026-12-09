@@ -71,7 +71,16 @@ import type {
 } from "../zig/library_publication/model"
 import type { Catalog as NativeCatalogWriteOutput } from "../zig/native_catalog/model"
 import type { Output as PublicationNameOutput } from "../zig/publication/model"
-import type { StepOutput as RegularCallsIndexOutput } from "../zig/regular_calls/model"
+import type {
+    PrepareOutput as RegularCallsPrepareOutput,
+    ScanOutput as RegularCallsScanOutput
+} from "../zig/regular_calls/model"
+import type {
+    Output as LibrarySignatureAssembleOutput
+} from "../zig/signature_plan/assemble"
+import type {
+    SelectOutput as LibrarySignatureSelectOutput
+} from "../zig/signature_plan/model"
 import type { Status as StateAvailableOutput } from "../zig/state/model"
 import type {
     Output as StoreInitializerSelectionOutput
@@ -117,7 +126,10 @@ export enum Operation {
     LibraryEntryView,
     LibraryFunctionFileNames,
     LibraryPublication,
-    RegularCallsIndex,
+    RegularCallsPrepare,
+    RegularCallsScan,
+    LibrarySignatureSelect,
+    LibrarySignatureAssemble,
     FunctionUnitPlan,
     FunctionFilesRegister,
     FunctionUnitMeta,
@@ -183,7 +195,10 @@ export type FlatResponse = {
     },
     library_function_file_names?: LibraryFunctionFileNamesOutput,
     library_publication?: LibraryPublicationOutput,
-    regular_calls_index?: RegularCallsIndexOutput,
+    regular_calls_prepare?: RegularCallsPrepareOutput,
+    regular_calls_scan?: RegularCallsScanOutput,
+    library_signature_select?: LibrarySignatureSelectOutput,
+    library_signature_assemble?: LibrarySignatureAssembleOutput,
     function_unit_plan?: FunctionUnitPlanOutput,
     function_files_register?: FunctionFilesRegisterOutput,
     function_unit_meta?: FunctionUnitMetaOutput,

@@ -1,0 +1,27 @@
+<Module>
+    <Args
+        in={{
+            root: string,
+            expected: string
+        }}
+        out={bool}
+    />
+
+    <Call fn="check_header" in={$in} />
+
+    <If on={!$ctx.check_header.ok}>
+        <Return value={false} />
+    </If>
+
+    <Call
+        module="fingerprint"
+        in={{
+            root: $in.root
+        }}
+    />
+
+    <Return
+        value={!$ctx.fingerprint.failed && $ctx.fingerprint.has_stamp &&
+            $ctx.fingerprint.fingerprint == $ctx.check_header.fp_hex}
+    />
+</Module>

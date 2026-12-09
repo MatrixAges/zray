@@ -32,6 +32,9 @@ pub const fs = struct {
     pub const unlinkIfExists = shared.fs.unlinkIfExists;
     pub const writeFileAtomic = shared.fs.writeFileAtomic;
 
+    pub fn chmod(io: std.Io, input: FileSystem.chmod.Input) !void {
+        return shared.fs.chmod(io, input);
+    }
     pub fn readdirMetadata(allocator: std.mem.Allocator, io: std.Io, input: []const u8) !FileSystem.readdirMetadata.Output {
         return columns.view(FileSystem.readdirMetadata.Output, try shared.fs.readdirMetadata(allocator, io, input));
     }
@@ -49,6 +52,9 @@ pub const fs = struct {
         const value = try shared.fs.statBytes(allocator, io, input);
 
         return columns.pointer(FileSystem.statBytes.Output, value);
+    }
+    pub fn lstat(allocator: std.mem.Allocator, io: std.Io, input: FileSystem.lstat.Input) !FileSystem.lstat.Output {
+        return columns.pointer(FileSystem.lstat.Output, try shared.fs.lstat(allocator, io, input));
     }
     pub fn stat(allocator: std.mem.Allocator, io: std.Io, input: FileSystem.stat.Input) !FileSystem.stat.Output {
         const value = try shared.fs.stat(allocator, io, input);

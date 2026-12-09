@@ -1,0 +1,144 @@
+import bytes from "std:bytes"
+import path from "std:path"
+
+import type { Observation } from "../observation/model"
+
+export type Input = {
+    success?: Observation[],
+    failure?: Observation[],
+    include_files: bool
+}
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    const empty_obs: Observation[] = []
+
+    const groups: Observation[][] = [
+        in.success ?? empty_obs,
+        in.failure ?? empty_obs
+    ]
+
+    const empty_raw: string[] = []
+
+    const raw = loop({
+        g: 0,
+        items: empty_raw
+    }, {
+        while: outer => outer.g < groups.length,
+        next: outer => {
+            const entries = groups[outer.g]
+
+            outer.items = loop({
+                idx: 0,
+                items: outer.items
+            }, {
+                while: s => s.idx < entries.length,
+                next: s => {
+                    const entry = entries[s.idx]
+
+                    if (entry.path.length != 0) {
+                        if (in.include_files) {
+                            s.items = s.items.push(entry.path)[0]
+                            const text_bytes = bytes.fromText(entry.path)
+                            const has_sep = loop({
+                                k: 0,
+                                found: false
+                            }, {
+                                while: scan => !scan.found && scan.k < text_bytes.length,
+                                next: scan => {
+                                    const ch = text_bytes[scan.k]
+
+                                    if (ch == 47 || ch == 92) {
+                                        scan.found = true
+                                    }
+
+                                    scan.k += 1
+                                },
+                                return: scan => scan.found
+                            })
+
+                            if (has_sep) {
+                                const parent = path.dirname(entry.path)
+
+                                if (parent.length != 0) {
+                                    s.items = s.items.push(parent)[0]
+                                }
+                            }
+                        } else if (entry.directory_entries) {
+                            s.items = s.items.push(entry.path)[0]
+                        } else {
+                            const parent = path.dirname(entry.path)
+
+                            s.items = s.items.push(
+                                parent.length != 0 ? parent : "."
+                            )[0]
+                        }
+                    }
+
+                    s.idx += 1
+                },
+                return: s => s.items
+            })
+
+            outer.g += 1
+        },
+        return: outer => outer.items
+    })
+
+    if (raw.length <= 1) {
+        return raw
+    }
+
+    const sorted = loop({
+        i: 1,
+        items: raw
+    }, {
+        while: s => s.i < s.items.length,
+        next: s => {
+            const key = s.items[s.i]
+            const key_bytes = bytes.fromText(key)
+
+            const pos = loop({
+                j: s.i,
+                items: s.items
+            }, {
+                while: it =>
+                    it.j > 0 &&
+                    bytes.lessThan(
+                        key_bytes,
+                        bytes.fromText(it.items[it.j - 1])
+                    ),
+                next: it => {
+                    it.items = it.items.with(it.j, it.items[it.j - 1])
+                    it.j -= 1
+                }
+            })
+
+            s.items = pos.items.with(pos.j, key)
+            s.i += 1
+        },
+        return: s => s.items
+    })
+
+    const empty_unique: string[] = []
+
+    return loop({
+        idx: 0,
+        items: empty_unique
+    }, {
+        while: s => s.idx < sorted.length,
+        next: s => {
+            const candidate = sorted[s.idx]
+            const is_dup =
+                s.items.length > 0 && s.items[s.items.length - 1] == candidate
+
+            if (!is_dup) {
+                s.items = s.items.push(candidate)[0]
+            }
+
+            s.idx += 1
+        },
+        return: s => s.items
+    })
+}

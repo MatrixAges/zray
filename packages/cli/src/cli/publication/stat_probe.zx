@@ -1,0 +1,57 @@
+import { Kind, lstat, stat } from "std:fs"
+
+export type Input = {
+    directory: string,
+    file?: string,
+    follow_symlinks: bool
+}
+
+export type Output = {
+    opened: bool,
+    file_size?: u64
+}
+
+export default function (in: Input): Output {
+    const no_size: u64? = null
+
+    if (in.follow_symlinks) {
+        const [dir_err, dir_info] = try stat(in.directory)
+
+        if (dir_err != null || dir_info.kind != Kind.Directory) {
+            return {
+                opened: false,
+                file_size: no_size
+            }
+        }
+    } else {
+        const [dir_err, dir_info] = try lstat(in.directory)
+
+        if (dir_err != null || dir_info.kind != Kind.Directory) {
+            return {
+                opened: false,
+                file_size: no_size
+            }
+        }
+    }
+
+    if (in.file == null) {
+        return {
+            opened: true,
+            file_size: no_size
+        }
+    }
+
+    const [file_err, file_info] = try stat(`${in.directory}/${in.file}`)
+
+    if (file_err != null || file_info.kind != Kind.File) {
+        return {
+            opened: true,
+            file_size: no_size
+        }
+    }
+
+    return {
+        opened: true,
+        file_size: file_info.size
+    }
+}

@@ -480,19 +480,6 @@ pub const Sources = struct {
             allocator.free(self.arenas);
         }
     };
-    /// Sources of `jobs` in order: cached units are copied into one buffer, the rest are generated; the search, the copies
-    /// and the generation run on all cores.
-    pub fn createJobs(owned: std.mem.Allocator, jobs: Jobs) generating.Error![][]const u8 {
-        const count = jobs.count();
-
-        if (count == 0) return owned.alloc([]const u8, 0);
-
-        var workers = try Workers.init(std.heap.page_allocator, count, jobs.batch.cache != null and !jobs.batch.cache.?.pack_sources);
-
-        defer workers.deinit(std.heap.page_allocator);
-
-        return createJobsWith(owned, jobs, &workers);
-    }
     fn createJobsWith(owned: std.mem.Allocator, jobs: Jobs, workers: *Workers) generating.Error![][]const u8 {
         var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
@@ -828,209 +815,74 @@ pub const Sources = struct {
 
         if (code != 0) return @errorCast(@errorFromInt(@as(u16, @intCast(code))));
     }
-
-    fn scanSourceCallsWith(
-        source: []const u8,
-        name_to_group: *const std.StringHashMapUnmanaged(usize),
-        context: anytype,
-        comptime onMatch: fn (@TypeOf(context), usize) std.mem.Allocator.Error!void,
-    ) std.mem.Allocator.Error!void {
-        const needle = "\")).call(";
-        var cursor: usize = 0;
-
-        while (std.mem.indexOfPos(u8, source, cursor, needle)) |quote_end| {
-            const search_start = if (quote_end > 256) quote_end - 256 else 0;
-
-            if (std.mem.lastIndexOfScalar(u8, source[search_start..quote_end], '"')) |rel_quote| {
-                const name = source[search_start + rel_quote + 1 .. quote_end];
-                const stem = if (std.mem.endsWith(u8, name, ".zig")) name[0 .. name.len - 4] else name;
-
-                if (name_to_group.get(name) orelse name_to_group.get(stem)) |group| {
-                    try onMatch(context, group);
-                }
-            }
-
-            cursor = quote_end + needle.len;
-        }
-    }
-    fn scanSourceCalls(source: []const u8, name_to_group: *const std.StringHashMapUnmanaged(usize), group_regular: []bool, pending_groups: *std.ArrayList(usize), allocator: std.mem.Allocator) std.mem.Allocator.Error!void {
-        const SerialMatch = struct {
-            group_regular: []bool,
-            pending_groups: *std.ArrayList(usize),
-            allocator: std.mem.Allocator,
-            fn record(self: @This(), group: usize) std.mem.Allocator.Error!void {
-                if (!self.group_regular[group]) {
-                    self.group_regular[group] = true;
-
-                    try self.pending_groups.append(self.allocator, group);
-                }
-            }
-        };
-
-        return scanSourceCallsWith(source, name_to_group, SerialMatch{
-            .group_regular = group_regular,
-            .pending_groups = pending_groups,
-            .allocator = allocator,
-        }, SerialMatch.record);
-    }
-
-    fn scanSources(
-        sources: []const []const u8,
-        name_to_group: *const std.StringHashMapUnmanaged(usize),
-        group_has_call: []bool,
-        pending_groups: *std.ArrayList(usize),
-        worker_count: usize,
-        allocator: std.mem.Allocator,
-    ) std.mem.Allocator.Error!void {
-        if (sources.len < 64 or worker_count <= 1 or group_has_call.len == 0) {
-            for (sources) |src| try scanSourceCalls(src, name_to_group, group_has_call, pending_groups, allocator);
-
-            return;
-        }
-
-        const found_groups = try allocator.alloc(std.atomic.Value(u8), group_has_call.len);
-
-        for (found_groups) |*flag| flag.* = .init(0);
-
-        const FlagMatch = struct {
-            group_has_call: []const bool,
-            found_groups: []std.atomic.Value(u8),
-            fn record(self: @This(), group: usize) std.mem.Allocator.Error!void {
-                if (!self.group_has_call[group] and self.found_groups[group].load(.monotonic) == 0) {
-                    self.found_groups[group].store(1, .release);
-                }
-            }
-        };
-        const ScanTask = struct {
-            sources: []const []const u8,
-            name_to_group: *const std.StringHashMapUnmanaged(usize),
-            group_has_call: []const bool,
-            found_groups: []std.atomic.Value(u8),
-            next: std.atomic.Value(usize) = .init(0),
-            fn run(self: *@This(), _: usize) void {
-                const chunk = 16;
-
-                const match = FlagMatch{
-                    .group_has_call = self.group_has_call,
-                    .found_groups = self.found_groups,
-                };
-
-                while (true) {
-                    const first = self.next.fetchAdd(chunk, .monotonic);
-
-                    if (first >= self.sources.len) return;
-
-                    const end = @min(first + chunk, self.sources.len);
-
-                    for (self.sources[first..end]) |src| {
-                        scanSourceCallsWith(src, self.name_to_group, match, FlagMatch.record) catch unreachable;
-                    }
-                }
-            }
-        };
-
-        var task = ScanTask{
-            .sources = sources,
-            .name_to_group = name_to_group,
-            .group_has_call = group_has_call,
-            .found_groups = found_groups,
-        };
-
-        zx.parallel.spread(ScanTask, &task, ScanTask.run, worker_count);
-
-        for (found_groups, 0..) |*flag, group| {
-            if (flag.load(.acquire) != 0 and !group_has_call[group]) {
-                group_has_call[group] = true;
-
-                try pending_groups.append(allocator, group);
-            }
-        }
-    }
     pub fn completeRegularCalls(owned: std.mem.Allocator, temporary: std.mem.Allocator, batch: *const Batch, units: []generating.FunctionUnit, root_sources: []const []const u8, initializers: []const File) generating.Error![][]const u8 {
-        const none = std.math.maxInt(usize);
-        const values = batch.analysis.value.value.values;
-        var name_to_group: std.StringHashMapUnmanaged(usize) = .{};
-        var group_heads: std.ArrayList(usize) = .empty;
-        var group_force_regular_list: std.ArrayList(bool) = .empty;
-        var group_has_call_list: std.ArrayList(bool) = .empty;
-        const next_row = try temporary.alloc(usize, units.len);
-        const unit_group = try temporary.alloc(usize, units.len);
-
-        @memset(next_row, none);
-
-        for (units, 0..) |unit, row| {
-            const name = batch.names.functions[@backingInt(unit.id)];
-            const has_call = unit.regular or !values[@backingInt(unit.id)];
-            const gop = try name_to_group.getOrPut(temporary, name);
-
-            if (!gop.found_existing) {
-                const group = group_heads.items.len;
-                gop.value_ptr.* = group;
-
-                try group_heads.append(temporary, none);
-                try group_force_regular_list.append(temporary, unit.regular);
-                try group_has_call_list.append(temporary, has_call);
-            } else {
-                if (unit.regular) group_force_regular_list.items[gop.value_ptr.*] = true;
-                if (has_call) group_has_call_list.items[gop.value_ptr.*] = true;
-            }
-
-            const group = gop.value_ptr.*;
-
-            unit_group[row] = group;
-            next_row[row] = group_heads.items[group];
-            group_heads.items[group] = row;
-        }
-
-        const group_force_regular = group_force_regular_list.items;
-        const group_has_call = group_has_call_list.items;
-
-        for (units, unit_group) |*unit, group| {
-            if (group_force_regular[group] and values[@backingInt(unit.id)]) unit.regular = true;
-        }
-
         if (units.len == 0) return owned.alloc([]const u8, 0);
+
+        const prepare = zx.facade.Operation(@import("generated_compiler_facade"), "RegularCallsPrepare", "regular_calls_prepare");
+        const scan = zx.facade.Operation(@import("generated_compiler_facade"), "RegularCallsScan", "regular_calls_scan");
+        const UnitView = @FieldType(prepare.ValueInput, "units");
+        const unit_ids = zx.memory.borrowReadColumn(zx.ir.FunctionId, "id", units);
+        const unit_regular = zx.memory.borrowReadColumn(bool, "regular", units);
+
+        const planned = prepare.executeCanonical(temporary, .{
+            .units = .{ .ids = zx.columns.pointer(@FieldType(UnitView, "ids"), &unit_ids), .regular = zx.columns.pointer(@FieldType(UnitView, "regular"), &unit_regular), .count = units.len },
+            .names = batch.names.functions,
+            .values = batch.analysis.value.value.values,
+        }) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        for (units, planned.unit_regular) |*unit, reg| unit.regular = reg;
 
         var workers = try Workers.init(temporary, units.len, batch.cache != null and !batch.cache.?.pack_sources);
 
         defer workers.deinit(temporary);
 
         const sources = try createJobsWith(owned, .{ .batch = batch, .functions = units }, &workers);
-        var pending_groups: std.ArrayList(usize) = .empty;
-
-        for (root_sources) |src| try scanSourceCalls(src, &name_to_group, group_has_call, &pending_groups, temporary);
-        for (initializers) |file| try scanSourceCalls(file.source, &name_to_group, group_has_call, &pending_groups, temporary);
-        try scanSources(sources, &name_to_group, group_has_call, &pending_groups, workers.arenas.len, temporary);
-        if (pending_groups.items.len == 0) return sources;
-
+        const init_sources = zx.memory.borrowTextColumn("source", initializers);
+        const empty_inits = zx.memory.borrowTextColumn("source", @as([]const File, &.{}));
+        const InitCol = @FieldType(scan.ValueInput, "initializer_sources");
+        var scan_sources: []const []const u8 = sources;
+        var roots: []const []const u8 = root_sources;
+        var init_col = zx.columns.pointer(InitCol, &init_sources);
+        var group_has_call = planned.group_has_call;
         const upgrading = try temporary.alloc(bool, units.len);
 
         @memset(upgrading, false);
 
-        var ready_positions: std.ArrayList(usize) = .empty;
+        while (true) {
+            const scanned = scan.executeCanonical(temporary, .{
+                .sources = scan_sources,
+                .root_sources = roots,
+                .initializer_sources = init_col,
+                .group_names = planned.group_names,
+                .group_has_call = group_has_call,
+                .unit_group = planned.unit_group,
+                .unit_values = planned.unit_values,
+            }) catch |err| switch (@as(anyerror, err)) {
+                error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+                else => unreachable,
+            };
 
-        while (pending_groups.items.len != 0) {
-            ready_positions.clearRetainingCapacity();
+            if (scanned.ready_positions.len == 0) break;
 
-            for (pending_groups.items) |group| {
-                var row = group_heads.items[group];
+            group_has_call = scanned.group_has_call;
 
-                while (row != none) : (row = next_row[row]) {
-                    if (values[@backingInt(units[row].id)]) units[row].regular = true;
+            const ready = try temporary.alloc(usize, scanned.ready_positions.len);
 
-                    upgrading[row] = true;
+            for (scanned.ready_positions, ready) |pos_u64, *slot| {
+                const pos: usize = @intCast(pos_u64);
+                slot.* = pos;
 
-                    try ready_positions.append(temporary, row);
-                }
+                if (planned.unit_values[pos]) units[pos].regular = true;
+
+                upgrading[pos] = true;
             }
 
-            pending_groups.clearRetainingCapacity();
-
             if (batch.cache) |cache| {
-                for (ready_positions.items) |pos| {
-                    const name = batch.names.functions[@backingInt(units[pos].id)];
-
-                    if (cache.entries.getPtr(name)) |existing| {
+                for (ready) |pos| {
+                    if (cache.entries.getPtr(batch.names.functions[@backingInt(units[pos].id)])) |existing| {
                         for (sources, 0..) |*slot, idx| {
                             if (!upgrading[idx] and slot.*.ptr == existing.source.ptr) slot.* = try owned.dupe(u8, existing.source);
                         }
@@ -1038,14 +890,16 @@ pub const Sources = struct {
                 }
             }
 
-            const regenerated = try createJobsWith(owned, .{ .batch = batch, .functions = units, .positions = ready_positions.items, .force_regular = true }, &workers);
+            const regenerated = try createJobsWith(owned, .{ .batch = batch, .functions = units, .positions = ready, .force_regular = true }, &workers);
 
-            for (ready_positions.items, regenerated) |pos, src| {
+            for (ready, regenerated) |pos, src| {
                 sources[pos] = src;
                 upgrading[pos] = false;
             }
 
-            try scanSources(regenerated, &name_to_group, group_has_call, &pending_groups, workers.arenas.len, temporary);
+            scan_sources = regenerated;
+            roots = &.{};
+            init_col = zx.columns.pointer(InitCol, &empty_inits);
         }
 
         return sources;
@@ -1224,17 +1078,11 @@ pub const Backend = struct {
         return modules.createCached(allocator, analysis, cache);
     }
     pub fn emit(allocator: std.mem.Allocator, program: zx.ir.Program) (std.mem.Allocator.Error || error{ InvalidIr, UnverifiedContracts, NativeRequiresBundle })![]u8 {
-        return emitWithConcurrency(allocator, program, false);
-    }
-    /// `allocator` and its parents must be threadsafe.
-    pub fn emitConcurrent(allocator: std.mem.Allocator, program: zx.ir.Program) (std.mem.Allocator.Error || error{ InvalidIr, UnverifiedContracts, NativeRequiresBundle })![]u8 {
-        return emitWithConcurrency(allocator, program, true);
-    }
-    fn emitWithConcurrency(allocator: std.mem.Allocator, program: zx.ir.Program, comptime concurrent: bool) (std.mem.Allocator.Error || error{ InvalidIr, UnverifiedContracts, NativeRequiresBundle })![]u8 {
         try validate(allocator, program);
+
         if (program.native_modules.count() != 0) return error.NativeRequiresBundle;
 
-        return if (concurrent) @import("genz").zx.emitConcurrent(allocator, program) else @import("genz").zx.emit(allocator, program);
+        return @import("genz").zx.emit(allocator, program);
     }
 
     pub const Bundle = @import("genz").zx.Bundle;

@@ -1,0 +1,66 @@
+import encoding from "std:encoding"
+import { Kind, lstat, readFile } from "std:fs"
+
+import { maximum_unpacked, receipt_file } from "../const"
+
+import type { Input as Receipt } from "./model"
+
+export type Input = Receipt
+
+export type Output = {
+    missing: bool,
+    text?: string
+}
+
+export default function (in: Input): Output {
+    const no_text: string? = null
+
+    if (in.allow_missing) {
+        const [root_err, root_info] = try lstat(in.root)
+
+        if (root_err != null) {
+            if (root_err == error.FileNotFound) {
+                return {
+                    missing: true,
+                    text: no_text
+                }
+            }
+
+            const rethrow = lstat(in.root)
+
+            return {
+                missing: false,
+                text: no_text
+            }
+        }
+    }
+
+    const receipt_path = `${in.root}/${receipt_file}`
+    const file_info = lstat(receipt_path)
+
+    if (file_info.kind != Kind.File) {
+        return {
+            missing: false,
+            text: no_text
+        }
+    }
+
+    const raw = readFile({
+        path: receipt_path,
+        max_bytes: maximum_unpacked
+    })
+
+    const [dec_err, text] = try encoding.decodeUtf8(raw)
+
+    if (dec_err != null) {
+        return {
+            missing: false,
+            text: no_text
+        }
+    }
+
+    return {
+        missing: false,
+        text
+    }
+}

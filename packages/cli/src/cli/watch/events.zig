@@ -53,7 +53,6 @@ const FallbackBackend = struct {
 const KqueueBackend = struct {
     kq: c_int = -1,
     fds: std.ArrayList(c_int) = .empty,
-    paths: std.StringHashMapUnmanaged(void) = .empty,
     overflowed: bool = false,
     fn init(_: std.mem.Allocator) KqueueBackend {
         const kq = std.c.kqueue();
@@ -63,25 +62,18 @@ const KqueueBackend = struct {
     fn deinit(self: *KqueueBackend, allocator: std.mem.Allocator) void {
         self.clearWatches(allocator);
         self.fds.deinit(allocator);
-        self.paths.deinit(allocator);
 
         if (self.kq >= 0) {
             _ = std.c.close(self.kq);
             self.kq = -1;
         }
     }
-    fn clearWatches(self: *KqueueBackend, allocator: std.mem.Allocator) void {
+    fn clearWatches(self: *KqueueBackend, _: std.mem.Allocator) void {
         for (self.fds.items) |fd| {
             _ = std.c.close(fd);
         }
 
         self.fds.clearRetainingCapacity();
-
-        var it = self.paths.keyIterator();
-
-        while (it.next()) |key| allocator.free(key.*);
-
-        self.paths.clearRetainingCapacity();
 
         self.overflowed = false;
     }
@@ -93,8 +85,6 @@ const KqueueBackend = struct {
 
             return;
         }
-
-        if (self.paths.contains(path)) return;
 
         const path_z = allocator.dupeSentinel(u8, path, 0) catch return;
 
@@ -128,20 +118,6 @@ const KqueueBackend = struct {
             return;
         }
 
-        const owned = allocator.dupe(u8, path) catch {
-            _ = std.c.close(fd);
-
-            return;
-        };
-
-        self.paths.put(allocator, owned, {}) catch {
-            allocator.free(owned);
-
-            _ = std.c.close(fd);
-
-            return;
-        };
-
         self.fds.append(allocator, fd) catch {
             _ = std.c.close(fd);
 
@@ -151,27 +127,7 @@ const KqueueBackend = struct {
     fn syncFromSnapshots(self: *KqueueBackend, allocator: std.mem.Allocator, success: ?Snapshot, failure: ?Snapshot) void {
         if (self.kq < 0) return;
 
-        self.clearWatches(allocator);
-
-        if (success) |snap| {
-            for (snap.entries) |entry| {
-                self.addPath(allocator, entry.path);
-
-                if (std.fs.path.dirname(entry.path)) |parent| {
-                    self.addPath(allocator, parent);
-                }
-            }
-        }
-
-        if (failure) |snap| {
-            for (snap.entries) |entry| {
-                self.addPath(allocator, entry.path);
-
-                if (std.fs.path.dirname(entry.path)) |parent| {
-                    self.addPath(allocator, parent);
-                }
-            }
-        }
+        syncBackendWatches(self, allocator, success, failure, true);
     }
     fn wait(self: *KqueueBackend, io: std.Io, timeout_ms: i64) !void {
         if (self.kq < 0 or self.fds.items.len == 0 or self.overflowed) {
@@ -206,10 +162,29 @@ const KqueueBackend = struct {
     }
 };
 
+fn syncBackendWatches(backend: anytype, allocator: std.mem.Allocator, success: ?Snapshot, failure: ?Snapshot, include_files: bool) void {
+    backend.clearWatches(allocator);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    const watched = @import("cli_source").watch_event_paths.executeIn(arena.allocator(), .{
+        .success = if (success) |snap| snap.entries else null,
+        .failure = if (failure) |snap| snap.entries else null,
+        .include_files = include_files,
+    }) catch return;
+
+    for (watched) |path| {
+        if (backend.overflowed) break;
+
+        backend.addPath(allocator, path);
+    }
+}
+
 const InotifyBackend = struct {
     fd: i32 = -1,
     wds: std.ArrayList(i32) = .empty,
-    paths: std.StringHashMapUnmanaged(void) = .empty,
     overflowed: bool = false,
     fn init(_: std.mem.Allocator) InotifyBackend {
         const rc = std.os.linux.inotify_init1(std.os.linux.IN.NONBLOCK | std.os.linux.IN.CLOEXEC);
@@ -220,14 +195,14 @@ const InotifyBackend = struct {
     fn deinit(self: *InotifyBackend, allocator: std.mem.Allocator) void {
         self.clearWatches(allocator);
         self.wds.deinit(allocator);
-        self.paths.deinit(allocator);
 
         if (self.fd >= 0) {
             _ = std.os.linux.close(self.fd);
             self.fd = -1;
         }
     }
-    fn clearWatches(self: *InotifyBackend, allocator: std.mem.Allocator) void {
+
+    fn clearWatches(self: *InotifyBackend, _: std.mem.Allocator) void {
         if (self.fd >= 0) {
             for (self.wds.items) |wd| {
                 _ = std.os.linux.inotify_rm_watch(self.fd, wd);
@@ -235,12 +210,6 @@ const InotifyBackend = struct {
         }
 
         self.wds.clearRetainingCapacity();
-
-        var it = self.paths.keyIterator();
-
-        while (it.next()) |key| allocator.free(key.*);
-
-        self.paths.clearRetainingCapacity();
 
         self.overflowed = false;
     }
@@ -252,8 +221,6 @@ const InotifyBackend = struct {
 
             return;
         }
-
-        if (self.paths.contains(path)) return;
 
         const path_z = allocator.dupeSentinel(u8, path, 0) catch return;
 
@@ -273,42 +240,16 @@ const InotifyBackend = struct {
 
         if (signed < 0) return;
 
-        const owned = allocator.dupe(u8, path) catch {
+        self.wds.append(allocator, @intCast(signed)) catch {
             _ = std.os.linux.inotify_rm_watch(self.fd, @intCast(signed));
 
             return;
         };
-
-        self.paths.put(allocator, owned, {}) catch {
-            allocator.free(owned);
-
-            _ = std.os.linux.inotify_rm_watch(self.fd, @intCast(signed));
-
-            return;
-        };
-
-        self.wds.append(allocator, @intCast(signed)) catch return;
     }
     fn syncFromSnapshots(self: *InotifyBackend, allocator: std.mem.Allocator, success: ?Snapshot, failure: ?Snapshot) void {
         if (self.fd < 0) return;
 
-        self.clearWatches(allocator);
-
-        if (success) |snap| {
-            for (snap.entries) |entry| {
-                const target = if (entry.directory_entries) entry.path else (std.fs.path.dirname(entry.path) orelse ".");
-
-                self.addPath(allocator, target);
-            }
-        }
-
-        if (failure) |snap| {
-            for (snap.entries) |entry| {
-                const target = if (entry.directory_entries) entry.path else (std.fs.path.dirname(entry.path) orelse ".");
-
-                self.addPath(allocator, target);
-            }
-        }
+        syncBackendWatches(self, allocator, success, failure, false);
     }
     fn drainEvents(self: *InotifyBackend) void {
         var buf: [4096]u8 align(@alignOf(std.os.linux.inotify_event)) = undefined;

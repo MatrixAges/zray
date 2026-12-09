@@ -1,0 +1,30 @@
+<Module>
+    <Type from="../model" as="Cache" />
+
+    <Args
+        in={{
+            root: string,
+            expected: string
+        }}
+        out={Cache.Status}
+    />
+
+    <Call
+        module="fingerprint"
+        in={{
+            root: $in.root
+        }}
+    />
+
+    <Call
+        fn="write_file"
+        in={{
+            root: $in.root,
+            expected: $in.expected,
+            fingerprint: $ctx.fingerprint.fingerprint,
+            failed: $ctx.fingerprint.failed
+        }}
+    />
+
+    <Return value={$ctx.write_file} />
+</Module>

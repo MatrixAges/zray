@@ -2,127 +2,6 @@ const std = @import("std");
 const Compile = @import("../compilation/state.zig");
 const max_workers: usize = 8;
 
-const skipped_dirs = [_][]const u8{
-    ".git",
-    ".zig-cache",
-    ".zxc",
-    "zig-out",
-    "node_modules",
-    "docs",
-};
-
-fn isSkippedDir(name: []const u8) bool {
-    for (skipped_dirs) |skip| {
-        if (std.mem.eql(u8, name, skip)) return true;
-    }
-
-    return false;
-}
-
-fn isSupportedFile(name: []const u8, linting: bool) bool {
-    if (std.mem.endsWith(u8, name, ".zx")) return true;
-    if (std.mem.endsWith(u8, name, ".rx")) return true;
-    if (std.mem.eql(u8, name, "pkg.yaml")) return true;
-    if (linting and std.mem.eql(u8, name, "pkg.lock.json")) return true;
-
-    return false;
-}
-
-fn isDirectory(io: std.Io, path: []const u8) bool {
-    const stat = std.Io.Dir.cwd().statFile(io, path, .{ .follow_symlinks = true }) catch return false;
-
-    return stat.kind == .directory;
-}
-
-fn joinPath(allocator: std.mem.Allocator, base: []const u8, name: []const u8) ![]u8 {
-    if (std.mem.eql(u8, base, ".")) return allocator.dupe(u8, name);
-
-    return std.fs.path.join(allocator, &.{ base, name });
-}
-
-fn walkDirectory(
-    io: std.Io,
-    allocator: std.mem.Allocator,
-    dir_path: []const u8,
-    linting: bool,
-    out: *std.ArrayList([]u8),
-) !void {
-    var dir = std.Io.Dir.cwd().openDir(io, dir_path, .{ .iterate = true }) catch return;
-
-    defer dir.close(io);
-
-    var subdirs: std.ArrayList([]u8) = .empty;
-
-    defer {
-        for (subdirs.items) |sub| allocator.free(sub);
-
-        subdirs.deinit(allocator);
-    }
-
-    var it = dir.iterate();
-
-    while (try it.next(io)) |entry| {
-        if (entry.kind == .directory) {
-            if (isSkippedDir(entry.name)) continue;
-            try subdirs.append(allocator, try joinPath(allocator, dir_path, entry.name));
-        } else if (entry.kind == .file or entry.kind == .sym_link) {
-            if (!isSupportedFile(entry.name, linting)) continue;
-            try out.append(allocator, try joinPath(allocator, dir_path, entry.name));
-        }
-    }
-
-    for (subdirs.items) |sub| {
-        try walkDirectory(io, allocator, sub, linting, out);
-    }
-}
-
-fn lessThanString(_: void, a: []const u8, b: []const u8) bool {
-    return std.mem.order(u8, a, b) == .lt;
-}
-
-fn collectFiles(
-    io: std.Io,
-    allocator: std.mem.Allocator,
-    inputs: []const []const u8,
-    linting: bool,
-) ![]const []u8 {
-    var files: std.ArrayList([]u8) = .empty;
-
-    errdefer {
-        for (files.items) |path| allocator.free(path);
-
-        files.deinit(allocator);
-    }
-
-    for (inputs) |input| {
-        if (isDirectory(io, input)) {
-            try walkDirectory(io, allocator, input, linting, &files);
-        } else {
-            try files.append(allocator, try allocator.dupe(u8, input));
-        }
-    }
-
-    std.mem.sort([]u8, files.items, {}, lessThanString);
-
-    // Deduplicate sorted paths.
-    var unique: usize = 0;
-
-    for (files.items) |path| {
-        if (unique > 0 and std.mem.eql(u8, files.items[unique - 1], path)) {
-            allocator.free(path);
-
-            continue;
-        }
-
-        files.items[unique] = path;
-        unique += 1;
-    }
-
-    files.items.len = unique;
-
-    return files.toOwnedSlice(allocator);
-}
-
 const FileOutcome = struct {
     ok: bool = true,
     stdout: []u8 = &.{},
@@ -135,7 +14,7 @@ const WorkerContext = struct {
     backing: std.mem.Allocator,
     options: Compile.Options,
     environment: *const std.process.Environ.Map,
-    files: []const []u8,
+    files: []const []const u8,
     results: []FileOutcome,
     next: std.atomic.Value(usize),
     fn runWorker(self: *WorkerContext) void {
@@ -209,32 +88,41 @@ pub fn run(
     stderr: *std.Io.Writer,
 ) !bool {
     // Fast path: single non-directory input runs directly with zero extra overhead.
-    if (options.inputs.len == 1 and !isDirectory(io, options.inputs[0])) {
-        var arena = std.heap.ArenaAllocator.init(backing);
+    if (options.inputs.len == 1) {
+        const single_is_dir = if (std.Io.Dir.cwd().statFile(io, options.inputs[0], .{ .follow_symlinks = true })) |info|
+            info.kind == .directory
 
-        defer arena.deinit();
+        else |_|
+            false;
 
-        const result = try Compile.run(.{
-            .io = io,
-            .allocator = arena.allocator(),
-            .backing = backing,
-            .concurrent_analysis = true,
-            .options = options,
-            .environment = environment,
-            .stdout = stdout,
-            .stderr = stderr,
-        });
+        if (!single_is_dir) {
+            var arena = std.heap.ArenaAllocator.init(backing);
 
-        return result == .success;
+            defer arena.deinit();
+
+            const result = try Compile.run(.{
+                .io = io,
+                .allocator = arena.allocator(),
+                .backing = backing,
+                .concurrent_analysis = true,
+                .options = options,
+                .environment = environment,
+                .stdout = stdout,
+                .stderr = stderr,
+            });
+
+            return result == .success;
+        }
     }
 
-    const files = try collectFiles(io, backing, options.inputs, options.linting);
+    var collect_arena = std.heap.ArenaAllocator.init(backing);
 
-    defer {
-        for (files) |path| backing.free(path);
+    defer collect_arena.deinit();
 
-        backing.free(files);
-    }
+    const files = try @import("cli_source").lint_batch_collect.executeIn(collect_arena.allocator(), .{
+        .inputs = options.inputs,
+        .linting = options.linting,
+    }, io);
 
     if (files.len == 0) return true;
 

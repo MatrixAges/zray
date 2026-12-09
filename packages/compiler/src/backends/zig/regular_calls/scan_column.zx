@@ -1,0 +1,44 @@
+import memory from "memory"
+
+import scanOne from "./scan_one"
+
+import type { TextColumn } from "memory"
+
+export type Input = {
+    column: TextColumn,
+    name_to_group: Map<string, u64>,
+    group_has_call: bool[],
+    pending_groups: u64[]
+}
+
+export type Output = {
+    group_has_call: bool[],
+    pending_groups: u64[]
+}
+
+export default function (in: Input): Output {
+    return loop({
+        row: 0,
+        group_has_call: in.group_has_call,
+        pending_groups: in.pending_groups
+    }, {
+        while: s => s.row < in.column.count,
+        next: s => {
+            const source = memory.readTextColumn(in.column, s.row, false) ?? ""
+            const next = scanOne({
+                source,
+                name_to_group: in.name_to_group,
+                group_has_call: s.group_has_call,
+                pending_groups: s.pending_groups
+            })
+
+            s.group_has_call = next.group_has_call
+            s.pending_groups = next.pending_groups
+            s.row += 1
+        },
+        return: s => s.pick([
+            "group_has_call",
+            "pending_groups"
+        ])
+    })
+}

@@ -1,0 +1,50 @@
+import bytes from "std:bytes"
+import { chmod, writeFileAtomic } from "std:fs"
+
+import { digest_width, verified_stamp_file } from "../../const"
+import { Status } from "../model"
+
+export type Input = {
+    root: string,
+    expected: string,
+    fingerprint?: string,
+    failed: bool
+}
+
+export type Output = Status
+
+export default function (in: Input): Output {
+    if (bytes.fromText(in.expected).length != digest_width || in.failed) {
+        return Status.InvalidPackageReceipt
+    }
+
+    if (in.fingerprint == null) {
+        return Status.InvalidPackageReceipt
+    }
+
+    const stamp_path = `${in.root}/${verified_stamp_file}`
+    const payload = `${in.expected}\n${in.fingerprint}\n`
+
+    const [write_err, _] = try writeFileAtomic({
+        path: bytes.fromText(stamp_path),
+        data: bytes.fromText(payload),
+        make_path: false
+    })
+
+    if (write_err != null) {
+        return Status.InvalidPackageReceipt
+    }
+
+    const stamp_mode: u32 = 292
+
+    const [chmod_err, _] = try chmod({
+        path: stamp_path,
+        mode: stamp_mode
+    })
+
+    if (chmod_err != null) {
+        return Status.InvalidPackageReceipt
+    }
+
+    return Status.Ready
+}

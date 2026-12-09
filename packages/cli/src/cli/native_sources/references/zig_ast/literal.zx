@@ -1,4 +1,7 @@
+import encoding from "std:encoding"
 import borrowText from "core/bytes/borrow_text"
+
+import decodeEscape from "./decode_escape"
 
 import type { Literal } from "native_resource_host"
 
@@ -12,19 +15,124 @@ export type Output = Literal
 export default function (in: Input): Output {
     const { source, start } = in
 
-    const end = loop(start + 1, {
-        while: at => at < source.length && source[at] != 34,
-        next: at => {
-            at += source[at] == 92 ? 2 : 1
-        }
+    const no_decoded: string? = null
+
+    const scan = loop({
+        at: start + 1,
+        has_escape: false
+    }, {
+        while: s => s.at < source.length && source[s.at] != 34,
+        next: s => {
+            if (source[s.at] == 92) {
+                s.has_escape = true
+                s.at += 2
+            } else {
+                s.at += 1
+            }
+        },
+        return: s => ({
+            end: s.at,
+            has_escape: s.has_escape
+        })
     })
 
+    const count = match {
+        scan.end < source.length => scan.end + 1 - start,
+        _ => source.length - start
+    }
+
+    const raw = borrowText({
+        source,
+        first: start,
+        count
+    })
+
+    if (scan.end >= source.length) {
+        return {
+            raw,
+            decoded: no_decoded,
+            invalid: true
+        }
+    }
+
+    if (!scan.has_escape) {
+        return {
+            raw,
+            decoded: no_decoded,
+            invalid: false
+        }
+    }
+
+    const empty_bytes: u8[] = []
+
+    const parsed = loop({
+        idx: start + 1,
+        out: empty_bytes,
+        invalid: false
+    }, {
+        while: s => !s.invalid && s.idx < scan.end,
+        next: s => {
+            const ch = source[s.idx]
+
+            if (ch != 92) {
+                if (ch == 10 || ch == 13) {
+                    s.invalid = true
+                } else {
+                    s.out = s.out.push(ch)[0]
+                    s.idx += 1
+                }
+            } else {
+                const step = decodeEscape({
+                    source,
+                    idx: s.idx,
+                    end: scan.end
+                })
+
+                if (step.invalid) {
+                    s.invalid = true
+                } else {
+                    s.out = loop({
+                        k: 0,
+                        buf: s.out
+                    }, {
+                        while: copy => copy.k < step.bytes.length,
+                        next: copy => {
+                            copy.buf = copy.buf.push(step.bytes[copy.k])[0]
+                            copy.k += 1
+                        },
+                        return: copy => copy.buf
+                    })
+                    s.idx = step.next
+                }
+            }
+        },
+        return: s => ({
+            out: s.out,
+            invalid: s.invalid
+        })
+    })
+
+    if (parsed.invalid) {
+        return {
+            raw,
+            decoded: no_decoded,
+            invalid: true
+        }
+    }
+
+    const [utf_err, text] = try encoding.decodeUtf8(parsed.out)
+
+    if (utf_err != null) {
+        return {
+            raw,
+            decoded: no_decoded,
+            invalid: true
+        }
+    }
+
     return {
-        raw: borrowText({
-            source,
-            first: start,
-            count: end + 1 - start
-        }),
+        raw,
+        decoded: text,
         invalid: false
     }
 }

@@ -1,0 +1,16 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+export type Input = string
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const raw = bytes.fromText(in)
+
+    if (raw.length >= 4 && bytes.startsWithText(raw, raw.length - 4, ".zig")) {
+        return encoding.sliceBytes(in, 0, raw.length - 4)
+    }
+
+    return in
+}

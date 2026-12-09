@@ -4,14 +4,14 @@
     <Args in={Cache.Input} out={Cache.Result} />
 
     <Call
-        fn="index.hasVerifiedStamp"
-        in={[
-            $in.destination,
-            $in.hex
-        ]}
+        module="stamp/check"
+        in={{
+            root: $in.destination,
+            expected: $in.hex
+        }}
     />
 
-    <If on={$ctx.hasVerifiedStamp}>
+    <If on={$ctx.check}>
         <Return
             value={{
                 status: Cache.Status.Ready

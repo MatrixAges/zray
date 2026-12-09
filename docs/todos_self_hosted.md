@@ -150,7 +150,7 @@ flowchart TD
     - [ ] **`SH-3.1`：ZX 前端、语义分析、IR 与独立子系统全面自举（并行组：3 轨并行，前置：`SH-2.3` `[x]`）**
         - 执行条件：3 轨 `--owns` 完全互斥，总计约 8,300L；其中 `SH3-C`（`verification` / `hardware` / `library` / `inputs`）若不触及共享签名可提前穿插。
         - [ ] **轨道 `SH3-A`：`compiler/src/zx/frontend/` 彻底自举清零（3,313L / 8f，OWNS: `packages/compiler/src/zx/frontend`, `packages/compiler/src/zx/frontend.zig`）**
-            - [ ] 确认 `parser.zig`（1,426L）已在前置阶段物理删除，继续将 `module_result.zig`（574L）、`parse.zig`（482L）及剩余词法/语法包装完全吸收至 `zx/frontend/{lexer,parser,syntax}/` RX/ZX
+            - [ ] 确认 `parser.zig`（1,426L）已在前置阶段物理删除，继续将 `module_result.zig`（574L）、`parse.zig`（482L）及剩余词法/语法包装完全吸收至 `zx/frontend/{lexer,parser,syntax}/` RX/ZX（已物理删除 `zx/frontend/lex.zig`、`compiler/build/lexer.zig`、`zx/analysis/binding_path.zig`、`zx/analysis/types/view.zig` 及无用 `.rx`/`.zx` 包装并将测试夹具词法依赖收口至 `packages/test`）
             - [ ] 物理删除 `zx/frontend/*.zig` 并完成自举词法语法一致性测试
         - [ ] **轨道 `SH3-B`：`compiler/src/zx/{analysis,ir,ownership}` 语义与 IR 校验自举（2,965L / 18f，OWNS: `packages/compiler/src/zx/{analysis,ir,ownership}`）**
             - [ ] 将 `zx/analysis/`（2,376L / 13f，含 `resolve.zig` 373L、`view.zig` 323L、`commit.zig` 270L）的符号解析与视图提交桥全面吸收进 `analyzer/` + `semantic/` RX/ZX
@@ -207,7 +207,7 @@ flowchart TD
     - [ ] **`SH-4.4`：`compiler/src/backends/zig/` 代码生成后端自举（并行组：2 轨并行，前置：`SH-2.3` `[x]` + `SH-3.3` `[x]`）**
         - 执行条件：`genz` 与 `zx/modules` 均已清零，此时后端 2,916L（`modules.zig` 936L、`library.zig` 884L、`cache.zig` 730L、`output.zig` 366L）可端到端退为纯 RX/ZX 编排 + 极薄并发/磁盘原语。
         - [ ] **轨道 `SH4-H`：`backends/zig/{modules,output}.zig` 自举收口（OWNS: `packages/compiler/src/backends/zig/{modules*,output*}`）**
-            - [ ] 将多模块生成批次构建、传递依赖闭包收集（`regular_calls`）、64 桶类型分片写出与缓存命中决策全面吸收进 RX/ZX，删除 `modules.zig` / `output.zig` 业务逻辑
+            - [ ] 将多模块生成批次构建、传递依赖闭包收集（`regular_calls`）、64 桶类型分片写出与缓存命中决策全面吸收进 RX/ZX，删除 `modules.zig` / `output.zig` 业务逻辑（已以纯 ZX `backends/zig/{signature_plan,regular_calls}/*` 接管 `library.zig` 签名筛选组装与 `modules.zig` 常规调用分组/扫描、`git rm` 旧版 `regular_calls/{build.zx,index.rx,select.zx}` 并清理 `modules.zig`/`core/{syntax,columns,symbol_table}`/`compiler/root`/`library/root` 死代码）
         - [ ] **轨道 `SH4-I`：`backends/zig/{library,cache}.zig` 自举收口（OWNS: `packages/compiler/src/backends/zig/{library*,cache*,library_publication}`）**
             - [ ] 将多符号原生库规划发布、`library_publication` 与 CAS 摘要路径生成逻辑迁入 RX/ZX，仅留最小并发原子 `rename` 磁盘写边界并刷新固定引导器
 
@@ -232,18 +232,18 @@ flowchart TD
         - [ ] **轨道 `SH5-D`：`cli/src/cli/rx/`（1,644L / 5f）与 `compilation/`（816L）自举（OWNS: `packages/cli/src/cli/{rx,compilation}`）**
             - [ ] 将 `zxc build`/`run`/`check-rx` 命令配置装配、目标三元组校验与编译状态流转迁入 RX/ZX/`<Store>`
         - [ ] **轨道 `SH5-E`：`cli/src/cli/watch/`（1,077L / 6f）事件驱动会话自举（OWNS: `packages/cli/src/cli/watch`）**
-            - [ ] 将增量文件失效、会话缓存复用与重启决策全数迁入 RX/ZX/`<Store>`，仅留最小 `kqueue`/`inotify` 系统事件读取 `.d.zx`
+            - [ ] 将增量文件失效、会话缓存复用与重启决策全数迁入 RX/ZX/`<Store>`，仅留最小 `kqueue`/`inotify` 系统事件读取 `.d.zx`（已迁出 `watch_event_paths`、`observation/directory/list.zx`、`digest.zx`/`presence.zx`/`read_receipt.zx` 至 `std:fs` 并清理 `observation/read.zig` `.List`/`.Digest`/`.BoundedText`/`.Access`、移除 `events.zig` 路径表重复、`git rm` `content_request.zx` 与删除死 `Snapshot.find`）
         - [ ] **轨道 `SH5-F`：`cli/src/cli/build/native.zig`（331L）与增量产物指纹自举（OWNS: `packages/cli/src/cli/build`）**
-            - [ ] 将 Zig 工具链参数构造、LRU 产物清理、模块指纹计算与 `loop_copy` 源码收集迁入纯 RX/ZX，仅留子进程 `zig build-exe`/链接器与原子文件系统调用原语（已物理删除 `cli/src/cli/build/lru.zig` `-154L` 并迁出 `modules_fingerprint` 与 `loop_copy_collect`、瘦身 `native.zig` `-36L` 与 `loop_copy.zig` `-157L`）
+            - [ ] 将 Zig 工具链参数构造、LRU 产物清理、模块指纹计算与 `loop_copy` 源码收集迁入纯 RX/ZX，仅留子进程 `zig build-exe`/链接器与原子文件系统调用原语（已物理删除 `cli/src/cli/build/lru.zig` `-154L` 并迁出 `modules_fingerprint`、`loop_copy_collect` 与 `native_sources` 字符串字面量转义解码，瘦身 `native.zig` `-36L`、`native_sources.zig` `-24L` 与 `loop_copy.zig`）
 
     - [ ] **`SH-5.3`：`cli` 外围子命令与包管理自举收口（并行组：3 轨并行，前置：`SH-5.2` `[x]`）**
         - 执行条件：清理 `cli` 剩余全部业务 `.zig` 并把 `cli` `.d.zx` 边界压缩至纯 OS/进程/终端原语。
         - [ ] **轨道 `SH5-G`：`cli/src/cli/library/`（538L）与 `cli/src/cli/lint/`（384L）自举清零（OWNS: `packages/cli/src/cli/{library,lint}`）**
-            - [ ] 将库发布分析打包与多路径 `fmt`/`lint` 调度器迁入 RX/ZX 并删除对应 `.zig`
+            - [ ] 将库发布分析打包与多路径 `fmt`/`lint` 调度器迁入 RX/ZX 并删除对应 `.zig`（已迁出 `cli/lint/batch/collect.rx` 至纯 `std:fs` 并清理 `batch.zig` 目录遍历）
         - [ ] **轨道 `SH5-H`：`cli/src/package/`（470L）包管理命令自举清零（OWNS: `packages/cli/src/package`）**
-            - [ ] 迁出 `store.zig`/`manifest.zig`/`project.zig` 业务逻辑至 RX/ZX/`<Store>`，仅留 HTTP 下载与归档解压系统边界
+            - [ ] 迁出 `store.zig`/`manifest.zig`/`project.zig` 业务逻辑至 RX/ZX/`<Store>`，仅留 HTTP 下载与归档解压系统边界（已迁出 `store/cache/stamp/*` 校验戳计算与原子读写、清理 `store.zig` `-165L` 与 `.d.zx` 原生声明）
         - [ ] **轨道 `SH5-I`：`cli/src/cli/{backend,publication}`, `cli/src/host/`, `main.zig` 收口（OWNS: `packages/cli/src/{cli/backend,cli/publication,host,main.zig,arguments}`）**
-            - [ ] 最小化 CLI 参数入口与宿主导出，核查 `cli` `.d.zx` 仅余 OS/文件系统/子进程最小原语
+            - [ ] 最小化 CLI 参数入口与宿主导出，核查 `cli` `.d.zx` 仅余 OS/文件系统/子进程最小原语（已迁出 `publication/stat_probe.zx`、`cli/rx` `reuse_root.zx` 与 `package/command/const.zx` 用法文本并瘦身 `publication/directory.zig`、`cli/rx/load.zig`、`main.zig`）
 
 ---
 

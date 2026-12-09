@@ -564,7 +564,6 @@ fn cachedObjectsFor(b: *std.Build, target: std.Build.ResolvedTarget, optimize: s
 }
 
 pub fn modules(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, core: *std.Build.Module, source: Sources, natives: Shared, strip: ?bool) @import("compiler.zig").ParserModules {
-    const type_views = @import("compiler.zig").typeViews(b, target, optimize, core);
     const nominal_data = @import("compiler.zig").nominalData(b, target, optimize, core);
     const bindings = b.allocator.alloc(@import("compiler.zig").ModuleBinding, entries.module_entries.len) catch @panic("out of memory");
 
@@ -603,7 +602,6 @@ pub fn modules(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bu
     }
 
     return .{
-        .type_views = type_views,
         .nominal_data = nominal_data,
         .bindings = bindings,
         .execution = natives.execution,

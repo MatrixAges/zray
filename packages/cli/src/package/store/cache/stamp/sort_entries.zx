@@ -1,0 +1,44 @@
+import bytes from "std:bytes"
+
+import type { DirectoryEntry } from "std:fs"
+
+export type Input = DirectoryEntry[]
+
+export type Output = DirectoryEntry[]
+
+export default function (in: Input): Output {
+    if (in.length <= 1) {
+        return in
+    }
+
+    return loop({
+        i: 1,
+        items: in
+    }, {
+        while: s => s.i < s.items.length,
+        next: s => {
+            const key = s.items[s.i]
+            const key_bytes = bytes.fromText(key.name)
+
+            const pos = loop({
+                j: s.i,
+                items: s.items
+            }, {
+                while: it =>
+                    it.j > 0 &&
+                    bytes.lessThan(
+                        key_bytes,
+                        bytes.fromText(it.items[it.j - 1].name)
+                    ),
+                next: it => {
+                    it.items = it.items.with(it.j, it.items[it.j - 1])
+                    it.j -= 1
+                }
+            })
+
+            s.items = pos.items.with(pos.j, key)
+            s.i += 1
+        },
+        return: s => s.items
+    })
+}

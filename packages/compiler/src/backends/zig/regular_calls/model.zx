@@ -1,14 +1,31 @@
-import type { Functions, RootRows } from "genz/reference_model"
-import type { View } from "../function_units/model"
+import type { TextColumn } from "memory"
+import type { View as UnitView } from "../function_units/model"
 
-export type StepInput = {
-    functions: Functions,
-    roots: RootRows,
-    keys: string[],
-    values: bool[],
-    units: View
+export type PrepareInput = {
+    units: UnitView,
+    names: string[],
+    values: bool[]
 }
 
-export type StepOutput = {
-    ready: u64[]
+export type PrepareOutput = {
+    unit_regular: bool[],
+    unit_group: u64[],
+    unit_values: bool[],
+    group_names: string[],
+    group_has_call: bool[]
+}
+
+export type ScanInput = {
+    sources: string[],
+    root_sources: string[],
+    initializer_sources: TextColumn,
+    group_names: string[],
+    group_has_call: bool[],
+    unit_group: u64[],
+    unit_values: bool[]
+}
+
+export type ScanOutput = {
+    group_has_call: bool[],
+    ready_positions: u64[]
 }

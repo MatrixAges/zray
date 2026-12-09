@@ -24,20 +24,6 @@
             </If>
         </Case>
 
-        <Case value={Facade.Operation.Integer}>
-            <If on={$in.integer != null}>
-                <Call module="../../../analysis/integer/decode.rx" in={$in.integer} />
-
-                <Return
-                    value={{
-                        integer: {
-                            value: $ctx.decode
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
         <Case value={Facade.Operation.NativeModules}>
             <If on={$in.native_modules != null}>
                 <Call
@@ -72,53 +58,6 @@
                 <Return
                     value={{
                         native_syntax: $ctx.syntax
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.BindingPathValid}>
-            <If on={$in.binding_path_valid != null}>
-                <Call
-                    fn="../../../analysis/expression_program/bindings/path/valid"
-                    in={$in.binding_path_valid}
-                />
-
-                <Return
-                    value={{
-                        binding_path_valid: $ctx.valid
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.BindingPathOverlaps}>
-            <If on={$in.binding_path_overlaps != null}>
-                <Call
-                    fn="../../../analysis/expression_program/bindings/path/overlaps"
-                    in={$in.binding_path_overlaps}
-                />
-
-                <Return
-                    value={{
-                        binding_path_overlaps: $ctx.overlaps
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.BindingPathWrite}>
-            <If on={$in.binding_path_write != null}>
-                <Call
-                    fn="../../../analysis/binding_path/write"
-                    in={$in.binding_path_write}
-                />
-
-                <Return
-                    value={{
-                        binding_path_write: {
-                            value: $ctx.write
-                        }
                     }}
                 />
             </If>

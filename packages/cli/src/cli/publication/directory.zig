@@ -28,28 +28,9 @@ pub fn copyPublishedFile(io: std.Io, source: []const u8, destination: []const u8
 }
 
 pub fn inspectDirectory(allocator: std.mem.Allocator, io: std.Io, source: DirectorySource) !abi.layouts.@"zig:publication_host".DirectoryListing {
-    const probe = source.probe;
-
-    const directory = if (source.handle) |handle| fromHandle(handle) else openDirectory(io, source) catch |err| {
-        if (probe != null and (probe.?.file != null or err == error.FileNotFound)) {
-            return .{ .entries = &.{}, .opened = false, .inode = null, .file_size = null };
-        }
-
-        return err;
-    };
+    const directory = if (source.handle) |handle| fromHandle(handle) else try openDirectory(io, source);
 
     defer if (source.handle == null) directory.close(io);
-
-    if (probe) |query| {
-        const path = query.file orelse return .{ .entries = &.{}, .opened = true, .inode = null, .file_size = null };
-        const file = directory.openFile(io, path, .{}) catch return .{ .entries = &.{}, .opened = true, .inode = null, .file_size = null };
-
-        defer file.close(io);
-
-        const info = try file.stat(io);
-
-        return .{ .entries = &.{}, .opened = true, .inode = null, .file_size = if (info.kind == .file) info.size else null };
-    }
 
     const inode: ?u64 = if (source.identify == true) @intCast((try directory.stat(io)).inode) else null;
     const maximum = source.maximum_entries orelse std.math.maxInt(u64);
@@ -66,11 +47,11 @@ pub fn inspectDirectory(allocator: std.mem.Allocator, io: std.Io, source: Direct
         try rows.append(allocator, .{ .kind = resourceKind(item.kind), .path = try allocator.dupe(u8, item.path) });
     }
 
-    return .{ .entries = try rows.toOwnedSlice(allocator), .inode = inode, .opened = true, .file_size = null };
+    return .{ .entries = try rows.toOwnedSlice(allocator), .inode = inode };
 }
 
 fn openDirectory(io: std.Io, source: DirectorySource) !std.Io.Dir {
-    const options: std.Io.Dir.OpenOptions = .{ .iterate = source.probe == null, .follow_symlinks = source.follow_symlinks };
+    const options: std.Io.Dir.OpenOptions = .{ .iterate = true, .follow_symlinks = source.follow_symlinks };
     const cwd: std.Io.Dir = .cwd();
     const parent_path = source.parent orelse return cwd.openDir(io, source.path.?, options);
     const parent = try cwd.openDir(io, parent_path, .{ .follow_symlinks = source.follow_symlinks });

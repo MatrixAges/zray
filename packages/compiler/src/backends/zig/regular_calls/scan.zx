@@ -1,0 +1,101 @@
+import scanTextColumn from "./scan_column"
+import scanSlice from "./scan_slice"
+
+import type { ScanInput, ScanOutput } from "./model"
+
+export type Input = ScanInput
+
+export type Output = ScanOutput
+
+export default function (in: Input): Output {
+    const empty_map: Map<string, u64> = Map.empty()
+    const empty_u64: u64[] = []
+
+    const name_to_group = loop({
+        idx: 0,
+        map: empty_map
+    }, {
+        while: s => s.idx < in.group_names.length,
+        next: s => {
+            if (!in.group_has_call[s.idx]) {
+                s.map = s.map.set(in.group_names[s.idx], s.idx)[0]
+            }
+
+            s.idx += 1
+        },
+        return: s => s.map
+    })
+
+    if (name_to_group.size == 0) {
+        return {
+            group_has_call: in.group_has_call,
+            ready_positions: empty_u64
+        }
+    }
+
+    const after_roots = scanSlice({
+        sources: in.root_sources,
+        name_to_group,
+        group_has_call: in.group_has_call,
+        pending_groups: empty_u64
+    })
+
+    const after_inits = scanTextColumn({
+        column: in.initializer_sources,
+        name_to_group,
+        group_has_call: after_roots.group_has_call,
+        pending_groups: after_roots.pending_groups
+    })
+
+    const after_sources = scanSlice({
+        sources: in.sources,
+        name_to_group,
+        group_has_call: after_inits.group_has_call,
+        pending_groups: after_inits.pending_groups
+    })
+
+    if (after_sources.pending_groups.length == 0) {
+        return {
+            group_has_call: after_sources.group_has_call,
+            ready_positions: empty_u64
+        }
+    }
+
+    const empty_set: Set<u64> = Set.empty()
+
+    const pending_set = loop({
+        idx: 0,
+        set: empty_set
+    }, {
+        while: s => s.idx < after_sources.pending_groups.length,
+        next: s => {
+            s.set = s.set.add(after_sources.pending_groups[s.idx])[0]
+            s.idx += 1
+        },
+        return: s => s.set
+    })
+
+    const empty_positions: u64[] = []
+
+    const ready_positions = loop({
+        row: 0,
+        positions: empty_positions
+    }, {
+        while: s => s.row < in.unit_group.length,
+        next: s => {
+            if (
+                in.unit_values[s.row] && pending_set.has(in.unit_group[s.row])
+            ) {
+                s.positions = s.positions.push(s.row)[0]
+            }
+
+            s.row += 1
+        },
+        return: s => s.positions
+    })
+
+    return {
+        group_has_call: after_sources.group_has_call,
+        ready_positions
+    }
+}

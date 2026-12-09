@@ -24,11 +24,10 @@
 
     <If on={$in.phase == Toolchain.CachePhase.OpenStaging}>
         <Call
-            fn="index.inspectDirectory"
+            fn="../../publication/stat_probe"
             in={{
-                path: $in.cache.paths.staging,
-                follow_symlinks: true,
-                probe: {}
+                directory: $in.cache.paths.staging,
+                follow_symlinks: true
             }}
         />
 
@@ -36,7 +35,7 @@
             module="begin_probe"
             in={{
                 ...$in,
-                opened: $ctx.inspectDirectory.opened
+                opened: $ctx.stat_probe.opened
             }}
         />
 
@@ -44,13 +43,11 @@
     </If>
 
     <Call
-        fn="index.inspectDirectory"
+        fn="../../publication/stat_probe"
         in={{
-            path: $in.probe_directory,
-            follow_symlinks: true,
-            probe: {
-                file: $in.probe_path
-            }
+            directory: $in.probe_directory,
+            file: $in.probe_path,
+            follow_symlinks: true
         }}
     />
 
@@ -58,7 +55,7 @@
         module="probe"
         in={{
             ...$in,
-            readable: ($ctx.inspectDirectory.file_size ?? 0) != 0
+            readable: ($ctx.stat_probe.file_size ?? 0) != 0
         }}
     />
 

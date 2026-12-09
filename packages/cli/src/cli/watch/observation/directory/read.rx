@@ -6,15 +6,9 @@
         out={Snapshot.Reading}
     />
 
-    <Call
-        fn="../index.observe"
-        in={{
-            operation: Snapshot.Operation.List,
-            path: $in.path
-        }}
-    />
+    <Call fn="list" in={$in.path} />
 
-    <If on={$ctx.observe.entries != null}>
+    <If on={!$ctx.list.failed && $ctx.list.entries != null}>
         <Call
             fn="../index.resolve"
             in={{
@@ -27,7 +21,7 @@
             <Call
                 module="digest"
                 in={{
-                    ...$ctx.observe.entries,
+                    ...$ctx.list.entries,
                     all_entries: $in.directory_entries
                 }}
             />
@@ -56,14 +50,14 @@
         <Return value={$ctx.probe_fact} />
     </If>
 
-    <Call
-        fn="../probe_fact"
-        in={$ctx.observe.pick([
-            "kind",
-            "tag",
-            "failure"
-        ])}
+    <Return
+        value={{
+            fact: {
+                kind: Snapshot.FactKind.Failed,
+                tag: 1,
+                digest: [],
+                physical_path: ""
+            }
+        }}
     />
-
-    <Return value={$ctx.probe_fact} />
 </Module>

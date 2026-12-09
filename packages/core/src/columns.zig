@@ -565,14 +565,3 @@ pub fn bridge(comptime Target: type, allocator: std.mem.Allocator, value: anytyp
         else => value,
     };
 }
-
-pub fn appendColumnsAssumeCapacity(destination: anytype, rows: anytype) void {
-    const Storage = std.meta.Child(@TypeOf(destination));
-
-    inline for (@typeInfo(Storage).@"struct".field_names) |name| {
-        const column = &@field(destination, name);
-        const Item = std.meta.Elem(@TypeOf(column.items));
-
-        for (rows) |row| column.appendAssumeCapacity(view(Item, @field(row, name)));
-    }
-}

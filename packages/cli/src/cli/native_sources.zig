@@ -75,7 +75,7 @@ fn readBuiltins(allocator: std.mem.Allocator, bytes: []const u8) !?scan.Output {
 
     const nodes = tree.nodes;
 
-    const rows = try scan.executeIn(allocator, .{
+    return try scan.executeIn(allocator, .{
         .source = bytes,
         .node_tags = std.mem.sliceAsBytes(nodes.items(.tag)),
         .main_tokens = nodes.items(.main_token),
@@ -85,28 +85,4 @@ fn readBuiltins(allocator: std.mem.Allocator, bytes: []const u8) !?scan.Output {
         .tags = .{ .pair = @backingInt(Node.Tag.builtin_call_two), .pair_comma = @backingInt(Node.Tag.builtin_call_two_comma), .range = @backingInt(Node.Tag.builtin_call), .range_comma = @backingInt(Node.Tag.builtin_call_comma), .string_literal = @backingInt(Node.Tag.string_literal) },
         .layout = .{ .stride = @sizeOf(Node.Data) / 4, .pair_first = @offsetOf(Pair, "0") / 4, .pair_second = @offsetOf(Pair, "1") / 4, .range_start = @offsetOf(Node.SubRange, "start") / 4, .range_end = @offsetOf(Node.SubRange, "end") / 4, .missing = @backingInt(Node.OptionalIndex.none) },
     });
-
-    var replacements: ?[]std.meta.Elem(scan.Output) = null;
-
-    for (rows, 0..) |row, index| {
-        const literal = row.literal orelse continue;
-
-        if (std.mem.indexOfScalar(u8, literal.raw, 92) == null) continue;
-        if (replacements == null) replacements = try allocator.dupe(std.meta.Elem(scan.Output), rows);
-
-        var decoded = literal;
-
-        decoded.decoded = std.zig.string_literal.parseAlloc(allocator, literal.raw) catch |err| switch (err) {
-            error.InvalidLiteral => null,
-            error.OutOfMemory => return error.OutOfMemory,
-        };
-
-        decoded.invalid = decoded.decoded == null;
-
-        var item = row;
-        item.literal = decoded;
-        replacements.?[index] = item;
-    }
-
-    return if (replacements) |decoded| decoded else rows;
 }

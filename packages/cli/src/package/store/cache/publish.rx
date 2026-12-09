@@ -24,12 +24,20 @@
     </If>
 
     <Call
-        fn="index.writeVerifiedStamp"
-        in={[
-            $in.staging,
-            $in.hex
-        ]}
+        module="stamp/write"
+        in={{
+            root: $in.staging,
+            expected: $in.hex
+        }}
     />
+
+    <If on={$ctx.write != Cache.Status.Ready}>
+        <Return
+            value={{
+                status: $ctx.write
+            }}
+        />
+    </If>
 
     <If on={$in.downloaded}>
         <Call

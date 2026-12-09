@@ -1,0 +1,63 @@
+import bytes from "std:bytes"
+
+export type Input = string[]
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    if (in.length <= 1) {
+        return in
+    }
+
+    const sorted = loop({
+        i: 1,
+        items: in
+    }, {
+        while: s => s.i < s.items.length,
+        next: s => {
+            const key = s.items[s.i]
+            const key_bytes = bytes.fromText(key)
+
+            const pos = loop({
+                j: s.i,
+                items: s.items
+            }, {
+                while: it =>
+                    it.j > 0 &&
+                    bytes.lessThan(
+                        key_bytes,
+                        bytes.fromText(it.items[it.j - 1])
+                    ),
+                next: it => {
+                    it.items = it.items.with(it.j, it.items[it.j - 1])
+                    it.j -= 1
+                }
+            })
+
+            s.items = pos.items.with(pos.j, key)
+            s.i += 1
+        },
+        return: s => s.items
+    })
+
+    const empty_unique: string[] = []
+
+    return loop({
+        idx: 0,
+        items: empty_unique
+    }, {
+        while: s => s.idx < sorted.length,
+        next: s => {
+            const candidate = sorted[s.idx]
+            const is_dup =
+                s.items.length > 0 && s.items[s.items.length - 1] == candidate
+
+            if (!is_dup) {
+                s.items = s.items.push(candidate)[0]
+            }
+
+            s.idx += 1
+        },
+        return: s => s.items
+    })
+}

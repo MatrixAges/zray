@@ -1,0 +1,71 @@
+import encoding from "std:encoding"
+import { readFile } from "std:fs"
+
+import { digest_width, verified_stamp_file } from "../../const"
+
+export type Input = {
+    root: string,
+    expected: string
+}
+
+export type Output = {
+    ok: bool,
+    fp_hex: string
+}
+
+export default function (in: Input): Output {
+    if (encoding.encodeUtf8(in.expected).length != digest_width) {
+        return {
+            ok: false,
+            fp_hex: ""
+        }
+    }
+
+    const stamp_path = `${in.root}/${verified_stamp_file}`
+    const stamp_len = digest_width + 1 + 64 + 1
+
+    const [read_err, raw] = try readFile({
+        path: stamp_path,
+        max_bytes: stamp_len
+    })
+
+    if (read_err != null) {
+        return {
+            ok: false,
+            fp_hex: ""
+        }
+    }
+
+    const bad_header = raw.length != stamp_len || raw[digest_width] != 10
+    const bad_trailer = raw[stamp_len - 1] != 10
+
+    if (bad_header || bad_trailer) {
+        return {
+            ok: false,
+            fp_hex: ""
+        }
+    }
+
+    const [dec_err, text] = try encoding.decodeUtf8(raw)
+
+    if (dec_err != null) {
+        return {
+            ok: false,
+            fp_hex: ""
+        }
+    }
+
+    const stored_expected = encoding.sliceBytes(text, 0, digest_width)
+
+    if (stored_expected != in.expected) {
+        return {
+            ok: false,
+            fp_hex: ""
+        }
+    }
+
+    return {
+        ok: true,
+        fp_hex: encoding.sliceBytes(text, digest_width + 1, digest_width + 1 + 64)
+    }
+}

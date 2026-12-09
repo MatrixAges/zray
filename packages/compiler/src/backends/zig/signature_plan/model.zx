@@ -1,0 +1,29 @@
+import type { ReadColumn, TextColumn } from "memory"
+import type { View as UnitView } from "../function_units/model"
+
+export type FilesView = {
+    names: TextColumn,
+    variants: ReadColumn,
+    inline_names: ReadColumn,
+    imports: ReadColumn
+}
+
+export type SelectInput = {
+    files: FilesView,
+    entry_imports: ReadColumn,
+    support_imports: ReadColumn,
+    function_names: string[],
+    units: UnitView
+}
+
+export type SelectOutput = {
+    root_decl_names: string[],
+    selected_rows: u64[]
+}
+
+export type AssembleInput = {
+    names: string[],
+    sources: string[],
+    exported: bool[],
+    root_decl_names: string[]
+}

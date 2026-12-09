@@ -1,0 +1,49 @@
+<Module>
+    <Args
+        in={{
+            root: string
+        }}
+        out={{
+            fingerprint?: string,
+            has_stamp: bool,
+            stamp_size: u64,
+            failed: bool
+        }}
+    />
+
+    <Call fn="inspect" in={$in.root} />
+
+    <If on={$ctx.inspect.failed}>
+        <Return
+            value={{
+                has_stamp: $ctx.inspect.has_stamp,
+                stamp_size: $ctx.inspect.stamp_size,
+                failed: true
+            }}
+        />
+    </If>
+
+    <Call
+        module="walk_loop"
+        in={$ctx.inspect.pick([
+            "root",
+            "pending",
+            "chunks",
+            "corrupt",
+            "failed"
+        ])}
+    />
+
+    <Call
+        fn="finish"
+        in={{
+            chunks: $ctx.walk_loop.chunks,
+            corrupt: $ctx.walk_loop.corrupt,
+            failed: $ctx.walk_loop.failed,
+            has_stamp: $ctx.inspect.has_stamp,
+            stamp_size: $ctx.inspect.stamp_size
+        }}
+    />
+
+    <Return value={$ctx.finish} />
+</Module>

@@ -116,13 +116,9 @@ fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project
     switch (analyzed.value) {
         .diagnostic => |issue| {
             if (report_errors) {
-                const src_info = if (issue.source_index) |idx| if (idx < detected.sources.len) detected.sources[idx] else null else null;
-                const diag_path = if (src_info) |s| s.path else path;
-                const diag_text = if (src_info) |s| s.original orelse s.source else entry_read.source;
-                const offset: usize = @min(@as(usize, @intCast(issue.span.start)), diag_text.len);
-                const loc = zx.source.locate(diag_text, offset);
+                const src = if (issue.source_index) |i| if (i < detected.sources.len) detected.sources[i] else null else null;
 
-                try stderr.print("{s}:{d}:{d}: {t}: {s}\n", .{ diag_path, loc.line, loc.column, issue.code, issue.message });
+                try stderr.writeAll(try @import("cli_source").cli_diagnostic.executeIn(allocator, .{ .path = if (src) |s| s.path else path, .code = @tagName(issue.code), .message = issue.message, .position = null, .source = .{ .bytes = if (src) |s| s.original orelse s.source else entry_read.source, .offset = issue.span.start } }));
             }
 
             return false;

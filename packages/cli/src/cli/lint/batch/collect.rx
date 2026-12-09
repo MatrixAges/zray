@@ -1,0 +1,17 @@
+<Module>
+    <Args
+        in={{
+            inputs: string[],
+            linting: bool
+        }}
+        out={string[]}
+    />
+
+    <Call fn="classify_inputs" in={$in} />
+
+    <Call module="walk_loop" />
+
+    <Call fn="sort_dedup" />
+
+    <Return value={$ctx.sort_dedup} />
+</Module>

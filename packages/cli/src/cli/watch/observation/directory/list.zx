@@ -1,0 +1,62 @@
+import { Kind, readdirMetadata } from "std:fs"
+
+import type { DirectoryRows } from "snapshot_host"
+
+export type Input = string
+
+export type Output = {
+    entries?: DirectoryRows,
+    failed: bool
+}
+
+export default function (in: Input): Output {
+    const no_entries: DirectoryRows? = null
+
+    const [err, rows] = try readdirMetadata(in)
+
+    if (err != null) {
+        return {
+            entries: no_entries,
+            failed: true
+        }
+    }
+
+    const empty_names: string[] = []
+    const empty_tags: u8[] = []
+    const dir_tag: u8 = 2
+    const file_tag: u8 = 5
+    const other_tag: u8 = 0
+
+    const collected = loop({
+        idx: 0,
+        names: empty_names,
+        tags: empty_tags
+    }, {
+        while: s => s.idx < rows.length,
+        next: s => {
+            const row = rows[s.idx]
+            const tag: u8 = match row.kind {
+                Kind.Directory => dir_tag,
+                Kind.File => file_tag,
+                _ => other_tag
+            }
+
+            s.names = s.names.push(row.name)[0]
+            s.tags = s.tags.push(tag)[0]
+            s.idx += 1
+        },
+        return: s => ({
+            names: s.names,
+            tags: s.tags
+        })
+    })
+
+    return {
+        entries: {
+            names: collected.names,
+            tags: collected.tags,
+            directory_tag: dir_tag
+        },
+        failed: false
+    }
+}
