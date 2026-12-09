@@ -176,7 +176,7 @@ pub const Preparation = struct {
 
         const retain_entry = options.entry and Compilation.retain_entry_metadata;
 
-        if (!retain_entry) _ = state.scratch.reset(.retain_capacity);
+        if (!retain_entry) _ = state.scratch.reset(.{ .retain_with_limit = 256 << 10 });
 
         const value = try lowerFlow(state, if (retain_entry) state.allocator else state.scratch.allocator(), options);
 

@@ -14,13 +14,14 @@ export type Output = Runtime
 
 export default function (in: Input): Output {
     const states: State[] = []
-    const numbers: u64[] = []
+    const init_facts: u64[] = []
+    const init_memo: u64[] = []
     const types: u32[] = []
 
     const allocated = loop({
         states,
-        facts: numbers,
-        memo: numbers,
+        facts: init_facts,
+        memo: init_memo,
         places: in.layout.tree.parents.length,
         expressions: in.program.expressions.kinds.length
     }, {
@@ -42,17 +43,17 @@ export default function (in: Input): Output {
     const memory: Memory = {
         forest: {
             types,
-            first: numbers,
-            count: numbers,
-            shells: states,
-            states,
-            children: numbers
+            first: [],
+            count: [],
+            shells: [],
+            states: [],
+            children: []
         },
         facts: allocated.facts,
         states: allocated.states,
         memo: allocated.memo,
-        memo_history: numbers,
-        trail: numbers
+        memo_history: [],
+        trail: []
     }
 
     const initialized = match {
@@ -70,10 +71,10 @@ export default function (in: Input): Output {
     return {
         memory: initialized,
         snapshots: {
-            facts: numbers,
-            state_first: numbers,
-            state_count: numbers,
-            memo_first: numbers
+            facts: [],
+            state_first: [],
+            state_count: [],
+            memo_first: []
         }
     }
 }

@@ -265,7 +265,7 @@ const Transaction = struct {
 
 fn collectExports(state: *State, requested: []const Export, roots: []const usize) State.Error![]const frontend.project.compiled.Export {
     if (requested.len == 0) return &.{};
-    if (!state.scratch.reset(.retain_capacity)) return error.OutOfMemory;
+    if (!state.scratch.reset(.{ .retain_with_limit = 256 << 10 })) return error.OutOfMemory;
 
     const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxMixedExports", "rx_mixed_exports");
     const names = zx.memory.borrowTextColumn("name", requested);

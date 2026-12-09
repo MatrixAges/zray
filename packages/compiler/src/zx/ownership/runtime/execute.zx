@@ -33,20 +33,31 @@ export default function (in: Input): Output {
         }
     }
 
-    const values: u64[] = []
+    const heads: u64[] = []
+    const exits: u64[] = []
     const seen: bool[] = []
+    const entries: u64[] = []
+    const boundaries: u64[] = []
+    const first: u64[] = []
+    const count: u64[] = []
+    const roots: u64[] = []
+    const facts: u64[] = []
+    const outputs: u64[] = []
+    const builder_first: u64[] = []
+    const builder_count: u64[] = []
+    const values: u64[] = []
 
     const loops = {
-        heads: values,
-        exits: values,
+        heads,
+        exits,
         seen,
-        entries: values,
-        boundaries: values,
-        first: values,
-        count: values,
-        roots: values,
-        facts: values,
-        outputs: values
+        entries,
+        boundaries,
+        first,
+        count,
+        roots,
+        facts,
+        outputs
     }
 
     const result = loop({
@@ -56,8 +67,8 @@ export default function (in: Input): Output {
         domains: in.domains,
         layout: in.layout,
         builders: {
-            first: values,
-            count: values
+            first: builder_first,
+            count: builder_count
         },
         memory: in.runtime.memory,
         snapshots: in.runtime.snapshots,

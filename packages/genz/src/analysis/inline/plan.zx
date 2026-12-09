@@ -91,16 +91,19 @@ export default function (in: Input): Output {
                         table.kinds.length +
                         functions.symbols[index].names.length +
                         1,
+                    has_loop: false,
+                    calls_opaque: false,
                     position: 0
                 }, {
                     while: items =>
                         items.cost <= items.limit &&
                         items.position < items.table.kinds.length,
                     next: items => {
-                        if (
-                            items.table.kinds[items.position] ==
-                                ExpressionKind.Call
-                        ) {
+                        const expr_kind = items.table.kinds[items.position]
+
+                        if (expr_kind == ExpressionKind.Iteration) {
+                            items.has_loop = true
+                        } else if (expr_kind == ExpressionKind.Call) {
                             const child =
                                 integers.widen(
                                     items.table
@@ -109,11 +112,22 @@ export default function (in: Input): Output {
                                         )]
                                 )
 
+                            if (
+                                current.costs[child] == 0 &&
+                                    functions.externals[child] == null
+                            ) {
+                                items.calls_opaque = true
+                            }
+
                             items.cost = match {
                                 child == items.index || current.cyclic[child] =>
                                     items.limit + 1,
                                 _ => items.cost + current.costs[child]
                             }
+                        }
+
+                        if (items.has_loop && items.calls_opaque) {
+                            items.cost = items.limit + 1
                         }
 
                         items.position += 1

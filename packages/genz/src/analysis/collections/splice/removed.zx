@@ -1,4 +1,12 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import conditional from "../../../ast/context/conditional"
+import field from "../../../ast/context/field"
+import integer from "../../../ast/context/integer"
 import slice from "../../../ast/context/slice"
+import { ExpressionsBinaryOperator as Op } from "../../../printer/model/expressions"
+import { cap_field } from "../../types/state/const"
 import wrap from "./wrap"
 
 import type { State as Input } from "./model"
@@ -11,6 +19,45 @@ export default function (in: Input): Output {
         start: in.begin,
         end: in.end
     })
+
+    const exclusive_removed = in.source.removed_only && in.source.in_place
+
+    if (exclusive_removed && in.source.selected) {
+        const zero = integer({
+            state: value.state,
+            value: 0
+        })
+
+        const is_prefix = binary({
+            state: zero.state,
+            operator: Op.Equal,
+            left: in.begin,
+            right: zero.id
+        })
+
+        const cap = field({
+            state: is_prefix.state,
+            target: in.source.value,
+            name: bytes.fromText(cap_field)
+        })
+
+        const preserved = conditional({
+            state: cap.state,
+            condition: is_prefix.id,
+            yes: cap.id,
+            no: zero.id
+        })
+
+        return wrap({
+            state: {
+                ...in,
+                context: preserved.state
+            },
+            value: value.id,
+            owned: false,
+            capacity: preserved.id
+        })
+    }
 
     return wrap({
         state: {
