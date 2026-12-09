@@ -32,7 +32,11 @@ export default function (in: Input): Output {
             _ => integers.widen(other_parent)
         }
 
-        return nodes.finish[boundary] <= nodes.time[consumer]
+        return nodes.finish[boundary] <= nodes.time[consumer] ||
+            (
+                nodes.time[consumer] < seen &&
+                    nodes.finish[boundary] < nodes.finish[consumer]
+            )
     }
 
     const parent = sites.parent[in.consumer]

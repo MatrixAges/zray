@@ -727,12 +727,19 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/ownership/returns_test.zig"),
         .target = target,
         .optimize = optimize,
+        .strip = if (optimize == .safe) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "allocation_testing", .module = allocation_testing },
         },
     });
 
+    const ownership_tests = b.addTest(.{
+        .name = "ownership-contracts",
+        .root_module = ownership_mod,
+    });
+
+    ownership_step.dependOn(&b.addRunArtifact(ownership_tests).step);
     test_step.dependOn(ownership_step);
 
     const verification_step = b.step("test-verification", "Validate formal verification with a real Z3 solver");
@@ -818,7 +825,6 @@ pub fn build(b: *std.Build) void {
         .{ .name = "s4a1-recursive-types", .module = s4a1_recursive_mod },
         .{ .name = "native-declarations", .module = native_mod },
         .{ .name = "match-module-types", .module = module_types_mod },
-        .{ .name = "ownership-contracts", .module = ownership_mod },
         .{ .name = "verification-resources", .module = verification_resources_mod },
         .{ .name = "hardware-resources", .module = hardware_mod },
     })).step;
@@ -830,7 +836,6 @@ pub fn build(b: *std.Build) void {
     type_validation_step.dependOn(compiler_core_run);
     native_step.dependOn(compiler_core_run);
     module_types_step.dependOn(compiler_core_run);
-    ownership_step.dependOn(compiler_core_run);
     resources_step.dependOn(compiler_core_run);
     hardware_step.dependOn(compiler_core_run);
 

@@ -19,6 +19,7 @@ export default function (in: Input): Output {
         body: in.body,
         expressions: in.body.expressions,
         first: in.body.facts.usage.slot_first,
+        iterations: in.body.facts.usage.iterations,
         symbols: in.body.symbols,
         base_first: in.body.facts.usage.slot_first[in.body.symbols],
         repeated: in.repeated
@@ -77,6 +78,60 @@ export default function (in: Input): Output {
                         },
                         return: s => s.transfers
                     })
+                }
+
+                if (
+                    node < scope.iterations.length.length &&
+                        scope.iterations.length[node] != 0
+                ) {
+                    const iter_count =
+                        integers.widen(scope.iterations.length[node])
+                    const initial_node =
+                        integers.widen(scope.expressions.extra[lhs])
+                    const init_base = scope.first[scope.symbols + initial_node]
+                    const init_end =
+                        scope.first[scope.symbols + initial_node + 1]
+                    const init_count = integers.widen(init_end - init_base)
+
+                    if (init_count != 0 && init_count == iter_count) {
+                        const init_scope = {
+                            iterations: scope.iterations,
+                            iter_offset:
+                                integers.widen(scope.iterations.offset[node]),
+                            count: iter_count,
+                            arg_base: integers.widen(
+                                init_base - scope.base_first
+                            )
+                        }
+
+                        state.transfers = loop({
+                            transfers: state.transfers,
+                            slot: 0
+                        }, {
+                            while: s => s.slot < init_scope.count,
+                            next: s => {
+                                if (
+                                    init_scope.iterations
+                                        .readonly[
+                                            init_scope.iter_offset + s.slot
+                                        ]
+                                ) {
+                                    const bit = init_scope.arg_base + s.slot
+                                    const word = bit / bits_per_word
+
+                                    s.transfers[word] = integers.orBits(
+                                        s.transfers[word],
+                                        integers.bitMask(
+                                            bit % bits_per_word
+                                        )
+                                    )
+                                }
+
+                                s.slot += 1
+                            },
+                            return: s => s.transfers
+                        })
+                    }
                 }
             }
 

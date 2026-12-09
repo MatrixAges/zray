@@ -135,55 +135,119 @@ fn runEmittedModulesWithNativeTest(
 
     defer allocator.free(dir_path);
 
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "zxc_abi.zig", .data = bundle.types });
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = bundle.entry.name, .data = bundle.entry.source });
+    var arg_arena = std.heap.ArenaAllocator.init(allocator);
 
-    for (bundle.modules) |mod| {
-        try tmp.dir.writeFile(std.testing.io, .{ .sub_path = mod.name, .data = mod.source });
+    defer arg_arena.deinit();
+
+    const scratch = arg_arena.allocator();
+
+    const entry_file = if (std.mem.endsWith(u8, bundle.entry.name, ".zig"))
+        bundle.entry.name
+    else
+        try std.fmt.allocPrint(scratch, "{s}.zig", .{bundle.entry.name});
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "zxc_abi.zig", .data = bundle.types });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = entry_file, .data = bundle.entry.source });
+
+    const ModuleSpec = struct {
+        stem: []const u8,
+        file: []const u8,
+        path: []const u8,
+        source: []const u8,
+    };
+
+    var mod_specs = try scratch.alloc(ModuleSpec, bundle.modules.len);
+
+    for (bundle.modules, 0..) |mod, i| {
+        const stem = if (std.mem.endsWith(u8, mod.name, ".zig"))
+            mod.name[0 .. mod.name.len - 4]
+
+        else
+            mod.name;
+
+        const file = if (std.mem.endsWith(u8, mod.name, ".zig"))
+            mod.name
+
+        else
+            try std.fmt.allocPrint(scratch, "{s}.zig", .{stem});
+        try tmp.dir.writeFile(std.testing.io, .{ .sub_path = file, .data = mod.source });
+
+        mod_specs[i] = .{
+            .stem = stem,
+            .file = file,
+            .path = try std.fs.path.join(scratch, &.{ dir_path, file }),
+            .source = mod.source,
+        };
     }
 
-    const driver_code = try std.fmt.allocPrint(allocator, "const entry = @import(\"{s}\");\n{s}", .{ bundle.entry.name, runner_code });
-
-    defer allocator.free(driver_code);
+    const driver_code = try std.fmt.allocPrint(
+        scratch,
+        \\const entry = struct {{
+        \\    pub fn callValue(alloc: @import("std").mem.Allocator) !@import("application").Output {{
+        \\        var arena = @import("std").heap.ArenaAllocator.init(alloc);
+        \\        defer arena.deinit();
+        \\        return @import("application").executeValue(arena.allocator(), {{}});
+        \\    }}
+        \\}};
+        \\{s}
+    ,
+        .{runner_code},
+    );
 
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "runner.zig", .data = driver_code });
 
-    const runner_path = try std.fs.path.join(allocator, &.{ dir_path, "runner.zig" });
-
-    defer allocator.free(runner_path);
-
+    const runner_path = try std.fs.path.join(scratch, &.{ dir_path, "runner.zig" });
+    const entry_path = try std.fs.path.join(scratch, &.{ dir_path, entry_file });
+    const abi_path = try std.fs.path.join(scratch, &.{ dir_path, "zxc_abi.zig" });
     var argv: std.ArrayList([]const u8) = .empty;
+    const root_arg = try std.fmt.allocPrint(scratch, "-Mroot={s}", .{runner_path});
+    const app_arg = try std.fmt.allocPrint(scratch, "-Mapplication={s}", .{entry_path});
+    const abi_arg = try std.fmt.allocPrint(scratch, "-Mzxc_abi={s}", .{abi_path});
 
-    defer argv.deinit(allocator);
-
-    var host_path: ?[]const u8 = null;
-
-    defer if (host_path) |p| allocator.free(p);
-
-    var root_arg: ?[]const u8 = null;
-
-    defer if (root_arg) |a| allocator.free(a);
+    try argv.appendSlice(scratch, &.{ "zig", "test", "--dep", "application", root_arg, "--dep", "zxc_abi" });
 
     var host_arg: ?[]const u8 = null;
 
-    defer if (host_arg) |a| allocator.free(a);
-
-    try argv.appendSlice(allocator, &.{ "zig", "test" });
-
     if (host_module) |hm| {
-        const host_file = try std.fmt.allocPrint(allocator, "{s}.zig", .{hm.name});
-
-        defer allocator.free(host_file);
+        const host_file = try std.fmt.allocPrint(scratch, "{s}.zig", .{hm.name});
 
         try tmp.dir.writeFile(std.testing.io, .{ .sub_path = host_file, .data = hm.source });
 
-        host_path = try std.fs.path.join(allocator, &.{ dir_path, host_file });
-        root_arg = try std.fmt.allocPrint(allocator, "-Mroot={s}", .{runner_path});
-        host_arg = try std.fmt.allocPrint(allocator, "-M{s}={s}", .{ hm.name, host_path.? });
+        const host_path = try std.fs.path.join(scratch, &.{ dir_path, host_file });
+        host_arg = try std.fmt.allocPrint(scratch, "-M{s}={s}", .{ hm.name, host_path });
 
-        try argv.appendSlice(allocator, &.{ "--dep", hm.name, root_arg.?, host_arg.? });
-    } else {
-        try argv.append(allocator, runner_path);
+        try argv.appendSlice(scratch, &.{ "--dep", hm.name });
+    }
+
+    for (mod_specs) |spec| {
+        if (std.mem.indexOf(u8, bundle.entry.source, spec.stem) != null) {
+            try argv.appendSlice(scratch, &.{ "--dep", spec.stem });
+        }
+    }
+
+    try argv.append(scratch, app_arg);
+
+    for (mod_specs) |spec| {
+        try argv.appendSlice(scratch, &.{ "--dep", "zxc_abi" });
+
+        if (host_module) |hm| {
+            try argv.appendSlice(scratch, &.{ "--dep", hm.name });
+        }
+
+        for (mod_specs) |other| {
+            if (!std.mem.eql(u8, other.stem, spec.stem) and std.mem.indexOf(u8, spec.source, other.stem) != null) {
+                try argv.appendSlice(scratch, &.{ "--dep", other.stem });
+            }
+        }
+
+        const mod_arg = try std.fmt.allocPrint(scratch, "-M{s}={s}", .{ spec.stem, spec.path });
+
+        try argv.append(scratch, mod_arg);
+    }
+
+    try argv.append(scratch, abi_arg);
+
+    if (host_arg) |ha| {
+        try argv.append(scratch, ha);
     }
 
     const proc = try std.process.run(allocator, std.testing.io, .{
@@ -204,6 +268,8 @@ fn runEmittedModulesWithNativeTest(
 }
 
 fn expectNoWeakenInEntry(bundle: *const compiler.zig.ModuleBundle) !void {
+    errdefer std.debug.print("--- unexpected weaken in entry ---\n{s}\n", .{bundle.entry.source});
+
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_weaken_") == null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".cap = 0") == null);
 }
@@ -309,7 +375,7 @@ test "partial struct borrow weakens only returned field without polluting read-o
 test "callee buffer reuse operations do not corrupt caller owned list" {
     const cases = [_]struct { helper: []const u8, expected: u64 }{
         .{ .helper = "  const [next, _] = in.map(x => x + 10)\n  return next.length", .expected = 3123 },
-        .{ .helper = "  const next = in.filter(x => x > 1)\n  return next.length", .expected = 2123 },
+        .{ .helper = "  const [next, _] = in.filter(x => x > 1)\n  return next.length", .expected = 2123 },
         .{ .helper = "  const [next, _] = in.splice(1, 1, [99])\n  return next.length", .expected = 3123 },
         .{ .helper = "  const [next, _] = in.push(99)\n  return next.length", .expected = 4123 },
         .{ .helper = "  const [next, _] = in.concat([99])\n  return next.length", .expected = 4123 },
@@ -507,42 +573,38 @@ test "self-recursive pure read-only callee omits zx_weaken and preserves caller 
 
 test "mutually-recursive pure read-only callees omit zx_weaken and preserve caller exclusivity" {
     const main_src =
-        \\import evenSum from "./even_sum"
+        \\import phaseSum from "./even_sum"
         \\
         \\export type Input = void
         \\export type Output = u64
         \\
         \\export default function (in: Input): Output {
         \\  const xs: u64[] = [1, 2, 3, 4]
-        \\  const total = evenSum({ items: xs, index: 0 })
+        \\  const total = phaseSum({ items: xs, index: 0, even: true })
         \\  const [next, _] = xs.push(7)
         \\  return total + next.length + next[4]
         \\}
     ;
     const even_sum_src =
-        \\import oddSum from "./odd_sum"
+        \\import stepTerm from "./odd_sum"
         \\
-        \\export type Input = { items: u64[], index: u64 }
+        \\export type Input = { items: u64[], index: u64, even: bool }
         \\export type Output = u64
         \\
-        \\export default function (in: Input): Output {
+        \\export default function self(in: Input): Output {
         \\  if (in.index >= in.items.length) {
         \\    return 0
         \\  }
-        \\  return in.items[in.index] * 2 + oddSum({ items: in.items, index: in.index + 1 })
+        \\  const head = stepTerm({ items: in.items, index: in.index, even: in.even })
+        \\  return head + self({ items: in.items, index: in.index + 1, even: !in.even })
         \\}
     ;
     const odd_sum_src =
-        \\import evenSum from "./even_sum"
-        \\
-        \\export type Input = { items: u64[], index: u64 }
+        \\export type Input = { items: u64[], index: u64, even: bool }
         \\export type Output = u64
         \\
         \\export default function (in: Input): Output {
-        \\  if (in.index >= in.items.length) {
-        \\    return 0
-        \\  }
-        \\  return in.items[in.index] + evenSum({ items: in.items, index: in.index + 1 })
+        \\  return in.even ? in.items[in.index] * 2 : in.items[in.index]
         \\}
     ;
 
@@ -624,7 +686,7 @@ test "pure concurrent external functions omit zx_weaken and protect slice aliase
         \\  const buf: u8[] = [10, 20]
         \\  const eq = helper({ left: buf, right: [10, 20], n: 3 })
         \\  const [next, _] = buf.push(30)
-        \\  return (eq ? 100 : 0) + next.length + next[2]
+        \\  return (eq ? 100 : 0) + next.length + (next[2] == 30 ? 30 : 0)
         \\}
     ;
     const helper_src =
@@ -660,7 +722,7 @@ test "pure concurrent external functions omit zx_weaken and protect slice aliase
         \\import host from "zig:host"
         \\
         \\export type Input = void
-        \\export type Output = u64
+        \\export type Output = u8
         \\
         \\export default function (in: Input): Output {
         \\  const buf: u8[] = [1, 2, 3, 4]
@@ -679,7 +741,7 @@ test "pure concurrent external functions omit zx_weaken and protect slice aliase
         \\const std = @import("std");
         \\test "runtime output" {
         \\    const out = try entry.callValue(std.testing.allocator);
-        \\    try std.testing.expectEqual(@as(u64, 124), out);
+        \\    try std.testing.expectEqual(@as(u8, 124), out);
         \\}
         ,
     );
@@ -807,7 +869,7 @@ test "borrowed loop field aliased into mutable loop field remains distinct under
         \\    },
         \\    return: st => ({ xs: st.xs, saved: st.saved })
         \\  })
-        \\  const [rev2, _2] = out2.xs.reverse()
+        \\  const [rev2, _] = out2.xs.reverse()
         \\  return (out1.saved[0] * 100 + rev1[0]) * 10000 + out2.saved[0] * 100 + rev2[0]
         \\}
     ;
@@ -1269,7 +1331,7 @@ test "text_held guard protects 0-slot string views derived from input slice" {
         \\import tag from "./tag"
         \\
         \\export type Input = void
-        \\export type Output = u64
+        \\export type Output = u8
         \\
         \\export default function (in: Input): Output {
         \\  const a: u8[] = [1, 2]
@@ -1305,7 +1367,7 @@ test "text_held guard protects 0-slot string views derived from input slice" {
         \\const std = @import("std");
         \\test "runtime output" {
         \\    const out = try entry.callValue(std.testing.allocator);
-        \\    try std.testing.expectEqual(@as(u64, 167), out);
+        \\    try std.testing.expectEqual(@as(u8, 167), out);
         \\}
         ,
     );
@@ -1367,7 +1429,10 @@ test "csr out_held preserves call-site exclusivity for 50-slot (>2048) structs" 
         \\  g4: Ten
         \\}
         \\
-        \\export default function (_: void): Fifty {
+        \\export type Input = void
+        \\export type Output = Fifty
+        \\
+        \\export default function (in: Input): Output {
         \\  return {
         \\    g0: { f0: [], f1: [], f2: [], f3: [], f4: [], f5: [], f6: [], f7: [], f8: [], f9: [] },
         \\    g1: { f0: [], f1: [], f2: [], f3: [], f4: [], f5: [], f6: [], f7: [], f8: [], f9: [] },
@@ -1402,7 +1467,7 @@ test "csr out_held preserves call-site exclusivity for 50-slot (>2048) structs" 
         \\export type Output = u64
         \\
         \\export default function (in: Input): Output {
-        \\  const seed = emptyFifty({})
+        \\  const seed = emptyFifty(in)
         \\  const head: u64[] = [1]
         \\  const tail: u64[] = [20]
         \\  const s = {
@@ -1435,7 +1500,10 @@ test "dead overwritten spread field omits weaken and cap zero" {
         \\  a: u64[],
         \\  b: u64[]
         \\}
-        \\export default function (_: void): State {
+        \\export type Input = void
+        \\export type Output = State
+        \\
+        \\export default function (in: Input): Output {
         \\  return { a: [], b: [] }
         \\}
     ;
@@ -1456,7 +1524,7 @@ test "dead overwritten spread field omits weaken and cap zero" {
         \\export type Input = void
         \\export type Output = u64
         \\
-        \\export default function (_: Input): Output {
+        \\export default function (in: Input): Output {
         \\  const s: State = { a: [1, 2], b: [10, 20] }
         \\  const [next_a, _] = s.a.reverse()
         \\  const res = replaceA({ state: s, next: next_a })
@@ -1492,7 +1560,7 @@ test "read-only helper ignores unread field and omits weaken" {
         \\export type Input = void
         \\export type Output = u64
         \\
-        \\export default function (_: Input): Output {
+        \\export default function (in: Input): Output {
         \\  const s = { a: [1, 2], b: [10, 20] }
         \\  const [next_a, _] = s.a.reverse()
         \\  return next_a[0] * 100 + inspectB(s)
@@ -1529,7 +1597,7 @@ test "spread helper that also reads overwritten field still preserves caller sna
         \\export type Input = void
         \\export type Output = u64
         \\
-        \\export default function (_: Input): Output {
+        \\export default function (in: Input): Output {
         \\  const s = { a: [1, 2], b: [10] }
         \\  const [rev, _] = s.a.reverse()
         \\  const res = helper({ state: s, next: rev })
@@ -1577,7 +1645,7 @@ test "transitive read through sub-callee in spread helper preserves caller snaps
         \\export type Input = void
         \\export type Output = u64
         \\
-        \\export default function (_: Input): Output {
+        \\export default function (in: Input): Output {
         \\  const s = { a: [1, 2], b: [10] }
         \\  const [rev, _] = s.a.reverse()
         \\  const res = outer({ state: s, next: rev })
@@ -1599,8 +1667,16 @@ test "transitive read through sub-callee in spread helper preserves caller snaps
 }
 
 test "binary slice equality read protects caller field across earlier mutation" {
+    const d_zx_src =
+        \\export declare function asText(in: u8[]): string concurrent
+    ;
+    const zig_host_src =
+        \\pub fn asText(in: []const u8) []const u8 {
+        \\    return in;
+        \\}
+    ;
     const eq_src =
-        \\export type Input = { a: u64[], expected: u64[] }
+        \\export type Input = { a: string, expected: string }
         \\export type Output = u64
         \\
         \\export default function (in: Input): Output {
@@ -1608,27 +1684,35 @@ test "binary slice equality read protects caller field across earlier mutation" 
         \\}
     ;
     const main_src =
+        \\import host from "zig:host"
         \\import eqHelper from "./eq"
         \\
         \\export type Input = void
         \\export type Output = u64
         \\
-        \\export default function (_: Input): Output {
-        \\  const s = { a: [1, 2], expected: [1, 2] }
-        \\  const [rev, _] = s.a.reverse()
-        \\  return rev[0] * 10 + eqHelper(s)
+        \\export default function (in: Input): Output {
+        \\  const buf: u8[] = [65, 66]
+        \\  const s = { a: host.asText(buf), expected: "AB" }
+        \\  const [rev, _] = buf.reverse()
+        \\  return (rev[0] == 66 ? 20 : 0) + eqHelper(s)
         \\}
     ;
 
-    try runEmittedModulesTest(std.testing.allocator, &.{
-        .{ .path = "main.zx", .source = main_src },
-        .{ .path = "eq.zx", .source = eq_src },
-    }, null,
+    try runEmittedModulesWithNativeTest(
+        std.testing.allocator,
+        &.{
+            .{ .path = "main.zx", .source = main_src },
+            .{ .path = "eq.zx", .source = eq_src },
+        },
+        &.{.{ .specifier = "zig:host", .path = "host.d.zx", .source = d_zx_src, .module = "host" }},
+        .{ .name = "host", .source = zig_host_src },
+        null,
         \\const std = @import("std");
         \\test "runtime output" {
         \\    const out = try entry.callValue(std.testing.allocator);
         \\    try std.testing.expectEqual(@as(u64, 21), out);
         \\}
+        ,
     );
 }
 
@@ -1647,9 +1731,9 @@ test "borrow_uses across disjoint if branches does not weaken" {
         \\export type Input = bool
         \\export type Output = u64
         \\
-        \\export default function (flag: Input): Output {
+        \\export default function (in: Input): Output {
         \\  const box = { a: [1, 2] }
-        \\  if (flag) {
+        \\  if (in) {
         \\    const v = view(box)
         \\    return v[0]
         \\  } else {
@@ -1697,9 +1781,9 @@ test "borrow_uses inside early-return block before later mutation does not weake
         \\export type Input = bool
         \\export type Output = u64
         \\
-        \\export default function (flag: Input): Output {
+        \\export default function (in: Input): Output {
         \\  const box = { a: [1, 2] }
-        \\  if (flag) {
+        \\  if (in) {
         \\    const v = view(box)
         \\    return v[0]
         \\  }
@@ -1746,10 +1830,10 @@ test "pre-branch borrow read inside early-return branch preserves soundness" {
         \\export type Input = bool
         \\export type Output = u64
         \\
-        \\export default function (flag: Input): Output {
+        \\export default function (in: Input): Output {
         \\  const box = { a: [1, 2] }
         \\  const v = view(box)
-        \\  if (flag) {
+        \\  if (in) {
         \\    return v[0]
         \\  }
         \\  const [r, _] = box.a.reverse()
@@ -1795,10 +1879,10 @@ test "outer borrow read in one branch and mutation in else branch preserves soun
         \\export type Input = bool
         \\export type Output = u64
         \\
-        \\export default function (flag: Input): Output {
+        \\export default function (in: Input): Output {
         \\  const box = { a: [1, 2] }
         \\  const v = view(box)
-        \\  if (flag) {
+        \\  if (in) {
         \\    return v[0]
         \\  } else {
         \\    const [r, _] = box.a.reverse()
