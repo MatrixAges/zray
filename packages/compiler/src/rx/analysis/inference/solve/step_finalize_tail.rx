@@ -75,59 +75,12 @@
 
         <Return
             value={{
-                running: true,
-                action: Solve.Action.Step,
-                cursor: {
-                    ...$in.outcome.cursor,
-                    phase: Solve.Phase.FinalizeValidation
-                }
-            }}
-        />
-    </If>
-
-    <If on={$in.outcome.cursor.phase == Solve.Phase.FinalizeValidation}>
-        <Call fn="project_validation" in={$in.request} />
-
-        <Call module="../assignment/validation/run" />
-
-        <If on={$ctx.run.diagnostic != null}>
-            <Call
-                fn="normalize_diagnostic"
-                in={[
-                    $in.outcome.cursor,
-                    $ctx.run.diagnostic
-                ]}
-            />
-
-            <Return value={$ctx.normalize_diagnostic} />
-        </If>
-
-        <If on={$ctx.run.reject != null}>
-            <Call
-                fn="reject_node"
-                in={{
-                    cursor: $in.outcome.cursor,
-                    type_construction: $ctx.run.reject.type_error,
-                    code: $ctx.run.reject.code,
-                    message: $ctx.run.reject.message,
-                    node: $ctx.run.reject.node
-                }}
-            />
-
-            <Return value={$ctx.reject_node} />
-        </If>
-
-        <Return
-            value={{
                 running: false,
                 action: Solve.Action.Done,
                 cursor: {
                     ...$in.outcome.cursor,
-                    phase: Solve.Phase.Done
-                },
-                publication: $ctx.run.publication,
-                resolved_nodes: $ctx.run.resolved_nodes,
-                base_index: $ctx.run.base_index
+                    phase: Solve.Phase.FinalizeValidation
+                }
             }}
         />
     </If>

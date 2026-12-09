@@ -1,0 +1,64 @@
+<Module>
+    <Type from="model" as="M" />
+    <Type from="flow/model" as="Ops" />
+    <Type from="../../../inference/graph/span_model" as="S" />
+    <Type from="../../../inference/solve/span_site" as="Site" />
+
+    <Args
+        in={{
+            collect: M.CollectState,
+            flow: M.FlowState,
+            right: u32,
+            task_span: S.Span
+        }}
+        out={Ops.EffectState}
+    />
+
+    <Call
+        module="../../../inference/graph/unify"
+        in={{
+            state: $in.collect.state,
+            left: $in.flow.output,
+            right: $in.right,
+            site: {
+                source: Site.SpanSource.Assignment,
+                row: $in.collect.state.pending.assignments.left.length
+            }
+        }}
+    />
+
+    <Call
+        fn="flow/resolve_graph_reject"
+        in={{
+            spans: $in.collect.spans,
+            state: $ctx.unify.state,
+            reject: $ctx.unify.reject,
+            fallback: $in.task_span
+        }}
+    />
+
+    <Return
+        value={{
+            collect: {
+                ...$in.collect.omit([
+                    "state",
+                    "spans",
+                    "reject"
+                ]),
+                state: $ctx.resolve_graph_reject.state,
+                spans: $ctx.resolve_graph_reject.spans,
+                reject: $ctx.resolve_graph_reject.reject
+            },
+            flow: {
+                ...$in.flow.omit([
+                    "reply"
+                ]),
+                reply: {
+                    task_output: {
+                        id: $in.flow.output
+                    }
+                }
+            }
+        }}
+    />
+</Module>

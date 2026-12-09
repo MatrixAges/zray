@@ -1,0 +1,61 @@
+import operands from "../../expression/operands"
+import { Kind as OperandsKind } from "../../expression/operands"
+import emptyFrame from "../empty_frame"
+import { FrameKind } from "../model"
+
+import type { ExprTree } from "../../../../../zx/frontend/parser/expressions/state/model"
+import type { Operand } from "../../expression/operands"
+import type { Frame } from "../model"
+
+export type Input = [ExprTree, u64, u64, u64, u32, u32]
+
+export type Output = Frame[]
+
+export default function (in: Input): Output {
+    const [tree, head, count, fallback, subject, res] = in
+
+    const empty_ops: Operand[] = []
+
+    const ops: Operand[] = match {
+        count != 0 => operands({
+            tree,
+            first: head,
+            end: head + count,
+            kind: OperandsKind.Match,
+            subject,
+            result: res
+        }),
+        _ => empty_ops
+    }
+
+    return loop({
+        pos: ops.length,
+        frames: [
+            {
+                ...emptyFrame(FrameKind.ReturnVal),
+                value: res
+            },
+            {
+                ...emptyFrame(FrameKind.Eval),
+                node: fallback,
+                expected: res,
+                flag: true
+            }
+        ]
+    }, {
+        while: s => s.pos > 0,
+        next: s => {
+            s.pos -= 1
+
+            const op = ops[s.pos]
+
+            s.frames = s.frames.push({
+                ...emptyFrame(FrameKind.Eval),
+                node: op.row,
+                expected: op.expected,
+                flag: true
+            })[0]
+        },
+        return: s => s.frames
+    })
+}

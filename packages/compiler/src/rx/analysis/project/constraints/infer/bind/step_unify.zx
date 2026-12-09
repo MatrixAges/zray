@@ -1,0 +1,23 @@
+import type {
+    Reject as GraphReject,
+    State as GraphState
+} from "../../../../inference/graph/model"
+import type { BindLoopState } from "./model"
+
+export type Input = [BindLoopState.Omit("state"), GraphState, GraphReject?]
+
+export type Output = BindLoopState
+
+export default function (in: Input): Output {
+    const [loop_state, state, reject] = in
+
+    const span = loop_state.in_spans[loop_state.deferred[loop_state.idx].row]
+
+    return {
+        ...loop_state.omit(["collision_spans"]),
+        state,
+        collision_spans: loop_state.collision_spans.push(span)[0],
+        idx: loop_state.idx + 1,
+        reject
+    }
+}

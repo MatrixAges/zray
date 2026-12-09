@@ -1,0 +1,38 @@
+import { SpanSource } from "./span_site"
+
+import type { State } from "../graph/model"
+import type { ExpectEffect } from "./model"
+import type { SpanSite } from "./span_site"
+
+export type Input = {
+    state: State,
+    expect: ExpectEffect
+}
+
+export type Output = {
+    values: u32[],
+    targets: u32[],
+    declared: bool,
+    repeated: bool,
+    argument: u32,
+    row: u64,
+    site: SpanSite
+}
+
+export default function (in: Input): Output {
+    const row = in.expect.sequence_row
+
+    return {
+        values: in.state.pending.sequences.elements[row],
+        targets: in.expect.members,
+        declared: in.expect.declared,
+        repeated: in.expect.repeated,
+        argument: in.expect.argument,
+        row,
+        site: {
+            source: SpanSource.SequenceElement,
+            row,
+            element: 0
+        }
+    }
+}

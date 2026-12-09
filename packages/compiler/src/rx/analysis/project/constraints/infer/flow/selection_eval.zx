@@ -1,0 +1,41 @@
+import integers from "std:integer"
+
+import { ExprTarget } from "../model"
+
+import type { FlowState, ModuleInput } from "../model"
+
+export type Input = {
+    mod: ModuleInput,
+    flow: FlowState,
+    item: u32
+}
+
+export type Output = FlowState
+
+export default function (in: Input): Output {
+    const sel = in.mod.selections[integers.widen(in.item)]
+
+    return {
+        ...in.flow,
+        opened: {
+            first: 0,
+            count: sel.case_count,
+            target_first: 0,
+            labels: in.mod.opened.labels,
+            label_kinds: sel.label_kinds,
+            parent: null
+        },
+        eval_req: {
+            target: ExprTarget.Selection,
+            attr_idx: sel.subject_attr,
+            expected: null,
+            row: integers.widen(in.item),
+            span: {
+                start: 0,
+                end: 0
+            },
+            parallel: false,
+            commit_bindings: 0
+        }
+    }
+}

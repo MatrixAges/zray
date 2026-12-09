@@ -1,0 +1,79 @@
+<Module>
+    <Type from="model" as="Solve" />
+    <Type from="ap_umod" as="Mod" />
+
+    <Args in={Mod.WrapInput} out={Mod.WrapOutput} />
+
+    <Switch on={$in.item.left_wrap}>
+        <Case value={Solve.WrapLeft.None}>
+            <Return
+                value={{
+                    state: $in.state,
+                    id: $in.item.left
+                }}
+            />
+        </Case>
+
+        <Case value={Solve.WrapLeft.Known}>
+            <Call
+                module="../graph/known"
+                in={{
+                    state: $in.state,
+                    types: [
+                        $in.item.left
+                    ],
+                    site: $in.item.site
+                }}
+            />
+
+            <Return
+                value={{
+                    state: $ctx.known.state,
+                    id: $ctx.known.value,
+                    reject: $ctx.known.reject
+                }}
+            />
+        </Case>
+
+        <Case value={Solve.WrapLeft.ListPayload}>
+            <Call
+                module="../graph/payload"
+                in={{
+                    state: $in.state,
+                    target: $in.item.left,
+                    list: true,
+                    site: $in.item.site
+                }}
+            />
+
+            <Return
+                value={{
+                    state: $ctx.payload.state,
+                    id: $ctx.payload.child,
+                    reject: $ctx.payload.reject
+                }}
+            />
+        </Case>
+
+        <Default>
+            <Call
+                module="../graph/field"
+                in={{
+                    state: $in.state,
+                    target: $in.item.left,
+                    name: "length",
+                    open: true,
+                    site: $in.item.site
+                }}
+            />
+
+            <Return
+                value={{
+                    state: $ctx.field.state,
+                    id: $ctx.field.value,
+                    reject: $ctx.field.reject
+                }}
+            />
+        </Default>
+    </Switch>
+</Module>

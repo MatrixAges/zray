@@ -1,0 +1,15 @@
+import type { ScopeBindings } from "../../../../inference/expr/model"
+
+export type Input = [ScopeBindings, u64]
+
+export type Output = ScopeBindings
+
+export default function (in: Input): Output {
+    const [bindings, count] = in
+
+    return {
+        names: bindings.names.slice(0, count),
+        values: bindings.values.slice(0, count),
+        spans: bindings.spans.slice(0, count)
+    }
+}

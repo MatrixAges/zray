@@ -1,17 +1,12 @@
 import type { ReadColumn } from "memory"
 import type {
-    StepOutcome as SolveOutcome,
-    StepRequest as SolveRequest
-} from "../../inference/solve/model"
-import type {
     CompactOutcome,
     CompactRequest
 } from "../compact_reachable"
 import type {
-    StepOutcome as CollectionOutcome,
-    StepRequest as CollectionRequest
-} from "../constraints/collection/model"
-import type { Batch, Request as PortsRequest } from "../constraints/ports/model"
+    InferOutcome,
+    InferRequest
+} from "../constraints/infer/model"
 import type { Input as LookupInput } from "../entry/lookup"
 import type {
     Request as SignaturesRequest,
@@ -35,9 +30,7 @@ export enum Request {
     Entry(string),
     Lookup(LookupInput),
     Shortcuts(ReadColumn),
-    Ports(PortsRequest),
-    Collection(CollectionRequest),
-    Solve(SolveRequest),
+    Infer(InferRequest),
     Signatures(SignaturesRequest),
     Compact(CompactRequest)
 }
@@ -47,9 +40,7 @@ export enum Outcome {
     ZxEntry(bool),
     EntryRow(u64?),
     Shortcuts(u64[]),
-    Batches(Batch[]),
-    Collection(CollectionOutcome),
-    Solve(SolveOutcome),
+    Infer(InferOutcome),
     Signatures(SignaturesOutcome),
     Compact(CompactOutcome)
 }

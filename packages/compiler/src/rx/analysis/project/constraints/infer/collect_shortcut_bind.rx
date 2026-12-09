@@ -1,0 +1,128 @@
+<Module>
+    <Type from="model" as="M" />
+    <Type from="../../../inference/solve/span_site" as="Site" />
+
+    <Args
+        in={{
+            collect: M.CollectState,
+            mod: M.ModuleInput
+        }}
+        out={M.CollectState}
+    />
+
+    <Call
+        module="../../../inference/graph/unify"
+        in={{
+            state: $in.collect.state,
+            left: $in.collect.ports.outputs[$in.collect.row],
+            right: $in.collect.ports.outputs[$in.mod.shortcut_target],
+            site: {
+                source: Site.SpanSource.Assignment,
+                row: $in.collect.state.pending.assignments.left.length
+            }
+        }}
+    />
+
+    <Call
+        fn="flow/resolve_graph_reject"
+        in={{
+            spans: $in.collect.spans,
+            state: $ctx.unify.state,
+            reject: $ctx.unify.reject,
+            fallback: $in.mod.shortcut_span
+        }}
+    />
+
+    <If on={$ctx.resolve_graph_reject.reject != null}>
+        <Return
+            value={{
+                ...$in.collect.omit([
+                    "state",
+                    "spans",
+                    "reject"
+                ]),
+                state: $ctx.resolve_graph_reject.state,
+                spans: $ctx.resolve_graph_reject.spans,
+                reject: $ctx.resolve_graph_reject.reject
+            }}
+        />
+    </If>
+
+    <Call
+        fn="bind/validate_name"
+        in={{
+            name: $in.mod.shortcut_name,
+            task: false,
+            span: $in.mod.shortcut_span
+        }}
+    />
+
+    <If on={$ctx.validate_name.reject != null}>
+        <Return
+            value={{
+                ...$in.collect.omit([
+                    "state",
+                    "spans",
+                    "reject"
+                ]),
+                state: $ctx.resolve_graph_reject.state,
+                spans: $ctx.resolve_graph_reject.spans,
+                reject: $ctx.validate_name.reject
+            }}
+        />
+    </If>
+
+    <Call
+        fn="bind/append_port"
+        in={{
+            ports: $in.collect.ports,
+            name: $ctx.validate_name.path,
+            value: $in.collect.ports.outputs[$in.collect.row]
+        }}
+    />
+
+    <Call
+        module="bind_result"
+        in={{
+            state: $ctx.resolve_graph_reject.state,
+            collision_base:
+                $ctx.resolve_graph_reject.spans.binding_collisions.length,
+            active_names: [],
+            active_values: [],
+            in_names: [
+                $ctx.validate_name.path
+            ],
+            in_values: [
+                $ctx.append_port.outputs[$in.collect.row]
+            ],
+            in_spans: [
+                $in.mod.shortcut_span
+            ],
+            parallel: false
+        }}
+    />
+
+    <Call
+        fn="bind/resolve_reject"
+        in={[
+            $ctx.resolve_graph_reject.spans,
+            $ctx.bind_result,
+            $in.mod.shortcut_span
+        ]}
+    />
+
+    <Return
+        value={{
+            ...$in.collect.omit([
+                "state",
+                "spans",
+                "ports",
+                "reject"
+            ]),
+            state: $ctx.resolve_reject.state,
+            spans: $ctx.resolve_reject.spans,
+            ports: $ctx.append_port,
+            reject: $ctx.resolve_reject.reject
+        }}
+    />
+</Module>

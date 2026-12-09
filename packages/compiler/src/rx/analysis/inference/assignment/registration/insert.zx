@@ -19,45 +19,76 @@ export type Input = [Output, u32]
 
 export default function (in: Input): Output {
     const [cursor, right] = in
-    const { request, next } = cursor
+    const { storage, types, params, table, work } = cursor
+    const { next, rows, buckets, slots, status } = work
 
     const pair = endpoints({
-        parents: request.storage.parents,
-        left: request.values[next],
+        parents: storage.parents,
+        left: params.values[next],
         right,
-        new_nodes: cursor.declared.length
+        new_nodes: status.declared.length
     })
 
     if (pair.left == pair.right) {
         return {
-            ...cursor,
-            next: next + 1
+            storage,
+            types,
+            params,
+            table,
+            work: {
+                next: next + 1,
+                rows,
+                buckets,
+                slots,
+                status
+            }
         }
     }
 
     const current = locate([
-        cursor,
+        storage,
+        work,
         pair.key
     ])
 
     if (current.found) {
         return {
-            ...cursor,
-            next: next + 1
+            storage,
+            types,
+            params,
+            table,
+            work: {
+                next: next + 1,
+                rows,
+                buckets,
+                slots,
+                status
+            }
         }
     }
 
-    const position = request.storage.keys.length + cursor.rows.length
+    const position = storage.keys.length + rows.length
 
     if (position >= integers.widen(max_u32)) {
         return {
-            ...cursor,
-            overflow: true
+            storage,
+            types,
+            params,
+            table,
+            work: {
+                next,
+                rows,
+                buckets,
+                slots,
+                status: {
+                    ...status,
+                    overflow: true
+                }
+            }
         }
     }
 
-    const buckets = cursor.buckets
-    const capacity = buckets == null ? request.storage.buckets.length : buckets.length
+    const capacity = buckets == null ? storage.buckets.length : buckets.length
 
     const next_capacity = match {
         capacity == 0 => initial_capacity,
@@ -66,45 +97,82 @@ export default function (in: Input): Output {
         _ => capacity
     }
 
-    const updated: Output = {
-        ...cursor,
-        next: next + 1,
-        rows: cursor.rows.push({
-            ...pair,
-            slot: current.slot,
-            span_index: next
-        })[0]
-    }
+    const next_next = next + 1
+
+    const next_rows = rows.push({
+        ...pair,
+        slot: current.slot,
+        span_index: next
+    })[0]
 
     if (next_capacity != capacity) {
         return {
-            ...updated,
-            slots: empty({}),
-            buckets: rebuild([
-                updated,
-                next_capacity
-            ])
+            storage,
+            types,
+            params,
+            table,
+            work: {
+                next: next_next,
+                rows: next_rows,
+                slots: empty({}),
+                buckets: rebuild([
+                    storage.keys,
+                    next_rows,
+                    next_capacity
+                ]),
+                status
+            }
         }
     }
 
     if (buckets != null) {
         return {
-            ...updated,
-            buckets: buckets.with(current.slot, integers.narrow(position))
+            storage,
+            types,
+            params,
+            table,
+            work: {
+                next: next_next,
+                rows: next_rows,
+                slots,
+                buckets: buckets.with(current.slot, integers.narrow(position)),
+                status
+            }
         }
     }
 
-    if (updated.next == request.values.length) {
-        return updated
+    if (next_next == params.values.length) {
+        return {
+            storage,
+            types,
+            params,
+            table,
+            work: {
+                next: next_next,
+                rows: next_rows,
+                buckets,
+                slots,
+                status
+            }
+        }
     }
 
     const indexed = insertSlot({
-        index: cursor.slots,
+        index: slots,
         key: current.slot
     })
 
     return {
-        ...updated,
-        slots: indexed.index
+        storage,
+        types,
+        params,
+        table,
+        work: {
+            next: next_next,
+            rows: next_rows,
+            buckets,
+            slots: indexed.index,
+            status
+        }
     }
 }

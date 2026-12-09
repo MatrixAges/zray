@@ -1,0 +1,43 @@
+import resolveBindReject from "./resolve_reject"
+
+import type { ScopeBindings } from "../../../../inference/expr/model"
+import type { BindOutcome, MergeLoop } from "./model"
+
+export type Input = {
+    loop: MergeLoop.Omit("state"),
+    out: BindOutcome
+}
+
+export type Output = MergeLoop
+
+export default function (in: Input): Output {
+    const idx = in.loop.idx
+    const span = in.loop.outputs.spans[idx]
+
+    const res = resolveBindReject([
+        in.loop.spans,
+        in.out,
+        span
+    ])
+
+    const next_bindings: ScopeBindings = match {
+        res.accepted > 0 => {
+            names: in.loop.bindings.names.push(in.loop.outputs.names[idx])[0],
+            values: in.loop.bindings.values.push(in.loop.outputs.values[idx])[0],
+            spans: in.loop.bindings.spans.push(span)[0]
+        },
+        _ => in.loop.bindings
+    }
+
+    return {
+        ...in.loop.omit([
+            "spans",
+            "bindings"
+        ]),
+        state: res.state,
+        spans: res.spans,
+        bindings: next_bindings,
+        idx: idx + 1,
+        reject: res.reject
+    }
+}

@@ -1,0 +1,66 @@
+import type {
+    Reject as GraphReject,
+    State as GraphState
+} from "../../../../inference/graph/model"
+import type { CollectSpans } from "../../../../inference/graph/span_model"
+import type { PortsState } from "../model"
+import type { DeclLoopState } from "./model"
+
+export type Input = {
+    loop: DeclLoopState,
+    state: GraphState,
+    spans: CollectSpans,
+    value: u32,
+    reject?: GraphReject
+}
+
+export type Output = DeclLoopState
+
+export default function (in: Input): Output {
+    const { loop: cur, state, spans, value, reject } = in
+
+    const item = cur.declared[cur.idx]
+
+    if (reject != null) {
+        return {
+            ...cur,
+            collect: {
+                ...cur.collect,
+                state,
+                spans,
+                reject: {
+                    type_construction: reject.type_construction,
+                    code: reject.code,
+                    message: reject.message,
+                    start: item.span.start,
+                    end: item.span.end
+                }
+            },
+            idx: cur.idx + 1
+        }
+    }
+
+    const ports = cur.collect.ports
+
+    const next_ports: PortsState = match {
+        item.is_output => {
+            ...ports,
+            outputs: ports.outputs.with(item.row, value)
+        },
+        _ => {
+            ...ports,
+            inputs: ports.inputs.with(item.row, value)
+        }
+    }
+
+    return {
+        ...cur,
+        collect: {
+            ...cur.collect,
+            state,
+            spans,
+            ports: next_ports
+        },
+        idx: cur.idx + 1
+    }
+}

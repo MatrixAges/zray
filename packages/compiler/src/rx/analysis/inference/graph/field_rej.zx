@@ -1,0 +1,25 @@
+import resolveSite from "./site"
+
+import type { ApplyInput, Output as Result } from "./field_mod"
+
+export type Input = ApplyInput
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const origin = resolveSite([
+        in.state.meta.sites,
+        in.site
+    ])
+
+    return {
+        state: in.state,
+        value: 0,
+        reject: {
+            type_construction: false,
+            code: "type_mismatch",
+            message: in.outcome.message ?? "invalid field access",
+            site: origin
+        }
+    }
+}

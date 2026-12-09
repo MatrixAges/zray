@@ -1,0 +1,18 @@
+<Module>
+    <Type from="model" as="M" />
+    <Type from="collect/model" as="Ops" />
+
+    <Args
+        in={Ops.CollectLoop}
+        out={M.CollectState}
+    />
+
+    <Loop
+        on={$in.collect.row < $in.request.modules.length &&
+            $in.collect.reject == null}
+    >
+        <Call module="collect_step" in={$in} />
+    </Loop>
+
+    <Return value={$ctx.collect_step.collect} />
+</Module>

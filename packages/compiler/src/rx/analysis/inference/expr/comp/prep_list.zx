@@ -1,0 +1,81 @@
+import integers from "std:integer"
+
+import appendNode from "../../graph/add_node"
+import { SpanSource } from "../../solve/span_site"
+import { Kind } from "../../unification/model"
+import emptyFrame from "../empty_frame"
+import { FrameKind } from "../model"
+
+import type { ExprNode } from "../../../../../zx/frontend/parser/expressions/state/model"
+import type { State } from "../../graph/model"
+import type { CollectSpans, Span } from "../../graph/span_model"
+import type { Frame } from "../model"
+
+export type Input = [State, CollectSpans, ExprNode, u64, Span, u32[]]
+
+export type Output = {
+    state: State,
+    spans: CollectSpans,
+    seq: u32,
+    push: Frame[]
+}
+
+export default function (in: Input): Output {
+    const [state, spans, node, list_base, span, tree_extra] = in
+
+    const empty_u32: u32[] = []
+
+    const added = appendNode([
+        state,
+        {
+            kind: Kind.Sequence,
+            argument: 0,
+            members: empty_u32
+        },
+        {
+            source: SpanSource.Node,
+            row: 0
+        }
+    ])
+
+    const pushed = loop({
+        pos: node.count,
+        frames: [
+            {
+                ...emptyFrame(FrameKind.ListDone),
+                value: added.id,
+                first: list_base,
+                count: node.count,
+                span
+            }
+        ]
+    }, {
+        while: s => s.pos > 0,
+        next: s => {
+            s.pos -= 1
+
+            const item_idx = integers.widen(tree_extra[node.head + s.pos])
+
+            s.frames = s.frames.push({
+                ...emptyFrame(FrameKind.ListElem),
+                node: item_idx
+            })[0]
+            s.frames = s.frames.push({
+                ...emptyFrame(FrameKind.Eval),
+                node: item_idx,
+                flag: true
+            })[0]
+        },
+        return: s => s.frames
+    })
+
+    return {
+        state: added.state,
+        spans: {
+            ...spans,
+            nodes: spans.nodes.push(span)[0]
+        },
+        seq: added.id,
+        push: pushed
+    }
+}

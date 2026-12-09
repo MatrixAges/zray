@@ -1,0 +1,184 @@
+<Module>
+    <Type from="unify_req" as="Req" />
+
+    <Args in={Req.LoopState} out={Req.LoopState} />
+
+    <Call module="unify_run" in={$in} />
+
+    <If on={$ctx.unify_run.diagnostic != null}>
+        <Call
+            fn="site"
+            in={[
+                $in.state.meta.sites,
+                $in.site
+            ]}
+        />
+
+        <If on={$ctx.unify_run.diagnostic.depth}>
+            <Return
+                value={{
+                    running: false,
+                    state: $in.state,
+                    depth: $in.depth,
+                    site: $ctx.site,
+                    reject: {
+                        type_construction: false,
+                        code: "unsupported",
+                        message: $ctx.unify_run.diagnostic.message,
+                        site: $ctx.site
+                    }
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                running: false,
+                state: $in.state,
+                depth: $in.depth,
+                site: $ctx.site,
+                reject: {
+                    type_construction: false,
+                    code: "type_mismatch",
+                    message: $ctx.unify_run.diagnostic.message,
+                    site: $ctx.site
+                }
+            }}
+        />
+    </If>
+
+    <If on={$ctx.unify_run.publish != null}>
+        <Call
+            fn="unify_pub"
+            in={{
+                state: $in.state,
+                publish: $ctx.unify_run.publish,
+                frame: $ctx.unify_run.frame,
+                length: $ctx.unify_run.length,
+                additions: $ctx.unify_run.additions,
+                site: $in.site
+            }}
+        />
+
+        <If on={$ctx.unify_pub.reject != null}>
+            <Return
+                value={{
+                    running: false,
+                    state: $ctx.unify_pub.state,
+                    depth: $in.depth,
+                    site: $in.site,
+                    reject: $ctx.unify_pub.reject
+                }}
+            />
+        </If>
+
+        <If on={$ctx.unify_run.scan != null}>
+            <Call
+                module="known"
+                in={{
+                    state: $ctx.unify_pub.state,
+                    types: [
+                        $ctx.unify_run.scan.right
+                    ],
+                    site: $in.site
+                }}
+            />
+
+            <If on={$ctx.known.reject != null}>
+                <Return
+                    value={{
+                        running: false,
+                        state: $ctx.known.state,
+                        depth: $in.depth,
+                        site: $in.site,
+                        reject: $ctx.known.reject
+                    }}
+                />
+            </If>
+
+            <Return
+                value={{
+                    running: true,
+                    state: $ctx.known.state,
+                    depth: $in.depth,
+                    cursor: $ctx.unify_run.cursor,
+                    child: {
+                        scan: $ctx.unify_run.scan,
+                        right: $ctx.known.value
+                    },
+                    site: $in.site
+                }}
+            />
+        </If>
+
+        <If on={$ctx.unify_run.done}>
+            <Return
+                value={{
+                    running: false,
+                    state: $ctx.unify_pub.state,
+                    depth: $in.depth,
+                    site: $in.site
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                running: true,
+                state: $ctx.unify_pub.state,
+                depth: $in.depth,
+                cursor: $ctx.unify_run.cursor,
+                site: $in.site
+            }}
+        />
+    </If>
+
+    <If on={$ctx.unify_run.scan != null}>
+        <Call
+            module="known"
+            in={{
+                state: $in.state,
+                types: [
+                    $ctx.unify_run.scan.right
+                ],
+                site: $in.site
+            }}
+        />
+
+        <If on={$ctx.known.reject != null}>
+            <Return
+                value={{
+                    running: false,
+                    state: $ctx.known.state,
+                    depth: $in.depth,
+                    site: $in.site,
+                    reject: $ctx.known.reject
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                running: true,
+                state: $ctx.known.state,
+                depth: $in.depth,
+                cursor: $ctx.unify_run.cursor,
+                child: {
+                    scan: $ctx.unify_run.scan,
+                    right: $ctx.known.value
+                },
+                site: $in.site
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            running: !$ctx.unify_run.done,
+            state: $in.state,
+            depth: $in.depth,
+            cursor: $ctx.unify_run.cursor,
+            site: $in.site
+        }}
+    />
+</Module>

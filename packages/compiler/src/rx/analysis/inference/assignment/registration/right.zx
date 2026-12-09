@@ -1,22 +1,22 @@
 import find from "../../known/lookup"
 
 import type { State as Table } from "core/integer/map/model"
-import type { Cursor } from "./workflow"
+import type { Params } from "./workflow"
 
-export type Input = [Cursor, Table]
+export type Input = [Params, u64, Table]
 
 export type Output = u32?
 
 export default function (in: Input): Output {
-    const [cursor, table] = in
-    const { repeated, declared, targets } = cursor.request
+    const [params, next, table] = in
+    const { repeated, declared, targets } = params
 
     return match {
         repeated != null => repeated,
         declared => find({
             known: table,
-            type_id: targets[cursor.next]
+            type_id: targets[next]
         }),
-        _ => targets[cursor.next]
+        _ => targets[next]
     }
 }

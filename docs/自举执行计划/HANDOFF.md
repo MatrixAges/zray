@@ -1,7 +1,7 @@
 # Self-Hosting & Carbon Rectification Execution Handoff
 
-> **Updated**: 2026-12-08 (after Wave 205 = `genz` Lowering Execution Consolidation: 4 Zig files deleted, 12 Facade ops & 4 exports retired, `PROD_ZIG NET=-1,044`)
-> **Baseline Commit**: pending Wave 205 push on `master` (parent: `9763b6cc5`)
+> **Updated**: 2026-12-08 (after Wave 206 = `SH4-D` 100% `rx/analysis/inference` Zig elimination + `SH4-F` `project/constraints` end-to-end consolidation: 7 Zig files deleted, `PROD_ZIG NET=-2,360`)
+> **Baseline Commit**: pending Wave 206 push on `master` (parent: `0860cc9c7`)
 > **Promoted Stage0 Generator**: `.zig-cache/verification-tmp/w204-stage2/bin/zxc-bootstrap` (`w204-stage2`, `12.47 MB`, SHA-256 `0cc460d9a9778655a4f9f56a4549c247199c3fe5e65489ea3708fbd5c921fb12`, Tier 2 clean-cache bitwise fixpoint verified)
 > **Execution Mode**: `CODEX_DELEGATION=off` (Antigravity native coordinator + bounded verification via `scripts/run_bounded.py`; manually started `/goal` session has no 45–60m / 120m / 4-compaction / 1200-step limits and must NOT call `relay_goal_session.py`).
 
@@ -10,28 +10,31 @@
 - `docs/todos_diagnosis.md`: **ALL STAGES COMPLETE (`100% [x]`)**.
 - `docs/todos_self_hosted.md`:
     - Checked **`[x]`** in `SH2-E`: `packages/genz/src/zx/loop_copy.zig` (`-604L`), `packages/genz/src/zx/string_append.zig` (`-1,099L`), and `packages/genz/src/zx/map_runtime.zig` (`-2,044L`).
-    - Checked **`[x]`** in `SH4-E`: `packages/compiler/src/rx/analysis/inference/object_closure/replay.zig` (`-347L`) & `packages/compiler/src/rx/analysis/inference/bindings.zig` (`-75L`).
-    - Retired in `SH2-A` / `SH2-D` (Wave 202): `node/import_module.zig` (`-164L`), `zx/uniqueness/ahead.zig` (`-501L`), `zx/uniqueness/work.zig` (`-203L`); `driver.zig` & `visits.zig` slimmed (`-111L` / `-141L`).
-    - Retired in `SH2-B` / `SH2-C` (Wave 203): `zx/statements/traversal/host.zig` (`-205L`), `zx/transform/execution.zig` (`-235L`), `zx/scope.zig` (`-217L`), `zx/scope/reuse.zig` (`-96L`), `zx/value_call/locals.zig` (`-119L`), and `zx/invocation/execute.zig` (`-295L`); slimmed `iteration_value/root.zig` (`-38L`), `expression_map.zig` (`-36L`), `lower.zig` (`-9L`).
-    - Retired in `SH2` (Wave 205): `zx/growth.zig` (`-154L`), `zx/iteration.zig` (`-396L`), `zx/iteration/execution/frame.zig` (`-166L`), `zx/iteration_value/types.zig` (`-55L`), 12 Facade ops (`LoopFields`, `StoreState`, `ExecuteLoopLayout`, `EntryFlags`, `LowerLoop`, `GrowthDelivery`, `IterationTypesEmit`, `Construction`, `StateEntryEmit`, `StableTypeNames`, `AppendReferences`, `PublicExports`) and 4 exports (`string_append_program_needs_growth`, `reference_thread`, `scalar_type`, `borrow_eligible_input`); slimmed `lower.zig` (`-133L`), `modules.zig` (`-64L`), `render.zig` (`-61L`), `names.zig` (`-37L`), `references.zig` (`-27L`), `evaluate.zig` (`-22L`).
+    - Checked **`[x]`** in `SH4-D` & `SH4-E`: `packages/compiler/src/rx/analysis/inference/` is now **100% `.zig`-free** (`types.zig`, `expression.zig`, `nodes.zig`, `scope.zig`, `objects.zig`, `sequences.zig`, `bindings.zig`, `object_closure/replay.zig` all physically deleted).
+    - Advanced **`SH4-F`** (`rx/analysis/project/constraints`): deleted `project/constraints/step_scratch.zig` (`-61L`) and absorbed Ports init, module flow/expression constraint collection, solve loop, and publication into `RxExecuteInference`, slimming `constraints.zig` (`-531L` to `525L`), `flow.zig` (`-164L` to `561L`), `contracts.zig` (`-68L` to `150L`), and `signatures.zig` (`-38L` to `140L`).
+- **Remaining in `packages/compiler/src/rx/` (`~5.0K` production Zig)**:
+    - `rx/modules.zig`, `rx/root.zig`, `rx/schema.zig`, `rx/steps.zig`, `rx/analysis/flow_compile.zig`, `rx/analysis/program.zig`, `rx/analysis/project/{prepare,flow,constraints,mixed,source_graph,contracts,signatures,history}.zig`.
 - **Remaining in `packages/genz` (`~6.2K` production Zig)**:
-    - Largest remaining targets: `zx/expressions/evaluate.zig`, `zx/uniqueness/{program/{visits,driver},trace,root,memo,summaries}.zig`, `zx/render.zig`, `zx/types.zig`, `zx/modules.zig`, `node/import_payloads.zig`, `zx/module/execution/frame.zig`, `zx/functions/{body,scope,context}.zig`, `zx/construction/publication.zig`.
-- **Archived Pilot Note**: Initial `SH4-D` + `SH4-F` Pilot Slice 1 remains archived at `.zig-cache/verification-tmp/w204-sh4df-pilot1.patch` and `.zig-cache/verification-tmp/w204-sh4df-pilot1-untracked.tar.gz` (unlocked by `w204-stage2` `out_held`).
+    - `zx/expressions/evaluate.zig`, `zx/uniqueness/{program/{visits,driver},trace,root,memo,summaries}.zig`, `zx/render.zig`, `zx/types.zig`, `zx/modules.zig`, `node/import_payloads.zig`, `zx/module/execution/frame.zig`, `zx/functions/{body,scope,context}.zig`, `zx/construction/publication.zig`.
+- **Archived Pilot Note**: Unnecessary `w206-pilot1-green*` / `w204-sh4df-pilot1*` archives in `.zig-cache/verification-tmp/` are obsolete now that `SH4-D` landed; `w204-stage2/` and `w198-stage2/` remain untouched.
 
-## 2. Wave 205 Summary (`genz` Lowering Execution Consolidation)
+## 2. Wave 206 Summary (`SH4-D` + `SH4-F` Inference & Constraints Consolidation)
 
 - **Changes**:
-    - Absorbed `LowerLoop`, non-sort `Transform`, `string_append`, `GrowthDelivery`, and `IterationTypesEmit` into `LowerParallel` (`tasks/parallel/execute/run.rx`) and `SharedState` (`types/cache/prepare.rx`), deleting `growth.zig`, `iteration.zig`, `iteration/execution/frame.zig`, and `iteration_value/types.zig` and fixing `evaluate.zig` `need_call` for `value_mode != null` `.call`.
-    - Merged `Construction` + `StateEntryEmit` into `StateConversionEmit` (`state/conversion/emit/run.rx`), folded `string_append_program_needs_growth` into `AbiDefinitions` (`types/definitions/growth.rx`), `StableTypeNames` into `StableNames`, `reference_thread` into `ReferenceGraph`, `PublicExports` into `LowerEntryDeclarations` (`entry_resume.rx` covering both `Phase.Auxiliary` and `type_only` `Phase.Types`), `shouldBorrowInput` & `ValueMode` setup into `LowerFunctionBody` RX & `adapter_selection.zx`, and retired `AppendReferences` + `Scalar` + dead `node`/`import_payloads` helpers.
+    - Deleted all 6 remaining `inference/*.zig` files (`types.zig`, `expression.zig`, `nodes.zig`, `scope.zig`, `objects.zig`, `sequences.zig`) plus `project/constraints/step_scratch.zig`, completing pure RX/ZX expression evaluation, composite object/sequence/field inference, scope lookup, and project constraint collection under `RxExecuteInference`.
+    - Slimmed `project/constraints.zig` (`-531L`), `project/flow.zig` (`-164L`), `project/contracts.zig` (`-68L`), and `project/signatures.zig` (`-38L`).
+    - Eliminated a `12,008 MB -> 236 MB` `03d_solver_done` uniqueness/boxing RSS blowup by keeping `ExprResult` (4 fields) and `assignment/registration` / `optional` loop structs `<= 5` fields, removing self-aliasing spreads and post-move `GraphState` reads in `graph/expect`, `assignment/registration/step`, and `optional/{run,advance}`, removing `parse_keep` in `constraints.zig`, and forwarding `solve.outcome.{publication, base_index}` into `InferOutcome` / `collect/finish.zx` / `constraints.zig`.
 - **Tier 1 Verification**:
-    - `smoke_stage1.py --bin .zig-cache/verification-tmp/w205-genz-pilot-stage1/bin/zxc-bootstrap`: **`wall=5.61s max_rss=240MB bin=12.18MB STAGE1_SMOKE=PASS`** (`infer 2009ms, emit 2793ms, write 263ms`; down `-0.80s / -2 MB / -0.29 MB bin` vs `w204-stage2`).
-    - `packages/compiler` `zig build test -Doptimize=ReleaseSmall -Dgenerated-partitions=4 -Dstage0=.../w205-genz-pilot-stage1/bin/zxc-bootstrap`: exit 0.
-    - `packages/test` `test-loop-string-copy test-map-set test-midend-opt test-ownership-contracts test-module-generation` (`-Dstage0=.../w205-genz-pilot-stage1/bin/zxc-bootstrap`): exit 0.
-    - `audit_wave.py --base HEAD --wave-gate --check-serve --verbose`: **`AUDIT=PASS POW=PASS`** (`PROD_ZIG: +585 -1629 NET=-1044`, `DEL_FILES=4`, `MAX_SINGLE=+42`, `SEED_NET=+0`, `EFF_RX_ZX=+264`, `unref=0`, `micro_wrap=0`, `REPO_RULES=PASS`).
+    - `smoke_stage1.py --bin .zig-cache/verification-tmp/w206-stage1/bin/zxc-bootstrap`: **`wall=6.67s max_rss=236MB bin=12.33MB STAGE1_SMOKE=PASS`** (`infer 1936ms, emit 2757ms, write 256ms`; down `-5 MB RSS`, `-0.14 MB bin`, `-41ms infer` vs `w204-stage2`).
+    - `packages/compiler` `zig build -Doptimize=ReleaseSmall -Dgenerated-partitions=4 -Dstage0=.../w206-stage1/bin/zxc-bootstrap test`: exit 0 (`test-rx`, `test-frontend`, `zx-integration-tests`).
+    - `packages/test` `zig build -Doptimize=ReleaseSmall -Dgenerated-partitions=4 -Dstage0=.../w206-stage1/bin/zxc-bootstrap test-rx-inference test-rx-text test-rx-cli test-rx-store-paths test-midend-opt test-ownership-contracts`: exit 0 (`test-rx-state-app` 8/8, `RX CLI: 11 scenarios passed`, `test-rx-store-paths` 16/16).
+    - `audit_wave.py --base HEAD --wave-gate --check-serve --verbose`: **`AUDIT=PASS POW=PASS`** (`PROD_ZIG: +478 -2838 NET=-2360`, `DEL_FILES=7`, `MAX_SINGLE=-38`, `SEED_NET=+0`, `EFF_RX_ZX=+631`, `unref=0`, `micro_wrap=0`, `ptrCast=-38`, `op_switch=-2`, `REPO_RULES=PASS`).
 
-## 3. Next Wave Target (`SH4-D` + `SH4-F` OR Remaining `genz` `SH-2`)
+## 3. Next Wave Candidates (Use `-Dstage0="$PWD/.zig-cache/verification-tmp/w204-stage2/bin/zxc-bootstrap"` until next Tier 2 promotion)
 
-- Use pinned `-Dstage0="$PWD/.zig-cache/verification-tmp/w204-stage2/bin/zxc-bootstrap"`.
-- Ready parallel/orthogonal options:
-    1. **`SH4-D` + `SH4-F` (`compiler/rx/analysis/inference` + `project/constraints`)**: apply archived Pilot Slice 1 (`w204-sh4df-pilot1.patch` + tarball) cleanly against `w204-stage2`, verify `zx_weaken_*` removal on `solve/iterate.rx` (`smoke_stage1.py <= 255 MB / <= 7.0s` + `test-rx`), then physically `git rm` `inference/{types,expression,nodes,scope,objects,sequences}.zig` + `constraints/step_scratch.zig`.
-    2. **Continue `genz` `SH-2` cleanup**: absorb `zx/functions/body.zig` (`242L`) into `module/workflow/execute/` + `LowerFunctionDeclarations`, `node/import_payloads.zig`/`columns.zig` or `zx/uniqueness/{visits,driver}.zig` into `UniquenessProgram` RX/ZX (`SH2-D`).
+1. **`SH-4` RX Consolidation (`SH4-A` / `SH4-B` / `SH4-C` / remaining `SH4-F`)**:
+    - `rx/analysis/flow_compile.zig` (`716L`) + `program.zig`, or `rx/analysis/project/{prepare.zig,flow.zig}` / remaining `constraints.zig` attribute packing + `Signature` glue, or `rx/{modules,root,schema}.zig` + `syntax_adapter`.
+2. **`SH-2` `genz` Consolidation**:
+    - `zx/functions/{body,scope,context}.zig` (`SH2-B`), `node/{import_payloads,columns}.zig` (`SH2-A`), or `zx/uniqueness/{visits,driver}.zig` (`SH2-D`).
+3. **100x Cold `zray -> bin` Performance & RSS Optimization**:
+    - Now that `inference/` is 100% RX/ZX and `max_rss=236MB`, inspect hot Zig codegen / cold `zxc build` (`~4.15s / 313 MiB`) and `zxc-bootstrap` compile/link (`~54s / 952 MiB`) paths per `docs/perf_rss_100x_diagnosis.md`.

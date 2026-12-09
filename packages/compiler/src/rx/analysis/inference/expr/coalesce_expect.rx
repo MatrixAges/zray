@@ -1,0 +1,96 @@
+<Module>
+    <Type from="model" as="M" />
+    <Type from="../graph/span_model" as="S" />
+    <Type from="../solve/span_site" as="Site" />
+
+    <Args
+        in={{
+            loop: M.LoopState,
+            rest: M.Frame[],
+            node: u64,
+            child: u32,
+            expected: u32,
+            span: S.Span
+        }}
+        out={M.LoopState}
+    />
+
+    <Call
+        module="../graph/expect"
+        in={{
+            state: $in.loop.state,
+            values: [
+                $in.child
+            ],
+            targets: [],
+            repeated: $in.expected,
+            declared: false,
+            site: {
+                source: Site.SpanSource.Assignment,
+                row: 0
+            }
+        }}
+    />
+
+    <Call
+        fn="../graph/sync_spans"
+        in={{
+            spans: $in.loop.spans,
+            nodes_len: $ctx.expect.state.buf.core.parents.length,
+            assigns_len: $ctx.expect.state.pending.assignments.left.length,
+            lengths_len: $ctx.expect.state.pending.lengths.targets.length,
+            span: $in.span
+        }}
+    />
+
+    <If on={$ctx.expect.reject != null}>
+        <Return
+            value={{
+                ...$in.loop.omit([
+                    "state",
+                    "spans",
+                    "running",
+                    "reject"
+                ]),
+                state: $ctx.expect.state,
+                spans: $ctx.sync_spans,
+                running: false,
+                reject: {
+                    type_construction: false,
+                    code: $ctx.expect.reject.code,
+                    message: $ctx.expect.reject.message,
+                    start: $in.span.start,
+                    end: $in.span.end
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        fn="stack/return_eval_frames"
+        in={[
+            $in.child,
+            $in.node,
+            $in.child
+        ]}
+    />
+
+    <Call
+        fn="stack/finish_state"
+        in={[
+            {
+                ...$in.loop.omit([
+                    "state",
+                    "spans"
+                ]),
+                state: $ctx.expect.state,
+                spans: $ctx.sync_spans
+            },
+            $in.rest,
+            $ctx.return_eval_frames,
+            $in.child
+        ]}
+    />
+
+    <Return value={$ctx.finish_state} />
+</Module>

@@ -1,0 +1,56 @@
+import type { State as Known } from "core/integer/map/model"
+import type { Tables } from "core/type_table/model"
+import type { Mode } from "../optional/query"
+import type { Request as OptionalRequest } from "../optional/request"
+import type { SpanSite } from "../solve/span_site"
+import type { Kind } from "../unification/model"
+import type { Reject, State } from "./model"
+
+export type OptionalInput = {
+    state: State,
+    mode: Mode,
+    value: u32,
+    site?: SpanSite
+}
+
+export type Result = {
+    state: State,
+    value?: u32,
+    hint_root?: u32,
+    reject?: Reject
+}
+
+export type Input = {
+    known: Known,
+    parents: u32[],
+    kinds: Kind[],
+    arguments: u32[],
+    allowed: u16?[],
+    tables: Tables,
+    mode: Mode,
+    value: u32
+}
+
+export type Output = OptionalRequest
+
+export default function (in: Input): Output {
+    const base = in.tables.base
+
+    return {
+        mode: in.mode,
+        value: in.value,
+        view: {
+            graph: {
+                kinds: in.kinds,
+                arguments: in.arguments,
+                types: {
+                    kinds: base.kinds,
+                    children: base.first
+                }
+            },
+            parents: in.parents,
+            allowed: in.allowed
+        },
+        table: in.known
+    }
+}

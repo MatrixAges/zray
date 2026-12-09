@@ -1,0 +1,260 @@
+<Module>
+    <Type from="model" as="M" />
+    <Type from="../optional/query" as="Q" />
+    <Type from="../../../../zx/frontend/parser/expressions/state/model" as="Syntax" />
+
+    <Args
+        in={{
+            loop: M.LoopState,
+            rest: M.Frame[],
+            frame: M.Frame
+        }}
+        out={M.LoopState}
+    />
+
+    <If on={$in.loop.env.attr.tree != null}>
+        <Call
+            fn="head/eval_span"
+            in={[
+                $in.loop.env,
+                $in.loop.env.attr.tree,
+                $in.frame.node
+            ]}
+        />
+
+        <Call
+            module="eval_ref"
+            in={{
+                topology: {
+                    graph: {
+                        kinds: $in.loop.state.buf.core.kinds,
+                        arguments: $in.loop.state.buf.core.arguments
+                    },
+                    parents: $in.loop.state.buf.core.parents
+                },
+                binding_names: $in.loop.env.bindings.names,
+                binding_values: $in.loop.env.bindings.values,
+                nonnull: $in.loop.nonnull,
+                source: $in.loop.env.attr.source,
+                nodes: $in.loop.env.attr.tree.nodes,
+                node_idx: $in.frame.node,
+                refine: $in.frame.flag
+            }}
+        />
+
+        <If on={$ctx.eval_ref.require_message != null}>
+            <Call
+                fn="stack/fail_state"
+                in={[
+                    $in.loop,
+                    {
+                        type_construction: false,
+                        code: "name",
+                        message: $ctx.eval_ref.require_message,
+                        start: $ctx.eval_span.start,
+                        end: $ctx.eval_span.end
+                    }
+                ]}
+            />
+
+            <Return value={$ctx.fail_state} />
+        </If>
+
+        <If on={$ctx.eval_ref.candidates != null}>
+            <Call
+                fn="push_lookup"
+                in={{
+                    state: $in.loop.state,
+                    spans: $in.loop.spans,
+                    candidates: $ctx.eval_ref.candidates,
+                    implicit_input: $ctx.eval_ref.implicit_input,
+                    refined: $ctx.eval_ref.refined,
+                    require_pending: $ctx.eval_ref.require_pending,
+                    span: $ctx.eval_span
+                }}
+            />
+
+            <Call
+                fn="head/push_post"
+                in={[
+                    $in.frame.expected,
+                    $ctx.push_lookup.ref.refined,
+                    $ctx.push_lookup.ref.require_pending,
+                    $ctx.eval_span
+                ]}
+            />
+
+            <Call
+                fn="stack/finish_state"
+                in={[
+                    {
+                        ...$in.loop.omit([
+                            "state",
+                            "spans"
+                        ]),
+                        state: $ctx.push_lookup.state,
+                        spans: $ctx.push_lookup.spans
+                    },
+                    $in.rest,
+                    $ctx.push_post,
+                    $ctx.push_lookup.ref.value ?? $in.loop.result
+                ]}
+            />
+
+            <Return value={$ctx.finish_state} />
+        </If>
+
+        <If on={$ctx.eval_ref.value != null}>
+            <Call
+                fn="head/push_post"
+                in={[
+                    $in.frame.expected,
+                    $ctx.eval_ref.refined,
+                    $ctx.eval_ref.require_pending,
+                    $ctx.eval_span
+                ]}
+            />
+
+            <Call
+                fn="stack/finish_state"
+                in={[
+                    $in.loop,
+                    $in.rest,
+                    $ctx.push_post,
+                    $ctx.eval_ref.value
+                ]}
+            />
+
+            <Return value={$ctx.finish_state} />
+        </If>
+
+        <Call
+            fn="head/push_post"
+            in={[
+                $in.frame.expected,
+                $ctx.eval_ref.refined,
+                $ctx.eval_ref.require_pending,
+                $ctx.eval_span
+            ]}
+        />
+
+        <Call
+            fn="stack/push_all"
+            in={[
+                $in.rest,
+                $ctx.push_post
+            ]}
+        />
+
+        <If on={$in.frame.expected != null}>
+            <Call
+                module="../graph/optional"
+                in={{
+                    state: $in.loop.state,
+                    mode: Q.Mode.Hint,
+                    value: $in.frame.expected,
+                    site: null
+                }}
+            />
+
+            <If on={$ctx.optional.reject != null}>
+                <Return
+                    value={{
+                        ...$in.loop.omit([
+                            "state",
+                            "running",
+                            "reject"
+                        ]),
+                        state: $ctx.optional.state,
+                        running: false,
+                        reject: {
+                            type_construction: false,
+                            code: $ctx.optional.reject.code,
+                            message: $ctx.optional.reject.message,
+                            start:
+                                $in.loop.spans
+                                .nodes[$ctx.optional.reject.site.row].start,
+                            end:
+                                $in.loop.spans
+                                .nodes[$ctx.optional.reject.site.row].end
+                        }
+                    }}
+                />
+            </If>
+
+            <Call
+                fn="../graph/opt_node_span"
+                in={[
+                    $in.loop.spans.nodes,
+                    $ctx.optional.hint_root,
+                    $ctx.eval_span
+                ]}
+            />
+
+            <Call
+                fn="../graph/sync_spans"
+                in={{
+                    spans: $in.loop.spans,
+                    nodes_len: $ctx.optional.state.buf.core.parents.length,
+                    assigns_len: $ctx.optional.state.pending.assignments.left.length,
+                    lengths_len: $ctx.optional.state.pending.lengths.targets.length,
+                    span: $ctx.opt_node_span
+                }}
+            />
+
+            <Call
+                module="eval_branch"
+                in={{
+                    loop: {
+                        ...$in.loop.omit([
+                            "state",
+                            "spans"
+                        ]),
+                        state: $ctx.optional.state,
+                        spans: $ctx.sync_spans
+                    },
+                    stack: $ctx.push_all,
+                    tree: $in.loop.env.attr.tree,
+                    node_idx: $in.frame.node,
+                    expected: $in.frame.expected,
+                    hint: $ctx.optional.value,
+                    implicit_input: $ctx.eval_ref.implicit_input,
+                    span: $ctx.eval_span
+                }}
+            />
+
+            <Return value={$ctx.eval_branch} />
+        </If>
+
+        <Call
+            module="eval_branch"
+            in={{
+                loop: $in.loop,
+                stack: $ctx.push_all,
+                tree: $in.loop.env.attr.tree,
+                node_idx: $in.frame.node,
+                expected: null,
+                hint: null,
+                implicit_input: $ctx.eval_ref.implicit_input,
+                span: $ctx.eval_span
+            }}
+        />
+
+        <Return value={$ctx.eval_branch} />
+    </If>
+
+    <Return
+        value={{
+            ...$in.loop,
+            running: false,
+            reject: {
+                type_construction: false,
+                code: "unsupported",
+                message:
+                    "RX values cannot contain calls or callbacks; move logic to ZX and use Call.fn or Call.module",
+                start: $in.loop.env.span_offset,
+                end: $in.loop.env.span_offset
+            }
+        }}
+    />
+</Module>

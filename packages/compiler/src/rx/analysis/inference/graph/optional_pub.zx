@@ -1,0 +1,127 @@
+import integers from "std:integer"
+
+import { Action } from "../known/model"
+import { SpanSource } from "../solve/span_site"
+import appendMany from "./add_many"
+import resolveSite from "./site"
+
+import type { Result as OptionalResult } from "../optional/request"
+import type { SpanSite } from "../solve/span_site"
+import type { PendingState } from "../solve/views"
+import type { WatchView } from "../watchlist/model"
+import type { GraphBuf, MetaState, Reject, State } from "./model"
+import type { Result } from "./optional_req"
+
+export type Input = {
+    buf: GraphBuf.Omit("known"),
+    pending: PendingState,
+    watch: WatchView,
+    meta: MetaState,
+    result: OptionalResult,
+    site?: SpanSite
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const { buf, pending, watch, meta, result, site } = in
+
+    const base_state: State = {
+        buf: {
+            ...buf,
+            known: result.table
+        },
+        pending,
+        watch,
+        meta
+    }
+
+    const updated = loop({
+        idx: 0,
+        state: base_state
+    }, {
+        while: s => s.idx < result.published.length,
+        next: s => {
+            const batch = result.published[s.idx]
+
+            const batch_site: SpanSite = site ?? {
+                source: SpanSource.Node,
+                row: integers.widen(batch.root)
+            }
+
+            s.state = appendMany([
+                s.state,
+                batch.types,
+                batch_site
+            ])
+            s.idx += 1
+        },
+        return: s => s.state
+    })
+
+    const hint_root: u32? = match {
+        result.published.length != 0 => result.published[0].root,
+        _ => null
+    }
+
+    const failure = result.failure
+
+    if (failure != null) {
+        const fail_site = resolveSite([
+            updated.meta.sites,
+            site ?? {
+                source: SpanSource.Node,
+                row: integers.widen(failure.root)
+            }
+        ])
+
+        const message = match failure.action {
+            Action.Invalid => "inference type is outside the shared table",
+            _ => "type inference type registry overflow"
+        }
+
+        const reject: Reject = {
+            type_construction: false,
+            code: "contract",
+            message,
+            site: fail_site
+        }
+
+        return {
+            state: updated,
+            hint_root,
+            reject
+        }
+    }
+
+    const diagnostic = result.diagnostic
+
+    if (diagnostic != null) {
+        const issue_site = resolveSite([
+            updated.meta.sites,
+            {
+                source: SpanSource.Node,
+                row: integers.widen(diagnostic.root)
+            }
+        ])
+
+        const reject: Reject = {
+            type_construction: false,
+            code: "unsupported",
+            message: diagnostic.message,
+            site: issue_site
+        }
+
+        return {
+            state: updated,
+            hint_root,
+            reject
+        }
+    }
+
+    return {
+        state: updated,
+        value: result.value,
+        hint_root
+    }
+}

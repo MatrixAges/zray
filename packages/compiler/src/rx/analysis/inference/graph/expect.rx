@@ -1,0 +1,53 @@
+<Module>
+    <Type from="expect_req" as="Req" />
+
+    <Args in={Req.ExpectInput} out={Req.Result} />
+
+    <If on={$in.values.length == 0}>
+        <Return
+            value={{
+                state: $in.state
+            }}
+        />
+    </If>
+
+    <Call
+        module="../assignment/registration/batch"
+        in={{
+            storage: {
+                keys: $in.state.buf.assignment_keys,
+                buckets: $in.state.buf.assignment_buckets,
+                parents: $in.state.buf.core.parents
+            },
+            types: {
+                kinds: $in.state.meta.env.tables.base.kinds,
+                children: $in.state.meta.env.tables.base.first
+            },
+            params: {
+                values: $in.values,
+                targets: $in.targets,
+                repeated: $in.repeated,
+                declared: $in.declared
+            },
+            table: $in.state.buf.known
+        }}
+    />
+
+    <Call
+        fn="expect_pub"
+        in={{
+            rest: {
+                core: $in.state.buf.core.omit(["parents"]),
+                buf_meta: $in.state.buf.meta,
+                pending: $in.state.pending,
+                watch: $in.state.watch,
+                meta: $in.state.meta
+            },
+            publication: $ctx.batch,
+            site: $in.site,
+            sequence_row: $in.sequence_row
+        }}
+    />
+
+    <Return value={$ctx.expect_pub} />
+</Module>

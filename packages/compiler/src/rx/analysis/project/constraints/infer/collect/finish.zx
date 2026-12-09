@@ -1,0 +1,122 @@
+import allNodeSpans from "../../../../inference/graph/all_node_spans"
+import resolveSpan from "../../../../inference/graph/resolve_span"
+import { Action } from "../../../../inference/solve/model"
+
+import type { Span } from "../../../../inference/graph/span_model"
+import type { Result as SolveResult } from "../../../../inference/solve/model"
+import type { SpanSite } from "../../../../inference/solve/span_site"
+import type { NodeColumns } from "../../../../inference/solve/views"
+import type { Table as SignaturesTable } from "../../../signatures/model"
+import type { CollectState, InferOutcome } from "../model"
+
+export type Input = {
+    collect: CollectState,
+    solve?: SolveResult
+}
+
+export type Output = InferOutcome
+
+export default function (in: Input): Output {
+    const { collect, solve } = in
+
+    const ports = collect.ports
+
+    const sig_ports: SignaturesTable = {
+        inputs: ports.inputs,
+        outputs: ports.outputs,
+        binding_ends: ports.binding_ends,
+        task_ends: ports.task_ends,
+        binding_values: ports.binding_values,
+        task_offsets: ports.task_offsets
+    }
+
+    const empty_spans: Span[] = []
+    const empty_sites: SpanSite[] = []
+
+    const empty_nodes: NodeColumns = {
+        parents: collect.state.buf.core.parents,
+        kinds: collect.state.buf.core.kinds,
+        arguments: collect.state.buf.core.arguments,
+        members: collect.state.buf.core.members,
+        fields: collect.state.buf.core.fields,
+        allowed: collect.state.buf.meta.allowed,
+        fallback: collect.state.buf.meta.fallback,
+        readiness_keys: collect.state.buf.meta.readiness_keys,
+        ranks: collect.state.buf.meta.ranks,
+        readiness_producers: collect.state.buf.meta.readiness_producers
+    }
+
+    if (collect.reject != null) {
+        return {
+            nodes: empty_nodes,
+            node_spans: empty_spans,
+            ports: sig_ports,
+            binding_names: ports.binding_names,
+            case_truths: collect.case_truths,
+            reject: collect.reject
+        }
+    }
+
+    if (solve != null && solve.outcome.action == Action.Reject) {
+        const rej = solve.outcome.reject
+
+        if (rej != null) {
+            return {
+                nodes: empty_nodes,
+                node_spans: empty_spans,
+                ports: sig_ports,
+                binding_names: ports.binding_names,
+                case_truths: collect.case_truths,
+                reject: resolveSpan([
+                    collect.spans,
+                    collect.state.meta.sites,
+                    rej
+                ])
+            }
+        }
+
+        return {
+            nodes: empty_nodes,
+            node_spans: empty_spans,
+            ports: sig_ports,
+            binding_names: ports.binding_names,
+            case_truths: collect.case_truths,
+            reject: null
+        }
+    }
+
+    const node_sites = match {
+        solve != null && solve.node_sites != null => solve.node_sites,
+        _ => empty_sites
+    }
+
+    const nodes = match {
+        solve != null && solve.nodes != null => solve.nodes,
+        _ => empty_nodes
+    }
+
+    const node_spans = allNodeSpans([
+        collect.spans,
+        node_sites
+    ])
+
+    const publication = match {
+        solve != null => solve.outcome.publication,
+        _ => null
+    }
+
+    const base_index = match {
+        solve != null => solve.outcome.base_index,
+        _ => null
+    }
+
+    return {
+        nodes,
+        node_spans,
+        ports: sig_ports,
+        binding_names: ports.binding_names,
+        case_truths: collect.case_truths,
+        publication,
+        base_index
+    }
+}

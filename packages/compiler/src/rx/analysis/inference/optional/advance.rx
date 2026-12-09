@@ -7,12 +7,12 @@
     <Call
         fn="lookup"
         in={{
-            ...$in.request.view.omit(["known"]),
+            ...$in.req.view,
             known: $in.table,
             published: $in.published,
-            mode: $in.request.mode,
-            value: $in.value,
-            remaining: $in.remaining
+            mode: $in.req.mode,
+            value: $in.step.value,
+            remaining: $in.step.remaining
         }}
     />
 
@@ -24,7 +24,6 @@
             in={[
                 $in,
                 $ctx.lookup,
-                null,
                 $ctx.reject_depth
             ]}
         />
@@ -36,7 +35,10 @@
         <Call
             fn="registration_input"
             in={[
-                $in,
+                $in.req.view.graph.types,
+                $in.step.end,
+                $in.published,
+                $in.table,
                 $ctx.lookup
             ]}
         />
@@ -44,16 +46,16 @@
         <Call module="register" />
 
         <Call
-            fn="advance_cursor"
+            fn="advance_reg"
             in={[
-                $in,
-                $ctx.lookup,
-                $ctx.register,
-                null
+                $in.req,
+                $in.step,
+                $in.diag,
+                $ctx.register
             ]}
         />
 
-        <Return value={$ctx.advance_cursor} />
+        <Return value={$ctx.advance_reg} />
     </If>
 
     <Call
@@ -61,7 +63,6 @@
         in={[
             $in,
             $ctx.lookup,
-            null,
             null
         ]}
     />

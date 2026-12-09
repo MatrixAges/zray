@@ -1,0 +1,13 @@
+import integers from "std:integer"
+
+import type { Span } from "./span_model"
+
+export type Input = [Span[], u32?, Span]
+
+export type Output = Span
+
+export default function (in: Input): Output {
+    const [spans, node, fallback] = in
+
+    return node != null ? spans[integers.widen(node)] : fallback
+}

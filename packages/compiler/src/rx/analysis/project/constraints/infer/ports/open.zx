@@ -1,0 +1,198 @@
+import appendNode from "../../../../inference/graph/add_node"
+import { SpanSource } from "../../../../inference/solve/span_site"
+import { Kind } from "../../../../inference/unification/model"
+import emptyGraphState from "./empty_graph"
+import emptyCollectSpans from "./empty_spans"
+import emptyTruthRow from "./empty_truth_row"
+
+import type { Span } from "../../../../inference/graph/span_model"
+import type { Batch } from "../../ports/model"
+import type { InferRequest, PortsState } from "../model"
+import type { DeclaredInit, DeclLoopState } from "./model"
+
+export type Input = {
+    batches: Batch[],
+    request: InferRequest
+}
+
+export type Output = DeclLoopState
+
+export default function (in: Input): Output {
+    const { batches, request } = in
+
+    const modules = request.modules
+    const count = modules.length
+
+    const empty_u32: u32[] = []
+    const empty_bool: bool[] = []
+    const empty_u64: u64[] = []
+    const empty_truths: bool?[][] = []
+
+    const base_ports = loop({
+        idx: 0,
+        inputs: empty_u32,
+        outputs: empty_u32,
+        fixed: empty_bool,
+        binding_ends: empty_u64,
+        task_ends: empty_u64,
+        case_truths: empty_truths
+    }, {
+        while: s => s.idx < count,
+        next: s => {
+            s.inputs = s.inputs.push(0)[0]
+            s.outputs = s.outputs.push(0)[0]
+            s.fixed = s.fixed.push(false)[0]
+            s.binding_ends = s.binding_ends.push(0)[0]
+            s.task_ends = s.task_ends.push(0)[0]
+            s.case_truths = s.case_truths.push(
+                emptyTruthRow(modules[s.idx].case_count)
+            )[0]
+            s.idx += 1
+        },
+        return: s => s
+    })
+
+    const initial_graph = emptyGraphState([
+        request.tables,
+        request.base_index,
+        request.void_type
+    ])
+
+    const initial_spans = emptyCollectSpans({})
+    const empty_declared: DeclaredInit[] = []
+    const empty_strings: string[] = []
+
+    const applied = loop({
+        b_idx: 0,
+        state: initial_graph,
+        spans: initial_spans,
+        inputs: base_ports.inputs,
+        outputs: base_ports.outputs,
+        fixed: base_ports.fixed,
+        unused: 0,
+        declared: empty_declared
+    }, {
+        while: s => s.b_idx < batches.length,
+        next: s => {
+            const batch = batches[s.b_idx]
+
+            const after_offsets = loop({
+                o_idx: 0,
+                state: s.state,
+                node_spans: s.spans.nodes,
+                inputs: s.inputs,
+                outputs: s.outputs,
+                unused: s.unused
+            }, {
+                while: os => os.o_idx < batch.offsets.length,
+                next: os => {
+                    const mod_row = batch.first + os.o_idx
+                    const off = batch.offsets[os.o_idx]
+                    const span: Span = {
+                        start: off,
+                        end: off
+                    }
+
+                    const add_in = appendNode([
+                        os.state,
+                        {
+                            kind: Kind.Unknown,
+                            argument: 0,
+                            members: empty_u32
+                        },
+                        {
+                            source: SpanSource.Node,
+                            row: os.state.buf.core.parents.length
+                        }
+                    ])
+
+                    const add_out = appendNode([
+                        add_in.state,
+                        {
+                            kind: Kind.Unknown,
+                            argument: 0,
+                            members: empty_u32
+                        },
+                        {
+                            source: SpanSource.Node,
+                            row: add_in.state.buf.core.parents.length
+                        }
+                    ])
+
+                    os.state = add_out.state
+                    os.node_spans = os.node_spans.push(span)[0]
+                    os.node_spans = os.node_spans.push(span)[0]
+                    os.inputs = os.inputs.with(mod_row, add_in.id)
+                    os.outputs = os.outputs.with(mod_row, add_out.id)
+                    os.unused += 1
+                    os.o_idx += 1
+                },
+                return: os => os
+            })
+
+            s.state = after_offsets.state
+            s.spans = {
+                ...s.spans,
+                nodes: after_offsets.node_spans
+            }
+            s.inputs = after_offsets.inputs
+            s.outputs = after_offsets.outputs
+            s.unused = after_offsets.unused
+
+            const decl = batch.declared
+
+            if (decl != null) {
+                const span: Span = {
+                    start: decl.offset,
+                    end: decl.offset
+                }
+
+                s.fixed = s.fixed.with(decl.row, true)
+                s.declared = s.declared.push({
+                    row: decl.row,
+                    type_id: decl.input,
+                    is_output: false,
+                    span
+                })[0]
+                s.declared = s.declared.push({
+                    row: decl.row,
+                    type_id: decl.output,
+                    is_output: true,
+                    span
+                })[0]
+            }
+
+            s.b_idx += 1
+        },
+        return: s => s
+    })
+
+    const first_shortcut = count > 0 && modules[0].deferred_shortcut
+
+    const ports: PortsState = {
+        inputs: applied.inputs,
+        outputs: applied.outputs,
+        binding_ends: base_ports.binding_ends,
+        task_ends: base_ports.task_ends,
+        binding_names: empty_strings,
+        binding_values: empty_u32,
+        task_offsets: empty_u32,
+        fixed: applied.fixed,
+        edges_left: empty_u32,
+        edges_right: empty_u32,
+        unused: applied.unused
+    }
+
+    return {
+        collect: {
+            row: 0,
+            shortcut: first_shortcut,
+            state: applied.state,
+            spans: applied.spans,
+            ports,
+            case_truths: base_ports.case_truths
+        },
+        declared: applied.declared,
+        idx: 0
+    }
+}

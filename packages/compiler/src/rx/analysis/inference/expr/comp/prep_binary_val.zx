@@ -1,0 +1,74 @@
+import { Form } from "../../operators/model"
+import emptyFrame from "../empty_frame"
+import { FrameKind } from "../model"
+import classifyOp from "../operator"
+import prepUnknownNode from "./prep_unknown_node"
+
+import type { ExprNode } from "../../../../../zx/frontend/parser/expressions/state/model"
+import type { State } from "../../graph/model"
+import type { CollectSpans, Span } from "../../graph/span_model"
+import type { ExprEnv, Frame } from "../model"
+
+export type Input = [ExprEnv, State, CollectSpans, ExprNode, u32?, Span]
+
+export type Output = {
+    state: State,
+    spans: CollectSpans,
+    result: u32,
+    need_restrict: bool,
+    restrict_mask?: u16,
+    push: Frame[]
+}
+
+export default function (in: Input): Output {
+    const [env, state, spans, node, hint, span] = in
+
+    const op = classifyOp(node.operator)
+
+    const reused: u32? = match {
+        op.form == Form.Arithmetic && op.use_hint => hint,
+        _ => null
+    }
+
+    const target = prepUnknownNode([
+        state,
+        spans,
+        reused,
+        span
+    ])
+
+    const tail_frame = match {
+        op.form == Form.Compare => ({
+            ...emptyFrame(FrameKind.SetScalar),
+            value: env.scalars.bool_type,
+            span
+        }),
+        _ => ({
+            ...emptyFrame(FrameKind.ReturnVal),
+            value: target.id
+        })
+    }
+
+    return {
+        state: target.state,
+        spans: target.spans,
+        result: target.id,
+        need_restrict: op.allowed != null,
+        restrict_mask: op.allowed,
+        push: [
+            tail_frame,
+            {
+                ...emptyFrame(FrameKind.Eval),
+                node: node.second,
+                expected: target.id,
+                flag: true
+            },
+            {
+                ...emptyFrame(FrameKind.Eval),
+                node: node.first,
+                expected: target.id,
+                flag: true
+            }
+        ]
+    }
+}

@@ -1,0 +1,100 @@
+import encoding from "std:encoding"
+import integers from "std:integer"
+
+import walkCondition from "../../../../condition/walk"
+
+import type { Opened as FlowOpened } from "../../../flow/traversal/model"
+import type { Coverage } from "../../../flow/traversal/operation"
+import type { FlowState, ModuleInput } from "../model"
+
+export type Input = {
+    mod: ModuleInput,
+    flow: FlowState,
+    case_row: u64,
+    coverage?: Coverage
+}
+
+export type Output = FlowState
+
+export default function (in: Input): Output {
+    const { mod, flow, case_row, coverage } = in
+
+    const sel = mod.selections[flow.active_item]
+    const global_row = sel.case_first + case_row
+    const c = mod.cases[global_row]
+
+    const next_opened: FlowOpened = {
+        first: c.body_first,
+        count: c.body_count,
+        target_first: 0,
+        labels: mod.opened.labels,
+        label_kinds: null,
+        parent: null
+    }
+
+    const next_truths = match {
+        coverage != null => flow.case_truths.with(global_row, coverage.truth),
+        _ => flow.case_truths
+    }
+
+    const active_truth = next_truths[global_row]
+
+    if (active_truth == null) {
+        return {
+            ...flow,
+            case_truths: next_truths,
+            opened: next_opened
+        }
+    }
+
+    const attr = mod.attrs[sel.subject_attr]
+    const tree = attr.tree
+
+    if (tree == null || !attr.is_expression) {
+        return {
+            ...flow,
+            case_truths: next_truths,
+            opened: next_opened
+        }
+    }
+
+    const walked = walkCondition({
+        source: attr.source,
+        nodes: tree.nodes,
+        names: flow.bindings.names,
+        implicit_input: true,
+        condition: attr.root,
+        truth: active_truth
+    })
+
+    const after_b = loop({
+        idx: 0,
+        items: flow.nonnull
+    }, {
+        while: s => s.idx < walked.borrowed.length,
+        next: s => {
+            s.items = s.items.push(encoding.decodeUtf8(walked.borrowed[s.idx]))[0]
+            s.idx += 1
+        },
+        return: s => s.items
+    })
+
+    const after_r = loop({
+        idx: 0,
+        items: after_b
+    }, {
+        while: s => s.idx < walked.rendered.length,
+        next: s => {
+            s.items = s.items.push(encoding.decodeUtf8(walked.rendered[s.idx]))[0]
+            s.idx += 1
+        },
+        return: s => s.items
+    })
+
+    return {
+        ...flow,
+        nonnull: after_r,
+        case_truths: next_truths,
+        opened: next_opened
+    }
+}

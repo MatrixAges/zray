@@ -1,0 +1,18 @@
+<Module>
+    <Type from="unify_req" as="Req" />
+
+    <Args in={Req.Input} out={Req.Result} />
+
+    <Call fn="unify_req" in={$in} />
+
+    <Loop on={$in.running}>
+        <Call module="unify_step" />
+    </Loop>
+
+    <Return
+        value={{
+            state: $ctx.unify_step.state,
+            reject: $ctx.unify_step.reject
+        }}
+    />
+</Module>

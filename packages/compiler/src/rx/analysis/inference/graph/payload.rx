@@ -1,0 +1,25 @@
+<Module>
+    <Type from="payload_in" as="Pay" />
+
+    <Args in={Pay.Input} out={Pay.Result} />
+
+    <Call fn="payload_in" in={$in} />
+
+    <Call
+        module="unify"
+        in={{
+            state: $ctx.payload_in.state,
+            left: $in.target,
+            right: $ctx.payload_in.container,
+            site: $in.site
+        }}
+    />
+
+    <Return
+        value={{
+            state: $ctx.unify.state,
+            child: $ctx.payload_in.child,
+            reject: $ctx.unify.reject
+        }}
+    />
+</Module>

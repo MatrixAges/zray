@@ -1,0 +1,144 @@
+import type { State as Known } from "core/integer/map/model"
+import type { Tables } from "core/type_table/model"
+import type {
+    TypeHashIndex
+} from "../../../../../../zx/analysis/semantic/types/index/model"
+import type { Storage } from "../../../../inference/fields/shape"
+import type { State as GraphState } from "../../../../inference/graph/model"
+import type { SpanSite } from "../../../../inference/solve/span_site"
+import type { Kind } from "../../../../inference/unification/model"
+import type { WatchItem, WatchView } from "../../../../inference/watchlist/model"
+
+export type Input = [Tables, TypeHashIndex?, u32]
+
+export type Output = GraphState
+
+export default function (in: Input): Output {
+    const [tables, base_index, void_type] = in
+
+    const empty_u32: u32[] = []
+    const empty_kinds: Kind[] = []
+    const empty_members: u32[][] = []
+    const empty_fields: Storage?[] = []
+    const empty_allowed: u16?[] = []
+    const empty_fallback: u8?[] = []
+    const empty_opt_u32: u32?[] = []
+    const empty_ranks: u8[] = []
+    const empty_bool: bool[] = []
+    const empty_u64: u64[] = []
+    const empty_strings: string[] = []
+    const empty_u8: u8[] = []
+    const empty_pairs: u32[][] = []
+    const empty_strings2: string[][] = []
+    const empty_opt_u64: u64?[] = []
+    const empty_opt_str: string?[] = []
+    const empty_sites: SpanSite[] = []
+
+    const known: Known = {
+        count: 0,
+        metadata: empty_u8,
+        keys: empty_u32,
+        values: empty_u32
+    }
+
+    const empty_watch: WatchItem[] = []
+
+    const watch: WatchView = {
+        items: empty_watch,
+        head: empty_u32,
+        link: empty_u32,
+        events: empty_u32
+    }
+
+    const far_base: u64 = 1152921504606846976
+
+    return {
+        buf: {
+            core: {
+                parents: empty_u32,
+                kinds: empty_kinds,
+                arguments: empty_u32,
+                members: empty_members,
+                fields: empty_fields
+            },
+            meta: {
+                allowed: empty_allowed,
+                fallback: empty_fallback,
+                readiness_keys: empty_opt_u32,
+                ranks: empty_ranks,
+                readiness_producers: empty_bool
+            },
+            known,
+            assignment_keys: empty_u64,
+            assignment_buckets: empty_u32
+        },
+        pending: {
+            bindings: {
+                collisions_left: empty_u32,
+                collisions_right: empty_u32,
+                collision_messages: empty_strings,
+                lookup_candidates: empty_pairs,
+                lookup_values: empty_u32,
+                uses: empty_u32
+            },
+            non_null: {
+                sources: empty_u32,
+                values: empty_u32
+            },
+            lengths: {
+                targets: empty_u32,
+                values: empty_u32
+            },
+            indexes: {
+                targets: empty_u32,
+                values: empty_u32,
+                resolved: empty_bool,
+                positions: empty_opt_u64
+            },
+            sequences: {
+                values: empty_u32,
+                elements: empty_pairs
+            },
+            assignments: {
+                left: empty_u32,
+                right: empty_u32
+            },
+            objects: {
+                construction_results: empty_u32,
+                part_first: empty_u64,
+                part_count: empty_u64,
+                part_names: empty_opt_str,
+                part_values: empty_u32,
+                selection_results: empty_u32,
+                selection_sources: empty_u32,
+                selection_keys: empty_strings2,
+                selection_omit: empty_bool
+            }
+        },
+        watch,
+        meta: {
+            env: {
+                tables,
+                base_index,
+                void_type,
+                has_objects: false
+            },
+            rev: {
+                revision: 0,
+                void_revision: 0,
+                object_revision: 0,
+                object_topology: 0
+            },
+            sites: {
+                base: {
+                    nodes: far_base,
+                    assignments: far_base,
+                    lengths: far_base
+                },
+                node_sites: empty_sites,
+                assign_sites: empty_sites,
+                length_sites: empty_sites
+            }
+        }
+    }
+}

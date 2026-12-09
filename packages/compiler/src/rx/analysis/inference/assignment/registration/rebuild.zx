@@ -1,17 +1,16 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
 
-import type { Cursor } from "./workflow"
+import type { Insertion } from "./model"
 
-export type Input = [Cursor, u64]
+export type Input = [u64[], Insertion[], u64]
 
 export type Output = u32[]
 
 export default function (in: Input): Output {
-    const [cursor, capacity] = in
+    const [keys, rows, capacity] = in
 
-    const keys = cursor.request.storage.keys
-    const count = keys.length + cursor.rows.length
+    const count = keys.length + rows.length
     const empty: u32[] = []
 
     const buckets = loop(empty, {
@@ -30,7 +29,7 @@ export default function (in: Input): Output {
             const position = state.position
             const key = match {
                 position < keys.length => keys[position],
-                _ => cursor.rows[position - keys.length].key
+                _ => rows[position - keys.length].key
             }
 
             const slot = loop(integers.hash(key) % capacity, {

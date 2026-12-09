@@ -1,0 +1,16 @@
+import type { ScopeBindings } from "../../../../inference/expr/model"
+import type { Span } from "../../../../inference/graph/span_model"
+
+export type Input = [ScopeBindings, string, u32, Span]
+
+export type Output = ScopeBindings
+
+export default function (in: Input): Output {
+    const [bindings, name, value, span] = in
+
+    return {
+        names: bindings.names.push(name)[0],
+        values: bindings.values.push(value)[0],
+        spans: bindings.spans.push(span)[0]
+    }
+}

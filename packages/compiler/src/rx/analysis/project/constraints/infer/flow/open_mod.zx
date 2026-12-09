@@ -1,0 +1,100 @@
+import type { ScopeBindings } from "../../../../inference/expr/model"
+import type { Span } from "../../../../inference/graph/span_model"
+import type { Frame } from "../../../flow/traversal/model"
+import type { CollectState, FlowState, ModuleInput, PortsState } from "../model"
+import type { OpenModResult } from "./model"
+
+export type Input = {
+    collect: CollectState,
+    mod: ModuleInput
+}
+
+export type Output = OpenModResult
+
+export default function (in: Input): Output {
+    const { collect, mod } = in
+
+    const row = collect.row
+    const ports = collect.ports
+
+    const task_count = loop({
+        idx: 0,
+        count: 0
+    }, {
+        while: s => s.idx < mod.tasks.length,
+        next: s => {
+            if (mod.tasks[s.idx].has_id) {
+                s.count += 1
+            }
+
+            s.idx += 1
+        },
+        return: s => s.count
+    })
+
+    const next_offsets = loop({
+        idx: 0,
+        items: ports.task_offsets
+    }, {
+        while: s => s.idx < task_count,
+        next: s => {
+            s.items = s.items.push(0)[0]
+            s.idx += 1
+        },
+        return: s => s.items
+    })
+
+    const binding_first = ports.binding_values.length
+    const task_first = ports.task_offsets.length
+
+    const next_ports: PortsState = {
+        ...ports,
+        task_offsets: next_offsets
+    }
+
+    const empty_strings: string[] = []
+    const empty_u32: u32[] = []
+    const empty_spans: Span[] = []
+    const empty_parallels: ScopeBindings[] = []
+    const empty_frames: Frame[] = []
+
+    const bindings: ScopeBindings = {
+        names: empty_strings,
+        values: empty_u32,
+        spans: empty_spans
+    }
+
+    const flow: FlowState = {
+        row,
+        output: ports.outputs[row],
+        returned: false,
+        input_used: false,
+        binding_first,
+        task_first,
+        bindings,
+        nonnull: empty_strings,
+        parallels: empty_parallels,
+        selections: empty_u32,
+        case_truths: collect.case_truths[row],
+        opened: mod.opened,
+        walk: {
+            frames: empty_frames
+        },
+        active_item: 0,
+        call_row: 0,
+        call_input: 0,
+        call_span: {
+            start: 0,
+            end: 0
+        },
+        done: false
+    }
+
+    return {
+        collect: {
+            ...collect,
+            ports: next_ports
+        },
+        flow
+    }
+}

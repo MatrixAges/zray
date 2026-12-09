@@ -1,0 +1,21 @@
+<Module>
+    <Type from="ap_mod" as="Ap" />
+
+    <Args in={Ap.DriverState} out={Ap.DriverState} />
+
+    <Call fn="apply_pre" in={$in} />
+
+    <Call module="apply_exps" />
+
+    <If on={$ctx.apply_exps.reject != null}>
+        <Call fn="apply_post" in={$ctx.apply_exps} />
+
+        <Return value={$ctx.apply_post} />
+    </If>
+
+    <Call module="apply_act" in={$ctx.apply_exps} />
+
+    <Call fn="apply_post" />
+
+    <Return value={$ctx.apply_post} />
+</Module>

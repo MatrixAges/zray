@@ -1,0 +1,87 @@
+<Module>
+    <Type from="ap_mod" as="Ap" />
+
+    <Args in={Ap.ApplyState} out={Ap.ApplyState} />
+
+    <If on={$in.outcome.field != null}>
+        <If on={$in.outcome.field.access != null}>
+            <Call
+                module="../graph/field"
+                in={{
+                    state: $in.state,
+                    target: $in.outcome.field.object_result,
+                    open: false,
+                    access: $in.outcome.field.access,
+                    site: $in.outcome.field.site
+                }}
+            />
+
+            <If on={$ctx.field.reject == null}>
+                <Return
+                    value={{
+                        ...$in,
+                        state: $ctx.field.state,
+                        reply: {
+                            objects: {
+                                id: $ctx.field.value
+                            }
+                        }
+                    }}
+                />
+            </If>
+
+            <Return
+                value={{
+                    ...$in,
+                    state: $ctx.field.state,
+                    reject: $ctx.field.reject
+                }}
+            />
+        </If>
+
+        <Call
+            module="../graph/field"
+            in={{
+                state: $in.state,
+                target: $in.outcome.field.source_value,
+                name: $in.outcome.field.name,
+                open: false,
+                site: $in.outcome.field.site
+            }}
+        />
+
+        <If on={$ctx.field.reject != null}>
+            <Return
+                value={{
+                    ...$in,
+                    state: $ctx.field.state,
+                    reject: $ctx.field.reject
+                }}
+            />
+        </If>
+
+        <Call
+            module="../graph/expect"
+            in={{
+                state: $ctx.field.state,
+                values: [
+                    $ctx.field.value
+                ],
+                targets: [],
+                repeated: $in.outcome.field.target,
+                declared: false,
+                site: $in.outcome.field.site
+            }}
+        />
+
+        <Return
+            value={{
+                ...$in,
+                state: $ctx.expect.state,
+                reject: $ctx.expect.reject
+            }}
+        />
+    </If>
+
+    <Return value={$in} />
+</Module>

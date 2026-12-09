@@ -10,7 +10,23 @@
     </Loop>
 
     <If on={$ctx.advance.outcome != null}>
-        <Return value={$ctx.advance.outcome} />
+        <If on={$ctx.advance.cursor != null}>
+            <Return
+                value={{
+                    ...$ctx.advance.outcome,
+                    cursor: $ctx.advance.cursor.omit([
+                        "view",
+                        "forest"
+                    ])
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                ...$ctx.advance.outcome
+            }}
+        />
     </If>
 
     <Return

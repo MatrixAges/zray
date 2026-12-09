@@ -2,7 +2,6 @@ const std = @import("std");
 const frontend = @import("frontend");
 const rx = @import("rx");
 const zx = @import("zx");
-const Graph = @import("../inference/types.zig");
 const Prepared = @import("prepare.zig");
 const SourceMap = @import("../module.zig").SourceMap;
 const Source = PortSource;
@@ -12,7 +11,7 @@ pub const Ports = struct {
     types: []const zx.ir.TypeId = &.{},
 };
 
-pub fn resolve(temporary: std.mem.Allocator, graph: *Graph, modules: []const Prepared.Module, source_map: SourceMap) zx.Error!Ports {
+pub fn resolve(temporary: std.mem.Allocator, types_table: *frontend.types, reporter: *zx.Reporter, err_alloc: std.mem.Allocator, modules: []const Prepared.Module, source_map: SourceMap) zx.Error!Ports {
     var source = Source{ .allocator = temporary };
 
     try source.collect(modules);
@@ -25,34 +24,34 @@ pub fn resolve(temporary: std.mem.Allocator, graph: *Graph, modules: []const Pre
 
     defer parsed.deinit();
 
-    if (parsed.diagnostic()) |issue| return graph.reporter.fail(issue.code, source.span(source_map, issue.span.start), try graph.allocator.dupe(u8, issue.message));
+    if (parsed.diagnostic()) |issue| return reporter.fail(issue.code, source.span(source_map, issue.span.start), try err_alloc.dupe(u8, issue.message));
 
     const indexed = parsed.indexed;
     const admission = validateIndexed(indexed.source, indexed.output, source.names, null);
 
-    if (!admission.valid or admission.mismatch != null) return graph.reporter.fail(.syntax, source.span(source_map, 0), "Args declarations must contain only ZX types");
+    if (!admission.valid or admission.mismatch != null) return reporter.fail(.syntax, source.span(source_map, 0), "Args declarations must contain only ZX types");
 
-    return resolveIndexed(graph, modules, &source, source_map, indexed.source, indexed.output);
+    return resolveIndexed(types_table, reporter, err_alloc, temporary, modules, &source, source_map, indexed.source, indexed.output);
 }
 
-fn resolveIndexed(graph: *Graph, modules: []const Prepared.Module, source: *const Source, source_map: SourceMap, text: []const u8, output: anytype) zx.Error!Ports {
+fn resolveIndexed(types_table: *frontend.types, reporter: *zx.Reporter, err_alloc: std.mem.Allocator, scratch_alloc: std.mem.Allocator, modules: []const Prepared.Module, source: *const Source, source_map: SourceMap, text: []const u8, output: anytype) zx.Error!Ports {
     const owners = source.owners;
     const types = try source.allocator.alloc(zx.ir.TypeId, owners.len);
     comptime _ = zx.memory.borrowNamedRows("type_id", @as([]const zx.ir.Export, &.{}));
     const imports = zx.memory.borrowReadColumn([]const zx.ir.Export, "type_imports", modules);
-    var scratch = std.heap.ArenaAllocator.init(graph.scratch);
+    var scratch = std.heap.ArenaAllocator.init(scratch_alloc);
 
     defer scratch.deinit();
 
     const request: frontend.type_batch.Request = .{
-        .allocator = graph.types.allocator,
-        .target = &graph.types.items,
+        .allocator = types_table.allocator,
+        .target = &types_table.items,
         .ids = types,
-        .resolved = &graph.types.resolved,
+        .resolved = &types_table.resolved,
         .grouping = .{ .owners = owners, .imports = &imports },
     };
 
-    if (try frontend.type_batch.resolve(&scratch, request, text, output)) |issue| return graph.reporter.fail(issue.code, source.span(source_map, issue.span.start), try graph.allocator.dupe(u8, issue.message));
+    if (try frontend.type_batch.resolve(&scratch, request, text, output)) |issue| return reporter.fail(issue.code, source.span(source_map, issue.span.start), try err_alloc.dupe(u8, issue.message));
 
     return .{ .owners = owners, .types = types };
 }
@@ -147,72 +146,5 @@ const PortSource = struct {
         const start = source_map.base(@intCast(self.owners[index])) + location.offset;
 
         return .{ .start = start, .end = start };
-    }
-};
-
-pub const ConstraintPorts = struct {
-    const Nodes = @import("../inference/nodes.zig");
-
-    const Row = struct {
-        input: Graph.Id,
-        output: Graph.Id,
-        input_fixed: bool,
-        binding_end: u64 = 0,
-        task_end: u64 = 0,
-    };
-
-    const Storage = std.MultiArrayList(Row);
-    pub const Slice = Storage.Slice;
-
-    pub fn reserve(allocator: std.mem.Allocator, count: usize) std.mem.Allocator.Error!Slice {
-        var storage: Storage = .empty;
-
-        try storage.setCapacity(allocator, count);
-
-        storage.len = count;
-
-        return storage.slice();
-    }
-    pub fn publishBatch(graph: *Graph, rows: Slice, batch: anytype) zx.Error!void {
-        if (batch.offsets.len != 0) try inferred(graph, rows, @intCast(batch.first), batch.offsets);
-
-        if (batch.declared) |port| {
-            var destination = rows;
-            const pos: usize = @intCast(port.offset);
-            const span: zx.Span = .{ .start = pos, .end = pos };
-
-            destination.set(@intCast(port.row), .{
-                .input = try graph.known(@fromBackingInt(port.input), span),
-                .output = try graph.known(@fromBackingInt(port.output), span),
-                .input_fixed = true,
-            });
-        }
-    }
-    fn inferred(graph: *Graph, destination: Slice, first: usize, offsets: []const u64) std.mem.Allocator.Error!void {
-        var rows = destination;
-        const reservation = try Nodes.reserve(graph, std.math.mul(usize, offsets.len, 2) catch return error.OutOfMemory);
-        const base = reservation.first;
-        const node_parents = reservation.rows.items(.parent);
-        const spans = reservation.rows.items(.span);
-
-        @memset(reservation.rows.items(.kind)[base..], .Unknown);
-        @memset(reservation.rows.items(.argument)[base..], 0);
-        @memset(reservation.rows.items(.members)[base..], &.{});
-        @memset(reservation.rows.items(.allowed)[base..], null);
-        @memset(reservation.rows.items(.fallback)[base..], null);
-
-        for (offsets, 0..) |offset, index| {
-            const node: usize = base + index * 2;
-            const pos: usize = @intCast(offset);
-            const span: zx.Span = .{ .start = pos, .end = pos };
-            const input_id: u32 = @intCast(node);
-            const output_id: u32 = @intCast(node + 1);
-            node_parents[node], node_parents[node + 1] = .{ input_id, output_id };
-            spans[node], spans[node + 1] = .{ span, span };
-
-            rows.set(first + index, .{ .input = @fromBackingInt(input_id), .output = @fromBackingInt(output_id), .input_fixed = false });
-        }
-
-        graph.nodes.len = reservation.rows.len;
     }
 };

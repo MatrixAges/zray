@@ -1,43 +1,44 @@
 import { SpanSource } from "../projections/site"
 
 import type { Request as Validation } from "../assignment/validation/model"
-import type { Request } from "./model"
+import type { State } from "../graph/model"
 
-export type Input = Request
+export type Input = State
 
 export type Output = Validation
 
 export default function (in: Input): Output {
-    const { graph, pending } = in
-    const { nodes, tables } = graph
+    const { core, meta } = in.buf
+    const { tables, base_index } = in.meta.env
+    const { assignments } = in.pending
 
     return {
         resolver: {
             graph: {
-                kinds: nodes.kinds,
-                arguments: nodes.arguments,
-                members: nodes.members,
-                fields: nodes.fields,
-                allowed: nodes.allowed,
-                fallback: nodes.fallback
+                kinds: core.kinds,
+                arguments: core.arguments,
+                members: core.members,
+                fields: core.fields,
+                allowed: meta.allowed,
+                fallback: meta.fallback
             },
-            parents: nodes.parents,
+            parents: core.parents,
             tables,
-            base_index: graph.base_index
+            base_index
         },
         spans: SpanSource.Assignment,
         columns: {
-            left: pending.assignments.left,
-            right: pending.assignments.right,
+            left: assignments.left,
+            right: assignments.right,
             graph: {
-                kinds: nodes.kinds,
-                arguments: nodes.arguments,
+                kinds: core.kinds,
+                arguments: core.arguments,
                 types: {
                     kinds: tables.base.kinds,
                     children: tables.base.first
                 }
             },
-            parents: nodes.parents
+            parents: core.parents
         }
     }
 }

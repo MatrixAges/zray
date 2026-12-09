@@ -1,0 +1,22 @@
+import truncateBindings from "./truncate_bindings"
+
+import type { FlowState } from "../model"
+
+export type Input = {
+    flow: FlowState,
+    facts: u64,
+    bindings: u64
+}
+
+export type Output = FlowState
+
+export default function (in: Input): Output {
+    return {
+        ...in.flow,
+        nonnull: in.flow.nonnull.slice(0, in.facts),
+        bindings: truncateBindings([
+            in.flow.bindings,
+            in.bindings
+        ])
+    }
+}

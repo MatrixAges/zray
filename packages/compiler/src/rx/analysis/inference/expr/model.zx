@@ -1,0 +1,120 @@
+import type { Cache } from "../../../../zx/analysis/semantic/resolving/model"
+import type {
+    ExprTree
+} from "../../../../zx/frontend/parser/expressions/state/model"
+import type { State } from "../graph/model"
+import type { CollectSpans, Span, SpanReject } from "../graph/span_model"
+
+export enum AttrKind {
+    Diagnostic,
+    String,
+    Indexed
+}
+
+export type ParsedAttr = {
+    kind: AttrKind,
+    raw_value?: string,
+    decoded_value: string,
+    value_offset: u64,
+    is_expression: bool,
+    diag_code?: string,
+    diag_message?: string,
+    span_start: u64,
+    span_end: u64,
+    source: string,
+    root: u64,
+    tree?: ExprTree
+}
+
+export type ScopeBindings = {
+    names: string[],
+    values: u32[],
+    spans: Span[]
+}
+
+export type Scalars = {
+    void_type: u32,
+    bool_type: u32,
+    string_type: u32,
+    u64_type: u32
+}
+
+export type ExprEnv = {
+    attr: ParsedAttr,
+    span_offset: u64,
+    aliases: Cache,
+    input_node: u32,
+    bindings: ScopeBindings,
+    scalars: Scalars
+}
+
+export enum FrameKind {
+    Eval,
+    Post,
+    Field,
+    ReturnVal,
+    SetScalar,
+    Guarded,
+    PopFacts,
+    MatchBody,
+    Coalesce,
+    ObjField,
+    ObjPart,
+    ObjDone,
+    ListElem,
+    ListDone,
+    IndexTarget,
+    IndexDone,
+    SelectionDone
+}
+
+export type Frame = {
+    kind: FrameKind,
+    node: u64,
+    first: u64,
+    count: u64,
+    expected?: u32,
+    position?: u64,
+    value: u32,
+    flag: bool,
+    flag2: bool,
+    name: string,
+    names: string[],
+    span: Span,
+    span2: Span
+}
+
+export type ExprRequest = {
+    env: ExprEnv,
+    state: State,
+    spans: CollectSpans,
+    nonnull: string[],
+    expected?: u32
+}
+
+export type LoopState = {
+    running: bool,
+    env: ExprEnv,
+    state: State,
+    spans: CollectSpans,
+    nonnull: string[],
+    input_used: bool,
+    list_vals: u32[],
+    list_spans: Span[],
+    stack: Frame[],
+    result: u32,
+    reject?: SpanReject
+}
+
+export type ExprOutcome = {
+    input_used: bool,
+    value: u32,
+    reject?: SpanReject
+}
+
+export type ExprResult = {
+    state: State,
+    spans: CollectSpans,
+    nonnull: string[],
+    outcome: ExprOutcome
+}

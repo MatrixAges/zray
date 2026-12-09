@@ -1,0 +1,194 @@
+<Module>
+    <Type from="collect/model" as="Ops" />
+    <Type from="../../../inference/solve/span_site" as="Site" />
+
+    <Args in={Ops.CollectLoop} out={Ops.CollectLoop} />
+
+    <If on={$in.collect.shortcut}>
+        <Call
+            module="collect_shortcut"
+            in={{
+                collect: $in.collect,
+                mod: $in.request.modules[$in.collect.row]
+            }}
+        />
+
+        <If on={$ctx.collect_shortcut.reject != null}>
+            <Return
+                value={{
+                    collect: $ctx.collect_shortcut,
+                    request: $in.request
+                }}
+            />
+        </If>
+
+        <Call
+            module="../collection/run"
+            in={{
+                request: {
+                    modules: $in.request.modules.length,
+                    shortcuts: $in.request.shortcuts,
+                    fixed: $ctx.collect_shortcut.ports.fixed
+                },
+                publish: {
+                    row: $ctx.collect_shortcut.row,
+                    shortcut: true,
+                    body: {
+                        returned: false,
+                        used: true,
+                        binding_end: $ctx.collect_shortcut.ports.binding_values.length,
+                        task_end: $ctx.collect_shortcut.ports.task_offsets.length
+                    }
+                }
+            }}
+        />
+
+        <Call
+            fn="collect/apply_port"
+            in={{
+                collect: $ctx.collect_shortcut,
+                port: $ctx.run.port,
+                next_shortcut: $ctx.run.shortcut
+            }}
+        />
+
+        <Return
+            value={{
+                collect: $ctx.apply_port,
+                request: $in.request
+            }}
+        />
+    </If>
+
+    <Call
+        module="mod_run"
+        in={{
+            collect: $in.collect,
+            mod: $in.request.modules[$in.collect.row],
+            req: $in.request
+        }}
+    />
+
+    <If on={$ctx.mod_run.collect.reject != null}>
+        <Return
+            value={{
+                collect: $ctx.mod_run.collect,
+                request: $in.request
+            }}
+        />
+    </If>
+
+    <Call
+        module="../collection/run"
+        in={{
+            request: {
+                modules: $in.request.modules.length,
+                shortcuts: $in.request.shortcuts,
+                fixed: $ctx.mod_run.collect.ports.fixed
+            },
+            publish: {
+                row: $ctx.mod_run.collect.row,
+                shortcut: false,
+                body: {
+                    returned: $ctx.mod_run.flow.returned,
+                    used: $ctx.mod_run.flow.input_used,
+                    binding_end: $ctx.mod_run.collect.ports.binding_values.length,
+                    task_end: $ctx.mod_run.collect.ports.task_offsets.length
+                }
+            }
+        }}
+    />
+
+    <If on={$ctx.run.port != null && $ctx.run.port.default_type != null}>
+        <Call
+            module="../../../inference/graph/known"
+            in={{
+                state: $ctx.mod_run.collect.state,
+                types: [
+                    $ctx.run.port.default_type
+                ],
+                site: {
+                    source: Site.SpanSource.Node,
+                    row: 0
+                }
+            }}
+        />
+
+        <Call
+            fn="../../../inference/graph/node_span"
+            in={[
+                $ctx.mod_run.collect.spans.nodes,
+                $ctx.mod_run.collect.ports.outputs[$ctx.mod_run.collect.row]
+            ]}
+        />
+
+        <Call
+            fn="flow/resolve_graph_reject"
+            in={{
+                spans: $ctx.mod_run.collect.spans,
+                state: $ctx.known.state,
+                reject: $ctx.known.reject,
+                fallback: $ctx.node_span
+            }}
+        />
+
+        <If on={$ctx.resolve_graph_reject.reject != null}>
+            <Return
+                value={{
+                    collect: {
+                        ...$ctx.mod_run.collect.omit([
+                            "state",
+                            "spans",
+                            "reject"
+                        ]),
+                        state: $ctx.resolve_graph_reject.state,
+                        spans: $ctx.resolve_graph_reject.spans,
+                        reject: $ctx.resolve_graph_reject.reject
+                    },
+                    request: $in.request
+                }}
+            />
+        </If>
+
+        <Call
+            module="collect_default_bind"
+            in={{
+                collect: {
+                    ...$ctx.mod_run.collect.omit([
+                        "state",
+                        "spans"
+                    ]),
+                    state: $ctx.resolve_graph_reject.state,
+                    spans: $ctx.resolve_graph_reject.spans
+                },
+                output_value: $ctx.known.value,
+                port: $ctx.run.port,
+                next_shortcut: $ctx.run.shortcut,
+                fallback: $ctx.mod_run.collect.ports.outputs[$ctx.mod_run.collect.row]
+            }}
+        />
+
+        <Return
+            value={{
+                collect: $ctx.collect_default_bind,
+                request: $in.request
+            }}
+        />
+    </If>
+
+    <Call
+        fn="collect/apply_port"
+        in={{
+            collect: $ctx.mod_run.collect,
+            port: $ctx.run.port,
+            next_shortcut: $ctx.run.shortcut
+        }}
+    />
+
+    <Return
+        value={{
+            collect: $ctx.apply_port,
+            request: $in.request
+        }}
+    />
+</Module>

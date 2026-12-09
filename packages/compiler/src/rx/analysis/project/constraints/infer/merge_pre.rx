@@ -1,0 +1,35 @@
+<Module>
+    <Type from="bind/model" as="Merge" />
+
+    <Args in={Merge.MergeLoop} out={Merge.MergeLoop} />
+
+    <If on={$in.outputs.names.length > 1}>
+        <Call
+            module="bind_result"
+            in={{
+                state: $in.state,
+                collision_base: $in.spans.binding_collisions.length,
+                active_names: $in.outputs.names,
+                active_values: $in.outputs.values,
+                in_names: $in.outputs.names,
+                in_values: $in.outputs.values,
+                in_spans: $in.outputs.spans,
+                parallel: true
+            }}
+        />
+
+        <Call
+            fn="bind/apply_merge_pre"
+            in={{
+                loop: $in.omit([
+                    "state"
+                ]),
+                out: $ctx.bind_result
+            }}
+        />
+
+        <Return value={$ctx.apply_merge_pre} />
+    </If>
+
+    <Return value={$in} />
+</Module>

@@ -1,0 +1,27 @@
+import emptyFrame from "../empty_frame"
+import { FrameKind } from "../model"
+
+import type { Frame } from "../model"
+
+export type Input = [u64, u64, u64, u32, u64]
+
+export type Output = Frame[]
+
+export default function (in: Input): Output {
+    const [head, count, fallback, value, eval_node] = in
+
+    return [
+        {
+            ...emptyFrame(FrameKind.MatchBody),
+            first: head,
+            count,
+            node: fallback,
+            value
+        },
+        {
+            ...emptyFrame(FrameKind.Eval),
+            node: eval_node,
+            flag: true
+        }
+    ]
+}

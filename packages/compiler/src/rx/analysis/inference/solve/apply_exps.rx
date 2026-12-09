@@ -1,0 +1,28 @@
+<Module>
+    <Type from="ap_mod" as="Ap" />
+
+    <Args in={Ap.ApplyState} out={Ap.ApplyState} />
+
+    <If on={$in.outcome.expectations != null}>
+        <Call
+            module="../graph/expect"
+            in={{
+                state: $in.state,
+                values: $in.outcome.expectations.sources,
+                targets: $in.outcome.expectations.targets,
+                declared: false,
+                site: $in.outcome.expectations.site
+            }}
+        />
+
+        <Return
+            value={{
+                ...$in,
+                state: $ctx.expect.state,
+                reject: $ctx.expect.reject
+            }}
+        />
+    </If>
+
+    <Return value={$in} />
+</Module>

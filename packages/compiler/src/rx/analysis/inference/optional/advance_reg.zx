@@ -1,0 +1,24 @@
+import type { Result as Registered } from "./record"
+import type { Cursor as Output, DiagState, LoopReq, StepState } from "./request"
+
+export type Input = [LoopReq, StepState, DiagState, Registered]
+
+export default function (in: Input): Output {
+    const [req, step, diag, registered] = in
+
+    return {
+        req,
+        step: {
+            ...step,
+            value: registered.value,
+            remaining: registered.remaining,
+            end: registered.end
+        },
+        diag: {
+            ...diag,
+            failure: registered.failure
+        },
+        published: registered.published,
+        table: registered.table
+    }
+}

@@ -1,0 +1,73 @@
+import encoding from "std:encoding"
+
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import enumMember from "../expression/enum_member"
+
+import type { Table } from "core/type_table/model"
+import type { Cache } from "../../../../zx/analysis/semantic/resolving/model"
+import type {
+    ExprNode
+} from "../../../../zx/frontend/parser/expressions/state/model"
+
+export type Input = {
+    aliases: Cache,
+    types: Table.Pick("kinds", "first", "second", "names"),
+    bindings: string[],
+    source: string,
+    nodes: ExprNode[],
+    owner: u64,
+    name: string
+}
+
+export type Output = {
+    type_id?: u32,
+    member: bool
+}
+
+export default function (in: Input): Output {
+    if (in.aliases.names.length == 0) {
+        return {
+            type_id: null,
+            member: false
+        }
+    }
+
+    const val_node = in.nodes[in.owner]
+
+    if (val_node.kind != ExprKind.Field) {
+        return {
+            type_id: null,
+            member: false
+        }
+    }
+
+    const prefix_node = in.nodes[val_node.first]
+
+    if (prefix_node.kind != ExprKind.Identifier) {
+        return {
+            type_id: null,
+            member: false
+        }
+    }
+
+    const prefix = encoding.sliceBytes(
+        in.source,
+        prefix_node.name.start,
+        prefix_node.name.end
+    )
+
+    const qualifier = encoding.sliceBytes(
+        in.source,
+        val_node.name.start,
+        val_node.name.end
+    )
+
+    return enumMember({
+        aliases: in.aliases,
+        types: in.types,
+        bindings: in.bindings,
+        prefix,
+        qualifier,
+        name: in.name
+    })
+}

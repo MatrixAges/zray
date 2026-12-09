@@ -1,0 +1,70 @@
+import integers from "std:integer"
+
+import { Kind } from "../unification/model"
+import { Action } from "./model"
+
+import type { DriverState as Input } from "./ap_mod"
+import type { Result } from "./model"
+import type { SpanSite } from "./span_site"
+import type { NodeColumns } from "./views"
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const outcome = in.outcome
+
+    if (outcome.action != Action.Done) {
+        return {
+            outcome
+        }
+    }
+
+    const { core, meta } = in.state.buf
+
+    const resolved = outcome.resolved_nodes
+
+    const patched = match {
+        resolved != null => loop({
+            idx: 0,
+            kinds: core.kinds,
+            arguments: core.arguments
+        }, {
+            while: s => s.idx < resolved.length,
+            next: s => {
+                const item = resolved[s.idx]
+                const slot = integers.widen(item.node)
+
+                s.kinds = s.kinds.with(slot, Kind.Known)
+                s.arguments = s.arguments.with(slot, item.type_id)
+                s.idx += 1
+            },
+            return: s => ({
+                ...core,
+                kinds: s.kinds,
+                arguments: s.arguments
+            })
+        }),
+        _ => core
+    }
+
+    const nodes: NodeColumns? = {
+        parents: patched.parents,
+        kinds: patched.kinds,
+        arguments: patched.arguments,
+        members: patched.members,
+        fields: patched.fields,
+        allowed: meta.allowed,
+        fallback: meta.fallback,
+        readiness_keys: meta.readiness_keys,
+        ranks: meta.ranks,
+        readiness_producers: meta.readiness_producers
+    }
+
+    const node_sites: SpanSite[]? = in.state.meta.sites.node_sites
+
+    return {
+        outcome,
+        nodes,
+        node_sites
+    }
+}

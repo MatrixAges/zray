@@ -1,17 +1,28 @@
 import { ObjectAction } from "../../object_closure/action"
 
 import type { ObjectOutcome } from "../../object_closure/action"
-import type { Batch as Input, StepOutcome } from "./model"
+import type { State } from "../workflow"
+import type { Batch, StepOutcome } from "./model"
+
+export type Input = [State, Batch]
 
 export type Output = StepOutcome
 
 export default function (in: Input): Output {
-    const { step, expectations } = in
+    const [full_state, batch] = in
+    const { step, expectations } = batch
 
-    const result = step.omit([
-        "request",
-        "reply"
-    ])
+    const restored: State = {
+        ...full_state,
+        ...step.state
+    }
+
+    const result: StepOutcome = {
+        done: step.done,
+        running: step.running,
+        state: restored,
+        outcome: step.outcome
+    }
 
     if (expectations.sources.length == 0) {
         return result

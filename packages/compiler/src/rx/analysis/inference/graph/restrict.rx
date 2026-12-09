@@ -1,0 +1,32 @@
+<Module>
+    <Type from="restrict_req" as="Req" />
+
+    <Args in={Req.RestrictInput} out={Req.Result} />
+
+    <Call
+        fn="restrict_req"
+        in={{
+            parents: $in.state.buf.core.parents,
+            kinds: $in.state.buf.core.kinds,
+            arguments: $in.state.buf.core.arguments,
+            allowed: $in.state.buf.meta.allowed,
+            tables_base_kinds: $in.state.meta.env.tables.base.kinds,
+            tables_base_first: $in.state.meta.env.tables.base.first,
+            node: $in.node,
+            requested: $in.requested
+        }}
+    />
+
+    <Call module="../scalar/apply" />
+
+    <Call
+        fn="restrict_pub"
+        in={{
+            state: $in.state,
+            outcome: $ctx.apply,
+            site: $in.site
+        }}
+    />
+
+    <Return value={$ctx.restrict_pub} />
+</Module>

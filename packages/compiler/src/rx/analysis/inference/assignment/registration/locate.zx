@@ -3,17 +3,16 @@ import { max_u32 } from "core/const"
 import get from "core/integer/wide_index/get"
 
 import type { Position } from "./model"
-import type { Cursor } from "./workflow"
+import type { LoopWork, Storage } from "./workflow"
 
-export type Input = [Cursor, u64]
+export type Input = [Storage, LoopWork, u64]
 
 export type Output = Position
 
 export default function (in: Input): Output {
-    const [cursor, key] = in
-    const { storage } = cursor.request
+    const [storage, work, key] = in
 
-    const buckets = cursor.buckets ?? storage.buckets
+    const buckets = work.buckets ?? storage.buckets
     const base = storage.keys.length
 
     if (buckets.length == 0) {
@@ -33,15 +32,15 @@ export default function (in: Input): Output {
             const slot = state.slot
             const pending = get({
                 key: slot,
-                index: cursor.slots
+                index: work.slots
             })
 
             const entry = buckets[slot]
             const current: u64? = match {
-                pending != null => cursor.rows[pending].key,
+                pending != null => work.rows[pending].key,
                 entry == max_u32 => null,
                 integers.widen(entry) < base => storage.keys[integers.widen(entry)],
-                _ => cursor.rows[integers.widen(entry) - base].key
+                _ => work.rows[integers.widen(entry) - base].key
             }
 
             if (current == null || current == key) {

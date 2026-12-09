@@ -19,7 +19,7 @@ import type { Cache } from "../object_closure/cache"
 import type { State as SelectionState } from "../selection/workflow"
 import type { WatchItem, WatchUpdate, WatchView } from "../watchlist/model"
 import type { SpanSite } from "./span_site"
-import type { GraphState, PendingState } from "./views"
+import type { GraphState, NodeColumns, PendingState } from "./views"
 
 export type Request = {
     revision: u64,
@@ -27,6 +27,7 @@ export type Request = {
     object_revision: u64,
     object_topology: u64,
     has_objects: bool,
+    void_type: u32,
     watch: WatchView,
     graph: GraphState,
     pending: PendingState
@@ -193,6 +194,12 @@ export type StepOutcome = {
     publication?: Plan,
     resolved_nodes?: ResolvedNode[],
     base_index?: TypeHashIndex
+}
+
+export type Result = {
+    outcome: StepOutcome,
+    nodes?: NodeColumns,
+    node_sites?: SpanSite[]
 }
 
 export type LoopState = {

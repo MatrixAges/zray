@@ -1,0 +1,34 @@
+import emptyFrame from "../empty_frame"
+import { FrameKind } from "../model"
+
+import type { Span } from "../../graph/span_model"
+import type { ExprRequest, LoopState } from "../model"
+
+export type Input = ExprRequest
+
+export type Output = LoopState
+
+export default function (in: Input): Output {
+    const empty_vals: u32[] = []
+    const empty_spans: Span[] = []
+
+    return {
+        running: true,
+        env: in.env,
+        state: in.state,
+        spans: in.spans,
+        nonnull: in.nonnull,
+        input_used: false,
+        list_vals: empty_vals,
+        list_spans: empty_spans,
+        stack: [
+            {
+                ...emptyFrame(FrameKind.Eval),
+                node: in.env.attr.root,
+                expected: in.expected,
+                flag: true
+            }
+        ],
+        result: 0
+    }
+}

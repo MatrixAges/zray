@@ -1,0 +1,185 @@
+import encoding from "std:encoding"
+
+import { ExprKind } from "../../../../../zx/frontend/parser/expressions/state/model"
+import addCont from "../../graph/add_cont"
+import appendNode from "../../graph/add_node"
+import numberNode from "../../graph/number"
+import syncSpans from "../../graph/sync_spans"
+import { SpanSource } from "../../solve/span_site"
+import { Kind } from "../../unification/model"
+import emptyFrame from "../empty_frame"
+import { FrameKind } from "../model"
+
+import type {
+    ExprNode,
+    ExprTree
+} from "../../../../../zx/frontend/parser/expressions/state/model"
+import type { State } from "../../graph/model"
+import type { CollectSpans, Span } from "../../graph/span_model"
+import type { ExprEnv, Frame } from "../model"
+
+export type Input = [ExprEnv, ExprTree, State, CollectSpans, ExprNode, Span]
+
+export type Output = {
+    handled: bool,
+    state: State,
+    spans: CollectSpans,
+    result?: u32,
+    need_bool: bool,
+    need_restrict?: u32,
+    push: Frame[]
+}
+
+export default function (in: Input): Output {
+    const [env, tree, state, spans, node, span] = in
+
+    const empty_push: Frame[] = []
+
+    if (node.kind == ExprKind.Null) {
+        const added = addCont({
+            state,
+            payload: null,
+            list: false,
+            count: 1,
+            site: {
+                source: SpanSource.Node,
+                row: 0
+            }
+        })
+
+        return {
+            handled: true,
+            state: added.state,
+            spans: syncSpans({
+                spans,
+                nodes_len: added.state.buf.core.parents.length,
+                assigns_len: added.state.pending.assignments.left.length,
+                lengths_len: added.state.pending.lengths.targets.length,
+                span
+            }),
+            result: added.id,
+            need_bool: false,
+            push: empty_push
+        }
+    }
+
+    if (node.kind == ExprKind.Number) {
+        const text =
+            encoding.sliceBytes(env.attr.source, node.name.start, node.name.end)
+
+        const added = numberNode({
+            state,
+            text,
+            negative: false,
+            site: {
+                source: SpanSource.Node,
+                row: 0
+            }
+        })
+
+        return {
+            handled: true,
+            state: added.state,
+            spans: syncSpans({
+                spans,
+                nodes_len: added.state.buf.core.parents.length,
+                assigns_len: added.state.pending.assignments.left.length,
+                lengths_len: added.state.pending.lengths.targets.length,
+                span
+            }),
+            result: added.id,
+            need_bool: false,
+            push: empty_push
+        }
+    }
+
+    if (node.kind != ExprKind.Unary) {
+        return {
+            handled: false,
+            state,
+            spans,
+            need_bool: false,
+            push: empty_push
+        }
+    }
+
+    if (!node.flag) {
+        return {
+            handled: true,
+            state,
+            spans,
+            need_bool: true,
+            push: empty_push
+        }
+    }
+
+    const operand = tree.nodes[node.first]
+
+    if (operand.kind == ExprKind.Number) {
+        const text =
+            encoding.sliceBytes(env.attr.source, operand.name.start, operand.name.end)
+
+        const added = numberNode({
+            state,
+            text,
+            negative: true,
+            site: {
+                source: SpanSource.Node,
+                row: 0
+            }
+        })
+
+        return {
+            handled: true,
+            state: added.state,
+            spans: syncSpans({
+                spans,
+                nodes_len: added.state.buf.core.parents.length,
+                assigns_len: added.state.pending.assignments.left.length,
+                lengths_len: added.state.pending.lengths.targets.length,
+                span
+            }),
+            result: added.id,
+            need_bool: false,
+            push: empty_push
+        }
+    }
+
+    const empty_u32: u32[] = []
+
+    const added = appendNode([
+        state,
+        {
+            kind: Kind.Unknown,
+            argument: 0,
+            members: empty_u32
+        },
+        {
+            source: SpanSource.Node,
+            row: 0
+        }
+    ])
+
+    return {
+        handled: true,
+        state: added.state,
+        spans: {
+            ...spans,
+            nodes: spans.nodes.push(span)[0]
+        },
+        need_bool: false,
+        need_restrict: added.id,
+        push: [
+            {
+                ...emptyFrame(FrameKind.ReturnVal),
+                value: added.id
+            },
+            {
+                ...emptyFrame(FrameKind.Eval),
+                node: node.first,
+                expected: added.id,
+                flag: true
+            }
+        ]
+    }
+}

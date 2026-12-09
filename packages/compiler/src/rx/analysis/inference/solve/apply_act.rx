@@ -1,0 +1,36 @@
+<Module>
+    <Type from="model" as="Solve" />
+    <Type from="ap_mod" as="Ap" />
+
+    <Args in={Ap.ApplyState} out={Ap.ApplyState} />
+
+    <Switch on={$in.outcome.action}>
+        <Case value={Solve.Action.Unify}>
+            <Call module="ap_unify" in={$in} />
+
+            <Return value={$ctx.ap_unify} />
+        </Case>
+
+        <Case value={Solve.Action.Expect}>
+            <Call module="apply_seq" in={$in} />
+
+            <Return value={$ctx.apply_seq} />
+        </Case>
+
+        <Case value={Solve.Action.Field}>
+            <Call module="apply_fld" in={$in} />
+
+            <Return value={$ctx.apply_fld} />
+        </Case>
+
+        <Case value={Solve.Action.Register}>
+            <Call module="apply_reg" in={$in} />
+
+            <Return value={$ctx.apply_reg} />
+        </Case>
+
+        <Default>
+            <Return value={$in} />
+        </Default>
+    </Switch>
+</Module>

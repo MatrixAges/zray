@@ -1,0 +1,45 @@
+import syncSpans from "../../../inference/graph/sync_spans"
+
+import type { CollectSpans, Span } from "../../../inference/graph/span_model"
+
+export type Input = {
+    spans: CollectSpans,
+    nodes_len: u64,
+    assigns_len: u64,
+    lengths_len: u64,
+    fallback_span: Span,
+    collision_spans: Span[]
+}
+
+export type Output = CollectSpans
+
+export default function (in: Input): Output {
+    const synced = syncSpans({
+        spans: in.spans,
+        nodes_len: in.nodes_len,
+        assigns_len: in.assigns_len,
+        lengths_len: in.lengths_len,
+        span: in.fallback_span
+    })
+
+    if (in.collision_spans.length == 0) {
+        return synced
+    }
+
+    const updated = loop({
+        idx: 0,
+        items: synced.binding_collisions
+    }, {
+        while: s => s.idx < in.collision_spans.length,
+        next: s => {
+            s.items = s.items.push(in.collision_spans[s.idx])[0]
+            s.idx += 1
+        },
+        return: s => s.items
+    })
+
+    return {
+        ...synced,
+        binding_collisions: updated
+    }
+}

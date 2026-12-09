@@ -1,0 +1,30 @@
+import { SpanSource } from "../solve/span_site"
+
+import type { SpanSite } from "../solve/span_site"
+import type { CollectSpans, Span } from "./span_model"
+
+export type Input = [CollectSpans, SpanSite]
+
+export type Output = Span
+
+export default function (in: Input): Output {
+    const [spans, site] = in
+
+    return match site.source {
+        SpanSource.Node => spans.nodes[site.row],
+        SpanSource.Assignment => spans.assignments[site.row],
+        SpanSource.Length => spans.lengths[site.row],
+        SpanSource.Index => spans.indexes[site.row],
+        SpanSource.IndexPosition => spans.index_positions[site.row],
+        SpanSource.Sequence => spans.sequences[site.row],
+        SpanSource.SequenceElement =>
+            spans.sequence_elements[site.row][site.element ?? 0],
+        SpanSource.Selection => spans.selections[site.row],
+        SpanSource.Construction => spans.constructions[site.row],
+        SpanSource.ConstructionPart => spans.construction_parts[site.row],
+        SpanSource.NonNull => spans.nonnull[site.row],
+        SpanSource.BindingCollision => spans.binding_collisions[site.row],
+        SpanSource.BindingLookup => spans.binding_lookups[site.row],
+        _ => spans.value_uses[site.row]
+    }
+}

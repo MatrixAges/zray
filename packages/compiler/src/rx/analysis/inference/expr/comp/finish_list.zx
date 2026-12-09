@@ -1,0 +1,39 @@
+import type { State } from "../../graph/model"
+import type { CollectSpans, Span } from "../../graph/span_model"
+
+export type Input = [State, CollectSpans, u32[], Span[], u32, u64, Span]
+
+export type Output = {
+    state: State,
+    spans: CollectSpans,
+    list_vals: u32[],
+    list_spans: Span[]
+}
+
+export default function (in: Input): Output {
+    const [state, spans, list_vals, list_spans, seq, base, span] = in
+
+    const elems = list_vals.slice(base, list_vals.length)
+    const elem_spans = list_spans.slice(base, list_spans.length)
+    const prev_seq = state.pending.sequences
+
+    return {
+        state: {
+            ...state,
+            pending: {
+                ...state.pending,
+                sequences: {
+                    values: prev_seq.values.push(seq)[0],
+                    elements: prev_seq.elements.push(elems)[0]
+                }
+            }
+        },
+        spans: {
+            ...spans,
+            sequences: spans.sequences.push(span)[0],
+            sequence_elements: spans.sequence_elements.push(elem_spans)[0]
+        },
+        list_vals: list_vals.slice(0, base),
+        list_spans: list_spans.slice(0, base)
+    }
+}

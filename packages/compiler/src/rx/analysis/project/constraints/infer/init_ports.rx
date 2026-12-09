@@ -1,0 +1,21 @@
+<Module>
+    <Type from="model" as="M" />
+
+    <Args in={M.InferRequest} out={M.CollectState} />
+
+    <Call module="../ports/run" in={$in.ports_request} />
+
+    <Call
+        fn="ports/open"
+        in={{
+            batches: $ctx.run,
+            request: $in
+        }}
+    />
+
+    <Loop on={$in.idx < $in.declared.length && $in.collect.reject == null}>
+        <Call module="init_ports_step" />
+    </Loop>
+
+    <Return value={$ctx.init_ports_step.collect} />
+</Module>

@@ -1,0 +1,102 @@
+import integers from "std:integer"
+
+import writeContainers from "../nodes/write_containers"
+import resolveSite from "./site"
+
+import type { Storage } from "../fields/shape"
+import type { SpanSite } from "../solve/span_site"
+import type { Added } from "./add_node"
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    payload?: u32,
+    list: bool,
+    count: u64,
+    site: SpanSite
+}
+
+export type Output = Added
+
+export default function (in: Input): Output {
+    const { state, payload, list, count, site } = in
+
+    if (count == 0) {
+        return {
+            state,
+            id: payload ?? 0
+        }
+    }
+
+    const extra: u64 = payload == null ? 1 : 0
+    const rows_count = count + extra
+    const first = state.buf.core.parents.length
+    const end = first + rows_count
+
+    const written = writeContainers({
+        first,
+        end,
+        payload,
+        list
+    })
+
+    const origin = resolveSite([
+        state.meta.sites,
+        site
+    ])
+
+    const empty_u32: u32[] = []
+    const no_storage: Storage? = null
+    const no_u16: u16? = null
+    const no_u8: u8? = null
+    const no_u32: u32? = null
+
+    const populated = loop({
+        idx: 0,
+        core: state.buf.core,
+        meta: state.buf.meta,
+        node_sites: state.meta.sites.node_sites
+    }, {
+        while: s => s.idx < rows_count,
+        next: s => {
+            const kind = s.idx == 0 ? written.first_kind : written.container
+
+            s.core = {
+                parents: s.core.parents.push(written.parents[s.idx])[0],
+                kinds: s.core.kinds.push(kind)[0],
+                arguments: s.core.arguments.push(written.arguments[s.idx])[0],
+                members: s.core.members.push(empty_u32)[0],
+                fields: s.core.fields.push(no_storage)[0]
+            }
+            s.meta = {
+                allowed: s.meta.allowed.push(no_u16)[0],
+                fallback: s.meta.fallback.push(no_u8)[0],
+                readiness_keys: s.meta.readiness_keys.push(no_u32)[0],
+                ranks: s.meta.ranks.push(0)[0],
+                readiness_producers: s.meta.readiness_producers.push(false)[0]
+            }
+            s.node_sites = s.node_sites.push(origin)[0]
+            s.idx += 1
+        },
+        return: s => s
+    })
+
+    return {
+        state: {
+            ...state,
+            buf: {
+                ...state.buf,
+                core: populated.core,
+                meta: populated.meta
+            },
+            meta: {
+                ...state.meta,
+                sites: {
+                    ...state.meta.sites,
+                    node_sites: populated.node_sites
+                }
+            }
+        },
+        id: integers.narrow(end - 1)
+    }
+}

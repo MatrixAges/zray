@@ -1,0 +1,61 @@
+import type { CollectSpans, Span } from "../graph/span_model"
+
+export type Input = {
+    spans: CollectSpans,
+    nodes_len: u64,
+    nonnull_len: u64,
+    uses_len: u64,
+    span: Span
+}
+
+export type Output = CollectSpans
+
+export default function (in: Input): Output {
+    const { spans, nodes_len, nonnull_len, uses_len, span } = in
+
+    const next_nodes = match {
+        spans.nodes.length >= nodes_len => spans.nodes,
+        _ => loop({
+            items: spans.nodes
+        }, {
+            while: s => s.items.length < nodes_len,
+            next: s => {
+                s.items = s.items.push(span)[0]
+            },
+            return: s => s.items
+        })
+    }
+
+    const next_nonnull = match {
+        spans.nonnull.length >= nonnull_len => spans.nonnull,
+        _ => loop({
+            items: spans.nonnull
+        }, {
+            while: s => s.items.length < nonnull_len,
+            next: s => {
+                s.items = s.items.push(span)[0]
+            },
+            return: s => s.items
+        })
+    }
+
+    const next_uses = match {
+        spans.value_uses.length >= uses_len => spans.value_uses,
+        _ => loop({
+            items: spans.value_uses
+        }, {
+            while: s => s.items.length < uses_len,
+            next: s => {
+                s.items = s.items.push(span)[0]
+            },
+            return: s => s.items
+        })
+    }
+
+    return {
+        ...spans,
+        nodes: next_nodes,
+        nonnull: next_nonnull,
+        value_uses: next_uses
+    }
+}

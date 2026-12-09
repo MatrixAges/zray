@@ -1,0 +1,16 @@
+import type { SpanReject } from "../../graph/span_model"
+import type { LoopState } from "../model"
+
+export type Input = [LoopState, SpanReject?]
+
+export type Output = LoopState
+
+export default function (in: Input): Output {
+    const [state, reject] = in
+
+    return {
+        ...state,
+        running: false,
+        reject
+    }
+}

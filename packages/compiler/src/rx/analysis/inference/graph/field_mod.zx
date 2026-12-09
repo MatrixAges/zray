@@ -1,0 +1,31 @@
+import type { Outcome as AccessOutcome } from "../fields/workflow"
+import type { SpanSite } from "../solve/span_site"
+import type { Reject, State } from "./model"
+
+export type Input = {
+    state: State,
+    target: u32,
+    name?: string,
+    open: bool,
+    access?: AccessOutcome,
+    site: SpanSite
+}
+
+export type ApplyInput = {
+    state: State,
+    target: u32,
+    root_id: u32,
+    outcome: AccessOutcome,
+    site: SpanSite
+}
+
+export type ReadOut = {
+    root_id: u32,
+    outcome: AccessOutcome
+}
+
+export type Output = {
+    state: State,
+    value: u32,
+    reject?: Reject
+}

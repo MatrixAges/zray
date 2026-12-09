@@ -1,0 +1,18 @@
+import integers from "std:integer"
+
+import type { Input as FieldInput } from "./field_mod"
+
+export type Input = FieldInput
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const parents = in.state.buf.core.parents
+
+    return loop(in.target, {
+        while: current => parents[integers.widen(current)] != current,
+        next: current => {
+            current = parents[integers.widen(current)]
+        }
+    })
+}

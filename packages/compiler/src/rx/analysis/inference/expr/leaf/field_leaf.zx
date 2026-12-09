@@ -1,0 +1,92 @@
+import encoding from "std:encoding"
+
+import emptyFrame from "../empty_frame"
+import enumCheck from "../enum_check"
+import { FrameKind } from "../model"
+import sourceSpan from "../source_span"
+
+import type { Table } from "core/type_table/model"
+import type {
+    ExprTree
+} from "../../../../../zx/frontend/parser/expressions/state/model"
+import type { Span, SpanReject } from "../../graph/span_model"
+import type { ExprEnv, Frame } from "../model"
+
+export type Input = [ExprEnv, ExprTree, Table, u64, Span]
+
+export type Output = {
+    handled: bool,
+    need_known?: u32,
+    push: Frame[],
+    reject?: SpanReject
+}
+
+export default function (in: Input): Output {
+    const [env, tree, base, node_idx, span] = in
+
+    const empty_push: Frame[] = []
+    const node = tree.nodes[node_idx]
+
+    const field_name =
+        encoding.sliceBytes(env.attr.source, node.name.start, node.name.end)
+
+    const ec = enumCheck({
+        aliases: env.aliases,
+        types: {
+            kinds: base.kinds,
+            first: base.first,
+            second: base.second,
+            names: base.names
+        },
+        bindings: env.bindings.names,
+        source: env.attr.source,
+        nodes: tree.nodes,
+        owner: node.first,
+        name: field_name
+    })
+
+    if (ec.type_id != null) {
+        if (!ec.member) {
+            const name_span = sourceSpan([
+                env.attr,
+                env.span_offset,
+                node.name.start,
+                node.name.end
+            ])
+
+            return {
+                handled: true,
+                push: empty_push,
+                reject: {
+                    type_construction: false,
+                    code: "name",
+                    message: "unknown enum member",
+                    start: name_span.start,
+                    end: name_span.end
+                }
+            }
+        }
+
+        return {
+            handled: true,
+            need_known: ec.type_id,
+            push: empty_push
+        }
+    }
+
+    return {
+        handled: true,
+        push: [
+            {
+                ...emptyFrame(FrameKind.Field),
+                name: field_name,
+                span
+            },
+            {
+                ...emptyFrame(FrameKind.Eval),
+                node: node.first,
+                flag: true
+            }
+        ]
+    }
+}

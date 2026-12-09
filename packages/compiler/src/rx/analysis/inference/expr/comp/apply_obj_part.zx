@@ -1,0 +1,84 @@
+import integers from "std:integer"
+
+import appendNode from "../../graph/add_node"
+import findRoot from "../../graph/root"
+import { SpanSource } from "../../solve/span_site"
+import { Kind } from "../../unification/model"
+
+import type { State } from "../../graph/model"
+import type { CollectSpans, Span } from "../../graph/span_model"
+
+export type Input = [State, CollectSpans, u64, string, bool, u32, Span]
+
+export type Output = {
+    state: State,
+    spans: CollectSpans,
+    spread_obj?: u32
+}
+
+export default function (in: Input): Output {
+    const [state, spans, part_idx, name, spread, val, val_span] = in
+
+    const prev_obj = state.pending.objects
+    const opt_name: string? = spread ? null : name
+
+    const next_state: State = {
+        ...state,
+        pending: {
+            ...state.pending,
+            objects: {
+                ...prev_obj,
+                part_names: prev_obj.part_names.with(part_idx, opt_name),
+                part_values: prev_obj.part_values.with(part_idx, val)
+            }
+        }
+    }
+
+    const next_spans: CollectSpans = {
+        ...spans,
+        construction_parts: spans.construction_parts.with(part_idx, val_span)
+    }
+
+    if (!spread) {
+        return {
+            state: next_state,
+            spans: next_spans
+        }
+    }
+
+    const r = findRoot([
+        next_state.buf.core.parents,
+        val
+    ])
+
+    if (next_state.buf.core.kinds[integers.widen(r)] != Kind.Unknown) {
+        return {
+            state: next_state,
+            spans: next_spans
+        }
+    }
+
+    const empty_u32: u32[] = []
+
+    const added = appendNode([
+        next_state,
+        {
+            kind: Kind.Object,
+            argument: 0,
+            members: empty_u32
+        },
+        {
+            source: SpanSource.Node,
+            row: 0
+        }
+    ])
+
+    return {
+        state: added.state,
+        spans: {
+            ...next_spans,
+            nodes: next_spans.nodes.push(val_span)[0]
+        },
+        spread_obj: added.id
+    }
+}

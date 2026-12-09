@@ -1,0 +1,29 @@
+import type { ScopeBindings } from "../../../../inference/expr/model"
+import type { State as GraphState } from "../../../../inference/graph/model"
+import type { CollectSpans } from "../../../../inference/graph/span_model"
+import type { InitMerge } from "./model"
+
+export type Input = {
+    state: GraphState,
+    spans: CollectSpans,
+    bindings: ScopeBindings,
+    parallels: ScopeBindings[]
+}
+
+export type Output = InitMerge
+
+export default function (in: Input): Output {
+    const parallels = in.parallels
+    const last = parallels.length - 1
+
+    return {
+        loop: {
+            state: in.state,
+            spans: in.spans,
+            bindings: in.bindings,
+            outputs: parallels[last],
+            idx: 0
+        },
+        parallels: parallels.slice(0, last)
+    }
+}

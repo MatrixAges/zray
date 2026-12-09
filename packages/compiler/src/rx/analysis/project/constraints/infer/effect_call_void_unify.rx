@@ -1,0 +1,108 @@
+<Module>
+    <Type from="model" as="M" />
+    <Type from="flow/model" as="Ops" />
+    <Type from="../../flow/traversal/operation" as="TraversalOp" />
+    <Type from="../../../inference/solve/span_site" as="Site" />
+
+    <Args
+        in={{
+            collect: M.CollectState,
+            flow: M.FlowState,
+            mod: M.ModuleInput,
+            commit_call: TraversalOp.CommitCall,
+            void_node: u32
+        }}
+        out={Ops.EffectState}
+    />
+
+    <Call
+        module="../../../inference/graph/unify"
+        in={{
+            state: $in.collect.state,
+            left: $in.flow.call_input,
+            right: $in.void_node,
+            site: {
+                source: Site.SpanSource.Assignment,
+                row: $in.collect.state.pending.assignments.left.length
+            }
+        }}
+    />
+
+    <Call
+        fn="flow/resolve_graph_reject"
+        in={{
+            spans: $in.collect.spans,
+            state: $ctx.unify.state,
+            reject: $ctx.unify.reject,
+            fallback: $in.flow.call_span
+        }}
+    />
+
+    <If on={$ctx.resolve_graph_reject.reject != null}>
+        <Return
+            value={{
+                collect: {
+                    ...$in.collect.omit([
+                        "state",
+                        "spans",
+                        "reject"
+                    ]),
+                    state: $ctx.resolve_graph_reject.state,
+                    spans: $ctx.resolve_graph_reject.spans,
+                    reject: $ctx.resolve_graph_reject.reject
+                },
+                flow: $in.flow
+            }}
+        />
+    </If>
+
+    <Call
+        fn="flow/call_spec"
+        in={[
+            $in.mod,
+            $in.flow.call_row
+        ]}
+    />
+
+    <If on={$ctx.call_spec.callee_module != null}>
+        <Call
+            module="effect_call_bind"
+            in={{
+                collect: {
+                    ...$in.collect.omit([
+                        "state",
+                        "spans"
+                    ]),
+                    state: $ctx.resolve_graph_reject.state,
+                    spans: $ctx.resolve_graph_reject.spans
+                },
+                flow: $in.flow,
+                mod: $in.mod,
+                parallel: $in.commit_call.parallel,
+                output_node: $in.collect.ports.outputs[$ctx.call_spec.callee_module],
+                commit_bindings: $in.commit_call.bindings
+            }}
+        />
+
+        <Return value={$ctx.effect_call_bind} />
+    </If>
+
+    <Call
+        module="effect_call_sig_out"
+        in={{
+            collect: {
+                ...$in.collect.omit([
+                    "state",
+                    "spans"
+                ]),
+                state: $ctx.resolve_graph_reject.state,
+                spans: $ctx.resolve_graph_reject.spans
+            },
+            flow: $in.flow,
+            mod: $in.mod,
+            commit_call: $in.commit_call
+        }}
+    />
+
+    <Return value={$ctx.effect_call_sig_out} />
+</Module>

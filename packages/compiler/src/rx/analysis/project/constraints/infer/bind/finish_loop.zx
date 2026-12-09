@@ -1,0 +1,37 @@
+import type { BindLoopState, BindOutcome } from "./model"
+
+export type Input = BindLoopState
+
+export type Output = BindOutcome
+
+export default function (in: Input): Output {
+    if (in.conflict_span != null) {
+        return {
+            state: in.state,
+            accepted: 0,
+            collision_spans: in.collision_spans,
+            conflict_reject: {
+                type_construction: false,
+                code: "name",
+                message: "duplicate binding name",
+                start: in.conflict_span.start,
+                end: in.conflict_span.end
+            }
+        }
+    }
+
+    if (in.reject != null) {
+        return {
+            state: in.state,
+            accepted: 0,
+            collision_spans: in.collision_spans,
+            graph_reject: in.reject
+        }
+    }
+
+    return {
+        state: in.state,
+        accepted: in.parallel ? 0 : in.accepted,
+        collision_spans: in.collision_spans
+    }
+}

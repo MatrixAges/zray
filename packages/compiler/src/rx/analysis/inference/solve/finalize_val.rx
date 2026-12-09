@@ -1,0 +1,80 @@
+<Module>
+    <Type from="model" as="Solve" />
+    <Type from="ap_mod" as="Ap" />
+
+    <Args in={Ap.DriverState} out={Ap.DriverState} />
+
+    <If
+        on={$in.outcome.action != Solve.Action.Done ||
+            $in.outcome.cursor.phase != Solve.Phase.FinalizeValidation}
+    >
+        <Return value={$in} />
+    </If>
+
+    <Call fn="project_validation" in={$in.state} />
+
+    <Call module="../assignment/validation/run" />
+
+    <If on={$ctx.run.diagnostic != null}>
+        <Call
+            fn="normalize_diagnostic"
+            in={[
+                $in.outcome.cursor,
+                $ctx.run.diagnostic
+            ]}
+        />
+
+        <Call
+            fn="rej_out"
+            in={{
+                state: $in.state,
+                reply: $in.reply,
+                outcome: $ctx.normalize_diagnostic
+            }}
+        />
+
+        <Return value={$ctx.rej_out} />
+    </If>
+
+    <If on={$ctx.run.reject != null}>
+        <Call
+            fn="reject_node"
+            in={{
+                cursor: $in.outcome.cursor,
+                type_construction: $ctx.run.reject.type_error,
+                code: $ctx.run.reject.code,
+                message: $ctx.run.reject.message,
+                node: $ctx.run.reject.node
+            }}
+        />
+
+        <Call
+            fn="rej_out"
+            in={{
+                state: $in.state,
+                reply: $in.reply,
+                outcome: $ctx.reject_node
+            }}
+        />
+
+        <Return value={$ctx.rej_out} />
+    </If>
+
+    <Return
+        value={{
+            state: $in.state,
+            reply: $in.reply,
+            outcome: {
+                running: false,
+                action: Solve.Action.Done,
+                cursor: {
+                    ...$in.outcome.cursor,
+                    phase: Solve.Phase.Done
+                },
+                publication: $ctx.run.publication,
+                resolved_nodes: $ctx.run.resolved_nodes,
+                base_index: $ctx.run.base_index
+            }
+        }}
+    />
+</Module>

@@ -6,7 +6,8 @@
     <Call
         fn="right"
         in={[
-            $in,
+            $in.params,
+            $in.work.next,
             $in.table
         ]}
     />
@@ -26,9 +27,9 @@
     <Call
         fn="../../known/single_request"
         in={[
-            $in.request.types,
-            $in.request.targets[$in.next],
-            $in.request.storage.parents.length + $in.declared.length,
+            $in.types,
+            $in.params.targets[$in.work.next],
+            $in.storage.parents.length + $in.work.status.declared.length,
             null,
             $in.table
         ]}
@@ -39,19 +40,33 @@
     <Call
         fn="declared"
         in={[
-            $in,
+            $in.work,
             $ctx.run
         ]}
     />
 
-    <If on={$ctx.declared.failure != null}>
-        <Return value={$ctx.declared} />
+    <If on={$ctx.declared.status.failure != null}>
+        <Return
+            value={{
+                storage: $in.storage,
+                types: $in.types,
+                params: $in.params,
+                table: $ctx.run.table,
+                work: $ctx.declared
+            }}
+        />
     </If>
 
     <Call
         fn="insert"
         in={[
-            $ctx.declared,
+            {
+                storage: $in.storage,
+                types: $in.types,
+                params: $in.params,
+                table: $ctx.run.table,
+                work: $ctx.declared
+            },
             $ctx.run.value
         ]}
     />

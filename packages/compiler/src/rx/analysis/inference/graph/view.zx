@@ -1,0 +1,31 @@
+import type { GraphState } from "../solve/views"
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = GraphState
+
+export default function (in: Input): Output {
+    const { core, meta, known, assignment_keys, assignment_buckets } = in.buf
+    const { tables, base_index } = in.meta.env
+
+    return {
+        nodes: {
+            parents: core.parents,
+            kinds: core.kinds,
+            arguments: core.arguments,
+            members: core.members,
+            fields: core.fields,
+            allowed: meta.allowed,
+            fallback: meta.fallback,
+            readiness_keys: meta.readiness_keys,
+            ranks: meta.ranks,
+            readiness_producers: meta.readiness_producers
+        },
+        tables,
+        known,
+        assignment_keys,
+        assignment_buckets,
+        base_index
+    }
+}

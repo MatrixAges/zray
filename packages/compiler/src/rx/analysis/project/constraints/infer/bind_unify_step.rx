@@ -1,0 +1,32 @@
+<Module>
+    <Type from="bind/model" as="Bind" />
+    <Type from="../../../inference/solve/span_site" as="Site" />
+
+    <Args in={Bind.BindLoopState} out={Bind.BindLoopState} />
+
+    <Call
+        module="../../../inference/graph/unify"
+        in={{
+            state: $in.state,
+            left: $in.deferred[$in.idx].left,
+            right: $in.deferred[$in.idx].right,
+            site: {
+                source: Site.SpanSource.BindingCollision,
+                row: $in.collision_base + $in.collision_spans.length
+            }
+        }}
+    />
+
+    <Call
+        fn="bind/step_unify"
+        in={[
+            $in.omit([
+                "state"
+            ]),
+            $ctx.unify.state,
+            $ctx.unify.reject
+        ]}
+    />
+
+    <Return value={$ctx.step_unify} />
+</Module>

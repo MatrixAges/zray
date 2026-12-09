@@ -1,0 +1,13 @@
+<Module>
+    <Type from="bind/model" as="Merge" />
+
+    <Args in={Merge.MergeLoop} out={Merge.MergeLoop} />
+
+    <Call module="merge_pre" in={$in} />
+
+    <Loop on={$in.reject == null && $in.idx < $in.outputs.names.length}>
+        <Call module="merge_one" />
+    </Loop>
+
+    <Return value={$ctx.merge_one} />
+</Module>

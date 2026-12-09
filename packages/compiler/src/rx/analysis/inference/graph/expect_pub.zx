@@ -1,0 +1,196 @@
+import integers from "std:integer"
+
+import { Action } from "../known/model"
+import { Kind } from "../unification/model"
+import appendNode from "./add_node"
+import resolveSite from "./site"
+import elementSite from "./site_elem"
+
+import type { Publication } from "../assignment/registration/workflow"
+import type { SpanSite } from "../solve/span_site"
+import type { PendingState } from "../solve/views"
+import type { WatchView } from "../watchlist/model"
+import type { Result as ExpectOutput } from "./expect_req"
+import type { MetaState, NodeCore, NodeMeta, Reject, State } from "./model"
+
+export type Rest = {
+    core: NodeCore.Omit("parents"),
+    buf_meta: NodeMeta,
+    pending: PendingState,
+    watch: WatchView,
+    meta: MetaState
+}
+
+export type Input = {
+    rest: Rest,
+    publication: Publication,
+    site: SpanSite,
+    sequence_row?: u64
+}
+
+export type Output = ExpectOutput
+
+export default function (in: Input): Output {
+    const { rest, publication, site, sequence_row } = in
+    const { storage, rows, buckets, status, table } = publication
+
+    const state: State = {
+        buf: {
+            core: {
+                ...rest.core,
+                parents: storage.parents
+            },
+            meta: rest.buf_meta,
+            known: table,
+            assignment_keys: storage.keys,
+            assignment_buckets: storage.buckets
+        },
+        pending: rest.pending,
+        watch: rest.watch,
+        meta: rest.meta
+    }
+
+    const origin = resolveSite([
+        state.meta.sites,
+        site
+    ])
+
+    const empty_u32: u32[] = []
+
+    const with_known = loop({
+        idx: 0,
+        state
+    }, {
+        while: s => s.idx < status.declared.length,
+        next: s => {
+            const row = status.declared[s.idx]
+
+            const row_site = elementSite([
+                s.state.meta.sites,
+                origin,
+                sequence_row,
+                row.span_index
+            ])
+
+            s.state = appendNode([
+                s.state,
+                {
+                    kind: Kind.Known,
+                    argument: row.type_id,
+                    members: empty_u32
+                },
+                row_site
+            ]).state
+            s.idx += 1
+        },
+        return: s => s.state
+    })
+
+    const failure = status.failure
+
+    if (failure != null) {
+        const fail_site = elementSite([
+            with_known.meta.sites,
+            origin,
+            sequence_row,
+            failure.span_index
+        ])
+
+        const message = match failure.action {
+            Action.Invalid => "inference type is outside the shared table",
+            _ => "type inference type registry overflow"
+        }
+
+        const reject: Reject = {
+            type_construction: false,
+            code: "contract",
+            message,
+            site: fail_site
+        }
+
+        return {
+            state: with_known,
+            reject
+        }
+    }
+
+    if (status.overflow) {
+        return {
+            state: with_known,
+            reject: {
+                type_construction: false,
+                code: "contract",
+                message: "type inference assignment table overflow",
+                site: origin
+            }
+        }
+    }
+
+    const base_buckets =
+        buckets ?? with_known.buf.assignment_buckets
+
+    const write_buckets = buckets == null
+
+    const applied = loop({
+        idx: 0,
+        buckets: base_buckets,
+        keys: with_known.buf.assignment_keys,
+        left: with_known.pending.assignments.left,
+        right: with_known.pending.assignments.right,
+        assign_sites: with_known.meta.sites.assign_sites
+    }, {
+        while: s => s.idx < rows.length,
+        next: s => {
+            const row = rows[s.idx]
+            const pos: u32 = integers.narrow(s.keys.length)
+
+            if (write_buckets) {
+                s.buckets = s.buckets.with(row.slot, pos)
+            }
+
+            s.keys = s.keys.push(row.key)[0]
+            s.left = s.left.push(row.left)[0]
+            s.right = s.right.push(row.right)[0]
+
+            s.assign_sites = s.assign_sites.push(
+                elementSite([
+                    with_known.meta.sites,
+                    origin,
+                    sequence_row,
+                    row.span_index
+                ])
+            )[0]
+            s.idx += 1
+        },
+        return: s => s
+    })
+
+    return {
+        state: {
+            ...with_known,
+            buf: {
+                ...with_known.buf,
+                assignment_keys: applied.keys,
+                assignment_buckets: applied.buckets
+            },
+            pending: {
+                ...with_known.pending,
+                assignments: {
+                    left: applied.left,
+                    right: applied.right
+                }
+            },
+            meta: {
+                ...with_known.meta,
+                rev: {
+                    ...with_known.meta.rev,
+                    revision: with_known.meta.rev.revision + rows.length
+                },
+                sites: {
+                    ...with_known.meta.sites,
+                    assign_sites: applied.assign_sites
+                }
+            }
+        }
+    }
+}

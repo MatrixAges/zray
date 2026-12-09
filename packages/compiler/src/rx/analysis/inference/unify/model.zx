@@ -124,19 +124,20 @@ export type ChildInput = {
     right: u32
 }
 
+export type SavedCursor = Cursor.Omit("view", "forest")
+
 export type MergeInput = {
     graph: GraphState,
     void_type: u32,
     depth: u64,
     left?: u32,
     right?: u32,
-    cursor?: Cursor,
+    cursor?: SavedCursor,
     child?: ChildInput.Pick("scan", "right")
 }
 
-export type Outcome = {
+export type StepOutcome = {
     done: bool,
-    cursor?: Cursor,
     frame?: Frame,
     scan?: Scan,
     publish?: PublishEffect,
@@ -146,10 +147,14 @@ export type Outcome = {
     diagnostic?: Diagnostic
 }
 
+export type Outcome = StepOutcome & {
+    cursor?: SavedCursor
+}
+
 export type StepState = {
     running: bool,
     cursor?: Cursor,
-    outcome?: Outcome
+    outcome?: StepOutcome
 }
 
 export type AlignInput = {

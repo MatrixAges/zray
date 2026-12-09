@@ -1,0 +1,314 @@
+<Module>
+    <Type from="model" as="M" />
+    <Type from="flow/model" as="Ops" />
+    <Type from="../../flow/traversal/model" as="Traversal" />
+    <Type from="../../flow/traversal/workflow" as="TraversalWf" />
+
+    <Args
+        in={{
+            collect: M.CollectState,
+            flow: M.FlowState,
+            mod: M.ModuleInput,
+            active: Traversal.Cursor,
+            outcome: TraversalWf.Outcome,
+            void_type: u32
+        }}
+        out={Ops.EffectState}
+    />
+
+    <Call
+        fn="flow/start_effect"
+        in={{
+            flow: $in.flow,
+            active_item: $in.active.item,
+            walk: $in.outcome.walk.frames,
+            pending: $in.outcome.pending,
+            done: !$in.outcome.running
+        }}
+    />
+
+    <If on={$in.outcome.evaluate_return != null}>
+        <Call fn="flow/widen_u32" in={$in.outcome.evaluate_return.item} />
+
+        <Return
+            value={{
+                collect: $in.collect,
+                flow: {
+                    ...$ctx.start_effect,
+                    returned:
+                        $ctx.start_effect.returned ||
+                        $in.outcome.evaluate_return.returned,
+                    eval_req: {
+                        target: M.ExprTarget.Return,
+                        attr_idx: $in.mod.return_attrs[$ctx.widen_u32],
+                        expected: $ctx.start_effect.output,
+                        row: 0,
+                        span: {
+                            start: 0,
+                            end: 0
+                        },
+                        parallel: false,
+                        commit_bindings: 0
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.outcome.open != null}>
+        <If on={$in.outcome.open.action == Traversal.Action.OpenSelection}>
+            <Call
+                fn="flow/selection_eval"
+                in={{
+                    mod: $in.mod,
+                    flow: $ctx.start_effect,
+                    item: $in.outcome.open.item
+                }}
+            />
+
+            <Return
+                value={{
+                    collect: $in.collect,
+                    flow: $ctx.selection_eval
+                }}
+            />
+        </If>
+
+        <If on={$in.outcome.open.action == Traversal.Action.OpenParallel}>
+            <Call
+                fn="flow/open_parallel"
+                in={{
+                    mod: $in.mod,
+                    flow: $ctx.start_effect,
+                    item: $in.outcome.open.item
+                }}
+            />
+
+            <Return
+                value={{
+                    collect: $in.collect,
+                    flow: $ctx.open_parallel
+                }}
+            />
+        </If>
+
+        <Call
+            fn="flow/open_task"
+            in={{
+                collect: $in.collect,
+                flow: $ctx.start_effect,
+                mod: $in.mod,
+                item: $in.outcome.open.item,
+                parallel: $in.outcome.open.action == Traversal.Action.OpenParallelTask
+            }}
+        />
+
+        <Return value={$ctx.open_task} />
+    </If>
+
+    <If on={$in.outcome.pop && !$in.outcome.merge_bindings}>
+        <If on={$in.outcome.finish_case == null && $in.outcome.bind_task_output == null}>
+            <Call fn="flow/pop_selection" in={$ctx.start_effect} />
+
+            <Return
+                value={{
+                    collect: $in.collect,
+                    flow: $ctx.pop_selection
+                }}
+            />
+        </If>
+    </If>
+
+    <If on={$in.outcome.push_case != null}>
+        <Call
+            fn="flow/push_case"
+            in={{
+                mod: $in.mod,
+                flow: $ctx.start_effect,
+                case_row: $in.outcome.push_case.row,
+                coverage: $in.outcome.push_case.coverage
+            }}
+        />
+
+        <Return
+            value={{
+                collect: $in.collect,
+                flow: $ctx.push_case
+            }}
+        />
+    </If>
+
+    <If on={$in.outcome.finish_case != null}>
+        <Call
+            fn="flow/finish_case"
+            in={{
+                flow: $ctx.start_effect,
+                facts: $in.outcome.finish_case.facts,
+                bindings: $in.outcome.finish_case.bindings
+            }}
+        />
+
+        <Return
+            value={{
+                collect: $in.collect,
+                flow: $ctx.finish_case
+            }}
+        />
+    </If>
+
+    <If on={$in.outcome.merge_bindings}>
+        <Call
+            fn="bind/init_merge"
+            in={{
+                state: $in.collect.state,
+                spans: $in.collect.spans,
+                bindings: $ctx.start_effect.bindings,
+                parallels: $ctx.start_effect.parallels
+            }}
+        />
+
+        <Call module="merge_bindings" in={$ctx.init_merge.loop} />
+
+        <Return
+            value={{
+                collect: {
+                    ...$in.collect.omit([
+                        "state",
+                        "spans",
+                        "reject"
+                    ]),
+                    state: $ctx.merge_bindings.state,
+                    spans: $ctx.merge_bindings.spans,
+                    reject: $ctx.merge_bindings.reject
+                },
+                flow: {
+                    ...$ctx.start_effect.omit([
+                        "bindings",
+                        "parallels"
+                    ]),
+                    bindings: $ctx.merge_bindings.bindings,
+                    parallels: $ctx.init_merge.parallels
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.outcome.prepare_call != null || $in.outcome.commit_call != null}>
+        <Call fn="flow/widen_opt" in={$in.outcome.prepare_call} />
+
+        <Call
+            module="effect_call"
+            in={{
+                collect: $in.collect,
+                flow: $ctx.start_effect,
+                mod: $in.mod,
+                void_type: $in.void_type,
+                prepare_call: $ctx.widen_opt,
+                commit_call: $in.outcome.commit_call
+            }}
+        />
+
+        <Return value={$ctx.effect_call} />
+    </If>
+
+    <If
+        on={$in.outcome.infer_task_output != null ||
+            $in.outcome.bind_task_output != null}
+    >
+        <Call
+            module="effect_task"
+            in={{
+                collect: $in.collect,
+                flow: $ctx.start_effect,
+                mod: $in.mod,
+                infer_task_output: $in.outcome.infer_task_output,
+                bind_task_output: $in.outcome.bind_task_output
+            }}
+        />
+
+        <Return value={$ctx.effect_task} />
+    </If>
+
+    <If on={$in.outcome.evaluate_label != null}>
+        <Call
+            fn="flow/case_attr"
+            in={[
+                $in.mod,
+                $ctx.start_effect.active_item,
+                $in.outcome.evaluate_label
+            ]}
+        />
+
+        <If on={$ctx.case_attr.attr != null}>
+            <Return
+                value={{
+                    collect: $in.collect,
+                    flow: {
+                        ...$ctx.start_effect,
+                        eval_req: {
+                            target: M.ExprTarget.CaseLabel,
+                            attr_idx: $ctx.case_attr.attr,
+                            expected:
+                                $ctx.start_effect
+                                .selections[$ctx.start_effect.selections.length - 1],
+                            row: $ctx.case_attr.case_row,
+                            span: {
+                                start: 0,
+                                end: 0
+                            },
+                            parallel: false,
+                            commit_bindings: 0
+                        }
+                    }
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                collect: $in.collect,
+                flow: {
+                    ...$ctx.start_effect,
+                    reply: {
+                        label: {
+                            truth: null
+                        }
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.outcome.read_label != null}>
+        <Call
+            fn="flow/case_truth"
+            in={{
+                mod: $in.mod,
+                case_row:
+                    $in.mod.selections[$ctx.start_effect.active_item].case_first +
+                    $in.outcome.read_label
+            }}
+        />
+
+        <Return
+            value={{
+                collect: $in.collect,
+                flow: {
+                    ...$ctx.start_effect,
+                    reply: {
+                        label: {
+                            truth: $ctx.case_truth
+                        }
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            collect: $in.collect,
+            flow: $ctx.start_effect
+        }}
+    />
+</Module>

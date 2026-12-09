@@ -1,0 +1,71 @@
+import appendNode from "../graph/add_node"
+import { SpanSource } from "../solve/span_site"
+import { Kind } from "../unification/model"
+
+import type { State } from "../graph/model"
+import type { CollectSpans, Span } from "../graph/span_model"
+import type { ReadResult } from "../scope/model"
+
+export type Input = {
+    state: State,
+    spans: CollectSpans,
+    candidates: u32[],
+    implicit_input: bool,
+    refined: bool,
+    require_pending: bool,
+    span: Span
+}
+
+export type Output = {
+    state: State,
+    spans: CollectSpans,
+    ref: ReadResult
+}
+
+export default function (in: Input): Output {
+    const empty_u32: u32[] = []
+
+    const added = appendNode([
+        in.state,
+        {
+            kind: Kind.Unknown,
+            argument: 0,
+            members: empty_u32
+        },
+        {
+            source: SpanSource.Node,
+            row: in.state.buf.core.parents.length
+        }
+    ])
+
+    const prev_b = added.state.pending.bindings
+
+    const next_state: State = {
+        ...added.state,
+        pending: {
+            ...added.state.pending,
+            bindings: {
+                ...prev_b,
+                lookup_candidates: prev_b.lookup_candidates.push(in.candidates)[0],
+                lookup_values: prev_b.lookup_values.push(added.id)[0]
+            }
+        }
+    }
+
+    const next_spans: CollectSpans = {
+        ...in.spans,
+        nodes: in.spans.nodes.push(in.span)[0],
+        binding_lookups: in.spans.binding_lookups.push(in.span)[0]
+    }
+
+    return {
+        state: next_state,
+        spans: next_spans,
+        ref: {
+            value: added.id,
+            implicit_input: in.implicit_input,
+            refined: in.refined,
+            require_pending: in.require_pending
+        }
+    }
+}

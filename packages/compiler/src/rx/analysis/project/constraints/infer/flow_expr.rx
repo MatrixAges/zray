@@ -1,0 +1,497 @@
+<Module>
+    <Type from="model" as="M" />
+    <Type from="flow/model" as="Ops" />
+    <Type from="../../../inference/expr/model" as="Expr" />
+    <Type from="../../../inference/solve/span_site" as="Site" />
+
+    <Args
+        in={{
+            collect: M.CollectRest,
+            flow: M.FlowRest,
+            mod: M.ModuleInput,
+            req: M.ExprPending,
+            res: Expr.ExprResult
+        }}
+        out={Ops.EffectState}
+    />
+
+    <If on={$in.res.outcome.reject != null}>
+        <Return
+            value={{
+                collect: {
+                    ...$in.collect.omit([
+                        "reject"
+                    ]),
+                    state: $in.res.state,
+                    spans: $in.res.spans,
+                    reject: $in.res.outcome.reject
+                },
+                flow: {
+                    ...$in.flow,
+                    nonnull: $in.res.nonnull,
+                    input_used: $in.flow.input_used || $in.res.outcome.input_used,
+                    eval_req: null
+                }
+            }}
+        />
+    </If>
+
+    <Switch on={$in.req.target}>
+        <Case value={M.ExprTarget.Selection}>
+            <Call
+                fn="flow/push_selection"
+                in={[
+                    $in.flow.selections,
+                    $in.res.outcome.value
+                ]}
+            />
+
+            <Return
+                value={{
+                    collect: {
+                        ...$in.collect,
+                        state: $in.res.state,
+                        spans: $in.res.spans
+                    },
+                    flow: {
+                        ...$in.flow.omit([
+                            "selections"
+                        ]),
+                        nonnull: $in.res.nonnull,
+                        input_used: $in.flow.input_used || $in.res.outcome.input_used,
+                        eval_req: null,
+                        selections: $ctx.push_selection
+                    }
+                }}
+            />
+        </Case>
+
+        <Case value={M.ExprTarget.CaseLabel}>
+            <Call
+                fn="flow/case_truth"
+                in={{
+                    mod: $in.mod,
+                    case_row: $in.req.row
+                }}
+            />
+
+            <Return
+                value={{
+                    collect: {
+                        ...$in.collect,
+                        state: $in.res.state,
+                        spans: $in.res.spans
+                    },
+                    flow: {
+                        ...$in.flow,
+                        nonnull: $in.res.nonnull,
+                        input_used: $in.flow.input_used || $in.res.outcome.input_used,
+                        eval_req: null,
+                        reply: {
+                            label: {
+                                truth: $ctx.case_truth
+                            }
+                        }
+                    }
+                }}
+            />
+        </Case>
+
+        <Case value={M.ExprTarget.CallArg}>
+            <Call
+                fn="flow/truncate_bindings"
+                in={[
+                    $in.flow.bindings,
+                    $in.req.commit_bindings
+                ]}
+            />
+
+            <Call
+                fn="bind/validate_name"
+                in={{
+                    name: $in.mod.calls[$in.req.row].result_name,
+                    task: false,
+                    span: $in.mod.calls[$in.req.row].result_span
+                }}
+            />
+
+            <If on={$ctx.validate_name.reject != null}>
+                <Return
+                    value={{
+                        collect: {
+                            ...$in.collect.omit([
+                                "reject"
+                            ]),
+                            state: $in.res.state,
+                            spans: $in.res.spans,
+                            reject: $ctx.validate_name.reject
+                        },
+                        flow: {
+                            ...$in.flow.omit([
+                                "bindings"
+                            ]),
+                            nonnull: $in.res.nonnull,
+                            bindings: $ctx.truncate_bindings,
+                            input_used:
+                                $in.flow.input_used || $in.res.outcome.input_used,
+                            eval_req: null
+                        }
+                    }}
+                />
+            </If>
+
+            <Call
+                fn="flow/call_spec"
+                in={[
+                    $in.mod,
+                    $in.req.row
+                ]}
+            />
+
+            <If on={$ctx.call_spec.callee_module != null}>
+                <Call
+                    fn="bind/append_port"
+                    in={{
+                        ports: $in.collect.ports,
+                        name: $ctx.validate_name.path,
+                        value:
+                            $in.collect.ports.outputs[$ctx.call_spec.callee_module]
+                    }}
+                />
+
+                <If on={$in.req.parallel}>
+                    <Call
+                        fn="bind/push_parallel"
+                        in={{
+                            parallels: $in.flow.parallels,
+                            name: $ctx.validate_name.path,
+                            value:
+                                $ctx.append_port.outputs[$ctx.call_spec.callee_module],
+                            span: $ctx.call_spec.result_span
+                        }}
+                    />
+
+                    <Return
+                        value={{
+                            collect: {
+                                ...$in.collect.omit([
+                                    "ports"
+                                ]),
+                                state: $in.res.state,
+                                spans: $in.res.spans,
+                                ports: $ctx.append_port
+                            },
+                            flow: {
+                                ...$in.flow.omit([
+                                    "bindings",
+                                    "parallels"
+                                ]),
+                                nonnull: $in.res.nonnull,
+                                bindings: $ctx.truncate_bindings,
+                                input_used:
+                                    $in.flow.input_used || $in.res.outcome.input_used,
+                                eval_req: null,
+                                parallels: $ctx.push_parallel,
+                                reply: {
+                                    call_committed: {}
+                                }
+                            }
+                        }}
+                    />
+                </If>
+
+                <Call
+                    module="bind_result"
+                    in={{
+                        state: $in.res.state,
+                        collision_base: $in.res.spans.binding_collisions.length,
+                        active_names: $ctx.truncate_bindings.names,
+                        active_values: $ctx.truncate_bindings.values,
+                        in_names: [
+                            $ctx.validate_name.path
+                        ],
+                        in_values: [
+                            $ctx.append_port.outputs[$ctx.call_spec.callee_module]
+                        ],
+                        in_spans: [
+                            $ctx.call_spec.result_span
+                        ],
+                        parallel: false
+                    }}
+                />
+
+                <Call
+                    fn="bind/resolve_reject"
+                    in={[
+                        $in.res.spans,
+                        $ctx.bind_result,
+                        $ctx.call_spec.result_span
+                    ]}
+                />
+
+                <Call
+                    fn="bind/push_seq"
+                    in={{
+                        bindings: $ctx.truncate_bindings,
+                        name: $ctx.validate_name.path,
+                        value:
+                            $ctx.append_port.outputs[$ctx.call_spec.callee_module],
+                        span: $ctx.call_spec.result_span
+                    }}
+                />
+
+                <Call
+                    fn="bind/pick_bindings"
+                    in={[
+                        $ctx.resolve_reject.accepted,
+                        $ctx.push_seq,
+                        $ctx.truncate_bindings
+                    ]}
+                />
+
+                <Return
+                    value={{
+                        collect: {
+                            ...$in.collect.omit([
+                                "ports",
+                                "reject"
+                            ]),
+                            state: $ctx.resolve_reject.state,
+                            spans: $ctx.resolve_reject.spans,
+                            ports: $ctx.append_port,
+                            reject: $ctx.resolve_reject.reject
+                        },
+                        flow: {
+                            ...$in.flow.omit([
+                                "bindings"
+                            ]),
+                            nonnull: $in.res.nonnull,
+                            input_used:
+                                $in.flow.input_used || $in.res.outcome.input_used,
+                            eval_req: null,
+                            bindings: $ctx.pick_bindings,
+                            reply: {
+                                call_committed: {}
+                            }
+                        }
+                    }}
+                />
+            </If>
+
+            <Call
+                module="../../../inference/graph/known"
+                in={{
+                    state: $in.res.state,
+                    types: [
+                        $in.mod.calls[$in.req.row].sig_output
+                    ],
+                    site: {
+                        source: Site.SpanSource.Node,
+                        row: 0
+                    }
+                }}
+            />
+
+            <Call
+                fn="flow/resolve_graph_reject"
+                in={{
+                    spans: $in.res.spans,
+                    state: $ctx.known.state,
+                    reject: $ctx.known.reject,
+                    fallback: $in.req.span
+                }}
+            />
+
+            <If on={$ctx.resolve_graph_reject.reject != null}>
+                <Return
+                    value={{
+                        collect: {
+                            ...$in.collect.omit([
+                                "reject"
+                            ]),
+                            state: $ctx.resolve_graph_reject.state,
+                            spans: $ctx.resolve_graph_reject.spans,
+                            reject: $ctx.resolve_graph_reject.reject
+                        },
+                        flow: {
+                            ...$in.flow.omit([
+                                "bindings"
+                            ]),
+                            nonnull: $in.res.nonnull,
+                            bindings: $ctx.truncate_bindings,
+                            input_used:
+                                $in.flow.input_used || $in.res.outcome.input_used,
+                            eval_req: null
+                        }
+                    }}
+                />
+            </If>
+
+            <Call
+                fn="bind/append_port"
+                in={{
+                    ports: $in.collect.ports,
+                    name: $ctx.validate_name.path,
+                    value: $ctx.known.value
+                }}
+            />
+
+            <If on={$in.req.parallel}>
+                <Call
+                    fn="bind/push_parallel"
+                    in={{
+                        parallels: $in.flow.parallels,
+                        name: $ctx.validate_name.path,
+                        value: $ctx.known.value,
+                        span: $in.mod.calls[$in.req.row].result_span
+                    }}
+                />
+
+                <Return
+                    value={{
+                        collect: {
+                            ...$in.collect.omit([
+                                "ports"
+                            ]),
+                            state: $ctx.resolve_graph_reject.state,
+                            spans: $ctx.resolve_graph_reject.spans,
+                            ports: $ctx.append_port
+                        },
+                        flow: {
+                            ...$in.flow.omit([
+                                "bindings",
+                                "parallels"
+                            ]),
+                            nonnull: $in.res.nonnull,
+                            bindings: $ctx.truncate_bindings,
+                            input_used:
+                                $in.flow.input_used || $in.res.outcome.input_used,
+                            eval_req: null,
+                            parallels: $ctx.push_parallel,
+                            reply: {
+                                call_committed: {}
+                            }
+                        }
+                    }}
+                />
+            </If>
+
+            <Call
+                module="bind_result"
+                in={{
+                    state: $ctx.resolve_graph_reject.state,
+                    collision_base:
+                        $ctx.resolve_graph_reject.spans.binding_collisions.length,
+                    active_names: $ctx.truncate_bindings.names,
+                    active_values: $ctx.truncate_bindings.values,
+                    in_names: [
+                        $ctx.validate_name.path
+                    ],
+                    in_values: [
+                        $ctx.known.value
+                    ],
+                    in_spans: [
+                        $in.mod.calls[$in.req.row].result_span
+                    ],
+                    parallel: false
+                }}
+            />
+
+            <Call
+                fn="bind/resolve_reject"
+                in={[
+                    $ctx.resolve_graph_reject.spans,
+                    $ctx.bind_result,
+                    $in.mod.calls[$in.req.row].result_span
+                ]}
+            />
+
+            <Call
+                fn="bind/push_seq"
+                in={{
+                    bindings: $ctx.truncate_bindings,
+                    name: $ctx.validate_name.path,
+                    value: $ctx.known.value,
+                    span: $in.mod.calls[$in.req.row].result_span
+                }}
+            />
+
+            <Call
+                fn="bind/pick_bindings"
+                in={[
+                    $ctx.resolve_reject.accepted,
+                    $ctx.push_seq,
+                    $ctx.truncate_bindings
+                ]}
+            />
+
+            <Return
+                value={{
+                    collect: {
+                        ...$in.collect.omit([
+                            "ports",
+                            "reject"
+                        ]),
+                        state: $ctx.resolve_reject.state,
+                        spans: $ctx.resolve_reject.spans,
+                        ports: $ctx.append_port,
+                        reject: $ctx.resolve_reject.reject
+                    },
+                    flow: {
+                        ...$in.flow.omit([
+                            "bindings"
+                        ]),
+                        nonnull: $in.res.nonnull,
+                        input_used: $in.flow.input_used || $in.res.outcome.input_used,
+                        eval_req: null,
+                        bindings: $ctx.pick_bindings,
+                        reply: {
+                            call_committed: {}
+                        }
+                    }
+                }}
+            />
+        </Case>
+
+        <Case value={M.ExprTarget.TaskOutput}>
+            <Return
+                value={{
+                    collect: {
+                        ...$in.collect,
+                        state: $in.res.state,
+                        spans: $in.res.spans
+                    },
+                    flow: {
+                        ...$in.flow,
+                        nonnull: $in.res.nonnull,
+                        input_used: $in.flow.input_used || $in.res.outcome.input_used,
+                        eval_req: null,
+                        reply: {
+                            task_output: {
+                                id: $in.res.outcome.value
+                            }
+                        }
+                    }
+                }}
+            />
+        </Case>
+
+        <Default>
+            <Return
+                value={{
+                    collect: {
+                        ...$in.collect,
+                        state: $in.res.state,
+                        spans: $in.res.spans
+                    },
+                    flow: {
+                        ...$in.flow,
+                        nonnull: $in.res.nonnull,
+                        input_used: $in.flow.input_used || $in.res.outcome.input_used,
+                        eval_req: null
+                    }
+                }}
+            />
+        </Default>
+    </Switch>
+</Module>

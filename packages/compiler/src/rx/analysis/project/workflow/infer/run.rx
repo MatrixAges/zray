@@ -55,42 +55,15 @@
             </If>
         </Case>
 
-        <Case value={Kind.RequestKind.Ports}>
-            <Call fn="unwrap_ports" in={$in} />
+        <Case value={Kind.RequestKind.Infer}>
+            <Call fn="unwrap_infer" in={$in} />
 
-            <If on={$ctx.unwrap_ports != null}>
-                <Call module="../../constraints/ports/run" in={$ctx.unwrap_ports} />
+            <If on={$ctx.unwrap_infer != null}>
+                <Call module="../../constraints/infer/run" in={$ctx.unwrap_infer} />
 
-                <Call fn="wrap_batches" />
+                <Call fn="wrap_infer" />
 
-                <Return value={$ctx.wrap_batches} />
-            </If>
-        </Case>
-
-        <Case value={Kind.RequestKind.Collection}>
-            <Call fn="unwrap_collection" in={$in} />
-
-            <If on={$ctx.unwrap_collection != null}>
-                <Call
-                    module="../../constraints/collection/run"
-                    in={$ctx.unwrap_collection}
-                />
-
-                <Call fn="wrap_collection" />
-
-                <Return value={$ctx.wrap_collection} />
-            </If>
-        </Case>
-
-        <Case value={Kind.RequestKind.Solve}>
-            <Call fn="unwrap_solve" in={$in} />
-
-            <If on={$ctx.unwrap_solve != null}>
-                <Call module="../../../inference/solve/run" in={$ctx.unwrap_solve} />
-
-                <Call fn="wrap_solve" />
-
-                <Return value={$ctx.wrap_solve} />
+                <Return value={$ctx.wrap_infer} />
             </If>
         </Case>
 
@@ -122,7 +95,16 @@
         </Case>
     </Switch>
 
-    <Call fn="wrap_reuse" in={Model.Reuse.Fresh} />
+    <Call
+        fn="../history"
+        in={{
+            previous: false,
+            bodies_only: false,
+            stores: 0
+        }}
+    />
+
+    <Call fn="wrap_reuse" />
 
     <Return value={$ctx.wrap_reuse} />
 </Module>

@@ -1,0 +1,35 @@
+import type { Span } from "../../../../inference/graph/span_model"
+import type { DeferredPair } from "../../../../inference/scope/registration"
+import type { BindLoopState, BindRequest } from "./model"
+
+export type Input = {
+    req: BindRequest,
+    deferred: DeferredPair[],
+    conflict_row?: u64,
+    accepted: u64
+}
+
+export type Output = BindLoopState
+
+export default function (in: Input): Output {
+    const { req, deferred, conflict_row, accepted } = in
+
+    const empty_spans: Span[] = []
+
+    const conflict_span: Span? = match {
+        conflict_row == null => null,
+        _ => req.in_spans[conflict_row]
+    }
+
+    return {
+        state: req.state,
+        collision_base: req.collision_base,
+        in_spans: req.in_spans,
+        parallel: req.parallel,
+        deferred,
+        idx: 0,
+        accepted,
+        collision_spans: empty_spans,
+        conflict_span
+    }
+}

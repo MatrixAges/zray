@@ -1,0 +1,42 @@
+import type { SpanSite } from "../solve/span_site"
+import type { ChildInput, SavedCursor } from "../unify/model"
+import type { Reject, State } from "./model"
+
+export type ChildPick = ChildInput.Pick("scan", "right")
+
+export type Input = {
+    state: State,
+    left: u32,
+    right: u32,
+    site: SpanSite
+}
+
+export type Result = {
+    state: State,
+    reject?: Reject
+}
+
+export type LoopState = {
+    running: bool,
+    state: State,
+    depth: u64,
+    left?: u32,
+    right?: u32,
+    cursor?: SavedCursor,
+    child?: ChildPick,
+    site: SpanSite,
+    reject?: Reject
+}
+
+export type Output = LoopState
+
+export default function (in: Input): Output {
+    return {
+        running: true,
+        state: in.state,
+        depth: 0,
+        left: in.left,
+        right: in.right,
+        site: in.site
+    }
+}

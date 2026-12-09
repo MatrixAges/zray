@@ -1,0 +1,29 @@
+import resolveSite from "../graph/site"
+
+import type { DriverState } from "./ap_mod"
+
+export type Input = DriverState
+
+export type Output = DriverState
+
+export default function (in: Input): Output {
+    const reject = in.outcome.reject
+
+    if (reject == null) {
+        return in
+    }
+
+    return {
+        ...in,
+        outcome: {
+            ...in.outcome,
+            reject: {
+                ...reject,
+                site: resolveSite([
+                    in.state.meta.sites,
+                    reject.site
+                ])
+            }
+        }
+    }
+}

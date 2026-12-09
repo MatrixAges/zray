@@ -2,15 +2,20 @@ import readByte from "core/column_view/byte"
 
 import type { ReadColumn } from "memory"
 
-export type Input = [ReadColumn, u64, u8]
+export type Input = [ReadColumn, u8[]?, u64, u8]
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const [labels, position, fallback] = in
+    const [labels, label_kinds, position, fallback] = in
 
-    return readByte({
-        column: labels,
-        row: position
-    }) == fallback
+    const kind = match {
+        label_kinds != null => label_kinds[position],
+        _ => readByte({
+            column: labels,
+            row: position
+        })
+    }
+
+    return kind == fallback
 }

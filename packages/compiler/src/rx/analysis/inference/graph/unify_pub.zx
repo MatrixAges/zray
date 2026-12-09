@@ -1,0 +1,155 @@
+import integers from "std:integer"
+
+import { Kind } from "../unification/model"
+import resolveSite from "./site"
+import fieldPublication from "./unify_fld"
+
+import type { SpanSite } from "../solve/span_site"
+import type { Addition } from "../unification/fields/publish"
+import type { Frame, PublishEffect } from "../unify/model"
+import type { Reject, State } from "./model"
+
+export type Input = {
+    state: State,
+    publish: PublishEffect,
+    frame?: Frame,
+    length: u64,
+    additions: Addition[],
+    site: SpanSite
+}
+
+export type Output = {
+    state: State,
+    reject?: Reject
+}
+
+export default function (in: Input): Output {
+    const { state, publish, frame, length, additions, site } = in
+    const { core, meta } = state.buf
+
+    const parent_idx = integers.widen(publish.parent)
+    const child_idx = integers.widen(publish.child)
+    const prev_kind = core.kinds[parent_idx]
+
+    const origin = resolveSite([
+        state.meta.sites,
+        site
+    ])
+
+    const no_u32: u32? = null
+
+    const field_pub = fieldPublication({
+        core,
+        publish,
+        frame,
+        length,
+        additions
+    })
+
+    const next_ranks = match {
+        publish.bump_rank => meta.ranks.with(parent_idx, meta.ranks[parent_idx] + 1),
+        _ => meta.ranks
+    }
+
+    const keyed_parent = match {
+        publish.parent_key != null =>
+            meta.readiness_keys.with(parent_idx, publish.parent_key),
+        _ => meta.readiness_keys
+    }
+
+    const next_keys = match {
+        publish.clear_child_key => keyed_parent.with(child_idx, no_u32),
+        _ => keyed_parent
+    }
+
+    const next_producers =
+        meta.readiness_producers.with(parent_idx, publish.parent_producer)
+
+    const next_kinds = core.kinds.with(parent_idx, publish.kind)
+    const next_arguments = core.arguments.with(parent_idx, publish.argument)
+    const next_members = core.members.with(parent_idx, field_pub.members)
+    const next_fields = core.fields.with(parent_idx, field_pub.storage)
+    const next_fallback = meta.fallback.with(parent_idx, publish.fallback)
+
+    const next_allowed = match {
+        publish.allowed != null => meta.allowed.with(parent_idx, publish.allowed),
+        _ => meta.allowed
+    }
+
+    const same_root = publish.parent == publish.child
+
+    const next_parents = match {
+        same_root => core.parents,
+        _ => core.parents.with(child_idx, publish.parent)
+    }
+
+    const with_child_event = match {
+        same_root => state.watch.events,
+        _ => state.watch.events.push(publish.child)[0]
+    }
+
+    const watch_parent = prev_kind != publish.kind &&
+        (prev_kind == Kind.Unknown || prev_kind == Kind.Sequence)
+
+    const next_events = match {
+        watch_parent => with_child_event.push(publish.parent)[0],
+        _ => with_child_event
+    }
+
+    const prev_rev = state.meta.rev
+
+    const next_state: State = {
+        ...state,
+        buf: {
+            ...state.buf,
+            core: {
+                parents: next_parents,
+                kinds: next_kinds,
+                arguments: next_arguments,
+                members: next_members,
+                fields: next_fields
+            },
+            meta: {
+                allowed: next_allowed,
+                fallback: next_fallback,
+                readiness_keys: next_keys,
+                ranks: next_ranks,
+                readiness_producers: next_producers
+            }
+        },
+        watch: {
+            ...state.watch,
+            events: next_events
+        },
+        meta: {
+            ...state.meta,
+            rev: {
+                revision: prev_rev.revision + 1,
+                void_revision:
+                    prev_rev.void_revision + (publish.void_revision ? 1 : 0),
+                object_revision:
+                    prev_rev.object_revision + (publish.object_revision ? 1 : 0),
+                object_topology:
+                    prev_rev.object_topology + (publish.rewired ? 1 : 0)
+            }
+        }
+    }
+
+    const message = publish.message
+
+    if (message != null) {
+        return {
+            state: next_state,
+            reject: {
+                type_construction: false,
+                code: "type_mismatch",
+                message,
+                site: origin
+            }
+        }
+    }
+
+    return {
+        state: next_state
+    }
+}

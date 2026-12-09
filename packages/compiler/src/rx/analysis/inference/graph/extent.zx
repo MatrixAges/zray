@@ -1,0 +1,39 @@
+import integers from "std:integer"
+import { kind_object } from "core/type_table/const"
+
+import { Kind } from "../unification/model"
+import findRoot from "./root"
+
+import type { Extent } from "../fields/view"
+import type { State } from "./model"
+
+export type Input = [State, u32]
+
+export type Output = Extent
+
+export default function (in: Input): Output {
+    const [state, id] = in
+    const { core } = state.buf
+    const { tables } = state.meta.env
+
+    const index = integers.widen(findRoot([
+        core.parents,
+        id
+    ]))
+
+    const kind = core.kinds[index]
+    const arg = integers.widen(core.arguments[index])
+    const is_object = tables.base.kinds[arg] == kind_object
+    const known_count = is_object ? integers.widen(tables.base.second[arg]) : 0
+
+    const count = match kind {
+        Kind.Object => core.members[index].length,
+        Kind.Known => known_count,
+        _ => 0
+    }
+
+    return {
+        kind,
+        count
+    }
+}

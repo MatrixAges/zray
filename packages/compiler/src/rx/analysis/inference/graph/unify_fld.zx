@@ -1,0 +1,124 @@
+import integers from "std:integer"
+
+import { Kind } from "../unification/model"
+
+import type { Storage } from "../fields/shape"
+import type { Addition } from "../unification/fields/publish"
+import type { Frame, PublishEffect } from "../unify/model"
+import type { NodeCore } from "./model"
+
+export type Input = {
+    core: NodeCore,
+    publish: PublishEffect,
+    frame?: Frame,
+    length: u64,
+    additions: Addition[]
+}
+
+export type Output = {
+    members: u32[],
+    storage?: Storage
+}
+
+export default function (in: Input): Output {
+    const { core, publish, frame, length, additions } = in
+
+    const empty_strings: string[] = []
+    const no_storage: Storage? = null
+
+    if (frame != null) {
+        const left_idx = integers.widen(frame.parent)
+        const left_storage = core.fields[left_idx]
+        const left_members = frame.left_members
+
+        if (length == left_members.length) {
+            const kept_names: string[] = match {
+                left_storage != null =>
+                    left_storage.names.slice(0, left_members.length).map(name =>
+                        name)[0],
+                _ => empty_strings
+            }
+
+            const kept_storage: Storage? = match {
+                left_members.length != 0 && left_storage != null => {
+                    names: kept_names,
+                    published: left_members.length
+                },
+                _ => no_storage
+            }
+
+            return {
+                members: left_members,
+                storage: kept_storage
+            }
+        }
+
+        const base_names: string[] = match {
+            left_storage != null =>
+                left_storage.names.slice(0, left_members.length).map(name =>
+                    name)[0],
+            _ => empty_strings
+        }
+
+        const grown = loop({
+            idx: 0,
+            names: base_names,
+            values: left_members
+        }, {
+            while: s => s.idx < additions.length,
+            next: s => {
+                const item = additions[s.idx]
+
+                if (item.position < s.names.length) {
+                    s.names = s.names.with(item.position, item.name)
+                    s.values = s.values.with(item.position, item.value)
+                } else {
+                    s.names = s.names.push(item.name)[0]
+                    s.values = s.values.push(item.value)[0]
+                }
+
+                s.idx += 1
+            },
+            return: s => s
+        })
+
+        return {
+            members: grown.values,
+            storage: {
+                names: grown.names,
+                published: grown.values.length
+            }
+        }
+    }
+
+    if (publish.kind != Kind.Object || publish.members.length == 0) {
+        return {
+            members: publish.members,
+            storage: no_storage
+        }
+    }
+
+    const parent_idx = integers.widen(publish.parent)
+    const child_idx = integers.widen(publish.child)
+    const parent_storage = core.fields[parent_idx]
+    const child_storage = core.fields[child_idx]
+
+    const use_parent = parent_storage != null &&
+        core.members[parent_idx].length == publish.members.length
+
+    const chosen = use_parent ? parent_storage : child_storage
+
+    const copied_storage: Storage? = match {
+        chosen != null => {
+            names: chosen.names.slice(0, publish.members.length).map(name =>
+                name)[0],
+            published: publish.members.length
+        },
+        _ => no_storage
+    }
+
+    return {
+        members: publish.members,
+        storage: copied_storage
+    }
+}

@@ -1,0 +1,38 @@
+import viewGraph from "../../../../inference/graph/view"
+
+import type { StepRequest as SolveRequest } from "../../../../inference/solve/model"
+import type { WatchItem } from "../../../../inference/watchlist/model"
+import type { CollectState } from "../model"
+
+export type Input = CollectState
+
+export type Output = SolveRequest
+
+export default function (in: Input): Output {
+    const state = in.state
+    const rev = state.meta.rev
+
+    const empty_u32: u32[] = []
+    const empty_watch: WatchItem[] = []
+
+    return {
+        request: {
+            revision: rev.revision,
+            void_revision: rev.void_revision,
+            object_revision: rev.object_revision,
+            object_topology: rev.object_topology,
+            has_objects: state.meta.env.has_objects,
+            void_type: state.meta.env.void_type,
+            watch: {
+                items: empty_watch,
+                head: empty_u32,
+                link: empty_u32,
+                events: empty_u32
+            },
+            graph: viewGraph(state),
+            pending: state.pending
+        },
+        cursor: null,
+        reply: null
+    }
+}

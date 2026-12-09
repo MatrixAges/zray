@@ -1,0 +1,53 @@
+import validateName from "../../../../result_name/bind"
+import { Issue } from "../../../../result_name/bind"
+
+import type { Span, SpanReject } from "../../../../inference/graph/span_model"
+
+export type Input = {
+    name: string,
+    task: bool,
+    span: Span
+}
+
+export type Output = {
+    path: string,
+    reject?: SpanReject
+}
+
+export default function (in: Input): Output {
+    const res = validateName({
+        name: in.name,
+        task: in.task
+    })
+
+    if (res.issue == Issue.Invalid) {
+        return {
+            path: "",
+            reject: {
+                type_construction: false,
+                code: "name",
+                message:
+                    "result name must be one identifier; Call targets must have a valid filename",
+                start: in.span.start,
+                end: in.span.end
+            }
+        }
+    }
+
+    if (res.issue == Issue.Reserved) {
+        return {
+            path: "",
+            reject: {
+                type_construction: false,
+                code: "name",
+                message: "Call target name task is reserved for Task results",
+                start: in.span.start,
+                end: in.span.end
+            }
+        }
+    }
+
+    return {
+        path: res.path
+    }
+}

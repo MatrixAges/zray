@@ -1,0 +1,42 @@
+import integers from "std:integer"
+
+import appendContainers from "./add_cont"
+
+import type { SpanSite } from "../solve/span_site"
+import type { Reject, State } from "./model"
+
+export type Input = {
+    state: State,
+    target: u32,
+    list: bool,
+    site: SpanSite
+}
+
+export type Result = {
+    state: State,
+    child: u32,
+    reject?: Reject
+}
+
+export type Output = {
+    state: State,
+    child: u32,
+    container: u32
+}
+
+export default function (in: Input): Output {
+    const child: u32 = integers.narrow(in.state.buf.core.parents.length)
+
+    const built = appendContainers({
+        state: in.state,
+        list: in.list,
+        count: 1,
+        site: in.site
+    })
+
+    return {
+        state: built.state,
+        child,
+        container: built.id
+    }
+}

@@ -1,0 +1,87 @@
+<Module>
+    <Type from="model" as="M" />
+    <Type from="../graph/span_model" as="S" />
+    <Type from="../../../../zx/frontend/parser/expressions/state/model" as="Syntax" />
+
+    <Args
+        in={{
+            loop: M.LoopState,
+            stack: M.Frame[],
+            tree: Syntax.ExprTree,
+            node_idx: u64,
+            expected?: u32,
+            hint?: u32,
+            implicit_input: bool,
+            span: S.Span
+        }}
+        out={M.LoopState}
+    />
+
+    <If on={$in.tree.nodes[$in.node_idx].kind == Syntax.ExprKind.Identifier}>
+        <If on={!$in.implicit_input}>
+            <Call
+                fn="stack/fail_state"
+                in={[
+                    $in.loop,
+                    {
+                        type_construction: false,
+                        code: "name",
+                        message: "flow value is not defined in this scope",
+                        start: $in.span.start,
+                        end: $in.span.end
+                    }
+                ]}
+            />
+
+            <Return value={$ctx.fail_state} />
+        </If>
+
+        <Call
+            fn="stack/finish_state"
+            in={[
+                {
+                    ...$in.loop,
+                    input_used: true
+                },
+                $in.stack,
+                [],
+                $in.loop.env.input_node
+            ]}
+        />
+
+        <Return value={$ctx.finish_state} />
+    </If>
+
+    <Call fn="is_compound" in={$in.tree.nodes[$in.node_idx].kind} />
+
+    <If on={$ctx.is_compound}>
+        <Call
+            module="eval_node_compound"
+            in={{
+                loop: $in.loop,
+                stack: $in.stack,
+                tree: $in.tree,
+                node_idx: $in.node_idx,
+                expected: $in.expected,
+                hint: $in.hint,
+                span: $in.span
+            }}
+        />
+
+        <Return value={$ctx.eval_node_compound} />
+    </If>
+
+    <Call
+        module="eval_node_leaf"
+        in={{
+            loop: $in.loop,
+            stack: $in.stack,
+            tree: $in.tree,
+            node_idx: $in.node_idx,
+            expected: $in.expected,
+            span: $in.span
+        }}
+    />
+
+    <Return value={$ctx.eval_node_leaf} />
+</Module>

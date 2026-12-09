@@ -1,0 +1,19 @@
+import type { ModuleInput } from "../model"
+
+export type Input = [ModuleInput, u64, u64]
+
+export type Output = {
+    case_row: u64,
+    attr?: u64
+}
+
+export default function (in: Input): Output {
+    const [mod, sel_row, label_row] = in
+
+    const case_row = mod.selections[sel_row].case_first + label_row
+
+    return {
+        case_row,
+        attr: mod.cases[case_row].attr
+    }
+}

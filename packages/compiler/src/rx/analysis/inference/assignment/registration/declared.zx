@@ -1,27 +1,30 @@
 import type { Result as Registration } from "../../known/workflow"
-import type { Cursor as Output } from "./workflow"
+import type { LoopWork as Output } from "./workflow"
 
 export type Input = [Output, Registration]
 
 export default function (in: Input): Output {
-    const [cursor, registered] = in
+    const [work, registered] = in
+    const { status } = work
 
     const declared = registered.created.map(type_id => ({
         type_id,
-        span_index: cursor.next
+        span_index: work.next
     }))[0]
 
     const action = registered.failure
 
     return {
-        ...cursor,
-        table: registered.table,
-        declared: cursor.declared.concat(declared)[0],
-        failure: match {
-            action == null => null,
-            _ => {
-                action,
-                span_index: cursor.next
+        ...work,
+        status: {
+            ...status,
+            declared: status.declared.concat(declared)[0],
+            failure: match {
+                action == null => null,
+                _ => {
+                    action,
+                    span_index: work.next
+                }
             }
         }
     }

@@ -1,0 +1,255 @@
+<Module>
+    <Type from="model" as="M" />
+    <Type from="flow/model" as="Ops" />
+    <Type from="../../flow/traversal/operation" as="TraversalOp" />
+    <Type from="../../../inference/solve/span_site" as="Site" />
+
+    <Args
+        in={{
+            collect: M.CollectState,
+            flow: M.FlowState,
+            mod: M.ModuleInput,
+            void_type: u32,
+            prepare_call?: u64,
+            commit_call?: TraversalOp.CommitCall
+        }}
+        out={Ops.EffectState}
+    />
+
+    <If on={$in.prepare_call != null}>
+        <Call
+            fn="flow/call_spec"
+            in={[
+                $in.mod,
+                $in.prepare_call
+            ]}
+        />
+
+        <If on={$ctx.call_spec.callee_module != null}>
+            <Return
+                value={{
+                    collect: $in.collect,
+                    flow: {
+                        ...$in.flow,
+                        call_row: $in.prepare_call,
+                        call_input:
+                            $in.collect.ports.inputs[$ctx.call_spec.callee_module],
+                        call_span: {
+                            start: $ctx.call_spec.span_start,
+                            end: $ctx.call_spec.span_start
+                        },
+                        reply: {
+                            call_prepared: {
+                                flag: $ctx.call_spec.input_attr != null
+                            }
+                        }
+                    }
+                }}
+            />
+        </If>
+
+        <Call
+            module="../../../inference/graph/known"
+            in={{
+                state: $in.collect.state,
+                types: [
+                    $in.mod.calls[$in.prepare_call].sig_input
+                ],
+                site: {
+                    source: Site.SpanSource.Node,
+                    row: 0
+                }
+            }}
+        />
+
+        <Call
+            fn="flow/resolve_graph_reject"
+            in={{
+                spans: $in.collect.spans,
+                state: $ctx.known.state,
+                reject: $ctx.known.reject,
+                fallback: {
+                    start: $in.mod.calls[$in.prepare_call].span_start,
+                    end: $in.mod.calls[$in.prepare_call].span_start
+                }
+            }}
+        />
+
+        <Return
+            value={{
+                collect: {
+                    ...$in.collect.omit([
+                        "state",
+                        "spans",
+                        "reject"
+                    ]),
+                    state: $ctx.resolve_graph_reject.state,
+                    spans: $ctx.resolve_graph_reject.spans,
+                    reject: $ctx.resolve_graph_reject.reject
+                },
+                flow: {
+                    ...$in.flow,
+                    call_row: $in.prepare_call,
+                    call_input: $ctx.known.value,
+                    call_span: {
+                        start: $in.mod.calls[$in.prepare_call].span_start,
+                        end: $in.mod.calls[$in.prepare_call].span_start
+                    },
+                    reply: {
+                        call_prepared: {
+                            flag:
+                                $in.mod.calls[$in.prepare_call].input_attr !=
+                                null
+                        }
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.commit_call != null}>
+        <If on={!$in.commit_call.has_input}>
+            <Call
+                module="../../../inference/graph/known"
+                in={{
+                    state: $in.collect.state,
+                    types: [
+                        $in.void_type
+                    ],
+                    site: {
+                        source: Site.SpanSource.Node,
+                        row: 0
+                    }
+                }}
+            />
+
+            <Call
+                fn="flow/resolve_graph_reject"
+                in={{
+                    spans: $in.collect.spans,
+                    state: $ctx.known.state,
+                    reject: $ctx.known.reject,
+                    fallback: $in.flow.call_span
+                }}
+            />
+
+            <If on={$ctx.resolve_graph_reject.reject != null}>
+                <Return
+                    value={{
+                        collect: {
+                            ...$in.collect.omit([
+                                "state",
+                                "spans",
+                                "reject"
+                            ]),
+                            state: $ctx.resolve_graph_reject.state,
+                            spans: $ctx.resolve_graph_reject.spans,
+                            reject: $ctx.resolve_graph_reject.reject
+                        },
+                        flow: $in.flow
+                    }}
+                />
+            </If>
+
+            <Call
+                module="effect_call_void_unify"
+                in={{
+                    collect: {
+                        ...$in.collect.omit([
+                            "state",
+                            "spans"
+                        ]),
+                        state: $ctx.resolve_graph_reject.state,
+                        spans: $ctx.resolve_graph_reject.spans
+                    },
+                    flow: $in.flow,
+                    mod: $in.mod,
+                    commit_call: $in.commit_call,
+                    void_node: $ctx.known.value
+                }}
+            />
+
+            <Return value={$ctx.effect_call_void_unify} />
+        </If>
+
+        <Call
+            fn="flow/call_spec"
+            in={[
+                $in.mod,
+                $in.flow.call_row
+            ]}
+        />
+
+        <If on={$ctx.call_spec.input_attr != null}>
+            <If on={$ctx.call_spec.getters.names.length > 0}>
+                <Call
+                    module="flow_getters"
+                    in={{
+                        state: $in.collect.state,
+                        spans: $in.collect.spans,
+                        bindings: $in.flow.bindings,
+                        getters: $ctx.call_spec.getters,
+                        idx: 0,
+                        span: {
+                            start: 0,
+                            end: 0
+                        }
+                    }}
+                />
+
+                <Return
+                    value={{
+                        collect: {
+                            ...$in.collect.omit([
+                                "state",
+                                "spans"
+                            ]),
+                            state: $ctx.flow_getters.state,
+                            spans: $ctx.flow_getters.spans
+                        },
+                        flow: {
+                            ...$in.flow.omit([
+                                "bindings"
+                            ]),
+                            bindings: $ctx.flow_getters.bindings,
+                            eval_req: {
+                                target: M.ExprTarget.CallArg,
+                                attr_idx: $ctx.call_spec.input_attr,
+                                expected: $in.flow.call_input,
+                                row: $in.flow.call_row,
+                                span: $in.flow.call_span,
+                                parallel: $in.commit_call.parallel,
+                                commit_bindings: $in.commit_call.bindings
+                            }
+                        }
+                    }}
+                />
+            </If>
+
+            <Return
+                value={{
+                    collect: $in.collect,
+                    flow: {
+                        ...$in.flow,
+                        eval_req: {
+                            target: M.ExprTarget.CallArg,
+                            attr_idx: $ctx.call_spec.input_attr,
+                            expected: $in.flow.call_input,
+                            row: $in.flow.call_row,
+                            span: $in.flow.call_span,
+                            parallel: $in.commit_call.parallel,
+                            commit_bindings: $in.commit_call.bindings
+                        }
+                    }
+                }}
+            />
+        </If>
+    </If>
+
+    <Return
+        value={{
+            collect: $in.collect,
+            flow: $in.flow
+        }}
+    />
+</Module>

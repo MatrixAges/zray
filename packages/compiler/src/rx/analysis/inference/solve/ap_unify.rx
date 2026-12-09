@@ -1,0 +1,29 @@
+<Module>
+    <Type from="ap_mod" as="Ap" />
+
+    <Args in={Ap.ApplyState} out={Ap.ApplyState} />
+
+    <If on={$in.outcome.unify != null && $in.outcome.unify.items.length != 0}>
+        <Call
+            fn="ap_uinit"
+            in={{
+                state: $in.state,
+                items: $in.outcome.unify.items
+            }}
+        />
+
+        <Loop on={$in.running}>
+            <Call module="ap_uitem" />
+        </Loop>
+
+        <Return
+            value={{
+                ...$in,
+                state: $ctx.ap_uitem.state,
+                reject: $ctx.ap_uitem.reject
+            }}
+        />
+    </If>
+
+    <Return value={$in} />
+</Module>

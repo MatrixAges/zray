@@ -1,0 +1,35 @@
+import sourceSpan from "../source_span"
+
+import type { ExprRequest, ExprResult } from "../model"
+
+export type Input = ExprRequest
+
+export type Output = ExprResult
+
+export default function (in: Input): Output {
+    const attr = in.env.attr
+
+    const span = sourceSpan([
+        attr,
+        in.env.span_offset,
+        attr.span_start,
+        attr.span_end
+    ])
+
+    return {
+        state: in.state,
+        spans: in.spans,
+        nonnull: in.nonnull,
+        outcome: {
+            input_used: false,
+            value: 0,
+            reject: {
+                type_construction: false,
+                code: attr.diag_code ?? "syntax",
+                message: attr.diag_message ?? "invalid expression",
+                start: span.start,
+                end: span.end
+            }
+        }
+    }
+}

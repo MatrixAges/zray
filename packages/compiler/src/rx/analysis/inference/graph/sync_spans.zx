@@ -1,0 +1,61 @@
+import type { CollectSpans, Span } from "./span_model"
+
+export type Input = {
+    spans: CollectSpans,
+    nodes_len: u64,
+    assigns_len: u64,
+    lengths_len: u64,
+    span: Span
+}
+
+export type Output = CollectSpans
+
+export default function (in: Input): Output {
+    const { spans, nodes_len, assigns_len, lengths_len, span } = in
+
+    const next_nodes = match {
+        spans.nodes.length >= nodes_len => spans.nodes,
+        _ => loop({
+            items: spans.nodes
+        }, {
+            while: s => s.items.length < nodes_len,
+            next: s => {
+                s.items = s.items.push(span)[0]
+            },
+            return: s => s.items
+        })
+    }
+
+    const next_assignments = match {
+        spans.assignments.length >= assigns_len => spans.assignments,
+        _ => loop({
+            items: spans.assignments
+        }, {
+            while: s => s.items.length < assigns_len,
+            next: s => {
+                s.items = s.items.push(span)[0]
+            },
+            return: s => s.items
+        })
+    }
+
+    const next_lengths = match {
+        spans.lengths.length >= lengths_len => spans.lengths,
+        _ => loop({
+            items: spans.lengths
+        }, {
+            while: s => s.items.length < lengths_len,
+            next: s => {
+                s.items = s.items.push(span)[0]
+            },
+            return: s => s.items
+        })
+    }
+
+    return {
+        ...spans,
+        nodes: next_nodes,
+        assignments: next_assignments,
+        lengths: next_lengths
+    }
+}

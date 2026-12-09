@@ -1,0 +1,90 @@
+import type { State as Known } from "core/integer/map/model"
+import type { Tables } from "core/type_table/model"
+import type {
+    TypeHashIndex
+} from "../../../../zx/analysis/semantic/types/index/model"
+import type { Storage } from "../fields/shape"
+import type { SpanSite } from "../solve/span_site"
+import type { PendingState } from "../solve/views"
+import type { Kind } from "../unification/model"
+import type { WatchView } from "../watchlist/model"
+
+export type NodeCore = {
+    parents: u32[],
+    kinds: Kind[],
+    arguments: u32[],
+    members: u32[][],
+    fields: Storage?[]
+}
+
+export type NodeMeta = {
+    allowed: u16?[],
+    fallback: u8?[],
+    readiness_keys: u32?[],
+    ranks: u8[],
+    readiness_producers: bool[]
+}
+
+export type GraphBuf = {
+    core: NodeCore,
+    meta: NodeMeta,
+    known: Known,
+    assignment_keys: u64[],
+    assignment_buckets: u32[]
+}
+
+export type SiteBase = {
+    nodes: u64,
+    assignments: u64,
+    lengths: u64
+}
+
+export type SpanSites = {
+    base: SiteBase,
+    node_sites: SpanSite[],
+    assign_sites: SpanSite[],
+    length_sites: SpanSite[]
+}
+
+export type Env = {
+    tables: Tables,
+    base_index?: TypeHashIndex,
+    void_type: u32,
+    has_objects: bool
+}
+
+export type Rev = {
+    revision: u64,
+    void_revision: u64,
+    object_revision: u64,
+    object_topology: u64
+}
+
+export type MetaState = {
+    env: Env,
+    rev: Rev,
+    sites: SpanSites
+}
+
+export type State = {
+    buf: GraphBuf,
+    pending: PendingState,
+    watch: WatchView,
+    meta: MetaState
+}
+
+export type Reject = {
+    type_construction: bool,
+    code: string,
+    message: string,
+    site: SpanSite
+}
+
+export type NodeSpec = {
+    kind: Kind,
+    argument: u32,
+    members: u32[],
+    field_storage?: Storage,
+    allowed?: u16,
+    fallback?: u8
+}

@@ -1,0 +1,28 @@
+import type { State } from "../graph/model"
+
+export type Input = {
+    state: State,
+    value: u32,
+    emit: bool
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    if (!in.emit) {
+        return in.state
+    }
+
+    const prev_b = in.state.pending.bindings
+
+    return {
+        ...in.state,
+        pending: {
+            ...in.state.pending,
+            bindings: {
+                ...prev_b,
+                uses: prev_b.uses.push(in.value)[0]
+            }
+        }
+    }
+}

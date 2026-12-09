@@ -1,0 +1,24 @@
+import sourceSpan from "../source_span"
+
+import type {
+    ExprTree
+} from "../../../../../zx/frontend/parser/expressions/state/model"
+import type { Span } from "../../graph/span_model"
+import type { ExprEnv } from "../model"
+
+export type Input = [ExprEnv, ExprTree, u64]
+
+export type Output = Span
+
+export default function (in: Input): Output {
+    const [env, tree, node_idx] = in
+
+    const s = tree.nodes[node_idx].span
+
+    return sourceSpan([
+        env.attr,
+        env.span_offset,
+        s.start,
+        s.end
+    ])
+}

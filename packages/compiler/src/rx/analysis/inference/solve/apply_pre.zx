@@ -1,0 +1,52 @@
+import extent from "../graph/extent"
+import applyWatch from "../graph/watch_upd"
+
+import type { Extent } from "../fields/view"
+import type { ApplyState, DriverState as Input } from "./ap_mod"
+
+export type Output = ApplyState
+
+export default function (in: Input): Output {
+    const { state, outcome } = in
+
+    const next_watch = match {
+        outcome.watch_update != null => applyWatch([
+            state.watch,
+            outcome.watch_update
+        ]),
+        _ => state.watch
+    }
+
+    const mark = outcome.mark_index
+
+    const next_resolved = match {
+        mark != null => state.pending.indexes.resolved.with(mark, true),
+        _ => state.pending.indexes.resolved
+    }
+
+    const next_state = {
+        ...state,
+        watch: next_watch,
+        pending: {
+            ...state.pending,
+            indexes: {
+                ...state.pending.indexes,
+                resolved: next_resolved
+            }
+        }
+    }
+
+    const before_extent: Extent? = match {
+        outcome.extent_node != null => extent([
+            next_state,
+            outcome.extent_node
+        ]),
+        _ => null
+    }
+
+    return {
+        state: next_state,
+        before_extent,
+        outcome
+    }
+}

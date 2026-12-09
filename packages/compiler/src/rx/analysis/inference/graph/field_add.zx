@@ -1,0 +1,103 @@
+import integers from "std:integer"
+
+import { Kind } from "../unification/model"
+import appendNode from "./add_node"
+import resolveSite from "./site"
+
+import type { Storage } from "../fields/shape"
+import type { ApplyInput, Output as Result } from "./field_mod"
+
+export type Input = ApplyInput
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const { state, root_id, outcome, site } = in
+
+    const origin = resolveSite([
+        state.meta.sites,
+        site
+    ])
+
+    const empty_u32: u32[] = []
+    const empty_strings: string[] = []
+
+    const added = appendNode([
+        state,
+        {
+            kind: Kind.Unknown,
+            argument: 0,
+            members: empty_u32
+        },
+        origin
+    ])
+
+    const { core, meta } = added.state.buf
+
+    const root_idx = integers.widen(root_id)
+    const prev_kind = core.kinds[root_idx]
+    const old_storage = core.fields[root_idx]
+
+    const prev_members: u32[] = match {
+        prev_kind == Kind.Object => core.members[root_idx],
+        _ => empty_u32
+    }
+
+    const prev_names: string[] = match {
+        prev_kind == Kind.Object && old_storage != null =>
+            old_storage.names.slice(0, prev_members.length),
+        _ => empty_strings
+    }
+
+    const next_members = prev_members.push(added.id)[0]
+    const next_names = prev_names.push(outcome.name ?? "")[0]
+
+    const next_storage: Storage? = {
+        names: next_names,
+        published: next_names.length
+    }
+
+    const obj_rev: u64 = match {
+        meta.readiness_keys[root_idx] != null && prev_kind == Kind.Known => 1,
+        _ => 0
+    }
+
+    const watch_root = prev_kind != Kind.Object &&
+        (prev_kind == Kind.Unknown || prev_kind == Kind.Sequence)
+
+    const next_events = match {
+        watch_root => added.state.watch.events.push(root_id)[0],
+        _ => added.state.watch.events
+    }
+
+    const prev_rev = added.state.meta.rev
+
+    return {
+        state: {
+            ...added.state,
+            buf: {
+                ...added.state.buf,
+                core: {
+                    ...core,
+                    kinds: core.kinds.with(root_idx, Kind.Object),
+                    arguments: core.arguments.with(root_idx, 0),
+                    members: core.members.with(root_idx, next_members),
+                    fields: core.fields.with(root_idx, next_storage)
+                }
+            },
+            watch: {
+                ...added.state.watch,
+                events: next_events
+            },
+            meta: {
+                ...added.state.meta,
+                rev: {
+                    ...prev_rev,
+                    object_revision: prev_rev.object_revision + obj_rev,
+                    revision: prev_rev.revision + (outcome.revise ? 1 : 0)
+                }
+            }
+        },
+        value: added.id
+    }
+}

@@ -1,0 +1,61 @@
+<Module>
+    <Type from="bind/model" as="Bind" />
+
+    <Args in={Bind.BindRequest} out={Bind.BindOutcome} />
+
+    <Call
+        fn="../../../inference/scope/register"
+        in={{
+            graph: {
+                nodes: {
+                    parents: $in.state.buf.core.parents,
+                    kinds: $in.state.buf.core.kinds,
+                    arguments: $in.state.buf.core.arguments,
+                    members: $in.state.buf.core.members,
+                    fields: $in.state.buf.core.fields,
+                    allowed: $in.state.buf.meta.allowed,
+                    fallback: $in.state.buf.meta.fallback,
+                    readiness_keys: $in.state.buf.meta.readiness_keys,
+                    ranks: $in.state.buf.meta.ranks,
+                    readiness_producers: $in.state.buf.meta.readiness_producers
+                },
+                tables: $in.state.meta.env.tables,
+                known: $in.state.buf.known,
+                assignment_keys: $in.state.buf.assignment_keys,
+                assignment_buckets: $in.state.buf.assignment_buckets,
+                base_index: $in.state.meta.env.base_index
+            },
+            active: {
+                names: $in.active_names,
+                values: $in.active_values
+            },
+            incoming: {
+                names: $in.in_names,
+                values: $in.in_values
+            },
+            parallel: $in.parallel
+        }}
+    />
+
+    <Call
+        fn="bind/init_loop"
+        in={{
+            req: $in,
+            deferred: $ctx.register.deferred,
+            conflict_row: $ctx.register.conflict_row,
+            accepted: $ctx.register.accepted
+        }}
+    />
+
+    <Loop
+        on={$in.conflict_span == null &&
+            $in.reject == null &&
+            $in.idx < $in.deferred.length}
+    >
+        <Call module="bind_unify_step" />
+    </Loop>
+
+    <Call fn="bind/finish_loop" />
+
+    <Return value={$ctx.finish_loop} />
+</Module>

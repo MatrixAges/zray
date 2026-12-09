@@ -2,8 +2,6 @@ const std = @import("std");
 const rx = @import("rx");
 const zx = @import("zx");
 const Module = @import("../module.zig");
-const Graph = @import("../inference/types.zig");
-const Ports = @import("constraints.zig").Ports;
 
 pub const Signature = struct {
     input_type: zx.ir.TypeId,
@@ -32,42 +30,6 @@ pub const Table = struct {
             .bindings = .{ .names = self.names[first..end], .types = @ptrCast(self.binding_types[first..end]) },
             .tasks = @ptrCast(self.task_types[task_first..task_end]),
         };
-    }
-};
-
-pub fn borrow(ports: Ports, requests: Requests) Table {
-    if (ports.len == 0) return .{};
-
-    const bindings = requests.bindings.slice();
-
-    return .{
-        .inputs = @ptrCast(ports.items(.input)),
-        .outputs = @ptrCast(ports.items(.output)),
-        .binding_ends = ports.items(.binding_end),
-        .task_ends = ports.items(.task_end),
-        .names = bindings.items(.name),
-        .binding_types = @ptrCast(bindings.items(.value)),
-        .task_types = requests.tasks.items,
-    };
-}
-
-pub const Requests = struct {
-    const Binding = struct { name: []const u8, value: Graph.Id };
-
-    bindings: std.MultiArrayList(Binding) = .empty,
-    tasks: std.ArrayList(u32) = .empty,
-    /// Task ids follow declaration order. Nested tasks publish their bindings in completion order.
-    pub fn recordTask(self: *@This(), allocator: std.mem.Allocator, first: usize, id: usize, binding: usize) std.mem.Allocator.Error!void {
-        const row = std.math.add(usize, first, id) catch return error.OutOfMemory;
-        const position = std.math.cast(u32, binding) orelse return error.OutOfMemory;
-
-        if (row >= self.tasks.items.len) {
-            const end = std.math.add(usize, row, 1) catch return error.OutOfMemory;
-
-            try self.tasks.resize(allocator, end);
-        }
-
-        self.tasks.items[row] = position;
     }
 };
 

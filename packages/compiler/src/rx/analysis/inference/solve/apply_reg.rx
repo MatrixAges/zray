@@ -1,0 +1,101 @@
+<Module>
+    <Type from="model" as="Solve" />
+    <Type from="ap_mod" as="Ap" />
+
+    <Args in={Ap.ApplyState} out={Ap.ApplyState} />
+
+    <If on={$in.outcome.register != null}>
+        <Switch on={$in.outcome.register.mode}>
+            <Case value={Solve.RegisterMode.Payload}>
+                <Call
+                    module="../graph/known"
+                    in={{
+                        state: $in.state,
+                        types: $in.outcome.register.types,
+                        budget: $in.outcome.register.budget,
+                        site: $in.outcome.register.site
+                    }}
+                />
+
+                <If on={$ctx.known.reject == null}>
+                    <Return
+                        value={{
+                            ...$in,
+                            state: $ctx.known.state,
+                            reply: {
+                                registered: {
+                                    id: $ctx.known.value,
+                                    remaining: $ctx.known.remaining ?? 0
+                                }
+                            }
+                        }}
+                    />
+                </If>
+
+                <Return
+                    value={{
+                        ...$in,
+                        state: $ctx.known.state,
+                        reject: $ctx.known.reject
+                    }}
+                />
+            </Case>
+
+            <Case value={Solve.RegisterMode.Source}>
+                <Call
+                    module="../graph/known"
+                    in={{
+                        state: $in.state,
+                        types: [
+                            $in.outcome.register.types[0]
+                        ],
+                        site: $in.outcome.register.site
+                    }}
+                />
+
+                <If on={$ctx.known.reject == null}>
+                    <Return
+                        value={{
+                            ...$in,
+                            state: $ctx.known.state,
+                            reply: {
+                                objects: {
+                                    id: $ctx.known.value
+                                }
+                            }
+                        }}
+                    />
+                </If>
+
+                <Return
+                    value={{
+                        ...$in,
+                        state: $ctx.known.state,
+                        reject: $ctx.known.reject
+                    }}
+                />
+            </Case>
+
+            <Default>
+                <Call
+                    module="../graph/known"
+                    in={{
+                        state: $in.state,
+                        types: $in.outcome.register.types,
+                        site: $in.outcome.register.site
+                    }}
+                />
+
+                <Return
+                    value={{
+                        ...$in,
+                        state: $ctx.known.state,
+                        reject: $ctx.known.reject
+                    }}
+                />
+            </Default>
+        </Switch>
+    </If>
+
+    <Return value={$in} />
+</Module>

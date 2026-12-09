@@ -1,0 +1,67 @@
+import extent from "../graph/extent"
+import { Action } from "./model"
+
+import type { Extent } from "../fields/view"
+import type { State } from "../graph/model"
+import type { ApplyState as Input, DriverState } from "./ap_mod"
+import type { RejectEffect } from "./model"
+
+export type Output = DriverState
+
+export default function (in: Input): Output {
+    const { state, before_extent, outcome, reply, reject } = in
+
+    if (reject != null) {
+        const rej: RejectEffect = reject
+
+        return {
+            state,
+            outcome: {
+                ...outcome,
+                running: false,
+                action: Action.Reject,
+                reject: rej
+            }
+        }
+    }
+
+    const ext_node = outcome.extent_node
+
+    const after: Extent? = match {
+        ext_node != null => extent([
+            state,
+            ext_node
+        ]),
+        _ => null
+    }
+
+    const changed = match {
+        after != null && before_extent != null =>
+            after.kind != before_extent.kind || after.count != before_extent.count,
+        _ => false
+    }
+
+    const next_state: State = match {
+        changed => {
+            ...state,
+            meta: {
+                ...state.meta,
+                rev: {
+                    ...state.meta.rev,
+                    revision: state.meta.rev.revision + 1
+                }
+            }
+        },
+        _ => state
+    }
+
+    return {
+        state: next_state,
+        reply,
+        outcome: {
+            running: true,
+            action: Action.Step,
+            cursor: outcome.cursor
+        }
+    }
+}

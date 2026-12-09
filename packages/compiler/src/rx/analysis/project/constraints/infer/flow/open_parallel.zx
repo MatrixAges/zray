@@ -1,0 +1,36 @@
+import integers from "std:integer"
+
+import type { Span } from "../../../../inference/graph/span_model"
+import type { FlowState, ModuleInput } from "../model"
+
+export type Input = {
+    mod: ModuleInput,
+    flow: FlowState,
+    item: u32
+}
+
+export type Output = FlowState
+
+export default function (in: Input): Output {
+    const empty_strings: string[] = []
+    const empty_u32: u32[] = []
+    const empty_spans: Span[] = []
+    const unit = in.mod.groups[integers.widen(in.item)]
+
+    return {
+        ...in.flow,
+        parallels: in.flow.parallels.push({
+            names: empty_strings,
+            values: empty_u32,
+            spans: empty_spans
+        })[0],
+        opened: {
+            first: unit.first,
+            count: unit.count,
+            target_first: 0,
+            labels: in.mod.opened.labels,
+            label_kinds: null,
+            parent: null
+        }
+    }
+}

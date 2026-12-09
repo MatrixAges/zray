@@ -30,8 +30,8 @@ export default function (in: Input): Output {
         inferred_count: object ? values.length : 0,
         inferred: match {
             fields != null => ({
-                names: fields.names.slice(0, values.length),
-                values,
+                names: fields.names.slice(0, values.length).map(name => name)[0],
+                values: values.map(item => item)[0],
                 capacity: fields.names.length,
                 published: fields.published
             }),

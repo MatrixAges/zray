@@ -1,0 +1,52 @@
+import resolveSpan from "../../../../inference/graph/resolve_span"
+import syncSpans from "../../../../inference/graph/sync_spans"
+
+import type {
+    Reject as GraphReject,
+    State as GraphState
+} from "../../../../inference/graph/model"
+import type {
+    CollectSpans,
+    Span,
+    SpanReject
+} from "../../../../inference/graph/span_model"
+
+export type Input = {
+    spans: CollectSpans,
+    state: GraphState,
+    reject?: GraphReject,
+    fallback: Span
+}
+
+export type Output = {
+    state: GraphState,
+    spans: CollectSpans,
+    reject?: SpanReject
+}
+
+export default function (in: Input): Output {
+    const synced = syncSpans({
+        spans: in.spans,
+        nodes_len: in.state.buf.core.parents.length,
+        assigns_len: in.state.pending.assignments.left.length,
+        lengths_len: in.state.pending.lengths.targets.length,
+        span: in.fallback
+    })
+
+    if (in.reject == null) {
+        return {
+            state: in.state,
+            spans: synced
+        }
+    }
+
+    return {
+        state: in.state,
+        spans: synced,
+        reject: resolveSpan([
+            synced,
+            in.state.meta.sites,
+            in.reject
+        ])
+    }
+}

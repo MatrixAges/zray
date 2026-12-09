@@ -1,0 +1,30 @@
+import type { Extent } from "../fields/view"
+import type { State as MutState } from "../graph/model"
+import type { RejectEffect, Reply, StepOutcome, UnifyItem } from "./model"
+
+export type DriverState = {
+    state: MutState,
+    reply?: Reply,
+    outcome: StepOutcome
+}
+
+export type ApplyState = {
+    state: MutState,
+    before_extent?: Extent,
+    outcome: StepOutcome,
+    reply?: Reply,
+    reject?: RejectEffect
+}
+
+export type StepOut = {
+    reply?: Reply,
+    outcome: StepOutcome
+}
+
+export type UnifyLoop = {
+    running: bool,
+    idx: u64,
+    items: UnifyItem[],
+    state: MutState,
+    reject?: RejectEffect
+}

@@ -1,0 +1,54 @@
+import { Kind } from "../unification/model"
+import appendNode from "./add_node"
+import resolveSite from "./site"
+
+import type { ApplyInput, Output as Result } from "./field_mod"
+
+export type Input = ApplyInput
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const { state, target, site } = in
+
+    const origin = resolveSite([
+        state.meta.sites,
+        site
+    ])
+
+    const empty_u32: u32[] = []
+
+    const added = appendNode([
+        state,
+        {
+            kind: Kind.Unknown,
+            argument: 0,
+            members: empty_u32
+        },
+        origin
+    ])
+
+    const lengths = added.state.pending.lengths
+
+    return {
+        state: {
+            ...added.state,
+            pending: {
+                ...added.state.pending,
+                lengths: {
+                    targets: lengths.targets.push(target)[0],
+                    values: lengths.values.push(added.id)[0]
+                }
+            },
+            meta: {
+                ...added.state.meta,
+                sites: {
+                    ...added.state.meta.sites,
+                    length_sites:
+                        added.state.meta.sites.length_sites.push(origin)[0]
+                }
+            }
+        },
+        value: added.id
+    }
+}

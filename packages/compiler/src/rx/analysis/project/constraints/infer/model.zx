@@ -1,0 +1,214 @@
+import type { Tables } from "core/type_table/model"
+import type { ReadColumn } from "memory"
+import type {
+    Plan
+} from "../../../../../zx/analysis/semantic/merging/publication/model"
+import type {
+    Cache
+} from "../../../../../zx/analysis/semantic/resolving/model"
+import type {
+    TypeHashIndex
+} from "../../../../../zx/analysis/semantic/types/index/model"
+import type { ParsedAttr, Scalars, ScopeBindings } from "../../../inference/expr/model"
+import type { State as GraphState } from "../../../inference/graph/model"
+import type {
+    CollectSpans,
+    Span,
+    SpanReject
+} from "../../../inference/graph/span_model"
+import type { NodeColumns } from "../../../inference/solve/views"
+import type {
+    Opened as FlowOpened,
+    Plan as FlowPlan,
+    Walk as FlowWalk
+} from "../../flow/traversal/model"
+import type {
+    Pending as FlowPending,
+    Reply as FlowReply
+} from "../../flow/traversal/operation"
+import type { Table as SignaturesTable } from "../../signatures/model"
+import type { Request as PortsRequest } from "../ports/model"
+
+export type GetterList = {
+    names: string[],
+    types: u32[]
+}
+
+export type GroupSpec = {
+    first: u32,
+    count: u32
+}
+
+export type SelectionSpec = {
+    subject_attr: u64,
+    case_first: u64,
+    case_count: u32,
+    label_kinds: u8[]
+}
+
+export type CaseSpec = {
+    attr?: u64,
+    body_first: u32,
+    body_count: u32
+}
+
+export type CallSpec = {
+    input_attr?: u64,
+    span_start: u64,
+    callee_module?: u64,
+    sig_input: u32,
+    sig_output: u32,
+    getters: GetterList,
+    result_name: string,
+    result_span: Span
+}
+
+export type TaskSpec = {
+    output_attr?: u64,
+    span_start: u64,
+    task_id: u32,
+    has_id: bool,
+    body_first: u32,
+    body_count: u32,
+    result_name: string,
+    result_span: Span
+}
+
+export type ModuleInput = {
+    plan: FlowPlan,
+    opened: FlowOpened,
+    task_has_output: bool[],
+    case_count: u64,
+    span_offset: u64,
+    aliases: Cache,
+    attrs: ParsedAttr[],
+    return_attrs: u64[],
+    groups: GroupSpec[],
+    selections: SelectionSpec[],
+    cases: CaseSpec[],
+    calls: CallSpec[],
+    tasks: TaskSpec[],
+    deferred_shortcut: bool,
+    shortcut_target: u64,
+    shortcut_name: string,
+    shortcut_span: Span
+}
+
+export type InferRequest = {
+    tables: Tables,
+    base_index?: TypeHashIndex,
+    scalars: Scalars,
+    void_type: u32,
+    ports_request: PortsRequest,
+    shortcuts: ReadColumn,
+    modules: ModuleInput[]
+}
+
+export type PortsState = {
+    inputs: u32[],
+    outputs: u32[],
+    binding_ends: u64[],
+    task_ends: u64[],
+    binding_names: string[],
+    binding_values: u32[],
+    task_offsets: u32[],
+    fixed: bool[],
+    edges_left: u32[],
+    edges_right: u32[],
+    unused: u64
+}
+
+export enum ExprTarget {
+    None,
+    Return,
+    Selection,
+    CaseLabel,
+    CallArg,
+    TaskOutput
+}
+
+export type ExprPending = {
+    target: ExprTarget,
+    attr_idx: u64,
+    expected?: u32,
+    row: u64,
+    span: Span,
+    parallel: bool,
+    commit_bindings: u64
+}
+
+export type FlowState = {
+    row: u64,
+    output: u32,
+    returned: bool,
+    input_used: bool,
+    binding_first: u64,
+    task_first: u64,
+    bindings: ScopeBindings,
+    nonnull: string[],
+    parallels: ScopeBindings[],
+    selections: u32[],
+    case_truths: bool?[],
+    opened: FlowOpened,
+    walk: FlowWalk,
+    pending?: FlowPending,
+    reply?: FlowReply,
+    eval_req?: ExprPending,
+    active_item: u64,
+    call_row: u64,
+    call_input: u32,
+    call_span: Span,
+    done: bool
+}
+
+export type FlowRest = {
+    row: u64,
+    output: u32,
+    returned: bool,
+    input_used: bool,
+    binding_first: u64,
+    task_first: u64,
+    bindings: ScopeBindings,
+    parallels: ScopeBindings[],
+    selections: u32[],
+    case_truths: bool?[],
+    opened: FlowOpened,
+    walk: FlowWalk,
+    pending?: FlowPending,
+    reply?: FlowReply,
+    eval_req?: ExprPending,
+    active_item: u64,
+    call_row: u64,
+    call_input: u32,
+    call_span: Span,
+    done: bool
+}
+
+export type CollectRest = {
+    ports: PortsState,
+    row: u64,
+    shortcut: bool,
+    case_truths: bool?[][],
+    reject?: SpanReject
+}
+
+export type CollectState = {
+    row: u64,
+    shortcut: bool,
+    state: GraphState,
+    spans: CollectSpans,
+    ports: PortsState,
+    case_truths: bool?[][],
+    reject?: SpanReject
+}
+
+export type InferOutcome = {
+    nodes: NodeColumns,
+    node_spans: Span[],
+    ports: SignaturesTable,
+    binding_names: string[],
+    case_truths: bool?[][],
+    reject?: SpanReject,
+    publication?: Plan,
+    base_index?: TypeHashIndex
+}

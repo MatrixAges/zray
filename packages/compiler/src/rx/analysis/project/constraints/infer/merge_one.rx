@@ -1,0 +1,37 @@
+<Module>
+    <Type from="bind/model" as="Merge" />
+
+    <Args in={Merge.MergeLoop} out={Merge.MergeLoop} />
+
+    <Call
+        module="bind_result"
+        in={{
+            state: $in.state,
+            collision_base: $in.spans.binding_collisions.length,
+            active_names: $in.bindings.names,
+            active_values: $in.bindings.values,
+            in_names: [
+                $in.outputs.names[$in.idx]
+            ],
+            in_values: [
+                $in.outputs.values[$in.idx]
+            ],
+            in_spans: [
+                $in.outputs.spans[$in.idx]
+            ],
+            parallel: false
+        }}
+    />
+
+    <Call
+        fn="bind/apply_merge_one"
+        in={{
+            loop: $in.omit([
+                "state"
+            ]),
+            out: $ctx.bind_result
+        }}
+    />
+
+    <Return value={$ctx.apply_merge_one} />
+</Module>

@@ -1,0 +1,22 @@
+import type { ScopeBindings } from "../../../../inference/expr/model"
+import type { Span } from "../../../../inference/graph/span_model"
+
+export type Input = {
+    parallels: ScopeBindings[],
+    name: string,
+    value: u32,
+    span: Span
+}
+
+export type Output = ScopeBindings[]
+
+export default function (in: Input): Output {
+    const last = in.parallels.length - 1
+    const top = in.parallels[last]
+
+    return in.parallels.with(last, {
+        names: top.names.push(in.name)[0],
+        values: top.values.push(in.value)[0],
+        spans: top.spans.push(in.span)[0]
+    })
+}

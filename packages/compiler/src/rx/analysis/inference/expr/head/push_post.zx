@@ -1,0 +1,29 @@
+import emptyFrame from "../empty_frame"
+import { FrameKind } from "../model"
+
+import type { Span } from "../../graph/span_model"
+import type { Frame } from "../model"
+
+export type Input = [u32?, bool, bool, Span]
+
+export type Output = Frame[]
+
+export default function (in: Input): Output {
+    const [expected, refined, require_pending, span] = in
+
+    const empty = !refined && !require_pending && expected == null
+
+    if (empty) {
+        return []
+    }
+
+    return [
+        {
+            ...emptyFrame(FrameKind.Post),
+            expected,
+            flag: refined,
+            flag2: require_pending,
+            span
+        }
+    ]
+}

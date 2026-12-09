@@ -1,0 +1,87 @@
+import integers from "std:integer"
+
+import type { WatchItem, WatchUpdate, WatchView } from "../watchlist/model"
+
+export type Input = [WatchView, WatchUpdate]
+
+export type Output = WatchView
+
+export default function (in: Input): Output {
+    const [watch, upd] = in
+
+    const seed = upd.seed
+
+    if (seed != null) {
+        return {
+            items: seed.items,
+            head: seed.head,
+            link: seed.link,
+            events: watch.events
+        }
+    }
+
+    const padded_head = loop(watch.head, {
+        while: head => head.length < upd.node_count,
+        next: head => { head = head.push(0)[0] }
+    })
+
+    const cleared_head = loop({
+        idx: 0,
+        head: padded_head
+    }, {
+        while: s => s.idx < upd.cleared_heads.length,
+        next: s => {
+            s.head = s.head.with(integers.widen(upd.cleared_heads[s.idx]), 0)
+            s.idx += 1
+        },
+        return: s => s.head
+    })
+
+    const relinked = loop({
+        idx: 0,
+        head: cleared_head,
+        link: watch.link
+    }, {
+        while: s => s.idx < upd.relinks.length,
+        next: s => {
+            const relink = upd.relinks[s.idx]
+            const item_slot = integers.widen(relink.item)
+            const root_slot = integers.widen(relink.root)
+
+            s.link = s.link.with(item_slot, s.head[root_slot])
+            s.head = s.head.with(root_slot, relink.item + 1)
+            s.idx += 1
+        },
+        return: s => s
+    })
+
+    const empty_items: WatchItem[] = []
+    const base_items = watch.items.length == 0 ? empty_items : watch.items
+
+    const appended = loop({
+        idx: 0,
+        items: base_items,
+        head: relinked.head,
+        link: relinked.link
+    }, {
+        while: s => s.idx < upd.appended.length,
+        next: s => {
+            const item = upd.appended[s.idx]
+            const idx: u32 = integers.narrow(s.items.length)
+            const root_slot = integers.widen(item.root)
+
+            s.items = s.items.push(item)[0]
+            s.link = s.link.push(s.head[root_slot])[0]
+            s.head = s.head.with(root_slot, idx + 1)
+            s.idx += 1
+        },
+        return: s => s
+    })
+
+    return {
+        items: appended.items,
+        head: appended.head,
+        link: appended.link,
+        events: watch.events
+    }
+}

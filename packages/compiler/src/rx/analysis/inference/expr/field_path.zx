@@ -1,0 +1,28 @@
+import writePath from "../../../../zx/analysis/binding_path/write"
+
+import type {
+    ExprNode
+} from "../../../../zx/frontend/parser/expressions/state/model"
+
+export type Input = {
+    source: string,
+    nodes: ExprNode[],
+    node: u64
+}
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const res = writePath({
+        source: in.source,
+        nodes: in.nodes,
+        node: in.node,
+        force_render: false
+    })
+
+    if (res == null) {
+        return null
+    }
+
+    return res.text
+}

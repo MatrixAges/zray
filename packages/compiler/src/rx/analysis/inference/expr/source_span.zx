@@ -1,0 +1,32 @@
+import mapOffset from "./map_offset"
+
+import type { Span } from "../graph/span_model"
+import type { ParsedAttr } from "./model"
+
+export type Input = [ParsedAttr, u64, u64, u64]
+
+export type Output = Span
+
+export default function (in: Input): Output {
+    const [attr, span_offset, start_val, end_val] = in
+
+    const start = mapOffset([
+        attr,
+        start_val,
+        false
+    ])
+
+    const end = match {
+        start_val == end_val => start,
+        _ => mapOffset([
+            attr,
+            end_val,
+            true
+        ])
+    }
+
+    return {
+        start: span_offset + start,
+        end: span_offset + end
+    }
+}

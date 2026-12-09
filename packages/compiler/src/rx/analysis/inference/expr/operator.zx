@@ -1,0 +1,50 @@
+import integers from "std:integer"
+import { BinaryOperator } from "core/expression_table/kinds"
+
+import { Operator } from "../../../../zx/frontend/parser/expressions/prepare/model"
+import { Form } from "../operators/model"
+import classify from "../scalar/classify"
+
+export type Input = Operator
+
+export type Output = {
+    form: Form,
+    allowed?: u16,
+    use_hint: bool
+}
+
+export default function (in: Input): Output {
+    const bin: BinaryOperator? = match in {
+        Operator.Coalesce => BinaryOperator.Coalesce,
+        Operator.Add => BinaryOperator.Add,
+        Operator.Subtract => BinaryOperator.Subtract,
+        Operator.Multiply => BinaryOperator.Multiply,
+        Operator.Divide => BinaryOperator.Divide,
+        Operator.Remainder => BinaryOperator.Remainder,
+        Operator.Equal => BinaryOperator.Equal,
+        Operator.NotEqual => BinaryOperator.NotEqual,
+        Operator.Less => BinaryOperator.Less,
+        Operator.LessEqual => BinaryOperator.LessEqual,
+        Operator.Greater => BinaryOperator.Greater,
+        Operator.GreaterEqual => BinaryOperator.GreaterEqual,
+        Operator.And => BinaryOperator.LogicalAnd,
+        Operator.Or => BinaryOperator.LogicalOr,
+        _ => null
+    }
+
+    if (bin == null) {
+        return {
+            form: Form.Arithmetic,
+            allowed: null,
+            use_hint: false
+        }
+    }
+
+    const facts = classify(bin)
+
+    return {
+        form: facts.form,
+        allowed: facts.allowed != null ? integers.narrowShort(facts.allowed) : null,
+        use_hint: facts.use_hint
+    }
+}

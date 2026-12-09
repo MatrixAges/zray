@@ -1,0 +1,31 @@
+<Module>
+    <Type from="model" as="Solve" />
+    <Type from="ap_umod" as="Mod" />
+
+    <Args in={Mod.WrapInput} out={Mod.WrapOutput} />
+
+    <If on={$in.item.right_wrap == Solve.WrapRight.Known}>
+        <Call
+            module="../graph/known"
+            in={{
+                state: $in.state,
+                types: [
+                    $in.item.right
+                ],
+                site: $in.item.site
+            }}
+        />
+
+        <Return
+            value={{
+                state: $ctx.known.state,
+                id: $ctx.known.value,
+                reject: $ctx.known.reject
+            }}
+        />
+    </If>
+
+    <Call fn="ap_uwrap" in={$in} />
+
+    <Return value={$ctx.ap_uwrap} />
+</Module>

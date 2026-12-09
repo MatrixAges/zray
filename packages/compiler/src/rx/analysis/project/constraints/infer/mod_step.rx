@@ -1,0 +1,106 @@
+<Module>
+    <Type from="model" as="M" />
+
+    <Args
+        in={{
+            collect: M.CollectState,
+            flow: M.FlowState,
+            mod: M.ModuleInput,
+            req: M.InferRequest
+        }}
+        out={{
+            collect: M.CollectState,
+            flow: M.FlowState,
+            mod: M.ModuleInput,
+            req: M.InferRequest
+        }}
+    />
+
+    <Call
+        module="../../flow/traversal/run"
+        in={{
+            ...$in.mod.plan,
+            opened: $in.flow.opened,
+            lengths: {
+                bindings: $in.flow.bindings.names.length,
+                facts: $in.flow.nonnull.length
+            },
+            fallback: 2,
+            task_has_output: $in.mod.task_has_output,
+            returns: {
+                child_returned: $in.flow.returned,
+                output: $in.flow.output,
+                returned: $in.flow.returned
+            },
+            results: null,
+            walk: $in.flow.walk,
+            pending: $in.flow.pending,
+            reply: $in.flow.reply
+        }}
+    />
+
+    <Call
+        module="flow_effect"
+        in={{
+            collect: $in.collect,
+            flow: $in.flow,
+            mod: $in.mod,
+            active: $ctx.run.active,
+            outcome: $ctx.run.effects,
+            void_type: $in.req.void_type
+        }}
+    />
+
+    <If on={$ctx.flow_effect.flow.eval_req != null}>
+        <Call
+            fn="flow/build_expr_req"
+            in={{
+                mod: $in.mod,
+                input_node:
+                    $ctx.flow_effect.collect.ports.inputs[$ctx.flow_effect.flow.row],
+                bindings: $ctx.flow_effect.flow.bindings,
+                state: $ctx.flow_effect.collect.state,
+                spans: $ctx.flow_effect.collect.spans,
+                nonnull: $ctx.flow_effect.flow.nonnull,
+                req: $ctx.flow_effect.flow.eval_req,
+                scalars: $in.req.scalars
+            }}
+        />
+
+        <Call module="flow_eval" />
+
+        <Call
+            module="flow_expr"
+            in={{
+                collect: $ctx.flow_effect.collect.omit([
+                    "state",
+                    "spans"
+                ]),
+                flow: $ctx.flow_effect.flow.omit([
+                    "nonnull"
+                ]),
+                mod: $in.mod,
+                req: $ctx.flow_effect.flow.eval_req,
+                res: $ctx.flow_eval
+            }}
+        />
+
+        <Return
+            value={{
+                collect: $ctx.flow_expr.collect,
+                flow: $ctx.flow_expr.flow,
+                mod: $in.mod,
+                req: $in.req
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            collect: $ctx.flow_effect.collect,
+            flow: $ctx.flow_effect.flow,
+            mod: $in.mod,
+            req: $in.req
+        }}
+    />
+</Module>

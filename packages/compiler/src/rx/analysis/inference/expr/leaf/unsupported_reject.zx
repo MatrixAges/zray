@@ -1,0 +1,16 @@
+import type { Span, SpanReject } from "../../graph/span_model"
+
+export type Input = Span
+
+export type Output = SpanReject
+
+export default function (in: Input): Output {
+    return {
+        type_construction: false,
+        code: "unsupported",
+        message:
+            "RX values cannot contain calls or callbacks; move logic to ZX and use Call.fn or Call.module",
+        start: in.start,
+        end: in.end
+    }
+}

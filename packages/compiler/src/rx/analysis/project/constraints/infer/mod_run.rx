@@ -1,0 +1,48 @@
+<Module>
+    <Type from="model" as="M" />
+    <Type from="flow/model" as="Ops" />
+
+    <Args
+        in={{
+            collect: M.CollectState,
+            mod: M.ModuleInput,
+            req: M.InferRequest
+        }}
+        out={Ops.EffectState}
+    />
+
+    <Call
+        fn="flow/open_mod"
+        in={{
+            collect: $in.collect,
+            mod: $in.mod
+        }}
+    />
+
+    <Loop on={!$in.flow.done && $in.collect.reject == null}>
+        <Call
+            module="mod_step"
+            in={{
+                collect: $ctx.open_mod.collect,
+                flow: $ctx.open_mod.flow,
+                mod: $in.mod,
+                req: $in.req
+            }}
+        />
+    </Loop>
+
+    <Call
+        fn="flow/finish_mod"
+        in={{
+            collect: $ctx.mod_step.collect,
+            flow: $ctx.mod_step.flow
+        }}
+    />
+
+    <Return
+        value={{
+            collect: $ctx.finish_mod,
+            flow: $ctx.mod_step.flow
+        }}
+    />
+</Module>

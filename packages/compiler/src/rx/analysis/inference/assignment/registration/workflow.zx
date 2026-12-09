@@ -2,7 +2,6 @@ import type { State as Table } from "core/integer/map/model"
 import type { Index } from "core/integer/wide_index/model"
 import type { Action } from "../../known/model"
 import type { Types } from "../../optional/model"
-import type { GraphState } from "../../solve/views"
 import type { Insertion } from "./model"
 
 export type Storage = {
@@ -11,22 +10,18 @@ export type Storage = {
     parents: u32[]
 }
 
-export type Request = {
-    storage: Storage,
-    values: u32[],
-    targets: u32[],
-    repeated?: u32,
-    types: Types,
-    declared: bool,
-    table: Table
-}
-
-export type GraphRequest = {
-    graph: GraphState,
+export type Params = {
     values: u32[],
     targets: u32[],
     repeated?: u32,
     declared: bool
+}
+
+export type BatchInput = {
+    storage: Storage,
+    types: Types,
+    params: Params,
+    table: Table
 }
 
 export type Declared = {
@@ -39,17 +34,32 @@ export type Failure = {
     span_index: u64
 }
 
-export type Publication = {
-    rows: Insertion[],
-    buckets?: u32[],
+export type PubStatus = {
     overflow: bool,
     declared: Declared[],
-    failure?: Failure,
+    failure?: Failure
+}
+
+export type LoopWork = {
+    next: u64,
+    rows: Insertion[],
+    buckets?: u32[],
+    slots: Index,
+    status: PubStatus
+}
+
+export type Publication = {
+    storage: Storage,
+    rows: Insertion[],
+    buckets?: u32[],
+    status: PubStatus,
     table: Table
 }
 
-export type Cursor = Publication & {
-    request: Request,
-    next: u64,
-    slots: Index
+export type Cursor = {
+    storage: Storage,
+    types: Types,
+    params: Params,
+    table: Table,
+    work: LoopWork
 }

@@ -1,0 +1,72 @@
+import encoding from "std:encoding"
+
+import walkCondition from "../../../condition/walk"
+import emptyFrame from "../empty_frame"
+import { FrameKind } from "../model"
+
+import type {
+    ExprTree
+} from "../../../../../zx/frontend/parser/expressions/state/model"
+import type { ExprEnv, Frame } from "../model"
+
+export type Input = [ExprEnv, ExprTree, string[], u64, bool, u64, u32?]
+
+export type Output = {
+    nonnull: string[],
+    push: Frame[]
+}
+
+export default function (in: Input): Output {
+    const [env, tree, nonnull, predicate, present, operand, expected] = in
+
+    const saved = nonnull.length
+
+    const walked = walkCondition({
+        source: env.attr.source,
+        nodes: tree.nodes,
+        names: env.bindings.names,
+        implicit_input: true,
+        condition: predicate,
+        truth: present
+    })
+
+    const with_borrowed = loop({
+        idx: 0,
+        items: nonnull
+    }, {
+        while: s => s.idx < walked.borrowed.length,
+        next: s => {
+            s.items = s.items.push(encoding.decodeUtf8(walked.borrowed[s.idx]))[0]
+            s.idx += 1
+        },
+        return: s => s.items
+    })
+
+    const with_rendered = loop({
+        idx: 0,
+        items: with_borrowed
+    }, {
+        while: s => s.idx < walked.rendered.length,
+        next: s => {
+            s.items = s.items.push(encoding.decodeUtf8(walked.rendered[s.idx]))[0]
+            s.idx += 1
+        },
+        return: s => s.items
+    })
+
+    return {
+        nonnull: with_rendered,
+        push: [
+            {
+                ...emptyFrame(FrameKind.PopFacts),
+                count: saved
+            },
+            {
+                ...emptyFrame(FrameKind.Eval),
+                node: operand,
+                expected,
+                flag: true
+            }
+        ]
+    }
+}

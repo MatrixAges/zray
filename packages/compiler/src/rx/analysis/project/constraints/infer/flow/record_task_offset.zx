@@ -1,0 +1,29 @@
+import integers from "std:integer"
+
+import type { PortsState } from "../model"
+
+export type Input = {
+    ports: PortsState,
+    has_id: bool,
+    task_first: u64,
+    task_id: u32,
+    binding_first: u64
+}
+
+export type Output = PortsState
+
+export default function (in: Input): Output {
+    if (!in.has_id) {
+        return in.ports
+    }
+
+    const { ports, task_first, task_id, binding_first } = in
+
+    const slot = task_first + integers.widen(task_id)
+    const offset = integers.narrow(ports.binding_values.length - binding_first)
+
+    return {
+        ...ports,
+        task_offsets: ports.task_offsets.with(slot, offset)
+    }
+}

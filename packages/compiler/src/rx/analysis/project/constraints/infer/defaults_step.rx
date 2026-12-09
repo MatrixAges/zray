@@ -1,0 +1,68 @@
+<Module>
+    <Type from="model" as="M" />
+    <Type from="../../../inference/solve/span_site" as="Site" />
+
+    <Args
+        in={{
+            collect: M.CollectState,
+            inputs: u32[],
+            void_node: u32,
+            idx: u64
+        }}
+        out={{
+            collect: M.CollectState,
+            inputs: u32[],
+            void_node: u32,
+            idx: u64
+        }}
+    />
+
+    <Call
+        module="../../../inference/graph/unify"
+        in={{
+            state: $in.collect.state,
+            left: $in.inputs[$in.idx],
+            right: $in.void_node,
+            site: {
+                source: Site.SpanSource.Assignment,
+                row: $in.collect.state.pending.assignments.left.length
+            }
+        }}
+    />
+
+    <Call
+        fn="../../../inference/graph/node_span"
+        in={[
+            $in.collect.spans.nodes,
+            $in.inputs[$in.idx]
+        ]}
+    />
+
+    <Call
+        fn="flow/resolve_graph_reject"
+        in={{
+            spans: $in.collect.spans,
+            state: $ctx.unify.state,
+            reject: $ctx.unify.reject,
+            fallback: $ctx.node_span
+        }}
+    />
+
+    <Return
+        value={{
+            collect: {
+                ...$in.collect.omit([
+                    "state",
+                    "spans",
+                    "reject"
+                ]),
+                state: $ctx.resolve_graph_reject.state,
+                spans: $ctx.resolve_graph_reject.spans,
+                reject: $ctx.resolve_graph_reject.reject
+            },
+            inputs: $in.inputs,
+            void_node: $in.void_node,
+            idx: $in.idx + 1
+        }}
+    />
+</Module>

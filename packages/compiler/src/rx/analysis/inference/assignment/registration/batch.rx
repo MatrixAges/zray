@@ -1,25 +1,25 @@
 <Module>
     <Type from="workflow" as="Registration" />
 
-    <Args in={Registration.GraphRequest} out={Registration.Publication} />
+    <Args in={Registration.BatchInput} out={Registration.Publication} />
 
     <Call fn="open" in={$in} />
 
     <Loop
-        on={!$in.overflow && $in.failure == null &&
-            $in.next < $in.request.values.length}
+        on={!$in.work.status.overflow &&
+            $in.work.status.failure == null &&
+            $in.work.next < $in.params.values.length}
     >
         <Call module="step" />
     </Loop>
 
     <Return
-        value={$ctx.step.pick([
-            "rows",
-            "buckets",
-            "overflow",
-            "declared",
-            "failure",
-            "table"
-        ])}
+        value={{
+            storage: $ctx.step.storage,
+            rows: $ctx.step.work.rows,
+            buckets: $ctx.step.work.buckets,
+            status: $ctx.step.work.status,
+            table: $ctx.step.table
+        }}
     />
 </Module>

@@ -1,7 +1,8 @@
 <Module>
     <Type from="model" as="Solve" />
+    <Type from="ap_mod" as="Ap" />
 
-    <Args in={Solve.LoopState} out={Solve.LoopState} />
+    <Args in={Solve.LoopState} out={Ap.StepOut} />
 
     <Call fn="stage" in={$in.outcome.cursor.phase} />
 
@@ -13,7 +14,6 @@
 
             <Return
                 value={{
-                    request: $in.request,
                     reply: $ctx.next_reply,
                     outcome: $ctx.step_propagate
                 }}
@@ -27,7 +27,6 @@
 
             <Return
                 value={{
-                    request: $in.request,
                     reply: $ctx.next_reply,
                     outcome: $ctx.step_defaults
                 }}
@@ -41,7 +40,6 @@
 
             <Return
                 value={{
-                    request: $in.request,
                     reply: $ctx.next_reply,
                     outcome: $ctx.step_finalize
                 }}

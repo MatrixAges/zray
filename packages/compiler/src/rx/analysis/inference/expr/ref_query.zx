@@ -1,0 +1,70 @@
+import encoding from "std:encoding"
+
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import fieldPath from "./field_path"
+
+import type {
+    ExprNode
+} from "../../../../zx/frontend/parser/expressions/state/model"
+
+export type Input = {
+    kind: ExprKind,
+    has_bindings: bool,
+    facts_len: u64,
+    source: string,
+    nodes: ExprNode[],
+    node_idx: u64
+}
+
+export type Output = {
+    skip: bool,
+    identifier: bool,
+    name: string
+}
+
+export default function (in: Input): Output {
+    const node = in.nodes[in.node_idx]
+
+    if (in.kind == ExprKind.Identifier) {
+        return {
+            skip: false,
+            identifier: true,
+            name: encoding.sliceBytes(
+                in.source,
+                node.name.start,
+                node.name.end
+            )
+        }
+    }
+
+    const skip_field =
+        in.kind != ExprKind.Field || (!in.has_bindings && in.facts_len == 0)
+
+    if (skip_field) {
+        return {
+            skip: true,
+            identifier: false,
+            name: ""
+        }
+    }
+
+    const path = fieldPath({
+        source: in.source,
+        nodes: in.nodes,
+        node: in.node_idx
+    })
+
+    if (path == null) {
+        return {
+            skip: true,
+            identifier: false,
+            name: ""
+        }
+    }
+
+    return {
+        skip: false,
+        identifier: false,
+        name: path
+    }
+}

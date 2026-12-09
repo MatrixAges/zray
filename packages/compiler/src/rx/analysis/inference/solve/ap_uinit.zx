@@ -1,0 +1,19 @@
+import type { State } from "../graph/model"
+import type { UnifyLoop } from "./ap_mod"
+import type { UnifyItem } from "./model"
+
+export type Input = {
+    state: State,
+    items: UnifyItem[]
+}
+
+export type Output = UnifyLoop
+
+export default function (in: Input): Output {
+    return {
+        running: in.items.length != 0,
+        idx: 0,
+        items: in.items,
+        state: in.state
+    }
+}

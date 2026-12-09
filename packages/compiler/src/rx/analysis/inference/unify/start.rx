@@ -46,7 +46,11 @@
         <Return
             value={{
                 running: true,
-                cursor: $in.cursor
+                cursor: {
+                    ...$in.cursor,
+                    view: $ctx.project_graph.view,
+                    forest: $ctx.project_graph.forest
+                }
             }}
         />
     </If>

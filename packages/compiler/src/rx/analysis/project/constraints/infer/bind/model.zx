@@ -1,0 +1,57 @@
+import type { ScopeBindings } from "../../../../inference/expr/model"
+import type {
+    Reject as GraphReject,
+    State as GraphState
+} from "../../../../inference/graph/model"
+import type {
+    CollectSpans,
+    Span,
+    SpanReject
+} from "../../../../inference/graph/span_model"
+import type { DeferredPair } from "../../../../inference/scope/registration"
+
+export type BindRequest = {
+    state: GraphState,
+    collision_base: u64,
+    active_names: string[],
+    active_values: u32[],
+    in_names: string[],
+    in_values: u32[],
+    in_spans: Span[],
+    parallel: bool
+}
+
+export type BindLoopState = {
+    state: GraphState,
+    collision_base: u64,
+    in_spans: Span[],
+    parallel: bool,
+    deferred: DeferredPair[],
+    idx: u64,
+    accepted: u64,
+    collision_spans: Span[],
+    conflict_span?: Span,
+    reject?: GraphReject
+}
+
+export type BindOutcome = {
+    state: GraphState,
+    accepted: u64,
+    collision_spans: Span[],
+    conflict_reject?: SpanReject,
+    graph_reject?: GraphReject
+}
+
+export type MergeLoop = {
+    state: GraphState,
+    spans: CollectSpans,
+    bindings: ScopeBindings,
+    outputs: ScopeBindings,
+    idx: u64,
+    reject?: SpanReject
+}
+
+export type InitMerge = {
+    loop: MergeLoop,
+    parallels: ScopeBindings[]
+}

@@ -1,0 +1,76 @@
+<Module>
+    <Type from="ap_mod" as="Ap" />
+
+    <Args in={Ap.UnifyLoop} out={Ap.UnifyLoop} />
+
+    <Call
+        module="ap_uleft"
+        in={{
+            state: $in.state,
+            item: $in.items[$in.idx]
+        }}
+    />
+
+    <If on={$ctx.ap_uleft.reject != null}>
+        <Return
+            value={{
+                running: false,
+                idx: $in.idx,
+                items: $in.items,
+                state: $ctx.ap_uleft.state,
+                reject: $ctx.ap_uleft.reject
+            }}
+        />
+    </If>
+
+    <If on={!$in.items[$in.idx].unify}>
+        <Return
+            value={{
+                running: $in.idx + 1 < $in.items.length,
+                idx: $in.idx + 1,
+                items: $in.items,
+                state: $ctx.ap_uleft.state
+            }}
+        />
+    </If>
+
+    <Call
+        module="ap_uright"
+        in={{
+            state: $ctx.ap_uleft.state,
+            item: $in.items[$in.idx]
+        }}
+    />
+
+    <If on={$ctx.ap_uright.reject != null}>
+        <Return
+            value={{
+                running: false,
+                idx: $in.idx,
+                items: $in.items,
+                state: $ctx.ap_uright.state,
+                reject: $ctx.ap_uright.reject
+            }}
+        />
+    </If>
+
+    <Call
+        module="../graph/unify"
+        in={{
+            state: $ctx.ap_uright.state,
+            left: $ctx.ap_uleft.id,
+            right: $ctx.ap_uright.id,
+            site: $in.items[$in.idx].site
+        }}
+    />
+
+    <Return
+        value={{
+            running: $ctx.unify.reject == null && $in.idx + 1 < $in.items.length,
+            idx: $in.idx + 1,
+            items: $in.items,
+            state: $ctx.unify.state,
+            reject: $ctx.unify.reject
+        }}
+    />
+</Module>

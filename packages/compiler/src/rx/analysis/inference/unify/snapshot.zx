@@ -13,6 +13,8 @@ export default function (in: Input): Output {
     const parent = integers.widen(plan.left)
     const child = integers.widen(plan.right)
     const source = integers.widen(plan.source)
+    const src_members = view.graph.members[source]
+    const empty_members: u32[] = []
 
     return {
         parent: plan.left,
@@ -29,7 +31,10 @@ export default function (in: Input): Output {
         second_fallback: view.fallback[child],
         kind: view.graph.kinds[source],
         argument: view.graph.arguments[source],
-        members: view.graph.members[source],
+        members: match {
+            src_members.length == 0 => empty_members,
+            _ => src_members.map(item => item)[0]
+        },
         declared: plan.right_names
     }
 }

@@ -5,9 +5,14 @@ import type { Action } from "./lookup"
 import type { Published } from "./model"
 import type { Input } from "./query"
 
-export type View = Input.Pick("graph", "known", "parents", "allowed")
+export type View = Input.Pick("graph", "parents", "allowed")
 
 export type Request = Input.Pick("mode", "value") & {
+    view: View,
+    table: Table
+}
+
+export type LoopReq = Input.Pick("mode", "value") & {
     view: View
 }
 
@@ -15,12 +20,24 @@ export type GraphRequest = Input.Pick("mode", "value") & {
     graph: GraphState
 }
 
-export type Cursor = Result.Omit("value") & {
-    request: Request,
+export type StepState = {
     value: u32,
     remaining?: u64,
     action: Action,
     end: u64
+}
+
+export type DiagState = {
+    diagnostic?: Diagnostic,
+    failure?: Failure
+}
+
+export type Cursor = {
+    req: LoopReq,
+    step: StepState,
+    diag: DiagState,
+    published: Published[],
+    table: Table
 }
 
 export type Diagnostic = {

@@ -1,0 +1,33 @@
+<Module>
+    <Type from="known_req" as="Req" />
+
+    <Args in={Req.Input} out={Req.Result} />
+
+    <Call
+        module="../known/run"
+        in={{
+            members: $in.types,
+            types: {
+                kinds: $in.state.meta.env.tables.base.kinds,
+                children: $in.state.meta.env.tables.base.first
+            },
+            remaining: $in.budget,
+            end: $in.state.buf.core.parents.length,
+            table: $in.state.buf.known
+        }}
+    />
+
+    <Call
+        fn="known_pub"
+        in={{
+            buf: $in.state.buf.omit(["known"]),
+            pending: $in.state.pending,
+            watch: $in.state.watch,
+            meta: $in.state.meta,
+            result: $ctx.run,
+            site: $in.site
+        }}
+    />
+
+    <Return value={$ctx.known_pub} />
+</Module>

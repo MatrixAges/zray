@@ -1,0 +1,15 @@
+import type { CollectState, FlowState } from "../model"
+
+export type Input = {
+    collect: CollectState,
+    flow: FlowState
+}
+
+export type Output = CollectState
+
+export default function (in: Input): Output {
+    return {
+        ...in.collect,
+        case_truths: in.collect.case_truths.with(in.flow.row, in.flow.case_truths)
+    }
+}

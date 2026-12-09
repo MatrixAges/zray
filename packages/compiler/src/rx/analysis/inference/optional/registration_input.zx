@@ -1,19 +1,20 @@
+import type { State as Table } from "core/integer/map/model"
 import type { Output as Lookup } from "./lookup"
+import type { Published, Types } from "./model"
 import type { Request as Output } from "./record"
-import type { Cursor } from "./request"
 
-export type Input = [Cursor, Lookup]
+export type Input = [Types, u64, Published[], Table, Lookup]
 
 export default function (in: Input): Output {
-    const [cursor, lookup] = in
+    const [types, end, published, table, lookup] = in
 
     return {
-        types: cursor.request.view.graph.types,
+        types,
         type_id: lookup.value,
         root: lookup.root,
         remaining: lookup.remaining,
-        end: cursor.end,
-        published: cursor.published,
-        table: cursor.table
+        end,
+        published,
+        table
     }
 }

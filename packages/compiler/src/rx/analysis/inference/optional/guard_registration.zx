@@ -1,18 +1,19 @@
+import type { State as Table } from "core/integer/map/model"
 import type { Registration } from "../non_null/read_model"
+import type { Types } from "./model"
 import type { Request as Output } from "./record"
-import type { Request } from "./request"
 
-export type Input = [Request, Registration]
+export type Input = [Types, u64, u32, Table, Registration]
 
 export default function (in: Input): Output {
-    const [request, registration] = in
+    const [types, end, root, table, registration] = in
 
     return {
         ...registration,
-        types: request.view.graph.types,
+        types,
         published: [],
-        end: request.view.parents.length,
-        root: request.value,
-        table: request.view.known
+        end,
+        root,
+        table
     }
 }

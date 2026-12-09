@@ -1,0 +1,104 @@
+<Module>
+    <Type from="ap_mod" as="Ap" />
+
+    <Args in={Ap.ApplyState} out={Ap.ApplyState} />
+
+    <If on={$in.outcome.expect != null}>
+        <Call
+            fn="seq_in"
+            in={{
+                state: $in.state,
+                expect: $in.outcome.expect
+            }}
+        />
+
+        <If on={$ctx.seq_in.repeated}>
+            <If on={$ctx.seq_in.declared}>
+                <Call
+                    module="../graph/known"
+                    in={{
+                        state: $in.state,
+                        types: [
+                            $ctx.seq_in.argument
+                        ],
+                        site: $ctx.seq_in.site
+                    }}
+                />
+
+                <If on={$ctx.known.reject != null}>
+                    <Return
+                        value={{
+                            ...$in,
+                            state: $ctx.known.state,
+                            reject: $ctx.known.reject
+                        }}
+                    />
+                </If>
+
+                <Call
+                    module="../graph/expect"
+                    in={{
+                        state: $ctx.known.state,
+                        values: $ctx.seq_in.values,
+                        targets: [],
+                        repeated: $ctx.known.value,
+                        declared: false,
+                        site: $ctx.seq_in.site,
+                        sequence_row: $ctx.seq_in.row
+                    }}
+                />
+
+                <Return
+                    value={{
+                        ...$in,
+                        state: $ctx.expect.state,
+                        reject: $ctx.expect.reject
+                    }}
+                />
+            </If>
+
+            <Call
+                module="../graph/expect"
+                in={{
+                    state: $in.state,
+                    values: $ctx.seq_in.values,
+                    targets: [],
+                    repeated: $ctx.seq_in.argument,
+                    declared: false,
+                    site: $ctx.seq_in.site,
+                    sequence_row: $ctx.seq_in.row
+                }}
+            />
+
+            <Return
+                value={{
+                    ...$in,
+                    state: $ctx.expect.state,
+                    reject: $ctx.expect.reject
+                }}
+            />
+        </If>
+
+        <Call
+            module="../graph/expect"
+            in={{
+                state: $in.state,
+                values: $ctx.seq_in.values,
+                targets: $ctx.seq_in.targets,
+                declared: $ctx.seq_in.declared,
+                site: $ctx.seq_in.site,
+                sequence_row: $ctx.seq_in.row
+            }}
+        />
+
+        <Return
+            value={{
+                ...$in,
+                state: $ctx.expect.state,
+                reject: $ctx.expect.reject
+            }}
+        />
+    </If>
+
+    <Return value={$in} />
+</Module>

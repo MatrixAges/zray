@@ -191,15 +191,16 @@ flowchart TD
 
     - [ ] **`SH-4.2`：`compiler/src/rx/analysis/inference/` RX 类型推理核心自举（并行组：2–3 轨并行，前置：`SH-4.1` `[x]`）**
         - 执行条件：`inference/` 含 `types.zig`（1,094L）、`object_closure/replay.zig`、`sequences.zig` 等重型模块；按 `types/unification`、`object_closure/forest`、`solve/construction` 正交拆轨推进。
-        - [ ] **轨道 `SH4-D`：`inference/types.zig`（1,094L）与 `sequences.zig` 自举清零（OWNS: `packages/compiler/src/rx/analysis/inference/{types*,sequences*,unification}`）**
-            - [ ] 将路径折半并查集状态（平铺 `UfNode[]`）与序列索引表全面迁入纯 ZX 结构与规则，物理删除 `types.zig` / `sequences.zig`
-        - [ ] **轨道 `SH4-E`：`inference/object_closure/` 与 `forest/`/`index/`/`solve/` 残留 `.zig` 清零（OWNS: `packages/compiler/src/rx/analysis/inference/{object_closure,forest,index,solve,construction,selection,non_null}`）**
+        - [x] **轨道 `SH4-D`：`inference/types.zig`（1,094L）与 `sequences.zig` 自举清零（OWNS: `packages/compiler/src/rx/analysis/inference/{types*,sequences*,unification}`）**
+            - [x] 将路径折半并查集状态（平铺 `UfNode[]`）、表达式/复合构造/作用域/字段/序列/类型图推演全部迁入纯 RX/ZX，整文件物理删除 `inference/{types,expression,nodes,scope,objects,sequences}.zig`（`inference/` 目录下 `.zig` 已 100% 清零）
+        - [x] **轨道 `SH4-E`：`inference/object_closure/` 与 `forest/`/`index/`/`solve/` 残留 `.zig` 清零（OWNS: `packages/compiler/src/rx/analysis/inference/{object_closure,forest,index,solve,construction,selection,non_null}`）**
             - [x] 将 `object_closure/replay.zig`（347L）与 `inference/bindings.zig`（75L）等过渡驱动吸收进 `RxExecuteInference` + 统一 `GraphState` 闭包推进闭环并整文件 `git rm`（同步清理 `sequences.zig`/`types.zig`/`constraints.zig`/`signatures.zig`/`scope.zig` 并退役 `RxResolveIndex`/`RxKnownLookup`/`RxObjectView`）
 
     - [ ] **`SH-4.3`：`rx/analysis/project/{constraints,mixed}` 与 `rx/analysis/` 剩余收口（并行组：2 轨并行，前置：`SH-4.2` `[x]`）**
         - 执行条件：集中消灭千行大文件 `constraints.zig`（1,180L）与混合项目增量调度器 `mixed/`（`ahead`/`reuse` 等）。
         - [ ] **轨道 `SH4-F`：`rx/analysis/project/constraints.zig`（1,180L）全面自举清零（OWNS: `packages/compiler/src/rx/analysis/project/constraints*`）**
-            - [ ] 迁出 Per-Variable Watchlist 延迟约束调度循环与类型求解状态机至 RX `<Loop>` + ZX（依托平铺 `T[]` 原地更新与单趟计算），`git rm constraints.zig`
+            - [x] 将 Ports 初始化、模块流/表达式约束收集、Per-Variable Watchlist 求解循环、类型表发布与状态机收敛端到端迁入 `RxExecuteInference` 纯 RX `<Loop>` + ZX，整文件物理删除 `project/constraints/step_scratch.zig` 并大幅瘦身 `constraints.zig`（`-531L` 至 `525L`）/ `flow.zig`（`-164L`）/ `contracts.zig`（`-68L`）/ `signatures.zig`（`-38L`）
+            - [ ] 进一步剥离 `constraints.zig` 剩余属性打包与 `Signature` 宿主胶水并视入口收敛情况 `git rm constraints.zig`
         - [ ] **轨道 `SH4-G`：`rx/analysis/project/mixed/`（`ahead`/`reuse`）与 `rx/analysis/` 剩余 `.zig` 清零（OWNS: `packages/compiler/src/rx/analysis/project/{mixed,*}`）**
             - [ ] 将红绿早期截断增量复用调度、重定位表构建与并发预取协调迁入 RX/ZX 并删除剩余 `.zig`
 

@@ -1,0 +1,11 @@
+<Module>
+    <Type from="flow_getters_model" as="G" />
+
+    <Args in={G.Input} out={G.Output} />
+
+    <Loop on={$in.idx < $in.getters.names.length}>
+        <Call module="flow_getters_step" in={$in} />
+    </Loop>
+
+    <Return value={$ctx.flow_getters_step} />
+</Module>

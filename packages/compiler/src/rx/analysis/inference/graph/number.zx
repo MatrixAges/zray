@@ -1,0 +1,58 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import literal from "../scalar/literal"
+import { Kind } from "../unification/model"
+import appendNode from "./add_node"
+
+import type { SpanSite } from "../solve/span_site"
+import type { Added } from "./add_node"
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    text: string,
+    negative: bool,
+    site: SpanSite
+}
+
+export type Output = Added
+
+export default function (in: Input): Output {
+    const { state, text, negative, site } = in
+
+    const number_type = literal({
+        text: bytes.fromText(text),
+        negative
+    })
+
+    const empty_u32: u32[] = []
+
+    const added = appendNode([
+        state,
+        {
+            kind: Kind.Unknown,
+            argument: 0,
+            members: empty_u32,
+            allowed: integers.narrowShort(number_type.allowed),
+            fallback: integers.narrowByte(integers.widen(number_type.fallback))
+        },
+        site
+    ])
+
+    const prev_rev = added.state.meta.rev
+
+    return {
+        id: added.id,
+        state: {
+            ...added.state,
+            meta: {
+                ...added.state.meta,
+                rev: {
+                    ...prev_rev,
+                    revision: prev_rev.revision + 1
+                }
+            }
+        }
+    }
+}

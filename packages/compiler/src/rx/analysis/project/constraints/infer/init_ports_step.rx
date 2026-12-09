@@ -1,0 +1,44 @@
+<Module>
+    <Type from="ports/model" as="Apply" />
+    <Type from="../../../inference/solve/span_site" as="Site" />
+
+    <Args in={Apply.DeclLoopState} out={Apply.DeclLoopState} />
+
+    <Call
+        module="../../../inference/graph/known"
+        in={{
+            state: $in.collect.state,
+            types: [
+                $in.declared[$in.idx].type_id
+            ],
+            site: {
+                source: Site.SpanSource.Node,
+                row: 0
+            }
+        }}
+    />
+
+    <Call
+        fn="../../../inference/graph/sync_spans"
+        in={{
+            spans: $in.collect.spans,
+            nodes_len: $ctx.known.state.buf.core.parents.length,
+            assigns_len: $ctx.known.state.pending.assignments.left.length,
+            lengths_len: $ctx.known.state.pending.lengths.targets.length,
+            span: $in.declared[$in.idx].span
+        }}
+    />
+
+    <Call
+        fn="ports/apply_declared"
+        in={{
+            loop: $in,
+            state: $ctx.known.state,
+            spans: $ctx.sync_spans,
+            value: $ctx.known.value,
+            reject: $ctx.known.reject
+        }}
+    />
+
+    <Return value={$ctx.apply_declared} />
+</Module>

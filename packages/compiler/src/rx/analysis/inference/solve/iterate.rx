@@ -1,0 +1,45 @@
+<Module>
+    <Type from="model" as="Solve" />
+    <Type from="ap_mod" as="Ap" />
+
+    <Args in={Ap.DriverState} out={Ap.DriverState} />
+
+    <Call module="step_next" in={$in} />
+
+    <If
+        on={$ctx.step_next.outcome.running ||
+            $ctx.step_next.outcome.action == Solve.Action.Done}
+    >
+        <Return
+            value={{
+                state: $in.state,
+                reply: $ctx.step_next.reply,
+                outcome: $ctx.step_next.outcome
+            }}
+        />
+    </If>
+
+    <If on={$ctx.step_next.outcome.action == Solve.Action.Reject}>
+        <Call
+            fn="rej_out"
+            in={{
+                state: $in.state,
+                reply: $ctx.step_next.reply,
+                outcome: $ctx.step_next.outcome
+            }}
+        />
+
+        <Return value={$ctx.rej_out} />
+    </If>
+
+    <Call
+        module="apply"
+        in={{
+            state: $in.state,
+            reply: $ctx.step_next.reply,
+            outcome: $ctx.step_next.outcome
+        }}
+    />
+
+    <Return value={$ctx.apply} />
+</Module>

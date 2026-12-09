@@ -1,0 +1,42 @@
+import appendContainers from "../graph/add_cont"
+import appendNode from "../graph/add_node"
+import { Kind } from "../unification/model"
+import { WrapRight } from "./model"
+
+import type { WrapInput as Input, WrapOutput } from "./ap_umod"
+
+export type Output = WrapOutput
+
+export default function (in: Input): Output {
+    const empty_u32: u32[] = []
+
+    const added = match in.item.right_wrap {
+        WrapRight.Optional =>
+            appendNode([
+                in.state,
+                {
+                    kind: Kind.Optional,
+                    argument: in.item.right,
+                    members: empty_u32
+                },
+                in.item.site
+            ]),
+        WrapRight.OptionalLayers =>
+            appendContainers({
+                state: in.state,
+                payload: in.item.right,
+                list: false,
+                count: in.item.layers,
+                site: in.item.site
+            }),
+        _ => {
+            state: in.state,
+            id: in.item.right
+        }
+    }
+
+    return {
+        state: added.state,
+        id: added.id
+    }
+}

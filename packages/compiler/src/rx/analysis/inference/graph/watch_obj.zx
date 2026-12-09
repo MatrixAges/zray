@@ -1,0 +1,90 @@
+import integers from "std:integer"
+
+import findRoot from "./root"
+
+import type { PendingObjects } from "../solve/views"
+import type { State } from "./model"
+
+export type Input = [State, PendingObjects]
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const [state, objects] = in
+
+    const parents = state.buf.core.parents
+
+    const step_constructions = loop({
+        idx: 0,
+        keys: state.buf.meta.readiness_keys,
+        producers: state.buf.meta.readiness_producers
+    }, {
+        while: s => s.idx < objects.construction_results.length,
+        next: s => {
+            const root = findRoot([
+                parents,
+                objects.construction_results[s.idx]
+            ])
+
+            s.producers = s.producers.with(integers.widen(root), true)
+            s.idx += 1
+        },
+        return: s => s
+    })
+
+    const step_parts = loop({
+        idx: 0,
+        keys: step_constructions.keys,
+        producers: step_constructions.producers
+    }, {
+        while: s => s.idx < objects.part_names.length,
+        next: s => {
+            if (objects.part_names[s.idx] == null) {
+                const root = findRoot([
+                    parents,
+                    objects.part_values[s.idx]
+                ])
+
+                s.keys = s.keys.with(integers.widen(root), root)
+            }
+
+            s.idx += 1
+        },
+        return: s => s
+    })
+
+    const step_selections = loop({
+        idx: 0,
+        keys: step_parts.keys,
+        producers: step_parts.producers
+    }, {
+        while: s => s.idx < objects.selection_sources.length,
+        next: s => {
+            const source_root = findRoot([
+                parents,
+                objects.selection_sources[s.idx]
+            ])
+            const result_root = findRoot([
+                parents,
+                objects.selection_results[s.idx]
+            ])
+
+            s.keys = s.keys.with(integers.widen(source_root), source_root)
+            s.producers = s.producers.with(integers.widen(result_root), true)
+            s.idx += 1
+        },
+        return: s => s
+    })
+
+    return {
+        ...state,
+        buf: {
+            ...state.buf,
+            meta: {
+                ...state.buf.meta,
+                readiness_keys: step_selections.keys,
+                readiness_producers: step_selections.producers
+            }
+        }
+    }
+}

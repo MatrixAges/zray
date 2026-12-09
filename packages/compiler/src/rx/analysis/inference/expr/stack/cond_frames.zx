@@ -1,0 +1,39 @@
+import emptyFrame from "../empty_frame"
+import { FrameKind } from "../model"
+
+import type { Frame } from "../model"
+
+export type Input = [u32, u64, u64, u64, u32]
+
+export type Output = Frame[]
+
+export default function (in: Input): Output {
+    const [bool_id, cond_node, yes_node, no_node, res] = in
+
+    return [
+        {
+            ...emptyFrame(FrameKind.ReturnVal),
+            value: res
+        },
+        {
+            ...emptyFrame(FrameKind.Guarded),
+            node: cond_node,
+            first: no_node,
+            expected: res,
+            flag: false
+        },
+        {
+            ...emptyFrame(FrameKind.Guarded),
+            node: cond_node,
+            first: yes_node,
+            expected: res,
+            flag: true
+        },
+        {
+            ...emptyFrame(FrameKind.Eval),
+            node: cond_node,
+            expected: bool_id,
+            flag: true
+        }
+    ]
+}

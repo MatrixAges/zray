@@ -1,0 +1,77 @@
+import watchObjects from "../graph/watch_obj"
+import start from "./start"
+
+import type { State } from "../graph/model"
+import type { DriverState } from "./ap_mod"
+import type { StepRequest as Input } from "./model"
+import type { SpanSite } from "./span_site"
+
+export type Output = DriverState
+
+export default function (in: Input): Output {
+    const started = start(in)
+    const req = started.request
+    const nodes = req.graph.nodes
+    const empty_nodes: SpanSite[] = []
+    const empty_assigns: SpanSite[] = []
+    const empty_lengths: SpanSite[] = []
+
+    const base: State = {
+        buf: {
+            core: {
+                parents: nodes.parents,
+                kinds: nodes.kinds,
+                arguments: nodes.arguments,
+                members: nodes.members,
+                fields: nodes.fields
+            },
+            meta: {
+                allowed: nodes.allowed,
+                fallback: nodes.fallback,
+                readiness_keys: nodes.readiness_keys,
+                ranks: nodes.ranks,
+                readiness_producers: nodes.readiness_producers
+            },
+            known: req.graph.known,
+            assignment_keys: req.graph.assignment_keys,
+            assignment_buckets: req.graph.assignment_buckets
+        },
+        pending: req.pending,
+        watch: req.watch,
+        meta: {
+            env: {
+                tables: req.graph.tables,
+                base_index: req.graph.base_index,
+                void_type: req.void_type,
+                has_objects: req.has_objects
+            },
+            rev: {
+                revision: req.revision,
+                void_revision: req.void_revision,
+                object_revision: req.object_revision,
+                object_topology: req.object_topology
+            },
+            sites: {
+                base: {
+                    nodes: nodes.parents.length,
+                    assignments: req.pending.assignments.left.length,
+                    lengths: req.pending.lengths.targets.length
+                },
+                node_sites: empty_nodes,
+                assign_sites: empty_assigns,
+                length_sites: empty_lengths
+            }
+        }
+    }
+
+    const watched = watchObjects([
+        base,
+        req.pending.objects
+    ])
+
+    return {
+        state: watched,
+        reply: started.reply,
+        outcome: started.outcome
+    }
+}

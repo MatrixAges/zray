@@ -9,7 +9,9 @@
         <Call
             fn="../non_null/inspect"
             in={{
-                ...$in.view.omit(["allowed"]),
+                graph: $in.view.graph,
+                parents: $in.view.parents,
+                known: $in.table,
                 value: $in.value
             }}
         />
@@ -18,7 +20,10 @@
             <Call
                 fn="guard_registration"
                 in={[
-                    $in,
+                    $in.view.graph.types,
+                    $in.view.parents.length,
+                    $in.value,
+                    $in.table,
                     $ctx.inspect.registration
                 ]}
             />
@@ -39,21 +44,21 @@
             value={{
                 value: $ctx.inspect.value,
                 published: [],
-                table: $in.view.known
+                table: $in.table
             }}
         />
     </If>
 
     <Call fn="start_cursor" in={$in} />
 
-    <Loop on={$in.action == Lookup.Action.Continue && $in.failure == null}>
+    <Loop on={$in.step.action == Lookup.Action.Continue && $in.diag.failure == null}>
         <Call module="advance" />
     </Loop>
 
-    <If on={$ctx.advance.action == Lookup.Action.Ready}>
+    <If on={$ctx.advance.step.action == Lookup.Action.Ready}>
         <Return
             value={{
-                value: $ctx.advance.value,
+                value: $ctx.advance.step.value,
                 published: $ctx.advance.published,
                 table: $ctx.advance.table
             }}
@@ -62,8 +67,8 @@
 
     <Return
         value={{
-            diagnostic: $ctx.advance.diagnostic,
-            failure: $ctx.advance.failure,
+            diagnostic: $ctx.advance.diag.diagnostic,
+            failure: $ctx.advance.diag.failure,
             published: $ctx.advance.published,
             table: $ctx.advance.table
         }}

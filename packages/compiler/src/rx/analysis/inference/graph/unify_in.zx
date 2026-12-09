@@ -1,0 +1,16 @@
+import viewGraph from "./view"
+
+import type { MergeInput as Output } from "../unify/model"
+import type { LoopState as Input } from "./unify_req"
+
+export default function (in: Input): Output {
+    return {
+        graph: viewGraph(in.state),
+        void_type: in.state.meta.env.void_type,
+        depth: in.depth,
+        left: in.left,
+        right: in.right,
+        cursor: in.cursor,
+        child: in.child
+    }
+}

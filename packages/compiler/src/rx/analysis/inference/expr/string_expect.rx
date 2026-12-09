@@ -1,0 +1,79 @@
+<Module>
+    <Type from="model" as="M" />
+    <Type from="../graph/model" as="G" />
+    <Type from="../graph/span_model" as="S" />
+    <Type from="../solve/span_site" as="Site" />
+
+    <Args
+        in={{
+            state: G.State,
+            spans: S.CollectSpans,
+            nonnull: string[],
+            value: u32,
+            expected: u32,
+            span: S.Span
+        }}
+        out={M.ExprResult}
+    />
+
+    <Call
+        module="../graph/expect"
+        in={{
+            state: $in.state,
+            values: [
+                $in.value
+            ],
+            targets: [],
+            repeated: $in.expected,
+            declared: false,
+            site: {
+                source: Site.SpanSource.Assignment,
+                row: 0
+            }
+        }}
+    />
+
+    <Call
+        fn="../graph/sync_spans"
+        in={{
+            spans: $in.spans,
+            nodes_len: $ctx.expect.state.buf.core.parents.length,
+            assigns_len: $ctx.expect.state.pending.assignments.left.length,
+            lengths_len: $ctx.expect.state.pending.lengths.targets.length,
+            span: $in.span
+        }}
+    />
+
+    <If on={$ctx.expect.reject != null}>
+        <Return
+            value={{
+                state: $ctx.expect.state,
+                spans: $ctx.sync_spans,
+                nonnull: $in.nonnull,
+                outcome: {
+                    input_used: false,
+                    value: 0,
+                    reject: {
+                        type_construction: false,
+                        code: $ctx.expect.reject.code,
+                        message: $ctx.expect.reject.message,
+                        start: $in.span.start,
+                        end: $in.span.end
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            state: $ctx.expect.state,
+            spans: $ctx.sync_spans,
+            nonnull: $in.nonnull,
+            outcome: {
+                input_used: false,
+                value: $in.expected
+            }
+        }}
+    />
+</Module>

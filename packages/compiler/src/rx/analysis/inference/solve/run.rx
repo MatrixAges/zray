@@ -1,13 +1,17 @@
 <Module>
     <Type from="model" as="Solve" />
 
-    <Args in={Solve.StepRequest} out={Solve.StepOutcome} />
+    <Args in={Solve.StepRequest} out={Solve.Result} />
 
-    <Call fn="start" in={$in} />
+    <Call fn="init" in={$in} />
 
     <Loop on={$in.outcome.running}>
-        <Call module="step" />
+        <Call module="iterate" />
     </Loop>
 
-    <Return value={$ctx.step.outcome} />
+    <Call module="finalize_val" />
+
+    <Call fn="done_out" />
+
+    <Return value={$ctx.done_out} />
 </Module>

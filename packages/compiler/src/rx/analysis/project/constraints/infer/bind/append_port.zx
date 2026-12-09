@@ -1,0 +1,19 @@
+import type { PortsState } from "../model"
+
+export type Input = {
+    ports: PortsState,
+    name: string,
+    value: u32
+}
+
+export type Output = PortsState
+
+export default function (in: Input): Output {
+    const ports = in.ports
+
+    return {
+        ...ports,
+        binding_names: ports.binding_names.push(in.name)[0],
+        binding_values: ports.binding_values.push(in.value)[0]
+    }
+}

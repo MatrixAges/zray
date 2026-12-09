@@ -36,36 +36,6 @@
             </If>
         </Case>
 
-        <Case value={Facade.Op.RxEnumMember}>
-            <Call fn="tagged/inference/unwrap_rx_enum_member" in={$in} />
-
-            <If on={$ctx.unwrap_rx_enum_member != null}>
-                <Call
-                    fn="../inference/expression/enum_member"
-                    in={$ctx.unwrap_rx_enum_member}
-                />
-
-                <Call fn="tagged/inference/wrap_rx_enum_member" />
-
-                <Return value={$ctx.wrap_rx_enum_member} />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.RxInferenceOperands}>
-            <Call fn="tagged/inference/unwrap_rx_inference_operands" in={$in} />
-
-            <If on={$ctx.unwrap_rx_inference_operands != null}>
-                <Call
-                    fn="../inference/expression/operands"
-                    in={$ctx.unwrap_rx_inference_operands}
-                />
-
-                <Call fn="tagged/inference/wrap_rx_inference_operands" />
-
-                <Return value={$ctx.wrap_rx_inference_operands} />
-            </If>
-        </Case>
-
         <Case value={Facade.Op.RxValuePolicy}>
             <Call fn="tagged/inference/unwrap_rx_value_policy" in={$in} />
 
@@ -81,21 +51,6 @@
             </If>
         </Case>
 
-        <Case value={Facade.Op.RxInferenceContainers}>
-            <Call fn="tagged/inference/unwrap_rx_inference_containers" in={$in} />
-
-            <If on={$ctx.unwrap_rx_inference_containers != null}>
-                <Call
-                    fn="../inference/nodes/write_containers"
-                    in={$ctx.unwrap_rx_inference_containers}
-                />
-
-                <Call fn="tagged/inference/wrap_rx_inference_containers" />
-
-                <Return value={$ctx.wrap_rx_inference_containers} />
-            </If>
-        </Case>
-
         <Case value={Facade.Op.RxForestRoot}>
             <Call fn="tagged/inference/unwrap_rx_forest_root" in={$in} />
 
@@ -108,51 +63,6 @@
                 <Call fn="tagged/inference/wrap_rx_forest_root" />
 
                 <Return value={$ctx.wrap_rx_forest_root} />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.RxScalarOperator}>
-            <Call fn="tagged/inference/unwrap_rx_scalar_operator" in={$in} />
-
-            <If on={$ctx.unwrap_rx_scalar_operator != null}>
-                <Call
-                    fn="../inference/scalar/operator"
-                    in={$ctx.unwrap_rx_scalar_operator}
-                />
-
-                <Call fn="tagged/inference/wrap_rx_scalar_operator" />
-
-                <Return value={$ctx.wrap_rx_scalar_operator} />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.RxScalarRestriction}>
-            <Call fn="tagged/inference/unwrap_rx_scalar_restriction" in={$in} />
-
-            <If on={$ctx.unwrap_rx_scalar_restriction != null}>
-                <Call
-                    module="../inference/scalar/apply.rx"
-                    in={$ctx.unwrap_rx_scalar_restriction}
-                />
-
-                <Call fn="tagged/inference/wrap_rx_scalar_restriction" />
-
-                <Return value={$ctx.wrap_rx_scalar_restriction} />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.ObjectConstructionHints}>
-            <Call fn="tagged/inference/unwrap_object_construction_hints" in={$in} />
-
-            <If on={$ctx.unwrap_object_construction_hints != null}>
-                <Call
-                    fn="../inference/construction/hints"
-                    in={$ctx.unwrap_object_construction_hints}
-                />
-
-                <Call fn="tagged/inference/wrap_object_construction_hints" />
-
-                <Return value={$ctx.wrap_object_construction_hints} />
             </If>
         </Case>
     </Switch>

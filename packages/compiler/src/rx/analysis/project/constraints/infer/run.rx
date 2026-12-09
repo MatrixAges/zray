@@ -1,0 +1,49 @@
+<Module>
+    <Type from="model" as="M" />
+
+    <Args in={M.InferRequest} out={M.InferOutcome} />
+
+    <Call module="init_ports" in={$in} />
+
+    <Call
+        module="collect"
+        in={{
+            collect: $ctx.init_ports,
+            request: $in
+        }}
+    />
+
+    <Call
+        module="defaults"
+        in={{
+            collect: $ctx.collect,
+            request: $in
+        }}
+    />
+
+    <If on={$ctx.defaults.reject != null}>
+        <Call
+            fn="collect/finish"
+            in={{
+                collect: $ctx.defaults,
+                solve: null
+            }}
+        />
+
+        <Return value={$ctx.finish} />
+    </If>
+
+    <Call fn="collect/to_solve" in={$ctx.defaults} />
+
+    <Call module="../../../inference/solve/run" />
+
+    <Call
+        fn="collect/finish"
+        in={{
+            collect: $ctx.defaults,
+            solve: $ctx.run
+        }}
+    />
+
+    <Return value={$ctx.finish} />
+</Module>

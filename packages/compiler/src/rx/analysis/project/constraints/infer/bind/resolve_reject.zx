@@ -1,0 +1,60 @@
+import resolveSpan from "../../../../inference/graph/resolve_span"
+import bindSpans from "../bind_spans"
+
+import type { State as GraphState } from "../../../../inference/graph/model"
+import type {
+    CollectSpans,
+    Span,
+    SpanReject
+} from "../../../../inference/graph/span_model"
+import type { BindOutcome } from "./model"
+
+export type Input = [CollectSpans, BindOutcome, Span]
+
+export type Output = {
+    state: GraphState,
+    accepted: u64,
+    spans: CollectSpans,
+    reject?: SpanReject
+}
+
+export default function (in: Input): Output {
+    const [spans, out, fallback_span] = in
+
+    const next_spans = bindSpans({
+        spans,
+        nodes_len: out.state.buf.core.parents.length,
+        assigns_len: out.state.pending.assignments.left.length,
+        lengths_len: out.state.pending.lengths.targets.length,
+        fallback_span,
+        collision_spans: out.collision_spans
+    })
+
+    if (out.conflict_reject != null) {
+        return {
+            state: out.state,
+            accepted: out.accepted,
+            spans: next_spans,
+            reject: out.conflict_reject
+        }
+    }
+
+    if (out.graph_reject != null) {
+        return {
+            state: out.state,
+            accepted: out.accepted,
+            spans: next_spans,
+            reject: resolveSpan([
+                next_spans,
+                out.state.meta.sites,
+                out.graph_reject
+            ])
+        }
+    }
+
+    return {
+        state: out.state,
+        accepted: out.accepted,
+        spans: next_spans
+    }
+}

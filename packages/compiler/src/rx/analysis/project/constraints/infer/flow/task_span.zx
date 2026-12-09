@@ -1,0 +1,18 @@
+import type { Span } from "../../../../inference/graph/span_model"
+import type { ModuleInput } from "../model"
+
+export type Input = {
+    mod: ModuleInput,
+    item: u64
+}
+
+export type Output = Span
+
+export default function (in: Input): Output {
+    const start = in.mod.tasks[in.item].span_start
+
+    return {
+        start,
+        end: start
+    }
+}

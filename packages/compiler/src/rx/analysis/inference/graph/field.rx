@@ -1,0 +1,37 @@
+<Module>
+    <Type from="field_mod" as="F" />
+
+    <Args in={F.Input} out={F.Output} />
+
+    <If on={$in.access != null}>
+        <Call fn="field_root" in={$in} />
+
+        <Call
+            module="field_app"
+            in={{
+                state: $in.state,
+                target: $in.target,
+                root_id: $ctx.field_root,
+                outcome: $in.access,
+                site: $in.site
+            }}
+        />
+
+        <Return value={$ctx.field_app} />
+    </If>
+
+    <Call module="field_read" in={$in} />
+
+    <Call
+        module="field_app"
+        in={{
+            state: $in.state,
+            target: $in.target,
+            root_id: $ctx.field_read.root_id,
+            outcome: $ctx.field_read.outcome,
+            site: $in.site
+        }}
+    />
+
+    <Return value={$ctx.field_app} />
+</Module>

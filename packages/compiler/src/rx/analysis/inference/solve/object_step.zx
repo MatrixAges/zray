@@ -13,6 +13,7 @@ import type {
     ObjectStepInput,
     StepOutcome as Output
 } from "./model"
+import type { SpanSite } from "./span_site"
 
 export type Input = ObjectStepInput
 
@@ -32,7 +33,7 @@ export default function (in: Input): Output {
     const construction_row = cursor.construction != null ? cursor.construction.first : 0
     const selection_row = cursor.selection != null ? cursor.selection.row : 0
 
-    const default_site = {
+    const default_site: SpanSite = {
         source: in_construction ? SpanSource.Construction : SpanSource.Selection,
         row: in_construction ? construction_row : selection_row
     }
@@ -69,7 +70,7 @@ export default function (in: Input): Output {
 
     const extent_node: u32? = changes_shape ? object_result : null
 
-    const part_site = {
+    const part_site: SpanSite = {
         source: SpanSource.ConstructionPart,
         row: part_row
     }

@@ -1,0 +1,29 @@
+import { SpanSource } from "../solve/span_site"
+
+import type { SpanSite } from "../solve/span_site"
+import type { SpanSites } from "./model"
+
+export type Input = [SpanSites, SpanSite]
+
+export type Output = SpanSite
+
+export default function (in: Input): Output {
+    const [sites, site] = in
+
+    if (site.source == SpanSource.Node && site.row >= sites.base.nodes) {
+        return sites.node_sites[site.row - sites.base.nodes]
+    }
+
+    if (
+        site.source == SpanSource.Assignment &&
+            site.row >= sites.base.assignments
+    ) {
+        return sites.assign_sites[site.row - sites.base.assignments]
+    }
+
+    if (site.source == SpanSource.Length && site.row >= sites.base.lengths) {
+        return sites.length_sites[site.row - sites.base.lengths]
+    }
+
+    return site
+}

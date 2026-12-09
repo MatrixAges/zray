@@ -1,0 +1,35 @@
+<Module>
+    <Type from="optional_req" as="Req" />
+
+    <Args in={Req.OptionalInput} out={Req.Result} />
+
+    <Call
+        fn="optional_req"
+        in={{
+            known: $in.state.buf.known,
+            parents: $in.state.buf.core.parents,
+            kinds: $in.state.buf.core.kinds,
+            arguments: $in.state.buf.core.arguments,
+            allowed: $in.state.buf.meta.allowed,
+            tables: $in.state.meta.env.tables,
+            mode: $in.mode,
+            value: $in.value
+        }}
+    />
+
+    <Call module="../optional/run" />
+
+    <Call
+        fn="optional_pub"
+        in={{
+            buf: $in.state.buf.omit(["known"]),
+            pending: $in.state.pending,
+            watch: $in.state.watch,
+            meta: $in.state.meta,
+            result: $ctx.run,
+            site: $in.site
+        }}
+    />
+
+    <Return value={$ctx.optional_pub} />
+</Module>

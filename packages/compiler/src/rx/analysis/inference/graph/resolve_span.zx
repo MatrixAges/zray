@@ -1,0 +1,41 @@
+import lookupSpan from "./lookup_span"
+import resolveSite from "./site"
+
+import type { Reject, SpanSites } from "./model"
+import type { CollectSpans, SpanReject } from "./span_model"
+
+export type Input = [CollectSpans, SpanSites, Reject]
+
+export type Output = SpanReject
+
+export default function (in: Input): Output {
+    const [spans, sites, reject] = in
+
+    if (reject.type_construction) {
+        return {
+            type_construction: true,
+            code: reject.code,
+            message: reject.message,
+            start: 0,
+            end: 0
+        }
+    }
+
+    const origin = resolveSite([
+        sites,
+        reject.site
+    ])
+
+    const resolved = lookupSpan([
+        spans,
+        origin
+    ])
+
+    return {
+        type_construction: false,
+        code: reject.code,
+        message: reject.message,
+        start: resolved.start,
+        end: resolved.end
+    }
+}

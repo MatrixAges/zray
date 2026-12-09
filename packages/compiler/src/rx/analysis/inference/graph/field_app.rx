@@ -1,0 +1,97 @@
+<Module>
+    <Type from="field_mod" as="F" />
+    <Type from="../fields/workflow" as="Access" />
+
+    <Args in={F.ApplyInput} out={F.Output} />
+
+    <Switch on={$in.outcome.action}>
+        <Case value={Access.OutcomeAction.Return}>
+            <Return
+                value={{
+                    state: $in.state,
+                    value: $in.outcome.value
+                }}
+            />
+        </Case>
+
+        <Case value={Access.OutcomeAction.AppendMember}>
+            <Call fn="field_add" in={$in} />
+
+            <Return value={$ctx.field_add} />
+        </Case>
+
+        <Case value={Access.OutcomeAction.DeferLength}>
+            <Call fn="field_len" in={$in} />
+
+            <Return value={$ctx.field_len} />
+        </Case>
+
+        <Case value={Access.OutcomeAction.RequireList}>
+            <Call
+                module="payload"
+                in={{
+                    state: $in.state,
+                    target: $in.target,
+                    list: true,
+                    site: $in.site
+                }}
+            />
+
+            <If on={$ctx.payload.reject != null}>
+                <Return
+                    value={{
+                        state: $ctx.payload.state,
+                        value: 0,
+                        reject: $ctx.payload.reject
+                    }}
+                />
+            </If>
+
+            <Call
+                module="known"
+                in={{
+                    state: $ctx.payload.state,
+                    types: [
+                        $in.outcome.value
+                    ],
+                    site: $in.site
+                }}
+            />
+
+            <Return
+                value={{
+                    state: $ctx.known.state,
+                    value: $ctx.known.value,
+                    reject: $ctx.known.reject
+                }}
+            />
+        </Case>
+
+        <Case value={Access.OutcomeAction.RegisterType}>
+            <Call
+                module="known"
+                in={{
+                    state: $in.state,
+                    types: [
+                        $in.outcome.value
+                    ],
+                    site: $in.site
+                }}
+            />
+
+            <Return
+                value={{
+                    state: $ctx.known.state,
+                    value: $ctx.known.value,
+                    reject: $ctx.known.reject
+                }}
+            />
+        </Case>
+
+        <Default>
+            <Call fn="field_rej" in={$in} />
+
+            <Return value={$ctx.field_rej} />
+        </Default>
+    </Switch>
+</Module>

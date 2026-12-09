@@ -1,0 +1,47 @@
+import appendNode from "../graph/add_node"
+import { SpanSource } from "../solve/span_site"
+import { Kind } from "../unification/model"
+
+import type { State } from "../graph/model"
+
+export type Input = [State, u32]
+
+export type Output = {
+    state: State,
+    id: u32
+}
+
+export default function (in: Input): Output {
+    const [state, value] = in
+
+    const empty_u32: u32[] = []
+
+    const added = appendNode([
+        state,
+        {
+            kind: Kind.Unknown,
+            argument: 0,
+            members: empty_u32
+        },
+        {
+            source: SpanSource.Node,
+            row: state.buf.core.parents.length
+        }
+    ])
+
+    const prev_nn = added.state.pending.non_null
+
+    return {
+        state: {
+            ...added.state,
+            pending: {
+                ...added.state.pending,
+                non_null: {
+                    sources: prev_nn.sources.push(value)[0],
+                    values: prev_nn.values.push(added.id)[0]
+                }
+            }
+        },
+        id: added.id
+    }
+}

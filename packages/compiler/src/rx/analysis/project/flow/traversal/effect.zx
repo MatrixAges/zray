@@ -14,6 +14,7 @@ export type Input = Batch.Pick("action", "item", "position") & Cursor.Pick(
 ) & {
     lengths: Lengths,
     labels: ReadColumn,
+    label_kinds?: u8[],
     fallback: u8,
     task_has_output: bool,
     inference: bool,
@@ -22,13 +23,15 @@ export type Input = Batch.Pick("action", "item", "position") & Cursor.Pick(
     results?: ResultRows
 }
 
-export type CaseCoverage = Input.Pick("position", "labels", "fallback", "end")
+export type CaseCoverage =
+    Input.Pick("position", "labels", "label_kinds", "fallback", "end")
 
-export type Lookahead = CaseCoverage.Pick("labels", "fallback", "end", "position") & {
-    stopped: bool,
-    remaining?: bool,
-    needs_label?: u64
-}
+export type Lookahead =
+    CaseCoverage.Pick("labels", "label_kinds", "fallback", "end", "position") & {
+        stopped: bool,
+        remaining?: bool,
+        needs_label?: u64
+    }
 
 export type Coverage = CaseCoverage & {
     truth?: bool,

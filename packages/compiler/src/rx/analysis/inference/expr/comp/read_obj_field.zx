@@ -1,0 +1,47 @@
+import encoding from "std:encoding"
+
+import sourceSpan from "../source_span"
+
+import type { ExprTree } from "../../../../../zx/frontend/parser/expressions/state/model"
+import type { Span } from "../../graph/span_model"
+import type { ExprEnv } from "../model"
+
+export type Input = [ExprEnv, ExprTree, u64]
+
+export type Output = {
+    name: string,
+    spread: bool,
+    value_node: u64,
+    name_span: Span,
+    val_span: Span
+}
+
+export default function (in: Input): Output {
+    const [env, tree, field_row] = in
+
+    const f = tree.fields[field_row]
+    const v = tree.nodes[f.value]
+
+    const name = match {
+        f.spread => "",
+        _ => encoding.sliceBytes(env.attr.source, f.name.start, f.name.end)
+    }
+
+    return {
+        name,
+        spread: f.spread,
+        value_node: f.value,
+        name_span: sourceSpan([
+            env.attr,
+            env.span_offset,
+            f.name.start,
+            f.name.end
+        ]),
+        val_span: sourceSpan([
+            env.attr,
+            env.span_offset,
+            v.span.start,
+            v.span.end
+        ])
+    }
+}

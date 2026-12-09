@@ -1,0 +1,125 @@
+<Module>
+    <Type from="../graph/model" as="G" />
+    <Type from="../graph/span_model" as="S" />
+    <Type from="../optional/query" as="Q" />
+    <Type from="../solve/span_site" as="Site" />
+
+    <Args
+        in={{
+            state: G.State,
+            spans: S.CollectSpans,
+            value: u32,
+            refined: bool,
+            require_pending: bool,
+            expected?: u32,
+            span: S.Span
+        }}
+        out={{
+            state: G.State,
+            spans: S.CollectSpans,
+            value: u32,
+            reject?: S.SpanReject
+        }}
+    />
+
+    <Call
+        module="post_refine"
+        in={{
+            state: $in.state,
+            value: $in.value,
+            refined: $in.refined,
+            require_pending: $in.require_pending
+        }}
+    />
+
+    <Call
+        fn="post_spans"
+        in={{
+            spans: $in.spans,
+            nodes_len: $ctx.post_refine.state.buf.core.parents.length,
+            nonnull_len: $ctx.post_refine.state.pending.non_null.sources.length,
+            uses_len: $ctx.post_refine.state.pending.bindings.uses.length,
+            span: $in.span
+        }}
+    />
+
+    <If on={$ctx.post_refine.reject != null}>
+        <Return
+            value={{
+                state: $ctx.post_refine.state,
+                spans: $ctx.post_spans,
+                value: 0,
+                reject: {
+                    type_construction: false,
+                    code: $ctx.post_refine.reject.code,
+                    message: $ctx.post_refine.reject.message,
+                    start: $in.span.start,
+                    end: $in.span.end
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.expected != null}>
+        <Call
+            module="../graph/expect"
+            in={{
+                state: $ctx.post_refine.state,
+                values: [
+                    $ctx.post_refine.value
+                ],
+                targets: [],
+                repeated: $in.expected,
+                declared: false,
+                site: {
+                    source: Site.SpanSource.Assignment,
+                    row: 0
+                }
+            }}
+        />
+
+        <Call
+            fn="../graph/sync_spans"
+            in={{
+                spans: $ctx.post_spans,
+                nodes_len: $ctx.expect.state.buf.core.parents.length,
+                assigns_len: $ctx.expect.state.pending.assignments.left.length,
+                lengths_len: $ctx.expect.state.pending.lengths.targets.length,
+                span: $in.span
+            }}
+        />
+
+        <If on={$ctx.expect.reject != null}>
+            <Return
+                value={{
+                    state: $ctx.expect.state,
+                    spans: $ctx.sync_spans,
+                    value: 0,
+                    reject: {
+                        type_construction: false,
+                        code: $ctx.expect.reject.code,
+                        message: $ctx.expect.reject.message,
+                        start: $in.span.start,
+                        end: $in.span.end
+                    }
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                state: $ctx.expect.state,
+                spans: $ctx.sync_spans,
+                value: $in.expected
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            state: $ctx.post_refine.state,
+            spans: $ctx.post_spans,
+            value: $ctx.post_refine.value
+        }}
+    />
+</Module>

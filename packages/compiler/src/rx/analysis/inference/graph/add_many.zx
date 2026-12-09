@@ -1,0 +1,45 @@
+import { Kind } from "../unification/model"
+import appendNode from "./add_node"
+import resolveSite from "./site"
+
+import type { SpanSite } from "../solve/span_site"
+import type { State } from "./model"
+
+export type Input = [State, u32[], SpanSite]
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const [state, types, site] = in
+
+    if (types.length == 0) {
+        return state
+    }
+
+    const origin = resolveSite([
+        state.meta.sites,
+        site
+    ])
+
+    const empty_u32: u32[] = []
+
+    return loop({
+        idx: 0,
+        state
+    }, {
+        while: s => s.idx < types.length,
+        next: s => {
+            s.state = appendNode([
+                s.state,
+                {
+                    kind: Kind.Known,
+                    argument: types[s.idx],
+                    members: empty_u32
+                },
+                origin
+            ]).state
+            s.idx += 1
+        },
+        return: s => s.state
+    })
+}

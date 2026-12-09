@@ -1,0 +1,102 @@
+import integers from "std:integer"
+
+import appendNode from "../../../../inference/graph/add_node"
+import syncSpans from "../../../../inference/graph/sync_spans"
+import { SpanSource } from "../../../../inference/solve/span_site"
+import { Kind } from "../../../../inference/unification/model"
+
+import type { Span } from "../../../../inference/graph/span_model"
+import type { Opened as FlowOpened } from "../../../flow/traversal/model"
+import type { CollectState, FlowState, ModuleInput } from "../model"
+import type { EffectState } from "./model"
+
+export type Input = {
+    collect: CollectState,
+    flow: FlowState,
+    mod: ModuleInput,
+    item: u32,
+    parallel: bool
+}
+
+export type Output = EffectState
+
+export default function (in: Input): Output {
+    const { collect, flow, mod, item, parallel } = in
+
+    const task_row = integers.widen(item)
+    const spec = mod.tasks[task_row]
+
+    if (!parallel) {
+        const seq_opened: FlowOpened = {
+            first: spec.body_first,
+            count: spec.body_count,
+            target_first: 0,
+            labels: mod.opened.labels,
+            label_kinds: null,
+            parent: null
+        }
+
+        return {
+            collect,
+            flow: {
+                ...flow,
+                opened: seq_opened
+            }
+        }
+    }
+
+    const span: Span = {
+        start: spec.span_start,
+        end: spec.span_start
+    }
+
+    const empty_u32: u32[] = []
+
+    const added = appendNode([
+        collect.state,
+        {
+            kind: Kind.Unknown,
+            argument: 0,
+            members: empty_u32
+        },
+        {
+            source: SpanSource.Node,
+            row: collect.state.buf.core.parents.length
+        }
+    ])
+
+    const next_spans = syncSpans({
+        spans: collect.spans,
+        nodes_len: added.state.buf.core.parents.length,
+        assigns_len: added.state.pending.assignments.left.length,
+        lengths_len: added.state.pending.lengths.targets.length,
+        span
+    })
+
+    const par_opened: FlowOpened = {
+        first: spec.body_first,
+        count: spec.body_count,
+        target_first: 0,
+        labels: mod.opened.labels,
+        label_kinds: null,
+        parent: {
+            output: flow.output,
+            returned: flow.returned,
+            child_returned: false
+        }
+    }
+
+    return {
+        collect: {
+            ...collect,
+            state: added.state,
+            spans: next_spans
+        },
+        flow: {
+            ...flow,
+            output: added.id,
+            returned: false,
+            opened: par_opened
+        }
+    }
+}

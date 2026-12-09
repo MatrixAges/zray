@@ -1,0 +1,102 @@
+<Module>
+    <Type from="../graph/model" as="G" />
+    <Type from="../optional/query" as="Q" />
+    <Type from="../solve/span_site" as="Site" />
+
+    <Args
+        in={{
+            state: G.State,
+            value: u32,
+            refined: bool,
+            require_pending: bool
+        }}
+        out={{
+            state: G.State,
+            value: u32,
+            reject?: G.Reject
+        }}
+    />
+
+    <If on={$in.refined}>
+        <Call
+            module="../graph/optional"
+            in={{
+                state: $in.state,
+                mode: Q.Mode.Guard,
+                value: $in.value,
+                site: {
+                    source: Site.SpanSource.Node,
+                    row: 0
+                }
+            }}
+        />
+
+        <If on={$ctx.optional.reject != null}>
+            <Return
+                value={{
+                    state: $ctx.optional.state,
+                    value: 0,
+                    reject: $ctx.optional.reject
+                }}
+            />
+        </If>
+
+        <If on={$ctx.optional.value != null}>
+            <Call
+                fn="push_use"
+                in={{
+                    state: $ctx.optional.state,
+                    value: $ctx.optional.value,
+                    emit: $in.require_pending
+                }}
+            />
+
+            <Return
+                value={{
+                    state: $ctx.push_use,
+                    value: $ctx.optional.value
+                }}
+            />
+        </If>
+
+        <Call
+            fn="guard_push"
+            in={[
+                $ctx.optional.state,
+                $in.value
+            ]}
+        />
+
+        <Call
+            fn="push_use"
+            in={{
+                state: $ctx.guard_push.state,
+                value: $ctx.guard_push.id,
+                emit: $in.require_pending
+            }}
+        />
+
+        <Return
+            value={{
+                state: $ctx.push_use,
+                value: $ctx.guard_push.id
+            }}
+        />
+    </If>
+
+    <Call
+        fn="push_use"
+        in={{
+            state: $in.state,
+            value: $in.value,
+            emit: $in.require_pending
+        }}
+    />
+
+    <Return
+        value={{
+            state: $ctx.push_use,
+            value: $in.value
+        }}
+    />
+</Module>

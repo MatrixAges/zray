@@ -1,0 +1,115 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import constructionHints from "../../construction/hints"
+import emptyFrame from "../empty_frame"
+import { FrameKind } from "../model"
+
+import type {
+    ExprNode,
+    ExprTree
+} from "../../../../../zx/frontend/parser/expressions/state/model"
+import type { State } from "../../graph/model"
+import type { CollectSpans, Span } from "../../graph/span_model"
+import type { ExprEnv, Frame } from "../model"
+
+export type Input = [ExprEnv, ExprTree, State, CollectSpans, ExprNode, u32?, Span]
+
+export type Output = {
+    state: State,
+    spans: CollectSpans,
+    push: Frame[]
+}
+
+export default function (in: Input): Output {
+    const [env, tree, state, spans, node, hint, span] = in
+
+    const order = tree.extra_data.slice(node.head, node.head + node.count)
+    const empty_bools: bool[] = []
+
+    const hints: bool[] = match {
+        hint != null && node.count > 1 => constructionHints({
+            source: bytes.fromText(env.attr.source),
+            fields: tree.fields,
+            order
+        }),
+        _ => empty_bools
+    }
+
+    const prev_obj = state.pending.objects
+    const first = prev_obj.part_values.length
+    const no_name: string? = null
+
+    const zero_span: Span = {
+        start: 0,
+        end: 0
+    }
+
+    const reserved = loop({
+        idx: 0,
+        part_names: prev_obj.part_names,
+        part_values: prev_obj.part_values,
+        part_spans: spans.construction_parts
+    }, {
+        while: s => s.idx < node.count,
+        next: s => {
+            s.part_names = s.part_names.push(no_name)[0]
+            s.part_values = s.part_values.push(0)[0]
+            s.part_spans = s.part_spans.push(zero_span)[0]
+            s.idx += 1
+        },
+        return: s => s
+    })
+
+    const next_state: State = {
+        ...state,
+        pending: {
+            ...state.pending,
+            objects: {
+                ...prev_obj,
+                part_names: reserved.part_names,
+                part_values: reserved.part_values
+            }
+        }
+    }
+
+    const next_spans: CollectSpans = {
+        ...spans,
+        construction_parts: reserved.part_spans
+    }
+
+    const pushed = loop({
+        pos: node.count,
+        frames: [
+            {
+                ...emptyFrame(FrameKind.ObjDone),
+                first,
+                count: node.count,
+                expected: hint,
+                span
+            }
+        ]
+    }, {
+        while: s => s.pos > 0,
+        next: s => {
+            s.pos -= 1
+
+            const use_hint = hints.length == 0 || hints[s.pos]
+
+            s.frames = s.frames.push({
+                ...emptyFrame(FrameKind.ObjField),
+                node: integers.widen(order[s.pos]),
+                first: first + s.pos,
+                expected: hint,
+                flag2: use_hint
+            })[0]
+        },
+        return: s => s.frames
+    })
+
+    return {
+        state: next_state,
+        spans: next_spans,
+        push: pushed
+    }
+}

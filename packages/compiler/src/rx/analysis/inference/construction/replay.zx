@@ -18,8 +18,15 @@ export type Output = Application & {
 
 export default function (in: Input): Output {
     const { request, row: first } = in
-    const { names, field_view } = request
-    const { object, known, parents } = field_view
+    const { names, mode, site, graph } = request
+    const { known, parents } = graph
+
+    const object = {
+        mode,
+        restricted: site.receiver.restricted,
+        names: site.members.names,
+        values: site.members.values
+    }
 
     const fallback: Field = {
         action: FieldAction.Field,

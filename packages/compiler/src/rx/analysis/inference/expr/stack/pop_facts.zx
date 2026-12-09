@@ -1,0 +1,16 @@
+import type { Frame, LoopState } from "../model"
+
+export type Input = [LoopState, Frame[], u64]
+
+export type Output = LoopState
+
+export default function (in: Input): Output {
+    const [state, rest, count] = in
+
+    return {
+        ...state,
+        running: rest.length != 0,
+        nonnull: state.nonnull.slice(0, count),
+        stack: rest
+    }
+}

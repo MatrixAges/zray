@@ -1,0 +1,33 @@
+import bytes from "std:bytes"
+
+import attrOffset from "../../../syntax/attribute_position/offset"
+
+import type { ParsedAttr } from "./model"
+
+export type Input = [ParsedAttr, u64, bool]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [attr, offset, end_bias] = in
+
+    const raw = attr.raw_value
+
+    if (raw == null) {
+        return attr.value_offset
+    }
+
+    const res = attrOffset({
+        raw: bytes.fromText(raw),
+        decoded: bytes.fromText(attr.decoded_value),
+        offset,
+        end_bias,
+        expression: attr.is_expression,
+        start: attr.value_offset,
+        line: 1,
+        column: 1,
+        locate: false
+    })
+
+    return res.offset ?? attr.value_offset
+}

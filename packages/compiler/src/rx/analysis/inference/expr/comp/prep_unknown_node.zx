@@ -1,0 +1,50 @@
+import appendNode from "../../graph/add_node"
+import { SpanSource } from "../../solve/span_site"
+import { Kind } from "../../unification/model"
+
+import type { State } from "../../graph/model"
+import type { CollectSpans, Span } from "../../graph/span_model"
+
+export type Input = [State, CollectSpans, u32?, Span]
+
+export type Output = {
+    state: State,
+    spans: CollectSpans,
+    id: u32
+}
+
+export default function (in: Input): Output {
+    const [state, spans, existing, span] = in
+
+    if (existing != null) {
+        return {
+            state,
+            spans,
+            id: existing
+        }
+    }
+
+    const empty_u32: u32[] = []
+
+    const added = appendNode([
+        state,
+        {
+            kind: Kind.Unknown,
+            argument: 0,
+            members: empty_u32
+        },
+        {
+            source: SpanSource.Node,
+            row: 0
+        }
+    ])
+
+    return {
+        state: added.state,
+        spans: {
+            ...spans,
+            nodes: spans.nodes.push(span)[0]
+        },
+        id: added.id
+    }
+}

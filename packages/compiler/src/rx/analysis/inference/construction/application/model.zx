@@ -1,11 +1,13 @@
 import type { Graph } from "../../fields/borrowed"
-import type { View } from "../../fields/workflow"
+import type { Mode } from "../../fields/view"
+import type { Site } from "../../fields/workflow"
 import type { Expectations, ObjectOutcome, StepReply } from "../../object_closure/action"
 import type { Candidates } from "../model"
 import type { State } from "../workflow"
 
 export type Request = Candidates & {
-    field_view: View,
+    mode: Mode,
+    site: Site,
     names: string[],
     graph: Graph
 }
@@ -13,6 +15,21 @@ export type Request = Candidates & {
 export type Cursor = {
     request: Request,
     row: u64
+}
+
+export type AppState = State.Omit("proj_keys", "proj_spreads", "resolved")
+
+export type AppInput = {
+    request: Request,
+    state: AppState,
+    reply?: StepReply
+}
+
+export type AppOutcome = {
+    done: bool,
+    running: bool,
+    state: AppState,
+    outcome?: ObjectOutcome
 }
 
 export type StepInput = {
@@ -28,7 +45,7 @@ export type StepOutcome = {
     outcome?: ObjectOutcome
 }
 
-export type LoopState = StepOutcome & {
+export type LoopState = AppOutcome & {
     request: Request,
     reply?: StepReply
 }

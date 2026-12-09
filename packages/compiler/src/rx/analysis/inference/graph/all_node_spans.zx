@@ -1,0 +1,27 @@
+import lookupSpan from "./lookup_span"
+
+import type { SpanSite } from "../solve/span_site"
+import type { CollectSpans, Span } from "./span_model"
+
+export type Input = [CollectSpans, SpanSite[]]
+
+export type Output = Span[]
+
+export default function (in: Input): Output {
+    const [spans, node_sites] = in
+
+    return loop({
+        idx: 0,
+        out: spans.nodes
+    }, {
+        while: s => s.idx < node_sites.length,
+        next: s => {
+            s.out = s.out.push(lookupSpan([
+                spans,
+                node_sites[s.idx]
+            ]))[0]
+            s.idx += 1
+        },
+        return: s => s.out
+    })
+}

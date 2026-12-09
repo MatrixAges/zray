@@ -1,0 +1,14 @@
+import integers from "std:integer"
+
+export type Input = [u32[], u32]
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const [parents, id] = in
+
+    return loop(id, {
+        while: cur => parents[integers.widen(cur)] != cur,
+        next: cur => { cur = parents[integers.widen(cur)] }
+    })
+}

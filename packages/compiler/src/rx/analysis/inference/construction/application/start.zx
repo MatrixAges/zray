@@ -3,7 +3,13 @@ import type { Batch as Output, StepInput as Input } from "./model"
 export default function (in: Input): Output {
     return {
         step: {
-            ...in,
+            request: in.request,
+            reply: in.reply,
+            state: in.state.omit([
+                "proj_keys",
+                "proj_spreads",
+                "resolved"
+            ]),
             done: false,
             running: true
         },

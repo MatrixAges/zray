@@ -1,0 +1,40 @@
+import type { Port } from "../../collection/model"
+import type { CollectState } from "../model"
+
+export type Input = {
+    collect: CollectState,
+    port?: Port,
+    next_shortcut: bool
+}
+
+export type Output = CollectState
+
+export default function (in: Input): Output {
+    const { collect, port, next_shortcut } = in
+
+    const row = collect.row
+    const ports = collect.ports
+
+    if (port == null) {
+        return {
+            ...collect,
+            row: row + 1,
+            shortcut: next_shortcut
+        }
+    }
+
+    const newly_fixed = !ports.fixed[row] && port.fixed
+
+    return {
+        ...collect,
+        row: row + 1,
+        shortcut: next_shortcut,
+        ports: {
+            ...ports,
+            fixed: newly_fixed ? ports.fixed.with(row, true) : ports.fixed,
+            binding_ends: ports.binding_ends.with(row, port.binding_end),
+            task_ends: ports.task_ends.with(row, port.task_end),
+            unused: newly_fixed ? ports.unused - 1 : ports.unused
+        }
+    }
+}

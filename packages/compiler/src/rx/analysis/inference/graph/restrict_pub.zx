@@ -1,0 +1,70 @@
+import integers from "std:integer"
+
+import resolveSite from "./site"
+
+import type { Outcome } from "../scalar/publication/model"
+import type { SpanSite } from "../solve/span_site"
+import type { Reject, State } from "./model"
+import type { Result } from "./restrict_req"
+
+export type Input = {
+    state: State,
+    outcome: Outcome,
+    site: SpanSite
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const { state, outcome, site } = in
+    const { core, meta } = state.buf
+
+    const next_allowed = match {
+        outcome.allowed != null =>
+            meta.allowed.with(integers.widen(outcome.root), outcome.allowed),
+        _ => meta.allowed
+    }
+
+    const prev_rev = state.meta.rev
+
+    const updated: State = {
+        ...state,
+        buf: {
+            ...state.buf,
+            meta: {
+                ...meta,
+                allowed: next_allowed
+            }
+        },
+        meta: {
+            ...state.meta,
+            rev: {
+                ...prev_rev,
+                revision: prev_rev.revision + (outcome.changed ? 1 : 0)
+            }
+        }
+    }
+
+    if (outcome.message != null) {
+        const origin = resolveSite([
+            updated.meta.sites,
+            site
+        ])
+
+        const reject: Reject = {
+            type_construction: false,
+            code: "type_mismatch",
+            message: outcome.message,
+            site: origin
+        }
+
+        return {
+            state: updated,
+            reject
+        }
+    }
+
+    return {
+        state: updated
+    }
+}

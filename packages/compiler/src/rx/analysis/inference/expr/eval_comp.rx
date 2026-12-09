@@ -1,0 +1,942 @@
+<Module>
+    <Type from="model" as="M" />
+    <Type from="../solve/span_site" as="Site" />
+
+    <Args
+        in={{
+            loop: M.LoopState,
+            rest: M.Frame[],
+            frame: M.Frame
+        }}
+        out={M.LoopState}
+    />
+
+    <If on={$in.loop.env.attr.tree != null}>
+        <Switch on={$in.frame.kind}>
+            <Case value={M.FrameKind.Post}>
+                <Call
+                    module="post"
+                    in={{
+                        state: $in.loop.state,
+                        spans: $in.loop.spans,
+                        value: $in.loop.result,
+                        refined: $in.frame.flag,
+                        require_pending: $in.frame.flag2,
+                        expected: $in.frame.expected,
+                        span: $in.frame.span
+                    }}
+                />
+
+                <If on={$ctx.post.reject != null}>
+                    <Return
+                        value={{
+                            ...$in.loop.omit([
+                                "state",
+                                "spans",
+                                "running",
+                                "reject"
+                            ]),
+                            state: $ctx.post.state,
+                            spans: $ctx.post.spans,
+                            running: false,
+                            reject: $ctx.post.reject
+                        }}
+                    />
+                </If>
+
+                <Call
+                    fn="stack/finish_state"
+                    in={[
+                        {
+                            ...$in.loop.omit([
+                                "state",
+                                "spans"
+                            ]),
+                            state: $ctx.post.state,
+                            spans: $ctx.post.spans
+                        },
+                        $in.rest,
+                        [],
+                        $ctx.post.value
+                    ]}
+                />
+
+                <Return value={$ctx.finish_state} />
+            </Case>
+
+            <Case value={M.FrameKind.ReturnVal}>
+                <Call
+                    fn="stack/finish_state"
+                    in={[
+                        $in.loop,
+                        $in.rest,
+                        [],
+                        $in.frame.value
+                    ]}
+                />
+
+                <Return value={$ctx.finish_state} />
+            </Case>
+
+            <Case value={M.FrameKind.PopFacts}>
+                <Call
+                    fn="stack/pop_facts"
+                    in={[
+                        $in.loop,
+                        $in.rest,
+                        $in.frame.count
+                    ]}
+                />
+
+                <Return value={$ctx.pop_facts} />
+            </Case>
+
+            <Case value={M.FrameKind.SetScalar}>
+                <Call
+                    module="../graph/known"
+                    in={{
+                        state: $in.loop.state,
+                        types: [
+                            $in.frame.value
+                        ],
+                        site: {
+                            source: Site.SpanSource.Node,
+                            row: 0
+                        }
+                    }}
+                />
+
+                <Call
+                    fn="../graph/sync_spans"
+                    in={{
+                        spans: $in.loop.spans,
+                        nodes_len: $ctx.known.state.buf.core.parents.length,
+                        assigns_len: $ctx.known.state.pending.assignments.left.length,
+                        lengths_len: $ctx.known.state.pending.lengths.targets.length,
+                        span: $in.frame.span
+                    }}
+                />
+
+                <If on={$ctx.known.reject != null}>
+                    <Return
+                        value={{
+                            ...$in.loop.omit([
+                                "state",
+                                "spans",
+                                "running",
+                                "reject"
+                            ]),
+                            state: $ctx.known.state,
+                            spans: $ctx.sync_spans,
+                            running: false,
+                            reject: {
+                                type_construction: false,
+                                code: $ctx.known.reject.code,
+                                message: $ctx.known.reject.message,
+                                start: $in.frame.span.start,
+                                end: $in.frame.span.end
+                            }
+                        }}
+                    />
+                </If>
+
+                <Call
+                    fn="stack/finish_state"
+                    in={[
+                        {
+                            ...$in.loop.omit([
+                                "state",
+                                "spans"
+                            ]),
+                            state: $ctx.known.state,
+                            spans: $ctx.sync_spans
+                        },
+                        $in.rest,
+                        [],
+                        $ctx.known.value
+                    ]}
+                />
+
+                <Return value={$ctx.finish_state} />
+            </Case>
+
+            <Case value={M.FrameKind.Field}>
+                <Call
+                    module="../graph/field"
+                    in={{
+                        state: $in.loop.state,
+                        target: $in.loop.result,
+                        name: $in.frame.name,
+                        open: false,
+                        site: {
+                            source: Site.SpanSource.Node,
+                            row: 0
+                        }
+                    }}
+                />
+
+                <Call
+                    fn="../graph/sync_spans"
+                    in={{
+                        spans: $in.loop.spans,
+                        nodes_len: $ctx.field.state.buf.core.parents.length,
+                        assigns_len: $ctx.field.state.pending.assignments.left.length,
+                        lengths_len: $ctx.field.state.pending.lengths.targets.length,
+                        span: $in.frame.span
+                    }}
+                />
+
+                <If on={$ctx.field.reject != null}>
+                    <Return
+                        value={{
+                            ...$in.loop.omit([
+                                "state",
+                                "spans",
+                                "running",
+                                "reject"
+                            ]),
+                            state: $ctx.field.state,
+                            spans: $ctx.sync_spans,
+                            running: false,
+                            reject: {
+                                type_construction: false,
+                                code: $ctx.field.reject.code,
+                                message: $ctx.field.reject.message,
+                                start: $in.frame.span.start,
+                                end: $in.frame.span.end
+                            }
+                        }}
+                    />
+                </If>
+
+                <Call
+                    fn="stack/finish_state"
+                    in={[
+                        {
+                            ...$in.loop.omit([
+                                "state",
+                                "spans"
+                            ]),
+                            state: $ctx.field.state,
+                            spans: $ctx.sync_spans
+                        },
+                        $in.rest,
+                        [],
+                        $ctx.field.value
+                    ]}
+                />
+
+                <Return value={$ctx.finish_state} />
+            </Case>
+
+            <Case value={M.FrameKind.Guarded}>
+                <Call
+                    fn="stack/guarded_push"
+                    in={[
+                        $in.loop.env,
+                        $in.loop.env.attr.tree,
+                        $in.loop.nonnull,
+                        $in.frame.node,
+                        $in.frame.flag,
+                        $in.frame.first,
+                        $in.frame.expected
+                    ]}
+                />
+
+                <Call
+                    fn="stack/finish_state"
+                    in={[
+                        {
+                            ...$in.loop.omit([
+                                "nonnull"
+                            ]),
+                            nonnull: $ctx.guarded_push.nonnull
+                        },
+                        $in.rest,
+                        $ctx.guarded_push.push,
+                        $in.loop.result
+                    ]}
+                />
+
+                <Return value={$ctx.finish_state} />
+            </Case>
+
+            <Case value={M.FrameKind.MatchBody}>
+                <Call
+                    fn="comp/match_body_frames"
+                    in={[
+                        $in.loop.env.attr.tree,
+                        $in.frame.first,
+                        $in.frame.count,
+                        $in.frame.node,
+                        $in.loop.result,
+                        $in.frame.value
+                    ]}
+                />
+
+                <Call
+                    fn="stack/finish_state"
+                    in={[
+                        $in.loop,
+                        $in.rest,
+                        $ctx.match_body_frames,
+                        $in.loop.result
+                    ]}
+                />
+
+                <Return value={$ctx.finish_state} />
+            </Case>
+
+            <Case value={M.FrameKind.Coalesce}>
+                <Call
+                    module="../graph/payload"
+                    in={{
+                        state: $in.loop.state,
+                        target: $in.loop.result,
+                        list: false,
+                        site: {
+                            source: Site.SpanSource.Node,
+                            row: 0
+                        }
+                    }}
+                />
+
+                <Call
+                    fn="../graph/sync_spans"
+                    in={{
+                        spans: $in.loop.spans,
+                        nodes_len: $ctx.payload.state.buf.core.parents.length,
+                        assigns_len: $ctx.payload.state.pending.assignments.left.length,
+                        lengths_len: $ctx.payload.state.pending.lengths.targets.length,
+                        span: $in.frame.span
+                    }}
+                />
+
+                <If on={$ctx.payload.reject != null}>
+                    <Return
+                        value={{
+                            ...$in.loop.omit([
+                                "state",
+                                "spans",
+                                "running",
+                                "reject"
+                            ]),
+                            state: $ctx.payload.state,
+                            spans: $ctx.sync_spans,
+                            running: false,
+                            reject: {
+                                type_construction: false,
+                                code: $ctx.payload.reject.code,
+                                message: $ctx.payload.reject.message,
+                                start: $in.frame.span.start,
+                                end: $in.frame.span.end
+                            }
+                        }}
+                    />
+                </If>
+
+                <If on={$in.frame.expected != null}>
+                    <Call
+                        module="coalesce_expect"
+                        in={{
+                            loop: {
+                                ...$in.loop.omit([
+                                    "state",
+                                    "spans"
+                                ]),
+                                state: $ctx.payload.state,
+                                spans: $ctx.sync_spans
+                            },
+                            rest: $in.rest,
+                            node: $in.frame.node,
+                            child: $ctx.payload.child,
+                            expected: $in.frame.expected,
+                            span: $in.frame.span
+                        }}
+                    />
+
+                    <Return value={$ctx.coalesce_expect} />
+                </If>
+
+                <Call
+                    fn="stack/return_eval_frames"
+                    in={[
+                        $ctx.payload.child,
+                        $in.frame.node,
+                        $ctx.payload.child
+                    ]}
+                />
+
+                <Call
+                    fn="stack/finish_state"
+                    in={[
+                        {
+                            ...$in.loop.omit([
+                                "state",
+                                "spans"
+                            ]),
+                            state: $ctx.payload.state,
+                            spans: $ctx.sync_spans
+                        },
+                        $in.rest,
+                        $ctx.return_eval_frames,
+                        $ctx.payload.child
+                    ]}
+                />
+
+                <Return value={$ctx.finish_state} />
+            </Case>
+
+            <Case value={M.FrameKind.ObjField}>
+                <Call
+                    fn="comp/read_obj_field"
+                    in={[
+                        $in.loop.env,
+                        $in.loop.env.attr.tree,
+                        $in.frame.node
+                    ]}
+                />
+
+                <If
+                    on={!$ctx.read_obj_field.spread &&
+                        $in.frame.expected != null &&
+                        $in.frame.flag2}
+                >
+                    <Call
+                        module="../graph/field"
+                        in={{
+                            state: $in.loop.state,
+                            target: $in.frame.expected,
+                            name: $ctx.read_obj_field.name,
+                            open: false,
+                            site: {
+                                source: Site.SpanSource.Node,
+                                row: 0
+                            }
+                        }}
+                    />
+
+                    <Call
+                        fn="../graph/sync_spans"
+                        in={{
+                            spans: $in.loop.spans,
+                            nodes_len: $ctx.field.state.buf.core.parents.length,
+                            assigns_len:
+                                $ctx.field.state.pending.assignments.left.length,
+                            lengths_len: $ctx.field.state.pending.lengths.targets.length,
+                            span: $ctx.read_obj_field.name_span
+                        }}
+                    />
+
+                    <If on={$ctx.field.reject != null}>
+                        <Return
+                            value={{
+                                ...$in.loop.omit([
+                                    "state",
+                                    "spans",
+                                    "running",
+                                    "reject"
+                                ]),
+                                state: $ctx.field.state,
+                                spans: $ctx.sync_spans,
+                                running: false,
+                                reject: {
+                                    type_construction: false,
+                                    code: $ctx.field.reject.code,
+                                    message: $ctx.field.reject.message,
+                                    start: $ctx.read_obj_field.name_span.start,
+                                    end: $ctx.read_obj_field.name_span.end
+                                }
+                            }}
+                        />
+                    </If>
+
+                    <Call
+                        fn="comp/obj_part_push"
+                        in={[
+                            $in.frame.first,
+                            $ctx.read_obj_field.name,
+                            false,
+                            $ctx.read_obj_field.value_node,
+                            $ctx.field.value,
+                            $ctx.read_obj_field.val_span
+                        ]}
+                    />
+
+                    <Call
+                        fn="stack/finish_state"
+                        in={[
+                            {
+                                ...$in.loop.omit([
+                                    "state",
+                                    "spans"
+                                ]),
+                                state: $ctx.field.state,
+                                spans: $ctx.sync_spans
+                            },
+                            $in.rest,
+                            $ctx.obj_part_push,
+                            $in.loop.result
+                        ]}
+                    />
+
+                    <Return value={$ctx.finish_state} />
+                </If>
+
+                <Call
+                    fn="comp/obj_part_push"
+                    in={[
+                        $in.frame.first,
+                        $ctx.read_obj_field.name,
+                        $ctx.read_obj_field.spread,
+                        $ctx.read_obj_field.value_node,
+                        null,
+                        $ctx.read_obj_field.val_span
+                    ]}
+                />
+
+                <Call
+                    fn="stack/finish_state"
+                    in={[
+                        $in.loop,
+                        $in.rest,
+                        $ctx.obj_part_push,
+                        $in.loop.result
+                    ]}
+                />
+
+                <Return value={$ctx.finish_state} />
+            </Case>
+
+            <Case value={M.FrameKind.ObjPart}>
+                <Call
+                    fn="comp/apply_obj_part"
+                    in={[
+                        $in.loop.state,
+                        $in.loop.spans,
+                        $in.frame.first,
+                        $in.frame.name,
+                        $in.frame.flag,
+                        $in.loop.result,
+                        $in.frame.span
+                    ]}
+                />
+
+                <If on={$ctx.apply_obj_part.spread_obj != null}>
+                    <Call
+                        module="../graph/unify"
+                        in={{
+                            state: $ctx.apply_obj_part.state,
+                            left: $in.loop.result,
+                            right: $ctx.apply_obj_part.spread_obj,
+                            site: {
+                                source: Site.SpanSource.Node,
+                                row: 0
+                            }
+                        }}
+                    />
+
+                    <Call
+                        fn="../graph/sync_spans"
+                        in={{
+                            spans: $ctx.apply_obj_part.spans,
+                            nodes_len: $ctx.unify.state.buf.core.parents.length,
+                            assigns_len:
+                                $ctx.unify.state.pending.assignments.left.length,
+                            lengths_len: $ctx.unify.state.pending.lengths.targets.length,
+                            span: $in.frame.span
+                        }}
+                    />
+
+                    <If on={$ctx.unify.reject != null}>
+                        <Return
+                            value={{
+                                ...$in.loop.omit([
+                                    "state",
+                                    "spans",
+                                    "running",
+                                    "reject"
+                                ]),
+                                state: $ctx.unify.state,
+                                spans: $ctx.sync_spans,
+                                running: false,
+                                reject: {
+                                    type_construction: false,
+                                    code: $ctx.unify.reject.code,
+                                    message: $ctx.unify.reject.message,
+                                    start: $in.frame.span.start,
+                                    end: $in.frame.span.end
+                                }
+                            }}
+                        />
+                    </If>
+
+                    <Call
+                        fn="stack/finish_state"
+                        in={[
+                            {
+                                ...$in.loop.omit([
+                                    "state",
+                                    "spans"
+                                ]),
+                                state: $ctx.unify.state,
+                                spans: $ctx.sync_spans
+                            },
+                            $in.rest,
+                            [],
+                            $in.loop.result
+                        ]}
+                    />
+
+                    <Return value={$ctx.finish_state} />
+                </If>
+
+                <Call
+                    fn="stack/finish_state"
+                    in={[
+                        {
+                            ...$in.loop.omit([
+                                "state",
+                                "spans"
+                            ]),
+                            state: $ctx.apply_obj_part.state,
+                            spans: $ctx.apply_obj_part.spans
+                        },
+                        $in.rest,
+                        [],
+                        $in.loop.result
+                    ]}
+                />
+
+                <Return value={$ctx.finish_state} />
+            </Case>
+
+            <Case value={M.FrameKind.ObjDone}>
+                <Call
+                    fn="comp/finish_obj"
+                    in={[
+                        $in.loop.state,
+                        $in.loop.spans,
+                        $in.frame.first,
+                        $in.frame.count,
+                        $in.frame.span
+                    ]}
+                />
+
+                <If on={$in.frame.expected != null}>
+                    <Call
+                        module="../graph/expect"
+                        in={{
+                            state: $ctx.finish_obj.state,
+                            values: [
+                                $ctx.finish_obj.id
+                            ],
+                            targets: [],
+                            repeated: $in.frame.expected,
+                            declared: false,
+                            site: {
+                                source: Site.SpanSource.Assignment,
+                                row: 0
+                            }
+                        }}
+                    />
+
+                    <Call
+                        fn="../graph/sync_spans"
+                        in={{
+                            spans: $ctx.finish_obj.spans,
+                            nodes_len: $ctx.expect.state.buf.core.parents.length,
+                            assigns_len:
+                                $ctx.expect.state.pending.assignments.left.length,
+                            lengths_len:
+                                $ctx.expect.state.pending.lengths.targets.length,
+                            span: $in.frame.span
+                        }}
+                    />
+
+                    <If on={$ctx.expect.reject != null}>
+                        <Return
+                            value={{
+                                ...$in.loop.omit([
+                                    "state",
+                                    "spans",
+                                    "running",
+                                    "reject"
+                                ]),
+                                state: $ctx.expect.state,
+                                spans: $ctx.sync_spans,
+                                running: false,
+                                reject: {
+                                    type_construction: false,
+                                    code: $ctx.expect.reject.code,
+                                    message: $ctx.expect.reject.message,
+                                    start: $in.frame.span.start,
+                                    end: $in.frame.span.end
+                                }
+                            }}
+                        />
+                    </If>
+
+                    <Call
+                        fn="stack/finish_state"
+                        in={[
+                            {
+                                ...$in.loop.omit([
+                                    "state",
+                                    "spans"
+                                ]),
+                                state: $ctx.expect.state,
+                                spans: $ctx.sync_spans
+                            },
+                            $in.rest,
+                            [],
+                            $ctx.finish_obj.id
+                        ]}
+                    />
+
+                    <Return value={$ctx.finish_state} />
+                </If>
+
+                <Call
+                    fn="stack/finish_state"
+                    in={[
+                        {
+                            ...$in.loop.omit([
+                                "state",
+                                "spans"
+                            ]),
+                            state: $ctx.finish_obj.state,
+                            spans: $ctx.finish_obj.spans
+                        },
+                        $in.rest,
+                        [],
+                        $ctx.finish_obj.id
+                    ]}
+                />
+
+                <Return value={$ctx.finish_state} />
+            </Case>
+
+            <Case value={M.FrameKind.ListElem}>
+                <Call
+                    fn="comp/push_list_elem"
+                    in={[
+                        $in.loop.env.attr,
+                        $in.loop.env.span_offset,
+                        $in.loop.list_vals,
+                        $in.loop.list_spans,
+                        $in.loop.env.attr.tree,
+                        $in.frame.node,
+                        $in.loop.result
+                    ]}
+                />
+
+                <Call
+                    fn="stack/finish_state"
+                    in={[
+                        {
+                            ...$in.loop.omit([
+                                "list_vals",
+                                "list_spans"
+                            ]),
+                            list_vals: $ctx.push_list_elem.list_vals,
+                            list_spans: $ctx.push_list_elem.list_spans
+                        },
+                        $in.rest,
+                        [],
+                        $in.loop.result
+                    ]}
+                />
+
+                <Return value={$ctx.finish_state} />
+            </Case>
+
+            <Case value={M.FrameKind.ListDone}>
+                <Call
+                    fn="comp/finish_list"
+                    in={[
+                        $in.loop.state,
+                        $in.loop.spans,
+                        $in.loop.list_vals,
+                        $in.loop.list_spans,
+                        $in.frame.value,
+                        $in.frame.first,
+                        $in.frame.span
+                    ]}
+                />
+
+                <Call
+                    fn="stack/finish_state"
+                    in={[
+                        {
+                            ...$in.loop.omit([
+                                "state",
+                                "spans",
+                                "list_vals",
+                                "list_spans"
+                            ]),
+                            state: $ctx.finish_list.state,
+                            spans: $ctx.finish_list.spans,
+                            list_vals: $ctx.finish_list.list_vals,
+                            list_spans: $ctx.finish_list.list_spans
+                        },
+                        $in.rest,
+                        [],
+                        $in.frame.value
+                    ]}
+                />
+
+                <Return value={$ctx.finish_state} />
+            </Case>
+
+            <Case value={M.FrameKind.IndexTarget}>
+                <Call
+                    module="../graph/known"
+                    in={{
+                        state: $in.loop.state,
+                        types: [
+                            $in.loop.env.scalars.u64_type
+                        ],
+                        site: {
+                            source: Site.SpanSource.Node,
+                            row: 0
+                        }
+                    }}
+                />
+
+                <Call
+                    fn="../graph/sync_spans"
+                    in={{
+                        spans: $in.loop.spans,
+                        nodes_len: $ctx.known.state.buf.core.parents.length,
+                        assigns_len: $ctx.known.state.pending.assignments.left.length,
+                        lengths_len: $ctx.known.state.pending.lengths.targets.length,
+                        span: $in.frame.span
+                    }}
+                />
+
+                <If on={$ctx.known.reject != null}>
+                    <Return
+                        value={{
+                            ...$in.loop.omit([
+                                "state",
+                                "spans",
+                                "running",
+                                "reject"
+                            ]),
+                            state: $ctx.known.state,
+                            spans: $ctx.sync_spans,
+                            running: false,
+                            reject: {
+                                type_construction: false,
+                                code: $ctx.known.reject.code,
+                                message: $ctx.known.reject.message,
+                                start: $in.frame.span.start,
+                                end: $in.frame.span.end
+                            }
+                        }}
+                    />
+                </If>
+
+                <Call
+                    fn="comp/index_done_frames"
+                    in={[
+                        $in.loop.result,
+                        $in.frame.position,
+                        $in.frame.span,
+                        $in.frame.span2,
+                        $in.frame.node,
+                        $ctx.known.value
+                    ]}
+                />
+
+                <Call
+                    fn="stack/finish_state"
+                    in={[
+                        {
+                            ...$in.loop.omit([
+                                "state",
+                                "spans"
+                            ]),
+                            state: $ctx.known.state,
+                            spans: $ctx.sync_spans
+                        },
+                        $in.rest,
+                        $ctx.index_done_frames,
+                        $in.loop.result
+                    ]}
+                />
+
+                <Return value={$ctx.finish_state} />
+            </Case>
+
+            <Case value={M.FrameKind.IndexDone}>
+                <Call
+                    fn="comp/finish_index"
+                    in={[
+                        $in.loop.state,
+                        $in.loop.spans,
+                        $in.frame.value,
+                        $in.frame.position,
+                        $in.frame.span,
+                        $in.frame.span2
+                    ]}
+                />
+
+                <Call
+                    fn="stack/finish_state"
+                    in={[
+                        {
+                            ...$in.loop.omit([
+                                "state",
+                                "spans"
+                            ]),
+                            state: $ctx.finish_index.state,
+                            spans: $ctx.finish_index.spans
+                        },
+                        $in.rest,
+                        [],
+                        $ctx.finish_index.id
+                    ]}
+                />
+
+                <Return value={$ctx.finish_state} />
+            </Case>
+
+            <Default>
+                <Call
+                    fn="comp/finish_selection"
+                    in={[
+                        $in.loop.state,
+                        $in.loop.spans,
+                        $in.loop.result,
+                        $in.frame.names,
+                        $in.frame.flag,
+                        $in.frame.span
+                    ]}
+                />
+
+                <Call
+                    fn="stack/finish_state"
+                    in={[
+                        {
+                            ...$in.loop.omit([
+                                "state",
+                                "spans"
+                            ]),
+                            state: $ctx.finish_selection.state,
+                            spans: $ctx.finish_selection.spans
+                        },
+                        $in.rest,
+                        [],
+                        $ctx.finish_selection.id
+                    ]}
+                />
+
+                <Return value={$ctx.finish_state} />
+            </Default>
+        </Switch>
+    </If>
+
+    <Return value={$in.loop} />
+</Module>

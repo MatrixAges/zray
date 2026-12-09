@@ -1,0 +1,75 @@
+import { Action } from "../known/model"
+import appendMany from "./add_many"
+import resolveSite from "./site"
+
+import type { Result } from "../known/workflow"
+import type { SpanSite } from "../solve/span_site"
+import type { PendingState } from "../solve/views"
+import type { WatchView } from "../watchlist/model"
+import type { Result as KnownOutput } from "./known_req"
+import type { GraphBuf, MetaState, Reject, State } from "./model"
+
+export type Input = {
+    buf: GraphBuf.Omit("known"),
+    pending: PendingState,
+    watch: WatchView,
+    meta: MetaState,
+    result: Result,
+    site: SpanSite
+}
+
+export type Output = KnownOutput
+
+export default function (in: Input): Output {
+    const { buf, pending, watch, meta, result, site } = in
+
+    const base_state: State = {
+        buf: {
+            ...buf,
+            known: result.table
+        },
+        pending,
+        watch,
+        meta
+    }
+
+    const origin = resolveSite([
+        base_state.meta.sites,
+        site
+    ])
+
+    const updated = appendMany([
+        base_state,
+        result.created,
+        origin
+    ])
+
+    const failure = result.failure
+
+    if (failure != null) {
+        const message = match failure {
+            Action.Invalid => "inference type is outside the shared table",
+            _ => "type inference type registry overflow"
+        }
+
+        const reject: Reject = {
+            type_construction: false,
+            code: "contract",
+            message,
+            site: origin
+        }
+
+        return {
+            state: updated,
+            value: result.value,
+            remaining: result.remaining,
+            reject
+        }
+    }
+
+    return {
+        state: updated,
+        value: result.value,
+        remaining: result.remaining
+    }
+}

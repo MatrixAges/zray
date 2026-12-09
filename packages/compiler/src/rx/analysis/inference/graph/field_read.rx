@@ -1,0 +1,25 @@
+<Module>
+    <Type from="field_mod" as="F" />
+
+    <Args in={F.Input} out={F.ReadOut} />
+
+    <Call fn="field_root" in={$in} />
+    <Call fn="view" in={$in.state} />
+
+    <Call
+        module="../fields/read_view"
+        in={{
+            graph: $ctx.view,
+            root: $ctx.field_root,
+            name: $in.name ?? "",
+            open: $in.open
+        }}
+    />
+
+    <Return
+        value={{
+            root_id: $ctx.field_root,
+            outcome: $ctx.read_view
+        }}
+    />
+</Module>

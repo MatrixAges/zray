@@ -1,0 +1,24 @@
+import viewGraph from "../graph/view"
+
+import type { DriverState as Input } from "./ap_mod"
+import type { LoopState as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { env, rev } = in.state.meta
+
+    return {
+        request: {
+            revision: rev.revision,
+            void_revision: rev.void_revision,
+            object_revision: rev.object_revision,
+            object_topology: rev.object_topology,
+            has_objects: env.has_objects,
+            void_type: env.void_type,
+            watch: in.state.watch,
+            graph: viewGraph(in.state),
+            pending: in.state.pending
+        },
+        reply: in.reply,
+        outcome: in.outcome
+    }
+}

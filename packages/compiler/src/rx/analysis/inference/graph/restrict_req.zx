@@ -1,0 +1,98 @@
+import integers from "std:integer"
+
+import type { State as Known } from "core/integer/map/model"
+import type { Storage } from "../fields/shape"
+import type { Outcome } from "../scalar/publication/model"
+import type { Input as Query } from "../scalar/restriction"
+import type { SpanSite } from "../solve/span_site"
+import type { Kind } from "../unification/model"
+import type { Reject, State } from "./model"
+
+export type RestrictInput = {
+    state: State,
+    node: u32,
+    requested: u16,
+    site: SpanSite
+}
+
+export type Result = {
+    state: State,
+    reject?: Reject
+}
+
+export type Input = {
+    parents: u32[],
+    kinds: Kind[],
+    arguments: u32[],
+    allowed: u16?[],
+    tables_base_kinds: u8[],
+    tables_base_first: u32[],
+    node: u32,
+    requested: u16
+}
+
+export type Output = Query
+
+export default function (in: Input): Output {
+    const empty_u8_raw: u8[] = []
+    const empty_u32: u32[] = []
+    const empty_members: u32[][] = []
+    const empty_fields: Storage?[] = []
+    const empty_u8: u8?[] = []
+    const empty_opt_u32: u32?[] = []
+    const empty_ranks: u8[] = []
+    const empty_bool: bool[] = []
+    const empty_u64: u64[] = []
+    const empty_strings: string[] = []
+
+    const known: Known = {
+        count: 0,
+        metadata: [],
+        keys: empty_u32,
+        values: empty_u32
+    }
+
+    return {
+        graph: {
+            nodes: {
+                parents: in.parents,
+                kinds: in.kinds,
+                arguments: in.arguments,
+                members: empty_members,
+                fields: empty_fields,
+                allowed: in.allowed,
+                fallback: empty_u8,
+                readiness_keys: empty_opt_u32,
+                ranks: empty_ranks,
+                readiness_producers: empty_bool
+            },
+            tables: {
+                base: {
+                    kinds: in.tables_base_kinds,
+                    first: in.tables_base_first,
+                    second: empty_u32,
+                    labels: empty_strings,
+                    children: empty_u32,
+                    field_types: empty_u32,
+                    field_names: empty_strings,
+                    names: empty_strings
+                },
+                delta: {
+                    kinds: empty_u8_raw,
+                    first: empty_u32,
+                    second: empty_u32,
+                    labels: empty_strings,
+                    children: empty_u32,
+                    field_types: empty_u32,
+                    field_names: empty_strings,
+                    names: empty_strings
+                }
+            },
+            known,
+            assignment_keys: empty_u64,
+            assignment_buckets: empty_u32
+        },
+        node: in.node,
+        requested: integers.widenShort(in.requested)
+    }
+}

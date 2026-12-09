@@ -1,0 +1,29 @@
+import integers from "std:integer"
+
+import type { Frame } from "../../../flow/traversal/model"
+import type { Pending as FlowPending } from "../../../flow/traversal/operation"
+import type { FlowState } from "../model"
+
+export type Input = {
+    flow: FlowState,
+    active_item: u32,
+    walk: Frame[],
+    pending?: FlowPending,
+    done: bool
+}
+
+export type Output = FlowState
+
+export default function (in: Input): Output {
+    return {
+        ...in.flow,
+        walk: {
+            frames: in.walk
+        },
+        pending: in.pending,
+        reply: null,
+        eval_req: null,
+        active_item: integers.widen(in.active_item),
+        done: in.done
+    }
+}

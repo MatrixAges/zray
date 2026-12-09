@@ -1,0 +1,19 @@
+import sourceSpan from "../source_span"
+
+import type { Span } from "../../graph/span_model"
+import type { ExprRequest } from "../model"
+
+export type Input = ExprRequest
+
+export type Output = Span
+
+export default function (in: Input): Output {
+    const attr = in.env.attr
+
+    return sourceSpan([
+        attr,
+        in.env.span_offset,
+        attr.span_start,
+        attr.span_end
+    ])
+}
