@@ -1,0 +1,49 @@
+import type {
+    Frame,
+    Request as TraversalRequest
+} from "../../../flow/traversal/workflow"
+import type { FlowState, ModuleInput } from "../model"
+
+export type Input = {
+    flow: FlowState,
+    mod: ModuleInput
+}
+
+export type Output = {
+    flow: FlowState,
+    traversal: TraversalRequest
+}
+
+export default function (in: Input): Output {
+    const { flow, mod } = in
+
+    const empty_frames: Frame[] = []
+
+    return {
+        flow: {
+            ...flow,
+            walk: {
+                frames: empty_frames
+            }
+        },
+        traversal: {
+            ...mod.plan,
+            opened: flow.opened,
+            lengths: {
+                bindings: flow.bindings.names.length,
+                facts: flow.nonnull.length
+            },
+            fallback: 2,
+            task_has_output: mod.task_has_output,
+            returns: {
+                child_returned: flow.returned,
+                output: flow.output,
+                returned: flow.returned
+            },
+            results: null,
+            walk: flow.walk,
+            pending: flow.pending,
+            reply: flow.reply
+        }
+    }
+}

@@ -2,6 +2,7 @@ import integers from "std:integer"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
+import mark from "../../../../../ir/canonical/refinement/facts/mark"
 import enter from "../../blocks/enter"
 import label from "../../selection/label"
 import { Phase, Action } from "../model"
@@ -102,7 +103,8 @@ export default function (in: Input): Output {
 
         const blocks = enter({
             blocks: body.blocks,
-            local: checked.local,
+            active_mark: checked.local.active.length,
+            facts_mark: mark(checked.local.refinement.facts),
             tree: body.expression.source.blocks,
             block: source.body
         })

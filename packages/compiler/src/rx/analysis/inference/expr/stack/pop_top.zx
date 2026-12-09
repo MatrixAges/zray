@@ -1,18 +1,27 @@
-import type { Frame } from "../model"
+import emptyFrame from "../empty_frame"
+import { FrameKind } from "../model"
 
-export type Input = Frame[]
+import type { Frame, LoopState } from "../model"
+
+export type Input = LoopState
 
 export type Output = {
+    loop: LoopState,
     rest: Frame[],
-    top: Frame
+    frame: Frame
 }
 
 export default function (in: Input): Output {
-    const top = in[in.length - 1]
-    const rest = in.slice(0, in.length - 1)
+    const [rest, popped] = in.stack.pop()
+
+    const empty: Frame[] = []
 
     return {
+        loop: {
+            ...in,
+            stack: empty
+        },
         rest,
-        top
+        frame: popped ?? emptyFrame(FrameKind.Eval)
     }
 }

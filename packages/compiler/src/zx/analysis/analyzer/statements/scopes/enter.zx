@@ -1,13 +1,13 @@
-import mark from "../../../../ir/canonical/refinement/facts/mark"
 import order from "../blocks/order"
 
 import type { BlockTree } from "../../../../frontend/parser/body/model"
-import type { Local } from "../../local"
+import type { Mark } from "../../../../ir/canonical/refinement/facts/model"
 import type { Scopes, Frame } from "./model"
 
 export type Input = {
     scopes: Scopes,
-    local: Local,
+    active_mark: u64,
+    facts_mark: Mark,
     tree: BlockTree,
     block: u64,
     state_symbol: u32,
@@ -33,8 +33,8 @@ export default function (in: Input): Output {
         }),
         next: 0,
         binding_mark: in.scopes.bindings.values.length,
-        active_mark: in.local.active.length,
-        facts_mark: mark(in.local.refinement.facts)
+        active_mark: in.active_mark,
+        facts_mark: in.facts_mark
     }
 
     return {

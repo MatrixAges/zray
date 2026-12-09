@@ -1,5 +1,6 @@
 import integers from "std:integer"
 
+import mark from "../../../../../../ir/canonical/refinement/facts/mark"
 import enter from "../../../../statements/scopes/enter"
 import { Phase, Action } from "../../model"
 import finish from "./finish"
@@ -51,7 +52,8 @@ export default function (in: Input): Output {
 
     const scopes = enter({
         scopes: in.scopes,
-        local: in.state.local,
+        active_mark: in.state.local.active.length,
+        facts_mark: mark(in.state.local.refinement.facts),
         tree: in.source.blocks,
         block: source.body,
         state_symbol: frame.state_symbol,

@@ -41,7 +41,8 @@ export default function (in: Input): Output {
 
         const scopes = enter({
             scopes: work.scopes,
-            local,
+            active_mark: local.active.length,
+            facts_mark: mark(local.refinement.facts),
             tree: work.source.blocks,
             block: statement.second,
             state_symbol: frame.state_symbol,
@@ -126,7 +127,8 @@ export default function (in: Input): Output {
 
         const scopes = enter({
             scopes: work.scopes,
-            local: state.local,
+            active_mark: state.local.active.length,
+            facts_mark: mark(state.local.refinement.facts),
             tree: work.source.blocks,
             block: statement.third - 1,
             state_symbol: frame.state_symbol,

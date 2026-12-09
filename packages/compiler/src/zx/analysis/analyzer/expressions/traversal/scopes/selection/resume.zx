@@ -2,6 +2,7 @@ import integers from "std:integer"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
+import mark from "../../../../../../ir/canonical/refinement/facts/mark"
 import enter from "../../../../statements/scopes/enter"
 import label from "../../../../statements/selection/label"
 import { Phase, Action } from "../../model"
@@ -100,7 +101,8 @@ export default function (in: Input): Output {
 
         const scopes = enter({
             scopes: work.scopes,
-            local: state.local,
+            active_mark: state.local.active.length,
+            facts_mark: mark(state.local.refinement.facts),
             tree: work.source.blocks,
             block: source.body,
             state_symbol: frame.state_symbol,

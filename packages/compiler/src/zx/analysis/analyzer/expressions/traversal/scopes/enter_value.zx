@@ -1,3 +1,4 @@
+import mark from "../../../../../ir/canonical/refinement/facts/mark"
 import enter from "../../../statements/scopes/enter"
 import { Phase } from "../model"
 
@@ -12,7 +13,8 @@ export default function (in: Input): Output {
         ...in,
         scopes: enter({
             scopes: in.scopes,
-            local: in.state.local,
+            active_mark: in.state.local.active.length,
+            facts_mark: mark(in.state.local.refinement.facts),
             tree: in.source.blocks,
             block: in.source.tree.nodes[in.node].first,
             state_symbol: 0,

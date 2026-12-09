@@ -9,15 +9,17 @@ export type Output = ApplyState
 export default function (in: Input): Output {
     const { state, outcome } = in
 
+    const watch_update = outcome.watch_update
+    const extent_node = outcome.extent_node
+    const mark = outcome.mark_index
+
     const next_watch = match {
-        outcome.watch_update != null => applyWatch([
+        watch_update != null => applyWatch([
             state.watch,
-            outcome.watch_update
+            watch_update
         ]),
         _ => state.watch
     }
-
-    const mark = outcome.mark_index
 
     const next_resolved = match {
         mark != null => state.pending.indexes.resolved.with(mark, true),
@@ -37,9 +39,9 @@ export default function (in: Input): Output {
     }
 
     const before_extent: Extent? = match {
-        outcome.extent_node != null => extent([
+        extent_node != null => extent([
             next_state,
-            outcome.extent_node
+            extent_node
         ]),
         _ => null
     }
@@ -47,6 +49,9 @@ export default function (in: Input): Output {
     return {
         state: next_state,
         before_extent,
-        outcome
+        outcome: {
+            ...outcome,
+            watch_update: null
+        }
     }
 }

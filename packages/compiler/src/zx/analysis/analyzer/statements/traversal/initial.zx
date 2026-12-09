@@ -1,3 +1,4 @@
+import mark from "../../../../ir/canonical/refinement/facts/mark"
 import initial from "../../expressions/traversal/initial"
 import enter from "../blocks/enter"
 import empty from "../blocks/initial"
@@ -33,7 +34,8 @@ export default function (in: Input): Output {
 
     const blocks = enter({
         blocks: empty(),
-        local: in.state.local,
+        active_mark: in.state.local.active.length,
+        facts_mark: mark(in.state.local.refinement.facts),
         tree: in.source.blocks,
         block: in.block
     })

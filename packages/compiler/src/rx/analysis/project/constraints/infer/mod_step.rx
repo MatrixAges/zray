@@ -17,33 +17,20 @@
     />
 
     <Call
-        module="../../flow/traversal/run"
+        fn="flow/prepare_step"
         in={{
-            ...$in.mod.plan,
-            opened: $in.flow.opened,
-            lengths: {
-                bindings: $in.flow.bindings.names.length,
-                facts: $in.flow.nonnull.length
-            },
-            fallback: 2,
-            task_has_output: $in.mod.task_has_output,
-            returns: {
-                child_returned: $in.flow.returned,
-                output: $in.flow.output,
-                returned: $in.flow.returned
-            },
-            results: null,
-            walk: $in.flow.walk,
-            pending: $in.flow.pending,
-            reply: $in.flow.reply
+            flow: $in.flow,
+            mod: $in.mod
         }}
     />
+
+    <Call module="../../flow/traversal/run" in={$ctx.prepare_step.traversal} />
 
     <Call
         module="flow_effect"
         in={{
             collect: $in.collect,
-            flow: $in.flow,
+            flow: $ctx.prepare_step.flow,
             mod: $in.mod,
             active: $ctx.run.active,
             outcome: $ctx.run.effects,

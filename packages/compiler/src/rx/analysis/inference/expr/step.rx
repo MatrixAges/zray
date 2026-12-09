@@ -3,29 +3,15 @@
 
     <Args in={M.LoopState} out={M.LoopState} />
 
-    <Call fn="stack/pop_top" in={$in.stack} />
+    <Call fn="stack/pop_top" in={$in} />
 
-    <If on={$ctx.pop_top.top.kind == M.FrameKind.Eval}>
-        <Call
-            module="eval_node"
-            in={{
-                loop: $in,
-                rest: $ctx.pop_top.rest,
-                frame: $ctx.pop_top.top
-            }}
-        />
+    <If on={$ctx.pop_top.frame.kind == M.FrameKind.Eval}>
+        <Call module="eval_node" in={$ctx.pop_top} />
 
         <Return value={$ctx.eval_node} />
     </If>
 
-    <Call
-        module="eval_comp"
-        in={{
-            loop: $in,
-            rest: $ctx.pop_top.rest,
-            frame: $ctx.pop_top.top
-        }}
-    />
+    <Call module="eval_comp" in={$ctx.pop_top} />
 
     <Return value={$ctx.eval_comp} />
 </Module>
