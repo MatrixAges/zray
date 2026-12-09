@@ -1949,6 +1949,144 @@ test "same-arm borrow read after mutation preserves soundness" {
     );
 }
 
+test "borrow-view call with purely observed result skips argument weaken" {
+    const view_src =
+        \\export type Input = { a: u64[], tag: u64 }
+        \\export type Output = { a: u64[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\  return { a: in.a }
+        \\}
+    ;
+    const inspect_src =
+        \\export type Input = { a: u64[] }
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  return in.a[0] + in.a[1]
+        \\}
+    ;
+    const main_src =
+        \\import view from "./view"
+        \\import inspect from "./inspect"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const box = { a: [1, 2], tag: 9 }
+        \\  const v = view(box)
+        \\  const n = inspect(v)
+        \\  const [r, _] = box.a.reverse()
+        \\  return r[0] * 100 + n
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "view.zx", .source = view_src },
+        .{ .path = "inspect.zx", .source = inspect_src },
+    }, expectNoWeakenInModulesAndEntry,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 203), out);
+        \\}
+    );
+}
+
+test "chained borrow-view calls with purely observed final result skip argument weaken" {
+    const view1_src =
+        \\export type Input = { a: u64[], tag: u64 }
+        \\export type Output = { a: u64[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\  return { a: in.a }
+        \\}
+    ;
+    const view2_src =
+        \\export type Input = { a: u64[] }
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\  return in.a
+        \\}
+    ;
+    const inspect_src =
+        \\export type Input = u64[]
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  return in[0] + in[1]
+        \\}
+    ;
+    const main_src =
+        \\import view1 from "./view1"
+        \\import view2 from "./view2"
+        \\import inspect from "./inspect"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const box = { a: [1, 2], tag: 7 }
+        \\  const v1 = view1(box)
+        \\  const v2 = view2(v1)
+        \\  const n = inspect(v2)
+        \\  const [r, _] = box.a.reverse()
+        \\  return r[0] * 100 + n
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "view1.zx", .source = view1_src },
+        .{ .path = "view2.zx", .source = view2_src },
+        .{ .path = "inspect.zx", .source = inspect_src },
+    }, expectNoWeakenInModulesAndEntry,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 203), out);
+        \\}
+    );
+}
+
+test "borrow-view call whose result is mutated downstream still protects source" {
+    const view_src =
+        \\export type Input = { a: u64[] }
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\  return in.a
+        \\}
+    ;
+    const main_src =
+        \\import view from "./view"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const box = { a: [1, 2] }
+        \\  const v = view(box)
+        \\  const [rv, _] = v.reverse()
+        \\  return rv[0] * 100 + box.a[0]
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "view.zx", .source = view_src },
+    }, null,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 201), out);
+        \\}
+    );
+}
+
 comptime {
     _ = @import("loans/root.zig");
     _ = @import("reduce/root.zig");

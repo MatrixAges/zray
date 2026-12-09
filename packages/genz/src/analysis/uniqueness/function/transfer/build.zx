@@ -3,6 +3,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import { bits_per_word } from "../../flow/body/const"
 import empty from "../../flow/body/visited"
+import { Usage } from "../../sites/model"
 import guardIterations from "./guard_iterations"
 import qualify from "./qualify"
 
@@ -116,9 +117,32 @@ export default function (in: Input): Output {
                     )
 
                     if (matching_slots) {
+                        const call_scope = {
+                            states: op_scope.body.facts.usage.states,
+                            end: integers.widen(
+                                op_scope.first[op_scope.symbols + call_node + 1]
+                            )
+                        }
+
+                        const call_observed = loop({
+                            idx: integers.widen(
+                                op_scope.first[op_scope.symbols + call_node]
+                            ),
+                            observed: true
+                        }, {
+                            while: st => st.observed && st.idx < call_scope.end,
+                            next: st => {
+                                st.observed =
+                                    call_scope.states[st.idx] == Usage.Observed
+                                st.idx += 1
+                            },
+                            return: st => st.observed
+                        })
+
                         const slot_scope = {
                             held,
                             written,
+                            call_observed,
                             count,
                             arg_base: integers.widen(base - op_scope.base_first)
                         }
@@ -129,9 +153,13 @@ export default function (in: Input): Output {
                         }, {
                             while: s => s.slot < slot_scope.count,
                             next: s => {
+                                const unheld_or_observed =
+                                    !slot_scope.held[s.slot] ||
+                                    slot_scope.call_observed
+
                                 if (
-                                    !slot_scope.held[s.slot] &&
-                                        !slot_scope.written[s.slot]
+                                    !slot_scope.written[s.slot] &&
+                                        unheld_or_observed
                                 ) {
                                     const bit = slot_scope.arg_base + s.slot
                                     const word = bit / bits_per_word
