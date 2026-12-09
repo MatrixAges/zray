@@ -1,7 +1,4 @@
 import type {
-    Output as RawInputSnapshotAcceptOutput
-} from "../../inputs/snapshot/envelope/accept"
-import type {
     VerifyOutput as RawVerifySymbolicProgramOutput
 } from "../../verification/execution/engine/model"
 import type {
@@ -10,12 +7,6 @@ import type {
 import type {
     Output as RawPublishHardwareGraphOutput
 } from "../hardware/graph/publication/model"
-import type {
-    Plan as RawStoreGenerationCacheRecordOutput
-} from "../zig/cache/entries/store_model"
-import type {
-    Plan as RawRunGenerationCacheWriterOutput
-} from "../zig/cache/writes/model"
 import type {
     Output as RawRunFunctionSourcesOutput
 } from "../zig/function_sources/workflow/model"
@@ -34,12 +25,6 @@ import type {
     FinishOutput as RawTypeShardsFinishOutput
 } from "../zig/output/type_shards/model"
 import type { Bound as RawPublishStateOutput } from "../zig/state/publication/model"
-import type {
-    StepOutput as RawApplicationInitializerWorkflowOutput
-} from "../zig/store_initializers/workflow/model"
-import type {
-    Initializer as RawLibraryInitializerWorkflowOutput
-} from "../zig/store_initializers/workflow/prepare_library"
 
 export type GatewayBundleOutput = RawGatewayBundleOutput
 
@@ -61,14 +46,6 @@ export type BootstrapMirrorOutput = RawBootstrapMirrorOutput
 
 export type BootstrapTreeOutput = RawBootstrapTreeOutput
 
-export type ApplicationInitializerWorkflowOutput = RawApplicationInitializerWorkflowOutput
-
-export type LibraryInitializerWorkflowResult = RawLibraryInitializerWorkflowOutput[]
-
-export type RunGenerationCacheWriterOutput = RawRunGenerationCacheWriterOutput
-
-export type StoreGenerationCacheRecordOutput = RawStoreGenerationCacheRecordOutput
-
 export type LibraryPublishEntriesResult = RawLibraryPublishEntriesOutput[]
 
 export type TypeShardsPrepared = RawTypeShardsPrepared
@@ -76,8 +53,6 @@ export type TypeShardsPrepared = RawTypeShardsPrepared
 export type TypeShardsBatchOutput = RawTypeShardsBatchOutput
 
 export type TypeShardsFinishOutput = RawTypeShardsFinishOutput
-
-export type InputSnapshotAcceptOutput = RawInputSnapshotAcceptOutput
 
 export type RenderVerilogResult = {
     value?: string
@@ -99,14 +74,6 @@ export type TypeShardsFinishResult = {
     value?: TypeShardsFinishOutput
 }
 
-export type InputSnapshotAcceptResult = {
-    value: InputSnapshotAcceptOutput
-}
-
-export type InputSnapshotSealResult = {
-    value?: u8[]
-}
-
 export enum Response {
     GatewayBundle(GatewayBundleOutput),
     PublishGatewayFiles(PublishGatewayFilesOutput),
@@ -119,14 +86,8 @@ export enum Response {
     RenderVerilog(RenderVerilogResult),
     BootstrapTree(BootstrapTreeResult),
     BootstrapMirror(BootstrapMirrorOutput),
-    ApplicationInitializerWorkflow(ApplicationInitializerWorkflowOutput),
-    LibraryInitializerWorkflow(LibraryInitializerWorkflowResult),
-    RunGenerationCacheWriter(RunGenerationCacheWriterOutput),
-    StoreGenerationCacheRecord(StoreGenerationCacheRecordOutput),
     LibraryPublishEntries(LibraryPublishEntriesResult),
     TypeShardsPrepare(TypeShardsPrepareResult),
     TypeShardsBatch(TypeShardsBatchResult),
-    TypeShardsFinish(TypeShardsFinishResult),
-    InputSnapshotAccept(InputSnapshotAcceptResult),
-    InputSnapshotSeal(InputSnapshotSealResult)
+    TypeShardsFinish(TypeShardsFinishResult)
 }

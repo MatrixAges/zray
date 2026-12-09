@@ -160,6 +160,40 @@
                 />
             </If>
         </Case>
+
+        <Case value={Model.Operation.InputSnapshotAccept}>
+            <If on={$in.input_snapshot_accept != null}>
+                <Call
+                    fn="../../inputs/snapshot/envelope/accept"
+                    in={$in.input_snapshot_accept}
+                />
+
+                <Return
+                    value={{
+                        input_snapshot_accept: {
+                            value: $ctx.accept
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.InputSnapshotSeal}>
+            <If on={$in.input_snapshot_seal != null}>
+                <Call
+                    module="../../inputs/snapshot/envelope/seal"
+                    in={$in.input_snapshot_seal}
+                />
+
+                <Return
+                    value={{
+                        input_snapshot_seal: {
+                            value: $ctx.seal
+                        }
+                    }}
+                />
+            </If>
+        </Case>
     </Switch>
 
     <Return value={{}} />

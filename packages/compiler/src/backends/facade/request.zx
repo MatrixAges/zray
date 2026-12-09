@@ -27,6 +27,9 @@ import type {
     Input as ResidentSummaryInput
 } from "../../inputs/resident/reply/read_status"
 import type { Raw as ResidentReceiveInput } from "../../inputs/resident/request/fields"
+import type {
+    Input as InputSnapshotAcceptInput
+} from "../../inputs/snapshot/envelope/accept"
 import type { Input as InputSnapshotReuseInput } from "../../inputs/snapshot/model"
 import type { Input as InputResidentReuseInput } from "../../inputs/snapshot/resident"
 import type {
@@ -53,6 +56,9 @@ import type {
 import type { Input as HardwareBinaryTraitsInput } from "../hardware/binary/traits"
 import type { Input as GenerationCacheLookupInput } from "../zig/cache/entries/lookup"
 import type {
+    Input as StoreGenerationCacheRecordInput
+} from "../zig/cache/entries/store_model"
+import type {
     Frame as GenerationCacheEnvelopeInput,
     Recorded as GenerationCacheInspectInput
 } from "../zig/cache/envelope/model"
@@ -61,6 +67,9 @@ import type { Input as GenerationCacheResidentInput } from "../zig/cache/residen
 import type {
     Input as GenerationCacheWriteResultsInput
 } from "../zig/cache/write_results"
+import type {
+    Input as RunGenerationCacheWriterInput
+} from "../zig/cache/writes/model"
 import type {
     Input as GenerationCacheWritePublicationInput
 } from "../zig/cache/writes/publication"
@@ -90,6 +99,12 @@ import type { Availability as StateAvailableInput } from "../zig/state/model"
 import type {
     Input as StoreInitializerSelectionInput
 } from "../zig/store_initializers/selection/model"
+import type {
+    StepInput as ApplicationInitializerWorkflowInput
+} from "../zig/store_initializers/workflow/model"
+import type {
+    Table as LibraryInitializerWorkflowInput
+} from "../zig/store_initializers/workflow/prepare_library"
 import type { Operation } from "./model"
 import type { Input as FunctionUnitMetaInput } from "./unit_meta/model"
 
@@ -151,5 +166,11 @@ export type FlatRequest = {
     state_available?: StateAvailableInput,
     generation_fingerprint?: GenerationFingerprintInput,
     input_timestamp_order?: InputTimestampOrderInput,
-    input_snapshot_reuse?: InputSnapshotReuseInput
+    input_snapshot_reuse?: InputSnapshotReuseInput,
+    run_generation_cache_writer?: RunGenerationCacheWriterInput,
+    store_generation_cache_record?: StoreGenerationCacheRecordInput,
+    application_initializer_workflow?: ApplicationInitializerWorkflowInput,
+    library_initializer_workflow?: LibraryInitializerWorkflowInput,
+    input_snapshot_accept?: InputSnapshotAcceptInput,
+    input_snapshot_seal?: u8[]
 }

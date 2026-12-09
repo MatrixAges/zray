@@ -2,7 +2,7 @@ const std = @import("std");
 const facade_scratch = @import("../facade/scratch.zig");
 const lookup = zx.facade.Operation(@import("generated_compiler_facade"), "GenerationCacheLookup", "generation_cache_lookup");
 const Route = lookup.ValueOutput;
-const writer_rule = zx.facade.Operation(@import("generated_execution_compiler_facade"), "RunGenerationCacheWriter", "run_generation_cache_writer");
+const writer_rule = zx.facade.Operation(@import("generated_compiler_facade"), "RunGenerationCacheWriter", "run_generation_cache_writer");
 const WriterMode = @FieldType(writer_rule.ValueInput, "mode");
 const WriterAction = @FieldType(writer_rule.ValueOutput, "finish");
 const resident = zx.facade.Operation(@import("generated_compiler_facade"), "GenerationCacheResident", "generation_cache_resident");
@@ -228,7 +228,7 @@ fn runWriter(self: *Self, mode: WriterMode) void {
 
     if (!active and (mode == .Wait or !waiting)) return;
 
-    var buffer: [2048 + facade_scratch.execution]u8 = undefined;
+    var buffer: [2048 + facade_scratch.compiler]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
     const plan = writer_rule.executeCanonical(scratch.allocator(), .{ .mode = mode, .active = active, .threaded = self.writer != null, .waiting = waiting }) catch unreachable;
 
@@ -389,10 +389,10 @@ pub fn flushMemo(self: *Self) std.mem.Allocator.Error!void {
 
 fn storeAt(self: *Self, found: Index.Position, name: []const u8, value: Entry, enqueue: bool) std.mem.Allocator.Error!void {
     const previous = if (found.row) |row| self.entries.values.items[row] else null;
-    const rule = zx.facade.Operation(@import("generated_execution_compiler_facade"), "StoreGenerationCacheRecord", "store_generation_cache_record");
+    const rule = zx.facade.Operation(@import("generated_compiler_facade"), "StoreGenerationCacheRecord", "store_generation_cache_record");
     const Input = rule.ValueInput;
     const sources = memory.borrowReadColumn([]u8, "source", self.unwritten.records.items);
-    var buffer: [2048 + facade_scratch.execution]u8 = undefined;
+    var buffer: [2048 + facade_scratch.compiler]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
     const plan = rule.executeCanonical(scratch.allocator(), .{

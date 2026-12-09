@@ -20,6 +20,7 @@ pub const main = [_]Entry{
     .{ .path = "lint/facade/facade.rx", .name = "lint_facade", .owner = .lint },
     .{ .path = "zx/frontend/facade/facade.rx", .name = "frontend_syntax_facade", .owner = .frontend, .import_name = "generated_parser" },
     .{ .path = "zx/modules/facade/facade.rx", .name = "frontend_modules_facade", .owner = .frontend },
+    .{ .path = "zx/modules/execution_facade/facade.rx", .name = "execution_frontend_facade", .owner = .frontend },
     .{ .path = "zx/modules/bootstrap_constants.zx", .name = "bootstrap_constants", .owner = .frontend },
     .{ .path = "rx/facade/facade.rx", .name = "rx_facade", .owner = .rx },
     .{ .path = "rx/analysis/facade/facade.rx", .name = "rx_analysis_facade", .owner = .rx_analysis },
@@ -33,7 +34,6 @@ pub const main = [_]Entry{
 };
 
 pub const execution = [_]Entry{
-    .{ .path = "zx/modules/execution_facade/facade.rx", .name = "execution_frontend_facade", .owner = .frontend },
     .{ .path = "rx/analysis/execution_facade/facade.rx", .name = "execution_rx_facade", .owner = .rx_analysis },
     .{ .path = "backends/execution_facade/facade.rx", .name = "execution_compiler_facade", .owner = .compiler },
     .{ .path = "genz/analysis/facade/execution.rx", .name = "execution_genz_facade", .owner = .genz },

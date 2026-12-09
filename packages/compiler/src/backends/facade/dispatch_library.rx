@@ -185,6 +185,36 @@
                 />
             </If>
         </Case>
+
+        <Case value={Model.Operation.ApplicationInitializerWorkflow}>
+            <If on={$in.application_initializer_workflow != null}>
+                <Call
+                    module="../zig/store_initializers/workflow/application"
+                    in={$in.application_initializer_workflow}
+                />
+
+                <Return
+                    value={{
+                        application_initializer_workflow: $ctx.application
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.LibraryInitializerWorkflow}>
+            <If on={$in.library_initializer_workflow != null}>
+                <Call
+                    module="../zig/store_initializers/workflow/library"
+                    in={$in.library_initializer_workflow}
+                />
+
+                <Return
+                    value={{
+                        library_initializer_workflow: $ctx.library
+                    }}
+                />
+            </If>
+        </Case>
     </Switch>
 
     <Return value={{}} />

@@ -1,7 +1,4 @@
 import type {
-    Input as RawInputSnapshotAcceptInput
-} from "../../inputs/snapshot/envelope/accept"
-import type {
     Program as RawVerifySymbolicProgramInput
 } from "../../verification/execution/engine/model"
 import type {
@@ -10,12 +7,6 @@ import type {
 } from "../hardware/construction/workflow/model"
 import type { Scan as RawValidateHardwareGraphInput } from "../hardware/graph/model"
 import type { Input as RawRenderVerilogInput } from "../verilog/workflow/model"
-import type {
-    Input as RawStoreGenerationCacheRecordInput
-} from "../zig/cache/entries/store_model"
-import type {
-    Input as RawRunGenerationCacheWriterInput
-} from "../zig/cache/writes/model"
 import type {
     Input as RawRunFunctionSourcesInput
 } from "../zig/function_sources/workflow/model"
@@ -34,12 +25,6 @@ import type {
     FinishInput as RawTypeShardsFinishInput
 } from "../zig/output/type_shards/model"
 import type { State as RawPublishStateInput } from "../zig/state/publication/model"
-import type {
-    StepInput as RawApplicationInitializerWorkflowInput
-} from "../zig/store_initializers/workflow/model"
-import type {
-    Table as RawLibraryInitializerWorkflowInput
-} from "../zig/store_initializers/workflow/prepare_library"
 
 export type GatewayBundleInput = RawGatewayBundleInput
 
@@ -63,14 +48,6 @@ export type BootstrapTreeInput = RawBootstrapTreeInput
 
 export type BootstrapMirrorInput = RawBootstrapMirrorInput
 
-export type ApplicationInitializerWorkflowInput = RawApplicationInitializerWorkflowInput
-
-export type LibraryInitializerWorkflowInput = RawLibraryInitializerWorkflowInput
-
-export type RunGenerationCacheWriterInput = RawRunGenerationCacheWriterInput
-
-export type StoreGenerationCacheRecordInput = RawStoreGenerationCacheRecordInput
-
 export type LibraryPublishEntriesInput = RawLibraryPublishEntriesInput
 
 export type TypeShardsPrepareInput = RawTypeShardsPrepareInput
@@ -78,10 +55,6 @@ export type TypeShardsPrepareInput = RawTypeShardsPrepareInput
 export type TypeShardsBatchInput = RawTypeShardsBatchInput
 
 export type TypeShardsFinishInput = RawTypeShardsFinishInput
-
-export type InputSnapshotAcceptInput = RawInputSnapshotAcceptInput
-
-export type InputSnapshotSealInput = u8[]
 
 export enum Request {
     GatewayBundle(GatewayBundleInput),
@@ -95,14 +68,8 @@ export enum Request {
     RenderVerilog(RenderVerilogInput),
     BootstrapTree(BootstrapTreeInput),
     BootstrapMirror(BootstrapMirrorInput),
-    ApplicationInitializerWorkflow(ApplicationInitializerWorkflowInput),
-    LibraryInitializerWorkflow(LibraryInitializerWorkflowInput),
-    RunGenerationCacheWriter(RunGenerationCacheWriterInput),
-    StoreGenerationCacheRecord(StoreGenerationCacheRecordInput),
     LibraryPublishEntries(LibraryPublishEntriesInput),
     TypeShardsPrepare(TypeShardsPrepareInput),
     TypeShardsBatch(TypeShardsBatchInput),
-    TypeShardsFinish(TypeShardsFinishInput),
-    InputSnapshotAccept(InputSnapshotAcceptInput),
-    InputSnapshotSeal(InputSnapshotSealInput)
+    TypeShardsFinish(TypeShardsFinishInput)
 }

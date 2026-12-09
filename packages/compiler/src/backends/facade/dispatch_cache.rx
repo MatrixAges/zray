@@ -181,6 +181,36 @@
                 />
             </If>
         </Case>
+
+        <Case value={Model.Operation.RunGenerationCacheWriter}>
+            <If on={$in.run_generation_cache_writer != null}>
+                <Call
+                    module="../zig/cache/writes/workflow/run"
+                    in={$in.run_generation_cache_writer}
+                />
+
+                <Return
+                    value={{
+                        run_generation_cache_writer: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.StoreGenerationCacheRecord}>
+            <If on={$in.store_generation_cache_record != null}>
+                <Call
+                    module="../zig/cache/entries/store"
+                    in={$in.store_generation_cache_record}
+                />
+
+                <Return
+                    value={{
+                        store_generation_cache_record: $ctx.store
+                    }}
+                />
+            </If>
+        </Case>
     </Switch>
 
     <Return value={{}} />

@@ -20,6 +20,9 @@ import type { Envelope as ResidentReceiveOutput } from "../../inputs/resident/mo
 import type {
     Output as ResidentSummaryOutput
 } from "../../inputs/resident/reply/read_status"
+import type {
+    Output as InputSnapshotAcceptOutput
+} from "../../inputs/snapshot/envelope/accept"
 import type { Output as InputResidentReuseOutput } from "../../inputs/snapshot/resident"
 import type {
     Output as InputTimestampOrderOutput
@@ -50,6 +53,9 @@ import type {
 import type { Traits as HardwareBinaryTraitsOutput } from "../hardware/binary/model"
 import type { Output as GenerationCacheLookupOutput } from "../zig/cache/entries/lookup"
 import type {
+    Plan as StoreGenerationCacheRecordOutput
+} from "../zig/cache/entries/store_model"
+import type {
     Output as GenerationCacheEnvelopeOutput
 } from "../zig/cache/envelope/model"
 import type { Output as GenerationCachePathOutput } from "../zig/cache/envelope/path"
@@ -57,6 +63,9 @@ import type { Output as GenerationCacheResidentOutput } from "../zig/cache/resid
 import type {
     Output as GenerationCacheWriteResultsOutput
 } from "../zig/cache/write_results"
+import type {
+    Plan as RunGenerationCacheWriterOutput
+} from "../zig/cache/writes/model"
 import type {
     Output as GenerationCacheWritePublicationOutput
 } from "../zig/cache/writes/publication"
@@ -89,64 +98,15 @@ import type { Status as StateAvailableOutput } from "../zig/state/model"
 import type {
     Output as StoreInitializerSelectionOutput
 } from "../zig/store_initializers/selection/model"
+import type {
+    StepOutput as ApplicationInitializerWorkflowOutput
+} from "../zig/store_initializers/workflow/model"
+import type {
+    Initializer as LibraryInitializerWorkflowOutput
+} from "../zig/store_initializers/workflow/prepare_library"
 import type { Output as FunctionUnitMetaOutput } from "./unit_meta/model"
 
-export enum Operation {
-    HardwareBinaryTraits,
-    VerificationRequirements,
-    SolverSessionPrepare,
-    SolverSessionFormat,
-    LibraryEnvelopeOpen,
-    LibraryEnvelopeSeal,
-    LibraryEnvelopeHeader,
-    LibraryEnvelopeVersions,
-    LibrarySourceExports,
-    LibraryExportAdmission,
-    InputSnapshotDigest,
-    InputResidentReuse,
-    InputFileUpdate,
-    InputFileRetire,
-    InputFileDigest,
-    InputModuleVersions,
-    InputModuleTransition,
-    GenerationEntries,
-    GenerationReport,
-    ResidentCommand,
-    ResidentAdmit,
-    ResidentExpired,
-    ResidentSend,
-    ResidentReceive,
-    ResidentReply,
-    ResidentSummary,
-    GenerationCachePath,
-    GenerationCacheLookup,
-    GenerationCacheWritePublication,
-    GenerationCacheResident,
-    GenerationCacheWriteResults,
-    GenerationCacheEnvelope,
-    GenerationCacheInspect,
-    GenerationKeyFunction,
-    NativeCatalogWrite,
-    SourceAbi,
-    GatewayRoutePublish,
-    LibraryEntryView,
-    LibraryFunctionFileNames,
-    LibraryPublication,
-    RegularCallsPrepare,
-    RegularCallsScan,
-    LibrarySignatureSelect,
-    LibrarySignatureAssemble,
-    FunctionUnitPlan,
-    FunctionFilesRegister,
-    FunctionUnitMeta,
-    StoreInitializerValidation,
-    PublicationName,
-    StoreInitializerSelection,
-    StateAvailable,
-    GenerationFingerprint,
-    InputTimestampOrder,
-    InputSnapshotReuse,
-}
+export { Operation } from "./operation"
 
 export type FlatResponse = {
     hardware_binary_traits?: HardwareBinaryTraitsOutput,
@@ -216,5 +176,15 @@ export type FlatResponse = {
     state_available?: StateAvailableOutput,
     generation_fingerprint?: GenerationFingerprintOutput,
     input_timestamp_order?: InputTimestampOrderOutput,
-    input_snapshot_reuse?: bool
+    input_snapshot_reuse?: bool,
+    run_generation_cache_writer?: RunGenerationCacheWriterOutput,
+    store_generation_cache_record?: StoreGenerationCacheRecordOutput,
+    application_initializer_workflow?: ApplicationInitializerWorkflowOutput,
+    library_initializer_workflow?: LibraryInitializerWorkflowOutput[],
+    input_snapshot_accept?: {
+        value: InputSnapshotAcceptOutput
+    },
+    input_snapshot_seal?: {
+        value?: u8[]
+    }
 }
