@@ -676,6 +676,185 @@ test "pure concurrent external functions omit zx_weaken and protect slice aliase
     );
 }
 
+test "read-only borrowed loop field omits zx_weaken and preserves runtime output" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const xs: u64[] = [10, 20, 30]
+        \\  return loop({ src: xs, i: 0, acc: 0 }, {
+        \\    while: st => st.i < st.src.length,
+        \\    next: st => {
+        \\      st.acc += st.src[st.i]
+        \\      st.i += 1
+        \\    },
+        \\    return: st => st.acc
+        \\  })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, expectNoWeakenInEntry,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 60), out);
+        \\}
+    );
+}
+
+test "borrowed loop field passed to return_only helper inside loop body omits zx_weaken" {
+    const main_src =
+        \\import readAt from "./read_at"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const xs: u64[] = [1, 2, 3]
+        \\  return loop({ src: xs, i: 0, acc: 0 }, {
+        \\    while: st => st.i < st.src.length,
+        \\    next: st => {
+        \\      st.acc += readAt({ items: st.src, idx: st.i })
+        \\      st.i += 1
+        \\    },
+        \\    return: st => st.acc
+        \\  })
+        \\}
+    ;
+    const read_at_src =
+        \\export type Input = { items: u64[], idx: u64 }
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  return in.items[in.idx] * 2
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "read_at.zx", .source = read_at_src },
+    }, expectNoWeakenInEntry,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 12), out);
+        \\}
+    );
+}
+
+test "borrowed loop field mutated inside loop body preserves original contents across iterations" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const xs: u64[] = [1, 2, 3]
+        \\  return loop({ xs, i: 0, acc: 0 }, {
+        \\    while: st => st.i < 3,
+        \\    next: st => {
+        \\      const [rev, _] = st.xs.reverse()
+        \\      st.acc += rev[0] * 10 + st.xs[0]
+        \\      st.i += 1
+        \\    },
+        \\    return: st => st.acc
+        \\  })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, null,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 93), out);
+        \\}
+    );
+}
+
+test "borrowed loop field aliased into mutable loop field remains distinct under post-loop mutation" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const out1 = loop({ xs: [10, 20, 30], saved: [0], i: 0 }, {
+        \\    while: st => st.i < 1,
+        \\    next: st => {
+        \\      st.saved = st.xs
+        \\      st.i += 1
+        \\    },
+        \\    return: st => ({ xs: st.xs, saved: st.saved })
+        \\  })
+        \\  const [rev1, _] = out1.xs.reverse()
+        \\  const out2 = loop({ xs: [10, 20, 30], saved: [0], i: 0 }, {
+        \\    while: st => st.i < 2,
+        \\    next: st => {
+        \\      st.saved = st.xs
+        \\      st.i += 1
+        \\    },
+        \\    return: st => ({ xs: st.xs, saved: st.saved })
+        \\  })
+        \\  const [rev2, _2] = out2.xs.reverse()
+        \\  return (out1.saved[0] * 100 + rev1[0]) * 10000 + out2.saved[0] * 100 + rev2[0]
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, null,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 10301030), out);
+        \\}
+    );
+}
+
+test "borrowed loop field mutated inside while condition preserves original contents across iterations" {
+    const main_src =
+        \\import checkRev from "./check_rev"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const xs: u64[] = [10, 20, 30]
+        \\  return loop({ xs, i: 0, acc: 0 }, {
+        \\    while: st => st.i < 2 && checkRev(st.xs) > 0,
+        \\    next: st => {
+        \\      st.acc += st.xs[0]
+        \\      st.i += 1
+        \\    },
+        \\    return: st => st.acc
+        \\  })
+        \\}
+    ;
+    const check_rev_src =
+        \\export type Input = u64[]
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const [rev, _] = in.reverse()
+        \\  return rev[0]
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "check_rev.zx", .source = check_rev_src },
+    }, null,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 20), out);
+        \\}
+    );
+}
+
 comptime {
     _ = @import("loans/root.zig");
     _ = @import("reduce/root.zig");

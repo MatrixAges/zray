@@ -1,0 +1,107 @@
+import integers from "std:integer"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import eligible from "../../../state/ownership/eligible"
+
+import type { Facts } from "../../../state/ownership/model"
+
+export type Input = {
+    facts: Facts,
+    body: u32,
+    initial?: u32,
+    initial_clipped: bool,
+    type_id: u32,
+    slot: u32
+}
+
+export type Output = bool
+
+export default function borrowedNeeded(in: Input): Output {
+    const { facts, body, initial, initial_clipped, type_id, slot } = in
+
+    const row = integers.widen(type_id)
+    const category = kind(facts.types.kinds[row])
+
+    if (category == Kind.Optional) {
+        return borrowedNeeded({
+            ...in,
+            type_id: facts.types.first[row]
+        })
+    }
+
+    if (!facts.selected[row]) {
+        return false
+    }
+
+    if (category == Kind.List) {
+        const body_safe = eligible({
+            first: facts.first,
+            transfers: facts.transfers,
+            node: body,
+            slot
+        })
+
+        if (body_safe) {
+            return false
+        }
+
+        const init_safe =
+            initial != null &&
+            !eligible({
+                first: facts.first,
+                transfers: facts.transfers,
+                node: initial,
+                slot
+            })
+
+        const already_clipped = initial_clipped && init_safe
+
+        return !already_clipped
+    }
+
+    const object = category == Kind.Object
+
+    if (!object && category != Kind.Tuple) {
+        return false
+    }
+
+    const first = integers.widen(facts.types.first[row])
+    const count = integers.widen(facts.types.second[row])
+
+    return loop({
+        index: 0,
+        offset: slot,
+        required: false
+    }, {
+        while: state => !state.required && state.index < count,
+        next: state => {
+            const position = first + state.index
+            const child = match {
+                object => facts.types.field_types[position],
+                _ => facts.types.children[position]
+            }
+
+            state.required = borrowedNeeded({
+                facts,
+                body,
+                initial,
+                initial_clipped,
+                type_id: child,
+                slot: state.offset
+            })
+
+            if (!state.required) {
+                const index = integers.widen(child)
+                const size = match {
+                    index < facts.counts.length => facts.counts[index],
+                    _ => 0
+                }
+
+                state.offset += size
+                state.index += 1
+            }
+        },
+        return: state => state.required
+    })
+}

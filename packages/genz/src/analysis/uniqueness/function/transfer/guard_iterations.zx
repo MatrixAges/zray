@@ -1,0 +1,87 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { bits_per_word } from "../../flow/body/const"
+import usage from "../levels/usage"
+
+import type { Body } from "../levels/model"
+
+export type Input = {
+    body: Body,
+    repeated: u32[],
+    transfers: u64[]
+}
+
+export type Output = u64[]
+
+export default function (in: Input): Output {
+    const scope = {
+        body: in.body,
+        expressions: in.body.expressions,
+        first: in.body.facts.usage.slot_first,
+        symbols: in.body.symbols,
+        base_first: in.body.facts.usage.slot_first[in.body.symbols],
+        repeated: in.repeated
+    }
+
+    return loop({
+        transfers: in.transfers,
+        index: 0
+    }, {
+        while: state => state.index < scope.repeated.length,
+        next: state => {
+            const node = integers.widen(scope.repeated[state.index])
+
+            if (scope.expressions.kinds[node] == ExpressionKind.Iteration) {
+                const lhs = integers.widen(scope.expressions.lhs[node])
+                const cond_sym = scope.expressions.extra[lhs + 1]
+                const body_node = integers.widen(scope.expressions.extra[lhs + 5])
+                const base = scope.first[scope.symbols + body_node]
+                const end = scope.first[scope.symbols + body_node + 1]
+                const count = integers.widen(end - base)
+
+                if (count != 0) {
+                    const slot_scope = {
+                        body: scope.body,
+                        cond_sym,
+                        count,
+                        arg_base: integers.widen(base - scope.base_first)
+                    }
+
+                    state.transfers = loop({
+                        transfers: state.transfers,
+                        slot: 0
+                    }, {
+                        while: s => s.slot < slot_scope.count,
+                        next: s => {
+                            const bit = slot_scope.arg_base + s.slot
+                            const word = bit / bits_per_word
+                            const mask = integers.bitMask(bit % bits_per_word)
+                            const set =
+                                integers.andBits(s.transfers[word], mask) != 0
+
+                            if (
+                                set &&
+                                    !usage({
+                                        body: slot_scope.body,
+                                        root: slot_scope.cond_sym,
+                                        slot: integers.narrow(s.slot),
+                                        observe: true
+                                    })
+                            ) {
+                                s.transfers[word] =
+                                    integers.xorBits(s.transfers[word], mask)
+                            }
+
+                            s.slot += 1
+                        },
+                        return: s => s.transfers
+                    })
+                }
+            }
+
+            state.index += 1
+        },
+        return: state => state.transfers
+    })
+}

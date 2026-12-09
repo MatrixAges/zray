@@ -1,6 +1,7 @@
 <Module>
     <Type from="emission_model" as="Loop" />
     <Type from="flow_model" as="Flow" />
+    <Type from="../../initial/model" as="Initial" />
     <Type from="../../fields/projection/model" as="Projection" />
 
     <Args in={Loop.Emit} out={Flow.Emission} />
@@ -36,6 +37,9 @@
                     last: 0
                 },
                 facts: $in.ownership_facts,
+                body: $in.body,
+                initial: $in.initial,
+                initial_clipped: $in.initial_plan.storage == Initial.Storage.Clip,
                 value: $in.seed
             }}
         />

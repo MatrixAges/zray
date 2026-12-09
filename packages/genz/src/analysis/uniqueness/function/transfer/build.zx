@@ -3,11 +3,12 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import { bits_per_word } from "../../flow/body/const"
 import empty from "../../flow/body/visited"
+import guardIterations from "./guard_iterations"
 import qualify from "./qualify"
 
 import type { Finish } from "../plan/model"
 
-export type Input = Finish.Pick("body", "needed", "operations")
+export type Input = Finish.Pick("body", "needed", "operations", "repeated")
 
 export type Output = u64[]
 
@@ -75,7 +76,7 @@ export default function (in: Input): Output {
         base_first: first[symbols]
     }
 
-    return loop({
+    const op_transfers = loop({
         transfers: qualified,
         index: 0
     }, {
@@ -154,5 +155,11 @@ export default function (in: Input): Output {
             state.index += 1
         },
         return: state => state.transfers
+    })
+
+    return guardIterations({
+        body,
+        repeated: in.repeated,
+        transfers: op_transfers
     })
 }
