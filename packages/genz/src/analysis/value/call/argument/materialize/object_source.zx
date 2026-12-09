@@ -1,6 +1,8 @@
 import integers from "std:integer"
 import { borrowStringRange, borrowU32Range } from "memory"
 
+import filterTrivial from "../../../../aggregate/operands/filter_trivial"
+
 import type { Object as Output, ObjectSource, Source } from "./model"
 
 export type Input = Source.Pick(
@@ -22,6 +24,7 @@ export default function (in: Input): Output {
     const type_index = integers.widen(type_id)
     const first = integers.widen((expressions.lhs[id] + 1))
     const count = integers.widen(expressions.rhs[id])
+    const fields = borrowU32Range(expressions.extra, first + count, count)
 
     return {
         ...in.pick([
@@ -30,13 +33,16 @@ export default function (in: Input): Output {
             "state_active",
             "queries"
         ]),
-        ...object.pick([
-            "evaluation",
-            "cache_reads"
-        ]),
+        evaluation: filterTrivial({
+            kinds: expressions.kinds,
+            lhs: expressions.lhs,
+            operands: object.evaluation,
+            field_values: fields
+        }),
+        cache_reads: object.cache_reads,
         expression_types: expressions.types,
         type_id,
-        fields: borrowU32Range(expressions.extra, first + count, count),
+        fields,
         field_indices: borrowU32Range(expressions.extra, first, count),
         field_names: borrowStringRange(
             object.types.field_names,

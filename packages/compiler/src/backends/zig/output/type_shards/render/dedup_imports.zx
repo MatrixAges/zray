@@ -1,0 +1,164 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import integers from "std:integer"
+
+import type { Alias } from "./model"
+
+export type Input = Alias[]
+
+export type Output = Alias[]
+
+export default function (in: Input): Output {
+    if (in.length <= 1) {
+        return in
+    }
+
+    const paths: string[] = []
+    const vias: u8[]?[] = []
+    const counts: u64[] = []
+    const groups: u64[] = []
+    const sentinel = in.length
+
+    const pass1 = loop({
+        row: 0,
+        paths,
+        vias,
+        counts,
+        groups,
+        has_dup: false
+    }, {
+        while: state => state.row < in.length,
+        next: state => {
+            const alias = in[state.row]
+            const path = alias.path
+            const member = alias.member
+
+            if (path == null || member == null) {
+                state.groups = state.groups.push(sentinel)[0]
+            } else {
+                const via = alias.via
+                const path_bytes = bytes.fromText(path)
+
+                const found = loop({
+                    idx: 0,
+                    matched: state.paths.length
+                }, {
+                    while: scan => scan.matched == state.paths.length &&
+                        scan.idx < state.paths.length,
+                    next: scan => {
+                        const prev_path = bytes.fromText(state.paths[scan.idx])
+                        const prev_via = state.vias[scan.idx]
+
+                        const same_via = match {
+                            prev_via == null && via == null => true,
+                            prev_via != null && via != null =>
+                                bytes.equals(prev_via, via),
+                            _ => false,
+                        }
+
+                        if (
+                            bytes.equals(prev_path, path_bytes) && same_via
+                        ) {
+                            scan.matched = scan.idx
+                        } else {
+                            scan.idx += 1
+                        }
+                    },
+                    return: scan => scan.matched
+                })
+
+                if (found < state.paths.length) {
+                    const next_count = state.counts[found] + 1
+
+                    state.counts = state.counts.with(found, next_count)
+                    state.groups = state.groups.push(found)[0]
+                    state.has_dup = true
+                } else {
+                    state.groups = state.groups.push(state.paths.length)[0]
+                    state.paths = state.paths.push(path)[0]
+                    state.vias = state.vias.push(via)[0]
+                    state.counts = state.counts.push(1)[0]
+                }
+            }
+
+            state.row += 1
+        }
+    })
+
+    if (!pass1.has_dup) {
+        return in
+    }
+
+    const preamble: Alias[] = []
+    const empty_name: u8[]? = null
+    const shard_names: u8[]?[] = []
+
+    const pass2 = loop({
+        group: 0,
+        preamble,
+        shard_names
+    }, {
+        while: state => state.group < pass1.paths.length,
+        next: state => {
+            if (pass1.counts[state.group] >= 2) {
+                const idx = state.preamble.length
+                const tag = match {
+                    idx < 256 => encoding.encodeHex([integers.narrowByte(idx)]),
+                    _ => encoding.encodeHex([
+                        integers.narrowByte(idx / 256),
+                        integers.narrowByte(idx % 256)
+                    ]),
+                }
+                const shard_name = bytes.fromText(`zxc_shard_${tag}`)
+
+                state.preamble = state.preamble.push({
+                    name: shard_name,
+                    path: pass1.paths[state.group],
+                    via: pass1.vias[state.group],
+                    member: null,
+                    exported: false
+                })[0]
+                state.shard_names = state.shard_names.push(shard_name)[0]
+            } else {
+                state.shard_names = state.shard_names.push(empty_name)[0]
+            }
+
+            state.group += 1
+        }
+    })
+
+    const rewritten: Alias[] = []
+
+    const pass3 = loop({
+        row: 0,
+        rewritten
+    }, {
+        while: state => state.row < in.length,
+        next: state => {
+            const alias = in[state.row]
+            const group = pass1.groups[state.row]
+
+            if (group < pass2.shard_names.length) {
+                const shard_name = pass2.shard_names[group]
+
+                if (shard_name != null) {
+                    state.rewritten = state.rewritten.push({
+                        name: alias.name,
+                        path: null,
+                        via: shard_name,
+                        member: alias.member,
+                        exported: alias.exported
+                    })[0]
+                } else {
+                    state.rewritten = state.rewritten.push(alias)[0]
+                }
+            } else {
+                state.rewritten = state.rewritten.push(alias)[0]
+            }
+
+            state.row += 1
+        }
+    })
+
+    return pass2.preamble.concat(pass3.rewritten)[0]
+}

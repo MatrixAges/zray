@@ -160,6 +160,8 @@
 | **Wave 193**（`-fstrip -fno-unwind-tables` + `.zxc/build/<digest>/artifact.bin` + Phase C2 收口）    | `11.86 MB`（用户 `calc` **`168,200 B`**）     | **用户冷** `4.31s` / **编辑** `0.709s` / **热无改** **`18.1–39.1 ms`**   | `zxc-bootstrap` 热无改 **`0.41s`** / 冷 `bootstrap-stage` `55.35s`                    | **用户冷 `312.6 MiB`** / **热无改 `13.8 MiB`** / **自举热 `44.2 MiB`**                        | —                                            | **Phase B2 + C1/C2 `[x]` · 严格冷/热隔离 Honest Floor 封关**                                                |
 | **Wave 210**（`zxConvert` 泛型结构转换 + `ResolveContracts`/`ResolveStoreFields` 归位 `main`）       | **`11.35 MB`**（用户 `calc` **`167,304 B`**） | **用户冷 `4.16s`** / **自举全冷 `N=4` `67.86s`** / **热 `main` `5.99s`** | `main` 热 `1,982 / 3,203 / 249 ms`；`execution` `-119` 函数文件（`fromSlice` `-49%`） | **自举冷 `968.2 MiB`**（`stage3`）/`252 MB`（`main`）；**用户冷 `311.9 MiB` / 热 `12.3 MiB`** | 4 清单零差异                                 | **Tier 2 按位不动点 (`59f5bac5...`) · 冷 `zxc-bootstrap` vs `fdaee99c9` `-18.60s / -115.6 MiB / -1.28 MB`** |
 
+| **Wave 212**（`filter_trivial` 消解平凡操作数 + `type_shards` `@import` 去重） | `11.39 MB`（用户 `calc` **`166,248 B`**） | **用户冷** `4.21s`（填充 `0.60s` / 热 `0.00s`）/ **自举全冷 `N=4` `70.85–70.97s`** / **热 `main` `5.92–5.95s`** | `main` 热 `1,932 / 3,149 / 278 ms`；`-59,342 operand_N`、`types @import ~95k -> 11,476` | **自举冷 `989–992 MiB`** / `252 MB`（`main`）；**用户冷 `310.5 MiB` / 热 `10.4 MiB`** | `main+exec 99.6 -> 90.5 MB`（**`-9.08 MB`**） | **Tier 2 按位不动点 (`5b10ca04...`, 10,048f 零差异) · 保留 `w210-stage2` 固定 `stage0`** |
+
 ---
 
 ## 六、Phase C2 Honest Floor 量化证明（严格冷态 vs 热增量隔离与物理下限分解）

@@ -3,8 +3,22 @@
 
     <Args in={Render.Input} out={string?} />
 
-    <If on={$in.aliases.length > 512}>
-        <Call fn="batch/initialize" in={$in.aliases} />
+    <If on={$in.aliases.length == 0}>
+        <Call
+            fn="text"
+            in={[
+                [],
+                $in.declarations
+            ]}
+        />
+
+        <Return value={$ctx.text} />
+    </If>
+
+    <Call fn="dedup_imports" in={$in.aliases} />
+
+    <If on={$ctx.dedup_imports.length > 512}>
+        <Call fn="batch/initialize" in={$ctx.dedup_imports} />
 
         <Loop on={$in.valid && $in.offset < $in.aliases.length}>
             <Call module="batch/step" />
@@ -25,22 +39,10 @@
         <Return value={null} />
     </If>
 
-    <If on={$in.aliases.length == 0}>
-        <Call
-            fn="text"
-            in={[
-                [],
-                $in.declarations
-            ]}
-        />
-
-        <Return value={$ctx.text} />
-    </If>
-
     <Call
         fn="aliases"
         in={{
-            aliases: $in.aliases,
+            aliases: $ctx.dedup_imports,
             offset: 0
         }}
     />

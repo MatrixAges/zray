@@ -71,10 +71,12 @@ export default function (in: Input): Output {
             const via = alias.via
             const member = alias.member
             const needed: u64 = match {
-                path == null => 1,
-                member == null => 2,
+                path == null && via == null => 1,
+                path == null => 2,
+                member == null && via == null => 2,
+                member == null => 3,
                 via == null => 3,
-                _ => 4
+                _ => 4,
             }
             const expr_over = state.expr_tags.length + needed > limit_u32
             const decl_over = state.decl_tags.length >= limit_u32
@@ -85,13 +87,29 @@ export default function (in: Input): Output {
                 if (path == null) {
                     if (member == null) {
                         state.valid = false
-                    } else {
+                    } else if (via == null) {
                         const off = integers.narrow(state.identifier.length)
 
                         state.expr_tags =
                             state.expr_tags.push(ExpressionsKind.Identifier)[0]
                         state.expr_offsets = state.expr_offsets.push(off)[0]
                         state.identifier = state.identifier.push(member)[0]
+                    } else {
+                        const via_id = integers.narrow(state.expr_tags.length)
+                        const via_off = integers.narrow(state.identifier.length)
+
+                        state.expr_tags =
+                            state.expr_tags.push(ExpressionsKind.Identifier)[0]
+                        state.expr_offsets = state.expr_offsets.push(via_off)[0]
+                        state.identifier = state.identifier.push(via)[0]
+
+                        const fld_off = integers.narrow(state.field_target.length)
+
+                        state.expr_tags =
+                            state.expr_tags.push(ExpressionsKind.Field)[0]
+                        state.expr_offsets = state.expr_offsets.push(fld_off)[0]
+                        state.field_target = state.field_target.push(via_id)[0]
+                        state.field_name = state.field_name.push(member)[0]
                     }
                 } else {
                     const file_id = integers.narrow(state.expr_tags.length)
@@ -113,17 +131,17 @@ export default function (in: Input): Output {
                     state.builtin_arguments =
                         state.builtin_arguments.push([file_id])[0]
 
+                    if (via != null) {
+                        const via_off = integers.narrow(state.field_target.length)
+
+                        state.expr_tags =
+                            state.expr_tags.push(ExpressionsKind.Field)[0]
+                        state.expr_offsets = state.expr_offsets.push(via_off)[0]
+                        state.field_target = state.field_target.push(imp_id)[0]
+                        state.field_name = state.field_name.push(via)[0]
+                    }
+
                     if (member != null) {
-                        if (via != null) {
-                            const via_off = integers.narrow(state.field_target.length)
-
-                            state.expr_tags =
-                                state.expr_tags.push(ExpressionsKind.Field)[0]
-                            state.expr_offsets = state.expr_offsets.push(via_off)[0]
-                            state.field_target = state.field_target.push(imp_id)[0]
-                            state.field_name = state.field_name.push(via)[0]
-                        }
-
                         const target = integers.narrow(state.expr_tags.length - 1)
                         const fld_off = integers.narrow(state.field_target.length)
 

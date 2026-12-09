@@ -1,6 +1,8 @@
 import integers from "std:integer"
 import { borrowU32Range } from "memory"
 
+import filterTrivial from "../../../aggregate/operands/filter_trivial"
+
 import type {
     Source as ObjectSource
 } from "../../../expressions/aggregate/execute/object/model"
@@ -26,6 +28,24 @@ export default function (in: Input): Output {
     const projection_seed: u32? =
         in.collection_loop != null ? in.collection_loop.seed : null
 
+    const raw_evaluation = borrowU32Range(in.expressions.extra, first, count)
+
+    const field_values = borrowU32Range(
+        in.expressions.extra,
+        integers.widen((base + 1 + fields)),
+        integers.widen(fields)
+    )
+
+    const evaluation = match {
+        in.object.thread_return => raw_evaluation,
+        _ => filterTrivial({
+            kinds: in.expressions.kinds,
+            lhs: in.expressions.lhs,
+            operands: raw_evaluation,
+            field_values
+        })
+    }
+
     return {
         frame: in.frame,
         writer: in.writer,
@@ -36,7 +56,7 @@ export default function (in: Input): Output {
         borrowed,
         projection_seed,
         projection_layout: in.object.projection_layout,
-        evaluation: borrowU32Range(in.expressions.extra, first, count),
+        evaluation,
         cache_reads: in.object.cache_reads
     }
 }

@@ -1,0 +1,119 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+export type Input = {
+    kinds: ExpressionKind[],
+    lhs: u32[],
+    operands: u32[],
+    field_values: u32[]
+}
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const { kinds, lhs, operands, field_values } = in
+
+    if (operands.length == 0 || field_values.length == 0) {
+        return operands
+    }
+
+    const kept: u32[] = []
+
+    const scanned = loop({
+        index: 0,
+        dropped: false,
+        kept
+    }, {
+        while: state => state.index < operands.length,
+        next: state => {
+            const id = operands[state.index]
+
+            const in_fields = loop({
+                pos: 0,
+                found: false
+            }, {
+                while: scan => !scan.found && scan.pos < field_values.length,
+                next: scan => {
+                    if (field_values[scan.pos] == id) {
+                        scan.found = true
+                    } else {
+                        scan.pos += 1
+                    }
+                },
+                return: scan => scan.found
+            })
+
+            const trivial = match {
+                !in_fields => false,
+                _ => loop({
+                    current: id,
+                    depth: 0,
+                    done: false,
+                    result: false
+                }, {
+                    while: step => !step.done,
+                    next: step => {
+                        const row = integers.widen(step.current)
+                        const kind = kinds[row]
+
+                        const atomic = match kind {
+                            ExpressionKind.Integer => true,
+                            ExpressionKind.NegativeInteger => true,
+                            ExpressionKind.Float => true,
+                            ExpressionKind.Boolean => true,
+                            ExpressionKind.None => true,
+                            ExpressionKind.Unit => true,
+                            ExpressionKind.EnumValue => true,
+                            ExpressionKind.ErrorValue => true,
+                            ExpressionKind.Reference => true,
+                            _ => false,
+                        }
+
+                        const is_field = (
+                            kind == ExpressionKind.Field ||
+                                kind == ExpressionKind.TupleField
+                        )
+
+                        if (atomic) {
+                            step.done = true
+                            step.result = true
+                        } else if (is_field && step.depth < 2) {
+                            step.current = lhs[row]
+                            step.depth += 1
+                        } else {
+                            step.done = true
+                        }
+                    },
+                    return: step => step.result
+                }),
+            }
+
+            if (trivial) {
+                if (!state.dropped) {
+                    state.kept = loop({
+                        prefix: 0,
+                        out: state.kept
+                    }, {
+                        while: fill => fill.prefix < state.index,
+                        next: fill => {
+                            fill.out = fill.out.push(operands[fill.prefix])[0]
+                            fill.prefix += 1
+                        },
+                        return: fill => fill.out
+                    })
+                    state.dropped = true
+                }
+            } else if (state.dropped) {
+                state.kept = state.kept.push(id)[0]
+            }
+
+            state.index += 1
+        }
+    })
+
+    if (!scanned.dropped) {
+        return operands
+    }
+
+    return scanned.kept
+}
