@@ -158,59 +158,12 @@ pub const Loader = struct {
     }
 };
 
-/// Single-pass per-module cache of parsed RX `{...}` attributes shared across prepare, inference, and lowering.
-pub const ParsedRxAttrs = struct {
-    const Parsed = frontend.ExpressionInput.Result;
-
-    const Key = struct {
-        offset: usize,
-        kind: @FieldType(rx.ast.Attribute, "kind"),
-        value: []const u8,
-        const Context = struct {
-            pub fn hash(_: Context, k: Key) u64 {
-                var h = std.hash.Wyhash.init(@as(u64, k.offset) ^ (@as(u64, @intFromEnum(k.kind)) << 63));
-
-                h.update(k.value);
-
-                return h.final();
-            }
-            pub fn eql(_: Context, a: Key, b: Key) bool {
-                return a.offset == b.offset and a.kind == b.kind and std.mem.eql(u8, a.value, b.value);
-            }
-        };
-    };
-    arena: *std.heap.ArenaAllocator,
-    entries: std.HashMapUnmanaged(Key, *const Parsed, Key.Context, 80) = .empty,
-    pub fn get(self: *const ParsedRxAttrs, attribute: rx.ast.Attribute) ?*const Parsed {
-        return self.entries.get(.{ .offset = attribute.value_location.offset, .kind = attribute.kind, .value = attribute.value });
-    }
-    pub fn getOrParse(self: *ParsedRxAttrs, attribute: rx.ast.Attribute, owner: []const u8) std.mem.Allocator.Error!*const Parsed {
-        const key: Key = .{ .offset = attribute.value_location.offset, .kind = attribute.kind, .value = attribute.value };
-
-        if (self.entries.get(key)) |cached| return cached;
-
-        const alloc = self.arena.allocator();
-        const result = try alloc.create(Parsed);
-        result.* = try @import("../expression.zig").Attribute.parseBorrowed(alloc, attribute, owner);
-
-        try self.entries.put(alloc, key, result);
-
-        return result;
-    }
-};
-
-/// Prepared Call arguments and cached RX attributes are shared by inference and lowering.
+/// Prepared Call arguments are shared by inference and lowering.
 pub const CallInputs = struct {
     const Self = @This();
     const Parsed = frontend.ExpressionInput.Result;
+    pub const Module = struct { calls: []const ?*const Parsed = &.{} };
 
-    pub const Module = struct {
-        calls: []const ?*const Parsed = &.{},
-        cache: ?*ParsedRxAttrs = null,
-        pub fn get(self: @This(), attribute: rx.ast.Attribute) ?*const Parsed {
-            return if (self.cache) |cache| cache.get(attribute) else null;
-        }
-    };
     arena: std.heap.ArenaAllocator,
     modules: []Self.Module = &.{},
     pub fn parse(self: *Self, attribute: rx.ast.Attribute, owner: []const u8) std.mem.Allocator.Error!*const Parsed {
@@ -229,10 +182,7 @@ pub const CallInputs = struct {
             @memset(self.modules, .{});
         }
 
-        const cache = try alloc.create(ParsedRxAttrs);
-
-        cache.* = .{ .arena = &self.arena };
-        self.modules[index] = .{ .calls = inputs, .cache = cache };
+        self.modules[index] = .{ .calls = inputs };
     }
 
     pub fn module(self: *const Self, index: usize) Self.Module {
@@ -442,11 +392,7 @@ const InvocationPreparation = struct {
         state.initViews();
         defer state.closeSetter();
 
-        const OpenCallInput = Opt.ptr(FlowRun, "OpenCall");
-        const OpenSource = Opt.ptr(OpenCallInput, "source");
-        const open_source: OpenSource = .{ .node = node, .layout = layout.* };
-        const open_call: OpenCallInput = .{ .source = open_source, .edges = state.edges };
-        const opened = (try runStep(scratch, "OpenCall", open_call)).Opened;
+        const opened = (try runStep(scratch, "OpenCall", .{ .source = .{ .node = node, .layout = layout.* }, .edges = state.edges })).Opened;
 
         state.node = Flow.borrow(rx.ast.Node, opened.source.node).*;
         state.loop_condition = if (opened.source.predicate) |b| Declarations.attribute(b) else null;
@@ -489,11 +435,10 @@ const InvocationPreparation = struct {
             state.compiled_resolution.requested = edge.target.compiled.artifact;
         }
 
-        var arg_expr: StoreExpression = undefined;
-        var setter_expr: StoreExpression = undefined;
+        var arg_expr: StoreExpression, var setter_expr: StoreExpression = .{ undefined, undefined };
         const locations = zx.columns.pointer(@FieldType(CheckCall, "edge_locations"), @as(*const @TypeOf(state.edge_locations), &state.edge_locations));
 
-        const check_call: CheckCall = .{
+        const checked = (try runStep(scratch, "CheckCall", .{
             .source = opened.source,
             .layout = layout.*,
             .edge_locations = locations,
@@ -504,9 +449,7 @@ const InvocationPreparation = struct {
             .admission = state.admission,
             .signatures = state.signature_view,
             .resolution = state.compiled_resolution,
-        };
-
-        const checked = (try runStep(scratch, "CheckCall", check_call)).Checked;
+        })).Checked;
 
         if (checked.getters) |getters| try state.publishGetters(getters);
 
@@ -542,9 +485,7 @@ const InvocationPreparation = struct {
             selectLibraryMember(&state, row, selected.member_row.?);
             state.syncCompiledView();
 
-            const VerifyInput = Opt.ptr(FlowRun, "VerifyCompiled");
-
-            const verify_val: VerifyInput = .{
+            const verified = (try runStep(scratch, "VerifyCompiled", .{
                 .edge = opened.edge,
                 .route = checked.route,
                 .admission = state.admission,
@@ -553,9 +494,7 @@ const InvocationPreparation = struct {
                 .source = opened.source,
                 .layout = layout.*,
                 .edge_locations = locations,
-            };
-
-            const verified = (try runStep(scratch, "VerifyCompiled", verify_val)).Verified;
+            })).Verified;
 
             if (verified.library_issue) |issue| return failLibrary(&state, issue);
             if (verified.verification) |check| try validateLibraryWords(&state, check.verified_prefix, check.index, check.word, check.first);
@@ -577,9 +516,7 @@ const InvocationPreparation = struct {
                 prev_type = if (prior.callee == .signature) @backingInt(prior.callee.signature.output_type) else null;
             }
 
-            const PrevInput = Opt.ptr(FlowRun, "PreviousCall");
-            const prev_val: PrevInput = .{ .previous = prev, .layout = layout.*, .previous_attribute = prev_attr, .port_type = prev_type };
-            const prev_out = try runStep(scratch, "PreviousCall", prev_val);
+            const prev_out = try runStep(scratch, "PreviousCall", .{ .previous = prev, .layout = layout.*, .previous_attribute = prev_attr, .port_type = prev_type });
 
             if (prev_out.PreviousName) |name| try installPrevious(loader, loader.calls.len - 1, try loader.allocator.dupe(u8, name));
         };
@@ -687,36 +624,30 @@ const InvocationPreparation = struct {
     fn prepareBody(loader: *Loader, source: *const rx.ModuleSource) Loader.Error!Flow.Plan {
         if (source.node.children.len == 0) return .{};
 
-        var block: FlowInput = undefined;
-        var index: Opt.ptr(FlowInput, "index") = undefined;
-        var tree: Opt.ptr(FlowInput, "tree") = undefined;
-        var capacity: Capacity = undefined;
-        var indexed: IndexedFlow = undefined;
         const layout = comptime rx.astLayout(FlowLayout);
-        const RawSourceField = @FieldType(Start, "source");
-        const RawSource = zx.facade.DerefOne(RawSourceField);
-        const raw: RawSource = .{ .root = std.mem.asBytes(&source.node), .layout = layout };
-        var start: Start = .{ .indexed = null, .source = raw };
+        var start: Start = .{ .indexed = null, .source = .{ .root = std.mem.asBytes(&source.node), .layout = layout } };
 
         if (source.indexedFlow()) |flow_layout| {
-            index = .{
-                .facts = @ptrCast(flow_layout.facts),
-                .events = @ptrCast(flow_layout.events),
-                .unit_firsts = flow_layout.unit_firsts,
-                .unit_counts = flow_layout.unit_counts,
-                .step_rows = flow_layout.step_rows,
-                .parallel_tasks = flow_layout.parallel_tasks,
-            };
-
-            tree = .{ .nodes = std.mem.sliceAsBytes(flow_layout.base[0..flow_layout.facts.len]), .borrowed = null, .layout = layout };
+            var capacity: Capacity = undefined;
 
             inline for (@typeInfo(Capacity).@"struct".field_names) |name| {
                 @field(capacity, name) = @field(flow_layout.capacity, name);
             }
 
-            block = .{ .index = index, .tree = tree };
-            indexed = .{ .body = block, .capacity = capacity };
-            start.indexed = indexed;
+            start.indexed = .{
+                .body = .{
+                    .index = .{
+                        .facts = @ptrCast(flow_layout.facts),
+                        .events = @ptrCast(flow_layout.events),
+                        .unit_firsts = flow_layout.unit_firsts,
+                        .unit_counts = flow_layout.unit_counts,
+                        .step_rows = flow_layout.step_rows,
+                        .parallel_tasks = flow_layout.parallel_tasks,
+                    },
+                    .tree = .{ .nodes = std.mem.sliceAsBytes(flow_layout.base[0..flow_layout.facts.len]), .borrowed = null, .layout = layout },
+                },
+                .capacity = capacity,
+            };
         }
 
         var scratch = std.heap.ArenaAllocator.init(loader.backing);
@@ -743,16 +674,13 @@ const InvocationPreparation = struct {
                 },
                 .PendingCall => |pending| {
                     const local = try prepareCall(loader, alloc, &layout, pending.node, pending.previous);
-                    const ResumeInput = Opt.ptr(FlowRun, "ResumeCall");
 
-                    const resume_val: ResumeInput = .{
+                    out = try runStep(alloc, "ResumeCall", .{
                         .cursor = pending.cursor,
                         .payload = pending.payload,
                         .event = pending.event,
                         .local = local,
-                    };
-
-                    out = try runStep(alloc, "ResumeCall", resume_val);
+                    });
                 },
                 else => unreachable,
             }
@@ -769,21 +697,15 @@ pub const Declarations = struct {
     fn collect(source: rx.ast.Node, comptime kind: Kind, work: anytype) Error!(if (kind == .Store) Store.ReferenceScope else TypeImports.Imports) {
         if (source.children.len == 0) return if (kind == .Store) .{ .names = &.{}, .paths = &.{}, .types = &.{} } else .{};
 
-        const TreeField = @FieldType(Input, "tree");
-        const Tree = zx.facade.DerefOne(TreeField);
-        const LayoutField = @FieldType(Tree, "layout");
-        const Layout = zx.facade.DerefOne(LayoutField);
-        const RefOptChild = @typeInfo(@FieldType(Input, "references")).optional.child;
-        const References = zx.facade.DerefOne(RefOptChild);
-        const TargetsField = @FieldType(Input, "targets");
-        const Targets = zx.facade.DerefOne(TargetsField);
-        const ExportsOptChild = @typeInfo(@FieldType(Input, "exports")).optional.child;
-        const Exports = zx.facade.DerefOne(ExportsOptChild);
+        const Tree = zx.facade.DerefOne(@FieldType(Input, "tree"));
+        const Layout = zx.facade.DerefOne(@FieldType(Tree, "layout"));
+        const References = zx.facade.DerefOptional(@FieldType(Input, "references"));
+        const Targets = zx.facade.DerefOne(@FieldType(Input, "targets"));
+        const Exports = zx.facade.DerefOptional(@FieldType(Input, "exports"));
         const TargetKind = std.meta.Elem(@FieldType(Targets, "kinds"));
         const edges = work.references.edges;
-        const StoresOptChild = @typeInfo(@FieldType(Input, "stores")).optional.child;
-        const StoreColumns = zx.facade.DerefOne(StoresOptChild);
-        const SigsOptChild = @typeInfo(@FieldType(Input, "signatures")).optional.child;
+        const StoreColumns = zx.facade.DerefOptional(@FieldType(Input, "stores"));
+        const SigsPayload = zx.facade.DerefOptional(@FieldType(Input, "signatures"));
         const StoreObject = if (kind == .Store) @import("../store.zig").Object else void;
         const store_names = if (kind == .Store) zx.memory.borrowTextColumn("name", work.definitions) else {};
         const store_objects = if (kind == .Store) zx.memory.borrowSliceColumn(&.{"objects"}, work.definitions) else {};
@@ -811,40 +733,28 @@ pub const Declarations = struct {
             };
         }
 
-        const layout_val = comptime rx.astLayout(Layout);
-        const tree_val: Tree = .{ .nodes = std.mem.sliceAsBytes(source.children), .borrowed = null, .layout = layout_val };
-        const ref_val = work.references.view(References, if (kind == .Store) .store else .type_import);
-        const targets_val: Targets = .{ .owners = owners, .kinds = kinds };
-        const StoreLayoutField = @FieldType(StoreColumns, "layout");
-
-        const store_layout: zx.facade.DerefOne(StoreLayoutField) = if (kind == .Store) .{
+        const store_layout: zx.facade.DerefOne(@FieldType(StoreColumns, "layout")) = if (kind == .Store) .{
             .name = @offsetOf(StoreObject, "name"),
             .identity = @offsetOf(StoreObject, "identity"),
             .type_id = @offsetOf(StoreObject, "initial") + @offsetOf(zx.ir.Program, "output_type"),
         } else undefined;
 
-        const stores_val: StoreColumns = if (kind == .Store) .{
-            .names = zx.columns.pointer(@FieldType(StoreColumns, "names"), &store_names),
-            .first = work.sources.rx_end,
-            .objects = zx.columns.pointer(@FieldType(StoreColumns, "objects"), &store_objects),
-            .layout = store_layout,
-        } else undefined;
-
-        const SigsPayload = zx.facade.DerefOne(SigsOptChild);
-        const SigsSourcesField = @FieldType(SigsPayload, "sources");
-        const sigs_sources: zx.facade.DerefOne(SigsSourcesField) = if (kind == .TypeImport) .{ .zx_count = work.signatures.graph.sources.zx_count, .rx_end = work.signatures.graph.sources.rx_end } else undefined;
-
         const sigs_val: SigsPayload = if (kind == .TypeImport) .{
             .indices = @ptrCast(work.signatures.indices),
-            .sources = sigs_sources,
+            .sources = .{ .zx_count = work.signatures.graph.sources.zx_count, .rx_end = work.signatures.graph.sources.rx_end },
         } else undefined;
 
         const plan = entry.executeCanonical(work.allocator, .{
             .kind = kind,
-            .tree = tree_val,
-            .references = ref_val,
-            .targets = targets_val,
-            .stores = if (kind == .Store) stores_val else null,
+            .tree = .{ .nodes = std.mem.sliceAsBytes(source.children), .borrowed = null, .layout = comptime rx.astLayout(Layout) },
+            .references = work.references.view(References, if (kind == .Store) .store else .type_import),
+            .targets = .{ .owners = owners, .kinds = kinds },
+            .stores = if (kind == .Store) .{
+                .names = zx.columns.pointer(@FieldType(StoreColumns, "names"), &store_names),
+                .first = work.sources.rx_end,
+                .objects = zx.columns.pointer(@FieldType(StoreColumns, "objects"), &store_objects),
+                .layout = store_layout,
+            } else null,
             .exports = if (kind == .TypeImport) export_columns else null,
             .signatures = if (kind == .TypeImport) sigs_val else null,
         }) catch |err| switch (@as(anyerror, err)) {

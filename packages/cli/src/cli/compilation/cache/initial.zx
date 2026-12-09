@@ -1,13 +1,56 @@
+import encoding from "std:encoding"
+import os from "std:os"
+
+import resolveDirectory from "../../semantic_disk/directory"
+import keyIndex from "./key_index"
+
+import type { Index } from "core/bytes/index/model"
 import type { Input as Request } from "./model"
 
-export type Input =
-    Request.Pick("read_count", "source_dirty", "native_dirty", "show_stats", "analysis")
+export type Input = Request.Pick(
+    "root",
+    "maximum_file_size",
+    "source_paths",
+    "source_keys",
+    "native_keys",
+    "read_count",
+    "source_dirty",
+    "native_dirty",
+    "show_stats",
+    "analysis"
+) & {
+    identity: u8[]
+}
 
 export type Output = Request
 
 export default function (in: Input): Output {
+    const empty: Index = {
+        keys: [],
+        values: [],
+        buckets: []
+    }
+
+    const reading = in.read_count != null
+
     return {
-        ...in,
+        root: in.root,
+        windows: os.platform() == "win32",
+        directory: resolveDirectory({
+            root: in.root,
+            identity: encoding.encodeHex(in.identity)
+        }),
+        maximum_file_size: in.maximum_file_size,
+        source_paths: in.source_paths,
+        cached_sources: reading ? keyIndex(in.source_keys) : empty,
+        cached_natives: reading ? keyIndex(in.native_keys) : empty,
+        source_keys: in.source_keys,
+        native_keys: in.native_keys,
+        read_count: in.read_count,
+        source_dirty: in.source_dirty,
+        native_dirty: in.native_dirty,
+        show_stats: in.show_stats,
+        analysis: in.analysis,
         response: null
     }
 }

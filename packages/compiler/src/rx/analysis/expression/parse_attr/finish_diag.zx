@@ -1,0 +1,33 @@
+import { AttrKind } from "../../inference/expr/model"
+
+import type { Output, RawAttr } from "./model"
+
+export type Input = {
+    raw: RawAttr,
+    code: string,
+    message: string,
+    start: u64,
+    end: u64
+}
+
+export default function (in: Input): Output {
+    const { raw, code, message, start, end } = in
+
+    return {
+        fast_path: false,
+        is_list: false,
+        attr: {
+            kind: AttrKind.Diagnostic,
+            raw_value: raw.raw_value,
+            decoded_value: raw.raw_value != null ? raw.value : "",
+            value_offset: raw.value_offset,
+            is_expression: raw.is_expression,
+            diag_code: code,
+            diag_message: message,
+            span_start: start,
+            span_end: end,
+            source: "",
+            root: 0
+        }
+    }
+}

@@ -1,14 +1,11 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const frontend = @import("frontend");
 const rx = @import("rx");
 const zx = @import("zx");
-const Expr = @import("../expression.zig");
 const Flow = @import("flow.zig");
 const SourceMap = @import("../module.zig").SourceMap;
 const Prepared = @import("prepare.zig");
-const Inputs = @import("prepare.zig").CallInputs;
-const names = @import("../call.zig").result_name;
-const Contracts = @import("contracts.zig");
 
 pub const Solver = struct {
     const Derivation = @import("../project.zig").Derivation;
@@ -17,16 +14,6 @@ pub const Solver = struct {
     pub const RuleInput = rule.ValueInput;
     pub const InferInput = zx.facade.DerefOne(@FieldType(RuleInput, "Infer"));
     pub const BaseIndexType = zx.facade.DerefOptional(@FieldType(InferInput, "base_index"));
-
-    pub fn empty(comptime T: type) T {
-        var out: T = undefined;
-
-        inline for (@typeInfo(T).@"struct".field_names) |name| {
-            if (@typeInfo(@FieldType(T, name)) == .optional) @field(out, name) = null;
-        }
-
-        return out;
-    }
 
     pub fn callBorrowed(allocator: std.mem.Allocator, request: *const RuleInput) Error!rule.ValueOutput {
         return rule.executeCanonical(allocator, request.*) catch |err| switch (@as(anyerror, err)) {
@@ -93,43 +80,74 @@ pub const Solver = struct {
 
         try types.initialize();
 
-        const declared = try Contracts.resolve(temp, &types, reporter, res_alloc, loaded.modules, source_map);
+        const ContractsReq = zx.facade.DerefOne(@FieldType(Solver.RuleInput, "ResolveContracts"));
+        comptime _ = zx.memory.borrowNamedRows("type_id", @as([]const zx.ir.Export, &.{}));
+        const module_children = zx.memory.borrowSliceColumn(&.{ "source", "node", "children" }, loaded.modules);
+        const module_imports = zx.memory.borrowReadColumn([]const zx.ir.Export, "type_imports", loaded.modules);
+
+        const contracts_req: ContractsReq = .{
+            .children = zx.columns.pointer(@FieldType(ContractsReq, "children"), &module_children),
+            .layout = comptime rx.astLayout(@FieldType(ContractsReq, "layout")),
+            .base = @TypeOf(types.items.view()).borrow(@FieldType(ContractsReq, "base"), types.items.view()),
+            .resolved = types.resolved.view(@FieldType(ContractsReq, "resolved")),
+            .imports = zx.columns.pointer(@FieldType(ContractsReq, "imports"), &module_imports),
+            .name_offset = @offsetOf(zx.ir.Export, "name"),
+            .id_offset = @offsetOf(zx.ir.Export, "type_id"),
+            .stride = @sizeOf(zx.ir.Export),
+        };
+
+        const declared = switch (try callBorrowed(temp, &.{ .ResolveContracts = zx.facade.ref(@FieldType(Solver.RuleInput, "ResolveContracts"), &contracts_req) })) {
+            .Contracts => |value| value,
+            else => unreachable,
+        };
+
+        if (declared.diagnostic) |issue| {
+            const attr = Flow.borrow(rx.ast.Attribute, issue.origin.attribute);
+
+            const loc = if (issue.relative) |rel|
+                rx.attributeLocation(attr.*, @intCast(rel)) orelse attr.value_location
+            else
+                Flow.borrow(rx.ast.Location, issue.origin.location).*;
+
+            const start = source_map.base(@intCast(issue.owner)) + loc.offset;
+            const code = std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), issue.code) orelse .syntax;
+
+            return reporter.fail(code, .{ .start = start, .end = start }, try res_alloc.dupe(u8, issue.message));
+        }
+
+        try commitPublication(res_alloc, &types.items, declared.publication);
+
         const port_locations = zx.memory.borrowNestedColumn(usize, &.{ "source", "node", "location", "offset" }, loaded.modules);
-        const PortsReqType = @FieldType(InferInput, "ports_request");
-        const OriginsType = @FieldType(PortsReqType, "origins");
-        const base_view = types.items.view();
-        const TableType = @FieldType(@FieldType(InferInput, "tables"), "base");
-        const base_table = @TypeOf(base_view).borrow(TableType, base_view);
-        const BaseIndex = types.construction_index.view(BaseIndexType);
-        const ScalarsType = @FieldType(InferInput, "scalars");
+        const BaseTable = @FieldType(@FieldType(InferInput, "tables"), "base");
         const ModuleInputType = std.meta.Elem(@FieldType(InferInput, "modules"));
         const modules_in = try temp.alloc(ModuleInputType, loaded.modules.len);
-        const empty_labels = try Flow.declareLabels(temp, &.{});
 
         for (loaded.modules, modules_in, 0..) |*mod, *dst, row| {
-            dst.* = try packModule(temp, backing, mod, derivation.inputs.module(row), source_map.base(row), empty_labels, ModuleInputType);
+            dst.* = try packModule(temp, mod, source_map.base(row), ModuleInputType);
         }
 
         const infer_req: InferInput = .{
-            .tables = .{ .base = base_table, .delta = emptyStruct(TableType) },
-            .base_index = BaseIndex,
-            .scalars = @as(ScalarsType, .{
+            .tables = .{ .base = @TypeOf(types.items.view()).borrow(BaseTable, types.items.view()), .delta = emptyStruct(BaseTable) },
+            .base_index = types.construction_index.view(BaseIndexType),
+            .scalars = .{
                 .void_type = @backingInt(frontend.types.scalarId(.void)),
                 .bool_type = @backingInt(frontend.types.scalarId(.bool)),
                 .string_type = @backingInt(frontend.types.scalarId(.string)),
                 .u64_type = @backingInt(frontend.types.scalarId(.u64)),
-            }),
+            },
             .void_type = @backingInt(frontend.types.scalarId(.void)),
             .ports_request = .{
                 .owners = declared.owners,
-                .types = @ptrCast(declared.types),
+                .types = declared.types,
                 .modules = loaded.modules.len,
                 .origins = .{
                     .ends = source_map.ends,
-                    .locations = zx.columns.pointer(@FieldType(OriginsType, "locations"), &port_locations),
+                    .locations = zx.columns.pointer(@FieldType(@FieldType(@FieldType(InferInput, "ports_request"), "origins"), "locations"), &port_locations),
                 },
             },
             .shortcuts = zx.columns.pointer(@FieldType(InferInput, "shortcuts"), &derivation.shortcuts),
+            .ast_layout = comptime rx.astLayout(@FieldType(InferInput, "ast_layout")),
+            .little_endian = comptime builtin.cpu.arch.endian() == .little,
             .modules = modules_in,
         };
 
@@ -157,13 +175,7 @@ pub const Solver = struct {
             }
         }
 
-        if (infer_out.publication) |plan| {
-            var writer: frontend.type_publication_view = undefined;
-
-            writer.init(.{ .allocator = res_alloc, .payload = res_alloc, .types = &types.items, .origins = null, .text_mode = .Own });
-
-            try writer.commit(plan);
-        }
+        try commitPublication(res_alloc, &types.items, infer_out.publication);
 
         if (infer_out.base_index) |base_index| {
             const index_allocator = types.index_allocator orelse types.allocator;
@@ -189,7 +201,14 @@ pub const Solver = struct {
 
         derivation.frame.types = types.items.view();
     }
+    fn commitPublication(allocator: std.mem.Allocator, table: *zx.ir.TypeStorage, publication: anytype) std.mem.Allocator.Error!void {
+        const plan = publication orelse return;
+        var writer: frontend.type_publication_view = undefined;
 
+        writer.init(.{ .allocator = allocator, .payload = allocator, .types = table, .origins = null, .text_mode = .Own });
+
+        try writer.commit(plan);
+    }
     fn emptyStruct(comptime T: type) T {
         var out: T = undefined;
 
@@ -209,40 +228,31 @@ pub const Solver = struct {
     }
     fn packModule(
         temp: std.mem.Allocator,
-        backing: std.mem.Allocator,
         mod: *const Prepared.Module,
-        arguments: Inputs.Module,
         span_offset: u64,
-        empty_labels: @FieldType(Flow.Opened, "labels"),
         comptime ModuleInputType: type,
     ) Error!ModuleInputType {
-        const ParsedAttrType = std.meta.Elem(@FieldType(ModuleInputType, "attrs"));
-        const GroupType = std.meta.Elem(@FieldType(ModuleInputType, "groups"));
-        const SelectionType = std.meta.Elem(@FieldType(ModuleInputType, "selections"));
-        const CaseType = std.meta.Elem(@FieldType(ModuleInputType, "cases"));
-        const CallType = std.meta.Elem(@FieldType(ModuleInputType, "calls"));
-        const TaskType = std.meta.Elem(@FieldType(ModuleInputType, "tasks"));
-        var attrs: std.ArrayList(ParsedAttrType) = .empty;
+        comptime std.debug.assert(@offsetOf(rx.ast.Location, "offset") == 0);
+
+        const RawAttrType = std.meta.Elem(@FieldType(ModuleInputType, "raw_attrs"));
+        var raw_attrs: std.ArrayList(RawAttrType) = .empty;
         const plan = &mod.plan;
-        const owner = mod.source.path;
         const return_attrs = try temp.alloc(u64, plan.results.len);
 
         for (plan.results, return_attrs) |attr, *slot| {
-            slot.* = try pushParsedAttr(temp, backing, ParsedAttrType, &attrs, owner, attr, null);
+            slot.* = try pushAttr(temp, RawAttrType, &raw_attrs, attr);
         }
 
-        const groups = try temp.alloc(GroupType, plan.groups.len);
+        const groups = try temp.alloc(std.meta.Elem(@FieldType(ModuleInputType, "groups")), plan.groups.len);
 
-        for (plan.groups, groups) |g, *slot| {
-            slot.* = .{ .first = g.first, .count = g.count };
-        }
+        for (plan.groups, groups) |g, *slot| slot.* = .{ .first = g.first, .count = g.count };
 
         var total_cases: usize = 0;
 
         for (plan.selections) |sel| total_cases += sel.cases.len;
 
-        const selections = try temp.alloc(SelectionType, plan.selections.len);
-        const cases = try temp.alloc(CaseType, total_cases);
+        const selections = try temp.alloc(std.meta.Elem(@FieldType(ModuleInputType, "selections")), plan.selections.len);
+        const cases = try temp.alloc(std.meta.Elem(@FieldType(ModuleInputType, "cases")), total_cases);
         var case_pos: usize = 0;
 
         for (plan.selections, selections) |sel, *sel_slot| {
@@ -252,115 +262,70 @@ pub const Solver = struct {
             for (sel.cases, kinds) |c, *kind_slot| {
                 kind_slot.* = @backingInt(c.label.kind);
 
-                const attr_idx: ?u64 = if (c.label.attribute()) |attr|
-                    try pushParsedAttr(temp, backing, ParsedAttrType, &attrs, owner, attr, null)
-                else
-                    null;
+                cases[case_pos] = .{
+                    .attr = if (c.label.attribute()) |attr| try pushAttr(temp, RawAttrType, &raw_attrs, attr) else null,
+                    .body_first = c.body.first,
+                    .body_count = c.body.count,
+                };
 
-                cases[case_pos] = .{ .attr = attr_idx, .body_first = c.body.first, .body_count = c.body.count };
                 case_pos += 1;
             }
 
-            sel_slot.* = .{
-                .subject_attr = try pushParsedAttr(temp, backing, ParsedAttrType, &attrs, owner, sel.subject.*, null),
-                .case_first = first,
-                .case_count = @intCast(sel.cases.len),
-                .label_kinds = kinds,
-            };
+            sel_slot.* = .{ .subject_attr = try pushAttr(temp, RawAttrType, &raw_attrs, sel.subject.*), .case_first = first, .case_count = @intCast(sel.cases.len), .label_kinds = kinds };
         }
 
-        const calls = try temp.alloc(CallType, mod.calls.len);
+        const calls = try temp.alloc(std.meta.Elem(@FieldType(ModuleInputType, "calls")), mod.calls.len);
 
         for (0..mod.calls.len) |row| {
             const inv = mod.calls.get(row);
             const offset = if (inv.input) |val| val.value_location.offset else inv.node.location.offset;
-
-            const input_attr: ?u64 = if (inv.input) |val|
-                try pushParsedAttr(temp, backing, ParsedAttrType, &attrs, owner, val.*, Inputs.input(arguments, row))
-            else
-                null;
-
             const getter_names = try temp.alloc([]const u8, inv.getters.len);
             const getter_types = try temp.alloc(u32, inv.getters.len);
 
             for (inv.getters, getter_names, getter_types) |g, *gn, *gt| {
-                gn.* = g.name;
-                gt.* = @backingInt(g.type_id);
+                gn.*, gt.* = .{ g.name, @backingInt(g.type_id) };
             }
 
-            const res_name = names.resolveCall(inv.name_source.*);
-            const r_start = span_offset + res_name.attribute.value_location.offset;
+            const name_attr = inv.name_source.*;
 
             calls[row] = .{
-                .input_attr = input_attr,
+                .input_attr = if (inv.input) |val| try pushAttr(temp, RawAttrType, &raw_attrs, val.*) else null,
                 .span_start = span_offset + offset,
-                .callee_module = switch (inv.callee) {
-                    .module => |m| m,
-                    .signature => null,
-                },
-                .sig_input = switch (inv.callee) {
-                    .module => 0,
-                    .signature => |s| @backingInt(s.input_type),
-                },
-                .sig_output = switch (inv.callee) {
-                    .module => 0,
-                    .signature => |s| @backingInt(s.output_type),
-                },
+                .callee_module = if (inv.callee == .module) inv.callee.module else null,
+                .sig_input = if (inv.callee == .signature) @backingInt(inv.callee.signature.input_type) else 0,
+                .sig_output = if (inv.callee == .signature) @backingInt(inv.callee.signature.output_type) else 0,
                 .getters = .{ .names = getter_names, .types = getter_types },
-                .result_name = res_name.name,
-                .result_span = .{ .start = r_start, .end = r_start + res_name.attribute.value.len },
+                .name_attr = .{ .name = name_attr.name, .value = name_attr.value, .offset = name_attr.value_location.offset },
             };
         }
 
         const task_has_output = try temp.alloc(bool, plan.tasks.len);
-        const tasks = try temp.alloc(TaskType, plan.tasks.len);
+        const tasks = try temp.alloc(std.meta.Elem(@FieldType(ModuleInputType, "tasks")), plan.tasks.len);
 
         for (plan.tasks, task_has_output, tasks) |task, *has_out, *t_slot| {
             has_out.* = task.output != null;
 
-            const out_attr: ?u64 = if (task.output) |attr|
-                try pushParsedAttr(temp, backing, ParsedAttrType, &attrs, owner, attr.*, null)
-            else
-                null;
-
-            const res_name = names.resolve(task.node.*);
-            const r_start = span_offset + res_name.attribute.value_location.offset;
-
             t_slot.* = .{
-                .output_attr = out_attr,
+                .output_attr = if (task.output) |attr| try pushAttr(temp, RawAttrType, &raw_attrs, attr.*) else null,
                 .span_start = span_offset + task.node.location.offset,
                 .task_id = task.id orelse 0,
                 .has_id = task.id != null,
                 .body_first = task.body.first,
                 .body_count = task.body.count,
-                .result_name = res_name.name,
-                .result_span = .{ .start = r_start, .end = r_start + res_name.attribute.value.len },
+                .node = std.mem.asBytes(task.node),
             };
         }
 
-        var opened = Flow.begin(plan.root, 0);
-        opened.labels = empty_labels;
-        var shortcut_target: u64 = 0;
-        var shortcut_name: []const u8 = "";
-        var shortcut_span: @FieldType(ModuleInputType, "shortcut_span") = .{ .start = 0, .end = 0 };
-
-        if (mod.deferred_shortcut) {
-            const sc = mod.calls.get(Flow.Shorthand.call_index);
-            const r = names.resolveCall(sc.name_source.*);
-            const rs = span_offset + r.attribute.value_location.offset;
-            shortcut_target = sc.callee.module;
-            shortcut_name = r.name;
-            shortcut_span = .{ .start = rs, .end = rs + r.attribute.value.len };
-        }
+        const sc_attr = if (mod.deferred_shortcut) mod.calls.get(Flow.Shorthand.call_index).name_source else null;
 
         return .{
             .plan = .{ .kinds = plan.kinds, .items = plan.items },
-            .opened = opened,
+            .opened = Flow.begin(plan.root, 0),
             .task_has_output = task_has_output,
             .case_count = total_cases,
             .span_offset = span_offset,
             .aliases = .{ .names = mod.value_imports.names, .ids = @ptrCast(mod.value_imports.types) },
-            .attrs = try attrs.toOwnedSlice(temp),
+            .raw_attrs = try raw_attrs.toOwnedSlice(temp),
             .return_attrs = return_attrs,
             .groups = groups,
             .selections = selections,
@@ -368,111 +333,15 @@ pub const Solver = struct {
             .calls = calls,
             .tasks = tasks,
             .deferred_shortcut = mod.deferred_shortcut,
-            .shortcut_target = shortcut_target,
-            .shortcut_name = shortcut_name,
-            .shortcut_span = shortcut_span,
+            .shortcut_target = if (mod.deferred_shortcut) mod.calls.get(Flow.Shorthand.call_index).callee.module else 0,
+            .shortcut_attr = if (sc_attr) |a| .{ .name = a.name, .value = a.value, .offset = a.value_location.offset } else null,
         };
     }
-    fn cloneTree(allocator: std.mem.Allocator, comptime T: type, src: T) std.mem.Allocator.Error!T {
-        var out: T = undefined;
 
-        inline for (@typeInfo(T).@"struct".field_names) |name| {
-            const val = @field(src, name);
+    fn pushAttr(temp: std.mem.Allocator, comptime RawAttrType: type, raw_attrs: *std.ArrayList(RawAttrType), attr: rx.ast.Attribute) std.mem.Allocator.Error!u64 {
+        const idx: u64 = raw_attrs.items.len;
 
-            @field(out, name) = if (@typeInfo(@TypeOf(val)) == .pointer)
-                if (val.len == 0) &.{} else try allocator.dupe(std.meta.Elem(@TypeOf(val)), val)
-            else
-                val;
-        }
-
-        return out;
-    }
-    fn pushParsedAttr(
-        temp: std.mem.Allocator,
-        backing: std.mem.Allocator,
-        comptime ParsedAttrType: type,
-        attrs: *std.ArrayList(ParsedAttrType),
-        owner: []const u8,
-        attr: rx.ast.Attribute,
-        cached: ?*const frontend.ExpressionInput.Result,
-    ) std.mem.Allocator.Error!u64 {
-        const TreeOptType = @FieldType(ParsedAttrType, "tree");
-        const TreeType = zx.facade.DerefOptional(TreeOptType);
-        const KindType = @FieldType(ParsedAttrType, "kind");
-
-        var owned_opt: ?frontend.ExpressionInput.Result = if (cached == null)
-            try Expr.Attribute.parseBorrowed(backing, attr, owner)
-        else
-            null;
-
-        defer if (owned_opt) |*o| o.deinit();
-
-        const parsed: *const frontend.ExpressionInput.Result = if (cached) |p| p else &owned_opt.?;
-        const raw_val: ?[]const u8 = attr.raw_value;
-        const decoded_val: []const u8 = if (raw_val != null) attr.value else "";
-
-        const packed_attr: ParsedAttrType = if (parsed.diagnostic()) |issue| .{
-            .kind = @as(KindType, .Diagnostic),
-            .raw_value = raw_val,
-            .decoded_value = decoded_val,
-            .value_offset = attr.value_location.offset,
-            .is_expression = attr.kind == .expression,
-            .diag_code = @tagName(issue.code),
-            .diag_message = try temp.dupe(u8, issue.message),
-            .span_start = issue.span.start,
-            .span_end = issue.span.end,
-            .source = "",
-            .root = 0,
-            .tree = null,
-        } else switch (parsed.*) {
-            .native => |result| .{
-                .kind = @as(KindType, .String),
-                .raw_value = raw_val,
-                .decoded_value = decoded_val,
-                .value_offset = attr.value_location.offset,
-                .is_expression = attr.kind == .expression,
-                .diag_code = null,
-                .diag_message = null,
-                .span_start = result.value.parsed.expression.span.start,
-                .span_end = result.value.parsed.expression.span.end,
-                .source = "",
-                .root = 0,
-                .tree = null,
-            },
-            .indexed => |result| block: {
-                const raw_view: TreeType = if (@hasField(@TypeOf(result.output), "tree"))
-                    zx.columns.view(TreeType, result.output.tree)
-
-                else if (@hasField(@TypeOf(result.output), "expressions"))
-                    zx.columns.view(TreeType, result.output.expressions)
-                else
-                    zx.columns.view(TreeType, result.output);
-
-                const tree_view: TreeType = if (cached == null)
-                    try cloneTree(temp, TreeType, raw_view)
-                else
-                    raw_view;
-
-                break :block .{
-                    .kind = @as(KindType, .Indexed),
-                    .raw_value = raw_val,
-                    .decoded_value = decoded_val,
-                    .value_offset = attr.value_location.offset,
-                    .is_expression = attr.kind == .expression,
-                    .diag_code = null,
-                    .diag_message = null,
-                    .span_start = 0,
-                    .span_end = 0,
-                    .source = result.source,
-                    .root = result.output.result,
-                    .tree = tree_view,
-                };
-            },
-        };
-
-        const idx: u64 = attrs.items.len;
-
-        try attrs.append(temp, packed_attr);
+        try raw_attrs.append(temp, .{ .raw_value = attr.raw_value, .value = attr.value, .value_offset = attr.value_location.offset, .is_expression = attr.kind == .expression });
 
         return idx;
     }

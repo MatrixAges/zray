@@ -1,0 +1,44 @@
+import type {
+    HostInput
+} from "../../../../zx/analysis/semantic/resolving/batch/model"
+import type { Span } from "../../../../zx/frontend/lexer/token_model"
+import type { Program } from "../../../../zx/frontend/parser/syntax/model"
+import type { Input as ResolveInput } from "./resolve_model"
+
+export type Input = {
+    request: ResolveInput,
+    program: Program,
+    mismatch?: u64
+}
+
+export type Output = HostInput
+
+export default function (in: Input): Output {
+    const { request, program, mismatch } = in
+
+    const empty_spans: Span[] = []
+    const empty_member_types: u64?[] = []
+    const empty_names: string[] = []
+    const empty_ids: u32[] = []
+
+    return {
+        source: {
+            bytes: request.text,
+            types: program.types,
+            declarations: program.declarations,
+            members: empty_spans,
+            member_types: empty_member_types
+        },
+        base: request.base,
+        resolved: {
+            names: empty_names,
+            ids: empty_ids
+        },
+        aliases: request.aliases,
+        store: {
+            mismatch,
+            ends: request.ends,
+            expressions: request.expressions
+        }
+    }
+}

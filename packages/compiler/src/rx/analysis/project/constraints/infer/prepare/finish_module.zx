@@ -1,0 +1,129 @@
+import bytes from "std:bytes"
+import readU64 from "core/bytes/read_u64"
+import columns from "memory/columns"
+
+import resolveNode from "../../../../result_name/resolve_node"
+import selectResultName from "../../../../result_name/select"
+
+import type { Layout } from "../../../../../syntax/tree/layout"
+import type { ParsedAttr } from "../../../../inference/expr/model"
+import type { Span } from "../../../../inference/graph/span_model"
+import type {
+    CallSpec,
+    ModuleInput,
+    TaskSpec
+} from "../model"
+import type { RawModuleInput } from "./model"
+
+export type Input = {
+    mod: RawModuleInput,
+    parsed_raw: ParsedAttr[],
+    layout: Layout,
+    little_endian: bool
+}
+
+export type Output = ModuleInput
+
+export default function (in: Input): Output {
+    const { mod, parsed_raw, layout, little_endian } = in
+
+    const calls: CallSpec[] = mod.calls.map(
+        call => {
+            const attr = call.name_attr
+            const name = selectResultName({
+                reference: attr.value,
+                function_target: attr.name == "fn"
+            })
+            const r_start = mod.span_offset + attr.offset
+
+            return {
+                input_attr: call.input_attr,
+                span_start: call.span_start,
+                callee_module: call.callee_module,
+                sig_input: call.sig_input,
+                sig_output: call.sig_output,
+                getters: call.getters,
+                result_name: name,
+                result_span: {
+                    start: r_start,
+                    end: r_start + bytes.fromText(attr.value).length
+                }
+            }
+        }
+    )[0]
+
+    const tasks: TaskSpec[] = mod.tasks.map(
+        task => {
+            const resolved = resolveNode({
+                node: task.node,
+                layout
+            })
+            const val_offset = readU64({
+                source: resolved.attribute,
+                offset: layout.attribute_value_location,
+                little_endian
+            })
+            const attr_val = columns.readBorrowedRowText(
+                resolved.attribute,
+                layout.attribute_value,
+                false
+            ) ?? ""
+            const r_start = mod.span_offset + val_offset
+
+            return {
+                output_attr: task.output_attr,
+                span_start: task.span_start,
+                task_id: task.task_id,
+                has_id: task.has_id,
+                body_first: task.body_first,
+                body_count: task.body_count,
+                result_name: resolved.name,
+                result_span: {
+                    start: r_start,
+                    end: r_start + bytes.fromText(attr_val).length
+                }
+            }
+        }
+    )[0]
+
+    const sc = mod.shortcut_attr
+
+    const shortcut_name = match {
+        sc != null => selectResultName({
+            reference: sc.value,
+            function_target: sc.name == "fn"
+        }),
+        _ => ""
+    }
+
+    const shortcut_span: Span = match {
+        sc != null => {
+            start: mod.span_offset + sc.offset,
+            end: mod.span_offset + sc.offset + bytes.fromText(sc.value).length
+        },
+        _ => {
+            start: 0,
+            end: 0
+        }
+    }
+
+    return {
+        plan: mod.plan,
+        opened: mod.opened,
+        task_has_output: mod.task_has_output,
+        case_count: mod.case_count,
+        span_offset: mod.span_offset,
+        aliases: mod.aliases,
+        attrs: parsed_raw,
+        return_attrs: mod.return_attrs,
+        groups: mod.groups,
+        selections: mod.selections,
+        cases: mod.cases,
+        calls,
+        tasks,
+        deferred_shortcut: mod.deferred_shortcut,
+        shortcut_target: mod.shortcut_target,
+        shortcut_name,
+        shortcut_span
+    }
+}

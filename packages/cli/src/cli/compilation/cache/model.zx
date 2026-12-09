@@ -1,6 +1,9 @@
 import type { CacheAccess, SemanticCacheRead, SemanticCacheStats } from "compilation_host"
 import type { Index } from "core/bytes/index/model"
+import type { TextColumn } from "memory"
 import type { ReferenceColumn } from "memory/columns"
+
+export { CacheAccess } from "compilation_host"
 
 export enum Operation {
     Source,
@@ -13,7 +16,8 @@ export type Effect = {
     operation: Operation,
     index?: u64,
     key?: string,
-    is_native?: bool
+    is_native?: bool,
+    bytes?: u8[]
 }
 
 export type ReadWalk = {
@@ -22,17 +26,36 @@ export type ReadWalk = {
     key_index: u64,
     loaded: bool,
     keys: string[],
+    root: string,
+    windows: bool,
+    directory: string,
+    maximum_file_size: u64,
+    source_paths: TextColumn,
+    cached_sources: Index,
+    cached_natives: Index,
+    show_stats: bool,
+    error_name?: string,
     pending?: Effect
 }
 
 export type WriteWalk = {
     is_native: bool,
     dirty: ReferenceColumn,
+    keys: string[],
     index: u64,
     pending?: Effect
 }
 
 export type Input = {
+    root: string,
+    windows: bool,
+    directory: string,
+    maximum_file_size: u64,
+    source_paths: TextColumn,
+    cached_sources: Index,
+    cached_natives: Index,
+    source_keys: string[],
+    native_keys: string[],
     read_count?: u64,
     source_dirty: ReferenceColumn,
     native_dirty: ReferenceColumn,
@@ -58,6 +81,8 @@ export type Turn = Next & {
 
 export type Admission = {
     seen: Index,
+    cached_natives: Index,
+    directory: string,
     key: string
 }
 

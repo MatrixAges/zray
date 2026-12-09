@@ -58,53 +58,64 @@ pub fn checkValues(allocator: std.mem.Allocator, input: anytype, owner: []const 
     return null;
 }
 
-fn tryFastPath(allocator: std.mem.Allocator, source: []const u8, owner: []const u8, comptime borrowed: bool) std.mem.Allocator.Error!?struct { result: frontend.ExpressionInput.Result, is_list: bool } {
-    const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxFastPathExpression", "rx_fast_path_expression");
+fn parseAttr(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, owner: []const u8, comptime borrowed: bool) std.mem.Allocator.Error!struct {
+    arena: std.heap.ArenaAllocator,
+    source: []const u8,
+    name: []const u8,
+    fast_path: bool,
+    is_list: bool,
+    diagnostic: ?zx.Diagnostic,
+    expression: ?@FieldType(frontend.ExpressionInput.Indexed, "output"),
+} {
+    const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxParseExpressionAttr", "rx_parse_expression_attr");
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();
 
     const alloc = arena.allocator();
-    const owned_source = if (borrowed) source else try alloc.dupe(u8, source);
+    const owned_source = if (borrowed) attribute.value else try alloc.dupe(u8, attribute.value);
     const owned_name = if (borrowed) owner else try alloc.dupe(u8, owner);
 
-    const out = rule.executeCanonical(alloc, owned_source) catch |err| switch (@as(anyerror, err)) {
+    const out = rule.executeCanonical(alloc, .{
+        .raw_value = null,
+        .value = owned_source,
+        .value_offset = attribute.value_location.offset,
+        .is_expression = true,
+    }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => unreachable,
     };
 
-    if (!out.matched) {
-        arena.deinit();
+    const diag: ?zx.Diagnostic = if (out.attr.kind == .Diagnostic) .{
+        .code = std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), out.attr.diag_code.?) orelse unreachable,
+        .span = .{ .start = @intCast(out.attr.span_start), .end = @intCast(out.attr.span_end) },
+        .message = out.attr.diag_message.?,
+    } else null;
 
-        return null;
-    }
-
-    return .{ .result = .{ .indexed = .{ .arena = arena, .syntax_arena = zx.Arena.init(allocator), .source = owned_source, .file_name = owned_name, .output = out.expression.? } }, .is_list = out.is_list };
+    return .{
+        .arena = arena,
+        .source = owned_source,
+        .name = owned_name,
+        .fast_path = out.fast_path,
+        .is_list = out.is_list,
+        .diagnostic = diag,
+        .expression = out.expression,
+    };
 }
 
 pub fn checkAttribute(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, owner: []const u8) std.mem.Allocator.Error!?Diagnostic {
-    if (attribute.kind == .expression) if (try tryFastPath(allocator, attribute.value, owner, true)) |matched| {
-        var parsed = matched.result;
+    if (attribute.kind == .string) return null;
 
-        defer parsed.deinit();
+    var parsed = try parseAttr(allocator, attribute, owner, true);
 
-        if (!matched.is_list) return null;
+    defer parsed.arena.deinit();
 
-        var scratch = std.heap.ArenaAllocator.init(allocator);
+    if (parsed.diagnostic) |issue| return diagnostic(attribute, try issue.clone(allocator));
+    if (parsed.fast_path and !parsed.is_list) return null;
 
-        defer scratch.deinit();
-
-        const view = try parsed.indexed.view(scratch.allocator());
-        const issue = @import("lint").checkReadableExpression(parsed.indexed.source, view.expression(parsed.indexed.output.result)) orelse return null;
-
-        return diagnostic(attribute, try issue.clone(allocator));
-    };
-
-    var parsed = try Attribute.readInput(allocator, attribute, owner, true);
-
-    defer parsed.deinit();
-
-    const issue = parsed.diagnostic() orelse try Attribute.validate(allocator, &parsed, true) orelse return null;
+    const output = parsed.expression.?;
+    const view = frontend.ExpressionInput.View.init(parsed.source, output);
+    const issue = @import("lint").checkReadableExpression(parsed.source, view.expression(output.result)) orelse return null;
 
     return diagnostic(attribute, try issue.clone(allocator));
 }
@@ -228,8 +239,6 @@ pub const Scope = struct {
 };
 
 pub const Attribute = struct {
-    const lint = @import("lint");
-
     pub fn parse(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, owner: []const u8) std.mem.Allocator.Error!frontend.ExpressionInput.Result {
         return parseWithOwnership(allocator, attribute, owner, false);
     }
@@ -238,122 +247,17 @@ pub const Attribute = struct {
     }
 
     fn parseWithOwnership(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, owner: []const u8, comptime borrowed: bool) std.mem.Allocator.Error!frontend.ExpressionInput.Result {
-        if (attribute.kind == .expression) {
-            if (try tryFastPath(allocator, attribute.value, owner, borrowed)) |matched| return matched.result;
+        if (attribute.kind == .string) return .{ .native = try frontend.stringExpression(allocator, attribute.value, owner) };
+
+        var parsed = try parseAttr(allocator, attribute, owner, borrowed);
+
+        errdefer parsed.arena.deinit();
+
+        if (parsed.diagnostic) |issue| {
+            return .{ .native = .{ .arena = parsed.arena, .value = .{ .diagnostic = issue } } };
         }
 
-        var result = try readInput(allocator, attribute, owner, borrowed);
-
-        errdefer result.deinit();
-
-        if (result.diagnostic() != null) return result;
-
-        if (try validate(allocator, &result, false)) |issue| {
-            var arena = std.heap.ArenaAllocator.init(allocator);
-
-            errdefer arena.deinit();
-
-            var owned = issue;
-            owned.message = try arena.allocator().dupe(u8, issue.message);
-            owned.message_allocator = null;
-
-            result.deinit();
-
-            return .{ .native = .{ .arena = arena, .value = .{ .diagnostic = owned } } };
-        }
-
-        return result;
-    }
-    fn readInput(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, owner: []const u8, comptime borrowed: bool) std.mem.Allocator.Error!frontend.ExpressionInput.Result {
-        return switch (attribute.kind) {
-            .string => .{ .native = try frontend.stringExpression(allocator, attribute.value, owner) },
-            .expression => if (borrowed)
-                try frontend.parseBorrowedExpressionInput(allocator, attribute.value, owner)
-            else
-                try frontend.parseExpressionInput(allocator, attribute.value, owner),
-        };
-    }
-    fn validate(allocator: std.mem.Allocator, input: *const frontend.ExpressionInput.Result, comptime readable: bool) std.mem.Allocator.Error!?zx.Diagnostic {
-        return switch (input.*) {
-            .native => |result| {
-                // Formal RX parsing only produces native ASTs for XML string attributes.
-                std.debug.assert(result.value.parsed.expression.value == .string);
-
-                return null;
-            },
-            .indexed => |result| block: {
-                var scratch = std.heap.ArenaAllocator.init(allocator);
-
-                defer scratch.deinit();
-
-                const view = try result.view(scratch.allocator());
-
-                break :block try ValuePolicy.indexed(scratch.allocator(), &view, result.output.result) orelse
-                    if (readable) lint.checkReadableExpression(result.source, view.expression(result.output.result)) else null;
-            },
-        };
-    }
-    pub const ValuePolicy = struct {
-        pub const message = "RX values cannot contain calls or callbacks; move logic to ZX and use Call.fn or Call.module";
-        const selection_arity_message = "object selection requires one static field array";
-        const selection_array_message = "object selection fields must be a string literal array";
-        const selection_literal_message = "object selection fields must be string literals";
-
-        pub fn indexed(allocator: std.mem.Allocator, view: *const frontend.ExpressionInput.View, root: u64) std.mem.Allocator.Error!?zx.Diagnostic {
-            const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxValuePolicy", "rx_value_policy");
-            const Input = rule.ValueInput;
-            const tree = view.storage.expressions;
-            var arena = std.heap.ArenaAllocator.init(allocator);
-
-            defer arena.deinit();
-
-            var buffer: [64 * @sizeOf(u64)]u8 = undefined;
-            var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-
-            const input: Input = .{
-                .source = view.source,
-                .tree = zx.columns.pointer(@FieldType(Input, "tree"), tree),
-                .root = root,
-            };
-
-            const result = zx.columns.invoke(rule.executeCanonical, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
-                error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-                else => unreachable,
-            };
-
-            const detail: struct { @FieldType(zx.Diagnostic, "code"), []const u8 } = switch (result.issue) {
-                .None => return null,
-                .Unsupported => .{ .unsupported, message },
-                .SelectionArity => .{ .type_mismatch, selection_arity_message },
-                .SelectionArray => .{ .type_mismatch, selection_array_message },
-                .SelectionLiteral => .{ .type_mismatch, selection_literal_message },
-                .NestedConditional => .{ .style, @import("lint").nested_rx_conditional },
-            };
-
-            return .{ .code = detail[0], .message = detail[1], .span = zx.syntax.header.span(tree.nodes[@intCast(result.node)].span) };
-        }
-    };
-};
-
-pub const ParsedAttribute = union(enum) {
-    const Parsed = frontend.ExpressionInput.Result;
-
-    borrowed: *const Parsed,
-    owned: Parsed,
-    pub fn read(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, path: []const u8, cache: ?*@import("project/prepare.zig").ParsedRxAttrs) std.mem.Allocator.Error!ParsedAttribute {
-        if (cache) |items| return .{ .borrowed = try items.getOrParse(attribute, path) };
-
-        return .{ .owned = try Attribute.parseBorrowed(allocator, attribute, path) };
-    }
-    pub fn parsed(self: *const ParsedAttribute) *const Parsed {
-        return switch (self.*) {
-            .borrowed => |value| value,
-            .owned => |*value| value,
-        };
-    }
-
-    pub fn deinit(self: *ParsedAttribute) void {
-        if (self.* == .owned) self.owned.deinit();
+        return .{ .indexed = .{ .arena = parsed.arena, .syntax_arena = zx.Arena.init(allocator), .source = parsed.source, .file_name = parsed.name, .output = parsed.expression.? } };
     }
 };
 
@@ -364,6 +268,23 @@ pub const Condition = struct {
         implicit_input: bool = false,
         facts: *std.ArrayList([]const u8),
     };
+
+    const WalkRule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxConditionWalk", "rx_condition_walk");
+
+    fn walkCondition(scratch: std.mem.Allocator, source: []const u8, nodes: anytype, index: u64, names: []const []const u8, implicit_input: bool, truth: bool) zx.Error!WalkRule.Output {
+        return WalkRule.executeCanonical(scratch, .{
+            .source = source,
+            .nodes = if (@TypeOf(nodes) == @TypeOf(&.{})) &.{} else zx.columns.slice(@FieldType(WalkRule.ValueInput, "nodes"), nodes),
+            .names = names,
+            .implicit_input = implicit_input,
+            .condition = index,
+            .truth = truth,
+        }) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => unreachable,
+        };
+    }
+
     pub fn boolean(parsed: *const frontend.ExpressionInput.Result) ?bool {
         if (parsed.diagnostic() != null) return null;
 
@@ -375,21 +296,10 @@ pub const Condition = struct {
                 if (root.kind == .Boolean) break :block root.flag;
                 if (root.kind == .Identifier or root.kind == .Field or root.kind == .Null or root.kind == .List or root.kind == .Number or root.kind == .String or root.kind == .Object or root.kind == .Map) break :block null;
 
-                const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxConditionWalk", "rx_condition_walk");
-                const Input = rule.ValueInput;
                 var buffer: [2048]u8 = undefined;
                 var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-                const value = rule.executeCanonical(scratch.allocator(), .{
-                    .source = result.source,
-                    .nodes = zx.columns.slice(@FieldType(Input, "nodes"), result.output.expressions.nodes),
-                    .names = &.{},
-                    .implicit_input = false,
-                    .condition = result.output.result,
-                    .truth = false,
-                }) catch unreachable;
-
-                break :block value.boolean;
+                break :block (walkCondition(scratch.allocator(), result.source, result.output.expressions.nodes, result.output.result, &.{}, false, false) catch unreachable).boolean;
             },
         };
     }
@@ -410,19 +320,7 @@ pub const Condition = struct {
 
         var buffer: [2048]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-        const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxConditionWalk", "rx_condition_walk");
-
-        const outcome = rule.executeCanonical(scratch.allocator(), .{
-            .source = source,
-            .nodes = if (@TypeOf(nodes) == @TypeOf(&.{})) &.{} else zx.columns.slice(@FieldType(rule.ValueInput, "nodes"), nodes),
-            .names = scope.bindings,
-            .implicit_input = scope.implicit_input,
-            .condition = index,
-            .truth = present,
-        }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => unreachable,
-        };
+        const outcome = try walkCondition(scratch.allocator(), source, nodes, index, scope.bindings, scope.implicit_input, present);
 
         try scope.facts.ensureUnusedCapacity(scope.allocator, outcome.borrowed.len + outcome.rendered.len);
 

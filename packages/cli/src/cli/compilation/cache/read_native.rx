@@ -4,25 +4,78 @@
     <Args in={Cache.ReadWalk} out={Cache.ReadWalk} />
 
     <Store from="seen" as="disk_imports" />
+    <Store from="counts" as="effects" />
 
     <Call
         fn="admit_native"
         in={{
             seen: $store.disk_imports.seen,
+            cached_natives: $in.cached_natives,
+            directory: $in.directory,
             key: $in.keys[$in.key_index]
         }}
         setter={[$store.disk_imports.seen]}
     />
 
-    <If on={$ctx.admit_native}>
+    <If on={$ctx.admit_native == null}>
+        <Return
+            value={{
+                ...$in,
+                key_index: $in.key_index + 1
+            }}
+        />
+    </If>
+
+    <Call
+        fn="../../sources/read_file"
+        in={[
+            $ctx.admit_native ?? "",
+            $in.maximum_file_size
+        ]}
+    />
+
+    <If on={$ctx.read_file.bytes != null}>
         <Return
             value={{
                 ...$in,
                 key_index: $in.key_index + 1,
                 pending: {
                     operation: Cache.Operation.Native,
-                    key: $in.keys[$in.key_index]
+                    key: $in.keys[$in.key_index],
+                    bytes: $ctx.read_file.bytes
                 }
+            }}
+        />
+    </If>
+
+    <If on={$ctx.read_file.error_name == "FileNotFound"}>
+        <Return
+            value={{
+                ...$in,
+                key_index: $in.key_index + 1
+            }}
+        />
+    </If>
+
+    <If on={$ctx.read_file.error_name == "StreamTooLong"}>
+        <If on={$in.show_stats}>
+            <Call
+                fn="record_access"
+                in={{
+                    counts: $store.effects.counts,
+                    event: {
+                        access: Cache.CacheAccess.Discarded,
+                        native: true
+                    }
+                }}
+                setter={[$store.effects.counts]}
+            />
+        </If>
+
+        <Return
+            value={{
+                ...$in,
+                key_index: $in.key_index + 1
             }}
         />
     </If>
@@ -30,7 +83,10 @@
     <Return
         value={{
             ...$in,
-            key_index: $in.key_index + 1
+            error_name: $ctx.read_file.error_name,
+            pending: {
+                operation: Cache.Operation.Done
+            }
         }}
     />
 </Module>

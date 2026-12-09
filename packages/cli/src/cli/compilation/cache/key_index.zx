@@ -1,0 +1,36 @@
+import bytes from "std:bytes"
+import claim from "core/bytes/index/claim"
+import initialize from "core/bytes/index/initialize"
+
+import type { Index } from "core/bytes/index/model"
+
+export type Input = string[]
+
+export type Output = Index
+
+export default function (in: Input): Output {
+    if (in.length == 0) {
+        return {
+            keys: [],
+            values: [],
+            buckets: []
+        }
+    }
+
+    return loop({
+        row: 0,
+        index: initialize(in.length)
+    }, {
+        while: state => state.row < in.length,
+        next: state => {
+            state.index = claim({
+                index: state.index,
+                key: bytes.fromText(in[state.row]),
+                value: 0
+            }).index
+
+            state.row += 1
+        },
+        return: state => state.index
+    })
+}

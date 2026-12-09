@@ -75,7 +75,7 @@ pub fn check(allocator: std.mem.Allocator, source: []const u8, actual: program.O
                 const id = part.interpolation - 1;
 
                 try std.testing.expect(!interpolation_seen[id]);
-                try std.testing.expectEqualDeep(part.span.*, actual.interpolations[id].span.*);
+                try std.testing.expectEqualDeep(part.span, actual.interpolations[id].span);
 
                 interpolation_seen[id] = true;
                 cursor = part.span.end + 1;
@@ -97,7 +97,7 @@ fn references(lexed: anytype, ids: []const u64, actual: program.Output, seen: []
     for (lexed.tokens, ids) |token, id| {
         if (token.kind == .Template) {
             try std.testing.expect(id > 0 and id <= actual.templates.len);
-            try std.testing.expectEqualDeep(token.span.*, actual.templates[id - 1].span.*);
+            try std.testing.expectEqualDeep(token.span, actual.templates[id - 1].span);
             try std.testing.expectEqual(@as(u8, 0), seen[id - 1]);
 
             seen[id - 1] = 1;

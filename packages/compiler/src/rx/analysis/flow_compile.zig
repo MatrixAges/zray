@@ -317,19 +317,14 @@ pub const Captures = struct {
     pub fn observeMapped(self: *CaptureState, expressions: ir.ExpressionTable, mapping: ?[]const u32) std.mem.Allocator.Error!void {
         if (self.remaining == 0 or expressions.count() == 0) return;
 
-        const MarkOptChild = @typeInfo(@FieldType(ParallelTask.Input, "mark")).optional.child;
-        const Mark = zx.facade.DerefOne(MarkOptChild);
-
-        const mark_val: Mark = .{
-            .kinds = zx.columns.slice(@FieldType(Mark, "kinds"), expressions.kinds),
+        const result = ParallelTask.callTask(self.allocator, "mark", .{
+            .kinds = zx.columns.slice(@FieldType(zx.facade.DerefOptional(@FieldType(ParallelTask.Input, "mark")), "kinds"), expressions.kinds),
             .lhs = expressions.lhs,
             .positions = mapping,
             .marked = self.marked,
             .remaining = self.remaining,
             .cursor = 0,
-        };
-
-        const result = ParallelTask.callTask(self.allocator, "mark", mark_val) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else unreachable;
+        }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else unreachable;
 
         self.marked = result.marked;
         self.remaining = @intCast(result.remaining);
@@ -341,17 +336,12 @@ pub const ParallelTask = struct {
     const Lowering = @import("program.zig");
     const entry = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxCompileParallelTask", "rx_compile_parallel_task");
     const Input = entry.ValueInput;
-    const PrepareOptChild = @typeInfo(@FieldType(Input, "prepare")).optional.child;
-    const Prepare = zx.facade.DerefOne(PrepareOptChild);
-    const TablesField = @FieldType(Prepare, "tables");
-    const Tables = zx.facade.DerefOne(TablesField);
+    const Prepare = zx.facade.DerefOptional(@FieldType(Input, "prepare"));
+    const Tables = zx.facade.DerefOne(@FieldType(Prepare, "tables"));
     const Table = zx.facade.DerefOne(@FieldType(Tables, "base"));
-    const ProgramOptChild = @typeInfo(@FieldType(Input, "program")).optional.child;
-    const ProgramPayload = zx.facade.DerefOne(ProgramOptChild);
-    const PurityField = @FieldType(ProgramPayload, "purity");
-    const Purity = zx.facade.DerefOne(PurityField);
-    const FunctionsField = @FieldType(Purity, "functions");
-    const Functions = zx.facade.DerefOne(FunctionsField);
+    const ProgramPayload = zx.facade.DerefOptional(@FieldType(Input, "program"));
+    const Purity = zx.facade.DerefOne(@FieldType(ProgramPayload, "purity"));
+    const Functions = zx.facade.DerefOne(@FieldType(Purity, "functions"));
     const ExternalFunctions = zx.facade.DerefOne(@FieldType(Functions, "external"));
 
     const PurityBind = struct {
@@ -389,21 +379,14 @@ pub const ParallelTask = struct {
         const environment = frontend.expressions.BindingColumns.view(parent.bindings.slice());
         const offset = branch.node.location.offset;
         const span: zx.Span = .{ .start = offset, .end = offset };
-        const base = ir.TypeTable.borrow(Table, parent.types);
-        const delta = ir.TypeTable.borrow(Table, .{});
-        const LabelField = @FieldType(Prepare, "label");
-        const label_val: zx.facade.DerefOne(LabelField) = .{ .parent = parent.owner, .task = branch.id.? };
-        const tables_val: Tables = .{ .base = base, .delta = delta };
 
-        const prepare_val: Prepare = .{
-            .label = label_val,
-            .tables = tables_val,
+        const prepared = try callTask(temp, "prepare", .{
+            .label = .{ .parent = parent.owner, .task = branch.id.? },
+            .tables = .{ .base = ir.TypeTable.borrow(Table, parent.types), .delta = ir.TypeTable.borrow(Table, .{}) },
             .names = environment.names,
             .children = @ptrCast(environment.types),
             .facts = parent.nonnull.items,
-        };
-
-        const prepared = try callTask(temp, "prepare", prepare_val);
+        });
 
         if (!prepared.admitted) return fail(parent, branch, .{ .code = .ownership, .span = .{ .start = 0, .end = 0 }, .message = "tasks cannot be placed in tuples" });
 
@@ -451,8 +434,7 @@ pub const ParallelTask = struct {
         parent.next_binding = nested.next_binding;
 
         if (nested.calls.items.len != 0) {
-            const CallsOptChild = @typeInfo(@FieldType(Input, "calls")).optional.child;
-            const CallsPayload = zx.facade.DerefOne(CallsOptChild);
+            const CallsPayload = zx.facade.DerefOptional(@FieldType(Input, "calls"));
             const PurityElem = std.meta.Elem(@FieldType(CallsPayload, "purities"));
             const binds = try temp.alloc(PurityBind, nested.calls.items.len);
             const purities = try temp.alloc(PurityElem, nested.calls.items.len);
@@ -462,23 +444,18 @@ pub const ParallelTask = struct {
                 slot.* = bind_slot.bind(&compiled.callee, compiled.callee_suffix);
             }
 
-            const calls_val: CallsPayload = .{ .purities = purities };
-
-            if (!(try callTask(temp, "calls", calls_val)).pure) return rejectEffects(parent, branch, span);
+            if (!(try callTask(temp, "calls", .{ .purities = purities })).pure) return rejectEffects(parent, branch, span);
         }
 
         types.items = try nested.takeTypeStorage();
 
-        const CaptureOptChild = @typeInfo(@FieldType(Input, "capture")).optional.child;
-
-        const capture_val: zx.facade.DerefOne(CaptureOptChild) = .{
+        const captured = try callTask(temp, "capture", .{
             .remaining = captures.remaining,
             .types = @ptrCast(environment.types),
             .parameters = @ptrCast(nested.bindings.items(.type_id)),
             .marked = captures.marked,
-        };
+        });
 
-        const captured = try callTask(temp, "capture", capture_val);
         const positions: []const u32 = if (captured.layout) |l| l.positions else &.{};
         const source_types: []const ir.TypeId = if (captured.layout) |l| @ptrCast(l.source_types) else &.{};
         const parameter_types: []const ir.TypeId = if (captured.layout) |l| @ptrCast(l.parameter_types) else &.{};

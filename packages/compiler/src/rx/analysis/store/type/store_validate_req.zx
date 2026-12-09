@@ -1,0 +1,30 @@
+import type { Program } from "../../../../zx/frontend/parser/syntax/model"
+import type {
+    Input as ValidationInput
+} from "../../project/contracts/validation"
+import type { Input as ResolveInput } from "./resolve_model"
+
+export type Input = {
+    program: Program,
+    request: ResolveInput
+}
+
+export type Output = ValidationInput
+
+export default function (in: Input): Output {
+    const { program, request } = in
+
+    return {
+        has_imports: program.imports.length != 0,
+        has_constants: program.constants.length != 0,
+        has_contracts: program.contracts.length != 0,
+        has_body: program.body != null,
+        has_store: program.has_store,
+        names: {
+            text: request.text,
+            expected: request.names,
+            declarations: program.declarations,
+            ends: request.ends
+        }
+    }
+}

@@ -1,0 +1,27 @@
+import type { Table } from "core/type_table/model"
+import type {
+    Plan
+} from "../../../../zx/analysis/semantic/merging/publication/model"
+import type { Aliases } from "../../../../zx/analysis/semantic/resolving/model"
+
+export type Input = {
+    text: u8[],
+    names: string[],
+    ends: u64[],
+    expressions: string[],
+    base: Table,
+    aliases: Aliases
+}
+
+export type Diagnostic = {
+    code: string,
+    message: string,
+    field: u64,
+    relative: u64
+}
+
+export type Output = {
+    ids: u32[],
+    publication?: Plan,
+    diagnostic?: Diagnostic
+}

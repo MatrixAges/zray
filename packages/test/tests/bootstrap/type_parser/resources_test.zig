@@ -33,7 +33,7 @@ fn run(allocator: std.mem.Allocator, source: []const u8, depth: u64, expected: p
     try std.testing.expectEqual(.Done, repeated.control.phase);
     try std.testing.expectEqual(@as(u64, 1), repeated.control.index);
     try std.testing.expectEqual(.Named, repeated.tree.nodes[repeated.control.result].kind);
-    try std.testing.expectEqualDeep(expected.*, original.*);
+    try std.testing.expectEqualDeep(expected, original);
 }
 
 test "generated type parser retains nested trees and cleans every allocation failure" {

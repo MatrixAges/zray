@@ -1,0 +1,36 @@
+import location from "./location"
+
+import type { Origin } from "./model"
+import type { Output } from "./resolve_model"
+
+export type Input = {
+    expressions: string[],
+    ends: u64[],
+    owners: u64[],
+    origins: Origin[],
+    code: string,
+    message: string,
+    offset: u64
+}
+
+export default function (in: Input): Output {
+    const selected = location({
+        expressions: in.expressions,
+        ends: in.ends,
+        offset: in.offset
+    })
+
+    const entry = selected.entry
+
+    return {
+        owners: [],
+        types: [],
+        diagnostic: {
+            code: in.code,
+            message: in.message,
+            owner: in.owners[entry],
+            origin: in.origins[entry],
+            relative: selected.relative
+        }
+    }
+}

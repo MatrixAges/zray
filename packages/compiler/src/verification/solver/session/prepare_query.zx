@@ -1,0 +1,77 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import parseDecls from "./parse_decls"
+
+import type { PrepareOutput } from "./model"
+
+export type Input = string
+
+export type Output = PrepareOutput
+
+export default function (in: Input): Output {
+    const raw = bytes.fromText(in)
+    const initial: u64? = null
+
+    const split = loop({
+        cursor: 0,
+        last: initial
+    }, {
+        while: s => s.cursor < raw.length,
+        next: s => {
+            const found = bytes.indexOfText(raw, s.cursor, "\n(assert ")
+
+            if (found == null) {
+                s.cursor = raw.length
+            } else {
+                s.last = found
+                s.cursor = found + 1
+            }
+        },
+        return: s => s.last
+    })
+
+    if (split == null) {
+        return {
+            valid: false,
+            split: 0,
+            pre_query: "",
+            get_value_query: null
+        }
+    }
+
+    const header = encoding.sliceBytes(in, 0, split)
+    const decls = parseDecls(header)
+    const pre_query = `\n(push 1)${encoding.sliceBytes(in, split, in.length)}`
+
+    if (decls.length == 0) {
+        return {
+            valid: true,
+            split,
+            pre_query,
+            get_value_query: null
+        }
+    }
+
+    const empty_names: string[] = []
+
+    const names = loop({
+        index: 0,
+        items: empty_names
+    }, {
+        while: s => s.index < decls.length,
+        next: s => {
+            s.items = s.items.push(decls[s.index].name)[0]
+            s.index += 1
+        },
+        return: s => s.items
+    })
+
+    return {
+        valid: true,
+        split,
+        pre_query,
+        get_value_query: `(get-value (${strings.join(" ", names)}))`
+    }
+}

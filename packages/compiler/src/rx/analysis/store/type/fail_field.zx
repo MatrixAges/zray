@@ -1,0 +1,29 @@
+import diagnostic from "./diagnostic"
+
+import type { Output } from "./resolve_model"
+
+export type Input = {
+    ends: u64[],
+    expressions: string[],
+    code: string,
+    message: string,
+    offset: u64
+}
+
+export default function (in: Input): Output {
+    const position = diagnostic({
+        ends: in.ends,
+        expressions: in.expressions,
+        offset: in.offset
+    })
+
+    return {
+        ids: [],
+        diagnostic: {
+            code: in.code,
+            message: in.message,
+            field: position.field,
+            relative: position.relative
+        }
+    }
+}

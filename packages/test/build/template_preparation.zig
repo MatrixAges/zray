@@ -5,10 +5,11 @@ pub fn add(b: *std.Build, programs: @import("parser_programs.zig").Programs, com
     const resources_step = b.step("test-template-preparation-resources", "Validate generated template preparation allocation cleanup and result lifetime");
     const semantics_step = b.step("test-template-preparation-semantics", "Validate generated template parts references and interpolation metadata");
     const frontend = compiler.module("frontend");
+    const generated_objects = compiler.builder.modules.get("generated_objects");
     const zx = frontend.import_table.get("zx").?;
 
     const native_template = b.createModule(.{
-        .root_source_file = compiler.path("src/zx/frontend/template.zig"),
+        .root_source_file = b.path("tests/bootstrap/template_preparation/reference_boundaries.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{.{ .name = "zx", .module = zx }},
@@ -38,6 +39,8 @@ pub fn add(b: *std.Build, programs: @import("parser_programs.zig").Programs, com
                 .{ .name = "native_template", .module = native_template },
             },
         }) });
+
+        if (generated_objects) |objects| semantics.root_module.addImport("zxc_generated_objects", objects);
 
         semantics_step.dependOn(&b.addRunArtifact(semantics).step);
     }

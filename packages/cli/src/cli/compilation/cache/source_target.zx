@@ -1,0 +1,55 @@
+import bytes from "std:bytes"
+import get from "core/bytes/index/get"
+import { readTextColumn } from "memory"
+
+import resolvePlatform from "../../standard/path/resolve_platform"
+import keyPath from "./key_path"
+
+import type { Index } from "core/bytes/index/model"
+import type { TextColumn } from "memory"
+
+export type Input = {
+    index: u64,
+    source_paths: TextColumn,
+    root: string,
+    windows: bool,
+    directory: string,
+    cached_sources: Index
+}
+
+export type Output = {
+    key: string,
+    file_path?: string
+}
+
+export default function (in: Input): Output {
+    const relative = readTextColumn(in.source_paths, in.index, false) ?? ""
+
+    const key = resolvePlatform([
+        [
+            in.root,
+            relative
+        ],
+        in.windows
+    ])
+
+    const existing = get({
+        index: in.cached_sources,
+        key: bytes.fromText(key)
+    })
+
+    if (existing != null) {
+        return {
+            key
+        }
+    }
+
+    return {
+        key,
+        file_path: keyPath({
+            directory: in.directory,
+            key,
+            native: false
+        })
+    }
+}

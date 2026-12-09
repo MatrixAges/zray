@@ -1,0 +1,65 @@
+<Module>
+    <Type from="model" as="M" />
+
+    <Args in={M.RawAttr} out={M.Output} />
+
+    <If on={!$in.is_expression}>
+        <Call fn="string_attr" in={$in} />
+
+        <Return value={$ctx.string_attr} />
+    </If>
+
+    <Call fn="../fast_path/parse" in={$in.value} />
+
+    <If on={$ctx.parse.matched && $ctx.parse.expression != null}>
+        <Call
+            fn="finish_indexed"
+            in={{
+                raw: $in,
+                expression: $ctx.parse.expression,
+                fast_path: true,
+                is_list: $ctx.parse.is_list
+            }}
+        />
+
+        <Return value={$ctx.finish_indexed} />
+    </If>
+
+    <Call module="parse_expr" in={$in.value} />
+
+    <If on={$ctx.parse_expr.diagnostic != null}>
+        <Call
+            fn="finish_diag"
+            in={{
+                raw: $in,
+                code: $ctx.parse_expr.diagnostic.code,
+                message: $ctx.parse_expr.diagnostic.message,
+                start: $ctx.parse_expr.diagnostic.start,
+                end: $ctx.parse_expr.diagnostic.end
+            }}
+        />
+
+        <Return value={$ctx.finish_diag} />
+    </If>
+
+    <Call
+        fn="../../value_rules/walk"
+        in={{
+            source: $in.value,
+            tree: $ctx.parse_expr.expressions,
+            root: $ctx.parse_expr.result
+        }}
+    />
+
+    <Call
+        fn="policy_issue"
+        in={{
+            raw: $in,
+            expression: $ctx.parse_expr,
+            issue: $ctx.walk.issue,
+            node: $ctx.walk.node
+        }}
+    />
+
+    <Return value={$ctx.policy_issue} />
+</Module>

@@ -32,6 +32,36 @@
             </If>
         </Case>
 
+        <Case value={Model.Operation.SolverSessionPrepare}>
+            <If on={$in.solver_session_prepare != null}>
+                <Call
+                    fn="../../verification/solver/session/prepare_query"
+                    in={$in.solver_session_prepare}
+                />
+
+                <Return
+                    value={{
+                        solver_session_prepare: $ctx.prepare_query
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.SolverSessionFormat}>
+            <If on={$in.solver_session_format != null}>
+                <Call
+                    fn="../../verification/solver/session/format_values"
+                    in={$in.solver_session_format}
+                />
+
+                <Return
+                    value={{
+                        solver_session_format: $ctx.format_values
+                    }}
+                />
+            </If>
+        </Case>
+
         <Case value={Model.Operation.GenerationCacheWritePublication}>
             <If on={$in.generation_cache_write_publication != null}>
                 <Call

@@ -1,0 +1,109 @@
+<Module>
+    <Type from="resolve_model" as="Resolve" />
+
+    <Args in={Resolve.Input} out={Resolve.Output} />
+
+    <Call
+        module="assemble"
+        in={{
+            children: $in.children,
+            layout: $in.layout
+        }}
+    />
+
+    <If on={$ctx.assemble.owners.length == 0}>
+        <Call fn="resolve_empty" in={true} />
+
+        <Return value={$ctx.resolve_empty} />
+    </If>
+
+    <Call fn="parse_program_req" in={$ctx.assemble.text} />
+
+    <Call
+        module="../../../../zx/frontend/parser/program.rx"
+    />
+
+    <If on={$ctx.program.diagnostic != null}>
+        <Call
+            fn="resolve_diag"
+            in={{
+                expressions: $ctx.assemble.expressions,
+                ends: $ctx.assemble.ends,
+                owners: $ctx.assemble.owners,
+                origins: $ctx.assemble.origins,
+                code: $ctx.program.diagnostic.code,
+                message: $ctx.program.diagnostic.message,
+                offset: $ctx.program.diagnostic.start
+            }}
+        />
+
+        <Return value={$ctx.resolve_diag} />
+    </If>
+
+    <Call
+        fn="validate_req"
+        in={{
+            program: $ctx.program,
+            text: $ctx.assemble.text,
+            expected: $ctx.assemble.names
+        }}
+    />
+
+    <Call module="validate" />
+
+    <If on={!$ctx.validate.valid || $ctx.validate.mismatch != null}>
+        <Call
+            fn="resolve_diag"
+            in={{
+                expressions: $ctx.assemble.expressions,
+                ends: $ctx.assemble.ends,
+                owners: $ctx.assemble.owners,
+                origins: $ctx.assemble.origins,
+                code: "syntax",
+                message: "Args declarations must contain only ZX types",
+                offset: 0
+            }}
+        />
+
+        <Return value={$ctx.resolve_diag} />
+    </If>
+
+    <Call
+        fn="batch_req"
+        in={{
+            input: $in,
+            text: $ctx.assemble.text,
+            program: $ctx.program,
+            owners: $ctx.assemble.owners
+        }}
+    />
+
+    <Call
+        module="../../../../zx/analysis/semantic/resolving/batch/resolve.rx"
+    />
+
+    <If on={$ctx.resolve.diagnostic != null}>
+        <Call
+            fn="resolve_diag"
+            in={{
+                expressions: $ctx.assemble.expressions,
+                ends: $ctx.assemble.ends,
+                owners: $ctx.assemble.owners,
+                origins: $ctx.assemble.origins,
+                code: $ctx.resolve.diagnostic.code,
+                message: $ctx.resolve.diagnostic.message,
+                offset: $ctx.resolve.diagnostic.start
+            }}
+        />
+
+        <Return value={$ctx.resolve_diag} />
+    </If>
+
+    <Return
+        value={{
+            owners: $ctx.assemble.owners,
+            types: $ctx.resolve.ids,
+            publication: $ctx.resolve.publication
+        }}
+    />
+</Module>

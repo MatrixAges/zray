@@ -1,24 +1,40 @@
 import bytes from "std:bytes"
 import claim from "core/bytes/index/claim"
+import get from "core/bytes/index/get"
+
+import keyPath from "./key_path"
 
 import type { Admission as Input } from "./model"
 
-export type Output = bool
+export type Output = string?
 
 export default function (in: Input, {
     $store
 }): Output {
+    const key_bytes = bytes.fromText(in.key)
+
     const admitted = claim({
         index: in.seen,
-        key: bytes.fromText(in.key),
+        key: key_bytes,
         value: 0
     })
 
     if (admitted.previous != null) {
-        return false
+        return null
     }
 
     $store.disk_imports.seen = admitted.index
 
-    return true
+    if (get({
+        index: in.cached_natives,
+        key: key_bytes
+    }) != null) {
+        return null
+    }
+
+    return keyPath({
+        directory: in.directory,
+        key: in.key,
+        native: true
+    })
 }

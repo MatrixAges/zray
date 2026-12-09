@@ -21,6 +21,17 @@
         </Loop>
 
         <If on={$ctx.read_entry.pending != null}>
+            <If on={$ctx.read_entry.error_name != null}>
+                <Return
+                    value={{
+                        effect: {
+                            operation: Cache.Operation.Done
+                        },
+                        read: $ctx.read_entry
+                    }}
+                />
+            </If>
+
             <Return
                 value={{
                     effect: $ctx.read_entry.pending,
@@ -44,6 +55,7 @@
             in={{
                 is_native: false,
                 dirty: $in.source_dirty,
+                keys: $in.source_keys,
                 index: $in.write == null ? 0 : $in.write.index
             }}
         />

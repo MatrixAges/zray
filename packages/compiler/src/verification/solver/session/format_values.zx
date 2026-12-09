@@ -1,0 +1,138 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import parseDecls from "./parse_decls"
+
+import type { FormatInput, FormatOutput } from "./model"
+
+export type Input = FormatInput
+
+export type Output = FormatOutput
+
+export default function (in: Input): Output {
+    const decls = parseDecls(in.header)
+    const trimmed = strings.trim(in.reply)
+    const raw = bytes.fromText(trimmed)
+
+    const is_error = strings.startsWith(trimmed, "(error")
+
+    const invalid_envelope = (
+        - decls.length == 0
+        - or raw.length < 4
+        - or raw[0] != 40
+        - or raw[raw.length - 1] != 41
+        - or is_error
+    )
+
+    if (invalid_envelope) {
+        return {
+            text: null
+        }
+    }
+
+    const limit = raw.length - 1
+    const empty_parts: string[] = []
+    const separators = bytes.fromText(" \r\n\t")
+
+    const result = loop({
+        pos: 1,
+        count: 0,
+        failed: false,
+        parts: empty_parts
+    }, {
+        while: s => !s.failed && s.pos < limit,
+        next: s => {
+            const pos = bytes.spanAsciiWhitespace(raw, s.pos)
+
+            if (pos >= limit) {
+                s.pos = limit
+            } else if (raw[pos] != 40 || s.count >= decls.length) {
+                s.failed = true
+            } else {
+                const pair_end = loop({
+                    cursor: pos,
+                    depth: 0,
+                    found: 0,
+                    done: false
+                }, {
+                    while: p => !p.done && p.cursor < limit,
+                    next: p => {
+                        const ch = raw[p.cursor]
+
+                        if (ch == 40) {
+                            p.depth += 1
+                        } else if (ch == 41) {
+                            p.depth -= 1
+
+                            if (p.depth == 0) {
+                                p.found = p.cursor + 1
+                                p.done = true
+                            }
+                        }
+
+                        p.cursor += 1
+                    },
+                    return: p => p.done ? p.found : 0
+                })
+
+                if (pair_end == 0) {
+                    s.failed = true
+                } else {
+                    const pair =
+                        strings.trim(
+                            encoding.sliceBytes(
+                                trimmed,
+                                pos + 1,
+                                pair_end - 1
+                            )
+                        )
+                    const sp = bytes.indexOfAny(bytes.fromText(pair), 0, separators)
+
+                    if (sp == null) {
+                        s.failed = true
+                    } else {
+                        const pair_name = encoding.sliceBytes(pair, 0, sp)
+                        const val =
+                            strings.trimStart(
+                                encoding.sliceBytes(
+                                    pair,
+                                    sp,
+                                    pair.length
+                                )
+                            )
+                        const decl = decls[s.count]
+
+                        if (pair_name != decl.name || val.length == 0) {
+                            s.failed = true
+                        } else {
+                            s.parts = s.parts.push(
+                                `  (define-fun ${decl.name} () ${decl.sort}\n    ${val}\n)\n`
+                            )[0]
+                            s.pos = pair_end
+                            s.count += 1
+                        }
+                    }
+                }
+            }
+        },
+        return: s => ({
+            ok: !s.failed && s.count == decls.length,
+            parts: s.parts
+        })
+    })
+
+    if (!result.ok) {
+        return {
+            text: null
+        }
+    }
+
+    return {
+        text: strings.concatAll([
+            "(\n",
+            strings.concatAll(result.parts),
+            ")"
+        ])
+    }
+}

@@ -1,0 +1,27 @@
+<Module>
+    <Type from="model" as="M" />
+
+    <Args in={M.PrepareLoop} out={M.PrepareLoop} />
+
+    <Call module="step_attrs" in={$in.raw.modules[$in.idx].raw_attrs} />
+
+    <Call
+        fn="finish_module"
+        in={{
+            mod: $in.raw.modules[$in.idx],
+            parsed_raw: $ctx.step_attrs.parsed,
+            layout: $in.raw.ast_layout,
+            little_endian: $in.raw.little_endian
+        }}
+    />
+
+    <Call
+        fn="push_module"
+        in={{
+            state: $in,
+            module: $ctx.finish_module
+        }}
+    />
+
+    <Return value={$ctx.push_module} />
+</Module>

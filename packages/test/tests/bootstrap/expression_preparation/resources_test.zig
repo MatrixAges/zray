@@ -30,14 +30,14 @@ fn run(allocator: std.mem.Allocator, source: []const u8, expected: program.Outpu
     const original = try program.execute(&arena, source);
 
     const repeated = program.execute(&arena, "x => x") catch |err| {
-        try std.testing.expectEqualDeep(expected.*, original.*);
+        try std.testing.expectEqualDeep(expected, original);
 
         return err;
     };
 
     try std.testing.expectEqualStrings("", repeated.lexical.lexed.diagnostic.message);
     try std.testing.expectEqual(@as(usize, 4), repeated.lexical.lexed.tokens.len);
-    try std.testing.expectEqualDeep(expected.*, original.*);
+    try std.testing.expectEqualDeep(expected, original);
 }
 
 test "expression preparation retains empty source EOF through allocation failures" {

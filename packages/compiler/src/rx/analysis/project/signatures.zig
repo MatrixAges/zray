@@ -64,19 +64,12 @@ pub const SignatureIndex = struct {
     fn publishIndex(allocator: std.mem.Allocator, modules: []const SignatureModule, paths: *const Index, sources: Sources) std.mem.Allocator.Error!publish_rule.ValueOutput {
         const memory = @import("zx").memory;
         const Request = publish_rule.ValueInput;
-        const ModulesField = @FieldType(Request, "modules");
-        const ForwardingField = @FieldType(Request, "forwarding");
-        const Forwarding = zx.facade.DerefOne(ForwardingField);
-        const SourcesField = @FieldType(Forwarding, "sources");
+        const Modules = zx.facade.DerefOne(@FieldType(Request, "modules"));
         const SignatureRow = @FieldType(SignatureModule, "signature");
         const base = @offsetOf(SignatureModule, "signature");
         const word = @sizeOf(u64);
         const bytes = std.mem.sliceAsBytes(modules);
         const words = std.mem.bytesAsSlice(u64, bytes);
-        const store = base + @offsetOf(SignatureRow, "has_store");
-        const deferred = base + @offsetOf(SignatureRow, "has_deferred_source");
-        const source = @divExact(@offsetOf(SignatureModule, "source_row"), word);
-        const path_offset = base + @offsetOf(SignatureRow, "deferred_source");
 
         comptime {
             if (@sizeOf(@FieldType(SignatureModule, "source_row")) != word or @alignOf(SignatureModule) < @alignOf(u64) or
@@ -88,44 +81,27 @@ pub const SignatureIndex = struct {
             }
         }
 
-        const deferred_paths: memory.TextColumn = .{
-            .bytes = bytes,
-            .count = modules.len,
-            .stride = @sizeOf(SignatureModule),
-            .offset = path_offset,
-        };
+        const deferred_paths: memory.TextColumn = .{ .bytes = bytes, .count = modules.len, .stride = @sizeOf(SignatureModule), .offset = base + @offsetOf(SignatureRow, "deferred_source") };
 
-        const Modules = zx.facade.DerefOne(ModulesField);
-
-        const input_rows: Modules = .{
-            .count = modules.len,
-            .sources = words[source..],
-            .word_stride = @divExact(@sizeOf(SignatureModule), word),
-            .byte_stride = @sizeOf(SignatureModule),
-            .store = bytes[store..],
-            .deferred = bytes[deferred..],
-            .paths = zx.columns.pointer(@FieldType(Modules, "paths"), &deferred_paths),
-        };
-
-        const sources_val: zx.facade.DerefOne(SourcesField) = .{ .zx_count = sources.zx_count, .rx_end = sources.rx_end };
-        const BucketsField = @FieldType(Forwarding, "buckets");
-        const buckets_val: zx.facade.DerefOne(BucketsField) = .{ .values = paths.buckets };
-
-        const forwarding_val: Forwarding = .{
-            .keys = paths.keys,
-            .buckets = buckets_val,
-            .capacity = paths.buckets.len,
-            .sources = sources_val,
-        };
-
-        const input: Request = .{
-            .modules = input_rows,
+        return publish_rule.executeCanonical(allocator, .{
+            .modules = .{
+                .count = modules.len,
+                .sources = words[@divExact(@offsetOf(SignatureModule, "source_row"), word)..],
+                .word_stride = @divExact(@sizeOf(SignatureModule), word),
+                .byte_stride = @sizeOf(SignatureModule),
+                .store = bytes[base + @offsetOf(SignatureRow, "has_store") ..],
+                .deferred = bytes[base + @offsetOf(SignatureRow, "has_deferred_source") ..],
+                .paths = zx.columns.pointer(@FieldType(Modules, "paths"), &deferred_paths),
+            },
             .source_count = sources.zx_count,
-            .forwarding = forwarding_val,
-        };
-
-        return publish_rule.executeCanonical(allocator, input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+            .forwarding = .{
+                .keys = paths.keys,
+                .buckets = .{ .values = paths.buckets },
+                .capacity = paths.buckets.len,
+                .sources = .{ .zx_count = sources.zx_count, .rx_end = sources.rx_end },
+            },
+        }) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => unreachable,
         };
     }

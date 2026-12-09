@@ -33,7 +33,7 @@ fn run(allocator: std.mem.Allocator, source: []const u8, expected: program.Outpu
     try std.testing.expectEqualStrings("", repeated.lexed.diagnostic.message);
     try std.testing.expectEqual(@as(usize, 1), repeated.templates.len);
     try std.testing.expectEqual(@as(usize, 1), repeated.interpolations.len);
-    try std.testing.expectEqualDeep(expected.*, original.*);
+    try std.testing.expectEqualDeep(expected, original);
 }
 
 test "template preparation retains plain lexical results through allocation failures" {

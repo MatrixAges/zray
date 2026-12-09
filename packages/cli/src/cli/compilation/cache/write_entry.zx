@@ -1,0 +1,76 @@
+import bytes from "std:bytes"
+import { writeFileAtomic } from "std:fs"
+import { CacheAccess } from "compilation_host"
+
+import keyPath from "./key_path"
+
+import type { SemanticCacheRead } from "compilation_host"
+
+export type Input = {
+    directory: string,
+    key: string,
+    is_native: bool,
+    data: u8[]
+}
+
+export type Output = SemanticCacheRead
+
+export default function (in: Input): Output {
+    const location = keyPath({
+        directory: in.directory,
+        key: in.key,
+        native: in.is_native
+    })
+
+    const [failure, _] = try writeFileAtomic({
+        path: bytes.fromText(location),
+        data: in.data,
+        make_path: true
+    })
+
+    if (failure != null) {
+        const name = match failure {
+            error.AccessDenied => "AccessDenied",
+            error.AntivirusInterference => "AntivirusInterference",
+            error.BadPathName => "BadPathName",
+            error.BrokenPipe => "BrokenPipe",
+            error.Canceled => "Canceled",
+            error.CrossDevice => "CrossDevice",
+            error.DeviceBusy => "DeviceBusy",
+            error.DirNotEmpty => "DirNotEmpty",
+            error.DiskQuota => "DiskQuota",
+            error.FileBusy => "FileBusy",
+            error.FileNotFound => "FileNotFound",
+            error.FileTooBig => "FileTooBig",
+            error.HardwareFailure => "HardwareFailure",
+            error.InputOutput => "InputOutput",
+            error.InvalidPath => "InvalidPath",
+            error.IsDir => "IsDir",
+            error.LinkQuotaExceeded => "LinkQuotaExceeded",
+            error.LockViolation => "LockViolation",
+            error.NameTooLong => "NameTooLong",
+            error.NetworkNotFound => "NetworkNotFound",
+            error.NoDevice => "NoDevice",
+            error.NoSpaceLeft => "NoSpaceLeft",
+            error.NotDir => "NotDir",
+            error.NotOpenForWriting => "NotOpenForWriting",
+            error.PermissionDenied => "PermissionDenied",
+            error.PipeBusy => "PipeBusy",
+            error.ProcessFdQuotaExceeded => "ProcessFdQuotaExceeded",
+            error.ReadOnlyFileSystem => "ReadOnlyFileSystem",
+            error.SymLinkLoop => "SymLinkLoop",
+            error.SystemFdQuotaExceeded => "SystemFdQuotaExceeded",
+            error.SystemResources => "SystemResources",
+            error.WouldBlock => "WouldBlock",
+            _ => "Unexpected"
+        }
+
+        return {
+            error_name: name
+        }
+    }
+
+    return {
+        access: CacheAccess.Saved
+    }
+}

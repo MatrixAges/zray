@@ -1,16 +1,19 @@
 <Module>
     <Type from="model" as="M" />
+    <Type from="prepare/model" as="Prep" />
     <Type from="../../../inference/solve/model" as="Solve" />
 
-    <Args in={M.InferRequest} out={M.InferOutcome} />
+    <Args in={Prep.RawInferRequest} out={M.InferOutcome} />
 
-    <Call module="init_ports" in={$in} />
+    <Call module="prepare/prepare_request" in={$in} />
+
+    <Call module="init_ports" />
 
     <Call
         module="collect"
         in={{
             collect: $ctx.init_ports,
-            request: $in
+            request: $ctx.prepare_request
         }}
     />
 
@@ -18,7 +21,7 @@
         module="defaults"
         in={{
             collect: $ctx.collect,
-            request: $in
+            request: $ctx.prepare_request
         }}
     />
 

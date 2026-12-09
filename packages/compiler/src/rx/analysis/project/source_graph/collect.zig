@@ -195,24 +195,16 @@ pub const references = struct {
     const Edge = @import("model.zig").Edge;
     const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxScanSourceGraph", "rx_scan_source_graph");
     const Input = rule.ValueInput;
-    const ImportsOptChild = @typeInfo(@FieldType(Input, "imports")).optional.child;
-    const Imports = zx.facade.DerefOne(ImportsOptChild);
-    const XmlOptChild = @typeInfo(@FieldType(Input, "xml")).optional.child;
-    const XmlInput = zx.facade.DerefOne(XmlOptChild);
-    const LayoutField = @FieldType(XmlInput, "layout");
-    const Layout = zx.facade.DerefOne(LayoutField);
-    const IndexedOptChild = @typeInfo(@FieldType(Input, "indexed")).optional.child;
-    const ScanField = @FieldType(Input, "scan");
-    const ScanInput = zx.facade.DerefOne(ScanField);
-    const InternalOptChild = @typeInfo(@FieldType(ScanInput, "internal")).optional.child;
-    const Registry = zx.facade.DerefOne(InternalOptChild);
-    const RegistrationOptChild = @typeInfo(@FieldType(ScanInput, "registration")).optional.child;
-    const Registration = zx.facade.DerefOne(RegistrationOptChild);
-    const TableField = @FieldType(Registration, "index");
-    const Table = zx.facade.DerefOne(TableField);
-    const ScopeField = @FieldType(Registration, "scope");
-    const Scope = zx.facade.DerefOne(ScopeField);
-    const RootsField = @FieldType(Scope, "roots");
+    const Imports = zx.facade.DerefOptional(@FieldType(Input, "imports"));
+    const XmlInput = zx.facade.DerefOptional(@FieldType(Input, "xml"));
+    const Layout = zx.facade.DerefOne(@FieldType(XmlInput, "layout"));
+    const IndexedInput = zx.facade.DerefOptional(@FieldType(Input, "indexed"));
+    const ScanInput = zx.facade.DerefOne(@FieldType(Input, "scan"));
+    const Registry = zx.facade.DerefOptional(@FieldType(ScanInput, "internal"));
+    const Registration = zx.facade.DerefOptional(@FieldType(ScanInput, "registration"));
+    const Table = zx.facade.DerefOne(@FieldType(Registration, "index"));
+    const Scope = zx.facade.DerefOne(@FieldType(Registration, "scope"));
+    const Roots = zx.facade.DerefOne(@FieldType(Scope, "roots"));
     const internal_fields = .{ .names = "module", .specifiers = "specifier", .identities = "identity" };
     const Delivery = std.meta.Elem(rule.ValueOutput);
     const Entry = rx.dependency_reference.Entry;
@@ -234,15 +226,7 @@ pub const references = struct {
 
         if (indexed != null and indexed.?.len == 0) return;
 
-        const layout_val = comptime rx.astLayout(Layout);
-
-        const xml_val: XmlInput = .{
-            .owner = module.path,
-            .directory = std.fs.path.dirname(module.path) orelse ".",
-            .layout = layout_val,
-        };
-
-        const indexed_val: zx.facade.DerefOne(IndexedOptChild) = if (indexed) |entries| .{
+        const indexed_val: IndexedInput = if (indexed) |entries| .{
             .bytes = std.mem.sliceAsBytes(entries),
             .width = @sizeOf(Entry),
             .node = @offsetOf(Entry, "node"),
@@ -259,15 +243,15 @@ pub const references = struct {
 
         try execute(collector, .{
             .scan = undefined,
-            .xml = xml_val,
+            .xml = .{ .owner = module.path, .directory = std.fs.path.dirname(module.path) orelse ".", .layout = comptime rx.astLayout(Layout) },
             .indexed = if (indexed != null) indexed_val else null,
             .root = if (indexed == null) std.mem.asBytes(&module.node) else null,
             .imports = null,
         }, if (indexed == null) project.intrinsic_import else null);
     }
     const RegistrationView = struct {
-        const BucketsField = @FieldType(Table, "buckets");
-        const Buckets = zx.facade.DerefOne(BucketsField);
+        const Buckets = zx.facade.DerefOne(@FieldType(Table, "buckets"));
+
         collector: *Self,
         scope: project.ImportScope,
         roots: zx.memory.TextColumn,
@@ -290,9 +274,7 @@ pub const references = struct {
                 .alternate_buckets = if (selected != paths) .{ .values = selected.buckets } else undefined,
             };
         }
-        fn view(self: *const RegistrationView, boundary: *Scope, roots: *zx.facade.DerefOne(RootsField), index_table: *Table, alternate_table: *Table) Registration {
-            const Roots = zx.facade.DerefOne(RootsField);
-
+        fn view(self: *const RegistrationView, boundary: *Scope, roots: *Roots, index_table: *Table, alternate_table: *Table) Registration {
             roots.* = .{ .items = zx.columns.pointer(@FieldType(Roots, "items"), &self.roots), .length = self.roots.count };
             boundary.* = .{ .roots = roots.*, .owner = self.scope.owner, .windows = @import("builtin").os.tag == .windows };
             index_table.* = table(self.paths, &self.index_buckets);
@@ -331,7 +313,7 @@ pub const references = struct {
         const packages = zx.memory.borrowTextColumn("specifier", collector.dependencies());
         const registration = if (discovering) {} else RegistrationView.init(collector);
         var boundary: Scope = undefined;
-        var roots: zx.facade.DerefOne(RootsField) = undefined;
+        var roots: Roots = undefined;
         var index_table: Table = undefined;
         var alternate_table: Table = undefined;
         const internal_val = if (discovering) undefined else internalView(&internal);

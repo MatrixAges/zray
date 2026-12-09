@@ -5,19 +5,24 @@
 
     <Store from="counts" as="effects" />
 
-    <If on={$in.show_stats}>
+    <Call module="settle_response" in={$in} />
+
+    <If on={$ctx.settle_response.show_stats}>
         <If
-            on={$in.effect != null && $in.response != null && $in.response.access != null}
+            on={$ctx.settle_response.effect != null &&
+                $ctx.settle_response.response != null &&
+                $ctx.settle_response.response.access != null}
         >
             <Call
                 fn="record_access"
                 in={{
                     counts: $store.effects.counts,
                     event: {
-                        access: $in.response.access,
+                        access: $ctx.settle_response.response.access,
                         native:
-                            $in.effect.operation == Cache.Operation.Native ||
-                            ($in.effect.is_native ?? false)
+                            $ctx.settle_response.effect.operation ==
+                            Cache.Operation.Native ||
+                            ($ctx.settle_response.effect.is_native ?? false)
                     }
                 }}
                 setter={[$store.effects.counts]}
@@ -25,18 +30,27 @@
         </If>
     </If>
 
-    <Call module="plan" in={$in} />
+    <Call module="plan" in={$ctx.settle_response} />
+
+    <Call
+        fn="turn_error"
+        in={{
+            response: $ctx.settle_response.response,
+            read: $ctx.plan.read
+        }}
+    />
 
     <If
-        on={$ctx.plan.effect.operation == Cache.Operation.Done && $in.show_stats &&
-            $in.read_count == null}
+        on={$ctx.plan.effect.operation == Cache.Operation.Done &&
+            $ctx.settle_response.show_stats &&
+            $ctx.settle_response.read_count == null}
     >
         <Call fn="counter_view" in={$store.effects.counts} />
 
         <Call
             fn="disk_statistics"
             in={{
-                analysis: $in.analysis,
+                analysis: $ctx.settle_response.analysis,
                 disk: $ctx.counter_view
             }}
         />
@@ -45,8 +59,8 @@
             value={{
                 ...$ctx.plan,
                 stats: $ctx.disk_statistics,
-                error_name: $in.response != null ? $in.response.error_name : null,
-                next: $in
+                error_name: $ctx.turn_error,
+                next: $ctx.settle_response
             }}
         />
     </If>
@@ -54,9 +68,9 @@
     <Return
         value={{
             ...$ctx.plan,
-            error_name: $in.response != null ? $in.response.error_name : null,
+            error_name: $ctx.turn_error,
             next: {
-                ...$in,
+                ...$ctx.settle_response,
                 read: $ctx.plan.read,
                 write: $ctx.plan.write,
                 effect: $ctx.plan.effect,

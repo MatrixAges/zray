@@ -1,8 +1,8 @@
 const std = @import("std");
 const compiler = @import("compiler");
+const zx = @import("zx");
 const Loaded = @import("../project.zig").Loaded;
 const Inputs = @import("watch_inputs").Inputs;
-const Disk = @import("../cache.zig");
 const Libraries = @import("../library/inputs.zig");
 const sources = @import("../sources.zig");
 const toolchain = @import("toolchain_cache");
@@ -46,7 +46,6 @@ pub const State = struct {
     loaded: Loaded = undefined,
     semantic: ?compiler.project.SemanticCache = null,
     borrowed_semantic: ?*compiler.project.SemanticCache = null,
-    storage: ?Disk = null,
     libraries: ?Libraries = null,
     swapped: bool = false,
     sources: []const compiler.project.Source = &.{},
@@ -123,7 +122,6 @@ pub const State = struct {
         if (self.analyzed) |*analyzed| analyzed.deinit();
         if (self.swapped) std.mem.swap(compiler.project.ParseCache, self.watchingParses().?, &self.semantic.?.parse_cache);
         if (self.libraries) |*libraries| libraries.deinit();
-        if (self.storage) |*storage| storage.deinit();
         if (self.semantic) |*semantic| semantic.deinit();
         if (self.library_inputs) |*observed| observed.deinit();
     }
@@ -189,7 +187,7 @@ pub fn run(context: Context) !Status {
                     break :dependency null;
                 };
             },
-            .LoadCache => request.cache_error = (try walkCache(&arena, &state, &cache_state, step.source_count.?)).error_name,
+            .LoadCache => request.cache_error = (try walkCache(&arena, &state, &cache_state, &cache_digest, step.source_count.?)).error_name,
             .Analyze => request.analysis_diagnostic = try emit.analyzeCompilation(&state, settings.cache),
             .Verify => request.accepted = try emit.verifyCompilationProgram(&state),
             .Fpga => request.accepted = try emit.generateCompilationFpga(&state),
@@ -200,7 +198,7 @@ pub fn run(context: Context) !Status {
             .EmitText => request.text = try emit.emitCompilationText(allocator, &state, request.source.?),
             .EmitModules => request.module_issue = try emit.emitCompilationModules(allocator, &state, request.source.?, step.generation_path),
             .SaveCache => {
-                const cache = try walkCache(&arena, &state, &cache_state, null);
+                const cache = try walkCache(&arena, &state, &cache_state, &cache_digest, null);
 
                 request.cache_error = cache.error_name;
                 request.cache_stats = cache.stats;
@@ -477,7 +475,7 @@ fn executeLibraryProof(self: *State) !Status {
     return if (valid) .success else .failed;
 }
 
-fn readDependencies(_: std.mem.Allocator, self: *State, source: []const u8, cache: bool) !Dependencies {
+fn readDependencies(_: std.mem.Allocator, self: *State, source: []const u8, _: bool) !Dependencies {
     const context = &self.context;
 
     if (context.watch) |attempt| {
@@ -491,8 +489,6 @@ fn readDependencies(_: std.mem.Allocator, self: *State, source: []const u8, cach
     }
 
     self.libraries = .{ .allocator = context.allocator };
-
-    if (cache) self.storage = try Disk.init(context.io, context.allocator, context.backing, self.loaded.project.root_dir);
 
     const active_parse_cache = if (self.borrowed_semantic) |sc| &sc.parse_cache else (self.watchingParses() orelse &self.semantic.?.parse_cache);
     const detected = try sources.readDetectingRx(context.io, context.allocator, source, self.loaded.project, active_parse_cache, self.inputs(), &self.libraries.?);
@@ -519,38 +515,106 @@ fn readDependencies(_: std.mem.Allocator, self: *State, source: []const u8, cach
     };
 }
 
-fn walkCache(arena: *std.heap.ArenaAllocator, state: *State, host: *rules.@"walk_semantic_cache.State", read_count: ?u64) !SemanticWalk.Output {
+fn borrowDirtyFlags(entries: []const *compiler.project.SemanticCache.entry_store.Entry, saving: bool) zx.memory.IndirectTextColumn {
+    var flags = zx.memory.borrowReferenceRows(if (saving) entries else @as(@TypeOf(entries), &.{}));
+    flags.offset = @offsetOf(compiler.project.SemanticCache.entry_store.Entry, "dirty");
+    flags.size = @sizeOf(bool);
+
+    return flags;
+}
+
+fn cacheIoError(err: anyerror) std.mem.Allocator.Error![]const u8 {
+    if (err == error.OutOfMemory) return error.OutOfMemory;
+
+    return @errorName(err);
+}
+
+fn loadSemanticSource(allocator: std.mem.Allocator, state: *State, identity: [32]u8, index: u64, key: []const u8, bytes: ?[]const u8) !layouts.SemanticCacheRead {
+    const SemanticCache = compiler.project.SemanticCache;
+    const cache = state.semanticCache();
+    var result: layouts.SemanticCacheRead = .{ .native_keys = &.{}, .write_bytes = null, .access = null, .error_name = null };
+
+    if (bytes) |raw| result.access = if (SemanticCache.entry_store.load(cache.allocator, &cache.entries, raw, identity, key)) .Loaded else |err| if (err == error.OutOfMemory) return error.OutOfMemory else .Discarded;
+
+    const parsed = cache.parse_cache.getModule(state.sources[@intCast(index)].source, key) catch |err| {
+        result.error_name = try cacheIoError(err);
+
+        return result;
+    };
+
+    if (parsed.diagnostic() != null) return result;
+
+    var keys: std.ArrayList([]const u8) = .empty;
+
+    const Collector = struct {
+        allocator: std.mem.Allocator,
+        keys: *std.ArrayList([]const u8),
+        pub fn loadNative(self: @This(), k: []const u8) !void { try self.keys.append(self.allocator, try self.allocator.dupe(u8, k)); }
+    };
+
+    const imports: Collector = .{ .allocator = allocator, .keys = &keys };
+
+    const collected = switch (parsed.*) {
+        .native => |value| SemanticCache.prefetch(zx.syntax.header.Native{ .program = value.value.parsed.ast }, key, &state.loaded.project, imports),
+        .indexed => |*value| if (compiler.project.ParseCache.indexed_enabled) SemanticCache.prefetch(value.header(), key, &state.loaded.project, imports) else unreachable,
+    };
+
+    collected catch |err| { result.error_name = try cacheIoError(err); return result; };
+    result.native_keys = keys.items;
+
+    return result;
+}
+
+fn walkCache(arena: *std.heap.ArenaAllocator, state: *State, host: *rules.@"walk_semantic_cache.State", identity: *const [32]u8, read_count: ?u64) !SemanticWalk.Output {
+    const SemanticCache = compiler.project.SemanticCache;
     const allocator = arena.allocator();
     const cache = state.semanticCache();
     const Initial = rules.initial_semantic_cache_walk;
     const Column = @FieldType(Initial.Input, "source_dirty");
-    const source_dirty = Disk.borrowDirtyFlags(cache.entries.values.items, read_count == null);
-    const native_dirty = Disk.borrowDirtyFlags(cache.native.items.values.items, read_count == null);
+    const saving = read_count == null;
+    const source_dirty = borrowDirtyFlags(cache.entries.values.items, saving);
+    const native_dirty = borrowDirtyFlags(cache.native.items.values.items, saving);
+    const paths = zx.memory.borrowTextColumn("path", state.sources);
+    var buffer: std.Io.Writer.Allocating = .init(state.context.backing);
+
+    defer buffer.deinit();
 
     var input = try Initial.executeIn(allocator, .{
-        .read_count = read_count,
-        .source_dirty = @import("zx").columns.pointer(Column, &source_dirty),
-        .native_dirty = @import("zx").columns.pointer(Column, &native_dirty),
+        .root = state.loaded.project.root_dir, .identity = identity, .maximum_file_size = SemanticCache.maximum_file_size,
+        .source_paths = zx.columns.columns(@FieldType(Initial.Input, "source_paths"), paths),
+        .source_keys = cache.entries.keys.items, .native_keys = cache.native.items.keys.items,
+        .read_count = read_count, .source_dirty = zx.columns.pointer(Column, &source_dirty), .native_dirty = zx.columns.pointer(Column, &native_dirty),
         .show_stats = state.context.options.cache_stats,
-        .analysis = .{
-            .analyzed = cache.analyzed,
-            .reused = cache.reused,
-            .uncacheable = cache.uncacheable,
-            .native_analyzed = cache.native.analyzed,
-            .native_reused = cache.native.reused,
-        },
+        .analysis = .{ .analyzed = cache.analyzed, .reused = cache.reused, .uncacheable = cache.uncacheable, .native_analyzed = cache.native.analyzed, .native_reused = cache.native.reused },
     });
 
+    var saved_entry: ?*SemanticCache.entry_store.Entry = null;
+
     while (true) {
-        const step = try SemanticWalk.execute(arena, input, host);
+        const step = try SemanticWalk.execute(arena, input, host, state.context.io);
+
+        if (saved_entry) |entry| { if (step.error_name == null) entry.dirty = false; saved_entry = null; }
+
         const effect = step.effect;
 
         input = step.next;
 
         input.response = switch (effect.operation) {
-            .Source => try Disk.loadDiskSemanticSource(allocator, state, effect.index.?),
-            .Native => try Disk.loadDiskSemanticNative(state, effect.key.?),
-            .Save => try Disk.saveDiskSemanticEntry(state, effect.is_native.?, effect.index.?),
+            .Source => try loadSemanticSource(allocator, state, identity.*, effect.index.?, effect.key.?, effect.bytes),
+            .Native => .{ .native_keys = null, .write_bytes = null, .error_name = null, .access = if (SemanticCache.entry_store.load(cache.allocator, &cache.native.items, effect.bytes.?, identity.*, effect.key.?)) .Loaded else |err| if (err == error.OutOfMemory) return error.OutOfMemory else .Discarded },
+            .Save => encode: {
+                const entry = (if (effect.is_native.?) &cache.native.items else &cache.entries).values.items[@intCast(effect.index.?)];
+
+                SemanticCache.codec.encodeInto(&buffer, entry.result.value, entry.context_digest, identity.*) catch |err| break :encode .{ .native_keys = null, .write_bytes = null, .access = null, .error_name = try cacheIoError(err) };
+
+                const raw = buffer.writer.buffered();
+
+                if (raw.len >= SemanticCache.maximum_file_size) break :encode .{ .native_keys = null, .write_bytes = null, .access = null, .error_name = null };
+
+                saved_entry = entry;
+
+                break :encode .{ .native_keys = null, .write_bytes = raw, .access = null, .error_name = null };
+            },
             .Done => return step,
         };
     }

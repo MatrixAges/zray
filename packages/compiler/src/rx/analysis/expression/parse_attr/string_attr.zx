@@ -1,0 +1,25 @@
+import bytes from "std:bytes"
+
+import { AttrKind } from "../../inference/expr/model"
+
+import type { Output, RawAttr } from "./model"
+
+export type Input = RawAttr
+
+export default function (in: Input): Output {
+    return {
+        fast_path: false,
+        is_list: false,
+        attr: {
+            kind: AttrKind.String,
+            raw_value: in.raw_value,
+            decoded_value: in.raw_value != null ? in.value : "",
+            value_offset: in.value_offset,
+            is_expression: false,
+            span_start: 0,
+            span_end: bytes.fromText(in.value).length,
+            source: "",
+            root: 0
+        }
+    }
+}

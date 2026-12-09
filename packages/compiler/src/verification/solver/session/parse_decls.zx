@@ -1,0 +1,31 @@
+import strings from "std:string"
+
+import parseDecl from "./parse_decl"
+
+import type { Decl } from "./model"
+
+export type Input = string
+
+export type Output = Decl[]
+
+export default function (in: Input): Output {
+    const raw_lines = strings.lines(in)
+    const empty: Decl[] = []
+
+    return loop({
+        index: 0,
+        decls: empty
+    }, {
+        while: s => s.index < raw_lines.length,
+        next: s => {
+            const parsed = parseDecl(raw_lines[s.index])
+
+            if (parsed != null) {
+                s.decls = s.decls.push(parsed)[0]
+            }
+
+            s.index += 1
+        },
+        return: s => s.decls
+    })
+}

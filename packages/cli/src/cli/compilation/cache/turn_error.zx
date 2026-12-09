@@ -1,0 +1,21 @@
+import type { SemanticCacheRead } from "compilation_host"
+import type { ReadWalk } from "./model"
+
+export type Input = {
+    response?: SemanticCacheRead,
+    read?: ReadWalk
+}
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    if (in.response != null && in.response.error_name != null) {
+        return in.response.error_name
+    }
+
+    if (in.read != null) {
+        return in.read.error_name
+    }
+
+    return null
+}

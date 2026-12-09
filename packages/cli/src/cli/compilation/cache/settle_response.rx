@@ -1,0 +1,28 @@
+<Module>
+    <Type from="model" as="Cache" />
+
+    <Args in={Cache.Input} out={Cache.Input} />
+
+    <If on={$in.effect != null && $in.effect.operation == Cache.Operation.Save}>
+        <If on={$in.response != null && $in.response.write_bytes != null}>
+            <Call
+                fn="write_entry"
+                in={{
+                    directory: $in.directory,
+                    key: $in.effect.key ?? "",
+                    is_native: $in.effect.is_native ?? false,
+                    data: $in.response.write_bytes
+                }}
+            />
+
+            <Return
+                value={{
+                    ...$in,
+                    response: $ctx.write_entry
+                }}
+            />
+        </If>
+    </If>
+
+    <Return value={$in} />
+</Module>

@@ -503,15 +503,10 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(backend_step);
 
     const publish_step = b.step("test-backend-publish", "Validate real artifact publication gates and preserved outputs");
-    const observed_sources = b.addWriteFiles();
-    _ = observed_sources.addCopyDirectory(cli_dependency.path("src"), "source", .{});
 
-    const observed_root = observed_sources.add("root.zig",
-        \\pub const Output = @import("publication_host").output;
-        \\pub const Backend = @import("backend_protocol").process;
-        \\pub const Observed = @import("source/cli/build/observed.zig");
+    const observed_root = b.addWriteFiles().add("root.zig",
         \\pub const Inputs = @import("watch_inputs").Inputs;
-        \\pub const Options = Observed.Options;
+        \\pub const Options = @import("std").meta.Child(@import("cli_source").arguments.Output);
     );
 
     const observed = b.createModule(.{

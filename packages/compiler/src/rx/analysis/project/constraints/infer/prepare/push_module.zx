@@ -1,0 +1,19 @@
+import type { ModuleInput } from "../model"
+import type { PrepareLoop } from "./model"
+
+export type Input = {
+    state: PrepareLoop,
+    module: ModuleInput
+}
+
+export type Output = PrepareLoop
+
+export default function (in: Input): Output {
+    const { state, module } = in
+
+    return {
+        raw: state.raw,
+        modules: state.modules.push(module)[0],
+        idx: state.idx + 1
+    }
+}

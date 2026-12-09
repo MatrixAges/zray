@@ -1,0 +1,47 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import type { Decl } from "./model"
+
+export type Input = string
+
+export type Output = Decl?
+
+export default function (in: Input): Output {
+    const line = strings.trim(in)
+
+    if (line.length < 16 || !strings.endsWith(line, ")")) {
+        return null
+    }
+
+    const body = encoding.sliceBytes(line, 0, line.length - 1)
+    const is_const = strings.startsWith(body, "(declare-const ")
+    const is_fun = !is_const && strings.startsWith(body, "(declare-fun ")
+
+    if (!is_const && !is_fun) {
+        return null
+    }
+
+    const prefix_len: u64 = is_const ? 15 : 13
+    const rest = strings.trimStart(encoding.sliceBytes(body, prefix_len, body.length))
+    const sp = bytes.indexOfAny(bytes.fromText(rest), 0, bytes.fromText(" \t"))
+
+    if (sp == null) {
+        return null
+    }
+
+    const name = encoding.sliceBytes(rest, 0, sp)
+    const after = strings.trimStart(encoding.sliceBytes(rest, sp, rest.length))
+
+    if (!is_const && !strings.startsWith(after, "()")) {
+        return null
+    }
+
+    const sort_raw = is_const ? after : encoding.sliceBytes(after, 2, after.length)
+
+    return {
+        name,
+        sort: strings.trim(sort_raw)
+    }
+}

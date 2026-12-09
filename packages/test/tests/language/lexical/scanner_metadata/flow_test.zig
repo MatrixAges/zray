@@ -86,7 +86,7 @@ test "scanner flow keeps the first scanning diagnostic before malformed trailing
 
         defer arena.deinit();
 
-        const source = try std.mem.concat(arena.allocator(), u8, &.{ prefix, "#", tail });
+        const source = try std.mem.concat(arena.allocator(), u8, &.{ prefix, "@", tail });
 
         try expectFailure(try f.scanner.execute(&arena, source), prefix.len, prefix.len + 1, "unexpected character");
     }

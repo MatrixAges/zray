@@ -1,0 +1,92 @@
+import type { Tables } from "core/type_table/model"
+import type { ReadColumn } from "memory"
+import type {
+    Cache
+} from "../../../../../../zx/analysis/semantic/resolving/model"
+import type {
+    TypeHashIndex
+} from "../../../../../../zx/analysis/semantic/types/index/model"
+import type { Layout } from "../../../../../syntax/tree/layout"
+import type { RawAttr } from "../../../../expression/parse_attr/model"
+import type { ParsedAttr, Scalars } from "../../../../inference/expr/model"
+import type {
+    Opened as FlowOpened,
+    Plan as FlowPlan
+} from "../../../flow/traversal/model"
+import type { Request as PortsRequest } from "../../ports/model"
+import type {
+    CaseSpec,
+    GetterList,
+    GroupSpec,
+    ModuleInput,
+    SelectionSpec
+} from "../model"
+
+export type RawNameAttr = {
+    name: string,
+    value: string,
+    offset: u64
+}
+
+export type RawCallSpec = {
+    input_attr?: u64,
+    span_start: u64,
+    callee_module?: u64,
+    sig_input: u32,
+    sig_output: u32,
+    getters: GetterList,
+    name_attr: RawNameAttr
+}
+
+export type RawTaskSpec = {
+    output_attr?: u64,
+    span_start: u64,
+    task_id: u32,
+    has_id: bool,
+    body_first: u32,
+    body_count: u32,
+    node: u8[]
+}
+
+export type RawModuleInput = {
+    plan: FlowPlan,
+    opened: FlowOpened,
+    task_has_output: bool[],
+    case_count: u64,
+    span_offset: u64,
+    aliases: Cache,
+    raw_attrs: RawAttr[],
+    return_attrs: u64[],
+    groups: GroupSpec[],
+    selections: SelectionSpec[],
+    cases: CaseSpec[],
+    calls: RawCallSpec[],
+    tasks: RawTaskSpec[],
+    deferred_shortcut: bool,
+    shortcut_target: u64,
+    shortcut_attr?: RawNameAttr
+}
+
+export type RawInferRequest = {
+    tables: Tables,
+    base_index?: TypeHashIndex,
+    scalars: Scalars,
+    void_type: u32,
+    ports_request: PortsRequest,
+    shortcuts: ReadColumn,
+    ast_layout: Layout,
+    little_endian: bool,
+    modules: RawModuleInput[]
+}
+
+export type AttrLoop = {
+    raw_attrs: RawAttr[],
+    parsed: ParsedAttr[],
+    idx: u64
+}
+
+export type PrepareLoop = {
+    raw: RawInferRequest,
+    modules: ModuleInput[],
+    idx: u64
+}

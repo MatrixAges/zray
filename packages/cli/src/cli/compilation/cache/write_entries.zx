@@ -9,7 +9,7 @@ export type Input = WriteWalk
 export type Output = WriteWalk
 
 export default function (in: Input): Output {
-    const { dirty, index, is_native } = in
+    const { dirty, keys, index, is_native } = in
 
     const flag = readField({
         column: dirty,
@@ -20,7 +20,8 @@ export default function (in: Input): Output {
         flag[0] != 0 => {
             operation: Operation.Save,
             is_native,
-            index
+            index,
+            key: keys[index]
         },
         _ => null
     }

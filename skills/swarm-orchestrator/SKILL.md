@@ -27,7 +27,7 @@ description: 当 AGENTS.md 中 CODEX_DELEGATION=off 时启用 Antigravity 原生
 1. **聚焦正交切分与先试点再扩面**：按 **1–2 条（最多 3 条）正交、可独立归因的轨道**切分并钉死严格互斥的文件/目录 `--owns` 边界，严禁多 worker 同时修改同一文件，严禁将 5–6 条跨层轨道或“性能/ABI 回退修复 + 新功能开发”混塞入同一波。**凡涉及 ABI、Facade、布局或性能/RSS 改造，严禁一上来全量修改 100+ 文件再事后救火**：必须先用 **1 个最小代表性切片**（1–2 个模块或 1 个 Facade）端到端实测 `smoke_stage1.py` 确认 RSS/wall/bin 净收益后，再扩面；试点即发生 `RSS > 1.5x` 或 `wall > +3s` 退化时必须立即回退或重设计。
 2. **工作区与构建隔离（硬红线）**：**严禁创建或使用任何 Git worktree（禁止 `workspace="share"`、`workspace="branch"` 及 `git worktree add`）**；所有 Swarm worker **必须使用 `workspace="inherit"`**（直接在主工作区协作）；**Swarm worker / 子 agent 一律禁止运行 `zig build`（含 `zig build test` / `zig build-*` / `zxc-bootstrap` / `zxc build`）**，worker 仅在互斥 `--owns` 内改代码并退出前自跑静态检查（`zxc fmt --write` / `zxc lint` / `zig ast-check` / `git diff --check`），所有 `zig build` 与测试统一交由主 agent（Orchestrator）经 `python3 scripts/run_bounded.py` 串行执行。
 3. **集成收口不乒乓**：Swarm 模式下主控在集成阶段遇到少量编译或接口胶水错误可直接快速修复，不套用 Codex 模式的 `edit <= 8` 硬限制，避免为几行改动反复派回 worker 拖慢节奏。
-4. **消息板协同与生命周期清零**：通过 Swarm 消息板协调各子执行者的进度、答疑、返工与收口节奏；自主巡检 `swarm(action="status")`，**每批 worker 一旦完成分析或编辑任务即刻调用 `swarm(action="kill", ...)` 清理**，严禁长期留存闲置子会话占用上下文与内存。
+4. **消息板协同与生命周期清零**：通过 Swarm 消息板协调各子执行者的进度、答疑、返工与收口节奏；自主巡检 `swarm(action="status")` 与 `manage_subagents(action="list")`，**每批 worker / `invoke_subagent` 子智能体一旦完成分析或编辑任务即刻调用 `swarm(action="kill", ...)` 或 `manage_subagents(action="kill", ...)` 清理**，严禁长期留存闲置子会话占用上下文与内存；同时严禁在主控或子智能体中对未排除 `.zig-cache/`、`.zxc/`、`zig-out/` 的目录运行全量 `grep -r`/`find`/`du`（统一使用 `git grep` 或带排除规则的 `rg` 限定 `src/`），防止子智能体 OOM/静默崩溃导致父会话 `RUN_STATE_IDLE` 死锁。
 
 ## 4. 对齐 `AGENTS.md` 的安全护栏与并发约束
 

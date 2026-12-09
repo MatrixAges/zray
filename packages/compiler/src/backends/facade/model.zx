@@ -43,6 +43,10 @@ import type {
 import type {
     Output as VerificationRequirementsOutput
 } from "../../verification/requirements"
+import type {
+    FormatOutput as SolverSessionFormatOutput,
+    PrepareOutput as SolverSessionPrepareOutput
+} from "../../verification/solver/session/model"
 import type { Traits as HardwareBinaryTraitsOutput } from "../hardware/binary/model"
 import type { Output as GenerationCacheLookupOutput } from "../zig/cache/entries/lookup"
 import type {
@@ -90,6 +94,8 @@ import type { Output as FunctionUnitMetaOutput } from "./unit_meta/model"
 export enum Operation {
     HardwareBinaryTraits,
     VerificationRequirements,
+    SolverSessionPrepare,
+    SolverSessionFormat,
     LibraryEnvelopeOpen,
     LibraryEnvelopeSeal,
     LibraryEnvelopeHeader,
@@ -145,6 +151,8 @@ export enum Operation {
 export type FlatResponse = {
     hardware_binary_traits?: HardwareBinaryTraitsOutput,
     verification_requirements?: VerificationRequirementsOutput,
+    solver_session_prepare?: SolverSessionPrepareOutput,
+    solver_session_format?: SolverSessionFormatOutput,
     library_envelope_open?: {
         value?: LibraryEnvelopeOpenOutput
     },

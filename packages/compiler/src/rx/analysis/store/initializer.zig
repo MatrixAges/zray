@@ -123,39 +123,35 @@ const Layout = @FieldType(prepare.ValueOutput, "layout");
 pub const FieldTypes = struct {
     pub const Resolved = union(enum) { resolved: struct { types: zx.ir.TypeStorage, fields: []const zx.ir.TypeId }, diagnostic: expression.Diagnostic };
 
-    pub fn resolve(allocator: std.mem.Allocator, temporary: std.mem.Allocator, owner: []const u8, layout: Layout, base: zx.ir.TypeTable, aliases: []const zx.ir.Export) std.mem.Allocator.Error!Resolved {
-        var parsed = try frontend.parseModule(temporary, layout.text, owner);
+    pub fn resolve(allocator: std.mem.Allocator, temporary: std.mem.Allocator, _: []const u8, layout: Layout, base: zx.ir.TypeTable, aliases: []const zx.ir.Export) std.mem.Allocator.Error!Resolved {
+        const Solver = @import("../project/constraints.zig").Solver;
+        const Req = zx.facade.DerefOne(@FieldType(Solver.RuleInput, "ResolveStoreFields"));
+        const Aliases = @FieldType(Req, "aliases");
+        const rows = zx.ir.Export.borrowNames(aliases);
+        const alias_view: Aliases = .{ .group = null, .rows = if (rows.count == 0) null else zx.columns.pointer(@typeInfo(@FieldType(Aliases, "rows")).optional.child, &rows), .row_count = rows.count, .names = &.{}, .ids = &.{} };
+        const req: Req = .{ .text = layout.text, .names = layout.names, .ends = layout.ends, .expressions = layout.expressions, .base = zx.ir.TypeTable.borrow(@FieldType(Req, "base"), base), .aliases = alias_view };
 
-        defer parsed.deinit();
+        const out = Solver.callBorrowed(temporary, &.{ .ResolveStoreFields = zx.facade.ref(@FieldType(Solver.RuleInput, "ResolveStoreFields"), &req) }) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => unreachable,
+        };
 
-        if (parsed.diagnostic()) |issue| return .{ .diagnostic = try mapped(temporary, layout, issue) };
+        const result = out.StoreFields;
 
-        const indexed = parsed.indexed;
-        const admission = @import("../project/contracts.zig").validateIndexed(indexed.source, indexed.output, layout.names, layout.ends);
-
-        if (!admission.valid) return .{ .diagnostic = try mapped(temporary, layout, .{ .code = .syntax, .span = span, .message = "Field.type must contain exactly one ZX type expression" }) };
+        if (result.diagnostic) |issue| return .{ .diagnostic = try locateDiagnostic(temporary, layout, issue.field, issue.relative, std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), issue.code) orelse .syntax, issue.message) };
 
         var types = try frontend.type_table.storage(allocator, base);
-        const fields = try temporary.alloc(zx.ir.TypeId, layout.fields.len);
-        var scratch = std.heap.ArenaAllocator.init(temporary);
 
-        defer scratch.deinit();
+        errdefer types.deinit(allocator);
 
-        if (try frontend.type_batch.resolve(&scratch, .{ .allocator = allocator, .target = &types, .ids = fields, .aliases = aliases, .store = .{ .mismatch = admission.mismatch, .ends = layout.ends, .expressions = layout.expressions } }, indexed.source, indexed.output)) |issue| {
-            return .{ .diagnostic = try mapped(temporary, layout, issue) };
-        }
+        if (result.publication) |plan| try frontend.type_table.commitPlan(allocator, &types, null, plan);
 
-        return .{ .resolved = .{ .types = types, .fields = fields } };
+        return .{ .resolved = .{ .types = types, .fields = @ptrCast(result.ids) } };
     }
-    pub fn mapped(allocator: std.mem.Allocator, layout: Layout, issue: zx.Diagnostic) std.mem.Allocator.Error!expression.Diagnostic {
-        const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxStoreTypeDiagnostic", "rx_store_type_diagnostic");
-        const input: rule.ValueInput = .{ .ends = layout.ends, .expressions = layout.expressions, .offset = issue.span.start };
-        var buffer: [512]u8 = undefined;
-        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-        const position = zx.columns.invoke(rule.executeCanonical, scratch.allocator(), &input) catch unreachable;
-        const attribute = Declarations.attribute(layout.attributes[@intCast(position.field)]).*;
-        const location = rx.attributeLocation(attribute, @intCast(position.relative)) orelse attribute.value_location;
+    pub fn locateDiagnostic(allocator: std.mem.Allocator, layout: Layout, field: u64, relative: u64, code: @FieldType(zx.Diagnostic, "code"), message: []const u8) std.mem.Allocator.Error!expression.Diagnostic {
+        const attribute = Declarations.attribute(layout.attributes[@intCast(field)]).*;
+        const location = rx.attributeLocation(attribute, @intCast(relative)) orelse attribute.value_location;
 
-        return .{ .location = location, .issue = .{ .code = issue.code, .span = .{ .start = location.offset, .end = location.offset }, .message = try allocator.dupe(u8, issue.message) } };
+        return .{ .location = location, .issue = .{ .code = code, .span = .{ .start = location.offset, .end = location.offset }, .message = try allocator.dupe(u8, message) } };
     }
 };

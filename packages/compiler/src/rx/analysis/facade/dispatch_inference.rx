@@ -6,21 +6,6 @@
     <Call fn="tagged/request_op" in={$in} />
 
     <Switch on={$ctx.request_op}>
-        <Case value={Facade.Op.RxStoreTypeDiagnostic}>
-            <Call fn="tagged/inference/unwrap_rx_store_type_diagnostic" in={$in} />
-
-            <If on={$ctx.unwrap_rx_store_type_diagnostic != null}>
-                <Call
-                    fn="../store/type/diagnostic"
-                    in={$ctx.unwrap_rx_store_type_diagnostic}
-                />
-
-                <Call fn="tagged/inference/wrap_rx_store_type_diagnostic" />
-
-                <Return value={$ctx.wrap_rx_store_type_diagnostic} />
-            </If>
-        </Case>
-
         <Case value={Facade.Op.RxExpressionScope}>
             <Call fn="tagged/inference/unwrap_rx_expression_scope" in={$in} />
 
@@ -33,36 +18,6 @@
                 <Call fn="tagged/inference/wrap_rx_expression_scope" />
 
                 <Return value={$ctx.wrap_rx_expression_scope} />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.RxValuePolicy}>
-            <Call fn="tagged/inference/unwrap_rx_value_policy" in={$in} />
-
-            <If on={$ctx.unwrap_rx_value_policy != null}>
-                <Call
-                    fn="../value_rules/walk"
-                    in={$ctx.unwrap_rx_value_policy}
-                />
-
-                <Call fn="tagged/inference/wrap_rx_value_policy" />
-
-                <Return value={$ctx.wrap_rx_value_policy} />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.RxForestRoot}>
-            <Call fn="tagged/inference/unwrap_rx_forest_root" in={$in} />
-
-            <If on={$ctx.unwrap_rx_forest_root != null}>
-                <Call
-                    fn="../inference/forest/borrowed_root"
-                    in={$ctx.unwrap_rx_forest_root}
-                />
-
-                <Call fn="tagged/inference/wrap_rx_forest_root" />
-
-                <Return value={$ctx.wrap_rx_forest_root} />
             </If>
         </Case>
     </Switch>

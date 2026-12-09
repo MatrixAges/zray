@@ -38,18 +38,6 @@ pub fn put(self: *Self, result: Artifact.Result, context_digest: [32]u8) std.mem
     return entry_store.put(self.allocator, &self.entries, result, context_digest);
 }
 
-pub fn filePath(allocator: std.mem.Allocator, directory: []const u8, key: []const u8, native: bool) std.mem.Allocator.Error![]u8 {
-    const entry = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SemanticFileKey", "semantic_file_key");
-    const input: entry.ValueInput = .{ .directory = directory, .native = native, .key = key };
-
-    const path = zx.columns.invoke(entry.executeCanonical, allocator, &input) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-        else => unreachable,
-    };
-
-    return @constCast(path);
-}
-
 pub fn ContextView(comptime Input: type) type {
     return struct {
         const OriginRows = @FieldType(Input, "origins");

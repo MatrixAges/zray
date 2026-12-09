@@ -1,0 +1,35 @@
+import { AttrKind } from "../../inference/expr/model"
+
+import type {
+    Expression
+} from "../../../../zx/frontend/parser/syntax/model"
+import type { Output, RawAttr } from "./model"
+
+export type Input = {
+    raw: RawAttr,
+    expression: Expression,
+    fast_path: bool,
+    is_list: bool
+}
+
+export default function (in: Input): Output {
+    const { raw, expression, fast_path, is_list } = in
+
+    return {
+        fast_path,
+        is_list,
+        attr: {
+            kind: AttrKind.Indexed,
+            raw_value: raw.raw_value,
+            decoded_value: raw.raw_value != null ? raw.value : "",
+            value_offset: raw.value_offset,
+            is_expression: raw.is_expression,
+            span_start: 0,
+            span_end: 0,
+            source: raw.value,
+            root: expression.result,
+            tree: expression.expressions
+        },
+        expression
+    }
+}

@@ -1,0 +1,19 @@
+import type { Output as ParseOutput } from "../../../../expression/parse_attr/model"
+import type { AttrLoop } from "./model"
+
+export type Input = {
+    state: AttrLoop,
+    parsed: ParseOutput
+}
+
+export type Output = AttrLoop
+
+export default function (in: Input): Output {
+    const { state, parsed } = in
+
+    return {
+        raw_attrs: state.raw_attrs,
+        parsed: state.parsed.push(parsed.attr)[0],
+        idx: state.idx + 1
+    }
+}

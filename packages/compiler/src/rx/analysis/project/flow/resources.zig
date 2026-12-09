@@ -1,12 +1,12 @@
 const std = @import("std");
+const frontend = @import("frontend");
 const Plan = @import("../flow.zig");
-const Parsed = @import("../../expression.zig").ParsedAttribute;
 
 pub fn Resources(comptime Work: type, comptime Bindings: type, comptime Subject: type, comptime Labels: type) type {
     return struct {
         work: *Work,
         memory: std.mem.Allocator,
-        selections: std.ArrayList(struct { parsed: Parsed, subject: Subject, labels: Labels }) = .empty,
+        selections: std.ArrayList(struct { parsed: frontend.ExpressionInput.Result, subject: Subject, labels: Labels }) = .empty,
         parallels: std.ArrayList(Bindings) = .empty,
         pub fn release(self: *@This(), region: Plan.Region) void {
             if (region == .Selection) {

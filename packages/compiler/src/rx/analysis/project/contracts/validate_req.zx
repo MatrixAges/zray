@@ -1,0 +1,29 @@
+import type { Program } from "../../../../zx/frontend/parser/syntax/model"
+import type { Input as ValidationInput } from "./validation"
+
+export type Input = {
+    program: Program,
+    text: u8[],
+    expected: string[],
+    ends?: u64[]
+}
+
+export type Output = ValidationInput
+
+export default function (in: Input): Output {
+    const { program, text, expected, ends } = in
+
+    return {
+        has_imports: program.imports.length != 0,
+        has_constants: program.constants.length != 0,
+        has_contracts: program.contracts.length != 0,
+        has_body: program.body != null,
+        has_store: program.has_store,
+        names: {
+            text,
+            expected,
+            declarations: program.declarations,
+            ends
+        }
+    }
+}

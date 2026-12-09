@@ -21,11 +21,11 @@ test "backend resolves all dependency prefixes and converges on repeated respons
         roots[index] = try std.fs.path.join(allocator, &.{ fixture.root, name });
     }
 
-    fixture.response.paths = &.{ .length = 4, .rows = &.{
-        &.{ .kind = @backingInt(Prefix.cwd), .path = "unit" },
-        &.{ .kind = @backingInt(Prefix.zig_lib), .path = "unit" },
-        &.{ .kind = @backingInt(Prefix.local_cache), .path = "unit" },
-        &.{ .kind = @backingInt(Prefix.global_cache), .path = "unit" },
+    fixture.response.paths = .{ .length = 4, .rows = &.{
+        .{ .kind = @backingInt(Prefix.cwd), .path = "unit" },
+        .{ .kind = @backingInt(Prefix.zig_lib), .path = "unit" },
+        .{ .kind = @backingInt(Prefix.local_cache), .path = "unit" },
+        .{ .kind = @backingInt(Prefix.global_cache), .path = "unit" },
     } };
 
     const cache: Fixture.Cache = .{ .cwd = roots[0], .local = roots[2], .global = roots[3] };
@@ -53,7 +53,7 @@ test "backend normalizes equivalent dependency paths without new inputs" {
 
     defer fixture.deinit();
 
-    fixture.response.paths = &.{ .length = 2, .rows = &.{ &.{ .kind = @backingInt(Prefix.cwd), .path = "input" }, &.{ .kind = @backingInt(Prefix.cwd), .path = "folder/../input" } } };
+    fixture.response.paths = .{ .length = 2, .rows = &.{ .{ .kind = @backingInt(Prefix.cwd), .path = "input" }, .{ .kind = @backingInt(Prefix.cwd), .path = "folder/../input" } } };
 
     const cache: Fixture.Cache = .{ .cwd = fixture.root, .local = fixture.root, .global = fixture.root };
 
@@ -103,7 +103,7 @@ test "backend failed response records dependencies without artifact paths" {
     defer fixture.deinit();
 
     fixture.response.status = .BackendFailed;
-    fixture.response.paths = &.{ .length = 1, .rows = &.{&.{ .kind = @backingInt(Prefix.cwd), .path = "input" }} };
+    fixture.response.paths = .{ .length = 1, .rows = &.{.{ .kind = @backingInt(Prefix.cwd), .path = "input" }} };
 
     const cache: Fixture.Cache = .{ .cwd = fixture.root, .local = fixture.root, .global = fixture.root };
 

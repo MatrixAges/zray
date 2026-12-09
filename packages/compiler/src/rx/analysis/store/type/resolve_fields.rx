@@ -1,0 +1,91 @@
+<Module>
+    <Type from="resolve_model" as="Resolve" />
+
+    <Args in={Resolve.Input} out={Resolve.Output} />
+
+    <Call
+        fn="../../project/contracts/parse_program_req"
+        in={$in.text}
+    />
+
+    <Call
+        module="../../../../zx/frontend/parser/program.rx"
+    />
+
+    <If on={$ctx.program.diagnostic != null}>
+        <Call
+            fn="fail_field"
+            in={{
+                ends: $in.ends,
+                expressions: $in.expressions,
+                code: $ctx.program.diagnostic.code,
+                message: $ctx.program.diagnostic.message,
+                offset: $ctx.program.diagnostic.start
+            }}
+        />
+
+        <Return value={$ctx.fail_field} />
+    </If>
+
+    <Call
+        fn="store_validate_req"
+        in={{
+            program: $ctx.program,
+            request: $in
+        }}
+    />
+
+    <Call
+        module="../../project/contracts/validate.rx"
+    />
+
+    <If on={!$ctx.validate.valid}>
+        <Call
+            fn="fail_field"
+            in={{
+                ends: $in.ends,
+                expressions: $in.expressions,
+                code: "syntax",
+                message: "Field.type must contain exactly one ZX type expression",
+                offset: 0
+            }}
+        />
+
+        <Return value={$ctx.fail_field} />
+    </If>
+
+    <Call
+        fn="store_batch_req"
+        in={{
+            request: $in,
+            program: $ctx.program,
+            mismatch: $ctx.validate.mismatch
+        }}
+    />
+
+    <Call
+        module="../../../../zx/analysis/semantic/resolving/batch/resolve.rx"
+    />
+
+    <If on={$ctx.resolve.diagnostic != null}>
+        <Call
+            fn="fail_field"
+            in={{
+                ends: $in.ends,
+                expressions: $in.expressions,
+                code: $ctx.resolve.diagnostic.code,
+                message: $ctx.resolve.diagnostic.message,
+                offset: $ctx.resolve.diagnostic.start
+            }}
+        />
+
+        <Return value={$ctx.fail_field} />
+    </If>
+
+    <Return
+        value={{
+            ids: $ctx.resolve.ids,
+            publication: $ctx.resolve.publication
+        }}
+    />
+</Module>

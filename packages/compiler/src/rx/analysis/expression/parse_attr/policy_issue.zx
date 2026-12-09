@@ -1,0 +1,67 @@
+import { Issue } from "../../value_rules/model"
+import finishDiag from "./finish_diag"
+import finishIndexed from "./finish_indexed"
+
+import type {
+    Expression
+} from "../../../../zx/frontend/parser/syntax/model"
+import type { Output, RawAttr } from "./model"
+
+export type Input = {
+    raw: RawAttr,
+    expression: Expression,
+    issue: Issue,
+    node: u64
+}
+
+export default function (in: Input): Output {
+    const { raw, expression, issue, node } = in
+
+    if (issue == Issue.None) {
+        return finishIndexed({
+            raw,
+            expression,
+            fast_path: false,
+            is_list: false
+        })
+    }
+
+    const span = expression.expressions.nodes[node].span
+
+    const detail = match issue {
+        Issue.Unsupported => {
+            code: "unsupported",
+            message:
+                "RX values cannot contain calls or callbacks; move logic to ZX and use Call.fn or Call.module"
+        },
+        Issue.SelectionArity => {
+            code: "type_mismatch",
+            message: "object selection requires one static field array"
+        },
+        Issue.SelectionArray => {
+            code: "type_mismatch",
+            message: "object selection fields must be a string literal array"
+        },
+        Issue.SelectionLiteral => {
+            code: "type_mismatch",
+            message: "object selection fields must be string literals"
+        },
+        Issue.NestedConditional => {
+            code: "style",
+            message:
+                "nested conditional values are not allowed in RX; use If or Switch, or move the decision to ZX and use Call.fn"
+        },
+        _ => {
+            code: "",
+            message: ""
+        }
+    }
+
+    return finishDiag({
+        raw,
+        code: detail.code,
+        message: detail.message,
+        start: span.start,
+        end: span.end
+    })
+}

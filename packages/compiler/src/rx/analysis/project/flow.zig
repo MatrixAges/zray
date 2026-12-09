@@ -61,13 +61,6 @@ pub fn begin(unit: Unit, target_first: u32) Opened {
 }
 
 const empty_labels: zx.facade.DerefOne(LabelsField) = .{ .bytes = &.{}, .count = 0, .offset = 0, .stride = 0 };
-
-pub fn declareLabels(_: std.mem.Allocator, cases: []const Case) std.mem.Allocator.Error!LabelsField {
-    const labels = zx.memory.borrowNestedColumn(Case.Label.Kind, &.{ "label", "kind" }, cases);
-
-    return zx.columns.view(LabelsField, labels);
-}
-
 pub const lower = TraversalRuntime.lower;
 
 pub fn retain(allocator: std.mem.Allocator, plan: anytype) std.mem.Allocator.Error!Plan {
@@ -170,7 +163,7 @@ pub const Shorthand = struct {
 
 const TraversalRuntime = struct {
     const Condition = @import("../expression.zig").Condition;
-    const Expression = @import("../expression.zig").ParsedAttribute;
+    const Expression = @import("../expression.zig").Attribute;
     const Resources = @import("flow/resources.zig").Resources;
     const Lowering = Resources(Compiler, frontend.expressions.BindingStorage, *const zx.ir.Program, void);
     const LowerCall = @import("../flow_compile.zig").Call;
@@ -178,30 +171,21 @@ const TraversalRuntime = struct {
     const entry = traversal;
     const Input = entry.ValueInput;
     const OpenedField = @FieldType(Input, "opened");
-    const LengthsField = @FieldType(Input, "lengths");
+    const Lengths = zx.facade.DerefOne(@FieldType(Input, "lengths"));
     const WalkField = @FieldType(Input, "walk");
-    const ResultsOptChild = @typeInfo(@FieldType(Input, "results")).optional.child;
-    const ReplyOptChild = @typeInfo(@FieldType(Input, "reply")).optional.child;
-    const Reply = zx.facade.DerefOne(ReplyOptChild);
-    const CallPreparedOptChild = @typeInfo(@FieldType(Reply, "call_prepared")).optional.child;
-    const CallPrepared = zx.facade.DerefOne(CallPreparedOptChild);
-    const LoopPredOptChild = @typeInfo(@FieldType(CallPrepared, "loop_predicate")).optional.child;
-    const LoopPredicate = zx.facade.DerefOne(LoopPredOptChild);
-    const LoopTypesField = @FieldType(LoopPredicate, "types");
-    const LoopTypes = zx.facade.DerefOne(LoopTypesField);
-    const SelectionReplyOptChild = @typeInfo(@FieldType(Reply, "selection")).optional.child;
-    const SelectionReply = zx.facade.DerefOne(SelectionReplyOptChild);
-    const SubjectField = @FieldType(SelectionReply, "subject");
-    const Subject = zx.facade.DerefOne(SubjectField);
-    const LabelElem = std.meta.Elem(@FieldType(SelectionReply, "labels"));
-    const LabelOptChild = @typeInfo(LabelElem).optional.child;
-    const CaseView = zx.facade.DerefOne(LabelOptChild);
+    const ResultRows = zx.facade.DerefOptional(@FieldType(Input, "results"));
+    const Reply = zx.facade.DerefOptional(@FieldType(Input, "reply"));
+    const CallPrepared = zx.facade.DerefOptional(@FieldType(Reply, "call_prepared"));
+    const LoopPredicate = zx.facade.DerefOptional(@FieldType(CallPrepared, "loop_predicate"));
+    const LoopTypes = zx.facade.DerefOne(@FieldType(LoopPredicate, "types"));
+    const SelectionReply = zx.facade.DerefOptional(@FieldType(Reply, "selection"));
+    const Subject = zx.facade.DerefOne(@FieldType(SelectionReply, "subject"));
+    const CaseView = zx.facade.DerefOptional(std.meta.Elem(@FieldType(SelectionReply, "labels")));
     const Error = error{ OutOfMemory, InvalidSource, InvalidFlow };
     const Step = entry.ValueOutput;
     const Effects = zx.facade.DerefOne(@FieldType(Step, "effects"));
+
     pub const View = zx.facade.DerefOne(@FieldType(Step, "active"));
-    const Lengths = zx.facade.DerefOne(LengthsField);
-    const ResultRows = zx.facade.DerefOne(ResultsOptChild);
 
     const State = struct {
         target: *Lowering,
@@ -378,7 +362,7 @@ const TraversalRuntime = struct {
             const kind = target.work.types.get(id);
             const raw_labels = target.work.compiled.cases.items(.value)[frame.target_first..][0..frame.target_count];
             const views = try alloc.alloc(CaseView, raw_labels.len);
-            const labels = try alloc.alloc(LabelElem, raw_labels.len);
+            const labels = try alloc.alloc(std.meta.Elem(@FieldType(SelectionReply, "labels")), raw_labels.len);
 
             for (raw_labels, views, labels) |maybe_label, *view_slot, *ptr_slot| {
                 if (maybe_label) |label| {
@@ -506,11 +490,11 @@ const TraversalRuntime = struct {
         const attribute = source.subject.*;
         var opened = begin(.{ .count = count }, 0);
         const compiler = state.target.work;
-        var parsed = try Expression.read(compiler.scratch, attribute, compiler.owner, null);
+        var parsed = try Expression.parseBorrowed(compiler.scratch, attribute, compiler.owner);
 
         errdefer parsed.deinit();
 
-        const subject = try compiler.keep(try compiler.valueParsed(parsed.parsed(), attribute, null, false));
+        const subject = try compiler.keep(try compiler.valueParsed(&parsed, attribute, null, false));
         opened.target_first = try compiler.compiled.reserveCases(compiler.binding_allocator, count);
 
         try state.target.selections.append(state.target.memory, .{ .parsed = parsed, .subject = subject, .labels = {} });
@@ -529,7 +513,7 @@ const TraversalRuntime = struct {
         if (coverage) |update| selected.truth = update.truth;
 
         const truth = selected.truth orelse return;
-        const parsed = state.target.selections.items[state.target.selections.items.len - 1].parsed.parsed();
+        const parsed = &state.target.selections.items[state.target.selections.items.len - 1].parsed;
 
         Condition.assumeParsed(state.target.work.allocator, parsed, truth, state.target.work.conditionScope()) catch |err| {
             if (err == error.OutOfMemory) return err;

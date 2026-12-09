@@ -210,7 +210,7 @@ fn prepareDefinition(allocator: std.mem.Allocator, temporary: std.mem.Allocator,
     };
 
     if (plan.issue) |message| {
-        const issue = try InitializerModule.FieldTypes.mapped(temporary, plan.layout, .{ .code = .contract, .span = .{ .start = 0, .end = 0 }, .message = message });
+        const issue = try InitializerModule.FieldTypes.locateDiagnostic(temporary, plan.layout, 0, 0, .contract, message);
 
         return failure(allocator, path, issue.location, @tagName(issue.issue.code), issue.issue.message);
     }

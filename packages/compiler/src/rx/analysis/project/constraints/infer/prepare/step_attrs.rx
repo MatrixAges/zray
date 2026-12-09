@@ -1,0 +1,24 @@
+<Module>
+    <Type from="model" as="M" />
+    <Type from="../../../../expression/parse_attr/model" as="Parse" />
+
+    <Args in={Parse.RawAttr[]} out={M.AttrLoop} />
+
+    <If on={$in.length == 0}>
+        <Return
+            value={{
+                raw_attrs: $in,
+                parsed: [],
+                idx: 0
+            }}
+        />
+    </If>
+
+    <Call fn="open_attrs" in={$in} />
+
+    <Loop on={$in.idx < $in.raw_attrs.length}>
+        <Call module="step_attr_iter" />
+    </Loop>
+
+    <Return value={$ctx.step_attr_iter} />
+</Module>

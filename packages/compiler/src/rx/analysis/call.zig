@@ -49,17 +49,6 @@ pub const result_name = struct {
 
         return .{ .name = out.name, .attribute = @import("project/flow.zig").borrow(rx.ast.Attribute, out.attribute).* };
     }
-
-    pub fn resolveCall(attribute: rx.ast.Attribute) Resolved {
-        const function_target = std.mem.eql(u8, attribute.name, "fn");
-        const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxResultName", "rx_result_name");
-        var buffer: [2048]u8 = undefined;
-        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-        const input: rule.ValueInput = .{ .reference = attribute.value, .function_target = function_target };
-        const name = zx.columns.invoke(rule.executeCanonical, scratch.allocator(), &input) catch unreachable;
-
-        return .{ .name = name, .attribute = attribute };
-    }
 };
 
 pub const named = struct {

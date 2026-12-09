@@ -1,6 +1,5 @@
 const std = @import("std");
 const api = @import("observed");
-const Observed = api.Observed;
 const Source = @import("cli_source");
 const Native = @import("cli_abi").layouts.@"zig:native_build_host";
 const Self = @This();
@@ -94,7 +93,7 @@ pub fn resolve(self: *Self, cache: Cache, library: []const u8) !void {
     }, &store_host, io);
 
     const response: Native.ReceivedResponse = .{ .response = self.response, .stderr = "" };
-    const executable = if (self.response.status != .BackendFailed) try Observed.artifactName(io, owned, self.options) else null;
+    const executable = if (self.response.status != .BackendFailed) try artifactName(owned, self.options) else null;
 
     const result = try Source.backend_observed_artifacts.executeIn(owned, .{
         .observed = .{ .response = response, .dependencies = dependencies, .cache = cache, .executable = executable },
@@ -107,17 +106,50 @@ pub fn resolve(self: *Self, cache: Cache, library: []const u8) !void {
     self.assembly = result.assembly;
 }
 
+fn artifactName(owned: std.mem.Allocator, options: Options) ![]const u8 {
+    const query = if (options.target) |triple| try std.Target.Query.parse(.{ .arch_os_abi = triple }) else std.Target.Query{};
+    const target = try std.zig.system.resolveTargetQuery(query);
+
+    return std.zig.binNameAlloc(owned, .{ .root_name = "application", .target = &target, .output_mode = .Exe });
+}
+
 pub fn publish(self: *Self) !bool {
     return self.publishWith(allocator);
 }
 
 pub fn publishWith(self: *Self, gpa: std.mem.Allocator) !bool {
-    return Observed.publish(io, gpa, &self.inputs, self.options, .{
-        .response = .{ .response = self.response },
-        .dependencies = self.dependencies,
-        .binary = self.binary,
-        .assembly = self.assembly,
-    }, null);
+    var arena = std.heap.ArenaAllocator.init(gpa);
+
+    defer arena.deinit();
+
+    const scratch = arena.allocator();
+    var snapshot = try self.inputs.observed(gpa);
+
+    defer snapshot.deinit();
+
+    const paths = try Inputs.collectPaths(scratch, &self.inputs);
+
+    const result = try Source.publish_observed_build.executeIn(scratch, .{
+        .snapshot = .{ .rows = snapshot.entries, .consistent = snapshot.consistent },
+        .inputs = .{ .cwd = self.inputs.cwd, .logical_inputs = paths.logical, .physical_inputs = paths.physical },
+        .versioned = self.inputs.retain_versions,
+        .succeeded = self.response.status != .BackendFailed,
+        .complete = self.dependencies.complete,
+        .new_inputs = self.dependencies.new_inputs,
+        .binary_source = self.binary,
+        .binary_target = self.options.output.?,
+        .assembly_source = self.assembly,
+        .assembly_target = self.options.assembly,
+        .bindings = null,
+    }, io);
+
+    if (result.failure) |failure| return Inputs.observation.read.failure(failure);
+
+    if (result.publication_error) |failure| return switch (failure) {
+        inline else => |value| @field(anyerror, @tagName(value)),
+    };
+
+    return result.published;
 }
 
 pub fn expectOutputs(self: *Self, binary: []const u8, assembly: []const u8) !void {

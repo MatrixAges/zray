@@ -46,7 +46,6 @@ pub const types = @import("analysis/types.zig");
 pub const reportTypeConstruction = types.reportConstruction;
 pub const type_publication_view = @import("analysis/semantic/merging/publication/view.zig");
 pub const type_table = @import("analysis/semantic/merging/commit.zig");
-pub const type_batch = @import("analysis/types/resolve.zig").Batch;
 pub const validateTypes = @import("ir/validate.zig").validateTypes;
 pub const native_context = @import("modules/native.zig").Context;
 pub const ArtifactNodes = @import("modules/artifact/nodes.zig");

@@ -1,5 +1,13 @@
 const std = @import("std");
-pub const scanner = @import("scanner");
+
+pub const scanner = struct {
+    const facade = @import("scanner");
+    pub const Output = @FieldType(facade.Output, "Lexer");
+
+    pub fn execute(arena: *std.heap.ArenaAllocator, source: []const u8) !Output {
+        return (try facade.execute(arena, .{ .Lexer = source })).Lexer;
+    }
+};
 
 pub const Token = struct {
     text: []const u8,

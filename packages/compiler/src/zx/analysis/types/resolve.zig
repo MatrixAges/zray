@@ -94,26 +94,12 @@ fn execute(types: *Types, view: anytype, request: ResolveRequest(@TypeOf(view)))
     return @fromBackingInt(result.id);
 }
 
-fn indexedSource(comptime Layout: type, source: []const u8, storage: anytype, tree: @FieldType(Layout, "types"), comptime include_members: bool) Layout {
-    const Data = if (@typeInfo(@TypeOf(storage)) == .pointer) std.meta.Child(@TypeOf(storage)) else @TypeOf(storage);
-
-    return .{
-        .bytes = source,
-        .types = tree,
-        .declarations = if (@hasField(Data, "declarations")) zx.columns.slice(@FieldType(Layout, "declarations"), storage.declarations) else &.{},
-        .members = if (include_members and @hasField(Data, "members")) zx.columns.slice(@FieldType(Layout, "members"), storage.members) else &.{},
-        .member_types = if (include_members and @hasField(Data, "member_types")) storage.member_types else &.{},
-    };
-}
-
 pub const Abi = struct {
     pub const Input = generated.ValueInput;
     pub const Bindings = @FieldType(Input, "origins");
     pub const Origin = @typeInfo(@FieldType(Input, "origin")).optional.child;
     pub const Table = @FieldType(Input, "base");
     pub const Cache = @FieldType(Input, "resolved");
-    pub const Indexed = @typeInfo(@FieldType(Input, "indexed")).optional.child;
-    pub const Tree = @FieldType(Indexed, "types");
     pub const Native = @typeInfo(@FieldType(Input, "native")).optional.child;
     pub const Node = std.meta.Elem(@FieldType(Native, "nodes"));
     pub const Field = std.meta.Elem(@FieldType(Node, "fields"));
@@ -273,80 +259,6 @@ const NativeInput = struct {
 };
 
 pub const Batch = struct {
-    const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "TypeBatchResolution", "type_batch_resolution");
-    const Input = rule.ValueInput;
-    const Source = @FieldType(Input, "source");
-    const Aliases = @FieldType(Input, "aliases");
-    const Cache = @FieldType(Input, "resolved");
-    const Group = @typeInfo(@FieldType(Input, "grouping")).optional.child;
-    const Store = @typeInfo(@FieldType(Input, "store")).optional.child;
-
-    pub const Grouping = struct {
-        owners: []const u64,
-        imports: *const zx.memory.ReadColumn,
-    };
-    pub const StoreFields = struct {
-        mismatch: ?usize,
-        ends: []const u64,
-        expressions: []const []const u8,
-    };
-
-    pub const Request = struct {
-        allocator: std.mem.Allocator,
-        target: *ir.TypeStorage,
-        ids: []ir.TypeId,
-        aliases: []const ir.Export = &.{},
-        resolved: ?*const @FieldType(Types, "resolved") = null,
-        grouping: ?Grouping = null,
-        store: ?StoreFields = null,
-    };
-    pub fn resolve(arena: *std.heap.ArenaAllocator, request: Request, text: []const u8, parsed: anytype) std.mem.Allocator.Error!?zx.Diagnostic {
-        const tree = zx.columns.view(@FieldType(Source, "types"), parsed.types);
-        const source = indexedSource(Source, text, parsed, tree, false);
-        const base = ir.TypeTable.borrow(@FieldType(Input, "base"), request.target.view());
-        const resolved = if (request.resolved) |names| names.view(Cache) else Cache{ .names = &.{}, .ids = &.{} };
-        const rows = ir.Export.borrowNames(request.aliases);
-        const aliases = viewAliasRows(Aliases, &rows);
-
-        const grouping: ?Group = if (request.grouping) |group| .{
-            .owners = group.owners,
-            .rows = zx.columns.pointer(@FieldType(Group, "rows"), group.imports),
-            .name_offset = @offsetOf(ir.Export, "name"),
-            .id_offset = @offsetOf(ir.Export, "type_id"),
-            .stride = @sizeOf(ir.Export),
-        } else null;
-
-        const store = if (request.store) |fields| Store{
-            .mismatch = if (fields.mismatch) |row| row else null,
-            .ends = fields.ends,
-            .expressions = fields.expressions,
-        } else null;
-
-        const input: Input = .{
-            .source = source,
-            .base = base,
-            .resolved = resolved,
-            .aliases = aliases,
-            .grouping = grouping,
-            .store = store,
-        };
-
-        const result = rule.executeCanonical(arena.allocator(), input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-            else => unreachable,
-        };
-
-        if (result.diagnostic) |issue| return Diagnostics.borrow(issue);
-
-        if (result.publication) |plan| {
-            try @import("../semantic/merging/commit.zig").commitPlan(request.allocator, request.target, null, plan);
-        }
-
-        for (result.ids, 0..) |id, index| request.ids[index] = @fromBackingInt(id);
-
-        return null;
-    }
-
     pub fn viewAliasRows(comptime View: type, rows: *const ir.Export.NameRows) View {
         return .{
             .group = null,

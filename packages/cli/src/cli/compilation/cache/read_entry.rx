@@ -3,13 +3,102 @@
 
     <Args in={Cache.ReadWalk} out={Cache.ReadWalk} />
 
+    <Store from="counts" as="effects" />
+
     <If on={!$in.loaded}>
+        <Call
+            fn="source_target"
+            in={{
+                index: $in.index,
+                source_paths: $in.source_paths,
+                root: $in.root,
+                windows: $in.windows,
+                directory: $in.directory,
+                cached_sources: $in.cached_sources
+            }}
+        />
+
+        <If on={$ctx.source_target.file_path == null}>
+            <Return
+                value={{
+                    ...$in,
+                    pending: {
+                        operation: Cache.Operation.Source,
+                        index: $in.index,
+                        key: $ctx.source_target.key
+                    }
+                }}
+            />
+        </If>
+
+        <Call
+            fn="../../sources/read_file"
+            in={[
+                $ctx.source_target.file_path ?? "",
+                $in.maximum_file_size
+            ]}
+        />
+
+        <If on={$ctx.read_file.bytes != null}>
+            <Return
+                value={{
+                    ...$in,
+                    pending: {
+                        operation: Cache.Operation.Source,
+                        index: $in.index,
+                        key: $ctx.source_target.key,
+                        bytes: $ctx.read_file.bytes
+                    }
+                }}
+            />
+        </If>
+
+        <If on={$ctx.read_file.error_name == "FileNotFound"}>
+            <Return
+                value={{
+                    ...$in,
+                    pending: {
+                        operation: Cache.Operation.Source,
+                        index: $in.index,
+                        key: $ctx.source_target.key
+                    }
+                }}
+            />
+        </If>
+
+        <If on={$ctx.read_file.error_name == "StreamTooLong"}>
+            <If on={$in.show_stats}>
+                <Call
+                    fn="record_access"
+                    in={{
+                        counts: $store.effects.counts,
+                        event: {
+                            access: Cache.CacheAccess.Discarded,
+                            native: false
+                        }
+                    }}
+                    setter={[$store.effects.counts]}
+                />
+            </If>
+
+            <Return
+                value={{
+                    ...$in,
+                    pending: {
+                        operation: Cache.Operation.Source,
+                        index: $in.index,
+                        key: $ctx.source_target.key
+                    }
+                }}
+            />
+        </If>
+
         <Return
             value={{
                 ...$in,
+                error_name: $ctx.read_file.error_name,
                 pending: {
-                    operation: Cache.Operation.Source,
-                    index: $in.index
+                    operation: Cache.Operation.Done
                 }
             }}
         />

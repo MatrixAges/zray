@@ -1,0 +1,34 @@
+import type { Table } from "core/type_table/model"
+import type { ListColumn, ReadColumn } from "memory"
+import type {
+    Plan
+} from "../../../../zx/analysis/semantic/merging/publication/model"
+import type { Cache } from "../../../../zx/analysis/semantic/resolving/model"
+import type { Layout } from "../../../syntax/tree/layout"
+import type { Origin } from "./model"
+
+export type Input = {
+    children: ListColumn,
+    layout: Layout,
+    base: Table,
+    resolved: Cache,
+    imports: ReadColumn,
+    name_offset: u64,
+    id_offset: u64,
+    stride: u64
+}
+
+export type Diagnostic = {
+    code: string,
+    message: string,
+    owner: u64,
+    origin: Origin,
+    relative?: u64
+}
+
+export type Output = {
+    owners: u64[],
+    types: u32[],
+    publication?: Plan,
+    diagnostic?: Diagnostic
+}
