@@ -26,14 +26,14 @@ fn Spans(comptime Span: type, comptime field: []const u8) type {
             self.last = 0;
         }
         pub fn append(self: *Self, span: Span) std.mem.Allocator.Error!void {
-            return self.merge(&.{}, @bitCast(Pair{ .count = span.len, .start = span.start }));
+            return self.merge(@bitCast(Pair{ .count = span.len, .start = span.start }));
         }
-        fn merge(self: *Self, parts: []const u64, last: u64) std.mem.Allocator.Error!void {
+        fn merge(self: *Self, last: u64) std.mem.Allocator.Error!void {
             const merge_fn = @import("generated_genz_exports").node_span_merge;
 
             const input: zx.facade.DerefOne(@typeInfo(@TypeOf(merge_fn)).@"fn".param_types[1].?) = .{
                 .last = self.last,
-                .parts = parts,
+                .parts = &.{},
                 .tail = last,
             };
 

@@ -91,57 +91,42 @@
     </If>
 
     <If
-        on={$in.progress.pending.request.step == Effect.Step.ScanReplay &&
-            $in.progress.pending.replay != null}
-    >
-        <Call
-            module="../../replay/shortcut/attempt_step"
-            in={{
-                cursor: $in.progress.pending.replay,
-                reply: $in.progress.reply
-            }}
-        />
-
-        <If on={$ctx.attempt_step != null}>
-            <Return
-                value={{
-                    pending: $ctx.attempt_step
-                }}
-            />
-        </If>
-
-        <Call
-            module="open_rounds"
-            in={$in.source.pick([
-                "graph",
-                "dispatch"
-            ])}
-        />
-
-        <Return
-            value={{
-                pending: $ctx.open_rounds
-            }}
-        />
-    </If>
-
-    <If
         on={$in.progress.pending.request.step == Effect.Step.RecoverVisit &&
-            $in.progress.pending.replay != null}
+            $in.progress.pending.replay != null &&
+            $in.source.shortcut != null}
     >
         <Call
-            module="../../replay/shortcut/attempt"
+            module="../../replay/shortcut/scan/run"
             in={{
-                ...$in.progress.pending.replay,
+                replay: {
+                    active: $in.source.dispatch.active,
+                    settled: $in.source.shortcut.trace_settled,
+                    demanded: $in.source.shortcut.trace_demanded,
+                    planned: $in.source.shortcut.trace_planned,
+                    changed: $in.source.shortcut.changed,
+                    demand_count: $in.source.shortcut.demand_count,
+                    cursor: $in.progress.pending.replay.position
+                },
+                tables:
+                    $in.progress.reply.shortcut_tables ??
+                    $in.source.shortcut.tables,
+                recovery: $in.source.shortcut.recovery,
                 recovered: $in.progress.reply.recovered
             }}
         />
 
-        <Return
-            value={{
-                pending: $ctx.attempt
+        <Call
+            module="shortcut_step"
+            in={{
+                source: $in.source,
+                shortcut: $in.source.shortcut,
+                scan: $ctx.run,
+                batches: $in.progress.pending.replay.batches,
+                replacement_plans: $in.progress.reply.replacement_plans
             }}
         />
+
+        <Return value={$ctx.shortcut_step} />
     </If>
 
     <Return

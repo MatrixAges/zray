@@ -10,23 +10,8 @@ import type {
 } from "../references/model"
 import type { Input as AbiDefinitionsInput } from "../types/definitions/bundle_model"
 import type {
-    Input as UniquenessFunctionPrepareInput
-} from "../uniqueness/function/prepare/model"
-import type {
-    Execution as UniquenessFunctionVisitInput
-} from "../uniqueness/function/visit/model"
-import type {
-    Input as UniquenessContentIdentityInput
-} from "../uniqueness/identity/content/select_body"
-import type {
-    Input as UniquenessTypesIdentityInput
-} from "../uniqueness/identity/types/model"
-import type {
     Load as UniquenessMemoDiskInspectInput
 } from "../uniqueness/memo/disk/model"
-import type {
-    Tables as UniquenessMemoWriteInput
-} from "../uniqueness/memo/disk/write/model"
 import type {
     Run as UniquenessProgramInput
 } from "../uniqueness/program/driver/model"
@@ -34,43 +19,18 @@ import type {
     Prepare as UniquenessPrepareProgramInput
 } from "../uniqueness/program/model"
 import type {
-    Input as UniquenessVisitIntakeInput
-} from "../uniqueness/program/visit/intake/model"
+    BodyInput as UniquenessBodyVisitInput
+} from "../uniqueness/program/visit/body_model"
 import type {
-    Reuse as UniquenessVisitReuseInput,
-    PlanAdoption as UniquenessVisitAdoptPlanInput
+    Reuse as UniquenessVisitReuseInput
 } from "../uniqueness/program/visit/model"
-import type { Input as UniquenessReplayCreateInput } from "../uniqueness/replay/model"
-import type {
-    Input as UniquenessTracePublicationInput
-} from "../uniqueness/replay/publication/model"
-import type {
-    Input as UniquenessTraceAppendInput
-} from "../uniqueness/replay/record/model"
-import type {
-    Plans as UniquenessShortcutPublishInput
-} from "../uniqueness/replay/shortcut/model"
-import type {
-    Input as UniquenessShortcutScanInput
-} from "../uniqueness/replay/shortcut/scan/model"
 
 export enum Op {
     FunctionFacts,
-    UniquenessTypesIdentity,
-    UniquenessContentIdentity,
     UniquenessPrepareProgram,
-    UniquenessReplayCreate,
-    UniquenessTraceAppend,
-    UniquenessTracePublication,
-    UniquenessShortcutScan,
-    UniquenessShortcutPublish,
     UniquenessMemoDiskInspect,
-    UniquenessMemoWrite,
-    UniquenessVisitIntake,
+    UniquenessBodyVisit,
     UniquenessVisitReuse,
-    UniquenessVisitAdoptPlan,
-    UniquenessFunctionVisit,
-    UniquenessFunctionPrepare,
     UniquenessProgram,
     InlinePrepare,
     InlinePublish,
@@ -84,35 +44,13 @@ export enum Op {
 
 export type FunctionFactsRequest = FunctionFactsInput
 
-export type UniquenessTypesIdentityRequest = UniquenessTypesIdentityInput
-
-export type UniquenessContentIdentityRequest = UniquenessContentIdentityInput
-
 export type UniquenessPrepareProgramRequest = UniquenessPrepareProgramInput
-
-export type UniquenessReplayCreateRequest = UniquenessReplayCreateInput
-
-export type UniquenessTraceAppendRequest = UniquenessTraceAppendInput
-
-export type UniquenessTracePublicationRequest = UniquenessTracePublicationInput
-
-export type UniquenessShortcutScanRequest = UniquenessShortcutScanInput
-
-export type UniquenessShortcutPublishRequest = UniquenessShortcutPublishInput
 
 export type UniquenessMemoDiskInspectRequest = UniquenessMemoDiskInspectInput
 
-export type UniquenessMemoWriteRequest = UniquenessMemoWriteInput
-
-export type UniquenessVisitIntakeRequest = UniquenessVisitIntakeInput
+export type UniquenessBodyVisitRequest = UniquenessBodyVisitInput
 
 export type UniquenessVisitReuseRequest = UniquenessVisitReuseInput
-
-export type UniquenessVisitAdoptPlanRequest = UniquenessVisitAdoptPlanInput
-
-export type UniquenessFunctionVisitRequest = UniquenessFunctionVisitInput
-
-export type UniquenessFunctionPrepareRequest = UniquenessFunctionPrepareInput
 
 export type UniquenessProgramRequest = UniquenessProgramInput
 
@@ -134,21 +72,10 @@ export type ReferenceImportsRequest = ReferenceImportsInput
 
 export enum Request {
     FunctionFacts(FunctionFactsRequest),
-    UniquenessTypesIdentity(UniquenessTypesIdentityRequest),
-    UniquenessContentIdentity(UniquenessContentIdentityRequest),
     UniquenessPrepareProgram(UniquenessPrepareProgramRequest),
-    UniquenessReplayCreate(UniquenessReplayCreateRequest),
-    UniquenessTraceAppend(UniquenessTraceAppendRequest),
-    UniquenessTracePublication(UniquenessTracePublicationRequest),
-    UniquenessShortcutScan(UniquenessShortcutScanRequest),
-    UniquenessShortcutPublish(UniquenessShortcutPublishRequest),
     UniquenessMemoDiskInspect(UniquenessMemoDiskInspectRequest),
-    UniquenessMemoWrite(UniquenessMemoWriteRequest),
-    UniquenessVisitIntake(UniquenessVisitIntakeRequest),
+    UniquenessBodyVisit(UniquenessBodyVisitRequest),
     UniquenessVisitReuse(UniquenessVisitReuseRequest),
-    UniquenessVisitAdoptPlan(UniquenessVisitAdoptPlanRequest),
-    UniquenessFunctionVisit(UniquenessFunctionVisitRequest),
-    UniquenessFunctionPrepare(UniquenessFunctionPrepareRequest),
     UniquenessProgram(UniquenessProgramRequest),
     InlinePrepare(InlinePrepareRequest),
     InlinePublish(InlinePublishRequest),

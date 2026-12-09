@@ -1,0 +1,62 @@
+<Module>
+    <Type from="body_model" as="Body" />
+    <Type from="model" as="Visit" />
+
+    <Args in={Body.BodyInput} out={Body.BodyOutput} />
+
+    <If on={$in.prepare != null}>
+        <Call module="../../function/prepare/build" in={$in.prepare} />
+
+        <Return
+            value={{
+                prepare: $ctx.build,
+                intake: null,
+                visit: null
+            }}
+        />
+    </If>
+
+    <If on={$in.intake != null}>
+        <Call module="intake/run" in={$in.intake} />
+
+        <If on={$ctx.run.origin != Visit.Origin.Cached && $in.visit != null}>
+            <Call module="../../function/visit/execute" in={$in.visit} />
+
+            <Return
+                value={{
+                    prepare: null,
+                    intake: $ctx.run,
+                    visit: $ctx.execute
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                prepare: null,
+                intake: $ctx.run,
+                visit: null
+            }}
+        />
+    </If>
+
+    <If on={$in.visit != null}>
+        <Call module="../../function/visit/execute" in={$in.visit} />
+
+        <Return
+            value={{
+                prepare: null,
+                intake: null,
+                visit: $ctx.execute
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            prepare: null,
+            intake: null,
+            visit: null
+        }}
+    />
+</Module>

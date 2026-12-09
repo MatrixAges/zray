@@ -1,5 +1,7 @@
 import type { Cell } from "../../function/updates/model"
-import type { Cursor, Replacements } from "../../replay/shortcut/model"
+import type { Restored } from "../../memo/restore/model"
+import type { PlanReads } from "../../replay/shortcut/model"
+import type { Hit, Tables as ScanTables } from "../../replay/shortcut/scan/model"
 import type {
     Buffers,
     Feedback,
@@ -23,9 +25,7 @@ export enum Step {
     BeginRound,
     VisitBatch,
     FinishRound,
-    ScanReplay,
-    RecoverVisit,
-    PublishReplay
+    RecoverVisit
 }
 
 export type Request = {
@@ -41,9 +41,10 @@ export type Request = {
     queued_bodies?: u64[],
     dequeued_bodies?: u64[],
     plan_writes?: PlanWrite[],
-    cursor?: Cursor,
-    recovered?: u32,
-    replacements?: Replacements
+    digest?: u8[],
+    hits?: Hit[],
+    cleared?: u8[],
+    restored?: Restored
 }
 
 export type Result = {
@@ -54,7 +55,7 @@ export type Result = {
     current_guarantees: u8[],
     demand_guarantees: u8[],
     feedbacks?: Feedback[],
-    cursor: Cursor,
-    replacements: Replacements,
-    recovered?: u32
+    recovered?: u32,
+    shortcut_tables?: ScanTables,
+    replacement_plans?: PlanReads
 }

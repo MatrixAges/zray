@@ -3,6 +3,7 @@
 > **上位规范**：[自举完成标准](../rules/自举完成标准.md) · [工程执行与自举迁移方法](../WAY.md) · [分包自举计划总览](自举执行计划/README.md) · [越界写法治理清单](自举执行计划/越界写法治理清单.md)
 > **启动前提**：原则上在 [todos_diagnosis.md](todos_diagnosis.md) 整改主干完成（尤其是 Stage 2 平铺值布局 + Stage 4 `Map<K,V>`/`Set<K>`/递归类型/`slice` 就绪）后全面启动；其中不依赖新特性的 `SH-Phase 1` 小包试点与 `SH-Phase 0` 清零可按需穿插。
 > **使用说明**：本清单仅记录终局自举的整体任务、前置依赖、保留边界与任务状态（`[ ]` / `[x]`），不记录波次编号、执行流水账或验收日志（执行档案见 [自举执行计划](自举执行计划/README.md)）；发现任务不合理或边界调整时直接修改对应条目，完成后勾选 `[x]`。
+> **终局薄宿主边界实证结论**：经对 `cli`（5.7kL）、`genz` 非 `uniqueness` 子目录（6.1kL）、`zx/modules` + `zx/ir`（8.5kL）、`rx/analysis/project/{mixed,history,constraints,source_graph}`（3.1kL）、`backends/zig` + `library` + `hardware`（3.9kL）及 `zx/frontend` + `zx/analysis`（2.8kL）合计 ~30,000L 现存生产 `.zig` 的实证盘点，上述域中 **97%+ 纯业务逻辑已全部自举至 RX/ZX**，余留代码主要为 FFI 列借用、`ArenaAllocator`/线程调度/`comptime` 类型反射及 OS/I/O 薄宿主接口。后续推进应聚焦架构级 `<Store>`/宿主收口、可整文件物理删除的高内聚切口及端到端 `zray -> bin` 100x 冷耗时与峰值 RSS 优化（门禁实证门槛 `PROD_ZIG_NET <= -150` + `DELETED_PROD_ZIG >= 2`）。
 
 ---
 
@@ -113,7 +114,7 @@ flowchart TD
     - [ ] **`SH-2.1`：AST 构建与表达式/值转换层迁入 RX/ZX（并行组：3 轨并行，前置：`SH-0` `[x]`）**
         - 执行条件：3 轨按子目录严格互斥拆分，总计约 4,500L，禁止跨轨修改共享 `node.zig` 签名（如需扩展接口，先单步对齐或留待 `SH-2.2`）。
         - [ ] **轨道 `SH2-A`：`genz/src/node/` 与 `render/builder` 收口（OWNS: `packages/genz/src/node`, `packages/genz/src/{render,node,builder}.zig`）**
-            - [ ] 将 `node/import_payloads.zig`（396L）、`columns.zig`（190L）等剩余节点模块的数据构造与校验迁入纯 ZX + `ast` 生成模型（`node/import_module.zig` 164L 与 `NodeModuleCommit` 已物理删除，`node/import_payloads.zig` `Plain.{bind,rollback}` 与 `node.zig` `BinaryOperator.spelling` 已清理）
+            - [ ] 将 `node/import_payloads.zig`（363L）、`columns.zig`（153L）等剩余节点模块的数据构造与校验迁入纯 ZX + `ast` 生成模型（`node/import_module.zig` 164L 与 `NodeModuleCommit` 已物理删除，`node/import_payloads.zig` `Plain.{bind,rollback}`、`node.zig` `BinaryOperator.spelling`、`columns.zig` 无调用 append 辅助及 `blocks.zig` 冗余 `parts` 参数已清理）
             - [ ] 收口 `render.zig`、`node.zig`、`builder.zig` 中非 I/O 的声明排序/分批/块折叠逻辑至 RX/ZX，物理删除已空置的 `.zig` 子模块（`render.zig` 已合并共享 `BorrowedAst`/`chunksForSpan` 去重 `-61L`）
         - [ ] **轨道 `SH2-B`：`genz/src/zx/{expressions,functions,statements,invocation,construction}` 迁入（OWNS: `packages/genz/src/zx/{expressions,functions,statements,invocation,construction}`）**
             - [ ] 将 `expressions/{evaluate,requests}.zig`、`functions/{body,scope,context}.zig` 的剩余桥接缩窄至纯 RX/ZX（`statements/traversal/host.zig` 205L、`scope.zig` 217L、`scope/reuse.zig` 96L、`growth.zig` 154L 与 `DirectAstRange`/`MembersGet`/`ExecuteStatementTraversal`/`LowerScopeBindings`/`ExecuteTaskStart`/`GrowthDelivery`/`AppendReferences`/`EntryFlags` 已吸收并物理删除；`shouldBorrowInput` 与 `ValueMode` 已并入 `LowerFunctionBody` 与 `module/workflow/execute/`）
@@ -124,8 +125,8 @@ flowchart TD
 
     - [ ] **`SH-2.2`：唯一性求解器与 `genz/zx` 核心层自举（并行组：3 轨并行，前置：`SH-2.1` `[x]`）**
         - 执行条件：`SH-2.1` 落地后推进；涉及核心分析器 `uniqueness` 与 `zx/` 主干。
-        - [ ] **轨道 `SH2-D`：`genz/src/zx/uniqueness/` 全面自举（3,347L / 18f，OWNS: `packages/genz/src/zx/uniqueness`, `packages/genz/src/analysis/uniqueness`）**
-            - [ ] 将 `driver.zig`、`visits.zig` 及摘要调度逻辑继续迁入纯 RX/ZX 拓扑求解流水线（`ahead.zig` 501L 与 `work.zig` 203L 已物理删除，`Revisions`/`Work` 调度与 `VisitBatch` 已并入 `UniquenessProgram` RX/ZX）
+        - [ ] **轨道 `SH2-D`：`genz/src/zx/uniqueness/` 全面自举（OWNS: `packages/genz/src/zx/uniqueness`, `packages/genz/src/analysis/uniqueness`）**
+            - [ ] 将 `driver.zig`、`visits.zig` 及摘要调度逻辑继续迁入纯 RX/ZX 拓扑求解流水线（`ahead.zig` 501L、`work.zig` 203L、`identity.zig` 113L 与 `row_output.zig` 56L 已物理删除，`Revisions`/`Work` 调度与 `VisitBatch` 已并入 `UniquenessProgram` RX/ZX，体访问与重用合流为 `UniquenessBodyVisit`/`UniquenessVisitReuse`，`UniquenessTypesIdentity`/`ContentIdentity`/`ReplayCreate`/`TraceAppend`/`TracePublication`/`ShortcutScan`/`ShortcutPublish`/`MemoWrite` 已退役或转为 `generated_genz_exports` 直调）
             - [ ] 仅保留极薄线程派发与原子状态数组读边界（严守保护目录 `analysis/uniqueness/atomic/` 红线），物理删除其余 `uniqueness/*.zig`
         - [ ] **轨道 `SH2-E`：`genz/src/zx/` 核心层清零（OWNS: `packages/genz/src/zx` 排除已分配子目录）**
             - [ ] 将 `expression_map.zig`、`types.zig`、`modules.zig`、`names.zig`、`references.zig`、`function_analysis/`、`render.zig`、`lower.zig` 等的核心映射/类型/导出组装逻辑完全收口至 `genz/src/analysis/`（`iteration.zig` 396L 与 `iteration/execution/frame.zig` 166L 已吸收并物理删除，`LowerLoop`/`LoopFields`/`StoreState`/`ExecuteLoopLayout`/`StableTypeNames`/`PublicExports`/`string_append_program_needs_growth`/`reference_thread`/`scalar_type`/`borrow_eligible_input` 已退役）

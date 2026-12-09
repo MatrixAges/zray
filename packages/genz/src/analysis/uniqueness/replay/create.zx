@@ -1,0 +1,33 @@
+import changes from "./changes"
+import compatible from "./compatible"
+import matched from "./matched"
+
+import type { Input, State } from "./model"
+
+export type Output = State
+
+export default function (in: Input): Output {
+    if (!matched(in)) {
+        return {
+            following: false,
+            changed: []
+        }
+    }
+
+    const diff = changes(in)
+
+    if (compatible({
+        source: in,
+        changed: diff
+    })) {
+        return {
+            following: true,
+            changed: diff
+        }
+    }
+
+    return {
+        following: false,
+        changed: []
+    }
+}

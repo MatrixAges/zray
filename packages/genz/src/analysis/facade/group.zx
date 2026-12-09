@@ -1,7 +1,7 @@
 import { Request } from "./analysis_model"
 
 export enum Group {
-    UniquenessReplay,
+    UniquenessMemoDiskInspect,
     UniquenessVisit,
     UniquenessProgram,
     FunctionFacts,
@@ -16,21 +16,10 @@ export type Output = Group
 export default function group(in: Input): Output {
     return match in {
         Request.FunctionFacts(_) => Group.FunctionFacts,
-        Request.UniquenessTypesIdentity(_) => Group.UniquenessReplay,
-        Request.UniquenessContentIdentity(_) => Group.UniquenessReplay,
         Request.UniquenessPrepareProgram(_) => Group.UniquenessVisit,
-        Request.UniquenessReplayCreate(_) => Group.UniquenessReplay,
-        Request.UniquenessTraceAppend(_) => Group.UniquenessReplay,
-        Request.UniquenessTracePublication(_) => Group.UniquenessReplay,
-        Request.UniquenessShortcutScan(_) => Group.UniquenessReplay,
-        Request.UniquenessShortcutPublish(_) => Group.UniquenessReplay,
-        Request.UniquenessMemoDiskInspect(_) => Group.UniquenessReplay,
-        Request.UniquenessMemoWrite(_) => Group.UniquenessReplay,
-        Request.UniquenessVisitIntake(_) => Group.UniquenessVisit,
+        Request.UniquenessMemoDiskInspect(_) => Group.UniquenessMemoDiskInspect,
+        Request.UniquenessBodyVisit(_) => Group.UniquenessVisit,
         Request.UniquenessVisitReuse(_) => Group.UniquenessVisit,
-        Request.UniquenessVisitAdoptPlan(_) => Group.UniquenessVisit,
-        Request.UniquenessFunctionVisit(_) => Group.UniquenessVisit,
-        Request.UniquenessFunctionPrepare(_) => Group.UniquenessVisit,
         Request.UniquenessProgram(_) => Group.UniquenessProgram,
         Request.InlinePrepare(_) => Group.Lowering,
         Request.InlinePublish(_) => Group.Lowering,

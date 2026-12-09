@@ -2,7 +2,6 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const Analysis = @import("../root.zig");
-const Identity = @import("../identity.zig");
 const Trace = @import("../trace.zig");
 const Bodies = @import("bodies.zig");
 const Storage = @import("../summaries.zig").Storage;
@@ -17,9 +16,7 @@ const Request = zx.facade.DerefField(Pending, "request");
 const Reply = zx.facade.DerefField(Progress, "reply");
 
 pub const RoundKind = zx.facade.DerefOptionalField(Request, "kind");
-const Cursor = zx.facade.DerefField(Reply, "cursor");
 const Feedback = std.meta.Elem(zx.facade.DerefOptionalField(Reply, "feedbacks"));
-const Replacements = zx.facade.DerefField(Reply, "replacements");
 const RevisionsView = zx.facade.DerefField(Reply, "settled_revs");
 const Dispatch = zx.facade.DerefField(ProgramInput, "dispatch");
 const Buffers = zx.facade.DerefField(Reply, "queue");
@@ -49,7 +46,7 @@ pub fn run(ctx: *Context, preparation: Preparation) Error!Result {
     ctx.summaries.* = prepared.summaries;
 
     const identities = if (prepared.keys.program) |shared|
-        try Identity.bodies(ctx.temporary, preparation.program, ctx.calls.active, shared[0..@sizeOf(Trace.Digest)], preparation.basis.contents)
+        try Analysis.Basis.bodyHashes(ctx.temporary, preparation.program, ctx.calls.active, shared[0..@sizeOf(Trace.Digest)], preparation.basis.contents)
 
     else
         &.{};
@@ -78,11 +75,18 @@ pub fn run(ctx: *Context, preparation: Preparation) Error!Result {
         .layout = zx.facade.ref(@FieldType(Dispatch, "layout"), &layout),
     };
 
+    var shortcut_state: ShortcutState = .{};
+
     const input: ProgramInput = .{
         .following = ctx.replay.trace != null,
         .recording = ctx.replay.recording != null,
         .graph = zx.facade.ref(@FieldType(ProgramInput, "graph"), &graph_val),
         .dispatch = zx.facade.ref(@FieldType(ProgramInput, "dispatch"), &dispatch_val),
+        .shortcut = if (ctx.replay.trace) |trace| blk: {
+            shortcut_state.bindAll(ctx, trace);
+
+            break :blk zx.facade.ref(@FieldType(ProgramInput, "shortcut"), &shortcut_state.config_val);
+        } else null,
     };
 
     const commit = execute: {
@@ -100,7 +104,16 @@ pub fn run(ctx: *Context, preparation: Preparation) Error!Result {
         defer for (&batch_arenas) |*arena| arena.deinit();
 
         var scope: zx.memory.ArenaScope = .{ .active = temporary };
-        var host: Host = .{ .frame = &frame, .temporary = temporary, .scope = &scope, .step_arenas = &step_arenas, .batch_arenas = &batch_arenas };
+
+        var host: Host = .{
+            .frame = &frame,
+            .temporary = temporary,
+            .scope = &scope,
+            .step_arenas = &step_arenas,
+            .batch_arenas = &batch_arenas,
+            .shortcut = if (ctx.replay.trace != null) &shortcut_state else null,
+        };
+
         var request: ProgramRun = .{ .source = zx.facade.ref(@FieldType(ProgramRun, "source"), &input), .progress = null };
         var outcome = try stepProgram(scope.allocator(), request);
 
@@ -110,6 +123,24 @@ pub fn run(ctx: *Context, preparation: Preparation) Error!Result {
 
             request.progress = zx.facade.ref(@FieldType(ProgramRun, "progress"), &prog);
             outcome = try stepProgram(scope.allocator(), request);
+        }
+
+        if (outcome.shortcut_plans) |plans| {
+            if (outcome.shortcut_digest) |digest| @memcpy(&ctx.memo.key, digest);
+            if (outcome.shortcut_hits) |hits| Replay.markHits(ctx.memo, hits);
+
+            frame.result = try Replay.copyPlans(ctx.allocator, plans);
+            const trace = &ctx.memo.trace.?;
+
+            if (outcome.shortcut_replacements) |replacements| {
+                const planned = ctx.memo.planned.values.items;
+
+                for (replacements.visits, replacements.rows) |visit, row| {
+                    trace.planned.entries.items[visit].value = planned[row];
+                }
+            }
+
+            @memcpy(trace.identities, ctx.replay.identities);
         }
 
         break :execute outcome.commit.?;
@@ -135,13 +166,12 @@ const Host = struct {
     scope: *zx.memory.ArenaScope,
     step_arenas: *[2]std.heap.ArenaAllocator,
     batch_arenas: *[2]std.heap.ArenaAllocator,
+    shortcut: ?*ShortcutState = null,
     step_slot: u1 = 0,
     current_kind: ?RoundKind = null,
     settled_revs_view: RevisionsView = .{ .epoch = 1, .inputs = &.{}, .outputs = &.{}, .visited = &.{} },
     demanded_revs_view: RevisionsView = .{ .epoch = 1, .inputs = &.{}, .outputs = &.{}, .visited = &.{} },
     const empty_queue: Buffers = .{ .queued = &.{} };
-    const empty_cursor: Cursor = .{ .body = 0, .visit = 0, .phase = .Start };
-    const empty_repl: Replacements = .{ .visits = &.{}, .rows = &.{} };
 
     fn emptyReply(host: *Host) Reply {
         var reply: Reply = .{
@@ -152,9 +182,9 @@ const Host = struct {
             .current_guarantees = host.frame.ctx.summaries.storage.?.guarantees,
             .demand_guarantees = &.{},
             .feedbacks = null,
-            .cursor = zx.facade.ref(@FieldType(Reply, "cursor"), &empty_cursor),
-            .replacements = zx.facade.ref(@FieldType(Reply, "replacements"), &empty_repl),
             .recovered = null,
+            .shortcut_tables = null,
+            .replacement_plans = null,
         };
 
         host.syncRevs(&reply);
@@ -182,6 +212,9 @@ const Host = struct {
 
         switch (effect.step) {
             .OpenRounds => {
+                if (effect.cleared) |cleared| @memcpy(ctx.summaries.storage.?.demands, cleared);
+                if (effect.hits) |hits| Replay.markHits(ctx.memo, hits);
+                if (frame.active == .replay) frame.close();
                 try ctx.prepareWorkers();
 
                 var memo_rows: Analysis.Memo.BodyRows = undefined;
@@ -401,45 +434,40 @@ const Host = struct {
 
                 return next;
             },
-            .ScanReplay, .RecoverVisit, .PublishReplay => {
-                switch (effect.step) {
-                    .ScanReplay => {
-                        const cursor: Cursor = zx.facade.val(effect.cursor.?);
+            .RecoverVisit => {
+                if (frame.active != .replay) frame.active = .{ .replay = .{
+                    .scratch = .init(ctx.workspace),
+                    .prepare_scratch = .init(ctx.workspace),
+                } };
 
-                        if (cursor.phase == .Start) frame.active = .{ .replay = .{
-                            .scratch = .init(ctx.workspace),
-                            .prepare_scratch = .init(ctx.workspace),
-                        } };
+                if (!frame.active.replay.scratch.reset(.{ .retain_with_limit = 4 << 20 })) return error.OutOfMemory;
+                if (effect.cleared) |cleared| @memcpy(ctx.summaries.storage.?.demands, cleared);
+                if (effect.digest) |digest| @memcpy(&ctx.memo.key, digest);
+                if (effect.hits) |hits| Replay.markHits(ctx.memo, hits);
 
-                        const scan = try frame.active.replay.advance(ctx, &cursor, effect.recovered);
-                        const position = try host.temporary.create(Cursor);
-                        position.* = zx.columns.view(Cursor, scan.cursor);
-                        next.cursor = zx.facade.ref(@FieldType(Reply, "cursor"), position);
+                if (effect.restored) |restored| {
+                    const summaries = ctx.summaries;
 
-                        if (scan.replacements.rows.len != 0 and position.phase != .Reject) {
-                            const replacements = try host.temporary.create(Replacements);
+                    Analysis.Summaries.Updates.commit(summaries.input, summaries.output, restored.facts);
+                    Analysis.Summaries.Updates.commit(summaries.inputs, summaries.outputs, restored.wants);
 
-                            replacements.* = .{
-                                .visits = try host.temporary.dupe(u32, scan.replacements.visits),
-                                .rows = try host.temporary.dupe(u32, scan.replacements.rows),
-                            };
+                    frame.active.replay.growth = zx.columns.view(Analysis.Memo.GrowthRows, restored.growth);
+                } else {
+                    frame.active.replay.growth = .{};
+                }
 
-                            next.replacements = zx.facade.ref(@FieldType(Reply, "replacements"), replacements);
-                        }
+                next.recovered = switch (effect.kind.?) {
+                    inline else => |kind| try frame.active.replay.recover(Round.memoKind(kind), ctx, @intCast(effect.body.?)),
+                };
 
-                        if (position.phase == .Reject) frame.close();
-                    },
-                    .RecoverVisit => next.recovered = switch (effect.kind.?) {
-                        inline else => |kind| try frame.active.replay.recover(Round.memoKind(kind), ctx, @intCast(effect.body.?)),
-                    },
-                    .PublishReplay => {
-                        frame.result = try Replay.Publication.apply(ctx, zx.facade.val(effect.replacements.?));
+                if (host.shortcut) |shortcut| {
+                    shortcut.bindTables(ctx, &ctx.memo.trace.?);
 
-                        frame.close();
+                    next.shortcut_tables = zx.facade.ref(@FieldType(Reply, "shortcut_tables"), &shortcut.tables_val);
 
-                        return next;
-                    },
-                    else => unreachable,
+                    shortcut.bindReplacementPlans(ctx.memo);
+
+                    next.replacement_plans = zx.facade.ref(@FieldType(Reply, "replacement_plans"), &shortcut.replacement_plans_val);
                 }
             },
         }
@@ -508,20 +536,11 @@ const Round = struct {
 const Replay = struct {
     const compute = @import("visits.zig").Analysis;
     const Memo = @import("../memo.zig");
-    const Growth = @import("../row_output.zig").Growth;
+    const Function = @import("../function.zig");
 
     scratch: std.heap.ArenaAllocator,
     prepare_scratch: std.heap.ArenaAllocator,
-    growth: Growth.Rows = undefined,
-    pub fn advance(self: *Replay, ctx: *Context, cursor: *const Cursor, recovered: ?u32) Error!Scan.scanning.ValueOutput {
-        if (!self.scratch.reset(.{ .retain_with_limit = 4 << 20 })) return error.OutOfMemory;
-
-        const result = try Scan.advance(ctx, &ctx.memo.trace.?, self.scratch.allocator(), cursor, recovered);
-
-        self.growth = if (result.restored) |restored| zx.columns.view(Growth.Rows, restored.growth) else .{};
-
-        return result;
-    }
+    growth: Memo.GrowthRows = .{},
     pub fn recover(self: *Replay, comptime kind: Memo.Kind, ctx: *Context, body: usize) Error!u32 {
         const result = try compute.run(kind, false, .{
             .bodies = ctx.bodies,
@@ -539,156 +558,135 @@ const Replay = struct {
 
         return result.row.?;
     }
-    const Publication = struct {
-        const Function = @import("../function.zig");
-        const Reads = Trace.OrderedRows.Binding("planned");
-        const publishing = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessShortcutPublish", "uniqueness_shortcut_publish");
-        const Input = zx.facade.DerefOne(publishing.Input);
 
-        pub fn apply(ctx: *Context, replacements: Replacements) Error!Result {
-            const trace = &ctx.memo.trace.?;
-            const replay = ctx.replay;
-            const plans = ctx.memo.planned.values.items;
-            const allocator = ctx.allocator;
-            var recorded: Reads = undefined;
-            var replacement: Reads = undefined;
-            const View = zx.facade.DerefField(Input, "recorded");
-            const rec_v = recorded.bind(View, &.{"value"}, trace.planned.entries.items);
-            const rep_v = replacement.bind(View, &.{}, plans);
+    fn markHits(memo: *Memo, hits: anytype) void {
+        for (hits) |hit| switch (hit.phase) {
+            .Settled => memo.settled.values.items[hit.row].used = true,
+            .Demanded => memo.demanded.values.items[hit.row].used = true,
+            .Planned => memo.planned.values.items[hit.row].used = true,
+            else => unreachable,
+        };
+    }
+    fn copyPlans(allocator: std.mem.Allocator, ready: anytype) Error!Result {
+        const functions = try allocator.alloc(Function.Plan, ready.functions.len);
 
-            const input: Input = .{
-                .planned = trace.planned.starts,
-                .order = trace.planned.order,
-                .changed = replay.changed,
-                .recorded = zx.facade.ref(@FieldType(Input, "recorded"), &rec_v),
-                .replacements = zx.facade.ref(@FieldType(Input, "replacements"), &rep_v),
-                .replacement_rows = replacements.rows,
-            };
+        for (functions, ready.functions) |*target, raw| target.* = try copyPlan(allocator, raw);
 
-            const result = publishing.executeCanonical(allocator, input) catch |err| switch (@as(anyerror, err)) {
-                error.OutOfMemory, error.Overflow => return error.OutOfMemory,
-                else => unreachable,
-            };
+        return .{ .functions = functions, .entry = try copyPlan(allocator, ready.entry) };
+    }
+    fn copyPlan(allocator: std.mem.Allocator, raw: anytype) Error!Function.Plan {
+        const paths = try allocator.alloc([]const u32, raw.renewals.paths.len);
 
-            const functions = try allocator.alloc(Function.Plan, result.functions.len);
+        for (paths, raw.renewals.paths) |*dst, src| dst.* = try allocator.dupe(u32, src);
 
-            for (functions, result.functions) |*target, plan| target.* = Function.Plan.fromColumns(plan);
+        return .{
+            .flags = try allocator.dupe(Function.Flags, std.mem.bytesAsSlice(Function.Flags, raw.flags)),
+            .renewals = .{ .keys = try allocator.dupe(u64, raw.renewals.keys), .paths = paths },
+            .transfers = try allocator.dupe(u64, raw.transfers),
+            .slot_first = try allocator.dupe(u32, raw.slot_first),
+        };
+    }
+};
 
-            for (replacements.visits, replacements.rows) |visit, row| {
-                trace.planned.entries.items[visit].value = plans[row];
-            }
+const ShortcutState = struct {
+    const Shortcut = zx.facade.DerefOptionalField(ProgramInput, "shortcut");
+    const Tables = zx.facade.DerefField(Shortcut, "tables");
+    const Recovery = zx.facade.DerefField(Shortcut, "recovery");
+    const Settlement = zx.facade.DerefField(Tables, "settled");
+    const Demand = zx.facade.DerefField(Tables, "demanded");
+    const Index = zx.facade.DerefField(Settlement, "index");
+    const PlanReads = zx.facade.DerefField(Shortcut, "recorded_plans");
+    const Views = Trace.OrderedRows;
 
-            @memcpy(trace.identities, replay.identities);
+    settled_col: zx.memory.ListColumn = undefined,
+    demanded_col: zx.memory.ListColumn = undefined,
+    planned_col: zx.memory.ListColumn = undefined,
+    prev_settled: Views.Binding("settled") = undefined,
+    curr_settled: Views.Binding("settled") = undefined,
+    prev_demanded: Views.Binding("demanded") = undefined,
+    curr_demanded: Views.Binding("demanded") = undefined,
+    recorded_plans_bind: Views.Binding("planned") = undefined,
+    replacement_plans_bind: Views.Binding("planned") = undefined,
+    s_idx: Index = undefined,
+    d_idx: Index = undefined,
+    p_idx: Index = undefined,
+    s_tr: zx.facade.DerefField(Settlement, "trace") = undefined,
+    s_me: zx.facade.DerefField(Settlement, "memo") = undefined,
+    s_val: Settlement = undefined,
+    d_tr: zx.facade.DerefField(Demand, "trace") = undefined,
+    d_me: zx.facade.DerefField(Demand, "memo") = undefined,
+    d_val: Demand = undefined,
+    tables_val: Tables = undefined,
+    rec_val: Recovery = undefined,
+    recorded_plans_val: PlanReads = undefined,
+    replacement_plans_val: PlanReads = undefined,
+    config_val: Shortcut = undefined,
+    fn bindAll(self: *ShortcutState, ctx: *Context, trace: *const Trace) void {
+        const storage = ctx.summaries.storage.?;
 
-            return .{ .functions = functions, .entry = Function.Plan.fromColumns(result.entry) };
-        }
-    };
-    const Scan = struct {
-        const updates = @import("../summaries.zig").Updates;
-        const scanning = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessShortcutScan", "uniqueness_shortcut_scan");
-        const Input = zx.facade.DerefOne(scanning.Input);
-        const ReplayIn = zx.facade.DerefField(Input, "replay");
-        const Tables = zx.facade.DerefField(Input, "tables");
-        const Recovery = zx.facade.DerefField(Input, "recovery");
-        const Settlement = zx.facade.DerefField(Tables, "settled");
-        const Demand = zx.facade.DerefField(Tables, "demanded");
-        const Index = zx.facade.DerefField(Settlement, "index");
-        const Views = Trace.OrderedRows;
+        self.bindTables(ctx, trace);
 
-        pub fn advance(ctx: *Context, trace: *const Trace, scratch: std.mem.Allocator, cursor: *const Cursor, recovered: ?u32) Error!scanning.ValueOutput {
-            var settled: zx.memory.ListColumn = undefined;
-            var demanded: zx.memory.ListColumn = undefined;
-            var planned: zx.memory.ListColumn = undefined;
-            var previous_settled: Views.Binding("settled") = undefined;
-            var current_settled: Views.Binding("settled") = undefined;
-            var previous_demanded: Views.Binding("demanded") = undefined;
-            var current_demanded: Views.Binding("demanded") = undefined;
-            const storage = ctx.summaries.storage.?;
+        self.rec_val = .{ .callees = ctx.bodies.callees, .layout = zx.columns.pointer(@FieldType(Recovery, "layout"), storage.layout) };
+        self.recorded_plans_val = self.recorded_plans_bind.bind(PlanReads, &.{"value"}, trace.planned.entries.items);
 
-            const replay_val: ReplayIn = .{
-                .active = ctx.calls.active,
-                .settled = trace.settled.starts,
-                .demanded = trace.demanded.starts,
-                .planned = trace.planned.starts,
-                .changed = ctx.replay.changed,
-                .demand_count = storage.demands.len,
-                .cursor = zx.columns.pointer(@FieldType(ReplayIn, "cursor"), cursor),
-            };
+        self.bindReplacementPlans(ctx.memo);
 
-            const s_idx = bindIndex(&settled, &ctx.memo.settled, trace.settled);
-            const s_tr = previous_settled.bind(zx.facade.DerefField(Settlement, "trace"), &.{"value"}, trace.settled.entries.items);
-            const s_me = current_settled.bind(zx.facade.DerefField(Settlement, "memo"), &.{}, ctx.memo.settled.values.items);
+        self.config_val = .{
+            .tables = zx.facade.ref(@FieldType(Shortcut, "tables"), &self.tables_val),
+            .recovery = zx.facade.ref(@FieldType(Shortcut, "recovery"), &self.rec_val),
+            .demand_count = storage.demands.len,
+            .trace_settled = trace.settled.starts,
+            .trace_demanded = trace.demanded.starts,
+            .trace_planned = trace.planned.starts,
+            .changed = ctx.replay.changed,
+            .recorded_plans = zx.facade.ref(@FieldType(Shortcut, "recorded_plans"), &self.recorded_plans_val),
+            .replacement_plans = zx.facade.ref(@FieldType(Shortcut, "replacement_plans"), &self.replacement_plans_val),
+        };
+    }
 
-            const s_val: Settlement = .{
-                .index = zx.facade.ref(@FieldType(Settlement, "index"), &s_idx),
-                .trace = zx.facade.ref(@FieldType(Settlement, "trace"), &s_tr),
-                .memo = zx.facade.ref(@FieldType(Settlement, "memo"), &s_me),
-            };
+    fn bindTables(self: *ShortcutState, ctx: *Context, trace: *const Trace) void {
+        self.s_idx = bindIndex(&self.settled_col, &ctx.memo.settled, trace.settled);
+        self.s_tr = self.prev_settled.bind(zx.facade.DerefField(Settlement, "trace"), &.{"value"}, trace.settled.entries.items);
+        self.s_me = self.curr_settled.bind(zx.facade.DerefField(Settlement, "memo"), &.{}, ctx.memo.settled.values.items);
 
-            const d_idx = bindIndex(&demanded, &ctx.memo.demanded, trace.demanded);
-            const d_tr = previous_demanded.bind(zx.facade.DerefField(Demand, "trace"), &.{"value"}, trace.demanded.entries.items);
-            const d_me = current_demanded.bind(zx.facade.DerefField(Demand, "memo"), &.{}, ctx.memo.demanded.values.items);
+        self.s_val = .{
+            .index = zx.facade.ref(@FieldType(Settlement, "index"), &self.s_idx),
+            .trace = zx.facade.ref(@FieldType(Settlement, "trace"), &self.s_tr),
+            .memo = zx.facade.ref(@FieldType(Settlement, "memo"), &self.s_me),
+        };
 
-            const d_val: Demand = .{
-                .index = zx.facade.ref(@FieldType(Demand, "index"), &d_idx),
-                .trace = zx.facade.ref(@FieldType(Demand, "trace"), &d_tr),
-                .memo = zx.facade.ref(@FieldType(Demand, "memo"), &d_me),
-            };
+        self.d_idx = bindIndex(&self.demanded_col, &ctx.memo.demanded, trace.demanded);
+        self.d_tr = self.prev_demanded.bind(zx.facade.DerefField(Demand, "trace"), &.{"value"}, trace.demanded.entries.items);
+        self.d_me = self.curr_demanded.bind(zx.facade.DerefField(Demand, "memo"), &.{}, ctx.memo.demanded.values.items);
 
-            const p_idx = bindIndex(&planned, &ctx.memo.planned, trace.planned);
+        self.d_val = .{
+            .index = zx.facade.ref(@FieldType(Demand, "index"), &self.d_idx),
+            .trace = zx.facade.ref(@FieldType(Demand, "trace"), &self.d_tr),
+            .memo = zx.facade.ref(@FieldType(Demand, "memo"), &self.d_me),
+        };
 
-            const tables_val: Tables = .{
-                .settled = zx.facade.ref(@FieldType(Tables, "settled"), &s_val),
-                .demanded = zx.facade.ref(@FieldType(Tables, "demanded"), &d_val),
-                .planned = zx.facade.ref(@FieldType(Tables, "planned"), &p_idx),
-                .identities = std.mem.sliceAsBytes(ctx.bodies.identities),
-            };
+        self.p_idx = bindIndex(&self.planned_col, &ctx.memo.planned, trace.planned);
 
-            const rec_val: Recovery = .{
-                .callees = ctx.bodies.callees,
-                .layout = zx.columns.pointer(@FieldType(Recovery, "layout"), storage.layout),
-            };
+        self.tables_val = .{
+            .settled = zx.facade.ref(@FieldType(Tables, "settled"), &self.s_val),
+            .demanded = zx.facade.ref(@FieldType(Tables, "demanded"), &self.d_val),
+            .planned = zx.facade.ref(@FieldType(Tables, "planned"), &self.p_idx),
+            .identities = std.mem.sliceAsBytes(ctx.bodies.identities),
+        };
+    }
 
-            const input: Input = .{
-                .replay = zx.facade.ref(@FieldType(Input, "replay"), &replay_val),
-                .tables = zx.facade.ref(@FieldType(Input, "tables"), &tables_val),
-                .recovery = zx.facade.ref(@FieldType(Input, "recovery"), &rec_val),
-                .recovered = recovered,
-            };
+    fn bindReplacementPlans(self: *ShortcutState, memo: *const Analysis.Memo) void {
+        self.replacement_plans_val = self.replacement_plans_bind.bind(PlanReads, &.{}, memo.planned.values.items);
+    }
 
-            const result = scanning.executeCanonical(scratch, input) catch |err| switch (@as(anyerror, err)) {
-                error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-                else => std.debug.panic("ownership replay scan failed: {s}", .{@errorName(err)}),
-            };
+    fn bindIndex(states: *zx.memory.ListColumn, table: anytype, visits: anytype) Index {
+        states.* = zx.memory.borrowSliceColumn(&.{"state"}, visits.entries.items);
 
-            if (result.cleared) |cleared| @memcpy(storage.demands, cleared);
-            if (result.digest) |digest| @memcpy(&ctx.memo.key, digest);
-
-            for (result.hits) |hit| switch (hit.phase) {
-                .Settled => ctx.memo.settled.values.items[hit.row].used = true,
-                .Demanded => ctx.memo.demanded.values.items[hit.row].used = true,
-                .Planned => ctx.memo.planned.values.items[hit.row].used = true,
-                else => unreachable,
-            };
-
-            if (result.restored) |restored| {
-                const summaries = ctx.summaries;
-
-                updates.commit(summaries.input, summaries.output, restored.facts);
-                updates.commit(summaries.inputs, summaries.outputs, restored.wants);
-            }
-
-            return result;
-        }
-        fn bindIndex(states: *zx.memory.ListColumn, table: anytype, visits: anytype) Index {
-            states.* = zx.memory.borrowSliceColumn(&.{"state"}, visits.entries.items);
-
-            return .{
-                .keys = std.mem.sliceAsBytes(table.keys.items),
-                .buckets = table.buckets,
-                .states = zx.columns.pointer(@FieldType(Index, "states"), @as(*const zx.memory.ListColumn, states)),
-                .order = visits.order,
-            };
-        }
-    };
+        return .{
+            .keys = std.mem.sliceAsBytes(table.keys.items),
+            .buckets = table.buckets,
+            .states = zx.columns.pointer(@FieldType(Index, "states"), @as(*const zx.memory.ListColumn, states)),
+            .order = visits.order,
+        };
+    }
 };

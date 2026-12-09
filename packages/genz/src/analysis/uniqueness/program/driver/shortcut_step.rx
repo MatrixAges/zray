@@ -1,0 +1,93 @@
+<Module>
+    <Type from="model" as="Driver" />
+    <Type from="effect" as="Effect" />
+    <Type from="../../replay/shortcut/model" as="Shortcut" />
+
+    <Args in={Driver.ShortcutStep} out={Driver.ResultStep} />
+
+    <If on={$in.scan.cursor.phase == Shortcut.Phase.Reject}>
+        <Call
+            module="open_rounds"
+            in={$in.source.pick([
+                "graph",
+                "dispatch"
+            ])}
+        />
+
+        <Return
+            value={{
+                pending: {
+                    ...$ctx.open_rounds,
+                    request: {
+                        ...$ctx.open_rounds.request,
+                        cleared: $in.scan.cleared,
+                        hits: $in.scan.hits
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        fn="../../replay/shortcut/collect_replacements"
+        in={{
+            batches: $in.batches,
+            batch: $in.scan.replacements
+        }}
+    />
+
+    <If on={$in.scan.cursor.phase == Shortcut.Phase.Done}>
+        <Call
+            fn="../../replay/shortcut/join_replacements"
+            in={$ctx.collect_replacements}
+        />
+
+        <Call
+            fn="../../replay/shortcut/plans"
+            in={{
+                planned: $in.shortcut.trace_planned,
+                changed: $in.shortcut.changed,
+                order: $in.shortcut.tables.planned.order,
+                recorded: $in.shortcut.recorded_plans,
+                replacements:
+                    $in.replacement_plans ?? $in.shortcut.replacement_plans,
+                replacement_rows: $ctx.join_replacements.rows
+            }}
+        />
+
+        <Return
+            value={{
+                commit: false,
+                shortcut_plans: $ctx.plans,
+                shortcut_replacements: $ctx.join_replacements,
+                shortcut_digest: $in.scan.digest,
+                shortcut_hits: $in.scan.hits
+            }}
+        />
+    </If>
+
+    <Call
+        fn="../../replay/shortcut/recovery_kind"
+        in={$in.scan.cursor.phase}
+    />
+
+    <Return
+        value={{
+            pending: {
+                request: {
+                    step: Effect.Step.RecoverVisit,
+                    kind: $ctx.recovery_kind,
+                    body: $in.scan.cursor.body,
+                    digest: $in.scan.digest,
+                    hits: $in.scan.hits,
+                    cleared: $in.scan.cleared,
+                    restored: $in.scan.restored
+                },
+                replay: {
+                    position: $in.scan.cursor,
+                    batches: $ctx.collect_replacements
+                }
+            }
+        }}
+    />
+</Module>

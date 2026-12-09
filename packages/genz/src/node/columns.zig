@@ -36,10 +36,6 @@ pub fn Columns(comptime Value: type, comptime Layout: type, comptime path: []con
         pub fn reserve(self: *Self, allocator: std.mem.Allocator, additional: usize) std.mem.Allocator.Error!void {
             inline for (names) |name| try @field(self.fields, name).reserve(allocator, additional);
         }
-
-        pub fn append(self: *Self, value: Value) void {
-            inline for (names) |name| @field(self.fields, name).append(@field(value, name));
-        }
         pub fn get(self: *const Self, index: usize) Value {
             var result: Value = undefined;
 
@@ -66,11 +62,6 @@ fn Scalar(comptime Value: type, comptime Element: type) type {
         pub fn reserve(self: *Self, allocator: std.mem.Allocator, additional: usize) std.mem.Allocator.Error!void {
             try self.values.ensureUnusedCapacity(allocator, additional);
         }
-
-        pub fn append(self: *Self, value: Value) void {
-            self.values.appendAssumeCapacity(if (Value == Element) value else @as(*const Element, @ptrCast(&value)).*);
-        }
-
         pub fn get(self: *const Self, index: usize) Value {
             const item = &self.values.items[index];
 
@@ -144,36 +135,6 @@ pub fn Rows(comptime Row: type, comptime Layout: type) type {
 
             return result;
         }
-        pub fn append(self: *Self, allocator: std.mem.Allocator, value: Row) std.mem.Allocator.Error!u32 {
-            const id: u32 = @intCast(self.tags.items.len);
-
-            try self.reserveHeaders(allocator, 1);
-            try self.appendAssumeHeaderCapacity(allocator, value);
-
-            return id;
-        }
-        pub fn reserveHeaders(self: *Self, allocator: std.mem.Allocator, additional: usize) std.mem.Allocator.Error!void {
-            if (additional > std.math.maxInt(u32) - self.tags.items.len) return error.OutOfMemory;
-            try self.tags.ensureUnusedCapacity(allocator, additional);
-            try self.offsets.ensureUnusedCapacity(allocator, additional);
-        }
-        pub fn appendAssumeHeaderCapacity(self: *Self, allocator: std.mem.Allocator, value: Row) std.mem.Allocator.Error!void {
-            switch (value) {
-                inline else => |payload, selected| {
-                    const name = @tagName(selected);
-                    const tag = @field(Tag, view.pascal(name));
-                    const items = &@field(self.payloads, name);
-                    const index: u32 = @intCast(items.count());
-
-                    try items.reserve(allocator, 1);
-
-                    items.append(payload);
-                    self.tags.appendAssumeCapacity(tag);
-                    self.offsets.appendAssumeCapacity(index);
-                },
-            }
-        }
-
         pub fn get(self: *const Self, id: u32) Row {
             const offset = self.offsets.items[id];
 

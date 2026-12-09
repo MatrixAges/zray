@@ -1,5 +1,6 @@
 <Module>
     <Type from="driver/model" as="Driver" />
+    <Type from="../replay/shortcut/model" as="Shortcut" />
 
     <Args in={Driver.Run} out={Driver.ResultStep} />
 
@@ -15,16 +16,41 @@
         <Return value={$ctx.resume} />
     </If>
 
-    <If on={$in.source.following}>
-        <Call fn="../replay/shortcut/start_attempt" in={{}} />
-
-        <Call module="../replay/shortcut/attempt" />
-
-        <Return
-            value={{
-                pending: $ctx.attempt
+    <If on={$in.source.following && $in.source.shortcut != null}>
+        <Call
+            module="../replay/shortcut/scan/run"
+            in={{
+                replay: {
+                    active: $in.source.dispatch.active,
+                    settled: $in.source.shortcut.trace_settled,
+                    demanded: $in.source.shortcut.trace_demanded,
+                    planned: $in.source.shortcut.trace_planned,
+                    changed: $in.source.shortcut.changed,
+                    demand_count: $in.source.shortcut.demand_count,
+                    cursor: {
+                        body: 0,
+                        phase: Shortcut.Phase.Start,
+                        visit: 0
+                    }
+                },
+                tables: $in.source.shortcut.tables,
+                recovery: $in.source.shortcut.recovery,
+                recovered: null
             }}
         />
+
+        <Call
+            module="driver/shortcut_step"
+            in={{
+                source: $in.source,
+                shortcut: $in.source.shortcut,
+                scan: $ctx.run,
+                batches: [],
+                replacement_plans: null
+            }}
+        />
+
+        <Return value={$ctx.shortcut_step} />
     </If>
 
     <Call

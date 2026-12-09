@@ -3,7 +3,6 @@ const zx = @import("zx");
 const ir = @import("zx").ir;
 pub const Passes = @import("program/bodies.zig").Prepared.Facts;
 pub const PassesRef = *const Passes;
-pub const Table = enum(u8) { input, output, inputs, outputs };
 pub const Renewals = RenewalRows.Records;
 pub const Flags = packed struct(u8) { frontier: bool = false, retract: bool = false, in_place: bool = false, normalize: bool = false, renew: bool = false, grow: bool = false, lazy: bool = false, buffered: bool = false };
 
@@ -36,17 +35,22 @@ pub const Plan = struct {
         });
     }
     pub fn copy(self: Plan, allocator: std.mem.Allocator) std.mem.Allocator.Error!Plan {
-        const entry = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessVisitAdoptPlan", "uniqueness_visit_adopt_plan");
-        const rows = @import("row_output.zig");
+        const entry = zx.facade.OperationWith(@import("generated_genz_analysis_facade"), "UniquenessVisitReuse", "uniqueness_visit_reuse", .{ .wrap_out = true });
         const Input = zx.facade.DerefOne(entry.Input);
-        const src = self.columns(rows.Target(Input, "source"));
+        const PlanIn = zx.facade.DerefOptionalField(Input, "plan");
+        const src = self.columns(zx.facade.DerefField(PlanIn, "source"));
+        const plan_val: PlanIn = .{ .source = zx.facade.ref(@FieldType(PlanIn, "source"), &src), .memo = null };
 
-        const copied = try rows.Retain.retain(entry, allocator, Input{
-            .source = zx.facade.ref(@FieldType(Input, "source"), &src),
-            .memo = null,
-        });
+        const copied = (entry.executeValue(allocator, Input{
+            .settlement = null,
+            .demand = null,
+            .plan = zx.facade.ref(@FieldType(Input, "plan"), &plan_val),
+        }) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            else => std.debug.panic("ownership record retention failed: {s}", .{@errorName(err)}),
+        }).?;
 
-        return fromColumns(copied.plan);
+        return fromColumns(copied.plan.?);
     }
 };
 
@@ -55,13 +59,6 @@ pub const MarkColumns = struct {
     functions: []const u32 = &.{},
     slots: []const u32 = &.{},
     wants: []const u8 = &.{},
-};
-
-pub const ReadColumns = struct {
-    kinds: []const u8 = &.{},
-    functions: []const u32 = &.{},
-    slots: []const u32 = &.{},
-    values: []const u8 = &.{},
 };
 
 const RenewalRows = struct {

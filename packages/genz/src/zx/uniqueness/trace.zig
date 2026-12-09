@@ -52,8 +52,8 @@ pub const Replay = struct {
     /// Follows `previous` when it ran for the same program shape with every body calling the same functions, so the
     /// worklist meets the bodies in the same order as long as their results agree.
     pub fn init(allocator: std.mem.Allocator, backing: std.mem.Allocator, previous: ?*const Self, key: Digest, identities: []const Digest, callees: []const []const u32) std.mem.Allocator.Error!Replay {
-        const creating = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessReplayCreate", "uniqueness_replay_create");
-        const CreateInput = zx.facade.DerefOne(creating.Input);
+        const creating = @import("generated_genz_exports").uniqueness_replay_create;
+        const CreateInput = zx.facade.DerefOne(@typeInfo(@TypeOf(creating)).@"fn".param_types[1].?);
         const Prev = zx.facade.DerefOptionalField(CreateInput, "previous");
         const PrevCallees = zx.facade.DerefField(Prev, "callees");
         const prev_callees: PrevCallees = if (previous) |trace| .{ .starts = trace.callees.starts, .edges = trace.callees.edges } else undefined;
@@ -64,15 +64,13 @@ pub const Replay = struct {
             .callees = zx.facade.ref(@FieldType(Prev, "callees"), &prev_callees),
         } else undefined;
 
-        const input: CreateInput = .{
+        const state = zx.columns.invoke(creating, allocator, &CreateInput{
             .previous = if (previous != null) zx.facade.ref(@FieldType(CreateInput, "previous"), &prev_val) else null,
             .key = &key,
             .identities = std.mem.sliceAsBytes(identities),
             .callees = callees,
-        };
-
-        const state = @import("zx").columns.invoke(creating.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => return error.OutOfMemory,
+        }) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => unreachable,
         };
 
@@ -108,26 +106,34 @@ pub const Replay = struct {
     pub fn met(self: *Replay, comptime kind: Kind, index: usize, value: Memo.Result(kind), state: []const u8) std.mem.Allocator.Error!void {
         const recording = &self.recording.?;
         const history = if (self.trace) |previous| @field(previous, @tagName(kind)) else null;
-        var comparison: Recording.CompareRows(kind) = undefined;
-        const before_val = if (history != null and self.changed[index]) comparison.bind(history.?.entries.items, &value) else undefined;
-        const has_before = history != null and self.changed[index];
-        const sel_val = if (history) |visits| self.selection(Recording.Selection, kind, index, visits, true) else undefined;
+        var following = self.trace != null;
+        var next: ?u32 = null;
 
-        const comp_val: Recording.Comparison = .{
-            .settled = if (kind == .settled and has_before) zx.facade.ref(@FieldType(Recording.Comparison, "settled"), &before_val) else null,
-            .demanded = if (kind == .demanded and has_before) zx.facade.ref(@FieldType(Recording.Comparison, "demanded"), &before_val) else null,
-            .planned = if (kind == .planned and has_before) zx.facade.ref(@FieldType(Recording.Comparison, "planned"), &before_val) else null,
-        };
+        if (history) |visits| {
+            var comparison: Recording.CompareRows(kind) = undefined;
+            const has_before = self.changed[index];
+            const before_val = if (has_before) comparison.bind(visits.entries.items, &value) else undefined;
+            const sel_val = self.selection(Recording.Selection, kind, index, visits, true);
 
-        const input: Recording.Input = .{
-            .selection = if (history != null) zx.facade.ref(@FieldType(Recording.Input, "selection"), &sel_val) else null,
-            .comparison = zx.facade.ref(@FieldType(Recording.Input, "comparison"), &comp_val),
-        };
+            const comp_val: Recording.Comparison = .{
+                .settled = if (kind == .settled and has_before) zx.facade.ref(@FieldType(Recording.Comparison, "settled"), &before_val) else null,
+                .demanded = if (kind == .demanded and has_before) zx.facade.ref(@FieldType(Recording.Comparison, "demanded"), &before_val) else null,
+                .planned = if (kind == .planned and has_before) zx.facade.ref(@FieldType(Recording.Comparison, "planned"), &before_val) else null,
+            };
 
-        const result = Recording.writing.executeCanonical(self.allocator, input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-            else => unreachable,
-        };
+            const input: Recording.Input = .{
+                .selection = zx.facade.ref(@FieldType(Recording.Input, "selection"), &sel_val),
+                .comparison = zx.facade.ref(@FieldType(Recording.Input, "comparison"), &comp_val),
+            };
+
+            const result = zx.columns.invoke(Recording.writing, self.allocator, &input) catch |err| switch (@as(anyerror, err)) {
+                error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+                else => unreachable,
+            };
+
+            next = result.next;
+            following = result.following;
+        }
 
         const log = &@field(self, @tagName(kind));
 
@@ -139,12 +145,12 @@ pub const Replay = struct {
 
         errdefer owner.free(retained);
 
-        if (history) |visits| try self.advance(kind, index, visits.starts, result.next);
+        if (history) |visits| try self.advance(kind, index, visits.starts, next);
 
         log.owners.appendAssumeCapacity(@intCast(index));
         log.entries.appendAssumeCapacity(.{ .value = value, .state = retained });
 
-        if (!result.following) self.trace = null;
+        if (!following) self.trace = null;
     }
     /// The trace of this analysis, for the next one.
     pub fn finish(self: *Replay) std.mem.Allocator.Error!Self {
@@ -262,8 +268,8 @@ pub const OrderedRows = struct {
 };
 
 const Publication = struct {
-    const build = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessTracePublication", "uniqueness_trace_publication");
-    const Input = zx.facade.DerefOne(build.Input);
+    const build = @import("generated_genz_exports").uniqueness_trace_publication;
+    const Input = zx.facade.DerefOne(@typeInfo(@TypeOf(build)).@"fn".param_types[1].?);
     const Identities = zx.facade.DerefField(Input, "identities");
     const Graph = zx.facade.DerefField(Input, "graph");
 
@@ -286,7 +292,7 @@ const Publication = struct {
             .planned = replay.planned.owners.items,
         };
 
-        const built = zx.columns.invoke(build.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+        const built = zx.columns.invoke(build, allocator, &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => unreachable,
         };
@@ -304,12 +310,11 @@ const Publication = struct {
 };
 
 const Recording = struct {
-    const writing = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessTraceAppend", "uniqueness_trace_append");
-    const Input = zx.facade.DerefOne(writing.Input);
-    const target = @import("row_output.zig").Target;
+    const writing = @import("generated_genz_exports").uniqueness_trace_append;
+    const Input = zx.facade.DerefOne(@typeInfo(@TypeOf(writing)).@"fn".param_types[1].?);
     const views = OrderedRows;
-    const Comparison = target(Input, "comparison");
-    const Selection = target(Input, "selection");
+    const Comparison = zx.facade.DerefField(Input, "comparison");
+    const Selection = zx.facade.DerefOptionalField(Input, "selection");
 
     pub fn Log(comptime Value: type) type {
         return struct {
@@ -320,8 +325,8 @@ const Recording = struct {
     }
 
     fn CompareRows(comptime kind: Memo.Kind) type {
-        const Pair = target(Comparison, @tagName(kind));
-        const View = target(Pair, "left");
+        const Pair = zx.facade.DerefOptionalField(Comparison, @tagName(kind));
+        const View = zx.facade.DerefField(Pair, "left");
 
         return struct {
             left: views.Binding(@tagName(kind)),

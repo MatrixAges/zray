@@ -1,4 +1,15 @@
-import type { Cursor as Attempt } from "../../replay/shortcut/attempt_model"
+import type {
+    Attempt,
+    PlanReads,
+    PlansReady,
+    Replacements
+} from "../../replay/shortcut/model"
+import type {
+    Hit,
+    Output as ScanOutput,
+    Recovery as ScanRecovery,
+    Tables as ScanTables
+} from "../../replay/shortcut/scan/model"
 import type { Layout } from "../../summaries/model"
 import type { Input as CallGraph } from "../../topology/model"
 import type { Cursor as WorkCursor } from "../../work/model"
@@ -17,13 +28,26 @@ export enum Outcome {
     Exhausted
 }
 
+export type ShortcutConfig = {
+    tables: ScanTables,
+    recovery: ScanRecovery,
+    demand_count: u64,
+    trace_settled: u32[],
+    trace_demanded: u32[],
+    trace_planned: u32[],
+    changed: bool[],
+    recorded_plans: PlanReads,
+    replacement_plans: PlanReads
+}
+
 export type Input = {
     following: bool,
     recording: bool,
     graph: CallGraph,
     dispatch: Source.Omit("callers", "callees", "layers", "facts") & {
         layout: Layout
-    }
+    },
+    shortcut?: ShortcutConfig
 }
 
 export type Opening = Input.Pick("graph", "dispatch")
@@ -81,12 +105,24 @@ export type Run = {
 
 export type ResultStep = {
     pending?: Pending,
-    commit?: bool
+    commit?: bool,
+    shortcut_plans?: PlansReady,
+    shortcut_replacements?: Replacements,
+    shortcut_digest?: u8[],
+    shortcut_hits?: Hit[]
 }
 
 export type Resume = {
     source: Input,
     progress: Progress
+}
+
+export type ShortcutStep = {
+    source: Input,
+    shortcut: ShortcutConfig,
+    scan: ScanOutput,
+    batches: Replacements[],
+    replacement_plans?: PlanReads
 }
 
 export type OpenRound = {

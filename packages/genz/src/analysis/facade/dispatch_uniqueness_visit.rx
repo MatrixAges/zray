@@ -27,23 +27,23 @@
             </If>
         </Case>
 
-        <Case value={Facade.Op.UniquenessVisitIntake}>
+        <Case value={Facade.Op.UniquenessBodyVisit}>
             <Call
-                fn="analysis_tagged/uniqueness_visit/unwrap_uniqueness_visit_intake"
+                fn="analysis_tagged/uniqueness_visit/unwrap_uniqueness_body_visit"
                 in={$in}
             />
 
-            <If on={$ctx.unwrap_uniqueness_visit_intake != null}>
+            <If on={$ctx.unwrap_uniqueness_body_visit != null}>
                 <Call
-                    module="../uniqueness/program/visit/intake/run"
-                    in={$ctx.unwrap_uniqueness_visit_intake}
+                    module="../uniqueness/program/visit/body"
+                    in={$ctx.unwrap_uniqueness_body_visit}
                 />
 
                 <Call
-                    fn="analysis_tagged/uniqueness_visit/wrap_uniqueness_visit_intake"
+                    fn="analysis_tagged/uniqueness_visit/wrap_uniqueness_body_visit"
                 />
 
-                <Return value={$ctx.wrap_uniqueness_visit_intake} />
+                <Return value={$ctx.wrap_uniqueness_body_visit} />
             </If>
         </Case>
 
@@ -64,66 +64,6 @@
                 />
 
                 <Return value={$ctx.wrap_uniqueness_visit_reuse} />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.UniquenessVisitAdoptPlan}>
-            <Call
-                fn="analysis_tagged/uniqueness_visit/unwrap_uniqueness_visit_adopt_plan"
-                in={$in}
-            />
-
-            <If on={$ctx.unwrap_uniqueness_visit_adopt_plan != null}>
-                <Call
-                    module="../uniqueness/program/visit/adopt_plan"
-                    in={$ctx.unwrap_uniqueness_visit_adopt_plan}
-                />
-
-                <Call
-                    fn="analysis_tagged/uniqueness_visit/wrap_uniqueness_visit_adopt_plan"
-                />
-
-                <Return value={$ctx.wrap_uniqueness_visit_adopt_plan} />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.UniquenessFunctionVisit}>
-            <Call
-                fn="analysis_tagged/uniqueness_visit/unwrap_uniqueness_function_visit"
-                in={$in}
-            />
-
-            <If on={$ctx.unwrap_uniqueness_function_visit != null}>
-                <Call
-                    module="../uniqueness/function/visit/execute"
-                    in={$ctx.unwrap_uniqueness_function_visit}
-                />
-
-                <Call
-                    fn="analysis_tagged/uniqueness_visit/wrap_uniqueness_function_visit"
-                />
-
-                <Return value={$ctx.wrap_uniqueness_function_visit} />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.UniquenessFunctionPrepare}>
-            <Call
-                fn="analysis_tagged/uniqueness_visit/unwrap_uniqueness_function_prepare"
-                in={$in}
-            />
-
-            <If on={$ctx.unwrap_uniqueness_function_prepare != null}>
-                <Call
-                    module="../uniqueness/function/prepare/build"
-                    in={$ctx.unwrap_uniqueness_function_prepare}
-                />
-
-                <Call
-                    fn="analysis_tagged/uniqueness_visit/wrap_uniqueness_function_prepare"
-                />
-
-                <Return value={$ctx.wrap_uniqueness_function_prepare} />
             </If>
         </Case>
     </Switch>

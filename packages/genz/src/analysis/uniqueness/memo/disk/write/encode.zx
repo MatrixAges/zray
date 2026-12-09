@@ -1,0 +1,20 @@
+import assemble from "./assemble"
+import demands from "./demands"
+import flows from "./flows"
+import plans from "./plans"
+import settlements from "./settlements"
+
+import type { Tables } from "./model"
+
+export type Input = Tables
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    return assemble([
+        settlements(in.settled),
+        demands(in.demanded),
+        plans(in.planned),
+        flows(in.flowed)
+    ])
+}

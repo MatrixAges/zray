@@ -8,10 +8,22 @@
     <Call fn="group" in={$in} />
 
     <Switch on={$ctx.group}>
-        <Case value={Dispatch.Group.UniquenessReplay}>
-            <Call module="dispatch_uniqueness_replay" in={$in} />
+        <Case value={Dispatch.Group.UniquenessMemoDiskInspect}>
+            <Call
+                fn="analysis_tagged/unwrap_uniqueness_memo_disk_inspect"
+                in={$in}
+            />
 
-            <Return value={$ctx.dispatch_uniqueness_replay} />
+            <If on={$ctx.unwrap_uniqueness_memo_disk_inspect != null}>
+                <Call
+                    module="../uniqueness/memo/disk/inspect"
+                    in={$ctx.unwrap_uniqueness_memo_disk_inspect}
+                />
+
+                <Call fn="analysis_tagged/wrap_uniqueness_memo_disk_inspect" />
+
+                <Return value={$ctx.wrap_uniqueness_memo_disk_inspect} />
+            </If>
         </Case>
 
         <Case value={Dispatch.Group.UniquenessVisit}>

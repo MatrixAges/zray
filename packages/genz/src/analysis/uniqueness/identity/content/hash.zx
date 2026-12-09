@@ -1,0 +1,54 @@
+import combine from "../combine"
+import assemble from "./assemble"
+import block from "./block"
+import expressions from "./expressions"
+import selectBody from "./select_body"
+import signature from "./signature"
+import source from "./source"
+import symbols from "./symbols"
+
+import type { Input } from "./select_body"
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const selection = selectBody(in)
+
+    const { empty, shared, known } = selection
+
+    if (empty != null) {
+        return empty
+    }
+
+    if (known != null && shared != null) {
+        return combine([
+            shared,
+            known
+        ])
+    }
+
+    const body = source({
+        program: in.program,
+        index: in.index
+    })
+
+    const digest = assemble([
+        symbols(body),
+        expressions(body),
+        block({
+            control: body.control,
+            first: body.first,
+            count: body.count
+        }),
+        signature(body)
+    ])
+
+    if (shared != null) {
+        return combine([
+            shared,
+            digest
+        ])
+    }
+
+    return digest
+}

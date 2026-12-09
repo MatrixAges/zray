@@ -127,10 +127,6 @@ pub fn functionSignatureDeclarations(allocator: std.mem.Allocator, backing: std.
     return .{ .nodes = lower.builder.nodes.*, .range_starts = try allocator.dupe(u32, &.{decls.start}), .range_lens = try allocator.dupe(u32, &.{decls.len}), .text = text };
 }
 
-pub fn typeDeclarations(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis) Error!AstBundle {
-    return typeDeclarationsWithText(allocator, backing, program, names, facts, true);
-}
-
 pub fn typeDeclarationNodes(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis) Error!AstBundle {
     return typeDeclarationsWithText(allocator, backing, program, names, facts, false);
 }

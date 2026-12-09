@@ -2,7 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = @import("zx").ir;
 const Function = @import("../function.zig");
-const Growth = @import("../row_output.zig").Growth;
+const GrowthRows = @import("../memo.zig").GrowthRows;
 const Slots = @import("../slots.zig");
 const Summaries = @import("../summaries.zig");
 const Digest = @import("../trace.zig").Digest;
@@ -23,7 +23,7 @@ pub fn init(allocator: std.mem.Allocator, program: *const ir.Program, callees: [
 
 pub const Unit = struct {
     passes: ?Function.PassesRef = null,
-    growth: Growth.Rows = .{},
+    growth: GrowthRows = .{},
     /// The owner outlives all later visits. Only the visiting thread or its claimed worker builds the facts.
     pub fn facts(self: *Unit, owner: std.mem.Allocator, scratch: *std.heap.ArenaAllocator, view: View, slots: Slots, summaries: *const Summaries) Error!Function.PassesRef {
         if (self.passes) |passes| return passes;
@@ -71,9 +71,11 @@ pub const View = struct {
 };
 
 pub const Prepared = struct {
-    const generated = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessFunctionPrepare", "uniqueness_function_prepare");
-    const Input = zx.facade.DerefOne(generated.Input);
-    pub const Facts = zx.facade.DerefOne(generated.Output);
+    const generated = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessBodyVisit", "uniqueness_body_visit");
+    const retain_fn = @import("generated_genz_exports").uniqueness_prepare_retain;
+    const BodyInput = zx.facade.DerefOne(generated.Input);
+    const Input = zx.facade.DerefOptionalField(BodyInput, "prepare");
+    pub const Facts = zx.facade.DerefOptionalField(generated.Output, "prepare");
 
     pub fn build(owner: std.mem.Allocator, scratch: std.mem.Allocator, body: View, slots: Slots, summaries: *const Summaries) Error!*const Facts {
         var buf: [8192]u8 = undefined;
@@ -92,7 +94,7 @@ pub const Prepared = struct {
 
         const layout_val: Layout = .{ .offsets = slots.offsets, .members = @ptrCast(slots.members), .unwrapped = @ptrCast(slots.unwrapped) };
 
-        var request: Input = .{
+        const request: Input = .{
             .source = zx.facade.ref(@FieldType(Input, "source"), &source),
             .symbols = body.symbols.types,
             .counts = slots.counts,
@@ -100,23 +102,24 @@ pub const Prepared = struct {
             .held = summaries.held,
             .written = summaries.written,
             .effects = zx.facade.ref(@FieldType(Input, "effects"), &summaries.effects),
-            .retained = null,
         };
 
-        const first = try execute(mem.allocator(), request);
-
-        request.retained = zx.facade.ref(@FieldType(Input, "retained"), &first);
-
-        const final = try execute(owner, request);
-        const ptr = try owner.create(Facts);
-        ptr.* = final;
-
-        return ptr;
-    }
-    fn execute(allocator: std.mem.Allocator, request: Input) Error!Facts {
-        return generated.executeCanonical(allocator, request) catch |err| switch (err) {
+        const first = (generated.executeCanonical(mem.allocator(), .{
+            .prepare = zx.facade.ref(@FieldType(BodyInput, "prepare"), &request),
+            .intake = null,
+            .visit = null,
+        }) catch |err| switch (err) {
             error.OutOfMemory, error.Overflow => return error.OutOfMemory,
             else => unreachable,
+        }).prepare.?;
+
+        const ptr = try owner.create(Facts);
+
+        ptr.* = retain_fn(owner, &first) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            else => std.debug.panic("prepare retention failed: {s}", .{@errorName(err)}),
         };
+
+        return ptr;
     }
 };

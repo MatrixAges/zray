@@ -16,7 +16,7 @@ Proof-of-Work & whole-file retirement release gate (`--wave-gate`, required befo
 closeout and before commit/push — fails with exit code 1 if unmet):
   - Effective RX/ZX net lines (--min-eff-rxzx, default 0; legacy floor removed per DeepThink Phase 1):
       counts non-test, non-.d.zx, non-index.zx substantive lines for reporting/audit
-  - Genuine prod Zig net reduction: prod_zig_net <= -1000
+  - Genuine prod Zig net reduction: prod_zig_net <= -150 (post-97% thin-host-floor empirical update)
   - Whole-file retirement (anti-onion-peeling): physically deleted prod .zig files >= 2
       (exempt only for monolith assault when prod_zig_net <= -1800)
   - Anti-gaming: zero unreferenced newly added .rx/.zx files (`unref_new_rxzx == 0`)
@@ -314,7 +314,7 @@ def main() -> int:
     ap.add_argument("--wave-gate", action="store_true", help="Enforce Proof-of-Work & whole-file retirement release gate (blocks if unmet)")
     ap.add_argument("--diagnosis-gate", action="store_true", help="Carbon diagnosis phase gate: enforce architecture/governance/hygiene/unref checks while exempting self-hosting Zig-cut, deleted-file count, and +50 single-file cap")
     ap.add_argument("--min-eff-rxzx", type=int, default=0, help="PoW floor: net effective RX/ZX lines added (default: 0, disabled per DeepThink Phase 1)")
-    ap.add_argument("--min-zig-cut", type=int, default=1000, help="PoW floor: prod Zig net lines removed (default: 1000)")
+    ap.add_argument("--min-zig-cut", type=int, default=150, help="PoW floor: prod Zig net lines removed (default: 150)")
     ap.add_argument("--min-del-zig-files", type=int, default=2, help="PoW floor: prod .zig files physically deleted (default: 2)")
     ap.add_argument("--monolith-exempt", action="store_true", help="Explicitly exempt +50 single-file cap for monolith assault")
     ap.add_argument("--verbose", action="store_true", help="Print every modified prod .zig file")

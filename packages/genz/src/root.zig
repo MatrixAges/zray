@@ -9,7 +9,4 @@ pub const resolveNative = @import("zx").native_lookup.Resolver(&.{
     @import("zx/construction/publication.zig"),
     @import("zx/types.zig"),
     @import("zx/state_value/conversion.zig"),
-    @import("zx/uniqueness/basis.zig"),
-    @import("zx/uniqueness/identity.zig"),
-    @import("zx/uniqueness/program/driver.zig"),
 }).resolve;

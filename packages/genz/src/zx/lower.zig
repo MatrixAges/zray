@@ -189,9 +189,3 @@ pub fn scratchFor(self: *Self, id: ?ir.ExprId) ?bool {
 
     return site;
 }
-
-pub fn fresh(self: *Self, prefix: []const u8) Error![]const u8 {
-    self.serial += 1;
-
-    return std.fmt.allocPrint(self.allocator, "{s}_{d}", .{ prefix, self.serial });
-}

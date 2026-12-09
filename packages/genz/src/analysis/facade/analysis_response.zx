@@ -6,12 +6,6 @@ import type { Output as StableNamesOutput } from "../names/model"
 import type { Response as ReferenceGraphOutput } from "../references/model"
 import type { Rows as AbiDefinitionsOutput } from "../types/definitions/bundle_model"
 import type {
-    Output as UniquenessFunctionPrepareOutput
-} from "../uniqueness/function/prepare/model"
-import type {
-    Executed as UniquenessFunctionVisitOutput
-} from "../uniqueness/function/visit/model"
-import type {
     Loaded as UniquenessMemoDiskInspectOutput
 } from "../uniqueness/memo/disk/load/model"
 import type {
@@ -21,25 +15,11 @@ import type {
     Prepared as UniquenessPrepareProgramOutput
 } from "../uniqueness/program/model"
 import type {
-    Output as UniquenessVisitIntakeOutput
-} from "../uniqueness/program/visit/intake/model"
+    BodyOutput as UniquenessBodyVisitOutput
+} from "../uniqueness/program/visit/body_model"
 import type {
-    Reused as UniquenessVisitReuseOutput,
-    PlanAdopted as UniquenessVisitAdoptPlanOutput
+    Reused as UniquenessVisitReuseOutput
 } from "../uniqueness/program/visit/model"
-import type { State as UniquenessReplayCreateOutput } from "../uniqueness/replay/model"
-import type {
-    Output as UniquenessTracePublicationOutput
-} from "../uniqueness/replay/publication/model"
-import type {
-    Output as UniquenessTraceAppendOutput
-} from "../uniqueness/replay/record/model"
-import type {
-    PlansReady as UniquenessShortcutPublishOutput
-} from "../uniqueness/replay/shortcut/model"
-import type {
-    Output as UniquenessShortcutScanOutput
-} from "../uniqueness/replay/shortcut/scan/model"
 
 export type UniquenessMemoDiskInspectWrapped = {
     value?: UniquenessMemoDiskInspectOutput
@@ -55,35 +35,13 @@ export type AbiDefinitionsWrapped = {
 
 export type FunctionFactsResponse = FunctionFactsOutput
 
-export type UniquenessTypesIdentityResponse = u8[]
-
-export type UniquenessContentIdentityResponse = u8[]
-
 export type UniquenessPrepareProgramResponse = UniquenessPrepareProgramOutput
-
-export type UniquenessReplayCreateResponse = UniquenessReplayCreateOutput
-
-export type UniquenessTraceAppendResponse = UniquenessTraceAppendOutput
-
-export type UniquenessTracePublicationResponse = UniquenessTracePublicationOutput
-
-export type UniquenessShortcutScanResponse = UniquenessShortcutScanOutput
-
-export type UniquenessShortcutPublishResponse = UniquenessShortcutPublishOutput
 
 export type UniquenessMemoDiskInspectResponse = UniquenessMemoDiskInspectOutput
 
-export type UniquenessMemoWriteResponse = u8[]
-
-export type UniquenessVisitIntakeResponse = UniquenessVisitIntakeOutput
+export type UniquenessBodyVisitResponse = UniquenessBodyVisitOutput
 
 export type UniquenessVisitReuseResponse = UniquenessVisitReuseOutput
-
-export type UniquenessVisitAdoptPlanResponse = UniquenessVisitAdoptPlanOutput
-
-export type UniquenessFunctionVisitResponse = UniquenessFunctionVisitOutput
-
-export type UniquenessFunctionPrepareResponse = UniquenessFunctionPrepareOutput
 
 export type UniquenessProgramResponse = UniquenessProgramOutput
 
@@ -105,21 +63,10 @@ export type ReferenceImportsResponse = string[]
 
 export enum Response {
     FunctionFacts(FunctionFactsResponse),
-    UniquenessTypesIdentity(UniquenessTypesIdentityResponse),
-    UniquenessContentIdentity(UniquenessContentIdentityResponse),
     UniquenessPrepareProgram(UniquenessPrepareProgramResponse),
-    UniquenessReplayCreate(UniquenessReplayCreateResponse),
-    UniquenessTraceAppend(UniquenessTraceAppendResponse),
-    UniquenessTracePublication(UniquenessTracePublicationResponse),
-    UniquenessShortcutScan(UniquenessShortcutScanResponse),
-    UniquenessShortcutPublish(UniquenessShortcutPublishResponse),
     UniquenessMemoDiskInspect(UniquenessMemoDiskInspectWrapped),
-    UniquenessMemoWrite(UniquenessMemoWriteResponse),
-    UniquenessVisitIntake(UniquenessVisitIntakeResponse),
+    UniquenessBodyVisit(UniquenessBodyVisitResponse),
     UniquenessVisitReuse(UniquenessVisitReuseWrapped),
-    UniquenessVisitAdoptPlan(UniquenessVisitAdoptPlanResponse),
-    UniquenessFunctionVisit(UniquenessFunctionVisitResponse),
-    UniquenessFunctionPrepare(UniquenessFunctionPrepareResponse),
     UniquenessProgram(UniquenessProgramResponse),
     InlinePrepare(InlinePrepareResponse),
     InlinePublish(InlinePublishResponse),

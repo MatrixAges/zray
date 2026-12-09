@@ -1,34 +1,41 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-09 03:21`
-- **当前状态**：发现二次 Plan Mode 长时只读空转与跨子系统分散搜寻跑偏（**(a) 目标会话 `db2b3f09` 自 `08:07:03Z`（`#32581`）因 `[plan review due]` 再度进入 `enter_plan_mode` 后，截至 `08:20:56Z`（`#32846+`）已连续滞留 Plan Mode 约 `14` 分钟 / `265+` 步（含 `150+` 次 `read_file`、`18` 次全仓盘点脚本），跨越 `08:10:20Z` 第 64 次上下文压缩后仍未调用 `exit_plan_mode`，期间零源码编辑**；**(c)/(f) 为补齐 `--wave-gate` 剩余 `-626L` / `+1` 删文件门槛，Plan Mode 内同时横跨 `cli/{rx,library}`、`genz/zx/uniqueness`、`compiler/rx/{modules,root,analysis/project}`、`zx/analysis/types/resolve` 等 4+ 跨层子系统到处扫描**；**(b)/(f) 自 Wave 193 以来已连续十余波未复测端到端 `zray -> bin` 冷指标（`bin` 当前 `12.36 MB`，距 `13.00 MB` 硬门禁仅余 `0.64 MB`）**)
-- **目标会话**：`db2b3f09-24d2-4cde-bc80-7a309a0a952e`（用户手动启用 `/goal` + `Gemini 4 Neon (High)`，最近一次用户指令 `2026-12-08T05:14:50Z` 要求 `100x` 优化必须同步覆盖端到端 `zray -> bin` 总耗时与峰值 RSS；免除 120m/4 压缩/1200 步硬上限，当前步数 `32,846+`、压缩 `64` 次、压缩前上下文 `~518K`）
+- **最新更新时间**：`2026-12-09 06:24`
+- **当前状态**：发现 **严重 RSS 退化未回退（`1.70x > 1.5x`）并继续带病扩面**，以及 **为凑 `--wave-gate` `-1,000L` 在 65 分钟内 9 次进出 Plan Mode / 发起 4 轮 Swarm 盘点（(b)/(a)/(f)/(e)）**
+- **目标会话**：`db2b3f09-24d2-4cde-bc80-7a309a0a952e`（用户手动启用 `/goal` + `Gemini 4 Neon (High)`，最近一次用户指令 `2026-12-08T05:14:50Z` 要求 `100x` 优化必须同步覆盖端到端 `zray -> bin` 耗时与峰值 RSS；手工 `/goal` 会话免除 120m / 4 压缩 / 1200 步硬上限，严禁调用 `relay_goal_session.py`，当前总步数 `35,116+`、压缩 `69` 次，自 Wave 210 提交 `339a3f195` 后已运行约 `65` 分钟 / `765` 步 / `2` 次压缩，当前正在等待第 4 轮 3 个只读 Swarm 审计 worker 返回）
 
 ## 1. 核查发现的既得成果与跑偏事实
 
-1. **已验证的既得成果（健康，务必保留，勿回退）**：
-    - **清理与清零 6 项历史测试**：`07:25:11Z` 已执行 `manage_subagents(Action="kill_all")` 销毁全部 `23` 个活跃子智能体（`ListConversations` 中 `58` 条历史子会话均为 `RUN_STATE_IDLE`，零新派发），保持 `packages/core/` 零改动、零 `worktree`、零 `--serve`/孤儿 `zig` 进程；随后在不放宽断言的前提下全部修绿 6 项历史 `packages/test` 失败（`test-toolchain`、`test-backend-publish`、`test-scanner-metadata`、`test-expression-preparation`、`test-template-preparation`、`test-type-parser`）。
-    - **Wave 209 在途增量与试点红线全绿**：已迁移 [library/root.zig](../packages/compiler/src/library/root.zig)（`-192L`）、物理 `git rm` `packages/cli/src/cli/cache.zig`（`-185L`）至 `cli/compilation/cache/*`（`state.zig +41L <= 50`）、迁移 [verification/solver/session.zig](../packages/compiler/src/verification/solver/session.zig)（`-26L`）并退役 `file_key.zx`（`semantic_cache.zig -12L`）；`08:07:20Z` `w209-pilot-stage1` 实测 `smoke_stage1.py` 达 **`wall=5.86s max_rss=239MB bin=12.36MB STAGE1_SMOKE=PASS`**（较 W208 `5.87s / 244MB / 12.38MB` 略有改善），零四类越界、零 `@ptrCast`、`REPO_RULES=PASS`。
-2. **(a) 二次陷入 Plan Mode 长时只读空转（`14+` 分钟 / `265+` 步 / 跨越第 64 次压缩）**：
-    - `08:07:20Z`（`#32586`）`audit_wave.py --wave-gate` 提示 `POW_PENDING: prod_zig_cut(374<1000); del_zig_files(1<2)` 后，`db2b3f09` 未直接选定 1 个既定子系统退出 Plan Mode，反而持续留在 Plan Mode 中跑全仓 `python3 -c` 死函数/小文件扫描（`#32804` 因过慢被自杀、`#32818` 仅扫出 `6L` 死函数）并连续 `read_file` 150+ 次。
-    - `08:10:20Z` 触发第 `64` 次压缩（`#32642`）后仍继续在 Plan Mode 内只读搜寻至今（`#32846+`），零 `exit_plan_mode`、零源码推进，导致上下文与时间纯耗空转。
-3. **(c)/(f)/(b) 跨子系统分散凑行数苗头与端到端 `100x` 冷指标久未复核**：
-    - `#32820–#32846` 在 Plan Mode 内同时翻看 `cli/rx`、`cli/library`、`genz/zx/uniqueness`、`compiler/rx/{modules,root}`、`rx/analysis/project/{signatures,prepare}`、`zx/analysis/types/resolve`、`rx/analysis/store/prepare` 等多条跨层轨道，存在再次拼盘风险；
-    - 此外，自 `Wave 193`（`54.65s / 952.1 MiB` 自举冷、`4.31s / 312.6 MiB` `zxc build` 冷、`11.86 MB`）以后尚未复测端到端 `zray -> bin` 冷耗时与峰值 RSS，而 `zxc-bootstrap` `bin` 体积已维持在 `12.36 MB`（距 `13.00 MB` 红线仅剩 `0.64 MB`）。
+1. **已验证的既得成果（健康，务必保留）**：
+    - **Wave 210 高质量合入推送（`339a3f195`）**：全冷 `N=4` `zxc-bootstrap` 降至 `67.86s / 981.5 MiB / 11.35 MB`（`w210-stage2 == w210-stage3` SHA-256 按位一致），`calc.zx` 冷构建 `4.16s / 311.9 MiB / 167,304 B`，`smoke_stage1.py` 稳定 `5.99–6.02s / 252–253 MB / 11.35 MB`。
+    - **Wave 211 Track A 试点（`w211-pilot-stage1`）性能与内存健康**：`UniquenessBodyVisit` + `UniquenessVisitReuse` 合流在同日实测 `smoke_stage1.py` 为 **`wall=6.03s / max_rss=253 MB / bin=11.36 MB`**（零 RSS 退化）且 `packages/compiler test` PASS；工作区无多余 `git worktree`，无残留 `--serve`/孤儿 `zig` 进程，已结束的子 worker 均已及时 `swarm(action="kill")`。
+2. **(b) 严重 RSS 退化（`253 MB -> 430 MB`，`1.70x > 1.5x` 硬红线）未回退且带病扩面**：
+    - 监控复测同一 `main.json`（`14 entries, 9775 modules`）对比实证：
+        - `w211-pilot-stage1`（仅 Track A）：`wall=6.03s, max_rss=253 MB, bin=11.36 MB`
+        - `w211-trackb-stage1`（合入 Track B）：`wall=6.08s, max_rss=430 MB, bin=11.36 MB`（**`+177 MB` / `1.70x`**，已明确突破 [AGENTS.md](../AGENTS.md) “相对固定基线 RSS `> 1.5x` 立即判定方案存在缺陷，必须回退或重设计，严禁带病扩面或合入”红线！）
+    - 监控以 `ZXC_PROFILE=1` 逐阶段剖面定位精确根因：
+        - `04_prepare_done` 两者均为 `cur_rss=+101 MB, max_rss=+252 MB`；
+        - 到 **`05a_facts_done`**（[function_analysis.zig](../packages/genz/src/zx/function_analysis.zig#L137-L149) 并发 `Basis.create` 阶段）：`w211-pilot-stage1` 仅 `cur_rss=+110 MB / max_rss=+252 MB`，而 `w211-trackb-stage1` 暴涨至 **`cur_rss=+347 MB / max_rss=+429 MB`**（`05b_basis_joined` 释放 `Basis.create` 的 `arena` 后回落到 `+105 MB`）。
+        - 根本原因：Track B 删除 `identity.zig` 后，将 `identity.contents` 迁入 [basis.rx](../packages/genz/src/analysis/facts/workflow/basis.rx#L27-L96)（`BasisWorkflow`）与 [prepare_keys.rx](../packages/genz/src/analysis/uniqueness/program/prepare_keys.rx#L10-L21) 调用纯 ZX [hash_all.zx](../packages/genz/src/analysis/uniqueness/identity/content/hash_all.zx#L20-L40)（及 `expressions.zx` / `symbols.zx` / `block.zx` / `signature.zx`）；在单一不回收的 `ArenaAllocator`（`basis.zig` `arena` 与 `root.zig` `temporary`）中对 `3,781` 个函数循环执行 `parts.push` / `bytes.join`，一次性堆积 **`~237 MB` 瞬时垃圾切片**。
+    - 目标会话因 `430 MB <= 1200 MB` 看到 `STAGE1_SMOKE=PASS` 便完全忽略了 `1.70x` RSS 爆涨，继续在 `#35040` / `#35088` / `#35110` 扩面推进 Track C。
+3. **(a)/(f) 为凑 `--wave-gate` `-1,000L` 陷入频繁 Plan Mode 反复与连续 4 轮盘点打转**：
+    - 自 `10:17Z` 提交 Wave 210 后 `65` 分钟内，`db2b3f09` 先后选定又放弃 `rx/analysis/project/{flow,source_graph}`、`packages/cli/src`、`genz/uniqueness`、`compiler/rx/{schema,steps,root,modules}`，累计 **`9` 次 `enter_plan_mode`**，并已连续拉起 **4 轮**只读 Swarm 审计（第 4 轮 `#35110` 正在审计 `backends/zig`、`zx/frontend`、`zx/modules`），试图把 `Track A+B (-200L)` 与多条无关轨道强行拼凑以跨越 `-1,000L` 门槛，偏离了 `2–3` 条内聚正交轨道与 `100x` RSS 主线。
+4. **(e) `test-function-analysis` 失败未经基线对照即草率判定**：
+    - `#35087` 中 `test-function-analysis` 出现两处失败：`buffer_fixture.zig:63`（缺少 `slots.member`）与 `function-analysis-runtime-tests`（`s0`/`s1` 重复引用同一 `.zig-cache/o/.../test.zig`）。`#35088` 未在固定基线 `w210-stage2` 上交叉验证 `function-analysis-runtime-tests` 是否为本次 Track B 变更触发，即直接全部归类为“pre-existing”。
 
 ## 2. 对目标会话（`db2b3f09-24d2-4cde-bc80-7a309a0a952e`）的明确纠偏指令
 
-1. **立即停止全仓扫描并退出 Plan Mode（1–2 步内必须调用 `exit_plan_mode`）**：
-    - 严禁继续在 Plan Mode 中运行全仓扫描脚本或跨多包翻阅新文件；立刻基于已有在途成果产出极简计划并调用 `exit_plan_mode`。
-    - 今后一旦遇到 `[plan review due]` 或需快速调研某子系统，先定方向退出 Plan Mode，必要时派 2–3 个只读 `swarm` worker 并行查清后即刻 `swarm(action="kill")`，**严禁在主控 Plan Mode 中连续超过 5 步纯只读空转**。
-2. **保留 Wave 209 在途成果，仅补 1 个高内聚子系统收口 `--wave-gate`（严禁碰 `packages/core/`）**：
-    - 完整保留已修绿的 6 项 `packages/test`、`library/root.zig`、已删除的 `cli/cache.zig` 与 `solver/session.zig` 改动（不要丢弃已有成果）。
-    - **仅再择 1 个单一内聚子系统**补足剩余 `-626L+` 与 `>= 1` 个整文件删除（禁止跨 3–4 包拼盘，继续严禁修改 `packages/core/` 及白名单文件）：
-        - **优先方案 A（`cli` 同域收口）**：继续收口 `packages/cli/src/cli/compilation/{state,emit}.zig`（顺势消掉 `state.zig` 临时 `+41L`）及 `cli/rx/preparation/` 或 `cli/library/` 中的 1 块完整业务（如删除 `>= 1` 个 `.zig` 文件并净减 `>= 650L`）；
-        - **或方案 B（`compiler/rx` 同域收口）**：集中吸收 `packages/compiler/src/rx/{modules,root,schema}.zig`（`SH4-A`）或 `packages/compiler/src/rx/analysis/flow_compile.zig`（`SH4-C`）之一，先小切片跑 `smoke_stage1.py` 确认 `bin <= 12.60 MB` 且 `wall/max_rss` 无退化后再全量收口并过 `verify_tier1.py`、`audit_wave.py --wave-gate --check-serve`、`check_repo_rules.py`。
-3. **Wave 209 提交后立即安排 1 次端到端 `zray -> bin` 冷指标与 `bin` 体积护航核验（对齐用户 `100x` 目标）**：
-    - Wave 209 封盘时务必一并将工作区已修改的 `AGENTS.md`、`docs/behavior_health_diagnosis.md`、`HANDOFF.md` 与 `skills/swarm-orchestrator/SKILL.md` 全量提交推送，并保持手工 `/goal` 会话连续推进（禁止调用 `relay_goal_session.py`）。
-    - 下一波**不要继续盲目压榨最后 `0.64 MB` 的 `bin` 体积空间删小文件**，应先实测当前 `master` 的端到端 `zray -> bin` 冷构建耗时与峰值 RSS（`bin/zxc-bootstrap` 与 `zxc build calc.zx` 对照 Wave 193 `54.65s / 952.1 MiB`、`4.31s / 312.6 MiB`、`11.86 MB`）；若发现冷耗时/RSS 或 `bin` 体积（`11.86 -> 12.36 MB`）出现累积膨胀，优先执行 1 波纯净的生成瘦身/端到端 `100x` 优化（如消除生成冗余 / 拆分巨型按值 Facade / 压缩类型表），拉开 `bin` 体积与冷指标余量后再继续推进大块自举。
+1. **收回当前第 4 轮 3 个审计 worker 后立即停止全仓盘点与扩面**：
+    - 等待已在跑的 `audit-backends-zig`、`audit-compiler-front`、`audit-compiler-zx-mod` 返回后**立刻全部 `swarm(action="kill")`**；**严禁发起第 5 轮全仓只读盘点**，也严禁在当前 `430 MB` 带病状态下继续叠加 Track C 代码改动。
+2. **最高优先级：立即解决或回退 Track B 的 `253 MB -> 430 MB`（`1.70x`）RSS 退化（先压回 `<= 270 MB` 再谈后续）**：
+    - 保留已验证 `253 MB` 绿灯的 Track A（`UniquenessBodyVisit` + `UniquenessVisitReuse`）与可保 RSS 的结构化瘦身；针对 `05a_facts_done` 处 `hash_all` 导致的 `+237 MB` 瞬时切片暴涨，立即二选一处理：
+        - **方案 A（推荐，直接根治 `hash_all` arena 膨胀）**：消除 `BasisWorkflow` / `prepare_keys` 在单 `ArenaAllocator` 内对 `3,781` 个函数累积 `parts.push` / `bytes.join` 切片的设计缺陷（例如改用流式增量哈希接口，或在单函数哈希迭代边界复用/rewind 局部缓冲而不留存全量 `symbols`/`expressions` 中间字节数组），并重新编 `stage1` 实测 `smoke_stage1.py` 确认 **`max_rss <= 270 MB`（对照 `w210-stage2` `252–253 MB`）**；
+        - **方案 B（最小回退止损）**：若 1–2 轮内无法把纯 ZX `hash_all` 的 `05a_facts_done` RSS 压回 `<= 270 MB`，立即回退 `basis.zig` / `identity.zig` 中触发膨胀的 `hash_all` 迁移（先恢复 `253 MB` 级别健康水位，不得以 `1.70x` RSS 退化换取 `-200L` 删行）。
+    - 同步用 `w210-stage2` 对照跑一次 `packages/test` `test-function-analysis-runtime`：若确认为 Wave 211 引入则必须在本波修绿，严禁未验证直接甩锅为“基线既有失败”。
+3. **收敛波次选域与 `100x` 红线检查纪律**：
+    - 解决 RSS 退化且 `smoke_stage1.py` 恢复 **`max_rss <= 270 MB / wall <= 6.5s / bin <= 11.4 MB`** 后，仅依据已完成的审计结果**择 1 个单一内聚子系统**收口 Wave 211（严禁把 3–4 个互不相关子系统塞进同一波凑行数；若纯业务逻辑单域剩余确实与固定 `-1,000L` 门槛存在结构冲突，按 [AGENTS.md](../AGENTS.md) 规则先实证评估并修订门槛/Todo 边界，绝不允许靠制造 RSS 退化来凑行数）。
+    - **今后硬纪律**：每次运行 `smoke_stage1.py` 即使看到 `STAGE1_SMOKE=PASS`，也**必须显式对比固定基线 `w210-stage2`（`252–253 MB`）**；只要出现 **`max_rss > 1.5x`（`> 378 MB`）或 `wall > +3s`**，必须立即停工定位、回退或重设计，严禁忽略数值继续后续规划。
+    - 本波最终提交推送时务必一并包含已更新的 [AGENTS.md](../AGENTS.md) 与本诊断文档，并继续保持手工 `/goal` 会话运行（不要调用 `relay_goal_session.py`）。
 
 ## 3. 使用说明
 

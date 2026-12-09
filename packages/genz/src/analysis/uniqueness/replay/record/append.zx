@@ -1,0 +1,65 @@
+import demanded from "../ordered/demanded"
+import plannedCheck from "../ordered/planned_check"
+import settled from "../ordered/settled"
+import select from "../select"
+import planPair from "./plan_pair"
+
+import type { Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    if (in.selection == null) {
+        return {
+            following: false,
+            next: null
+        }
+    }
+
+    const selection = select(in.selection)
+
+    if (selection.cursor == null) {
+        return {
+            following: selection.following,
+            next: selection.next
+        }
+    }
+
+    const cursor = selection.cursor
+    const comparison = in.comparison
+
+    if (comparison.settled != null) {
+        return {
+            following: settled({
+                ...comparison.settled,
+                previous: cursor,
+                current: 0
+            }),
+            next: selection.next
+        }
+    }
+
+    if (comparison.demanded != null) {
+        return {
+            following: demanded({
+                ...comparison.demanded,
+                previous: cursor,
+                current: 0
+            }),
+            next: selection.next
+        }
+    }
+
+    if (comparison.planned != null) {
+        return {
+            following: plannedCheck(planPair({
+                ...comparison.planned,
+                cursor
+            })),
+            next: selection.next
+        }
+    }
+
+    return {
+        following: false,
+        next: selection.next
+    }
+}

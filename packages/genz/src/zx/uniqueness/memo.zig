@@ -3,9 +3,24 @@ const zx = @import("zx");
 const Function = @import("function.zig");
 const Summaries = @import("summaries.zig");
 const Level = @import("summaries.zig").Level;
-const Growth = @import("row_output.zig").Growth;
 const Self = @This();
 const Table = @import("memo/table.zig").Table;
+
+pub const GrowthRows = struct {
+    normalized: GrowthColumns(u32) = .{},
+    renewed: GrowthColumns(u64) = .{},
+};
+
+fn GrowthColumns(comptime Key: type) type {
+    return struct {
+        keys: []const Key = &.{},
+        wants: []const u8 = &.{},
+        pub fn sameStorage(self: @This(), previous: @This()) bool {
+            return self.keys.ptr == previous.keys.ptr and self.wants.ptr == previous.wants.ptr and self.keys.len == previous.keys.len;
+        }
+    };
+}
+
 /// Results of body analyses by the exact state they read: the body's identity, its own input summary, the output
 /// summaries of its callees, and its growth copies. An analysis is a pure function of that state, so a body met again
 /// in the same state replays what it passed on instead of being analyzed again; the replay meets the same
@@ -13,7 +28,7 @@ const Table = @import("memo/table.zig").Table;
 /// builds by `save` and `load`, so an edit only analyzes the bodies whose state it changes.
 pub const Settled = struct { passed: @import("program/visits.zig").Analysis.Passed, output: []const Level, used: bool = true };
 /// A demand pass also reads the demands on its callees' inputs and its own output, and leaves its growth copies.
-pub const Demanded = struct { marks: Function.MarkColumns, normalized: @FieldType(Growth.Rows, "normalized"), renewed: @FieldType(Growth.Rows, "renewed"), grew: bool, used: bool = true };
+pub const Demanded = struct { marks: Function.MarkColumns, normalized: @FieldType(GrowthRows, "normalized"), renewed: @FieldType(GrowthRows, "renewed"), grew: bool, used: bool = true };
 
 /// The plan of a body once every fact settled.
 pub const Planned = struct {
@@ -129,7 +144,7 @@ pub fn save(self: *const Self, allocator: std.mem.Allocator) std.mem.Allocator.E
 
     defer scratch.deinit();
 
-    const encoded = Disk.write.executeCanonical(scratch.allocator(), request) catch |err| switch (err) {
+    const encoded = zx.columns.invoke(Disk.write, scratch.allocator(), &request) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
         else => std.debug.panic("memo disk write failed: {s}", .{@errorName(err)}),
     };
@@ -167,8 +182,8 @@ pub fn load(self: *Self, bytes: []const u8) std.mem.Allocator.Error!void {
 
 const Disk = struct {
     const read = zx.facade.OperationWith(@import("generated_genz_analysis_facade"), "UniquenessMemoDiskInspect", "uniqueness_memo_disk_inspect", .{ .wrap_out = true });
-    const write = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessMemoWrite", "uniqueness_memo_write");
-    const Write = zx.facade.DerefOne(write.Input);
+    const write = @import("generated_genz_exports").uniqueness_memo_write;
+    const Write = zx.facade.DerefOne(@typeInfo(@TypeOf(write)).@"fn".param_types[1].?);
     const Index = zx.facade.DerefField(read.Input, "settled");
     const tables = .{ "settled", "demanded", "planned", "flowed" };
 };

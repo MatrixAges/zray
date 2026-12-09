@@ -1,0 +1,40 @@
+import arrange from "../../group/borrowed/arrange"
+import ends from "../../group/borrowed/ends"
+import edges from "../graph/edges"
+import offsets from "../graph/offsets"
+import identities from "./identities"
+
+import type { Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const count = in.identities.count
+
+    return {
+        identities: identities(in.identities),
+        graph: {
+            starts: offsets(in.graph),
+            edges: edges(in.graph)
+        },
+        settled: arrange({
+            owners: in.settled,
+            first: ends({
+                count,
+                owners: in.settled
+            })
+        }),
+        demanded: arrange({
+            owners: in.demanded,
+            first: ends({
+                count,
+                owners: in.demanded
+            })
+        }),
+        planned: arrange({
+            owners: in.planned,
+            first: ends({
+                count,
+                owners: in.planned
+            })
+        })
+    }
+}
