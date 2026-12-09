@@ -10,7 +10,7 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, target: std.Build.Resolved
         .optimize = optimize,
     }) });
 
-    for ([_][]const u8{ "direct", "dead", "live_view", "fresh_append", "read_direct", "read_view", "read_overlap", "read_branch", "call_overlap" }) |name| {
+    for ([_][]const u8{ "direct", "dead", "live_view", "fresh_append", "read_direct", "read_view", "read_overlap", "read_branch", "read_branch_disjoint", "read_branch_early", "call_overlap" }) |name| {
         const compile = b.addRunArtifact(cli.artifact("zxc"));
 
         compile.setCwd(b.path(directory ++ "/fixtures"));

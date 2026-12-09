@@ -1632,6 +1632,239 @@ test "binary slice equality read protects caller field across earlier mutation" 
     );
 }
 
+test "borrow_uses across disjoint if branches does not weaken" {
+    const view_src =
+        \\export type Input = { a: u64[] }
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\  return in.a
+        \\}
+    ;
+    const branch_src =
+        \\import view from "./view"
+        \\
+        \\export type Input = bool
+        \\export type Output = u64
+        \\
+        \\export default function (flag: Input): Output {
+        \\  const box = { a: [1, 2] }
+        \\  if (flag) {
+        \\    const v = view(box)
+        \\    return v[0]
+        \\  } else {
+        \\    const [r, _] = box.a.reverse()
+        \\    return r[0]
+        \\  }
+        \\}
+    ;
+    const main_src =
+        \\import runBranch from "./branch"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  return runBranch(false) * 100 + runBranch(true)
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "branch.zx", .source = branch_src },
+        .{ .path = "view.zx", .source = view_src },
+    }, expectNoWeakenInModulesAndEntry,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 201), out);
+        \\}
+    );
+}
+
+test "borrow_uses inside early-return block before later mutation does not weaken" {
+    const view_src =
+        \\export type Input = { a: u64[] }
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\  return in.a
+        \\}
+    ;
+    const branch_src =
+        \\import view from "./view"
+        \\
+        \\export type Input = bool
+        \\export type Output = u64
+        \\
+        \\export default function (flag: Input): Output {
+        \\  const box = { a: [1, 2] }
+        \\  if (flag) {
+        \\    const v = view(box)
+        \\    return v[0]
+        \\  }
+        \\  const [r, _] = box.a.reverse()
+        \\  return r[0]
+        \\}
+    ;
+    const main_src =
+        \\import runBranch from "./branch"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  return runBranch(false) * 100 + runBranch(true)
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "branch.zx", .source = branch_src },
+        .{ .path = "view.zx", .source = view_src },
+    }, expectNoWeakenInModulesAndEntry,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 201), out);
+        \\}
+    );
+}
+
+test "pre-branch borrow read inside early-return branch preserves soundness" {
+    const view_src =
+        \\export type Input = { a: u64[] }
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\  return in.a
+        \\}
+    ;
+    const branch_src =
+        \\import view from "./view"
+        \\
+        \\export type Input = bool
+        \\export type Output = u64
+        \\
+        \\export default function (flag: Input): Output {
+        \\  const box = { a: [1, 2] }
+        \\  const v = view(box)
+        \\  if (flag) {
+        \\    return v[0]
+        \\  }
+        \\  const [r, _] = box.a.reverse()
+        \\  return r[0]
+        \\}
+    ;
+    const main_src =
+        \\import runBranch from "./branch"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  return runBranch(false) * 100 + runBranch(true)
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "branch.zx", .source = branch_src },
+        .{ .path = "view.zx", .source = view_src },
+    }, expectNoWeakenInModulesAndEntry,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 201), out);
+        \\}
+    );
+}
+
+test "outer borrow read in one branch and mutation in else branch preserves soundness" {
+    const view_src =
+        \\export type Input = { a: u64[] }
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\  return in.a
+        \\}
+    ;
+    const branch_src =
+        \\import view from "./view"
+        \\
+        \\export type Input = bool
+        \\export type Output = u64
+        \\
+        \\export default function (flag: Input): Output {
+        \\  const box = { a: [1, 2] }
+        \\  const v = view(box)
+        \\  if (flag) {
+        \\    return v[0]
+        \\  } else {
+        \\    const [r, _] = box.a.reverse()
+        \\    return r[0]
+        \\  }
+        \\}
+    ;
+    const main_src =
+        \\import runBranch from "./branch"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  return runBranch(false) * 100 + runBranch(true)
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "branch.zx", .source = branch_src },
+        .{ .path = "view.zx", .source = view_src },
+    }, expectNoWeakenInModulesAndEntry,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 201), out);
+        \\}
+    );
+}
+
+test "same-arm borrow read after mutation preserves soundness" {
+    const view_src =
+        \\export type Input = { a: u64[] }
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\  return in.a
+        \\}
+    ;
+    const main_src =
+        \\import view from "./view"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const box = { a: [1, 2] }
+        \\  const v = view(box)
+        \\  const [r, _] = box.a.reverse()
+        \\  return r[0] * 100 + v[0]
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "view.zx", .source = view_src },
+    }, null,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 201), out);
+        \\}
+    );
+}
+
 comptime {
     _ = @import("loans/root.zig");
     _ = @import("reduce/root.zig");

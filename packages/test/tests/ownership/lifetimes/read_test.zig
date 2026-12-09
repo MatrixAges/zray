@@ -3,6 +3,8 @@ const direct = @import("read_direct");
 const view = @import("read_view");
 const overlap = @import("read_overlap");
 const branch = @import("read_branch");
+const branch_disjoint = @import("read_branch_disjoint");
+const branch_early = @import("read_branch_early");
 const call = @import("call_overlap");
 
 test "completed data observations release borrowed return buffers" {
@@ -59,5 +61,45 @@ test "return-only calls observe input after all argument operands finish" {
         defer arena.deinit();
 
         try std.testing.expectEqual(@as(u64, 0), try call.execute(&arena, value));
+    }
+}
+
+test "disjoint if/else branch borrow_uses skips zx_weaken and preserves in-place reverse" {
+    for ([_]u64{ 0, 1, 100 }) |value| {
+        var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+        defer arena.deinit();
+
+        var counter = std.testing.FailingAllocator.init(arena.allocator(), .{});
+        const actual = try branch_disjoint.executeState(counter.allocator(), value);
+        const expected = if (value == 0) [_]u64{ 0, 1 } else [_]u64{ value + 1, value };
+
+        try std.testing.expectEqualSlices(u64, &expected, actual.view());
+
+        if (value != 0) {
+            try std.testing.expect(actual.cap >= actual.len);
+            try std.testing.expectEqual(@as(usize, 1), counter.alloc_index);
+            try std.testing.expectEqual(@as(usize, 64), counter.allocated_bytes);
+        }
+    }
+}
+
+test "early-return branch borrow_uses skips zx_weaken and preserves in-place reverse" {
+    for ([_]u64{ 0, 1, 100 }) |value| {
+        var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+        defer arena.deinit();
+
+        var counter = std.testing.FailingAllocator.init(arena.allocator(), .{});
+        const actual = try branch_early.executeState(counter.allocator(), value);
+        const expected = if (value == 0) [_]u64{ 0, 1 } else [_]u64{ value + 1, value };
+
+        try std.testing.expectEqualSlices(u64, &expected, actual.view());
+
+        if (value != 0) {
+            try std.testing.expect(actual.cap >= actual.len);
+            try std.testing.expectEqual(@as(usize, 1), counter.alloc_index);
+            try std.testing.expectEqual(@as(usize, 64), counter.allocated_bytes);
+        }
     }
 }

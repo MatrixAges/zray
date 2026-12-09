@@ -17,13 +17,6 @@ export default function (in: Input): Output {
 
     const { left, right } = in
 
-    const marked = integers.widen(sites.edge[left]) >= in.query.plan.edge_count ||
-        integers.widen(sites.edge[right]) >= in.query.plan.edge_count
-
-    if (marked) {
-        return false
-    }
-
     const left_region = sites.region[left]
     const right_region = sites.region[right]
     const left_count = sites.arms[left]
