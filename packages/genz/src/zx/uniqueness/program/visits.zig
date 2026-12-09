@@ -592,6 +592,7 @@ pub const Analysis = struct {
             .output_lengths = zx.columns.pointer(@FieldType(Body, "output_lengths"), &output_lengths),
             .held = metadata.held,
             .written = metadata.written,
+            .return_only = metadata.return_only,
             .record = false,
             .growth = zx.facade.ref(@FieldType(Body, "growth"), &growth_snap),
         };

@@ -1,7 +1,5 @@
 import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
-import kind from "core/type_table/kind"
-import { Kind } from "core/type_table/model"
 
 import { normalize_flag, renew_flag } from "../plan/const"
 
@@ -38,28 +36,7 @@ export default function (in: Input): Output {
                 _ => expressions.extra[integers.widen(expressions.lhs[node]) + 1]
             }
 
-            if (expressions.kinds[node] == ExpressionKind.Call) {
-                const owner = source.context.body.layout
-                    .unwrapped[
-                        integers.widen(
-                            expressions.types[node]
-                        )
-                    ]
-
-                const output = kind(source.types.kinds[integers.widen(owner)])
-                const scalar = output == Kind.Scalar || output == Kind.Enumeration ||
-                    output == Kind.ErrorSet
-                const renewed = integers.andBits(
-                    in.flags[integers.widen(target)],
-                    renew_flag
-                ) != 0
-
-                if (!scalar || renewed) {
-                    state.selected[integers.widen(target)] = true
-                }
-            } else {
-                state.selected[integers.widen(target)] = true
-            }
+            state.selected[integers.widen(target)] = true
 
             state.index += 1
         },

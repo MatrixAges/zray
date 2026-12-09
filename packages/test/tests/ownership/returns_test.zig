@@ -81,6 +81,212 @@ test "a returned read-only view remains valid alongside a reversed copy" {
     try std.testing.expect(try compiler.validateIr(std.testing.allocator, result.value.ir) == null);
 }
 
+fn runEmittedModulesTest(
+    allocator: std.mem.Allocator,
+    sources: []const compiler.project.Source,
+    check_source: ?fn (bundle: *const compiler.zig.ModuleBundle) anyerror!void,
+    runner_code: []const u8,
+) !void {
+    var analysis = try compiler.project.analyze(allocator, sources, .{ .entry = "main.zx", .root_dir = "/project" });
+
+    defer analysis.deinit();
+
+    if (analysis.value == .diagnostic) {
+        std.debug.print("unexpected analysis diagnostic: {s}\n", .{analysis.value.diagnostic.message});
+
+        return error.TestUnexpectedCompileFailure;
+    }
+
+    try std.testing.expect(try compiler.validateIr(allocator, analysis.value.ir) == null);
+
+    var bundle = try compiler.zig.emitModules(allocator, &analysis);
+
+    defer bundle.deinit();
+
+    if (check_source) |check_fn| {
+        try check_fn(&bundle);
+    }
+
+    var tmp = std.testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    const dir_path = try tmp.dir.realPathFileAlloc(std.testing.io, ".", allocator);
+
+    defer allocator.free(dir_path);
+
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "zxc_abi.zig", .data = bundle.types });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = bundle.entry.name, .data = bundle.entry.source });
+
+    for (bundle.modules) |mod| {
+        try tmp.dir.writeFile(std.testing.io, .{ .sub_path = mod.name, .data = mod.source });
+    }
+
+    const driver_code = try std.fmt.allocPrint(allocator, "const entry = @import(\"{s}\");\n{s}", .{ bundle.entry.name, runner_code });
+
+    defer allocator.free(driver_code);
+
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "runner.zig", .data = driver_code });
+
+    const runner_path = try std.fs.path.join(allocator, &.{ dir_path, "runner.zig" });
+
+    defer allocator.free(runner_path);
+
+    const proc = try std.process.run(allocator, std.testing.io, .{
+        .argv = &.{ "zig", "test", runner_path },
+        .timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } },
+    });
+
+    defer {
+        allocator.free(proc.stdout);
+        allocator.free(proc.stderr);
+    }
+
+    if (proc.term != .exited or proc.term.exited != 0) {
+        std.debug.print("emitted runner failed:\n{s}\n{s}\n--- entry ---\n{s}\n", .{ proc.stdout, proc.stderr, bundle.entry.source });
+
+        return error.ChildProcessFailed;
+    }
+}
+
+fn expectNoWeakenInEntry(bundle: *const compiler.zig.ModuleBundle) !void {
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_weaken_") == null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".cap = 0") == null);
+}
+
+fn expectOnlyFieldAWeakenedInEntry(bundle: *const compiler.zig.ModuleBundle) !void {
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ").b).cap = 0") == null);
+}
+
+test "read-only non-escaping calls omit zx_weaken and preserve caller exclusivity" {
+    const main_src =
+        \\import inspect from "./inspect"
+        \\import label from "./label"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const a: u64[] = [10, 20]
+        \\  const b: u64[] = [30, 40]
+        \\  const state = { a, b }
+        \\  const sum = inspect(state)
+        \\  const tag = label(state)
+        \\  const [pushed, _] = state.a.push(5)
+        \\  return sum + tag.length + pushed.length + state.b.length + pushed[2]
+        \\}
+    ;
+    const inspect_src =
+        \\export type Input = { a: u64[], b: u64[] }
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  return in.a[0] + in.a[1] + in.b[0] + in.b[1]
+        \\}
+    ;
+    const label_src =
+        \\export type Input = { a: u64[], b: u64[] }
+        \\export type Output = string
+        \\
+        \\export default function (in: Input): Output {
+        \\  return in.a.length + in.b.length > 0 ? "ok" : "empty"
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "inspect.zx", .source = inspect_src },
+        .{ .path = "label.zx", .source = label_src },
+    }, expectNoWeakenInEntry,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 112), out);
+        \\}
+    );
+}
+
+test "partial struct borrow weakens only returned field without polluting read-only sibling" {
+    const main_src =
+        \\import takeA from "./take_a"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const a: u64[] = [1, 2]
+        \\  const b: u64[] = [3, 4]
+        \\  const state = { a, b }
+        \\  const view = takeA(state)
+        \\  const [next_b, _] = state.b.reverse()
+        \\  return view.length + next_b[0] + next_b[1] + state.a[0]
+        \\}
+    ;
+    const take_a_src =
+        \\export type Input = { a: u64[], b: u64[] }
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\  return in.a
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "take_a.zx", .source = take_a_src },
+    }, expectOnlyFieldAWeakenedInEntry,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 10), out);
+        \\}
+    );
+}
+
+test "callee buffer reuse operations do not corrupt caller owned list" {
+    const cases = [_]struct { helper: []const u8, expected: u64 }{
+        .{ .helper = "  const [next, _] = in.map(x => x + 10)\n  return next.length", .expected = 3123 },
+        .{ .helper = "  const next = in.filter(x => x > 1)\n  return next.length", .expected = 2123 },
+        .{ .helper = "  const [next, _] = in.splice(1, 1, [99])\n  return next.length", .expected = 3123 },
+        .{ .helper = "  const [next, _] = in.push(99)\n  return next.length", .expected = 4123 },
+        .{ .helper = "  const [next, _] = in.concat([99])\n  return next.length", .expected = 4123 },
+    };
+
+    const main_src =
+        \\import helper from "./helper"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const xs: u64[] = [1, 2, 3]
+        \\  const count = helper(xs)
+        \\  return count * 1000 + xs[0] * 100 + xs[1] * 10 + xs[2]
+        \\}
+    ;
+
+    for (cases) |case| {
+        const helper_src = try source(std.testing.allocator, "u64[]", "u64", case.helper, false);
+
+        defer std.testing.allocator.free(helper_src);
+
+        const runner = try std.fmt.allocPrint(std.testing.allocator,
+            \\const std = @import("std");
+            \\test "runtime output" {{
+            \\    const out = try entry.callValue(std.testing.allocator);
+            \\    try std.testing.expectEqual(@as(u64, {d}), out);
+            \\}}
+        , .{case.expected});
+
+        defer std.testing.allocator.free(runner);
+
+        try runEmittedModulesTest(std.testing.allocator, &.{
+            .{ .path = "main.zx", .source = main_src },
+            .{ .path = "helper.zx", .source = helper_src },
+        }, null, runner);
+    }
+}
+
 comptime {
     _ = @import("loans/root.zig");
     _ = @import("reduce/root.zig");

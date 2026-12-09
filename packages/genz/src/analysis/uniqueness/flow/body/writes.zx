@@ -8,7 +8,6 @@ import {
 } from "core/expression_table/kinds"
 
 import { buffer_slot } from "./const"
-import prefix from "./prefix"
 
 import type { Input, Point } from "./model"
 
@@ -43,6 +42,8 @@ export default function (in: Input): Output {
                                     expressions.lhs[index]
                                 )]
                         ) {
+                            CollectionKind.Push => true,
+                            CollectionKind.Concat => true,
                             CollectionKind.Sort => true,
                             CollectionKind.Reverse => true,
                             CollectionKind.Pop => true,
@@ -50,10 +51,7 @@ export default function (in: Input): Output {
                             CollectionKind.MapDelete => true,
                             CollectionKind.SetAdd => true,
                             CollectionKind.SetDelete => true,
-                            CollectionKind.Splice => prefix({
-                                expressions,
-                                operation: payload
-                            }),
+                            CollectionKind.Splice => true,
                             _ => false
                         }
 
@@ -68,14 +66,20 @@ export default function (in: Input): Output {
                         })[0]
                     }
                 } else if (kind == ExpressionKind.Transform) {
-                    if (
-                        decodeTransformKind(
+                    const writes_transform =
+                        match decodeTransformKind(
                             expressions
                                 .extra[integers.widen(
                                     expressions.lhs[index]
                                 )]
-                        ) == TransformKind.Sort
-                    ) {
+                        ) {
+                            TransformKind.Sort => true,
+                            TransformKind.Map => true,
+                            TransformKind.Filter => true,
+                            _ => false
+                        }
+
+                    if (writes_transform) {
                         state.roots = state.roots.push({
                             node:
                                 expressions

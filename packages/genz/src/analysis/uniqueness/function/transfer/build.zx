@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
 
 import { bits_per_word } from "../../flow/body/const"
 import empty from "../../flow/body/visited"
@@ -6,12 +7,12 @@ import qualify from "./qualify"
 
 import type { Finish } from "../plan/model"
 
-export type Input = Finish.Pick("body", "needed")
+export type Input = Finish.Pick("body", "needed", "operations")
 
 export type Output = u64[]
 
 export default function (in: Input): Output {
-    const { body, needed } = in
+    const { body, needed, operations } = in
 
     const first = body.facts.usage.slot_first
     const symbols = body.symbols
@@ -31,7 +32,7 @@ export default function (in: Input): Output {
         symbols
     }
 
-    return loop(loop_initial, {
+    const qualified = loop(loop_initial, {
         while: state => state.node < loop_scope.needed.length,
         next: state => {
             const base = loop_scope.first[loop_scope.symbols + state.node]
@@ -62,6 +63,95 @@ export default function (in: Input): Output {
 
                 state.slot += 1
             }
+        },
+        return: state => state.transfers
+    })
+
+    const op_scope = {
+        body,
+        operations,
+        first,
+        symbols,
+        base_first: first[symbols]
+    }
+
+    return loop({
+        transfers: qualified,
+        index: 0
+    }, {
+        while: state => state.index < op_scope.operations.length,
+        next: state => {
+            const expressions = op_scope.body.expressions
+            const call_node = integers.widen(op_scope.operations[state.index])
+
+            if (expressions.kinds[call_node] == ExpressionKind.Call) {
+                const lhs = integers.widen(expressions.lhs[call_node])
+                const callee = integers.widen(expressions.extra[lhs])
+                const argument = integers.widen(expressions.extra[lhs + 1])
+
+                const return_only =
+                    callee < op_scope.body.return_only.length &&
+                    op_scope.body.return_only[callee]
+                const has_held = callee < op_scope.body.held.length
+                const has_written = callee < op_scope.body.written.length
+
+                const summary_ready = (
+                    - return_only
+                    - and has_held
+                    - and has_written
+                )
+
+                if (summary_ready) {
+                    const held = op_scope.body.held[callee]
+                    const written = op_scope.body.written[callee]
+                    const base = op_scope.first[op_scope.symbols + argument]
+                    const end = op_scope.first[op_scope.symbols + argument + 1]
+                    const count = integers.widen(end - base)
+
+                    const matching_slots = (
+                        - count != 0
+                        - and count == held.length
+                        - and count == written.length
+                    )
+
+                    if (matching_slots) {
+                        const slot_scope = {
+                            held,
+                            written,
+                            count,
+                            arg_base: integers.widen(base - op_scope.base_first)
+                        }
+
+                        state.transfers = loop({
+                            transfers: state.transfers,
+                            slot: 0
+                        }, {
+                            while: s => s.slot < slot_scope.count,
+                            next: s => {
+                                if (
+                                    !slot_scope.held[s.slot] &&
+                                        !slot_scope.written[s.slot]
+                                ) {
+                                    const bit = slot_scope.arg_base + s.slot
+                                    const word = bit / bits_per_word
+
+                                    s.transfers[word] = integers.orBits(
+                                        s.transfers[word],
+                                        integers.bitMask(
+                                            bit % bits_per_word
+                                        )
+                                    )
+                                }
+
+                                s.slot += 1
+                            },
+                            return: s => s.transfers
+                        })
+                    }
+                }
+            }
+
+            state.index += 1
         },
         return: state => state.transfers
     })
