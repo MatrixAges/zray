@@ -1,0 +1,69 @@
+import { Operator } from "../../../../zx/frontend/parser/expressions/prepare/model"
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import node from "../../../../zx/frontend/parser/expressions/state/node"
+
+import type { ExprNode } from "../../../../zx/frontend/parser/expressions/state/model"
+
+export type Input = {
+    nodes: ExprNode[],
+    left: u64,
+    right: u64,
+    op: Operator
+}
+
+export type Output = {
+    ok: bool,
+    root: u64,
+    nodes: ExprNode[]
+}
+
+export default function (in: Input): Output {
+    const { nodes, left, right, op } = in
+
+    const l_node = nodes[left]
+    const r_node = nodes[right]
+    const depth = (l_node.depth > r_node.depth ? l_node.depth : r_node.depth) + 1
+
+    if (depth > 200) {
+        return {
+            ok: false,
+            root: 0,
+            nodes
+        }
+    }
+
+    const logical = op == Operator.And || op == Operator.Or
+    const total = l_node.condition_terms + r_node.condition_terms
+
+    if (logical && total > 3) {
+        return {
+            ok: false,
+            root: 0,
+            nodes
+        }
+    }
+
+    const condition_terms = logical ? total : 1
+
+    const bin: ExprNode = {
+        ...node({
+            kind: ExprKind.Binary,
+            start: l_node.span.start,
+            end: r_node.span.end,
+            depth
+        }),
+        first: left,
+        second: right,
+        operator: op,
+        condition_terms,
+        condition_list: false
+    }
+
+    const root = nodes.length
+
+    return {
+        ok: true,
+        root,
+        nodes: nodes.push(bin)[0]
+    }
+}

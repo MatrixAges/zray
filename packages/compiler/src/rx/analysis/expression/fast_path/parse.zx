@@ -1,14 +1,19 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
 import node from "../../../../zx/frontend/parser/expressions/state/node"
 import build from "./build"
-import parseAtom from "./parse_atom"
+import listStep from "./list_step"
+import { ContainerKind } from "./model"
+import objectStep from "./object_step"
+import parseExpr from "./parse_expr"
 import skipWs from "./skip_ws"
 
-import type { ExprNode } from "../../../../zx/frontend/parser/expressions/state/model"
-import type { Input, Output } from "./model"
+import type {
+    ExprNode,
+    Field
+} from "../../../../zx/frontend/parser/expressions/state/model"
+import type { ContainerState, Input, Output } from "./model"
 
 export default function (in: Input): Output {
     const src = bytes.fromText(in)
@@ -26,86 +31,24 @@ export default function (in: Input): Output {
     }
 
     const empty_nodes: ExprNode[] = []
+    const empty_fields: Field[] = []
     const empty_extra: u32[] = []
+    const empty_scratch: u32[] = []
 
-    if (src[start] == 91) {
-        const after_open = skipWs({
+    const first = src[start]
+
+    if (first != 91 && first != 123) {
+        const expr = parseExpr({
             src,
-            start: start + 1
-        })
-
-        if (after_open >= src.length || src[after_open] == 93) {
-            return {
-                matched: false,
-                is_list: false
-            }
-        }
-
-        const list = loop({
-            ok: true,
-            done: false,
-            pos: after_open,
-            nodes: empty_nodes,
-            extra_data: empty_extra,
-            max_depth: 0
-        }, {
-            while: state => state.ok && !state.done,
-            next: state => {
-                const atom = parseAtom({
-                    src,
-                    start: state.pos,
-                    nodes: state.nodes
-                })
-
-                if (!atom.ok) {
-                    state.ok = false
-                } else {
-                    const elem_depth = atom.nodes[atom.root].depth
-
-                    if (elem_depth > state.max_depth) {
-                        state.max_depth = elem_depth
-                    }
-
-                    state.extra_data = state.extra_data.push(
-                        integers.narrow(atom.root)
-                    )[0]
-                    state.nodes = atom.nodes
-
-                    const ws = skipWs({
-                        src,
-                        start: atom.end
-                    })
-
-                    if (ws >= src.length) {
-                        state.ok = false
-                    } else if (src[ws] == 44) {
-                        const after_comma = skipWs({
-                            src,
-                            start: ws + 1
-                        })
-
-                        if (
-                            after_comma >= src.length || src[after_comma] == 93
-                        ) {
-                            state.ok = false
-                        } else {
-                            state.pos = after_comma
-                        }
-                    } else if (src[ws] == 93) {
-                        state.pos = ws + 1
-                        state.done = true
-                    } else {
-                        state.ok = false
-                    }
-                }
-            }
+            start,
+            nodes: empty_nodes
         })
 
         if (
-            !list.ok ||
+            !expr.ok ||
                 skipWs({
                     src,
-                    start: list.pos
+                    start: expr.end
                 }) != src.length
         ) {
             return {
@@ -114,35 +57,122 @@ export default function (in: Input): Output {
             }
         }
 
-        const list_node: ExprNode = {
-            ...node({
-                kind: ExprKind.List,
-                start,
-                end: list.pos,
-                depth: list.max_depth + 1
-            }),
-            head: 0,
-            count: list.extra_data.length
-        }
-
         return build({
-            is_list: true,
-            nodes: list.nodes.push(list_node)[0],
-            extra_data: list.extra_data
+            is_list: false,
+            nodes: expr.nodes,
+            fields: empty_fields,
+            extra_data: empty_extra
         })
     }
 
-    const atom = parseAtom({
+    const root_kind = first == 123 ? ContainerKind.Object : ContainerKind.List
+
+    const after_open = skipWs({
         src,
-        start,
-        nodes: empty_nodes
+        start: start + 1
+    })
+
+    if (after_open >= src.length) {
+        return {
+            matched: false,
+            is_list: false
+        }
+    }
+
+    if (root_kind == ContainerKind.List && src[after_open] == 93) {
+        if (
+            skipWs({
+                src,
+                start: after_open + 1
+            }) != src.length
+        ) {
+            return {
+                matched: false,
+                is_list: false
+            }
+        }
+
+        const empty_list: ExprNode = {
+            ...node({
+                kind: ExprKind.List,
+                start,
+                end: after_open + 1,
+                depth: 1
+            }),
+            head: 0,
+            count: 0
+        }
+
+        return build({
+            is_list: false,
+            nodes: [empty_list],
+            fields: empty_fields,
+            extra_data: empty_extra
+        })
+    }
+
+    if (root_kind == ContainerKind.Object && src[after_open] == 125) {
+        return {
+            matched: false,
+            is_list: false
+        }
+    }
+
+    const initial: ContainerState = {
+        ok: true,
+        done: false,
+        pos: after_open,
+        is_list: false,
+        frames: [
+            {
+                kind: root_kind,
+                start,
+                base: 0,
+                count: 0,
+                max_depth: 0,
+                has_pending: false,
+                pending_start: 0,
+                pending_end: 0
+            }
+        ],
+        nodes: empty_nodes,
+        fields: empty_fields,
+        extra_data: empty_extra,
+        scratch: empty_scratch
+    }
+
+    const parsed = loop(initial, {
+        while: state => state.ok && !state.done,
+        next: state => {
+            const top_idx = state.frames.length - 1
+            const is_list = state.frames[top_idx].kind == ContainerKind.List
+
+            const step = {
+                src,
+                top_idx,
+                state
+            }
+
+            const next = is_list ? listStep(step) : objectStep(step)
+
+            state.ok = next.ok
+            state.done = next.done
+            state.pos = next.pos
+            state.is_list = next.is_list
+            state.frames = next.frames
+            state.nodes = next.nodes
+            state.fields = next.fields
+            state.extra_data = next.extra_data
+            state.scratch = next.scratch
+        },
+        return: state => state
     })
 
     if (
-        !atom.ok ||
+        !parsed.ok ||
             skipWs({
                 src,
-                start: atom.end
+                start: parsed.pos
             }) != src.length
     ) {
         return {
@@ -152,8 +182,9 @@ export default function (in: Input): Output {
     }
 
     return build({
-        is_list: false,
-        nodes: atom.nodes,
-        extra_data: empty_extra
+        is_list: parsed.is_list,
+        nodes: parsed.nodes,
+        fields: parsed.fields,
+        extra_data: parsed.extra_data
     })
 }

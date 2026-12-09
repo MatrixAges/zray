@@ -69,6 +69,7 @@
     <Call
         fn="stack/return_eval_frames"
         in={[
+            $in.rest,
             $in.child,
             $in.node,
             $in.child
@@ -76,7 +77,7 @@
     />
 
     <Call
-        fn="stack/finish_state"
+        fn="stack/finish_direct"
         in={[
             {
                 ...$in.loop.omit([
@@ -86,11 +87,10 @@
                 state: $ctx.expect.state,
                 spans: $ctx.sync_spans
             },
-            $in.rest,
             $ctx.return_eval_frames,
             $in.child
         ]}
     />
 
-    <Return value={$ctx.finish_state} />
+    <Return value={$ctx.finish_direct} />
 </Module>

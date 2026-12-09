@@ -9,15 +9,15 @@ import type {
 } from "../../../../../zx/frontend/parser/expressions/state/model"
 import type { ExprEnv, Frame } from "../model"
 
-export type Input = [ExprEnv, ExprTree, string[], u64, bool, u64, u32?]
+export type Input = [Frame[], ExprEnv, ExprTree, string[], u64, bool, u64, u32?]
 
 export type Output = {
     nonnull: string[],
-    push: Frame[]
+    stack: Frame[]
 }
 
 export default function (in: Input): Output {
-    const [env, tree, nonnull, predicate, present, operand, expected] = in
+    const [stack, env, tree, nonnull, predicate, present, operand, expected] = in
 
     const saved = nonnull.length
 
@@ -56,17 +56,14 @@ export default function (in: Input): Output {
 
     return {
         nonnull: with_rendered,
-        push: [
-            {
-                ...emptyFrame(FrameKind.PopFacts),
-                count: saved
-            },
-            {
-                ...emptyFrame(FrameKind.Eval),
-                node: operand,
-                expected,
-                flag: true
-            }
-        ]
+        stack: stack.push({
+            ...emptyFrame(FrameKind.PopFacts),
+            count: saved
+        })[0].push({
+            ...emptyFrame(FrameKind.Eval),
+            node: operand,
+            expected,
+            flag: true
+        })[0]
     }
 }

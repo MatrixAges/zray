@@ -1,4 +1,7 @@
-import type { ExprNode } from "../../../../zx/frontend/parser/expressions/state/model"
+import type {
+    ExprNode,
+    Field
+} from "../../../../zx/frontend/parser/expressions/state/model"
 import type { Expression } from "../../../../zx/frontend/parser/syntax/model"
 
 export type Input = string
@@ -14,4 +17,32 @@ export type Atom = {
     root: u64,
     end: u64,
     nodes: ExprNode[]
+}
+
+export enum ContainerKind {
+    List,
+    Object
+}
+
+export type Frame = {
+    kind: ContainerKind,
+    start: u64,
+    base: u64,
+    count: u64,
+    max_depth: u64,
+    has_pending: bool,
+    pending_start: u64,
+    pending_end: u64
+}
+
+export type ContainerState = {
+    ok: bool,
+    done: bool,
+    pos: u64,
+    is_list: bool,
+    frames: Frame[],
+    nodes: ExprNode[],
+    fields: Field[],
+    extra_data: u32[],
+    scratch: u32[]
 }

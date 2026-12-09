@@ -1,0 +1,170 @@
+import integers from "std:integer"
+
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import node from "../../../../zx/frontend/parser/expressions/state/node"
+import flushExtra from "../../../../zx/frontend/parser/extra_flush"
+import { ContainerKind } from "./model"
+import skipWs from "./skip_ws"
+
+import type { ExprNode } from "../../../../zx/frontend/parser/expressions/state/model"
+import type { ContainerState } from "./model"
+
+export type Input = {
+    src: u8[],
+    close_pos: u64,
+    state: ContainerState
+}
+
+export type Output = ContainerState
+
+export default function (in: Input): Output {
+    const { src, close_pos, state } = in
+
+    return loop({
+        step_done: false,
+        ok: state.ok,
+        done: state.done,
+        pos: close_pos,
+        is_list: state.is_list,
+        frames: state.frames,
+        nodes: state.nodes,
+        fields: state.fields,
+        extra_data: state.extra_data,
+        scratch: state.scratch
+    }, {
+        while: cur => cur.ok && !cur.done && !cur.step_done,
+        next: cur => {
+            const popped = cur.frames.pop()
+
+            cur.frames = popped[0]
+
+            const top = popped[1]
+
+            if (top == null) {
+                cur.ok = false
+            } else {
+                const node_depth = top.max_depth + 1
+
+                if (node_depth > 200) {
+                    cur.ok = false
+                } else {
+                    const flushed = flushExtra({
+                        extra_data: cur.extra_data,
+                        scratch: cur.scratch,
+                        base: top.base,
+                        count: top.count
+                    })
+
+                    cur.extra_data = flushed.extra_data
+                    cur.scratch = flushed.scratch
+
+                    const is_obj = top.kind == ContainerKind.Object
+                    const end = cur.pos + 1
+
+                    const container_node: ExprNode = {
+                        ...node({
+                            kind: is_obj ? ExprKind.Object : ExprKind.List,
+                            start: top.start,
+                            end,
+                            depth: node_depth
+                        }),
+                        head: flushed.head,
+                        count: top.count
+                    }
+
+                    const child_idx = cur.nodes.length
+
+                    cur.nodes = cur.nodes.push(container_node)[0]
+
+                    if (cur.frames.length == 0) {
+                        cur.is_list = !is_obj && top.count > 0
+                        cur.pos = end
+                        cur.done = true
+                    } else {
+                        const p_idx = cur.frames.length - 1
+                        const parent = cur.frames[p_idx]
+                        const p_obj = parent.kind == ContainerKind.Object
+
+                        if (p_obj) {
+                            if (!parent.has_pending) {
+                                cur.ok = false
+                            } else {
+                                const row = integers.narrow(cur.fields.length)
+
+                                cur.fields = cur.fields.push({
+                                    name: {
+                                        start: parent.pending_start,
+                                        end: parent.pending_end
+                                    },
+                                    value: child_idx,
+                                    spread: false
+                                })[0]
+
+                                cur.scratch = cur.scratch.push(row)[0]
+                            }
+                        } else {
+                            cur.scratch = cur.scratch.push(
+                                integers.narrow(child_idx)
+                            )[0]
+                        }
+
+                        if (cur.ok) {
+                            const next_max = match {
+                                node_depth > parent.max_depth => node_depth,
+                                _ => parent.max_depth
+                            }
+
+                            cur.frames[p_idx] = {
+                                ...parent,
+                                count: parent.count + 1,
+                                max_depth: next_max,
+                                has_pending: false
+                            }
+
+                            const ws = skipWs({
+                                src,
+                                start: end
+                            })
+
+                            const close_byte: u8 = p_obj ? 125 : 93
+
+                            if (ws >= src.length) {
+                                cur.ok = false
+                            } else if (src[ws] == 44) {
+                                const after_comma = skipWs({
+                                    src,
+                                    start: ws + 1
+                                })
+
+                                if (
+                                    after_comma >= src.length ||
+                                        src[after_comma] == close_byte
+                                ) {
+                                    cur.ok = false
+                                } else {
+                                    cur.pos = after_comma
+                                    cur.step_done = true
+                                }
+                            } else if (src[ws] == close_byte) {
+                                cur.pos = ws
+                            } else {
+                                cur.ok = false
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        return: cur => ({
+            ok: cur.ok,
+            done: cur.done,
+            pos: cur.pos,
+            is_list: cur.is_list,
+            frames: cur.frames,
+            nodes: cur.nodes,
+            fields: cur.fields,
+            extra_data: cur.extra_data,
+            scratch: cur.scratch
+        })
+    })
+}

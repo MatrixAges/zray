@@ -7,10 +7,21 @@ export type Output = LoopState
 export default function (in: Input): Output {
     const [state, rest, count] = in
 
+    const empty_str: string[] = []
+
+    const nonnull = match {
+        count < state.nonnull.length => state.nonnull.splice(
+            count,
+            state.nonnull.length - count,
+            empty_str
+        )[0],
+        _ => state.nonnull
+    }
+
     return {
         ...state,
         running: rest.length != 0,
-        nonnull: state.nonnull.slice(0, count),
+        nonnull,
         stack: rest
     }
 }

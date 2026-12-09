@@ -1,0 +1,153 @@
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import node from "../../../../zx/frontend/parser/expressions/state/node"
+import isIdentStart from "./is_ident_start"
+import parseLiteral from "./parse_literal"
+import scanFields from "./scan_fields"
+import scanIdent from "./scan_ident"
+import skipWs from "./skip_ws"
+
+import type { ExprNode } from "../../../../zx/frontend/parser/expressions/state/model"
+import type { Atom as Output } from "./model"
+
+export type Input = {
+    src: u8[],
+    start: u64,
+    nodes: ExprNode[]
+}
+
+export default function (in: Input): Output {
+    const { src, start, nodes } = in
+
+    if (start >= src.length) {
+        return {
+            ok: false,
+            root: 0,
+            end: start,
+            nodes
+        }
+    }
+
+    const c = src[start]
+    const dollar = c == 36
+    const upper = c >= 65 && c <= 90
+
+    if (!dollar && !upper) {
+        return parseLiteral(in)
+    }
+
+    const end = scanIdent({
+        src,
+        start
+    })
+
+    if (dollar && end == start + 1) {
+        return {
+            ok: false,
+            root: 0,
+            end: start,
+            nodes
+        }
+    }
+
+    const root_node: ExprNode = {
+        ...node({
+            kind: ExprKind.Identifier,
+            start,
+            end,
+            depth: 1
+        }),
+        name: {
+            start,
+            end
+        }
+    }
+
+    const empty = nodes.length == 0
+
+    if (empty) {
+        const ws1 = skipWs({
+            src,
+            start: end
+        })
+
+        if (ws1 >= src.length || src[ws1] != 46) {
+            return {
+                ok: true,
+                root: 0,
+                end,
+                nodes: [root_node]
+            }
+        }
+
+        const fs1 = skipWs({
+            src,
+            start: ws1 + 1
+        })
+
+        if (fs1 >= src.length || !isIdentStart(src[fs1])) {
+            return {
+                ok: false,
+                root: 0,
+                end: start,
+                nodes
+            }
+        }
+
+        const fe1 = scanIdent({
+            src,
+            start: fs1
+        })
+
+        const field1: ExprNode = {
+            ...node({
+                kind: ExprKind.Field,
+                start,
+                end: fe1,
+                depth: 2
+            }),
+            first: 0,
+            name: {
+                start: fs1,
+                end: fe1
+            }
+        }
+
+        const ws2 = skipWs({
+            src,
+            start: fe1
+        })
+
+        if (ws2 >= src.length || src[ws2] != 46) {
+            return {
+                ok: true,
+                root: 1,
+                end: fe1,
+                nodes: [
+                    root_node,
+                    field1
+                ]
+            }
+        }
+
+        return scanFields({
+            src,
+            start,
+            root: 1,
+            end: fe1,
+            depth: 2,
+            nodes: [
+                root_node,
+                field1
+            ]
+        })
+    }
+
+    return scanFields({
+        src,
+        start,
+        root: nodes.length,
+        end,
+        depth: 1,
+        nodes: nodes.push(root_node)[0]
+    })
+}

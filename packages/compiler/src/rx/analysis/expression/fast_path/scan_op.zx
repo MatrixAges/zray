@@ -1,0 +1,95 @@
+import { Operator } from "../../../../zx/frontend/parser/expressions/prepare/model"
+
+export type Input = {
+    src: u8[],
+    pos: u64
+}
+
+export type Output = {
+    op: Operator,
+    end: u64,
+    reject: bool,
+    comparison: bool
+}
+
+export default function (in: Input): Output {
+    const { src, pos } = in
+
+    if (pos >= src.length) {
+        return {
+            op: Operator.None,
+            end: pos,
+            reject: false,
+            comparison: false
+        }
+    }
+
+    const b = src[pos]
+    const has_next = pos + 1 < src.length
+    const next = has_next ? src[pos + 1] : 0
+
+    const delimiter = match b {
+        44 => true,
+        93 => true,
+        125 => true,
+        _ => false
+    }
+
+    if (delimiter) {
+        return {
+            op: Operator.None,
+            end: pos,
+            reject: false,
+            comparison: false
+        }
+    }
+
+    if (b == 60) {
+        const le = has_next && next == 61
+
+        return {
+            op: le ? Operator.LessEqual : Operator.Less,
+            end: pos + (le ? 2 : 1),
+            reject: false,
+            comparison: true
+        }
+    }
+
+    if (b == 62) {
+        const ge = has_next && next == 61
+
+        return {
+            op: ge ? Operator.GreaterEqual : Operator.Greater,
+            end: pos + (ge ? 2 : 1),
+            reject: false,
+            comparison: true
+        }
+    }
+
+    if (has_next) {
+        const op2 = match b {
+            61 => next == 61 ? Operator.Equal : Operator.None,
+            33 => next == 61 ? Operator.NotEqual : Operator.None,
+            63 => next == 63 ? Operator.Coalesce : Operator.None,
+            38 => next == 38 ? Operator.And : Operator.None,
+            124 => next == 124 ? Operator.Or : Operator.None,
+            _ => Operator.None
+        }
+
+        if (op2 != Operator.None) {
+            return {
+                op: op2,
+                end: pos + 2,
+                reject: false,
+                comparison: b == 61 || b == 33
+            }
+        }
+    }
+
+    return {
+        op: Operator.None,
+        end: pos,
+        reject: true,
+        comparison: false
+    }
+}

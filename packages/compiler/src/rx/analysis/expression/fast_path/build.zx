@@ -1,14 +1,18 @@
-import type { ExprNode } from "../../../../zx/frontend/parser/expressions/state/model"
+import type {
+    ExprNode,
+    Field
+} from "../../../../zx/frontend/parser/expressions/state/model"
 import type { Output } from "./model"
 
 export type Input = {
     is_list: bool,
     nodes: ExprNode[],
+    fields: Field[],
     extra_data: u32[]
 }
 
 export default function (in: Input): Output {
-    const { is_list, nodes, extra_data } = in
+    const { is_list, nodes, fields, extra_data } = in
 
     return {
         matched: true,
@@ -21,7 +25,7 @@ export default function (in: Input): Output {
             },
             expressions: {
                 nodes,
-                fields: [],
+                fields,
                 parameters: [],
                 parts: [],
                 arms: [],

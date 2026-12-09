@@ -1,0 +1,184 @@
+import { Operator } from "../../../../zx/frontend/parser/expressions/prepare/model"
+import emitBinary from "./emit_binary"
+import parseAtom from "./parse_atom"
+import parseTerm from "./parse_term"
+import scanOp from "./scan_op"
+import skipWs from "./skip_ws"
+
+import type { ExprNode } from "../../../../zx/frontend/parser/expressions/state/model"
+import type { Atom as Output } from "./model"
+
+export type Input = {
+    src: u8[],
+    start: u64,
+    nodes: ExprNode[]
+}
+
+export default function (in: Input): Output {
+    const { src, start, nodes } = in
+
+    const first = parseTerm({
+        src,
+        start,
+        nodes
+    })
+
+    if (!first.ok) {
+        return {
+            ok: false,
+            root: 0,
+            end: start,
+            nodes: first.nodes
+        }
+    }
+
+    if (first.next_op == Operator.None) {
+        return {
+            ok: true,
+            root: first.root,
+            end: first.end,
+            nodes: first.nodes
+        }
+    }
+
+    if (first.next_op == Operator.Coalesce) {
+        if (first.had_cmp) {
+            return {
+                ok: false,
+                root: 0,
+                end: start,
+                nodes: first.nodes
+            }
+        }
+
+        return loop({
+            ok: true,
+            done: false,
+            root: first.root,
+            end: first.end,
+            op_end: first.next_op_end,
+            nodes: first.nodes
+        }, {
+            while: state => state.ok && !state.done,
+            next: state => {
+                const rhs_start = skipWs({
+                    src,
+                    start: state.op_end
+                })
+
+                const right = parseAtom({
+                    src,
+                    start: rhs_start,
+                    nodes: state.nodes
+                })
+
+                if (!right.ok) {
+                    state.ok = false
+                    state.nodes = right.nodes
+                } else {
+                    const emitted = emitBinary({
+                        nodes: right.nodes,
+                        left: state.root,
+                        right: right.root,
+                        op: Operator.Coalesce
+                    })
+
+                    state.nodes = emitted.nodes
+
+                    if (!emitted.ok) {
+                        state.ok = false
+                    } else {
+                        state.root = emitted.root
+                        state.end = right.end
+
+                        const ws = skipWs({
+                            src,
+                            start: right.end
+                        })
+
+                        const next = scanOp({
+                            src,
+                            pos: ws
+                        })
+
+                        if (next.reject) {
+                            state.ok = false
+                        } else if (next.op == Operator.Coalesce) {
+                            state.op_end = next.end
+                        } else if (next.op == Operator.None) {
+                            state.done = true
+                        } else {
+                            state.ok = false
+                        }
+                    }
+                }
+            },
+            return: state => ({
+                ok: state.ok,
+                root: state.root,
+                end: state.end,
+                nodes: state.nodes
+            })
+        })
+    }
+
+    const chain_op = first.next_op
+
+    return loop({
+        ok: true,
+        done: false,
+        root: first.root,
+        end: first.end,
+        op_end: first.next_op_end,
+        nodes: first.nodes
+    }, {
+        while: state => state.ok && !state.done,
+        next: state => {
+            const rhs_start = skipWs({
+                src,
+                start: state.op_end
+            })
+
+            const rhs = parseTerm({
+                src,
+                start: rhs_start,
+                nodes: state.nodes
+            })
+
+            if (!rhs.ok) {
+                state.ok = false
+                state.nodes = rhs.nodes
+            } else {
+                const emitted = emitBinary({
+                    nodes: rhs.nodes,
+                    left: state.root,
+                    right: rhs.root,
+                    op: chain_op
+                })
+
+                state.nodes = emitted.nodes
+
+                if (!emitted.ok) {
+                    state.ok = false
+                } else {
+                    state.root = emitted.root
+                    state.end = rhs.end
+
+                    if (rhs.next_op == chain_op) {
+                        state.op_end = rhs.next_op_end
+                    } else if (rhs.next_op == Operator.None) {
+                        state.done = true
+                    } else {
+                        state.ok = false
+                    }
+                }
+            }
+        },
+        return: state => ({
+            ok: state.ok,
+            root: state.root,
+            end: state.end,
+            nodes: state.nodes
+        })
+    })
+}

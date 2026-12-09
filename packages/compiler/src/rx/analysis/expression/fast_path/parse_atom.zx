@@ -1,6 +1,6 @@
 import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
 import node from "../../../../zx/frontend/parser/expressions/state/node"
-import scanIdent from "./scan_ident"
+import parseBaseAtom from "./parse_base_atom"
 import skipWs from "./skip_ws"
 
 import type { ExprNode } from "../../../../zx/frontend/parser/expressions/state/model"
@@ -15,7 +15,11 @@ export type Input = {
 export default function (in: Input): Output {
     const { src, start, nodes } = in
 
-    if (start >= src.length) {
+    if (start >= src.length || src[start] != 33) {
+        return parseBaseAtom(in)
+    }
+
+    if (start + 1 < src.length && src[start + 1] == 61) {
         return {
             ok: false,
             root: 0,
@@ -24,177 +28,185 @@ export default function (in: Input): Output {
         }
     }
 
-    const c = src[start]
-    const dollar = c == 36
-    const upper = c >= 65 && c <= 90
+    const empty = nodes.length == 0
 
-    if (dollar || upper) {
-        const end = scanIdent({
+    const after_one = skipWs({
+        src,
+        start: start + 1
+    })
+
+    if (after_one >= src.length) {
+        return {
+            ok: false,
+            root: 0,
+            end: start,
+            nodes
+        }
+    }
+
+    if (src[after_one] != 33) {
+        const inner = parseBaseAtom({
             src,
-            start
+            start: after_one,
+            nodes
         })
 
-        if (dollar && end == start + 1) {
+        if (!inner.ok || inner.nodes[inner.root].depth >= 200) {
             return {
                 ok: false,
                 root: 0,
                 end: start,
-                nodes
+                nodes: inner.nodes
             }
         }
 
-        const root_node: ExprNode = {
+        const child = inner.nodes[inner.root]
+
+        const unary_node: ExprNode = {
             ...node({
-                kind: ExprKind.Identifier,
+                kind: ExprKind.Unary,
                 start,
-                end,
-                depth: 1
+                end: child.span.end,
+                depth: child.depth + 1
             }),
-            name: {
-                start,
-                end
-            }
+            first: inner.root,
+            condition_terms: child.condition_terms,
+            condition_list: false
         }
 
-        return loop({
-            ok: true,
-            done: false,
-            root: nodes.length,
-            end,
-            depth: 1,
-            nodes: nodes.push(root_node)[0]
-        }, {
-            while: state => state.ok && !state.done,
-            next: state => {
-                const ws = skipWs({
-                    src,
-                    start: state.end
-                })
-
-                if (ws >= src.length || src[ws] != 46) {
-                    state.done = true
-                } else {
-                    const fs = skipWs({
-                        src,
-                        start: ws + 1
-                    })
-
-                    if (fs >= src.length) {
-                        state.ok = false
-                    } else {
-                        const fc = src[fs]
-                        const lo = fc >= 97 && fc <= 122
-                        const hi = fc >= 65 && fc <= 90
-                        const sym = fc == 95 || fc == 36
-                        const valid_start = lo || hi || sym
-
-                        if (!valid_start) {
-                            state.ok = false
-                        } else {
-                            const fe = scanIdent({
-                                src,
-                                start: fs
-                            })
-
-                            const next_depth = state.depth + 1
-                            const next_idx = state.nodes.length
-
-                            const field_node: ExprNode = {
-                                ...node({
-                                    kind: ExprKind.Field,
-                                    start,
-                                    end: fe,
-                                    depth: next_depth
-                                }),
-                                first: state.root,
-                                name: {
-                                    start: fs,
-                                    end: fe
-                                }
-                            }
-
-                            state.nodes = state.nodes.push(field_node)[0]
-                            state.root = next_idx
-                            state.end = fe
-                            state.depth = next_depth
-                        }
-                    }
-                }
-            },
-            return: state => ({
-                ok: state.ok,
-                root: state.root,
-                end: state.end,
-                nodes: state.nodes
-            })
-        })
-    }
-
-    const maybe_lit = c == 116 || c == 102 || c == 110
-
-    if (maybe_lit) {
-        const end = scanIdent({
-            src,
-            start
-        })
-
-        const len = end - start
-
-        const is_true = (
-            - len == 4
-            - and src[start] == 116
-            - and src[start + 1] == 114
-            - and src[start + 2] == 117
-            - and src[start + 3] == 101
-        )
-
-        const is_null = (
-            - len == 4
-            - and src[start] == 110
-            - and src[start + 1] == 117
-            - and src[start + 2] == 108
-            - and src[start + 3] == 108
-        )
-
-        const is_false = (
-            - len == 5
-            - and src[start] == 102
-            - and src[start + 1] == 97
-            - and src[start + 2] == 108
-            - and src[start + 3] == 115
-            - and src[start + 4] == 101
-        )
-
-        const is_lit = is_true || is_false || is_null
-
-        if (is_lit) {
-            const lit: ExprNode = {
-                ...node({
-                    kind: is_null ? ExprKind.Null : ExprKind.Boolean,
-                    start,
-                    end,
-                    depth: 1
-                }),
-                name: {
-                    start,
-                    end
-                },
-                flag: is_true
-            }
-
+        if (empty && inner.nodes.length == 1) {
             return {
                 ok: true,
-                root: nodes.length,
-                end,
-                nodes: nodes.push(lit)[0]
+                root: 1,
+                end: inner.end,
+                nodes: [
+                    inner.nodes[0],
+                    unary_node
+                ]
             }
+        }
+
+        if (empty && inner.nodes.length == 2) {
+            return {
+                ok: true,
+                root: 2,
+                end: inner.end,
+                nodes: [
+                    inner.nodes[0],
+                    inner.nodes[1],
+                    unary_node
+                ]
+            }
+        }
+
+        const next_root = inner.nodes.length
+
+        return {
+            ok: true,
+            root: next_root,
+            end: inner.end,
+            nodes: inner.nodes.push(unary_node)[0]
         }
     }
 
-    return {
-        ok: false,
-        root: 0,
-        end: start,
-        nodes
+    const scanned = loop({
+        ok: true,
+        done: false,
+        pos: after_one,
+        bangs: [start]
+    }, {
+        while: state => state.ok && !state.done,
+        next: state => {
+            if (state.pos >= src.length) {
+                state.ok = false
+            } else if (src[state.pos] != 33) {
+                state.done = true
+            } else if (state.pos + 1 < src.length && src[state.pos + 1] == 61) {
+                state.ok = false
+            } else if (state.bangs.length >= 16) {
+                state.ok = false
+            } else {
+                state.bangs = state.bangs.push(state.pos)[0]
+                state.pos = skipWs({
+                    src,
+                    start: state.pos + 1
+                })
+            }
+        },
+        return: state => ({
+            ok: state.ok,
+            pos: state.pos,
+            bangs: state.bangs
+        })
+    })
+
+    if (!scanned.ok) {
+        return {
+            ok: false,
+            root: 0,
+            end: start,
+            nodes
+        }
     }
+
+    const inner = parseBaseAtom({
+        src,
+        start: scanned.pos,
+        nodes
+    })
+
+    if (!inner.ok) {
+        return {
+            ok: false,
+            root: 0,
+            end: start,
+            nodes: inner.nodes
+        }
+    }
+
+    if (inner.nodes[inner.root].depth + scanned.bangs.length > 200) {
+        return {
+            ok: false,
+            root: 0,
+            end: start,
+            nodes: inner.nodes
+        }
+    }
+
+    return loop({
+        remaining: scanned.bangs.length,
+        root: inner.root,
+        nodes: inner.nodes
+    }, {
+        while: state => state.remaining > 0,
+        next: state => {
+            state.remaining -= 1
+
+            const bang_pos = scanned.bangs[state.remaining]
+            const child = state.nodes[state.root]
+
+            const unary_node: ExprNode = {
+                ...node({
+                    kind: ExprKind.Unary,
+                    start: bang_pos,
+                    end: child.span.end,
+                    depth: child.depth + 1
+                }),
+                first: state.root,
+                condition_terms: child.condition_terms,
+                condition_list: false
+            }
+
+            const next_root = state.nodes.length
+
+            state.nodes = state.nodes.push(unary_node)[0]
+            state.root = next_root
+        },
+        return: state => ({
+            ok: true,
+            root: state.root,
+            end: inner.end,
+            nodes: state.nodes
+        })
+    })
 }

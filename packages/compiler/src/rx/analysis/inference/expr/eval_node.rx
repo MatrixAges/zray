@@ -77,6 +77,7 @@
             <Call
                 fn="head/push_post"
                 in={[
+                    $in.rest,
                     $in.frame.expected,
                     $ctx.push_lookup.ref.refined,
                     $ctx.push_lookup.ref.require_pending,
@@ -85,7 +86,7 @@
             />
 
             <Call
-                fn="stack/finish_state"
+                fn="stack/finish_direct"
                 in={[
                     {
                         ...$in.loop.omit([
@@ -95,19 +96,19 @@
                         state: $ctx.push_lookup.state,
                         spans: $ctx.push_lookup.spans
                     },
-                    $in.rest,
                     $ctx.push_post,
                     $ctx.push_lookup.ref.value ?? $in.loop.result
                 ]}
             />
 
-            <Return value={$ctx.finish_state} />
+            <Return value={$ctx.finish_direct} />
         </If>
 
         <If on={$ctx.eval_ref.value != null}>
             <Call
                 fn="head/push_post"
                 in={[
+                    $in.rest,
                     $in.frame.expected,
                     $ctx.eval_ref.refined,
                     $ctx.eval_ref.require_pending,
@@ -116,33 +117,25 @@
             />
 
             <Call
-                fn="stack/finish_state"
+                fn="stack/finish_direct"
                 in={[
                     $in.loop,
-                    $in.rest,
                     $ctx.push_post,
                     $ctx.eval_ref.value
                 ]}
             />
 
-            <Return value={$ctx.finish_state} />
+            <Return value={$ctx.finish_direct} />
         </If>
 
         <Call
             fn="head/push_post"
             in={[
+                $in.rest,
                 $in.frame.expected,
                 $ctx.eval_ref.refined,
                 $ctx.eval_ref.require_pending,
                 $ctx.eval_span
-            ]}
-        />
-
-        <Call
-            fn="stack/push_all"
-            in={[
-                $in.rest,
-                $ctx.push_post
             ]}
         />
 
@@ -213,7 +206,7 @@
                         state: $ctx.optional.state,
                         spans: $ctx.sync_spans
                     },
-                    stack: $ctx.push_all,
+                    stack: $ctx.push_post,
                     tree: $in.loop.env.attr.tree,
                     node_idx: $in.frame.node,
                     expected: $in.frame.expected,
@@ -230,7 +223,7 @@
             module="eval_branch"
             in={{
                 loop: $in.loop,
-                stack: $ctx.push_all,
+                stack: $ctx.push_post,
                 tree: $in.loop.env.attr.tree,
                 node_idx: $in.frame.node,
                 expected: null,

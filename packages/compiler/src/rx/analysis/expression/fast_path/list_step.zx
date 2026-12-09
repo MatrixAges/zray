@@ -1,0 +1,72 @@
+import integers from "std:integer"
+
+import advanceContainer from "./advance_container"
+import closeContainer from "./close_container"
+import openChild from "./open_child"
+import parseExpr from "./parse_expr"
+
+import type { ContainerState } from "./model"
+
+export type Input = {
+    src: u8[],
+    top_idx: u64,
+    state: ContainerState
+}
+
+export type Output = ContainerState
+
+export default function (in: Input): Output {
+    const { src, top_idx, state } = in
+
+    if (src[state.pos] == 93) {
+        return closeContainer({
+            src,
+            close_pos: state.pos,
+            state
+        })
+    }
+
+    if (src[state.pos] == 91 || src[state.pos] == 123) {
+        return openChild({
+            src,
+            open_pos: state.pos,
+            state
+        })
+    }
+
+    const expr = parseExpr({
+        src,
+        start: state.pos,
+        nodes: state.nodes
+    })
+
+    if (!expr.ok) {
+        return {
+            ...state,
+            ok: false,
+            nodes: expr.nodes
+        }
+    }
+
+    const top = state.frames[top_idx]
+    const depth = expr.nodes[expr.root].depth
+    const next_max = depth > top.max_depth ? depth : top.max_depth
+
+    const frames = state.frames.pop()[0].push({
+        ...top,
+        count: top.count + 1,
+        max_depth: next_max
+    })[0]
+
+    return advanceContainer({
+        src,
+        item_end: expr.end,
+        close_byte: 93,
+        state: {
+            ...state,
+            frames,
+            nodes: expr.nodes,
+            scratch: state.scratch.push(integers.narrow(expr.root))[0]
+        }
+    })
+}

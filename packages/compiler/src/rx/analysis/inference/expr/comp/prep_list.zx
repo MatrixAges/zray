@@ -11,17 +11,17 @@ import type { State } from "../../graph/model"
 import type { CollectSpans, Span } from "../../graph/span_model"
 import type { Frame } from "../model"
 
-export type Input = [State, CollectSpans, ExprNode, u64, Span, u32[]]
+export type Input = [Frame[], State, CollectSpans, ExprNode, u64, Span, u32[]]
 
 export type Output = {
     state: State,
     spans: CollectSpans,
     seq: u32,
-    push: Frame[]
+    stack: Frame[]
 }
 
 export default function (in: Input): Output {
-    const [state, spans, node, list_base, span, tree_extra] = in
+    const [stack, state, spans, node, list_base, span, tree_extra] = in
 
     const empty_u32: u32[] = []
 
@@ -40,15 +40,13 @@ export default function (in: Input): Output {
 
     const pushed = loop({
         pos: node.count,
-        frames: [
-            {
-                ...emptyFrame(FrameKind.ListDone),
-                value: added.id,
-                first: list_base,
-                count: node.count,
-                span
-            }
-        ]
+        frames: stack.push({
+            ...emptyFrame(FrameKind.ListDone),
+            value: added.id,
+            first: list_base,
+            count: node.count,
+            span
+        })[0]
     }, {
         while: s => s.pos > 0,
         next: s => {
@@ -76,6 +74,6 @@ export default function (in: Input): Output {
             nodes: spans.nodes.push(span)[0]
         },
         seq: added.id,
-        push: pushed
+        stack: pushed
     }
 }

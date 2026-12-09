@@ -13,16 +13,17 @@ import type { State } from "../../graph/model"
 import type { CollectSpans, Span } from "../../graph/span_model"
 import type { ExprEnv, Frame } from "../model"
 
-export type Input = [ExprEnv, ExprTree, State, CollectSpans, ExprNode, u32?, Span]
+export type Input =
+    [Frame[], ExprEnv, ExprTree, State, CollectSpans, ExprNode, u32?, Span]
 
 export type Output = {
     state: State,
     spans: CollectSpans,
-    push: Frame[]
+    stack: Frame[]
 }
 
 export default function (in: Input): Output {
-    const [env, tree, state, spans, node, hint, span] = in
+    const [stack, env, tree, state, spans, node, hint, span] = in
 
     const order = tree.extra_data.slice(node.head, node.head + node.count)
     const empty_bools: bool[] = []
@@ -80,15 +81,13 @@ export default function (in: Input): Output {
 
     const pushed = loop({
         pos: node.count,
-        frames: [
-            {
-                ...emptyFrame(FrameKind.ObjDone),
-                first,
-                count: node.count,
-                expected: hint,
-                span
-            }
-        ]
+        frames: stack.push({
+            ...emptyFrame(FrameKind.ObjDone),
+            first,
+            count: node.count,
+            expected: hint,
+            span
+        })[0]
     }, {
         while: s => s.pos > 0,
         next: s => {
@@ -110,6 +109,6 @@ export default function (in: Input): Output {
     return {
         state: next_state,
         spans: next_spans,
-        push: pushed
+        stack: pushed
     }
 }

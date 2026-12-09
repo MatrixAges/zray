@@ -12,19 +12,18 @@ import type {
 import type { Span, SpanReject } from "../../graph/span_model"
 import type { ExprEnv, Frame } from "../model"
 
-export type Input = [ExprEnv, ExprTree, Table, u64, Span]
+export type Input = [Frame[], ExprEnv, ExprTree, Table, u64, Span]
 
 export type Output = {
     handled: bool,
     need_known?: u32,
-    push: Frame[],
+    stack: Frame[],
     reject?: SpanReject
 }
 
 export default function (in: Input): Output {
-    const [env, tree, base, node_idx, span] = in
+    const [stack, env, tree, base, node_idx, span] = in
 
-    const empty_push: Frame[] = []
     const node = tree.nodes[node_idx]
 
     const field_name =
@@ -56,7 +55,7 @@ export default function (in: Input): Output {
 
             return {
                 handled: true,
-                push: empty_push,
+                stack,
                 reject: {
                     type_construction: false,
                     code: "name",
@@ -70,23 +69,20 @@ export default function (in: Input): Output {
         return {
             handled: true,
             need_known: ec.type_id,
-            push: empty_push
+            stack
         }
     }
 
     return {
         handled: true,
-        push: [
-            {
-                ...emptyFrame(FrameKind.Field),
-                name: field_name,
-                span
-            },
-            {
-                ...emptyFrame(FrameKind.Eval),
-                node: node.first,
-                flag: true
-            }
-        ]
+        stack: stack.push({
+            ...emptyFrame(FrameKind.Field),
+            name: field_name,
+            span
+        })[0].push({
+            ...emptyFrame(FrameKind.Eval),
+            node: node.first,
+            flag: true
+        })[0]
     }
 }

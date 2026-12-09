@@ -18,7 +18,7 @@ import type { State } from "../../graph/model"
 import type { CollectSpans, Span } from "../../graph/span_model"
 import type { ExprEnv, Frame } from "../model"
 
-export type Input = [ExprEnv, ExprTree, State, CollectSpans, ExprNode, Span]
+export type Input = [Frame[], ExprEnv, ExprTree, State, CollectSpans, ExprNode, Span]
 
 export type Output = {
     handled: bool,
@@ -27,13 +27,11 @@ export type Output = {
     result?: u32,
     need_bool: bool,
     need_restrict?: u32,
-    push: Frame[]
+    stack: Frame[]
 }
 
 export default function (in: Input): Output {
-    const [env, tree, state, spans, node, span] = in
-
-    const empty_push: Frame[] = []
+    const [stack, env, tree, state, spans, node, span] = in
 
     if (node.kind == ExprKind.Null) {
         const added = addCont({
@@ -59,7 +57,7 @@ export default function (in: Input): Output {
             }),
             result: added.id,
             need_bool: false,
-            push: empty_push
+            stack
         }
     }
 
@@ -89,7 +87,7 @@ export default function (in: Input): Output {
             }),
             result: added.id,
             need_bool: false,
-            push: empty_push
+            stack
         }
     }
 
@@ -99,7 +97,7 @@ export default function (in: Input): Output {
             state,
             spans,
             need_bool: false,
-            push: empty_push
+            stack
         }
     }
 
@@ -109,7 +107,7 @@ export default function (in: Input): Output {
             state,
             spans,
             need_bool: true,
-            push: empty_push
+            stack
         }
     }
 
@@ -141,7 +139,7 @@ export default function (in: Input): Output {
             }),
             result: added.id,
             need_bool: false,
-            push: empty_push
+            stack
         }
     }
 
@@ -169,17 +167,14 @@ export default function (in: Input): Output {
         },
         need_bool: false,
         need_restrict: added.id,
-        push: [
-            {
-                ...emptyFrame(FrameKind.ReturnVal),
-                value: added.id
-            },
-            {
-                ...emptyFrame(FrameKind.Eval),
-                node: node.first,
-                expected: added.id,
-                flag: true
-            }
-        ]
+        stack: stack.push({
+            ...emptyFrame(FrameKind.ReturnVal),
+            value: added.id
+        })[0].push({
+            ...emptyFrame(FrameKind.Eval),
+            node: node.first,
+            expected: added.id,
+            flag: true
+        })[0]
     }
 }

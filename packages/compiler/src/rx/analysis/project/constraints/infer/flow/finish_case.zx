@@ -11,9 +11,20 @@ export type Input = {
 export type Output = FlowState
 
 export default function (in: Input): Output {
+    const empty_str: string[] = []
+
+    const nonnull = match {
+        in.facts < in.flow.nonnull.length => in.flow.nonnull.splice(
+            in.facts,
+            in.flow.nonnull.length - in.facts,
+            empty_str
+        )[0],
+        _ => in.flow.nonnull
+    }
+
     return {
         ...in.flow,
-        nonnull: in.flow.nonnull.slice(0, in.facts),
+        nonnull,
         bindings: truncateBindings([
             in.flow.bindings,
             in.bindings

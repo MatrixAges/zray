@@ -1,4 +1,5 @@
 import type { ScopeBindings } from "../../../../inference/expr/model"
+import type { Span } from "../../../../inference/graph/span_model"
 
 export type Input = [ScopeBindings, u64]
 
@@ -7,9 +8,40 @@ export type Output = ScopeBindings
 export default function (in: Input): Output {
     const [bindings, count] = in
 
+    const empty_names: string[] = []
+    const empty_values: u32[] = []
+    const empty_spans: Span[] = []
+
+    const names = match {
+        count < bindings.names.length => bindings.names.splice(
+            count,
+            bindings.names.length - count,
+            empty_names
+        )[0],
+        _ => bindings.names
+    }
+
+    const values = match {
+        count < bindings.values.length => bindings.values.splice(
+            count,
+            bindings.values.length - count,
+            empty_values
+        )[0],
+        _ => bindings.values
+    }
+
+    const spans = match {
+        count < bindings.spans.length => bindings.spans.splice(
+            count,
+            bindings.spans.length - count,
+            empty_spans
+        )[0],
+        _ => bindings.spans
+    }
+
     return {
-        names: bindings.names.slice(0, count),
-        values: bindings.values.slice(0, count),
-        spans: bindings.spans.slice(0, count)
+        names,
+        values,
+        spans
     }
 }

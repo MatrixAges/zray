@@ -1,0 +1,54 @@
+import { ContainerKind } from "./model"
+import skipWs from "./skip_ws"
+
+import type { ContainerState } from "./model"
+
+export type Input = {
+    src: u8[],
+    open_pos: u64,
+    state: ContainerState
+}
+
+export type Output = ContainerState
+
+export default function (in: Input): Output {
+    const { src, open_pos, state } = in
+
+    const child_kind =
+        src[open_pos] == 123 ? ContainerKind.Object : ContainerKind.List
+
+    const child_after = skipWs({
+        src,
+        start: open_pos + 1
+    })
+
+    const empty_obj = child_kind == ContainerKind.Object && src[child_after] == 125
+
+    const invalid = (
+        - state.frames.length >= 32
+        - or child_after >= src.length
+        - or empty_obj
+    )
+
+    if (invalid) {
+        return {
+            ...state,
+            ok: false
+        }
+    }
+
+    return {
+        ...state,
+        pos: child_after,
+        frames: state.frames.push({
+            kind: child_kind,
+            start: open_pos,
+            base: state.scratch.length,
+            count: 0,
+            max_depth: 0,
+            has_pending: false,
+            pending_start: 0,
+            pending_end: 0
+        })[0]
+    }
+}

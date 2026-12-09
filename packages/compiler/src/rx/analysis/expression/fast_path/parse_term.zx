@@ -1,0 +1,153 @@
+import { Operator } from "../../../../zx/frontend/parser/expressions/prepare/model"
+import emitBinary from "./emit_binary"
+import parseAtom from "./parse_atom"
+import scanOp from "./scan_op"
+import skipWs from "./skip_ws"
+
+import type { ExprNode } from "../../../../zx/frontend/parser/expressions/state/model"
+
+export type Input = {
+    src: u8[],
+    start: u64,
+    nodes: ExprNode[]
+}
+
+export type Output = {
+    ok: bool,
+    root: u64,
+    end: u64,
+    had_cmp: bool,
+    next_op: Operator,
+    next_op_end: u64,
+    nodes: ExprNode[]
+}
+
+export default function (in: Input): Output {
+    const { src, start, nodes } = in
+
+    const left = parseAtom({
+        src,
+        start,
+        nodes
+    })
+
+    if (!left.ok) {
+        return {
+            ok: false,
+            root: 0,
+            end: start,
+            had_cmp: false,
+            next_op: Operator.None,
+            next_op_end: start,
+            nodes: left.nodes
+        }
+    }
+
+    const ws1 = skipWs({
+        src,
+        start: left.end
+    })
+
+    const op1 = scanOp({
+        src,
+        pos: ws1
+    })
+
+    if (op1.reject) {
+        return {
+            ok: false,
+            root: 0,
+            end: start,
+            had_cmp: false,
+            next_op: Operator.None,
+            next_op_end: start,
+            nodes: left.nodes
+        }
+    }
+
+    if (!op1.comparison) {
+        return {
+            ok: true,
+            root: left.root,
+            end: left.end,
+            had_cmp: false,
+            next_op: op1.op,
+            next_op_end: op1.end,
+            nodes: left.nodes
+        }
+    }
+
+    const rhs_start = skipWs({
+        src,
+        start: op1.end
+    })
+
+    const right = parseAtom({
+        src,
+        start: rhs_start,
+        nodes: left.nodes
+    })
+
+    if (!right.ok) {
+        return {
+            ok: false,
+            root: 0,
+            end: start,
+            had_cmp: false,
+            next_op: Operator.None,
+            next_op_end: start,
+            nodes: right.nodes
+        }
+    }
+
+    const emitted = emitBinary({
+        nodes: right.nodes,
+        left: left.root,
+        right: right.root,
+        op: op1.op
+    })
+
+    if (!emitted.ok) {
+        return {
+            ok: false,
+            root: 0,
+            end: start,
+            had_cmp: false,
+            next_op: Operator.None,
+            next_op_end: start,
+            nodes: emitted.nodes
+        }
+    }
+
+    const ws2 = skipWs({
+        src,
+        start: right.end
+    })
+
+    const op2 = scanOp({
+        src,
+        pos: ws2
+    })
+
+    if (op2.reject || op2.comparison) {
+        return {
+            ok: false,
+            root: 0,
+            end: start,
+            had_cmp: false,
+            next_op: Operator.None,
+            next_op_end: start,
+            nodes: emitted.nodes
+        }
+    }
+
+    return {
+        ok: true,
+        root: emitted.root,
+        end: right.end,
+        had_cmp: true,
+        next_op: op2.op,
+        next_op_end: op2.end,
+        nodes: emitted.nodes
+    }
+}

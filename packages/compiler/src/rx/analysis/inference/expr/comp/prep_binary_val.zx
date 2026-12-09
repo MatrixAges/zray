@@ -9,7 +9,7 @@ import type { State } from "../../graph/model"
 import type { CollectSpans, Span } from "../../graph/span_model"
 import type { ExprEnv, Frame } from "../model"
 
-export type Input = [ExprEnv, State, CollectSpans, ExprNode, u32?, Span]
+export type Input = [Frame[], ExprEnv, State, CollectSpans, ExprNode, u32?, Span]
 
 export type Output = {
     state: State,
@@ -17,11 +17,11 @@ export type Output = {
     result: u32,
     need_restrict: bool,
     restrict_mask?: u16,
-    push: Frame[]
+    stack: Frame[]
 }
 
 export default function (in: Input): Output {
-    const [env, state, spans, node, hint, span] = in
+    const [stack, env, state, spans, node, hint, span] = in
 
     const op = classifyOp(node.operator)
 
@@ -55,20 +55,16 @@ export default function (in: Input): Output {
         result: target.id,
         need_restrict: op.allowed != null,
         restrict_mask: op.allowed,
-        push: [
-            tail_frame,
-            {
-                ...emptyFrame(FrameKind.Eval),
-                node: node.second,
-                expected: target.id,
-                flag: true
-            },
-            {
-                ...emptyFrame(FrameKind.Eval),
-                node: node.first,
-                expected: target.id,
-                flag: true
-            }
-        ]
+        stack: stack.push(tail_frame)[0].push({
+            ...emptyFrame(FrameKind.Eval),
+            node: node.second,
+            expected: target.id,
+            flag: true
+        })[0].push({
+            ...emptyFrame(FrameKind.Eval),
+            node: node.first,
+            expected: target.id,
+            flag: true
+        })[0]
     }
 }

@@ -45,7 +45,7 @@
                 </If>
 
                 <Call
-                    fn="stack/finish_state"
+                    fn="stack/finish_direct"
                     in={[
                         {
                             ...$in.loop.omit([
@@ -56,26 +56,24 @@
                             spans: $ctx.post.spans
                         },
                         $in.rest,
-                        [],
                         $ctx.post.value
                     ]}
                 />
 
-                <Return value={$ctx.finish_state} />
+                <Return value={$ctx.finish_direct} />
             </Case>
 
             <Case value={M.FrameKind.ReturnVal}>
                 <Call
-                    fn="stack/finish_state"
+                    fn="stack/finish_direct"
                     in={[
                         $in.loop,
                         $in.rest,
-                        [],
                         $in.frame.value
                     ]}
                 />
 
-                <Return value={$ctx.finish_state} />
+                <Return value={$ctx.finish_direct} />
             </Case>
 
             <Case value={M.FrameKind.PopFacts}>
@@ -141,7 +139,7 @@
                 </If>
 
                 <Call
-                    fn="stack/finish_state"
+                    fn="stack/finish_direct"
                     in={[
                         {
                             ...$in.loop.omit([
@@ -152,12 +150,11 @@
                             spans: $ctx.sync_spans
                         },
                         $in.rest,
-                        [],
                         $ctx.known.value
                     ]}
                 />
 
-                <Return value={$ctx.finish_state} />
+                <Return value={$ctx.finish_direct} />
             </Case>
 
             <Case value={M.FrameKind.Field}>
@@ -210,7 +207,7 @@
                 </If>
 
                 <Call
-                    fn="stack/finish_state"
+                    fn="stack/finish_direct"
                     in={[
                         {
                             ...$in.loop.omit([
@@ -221,18 +218,18 @@
                             spans: $ctx.sync_spans
                         },
                         $in.rest,
-                        [],
                         $ctx.field.value
                     ]}
                 />
 
-                <Return value={$ctx.finish_state} />
+                <Return value={$ctx.finish_direct} />
             </Case>
 
             <Case value={M.FrameKind.Guarded}>
                 <Call
                     fn="stack/guarded_push"
                     in={[
+                        $in.rest,
                         $in.loop.env,
                         $in.loop.env.attr.tree,
                         $in.loop.nonnull,
@@ -244,7 +241,7 @@
                 />
 
                 <Call
-                    fn="stack/finish_state"
+                    fn="stack/finish_direct"
                     in={[
                         {
                             ...$in.loop.omit([
@@ -252,19 +249,19 @@
                             ]),
                             nonnull: $ctx.guarded_push.nonnull
                         },
-                        $in.rest,
-                        $ctx.guarded_push.push,
+                        $ctx.guarded_push.stack,
                         $in.loop.result
                     ]}
                 />
 
-                <Return value={$ctx.finish_state} />
+                <Return value={$ctx.finish_direct} />
             </Case>
 
             <Case value={M.FrameKind.MatchBody}>
                 <Call
                     fn="comp/match_body_frames"
                     in={[
+                        $in.rest,
                         $in.loop.env.attr.tree,
                         $in.frame.first,
                         $in.frame.count,
@@ -275,16 +272,15 @@
                 />
 
                 <Call
-                    fn="stack/finish_state"
+                    fn="stack/finish_direct"
                     in={[
                         $in.loop,
-                        $in.rest,
                         $ctx.match_body_frames,
                         $in.loop.result
                     ]}
                 />
 
-                <Return value={$ctx.finish_state} />
+                <Return value={$ctx.finish_direct} />
             </Case>
 
             <Case value={M.FrameKind.Coalesce}>
@@ -361,6 +357,7 @@
                 <Call
                     fn="stack/return_eval_frames"
                     in={[
+                        $in.rest,
                         $ctx.payload.child,
                         $in.frame.node,
                         $ctx.payload.child
@@ -368,7 +365,7 @@
                 />
 
                 <Call
-                    fn="stack/finish_state"
+                    fn="stack/finish_direct"
                     in={[
                         {
                             ...$in.loop.omit([
@@ -378,13 +375,12 @@
                             state: $ctx.payload.state,
                             spans: $ctx.sync_spans
                         },
-                        $in.rest,
                         $ctx.return_eval_frames,
                         $ctx.payload.child
                     ]}
                 />
 
-                <Return value={$ctx.finish_state} />
+                <Return value={$ctx.finish_direct} />
             </Case>
 
             <Case value={M.FrameKind.ObjField}>
@@ -454,6 +450,7 @@
                     <Call
                         fn="comp/obj_part_push"
                         in={[
+                            $in.rest,
                             $in.frame.first,
                             $ctx.read_obj_field.name,
                             false,
@@ -464,7 +461,7 @@
                     />
 
                     <Call
-                        fn="stack/finish_state"
+                        fn="stack/finish_direct"
                         in={[
                             {
                                 ...$in.loop.omit([
@@ -474,18 +471,18 @@
                                 state: $ctx.field.state,
                                 spans: $ctx.sync_spans
                             },
-                            $in.rest,
                             $ctx.obj_part_push,
                             $in.loop.result
                         ]}
                     />
 
-                    <Return value={$ctx.finish_state} />
+                    <Return value={$ctx.finish_direct} />
                 </If>
 
                 <Call
                     fn="comp/obj_part_push"
                     in={[
+                        $in.rest,
                         $in.frame.first,
                         $ctx.read_obj_field.name,
                         $ctx.read_obj_field.spread,
@@ -496,16 +493,15 @@
                 />
 
                 <Call
-                    fn="stack/finish_state"
+                    fn="stack/finish_direct"
                     in={[
                         $in.loop,
-                        $in.rest,
                         $ctx.obj_part_push,
                         $in.loop.result
                     ]}
                 />
 
-                <Return value={$ctx.finish_state} />
+                <Return value={$ctx.finish_direct} />
             </Case>
 
             <Case value={M.FrameKind.ObjPart}>
@@ -572,7 +568,7 @@
                     </If>
 
                     <Call
-                        fn="stack/finish_state"
+                        fn="stack/finish_direct"
                         in={[
                             {
                                 ...$in.loop.omit([
@@ -583,16 +579,15 @@
                                 spans: $ctx.sync_spans
                             },
                             $in.rest,
-                            [],
                             $in.loop.result
                         ]}
                     />
 
-                    <Return value={$ctx.finish_state} />
+                    <Return value={$ctx.finish_direct} />
                 </If>
 
                 <Call
-                    fn="stack/finish_state"
+                    fn="stack/finish_direct"
                     in={[
                         {
                             ...$in.loop.omit([
@@ -603,12 +598,11 @@
                             spans: $ctx.apply_obj_part.spans
                         },
                         $in.rest,
-                        [],
                         $in.loop.result
                     ]}
                 />
 
-                <Return value={$ctx.finish_state} />
+                <Return value={$ctx.finish_direct} />
             </Case>
 
             <Case value={M.FrameKind.ObjDone}>
@@ -678,7 +672,7 @@
                     </If>
 
                     <Call
-                        fn="stack/finish_state"
+                        fn="stack/finish_direct"
                         in={[
                             {
                                 ...$in.loop.omit([
@@ -689,16 +683,15 @@
                                 spans: $ctx.sync_spans
                             },
                             $in.rest,
-                            [],
                             $ctx.finish_obj.id
                         ]}
                     />
 
-                    <Return value={$ctx.finish_state} />
+                    <Return value={$ctx.finish_direct} />
                 </If>
 
                 <Call
-                    fn="stack/finish_state"
+                    fn="stack/finish_direct"
                     in={[
                         {
                             ...$in.loop.omit([
@@ -709,12 +702,11 @@
                             spans: $ctx.finish_obj.spans
                         },
                         $in.rest,
-                        [],
                         $ctx.finish_obj.id
                     ]}
                 />
 
-                <Return value={$ctx.finish_state} />
+                <Return value={$ctx.finish_direct} />
             </Case>
 
             <Case value={M.FrameKind.ListElem}>
@@ -732,7 +724,7 @@
                 />
 
                 <Call
-                    fn="stack/finish_state"
+                    fn="stack/finish_direct"
                     in={[
                         {
                             ...$in.loop.omit([
@@ -743,12 +735,11 @@
                             list_spans: $ctx.push_list_elem.list_spans
                         },
                         $in.rest,
-                        [],
                         $in.loop.result
                     ]}
                 />
 
-                <Return value={$ctx.finish_state} />
+                <Return value={$ctx.finish_direct} />
             </Case>
 
             <Case value={M.FrameKind.ListDone}>
@@ -766,7 +757,7 @@
                 />
 
                 <Call
-                    fn="stack/finish_state"
+                    fn="stack/finish_direct"
                     in={[
                         {
                             ...$in.loop.omit([
@@ -781,12 +772,11 @@
                             list_spans: $ctx.finish_list.list_spans
                         },
                         $in.rest,
-                        [],
                         $in.frame.value
                     ]}
                 />
 
-                <Return value={$ctx.finish_state} />
+                <Return value={$ctx.finish_direct} />
             </Case>
 
             <Case value={M.FrameKind.IndexTarget}>
@@ -841,6 +831,7 @@
                 <Call
                     fn="comp/index_done_frames"
                     in={[
+                        $in.rest,
                         $in.loop.result,
                         $in.frame.position,
                         $in.frame.span,
@@ -851,7 +842,7 @@
                 />
 
                 <Call
-                    fn="stack/finish_state"
+                    fn="stack/finish_direct"
                     in={[
                         {
                             ...$in.loop.omit([
@@ -861,13 +852,12 @@
                             state: $ctx.known.state,
                             spans: $ctx.sync_spans
                         },
-                        $in.rest,
                         $ctx.index_done_frames,
                         $in.loop.result
                     ]}
                 />
 
-                <Return value={$ctx.finish_state} />
+                <Return value={$ctx.finish_direct} />
             </Case>
 
             <Case value={M.FrameKind.IndexDone}>
@@ -884,7 +874,7 @@
                 />
 
                 <Call
-                    fn="stack/finish_state"
+                    fn="stack/finish_direct"
                     in={[
                         {
                             ...$in.loop.omit([
@@ -895,12 +885,11 @@
                             spans: $ctx.finish_index.spans
                         },
                         $in.rest,
-                        [],
                         $ctx.finish_index.id
                     ]}
                 />
 
-                <Return value={$ctx.finish_state} />
+                <Return value={$ctx.finish_direct} />
             </Case>
 
             <Default>
@@ -917,7 +906,7 @@
                 />
 
                 <Call
-                    fn="stack/finish_state"
+                    fn="stack/finish_direct"
                     in={[
                         {
                             ...$in.loop.omit([
@@ -928,12 +917,11 @@
                             spans: $ctx.finish_selection.spans
                         },
                         $in.rest,
-                        [],
                         $ctx.finish_selection.id
                     ]}
                 />
 
-                <Return value={$ctx.finish_state} />
+                <Return value={$ctx.finish_direct} />
             </Default>
         </Switch>
     </If>

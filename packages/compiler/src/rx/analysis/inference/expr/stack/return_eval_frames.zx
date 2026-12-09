@@ -3,23 +3,20 @@ import { FrameKind } from "../model"
 
 import type { Frame } from "../model"
 
-export type Input = [u32, u64, u32]
+export type Input = [Frame[], u32, u64, u32]
 
 export type Output = Frame[]
 
 export default function (in: Input): Output {
-    const [value, node, expected] = in
+    const [stack, value, node, expected] = in
 
-    return [
-        {
-            ...emptyFrame(FrameKind.ReturnVal),
-            value
-        },
-        {
-            ...emptyFrame(FrameKind.Eval),
-            node,
-            expected,
-            flag: true
-        }
-    ]
+    return stack.push({
+        ...emptyFrame(FrameKind.ReturnVal),
+        value
+    })[0].push({
+        ...emptyFrame(FrameKind.Eval),
+        node,
+        expected,
+        flag: true
+    })[0]
 }

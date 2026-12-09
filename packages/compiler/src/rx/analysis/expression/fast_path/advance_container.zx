@@ -1,0 +1,61 @@
+import closeContainer from "./close_container"
+import skipWs from "./skip_ws"
+
+import type { ContainerState } from "./model"
+
+export type Input = {
+    src: u8[],
+    item_end: u64,
+    close_byte: u8,
+    state: ContainerState
+}
+
+export type Output = ContainerState
+
+export default function (in: Input): Output {
+    const { src, item_end, close_byte, state } = in
+
+    const ws = skipWs({
+        src,
+        start: item_end
+    })
+
+    if (ws >= src.length) {
+        return {
+            ...state,
+            ok: false
+        }
+    }
+
+    if (src[ws] == 44) {
+        const after_comma = skipWs({
+            src,
+            start: ws + 1
+        })
+
+        if (after_comma >= src.length || src[after_comma] == close_byte) {
+            return {
+                ...state,
+                ok: false
+            }
+        }
+
+        return {
+            ...state,
+            pos: after_comma
+        }
+    }
+
+    if (src[ws] == close_byte) {
+        return closeContainer({
+            src,
+            close_pos: ws,
+            state
+        })
+    }
+
+    return {
+        ...state,
+        ok: false
+    }
+}

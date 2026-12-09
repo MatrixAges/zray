@@ -1,0 +1,222 @@
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import node from "../../../../zx/frontend/parser/expressions/state/node"
+import isIdentStart from "./is_ident_start"
+import scanIdent from "./scan_ident"
+
+import type { ExprNode } from "../../../../zx/frontend/parser/expressions/state/model"
+import type { Atom as Output } from "./model"
+
+export type Input = {
+    src: u8[],
+    start: u64,
+    nodes: ExprNode[]
+}
+
+export default function (in: Input): Output {
+    const { src, start, nodes } = in
+
+    const c = src[start]
+
+    if (c >= 48 && c <= 57) {
+        const end = loop({
+            pos: start + 1
+        }, {
+            while: state =>
+                state.pos < src.length && src[state.pos] >= 48 && src[state.pos] <= 57,
+            next: state => {
+                state.pos += 1
+            },
+            return: state => state.pos
+        })
+
+        const valid_next =
+            end >= src.length || (src[end] != 46 && !isIdentStart(src[end]))
+
+        if (valid_next) {
+            const num_node: ExprNode = {
+                ...node({
+                    kind: ExprKind.Number,
+                    start,
+                    end,
+                    depth: 1
+                }),
+                name: {
+                    start,
+                    end
+                },
+                flag: false
+            }
+
+            if (nodes.length == 0) {
+                return {
+                    ok: true,
+                    root: 0,
+                    end,
+                    nodes: [num_node]
+                }
+            }
+
+            return {
+                ok: true,
+                root: nodes.length,
+                end,
+                nodes: nodes.push(num_node)[0]
+            }
+        }
+
+        return {
+            ok: false,
+            root: 0,
+            end: start,
+            nodes
+        }
+    }
+
+    if (c == 34) {
+        const close = loop({
+            pos: start + 1,
+            ok: true,
+            done: false
+        }, {
+            while: state => state.ok && !state.done,
+            next: state => {
+                if (state.pos >= src.length) {
+                    state.ok = false
+                } else {
+                    const ch = src[state.pos]
+                    const bad_char = ch == 92 || ch < 32 || ch >= 127
+
+                    if (ch == 34) {
+                        state.done = true
+                    } else if (bad_char) {
+                        state.ok = false
+                    } else {
+                        state.pos += 1
+                    }
+                }
+            },
+            return: state => ({
+                ok: state.ok,
+                pos: state.pos
+            })
+        })
+
+        if (close.ok) {
+            const end = close.pos + 1
+
+            const str_node: ExprNode = {
+                ...node({
+                    kind: ExprKind.String,
+                    start,
+                    end,
+                    depth: 1
+                }),
+                name: {
+                    start,
+                    end
+                },
+                flag: false
+            }
+
+            if (nodes.length == 0) {
+                return {
+                    ok: true,
+                    root: 0,
+                    end,
+                    nodes: [str_node]
+                }
+            }
+
+            return {
+                ok: true,
+                root: nodes.length,
+                end,
+                nodes: nodes.push(str_node)[0]
+            }
+        }
+
+        return {
+            ok: false,
+            root: 0,
+            end: start,
+            nodes
+        }
+    }
+
+    const maybe_lit = c == 116 || c == 102 || c == 110
+
+    if (maybe_lit) {
+        const end = scanIdent({
+            src,
+            start
+        })
+
+        const len = end - start
+
+        const is_true = (
+            - len == 4
+            - and src[start] == 116
+            - and src[start + 1] == 114
+            - and src[start + 2] == 117
+            - and src[start + 3] == 101
+        )
+
+        const is_null = (
+            - len == 4
+            - and src[start] == 110
+            - and src[start + 1] == 117
+            - and src[start + 2] == 108
+            - and src[start + 3] == 108
+        )
+
+        const is_false = (
+            - len == 5
+            - and src[start] == 102
+            - and src[start + 1] == 97
+            - and src[start + 2] == 108
+            - and src[start + 3] == 115
+            - and src[start + 4] == 101
+        )
+
+        const is_lit = is_true || is_false || is_null
+
+        if (is_lit) {
+            const lit: ExprNode = {
+                ...node({
+                    kind: is_null ? ExprKind.Null : ExprKind.Boolean,
+                    start,
+                    end,
+                    depth: 1
+                }),
+                name: {
+                    start,
+                    end
+                },
+                flag: is_true
+            }
+
+            if (nodes.length == 0) {
+                return {
+                    ok: true,
+                    root: 0,
+                    end,
+                    nodes: [lit]
+                }
+            }
+
+            return {
+                ok: true,
+                root: nodes.length,
+                end,
+                nodes: nodes.push(lit)[0]
+            }
+        }
+    }
+
+    return {
+        ok: false,
+        root: 0,
+        end: start,
+        nodes
+    }
+}

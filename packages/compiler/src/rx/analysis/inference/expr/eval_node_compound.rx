@@ -22,6 +22,7 @@
         <Call
             fn="comp/prep_object"
             in={[
+                $in.stack,
                 $in.loop.env,
                 $in.tree,
                 $in.loop.state,
@@ -33,7 +34,7 @@
         />
 
         <Call
-            fn="stack/finish_state"
+            fn="stack/finish_direct"
             in={[
                 {
                     ...$in.loop.omit([
@@ -43,19 +44,19 @@
                     state: $ctx.prep_object.state,
                     spans: $ctx.prep_object.spans
                 },
-                $in.stack,
-                $ctx.prep_object.push,
+                $ctx.prep_object.stack,
                 $in.loop.result
             ]}
         />
 
-        <Return value={$ctx.finish_state} />
+        <Return value={$ctx.finish_direct} />
     </If>
 
     <If on={$in.tree.nodes[$in.node_idx].kind == Syntax.ExprKind.List}>
         <Call
             fn="comp/prep_list"
             in={[
+                $in.stack,
                 $in.loop.state,
                 $in.loop.spans,
                 $in.tree.nodes[$in.node_idx],
@@ -118,7 +119,7 @@
             </If>
 
             <Call
-                fn="stack/finish_state"
+                fn="stack/finish_direct"
                 in={[
                     {
                         ...$in.loop.omit([
@@ -128,17 +129,16 @@
                         state: $ctx.expect.state,
                         spans: $ctx.sync_spans
                     },
-                    $in.stack,
-                    $ctx.prep_list.push,
+                    $ctx.prep_list.stack,
                     $in.loop.result
                 ]}
             />
 
-            <Return value={$ctx.finish_state} />
+            <Return value={$ctx.finish_direct} />
         </If>
 
         <Call
-            fn="stack/finish_state"
+            fn="stack/finish_direct"
             in={[
                 {
                     ...$in.loop.omit([
@@ -148,13 +148,12 @@
                     state: $ctx.prep_list.state,
                     spans: $ctx.prep_list.spans
                 },
-                $in.stack,
-                $ctx.prep_list.push,
+                $ctx.prep_list.stack,
                 $in.loop.result
             ]}
         />
 
-        <Return value={$ctx.finish_state} />
+        <Return value={$ctx.finish_direct} />
     </If>
 
     <If on={$in.tree.nodes[$in.node_idx].kind == Syntax.ExprKind.Binary}>
@@ -212,6 +211,7 @@
             <Call
                 fn="stack/bool_and_or_frames"
                 in={[
+                    $in.stack,
                     $ctx.known.value,
                     $in.tree.nodes[$in.node_idx].first,
                     $in.tree.nodes[$in.node_idx].second,
@@ -220,7 +220,7 @@
             />
 
             <Call
-                fn="stack/finish_state"
+                fn="stack/finish_direct"
                 in={[
                     {
                         ...$in.loop.omit([
@@ -230,19 +230,19 @@
                         state: $ctx.known.state,
                         spans: $ctx.sync_spans
                     },
-                    $in.stack,
                     $ctx.bool_and_or_frames,
                     $ctx.known.value
                 ]}
             />
 
-            <Return value={$ctx.finish_state} />
+            <Return value={$ctx.finish_direct} />
         </If>
 
         <If on={$ctx.operator.form == Op.Form.Coalesce}>
             <Call
                 fn="comp/coalesce_frames"
                 in={[
+                    $in.stack,
                     $in.tree.nodes[$in.node_idx].second,
                     $ctx.operator.use_hint ? $in.hint : null,
                     $in.span,
@@ -251,21 +251,21 @@
             />
 
             <Call
-                fn="stack/finish_state"
+                fn="stack/finish_direct"
                 in={[
                     $in.loop,
-                    $in.stack,
                     $ctx.coalesce_frames,
                     $in.loop.result
                 ]}
             />
 
-            <Return value={$ctx.finish_state} />
+            <Return value={$ctx.finish_direct} />
         </If>
 
         <Call
             fn="comp/prep_binary_val"
             in={[
+                $in.stack,
                 $in.loop.env,
                 $in.loop.state,
                 $in.loop.spans,
@@ -313,7 +313,7 @@
             </If>
 
             <Call
-                fn="stack/finish_state"
+                fn="stack/finish_direct"
                 in={[
                     {
                         ...$in.loop.omit([
@@ -323,17 +323,16 @@
                         state: $ctx.restrict.state,
                         spans: $ctx.prep_binary_val.spans
                     },
-                    $in.stack,
-                    $ctx.prep_binary_val.push,
+                    $ctx.prep_binary_val.stack,
                     $in.loop.result
                 ]}
             />
 
-            <Return value={$ctx.finish_state} />
+            <Return value={$ctx.finish_direct} />
         </If>
 
         <Call
-            fn="stack/finish_state"
+            fn="stack/finish_direct"
             in={[
                 {
                     ...$in.loop.omit([
@@ -343,13 +342,12 @@
                     state: $ctx.prep_binary_val.state,
                     spans: $ctx.prep_binary_val.spans
                 },
-                $in.stack,
-                $ctx.prep_binary_val.push,
+                $ctx.prep_binary_val.stack,
                 $in.loop.result
             ]}
         />
 
-        <Return value={$ctx.finish_state} />
+        <Return value={$ctx.finish_direct} />
     </If>
 
     <Call
@@ -414,6 +412,7 @@
         <Call
             fn="stack/cond_frames"
             in={[
+                $in.stack,
                 $ctx.known.value,
                 $in.tree.nodes[$in.node_idx].first,
                 $in.tree.nodes[$in.node_idx].second,
@@ -423,7 +422,7 @@
         />
 
         <Call
-            fn="stack/finish_state"
+            fn="stack/finish_direct"
             in={[
                 {
                     ...$in.loop.omit([
@@ -433,19 +432,19 @@
                     state: $ctx.known.state,
                     spans: $ctx.sync_spans
                 },
-                $in.stack,
                 $ctx.cond_frames,
                 $ctx.prep_unknown_node.id
             ]}
         />
 
-        <Return value={$ctx.finish_state} />
+        <Return value={$ctx.finish_direct} />
     </If>
 
     <If on={$in.tree.nodes[$in.node_idx].first != 0}>
         <Call
             fn="comp/match_head_frames"
             in={[
+                $in.stack,
                 $in.tree.nodes[$in.node_idx].head,
                 $in.tree.nodes[$in.node_idx].count,
                 $in.tree.nodes[$in.node_idx].second,
@@ -455,7 +454,7 @@
         />
 
         <Call
-            fn="stack/finish_state"
+            fn="stack/finish_direct"
             in={[
                 {
                     ...$in.loop.omit([
@@ -465,13 +464,12 @@
                     state: $ctx.prep_unknown_node.state,
                     spans: $ctx.prep_unknown_node.spans
                 },
-                $in.stack,
                 $ctx.match_head_frames,
                 $ctx.prep_unknown_node.id
             ]}
         />
 
-        <Return value={$ctx.finish_state} />
+        <Return value={$ctx.finish_direct} />
     </If>
 
     <Call
@@ -525,6 +523,7 @@
     <Call
         fn="comp/match_body_frames"
         in={[
+            $in.stack,
             $in.tree,
             $in.tree.nodes[$in.node_idx].head,
             $in.tree.nodes[$in.node_idx].count,
@@ -535,7 +534,7 @@
     />
 
     <Call
-        fn="stack/finish_state"
+        fn="stack/finish_direct"
         in={[
             {
                 ...$in.loop.omit([
@@ -545,11 +544,10 @@
                 state: $ctx.known.state,
                 spans: $ctx.sync_spans
             },
-            $in.stack,
             $ctx.match_body_frames,
             $ctx.prep_unknown_node.id
         ]}
     />
 
-    <Return value={$ctx.finish_state} />
+    <Return value={$ctx.finish_direct} />
 </Module>

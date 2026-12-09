@@ -4,26 +4,23 @@ import { FrameKind } from "../model"
 import type { Span } from "../../graph/span_model"
 import type { Frame } from "../model"
 
-export type Input = [u64, string, bool, u64, u32?, Span]
+export type Input = [Frame[], u64, string, bool, u64, u32?, Span]
 
 export type Output = Frame[]
 
 export default function (in: Input): Output {
-    const [part_idx, name, spread, val_node, expected, val_span] = in
+    const [stack, part_idx, name, spread, val_node, expected, val_span] = in
 
-    return [
-        {
-            ...emptyFrame(FrameKind.ObjPart),
-            first: part_idx,
-            name,
-            flag: spread,
-            span: val_span
-        },
-        {
-            ...emptyFrame(FrameKind.Eval),
-            node: val_node,
-            expected,
-            flag: true
-        }
-    ]
+    return stack.push({
+        ...emptyFrame(FrameKind.ObjPart),
+        first: part_idx,
+        name,
+        flag: spread,
+        span: val_span
+    })[0].push({
+        ...emptyFrame(FrameKind.Eval),
+        node: val_node,
+        expected,
+        flag: true
+    })[0]
 }
