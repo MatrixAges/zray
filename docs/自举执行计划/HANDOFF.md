@@ -29,8 +29,14 @@
 
 ## 3. Next Wave Priority (Wave 217)
 
-1. **End-to-End `zray -> bin` Cold Wall/RSS & Remaining `03d` Transient (`100x` Mandate)**:
+1. **Compiler Lifecycle & Ownership Performance-Cliff Hardening (4 Mechanisms — Top User Priority, see `docs/todos_self_hosted.md` P0 section)**:
+    - Pilot each mechanism on a minimal slice first and measure `smoke_stage1.py`, `execution.json`, and cold `zray -> bin` before expanding:
+        1. **Read-Only Non-Escaping Temporary Borrow + `last-use` Field Move/Detach**: Pass read-only non-escaping params/struct fields via `*const` temporary borrow during the call without emitting `zx_weaken` (caller retains `.cap > 0` on return), and auto-emit field-level Move/Detach on `last-use` destructuring / RX `.omit([...])` / spread.
+        2. **Per-Iteration Non-Escaping `scratch` Arena Auto-Rewind**: Route temporary arrays, string concats, and intermediate collections that do not escape a single `loop` / `<Loop>` iteration into a loop-local `scratch` Arena and call `rewindRetainingCapacity` at each iteration end.
+        3. **Double-Buffer `evacuate` Fallback for Non-Unique Long-Loop COW State**: For long-running loop states that cannot be statically proven unique and fall back to COW, evacuate live state across alternating buffers above an allocation threshold and release old chunks to bound peak RSS to $O(\text{Live})$.
+        4. **Default Copy-Degradation & `zx_weaken` Diagnostics**: Extend `loop_copy` / `--warn-loop-copy` to cover RX `<Loop>` and `zx_weaken` hotspots and promote it to default lint/check output pointing out the exact live reference preventing in-place updates.
+2. **End-to-End `zray -> bin` Cold Wall/RSS & Remaining `03d` Transient (`100x` Mandate)**:
     - Audit `w216-stage2`-generated `main` / `execution` Zig outputs (`types.zig`, `types/*.zig`, `part_0..3/*.zig`, remaining `fromSlice` / `zx_weaken` / duplicate ops) to cut downstream Zig/LLVM compile RSS (`900.5 MiB`) & wall time (`~68.7s+`), AND/OR inspect the remaining `~154 MB` transient in `03d_solver_done` (`prepare_request.rx` keeping all ~1,000 module `ExprTree`s simultaneously vs streaming/scoping or `execution` graph allocs).
     - Also track `calc.zx` cold wall/RSS (`3.93s / 311.03 MiB`) bottlenecks.
-2. **Cohesive Whole-File Self-Hosting (`PROD_ZIG_NET <= -150`, `DEL_FILES >= 2`)**:
+3. **Cohesive Whole-File Self-Hosting (`PROD_ZIG_NET <= -150`, `DEL_FILES >= 2`)**:
     - Standalone self-hosting queue: `SH4-1` (`packages/compiler/src/rx/{schema,steps,root,modules}.zig` once `dsl.schemaWith` replacement is scoped cleanly in its own dedicated wave, kept strictly separate from perf/RSS waves).
