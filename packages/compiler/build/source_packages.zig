@@ -209,6 +209,7 @@ pub const entries: []const Package = &.{
     .{ .specifier = "core/type_table/scalar", .entry = "core/type_table/scalar.zx" },
     .{ .specifier = "core/type_table/row", .entry = "core/type_table/row.zx" },
     .{ .specifier = "core/type_table/nominal", .entry = "core/type_table/nominal.zx" },
+    .{ .specifier = "core/type_table/widens", .entry = "core/type_table/widens.zx" },
     .{ .specifier = "core/hash/base36/const", .entry = "core/hash/base36/const.zx" },
     .{ .specifier = "core/hash/base36/encode_u64", .entry = "core/hash/base36/encode_u64.zx" },
     .{ .specifier = "core/hash/base36/from_bytes", .entry = "core/hash/base36/from_bytes.zx" },

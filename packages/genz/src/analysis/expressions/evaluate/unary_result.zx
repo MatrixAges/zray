@@ -6,6 +6,7 @@ import { astExpressionCount } from "../../../ast/rows/counts"
 import publishAstRows from "../../../ast/rows/publish"
 import emitUnary from "../../operators/unary"
 import copyResult from "./copy_result"
+import widenResult from "./widen_result"
 
 import type { Unary } from "./operator"
 
@@ -18,6 +19,10 @@ export type Output = u32
 export default function (in: Input): Output {
     if (in.operator == UnaryOperator.Copy) {
         return copyResult(in)
+    }
+
+    if (in.operator == UnaryOperator.Widen) {
+        return widenResult(in)
     }
 
     const { writer } = in

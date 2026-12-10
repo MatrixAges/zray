@@ -9,15 +9,20 @@ import { UnaryKind } from "../dag/model"
 import unary from "../dag/unary"
 import minSigned from "../wide/min_signed"
 import { ValueKind } from "./model"
+import scalarInfo from "./scalar_info"
 
+import type { Table as Types } from "core/type_table/model"
 import type { NodeOrigin } from "../workflow/model"
 import type { State, ExprResult } from "./model"
 
 export type Input = {
     state: State,
+    types: Types,
     op_code: u32,
     operand_val: u32,
     operand_safe: u32,
+    operand_type: u32,
+    target_type: u32,
     origin?: NodeOrigin
 }
 
@@ -47,6 +52,60 @@ export default function (in: Input): Output {
             },
             value: 0,
             safe: 0
+        }
+    }
+
+    if (op == UnaryOperator.Widen) {
+        const src = scalarInfo({
+            types: in.types,
+            type_id: in.operand_type,
+            allow_enum: false
+        })
+
+        const dst = scalarInfo({
+            types: in.types,
+            type_id: in.target_type,
+            allow_enum: false
+        })
+
+        const invalid_width = !src.valid || !dst.valid || dst.width < src.width
+
+        if (invalid_width) {
+            return {
+                state: {
+                    ...state,
+                    valid: false,
+                    message: "invalid integer widen in hardware lowering"
+                },
+                value: 0,
+                safe: 0
+            }
+        }
+
+        const ext = unary({
+            builder: state.builder,
+            kind: UnaryKind.Extend,
+            operand: v.node,
+            signed: src.signed,
+            extra: dst.width - src.width,
+            origin
+        })
+
+        const vid = integers.narrow(state.values.length)
+
+        return {
+            state: {
+                ...state,
+                builder: ext.builder,
+                values: state.values.push({
+                    kind: ValueKind.Scalar,
+                    node: ext.id,
+                    first: 0,
+                    count: 0
+                })[0]
+            },
+            value: vid,
+            safe: operand_safe
         }
     }
 

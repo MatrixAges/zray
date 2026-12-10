@@ -594,9 +594,12 @@ export default function (in: Input): Output {
                     s.stack = s.stack.pop()[0]
                     const res = lowerUnary({
                         state: s.st,
+                        types: program.types,
                         op_code: rhs,
                         operand_val: c_val,
                         operand_safe: c_safe,
+                        operand_type: program.expressions.types[integers.widen(lhs)],
+                        target_type: type_id,
                         origin
                     })
 

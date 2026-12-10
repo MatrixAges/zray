@@ -54,6 +54,19 @@ export default function (in: Input): Output {
         }
     }
 
+    if (op == UnaryOperator.Widen) {
+        return retainScalar({
+            state,
+            types,
+            type_id: exprs.types[row],
+            text,
+            safe: operand.safe,
+            file,
+            start: exprs.spans[row * 2],
+            end: exprs.spans[row * 2 + 1]
+        })
+    }
+
     const type_id = exprs.types[row]
     const trow = integers.widen(type_id)
 

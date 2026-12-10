@@ -74,6 +74,7 @@ pub const UnaryOperator = if (Layouts != void) Layouts.UnaryOperator else enum {
     Negate,
     Not,
     Copy,
+    Widen,
 };
 
 pub const BinaryOperator = if (Layouts != void) Layouts.BinaryOperator else enum {
@@ -203,7 +204,7 @@ pub const Validation = struct {
                     continue;
                 },
                 .Unary => {
-                    if (rhs > @backingInt(UnaryOperator.Copy)) return false;
+                    if (rhs > @backingInt(UnaryOperator.Widen)) return false;
 
                     continue;
                 },

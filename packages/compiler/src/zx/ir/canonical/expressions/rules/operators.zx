@@ -8,6 +8,7 @@ import {
 } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
+import widens from "core/type_table/widens"
 
 import comparable from "./comparable"
 import { Numeric } from "./model"
@@ -25,6 +26,17 @@ export default function (in: Input): Output {
     const expressions = context.expressions
 
     if (in.kind == ExpressionKind.Unary) {
+        const op = decodeUnaryOperator(expressions.rhs[in.payload])
+
+        if (op == UnaryOperator.Widen) {
+            const operand_index = integers.widen(expressions.lhs[in.payload])
+
+            return operand_index < context.index && widens({
+                from: expressions.types[operand_index],
+                to: in.type_id
+            })
+        }
+
         const number = numeric(in.type_id)
 
         return typed({
@@ -34,14 +46,9 @@ export default function (in: Input): Output {
             type_id: in.type_id
         }) &&
             (
-                match {
-                    decodeUnaryOperator(expressions.rhs[in.payload]) ==
-                        UnaryOperator.Not =>
-                        in.type_id ==
-                        1,
-                    decodeUnaryOperator(expressions.rhs[in.payload]) ==
-                        UnaryOperator.Copy =>
-                        true,
+                match op {
+                    UnaryOperator.Not => in.type_id == 1,
+                    UnaryOperator.Copy => true,
                     _ => number == Numeric.Signed || number == Numeric.Float
                 }
             )

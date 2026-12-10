@@ -1,0 +1,29 @@
+import {
+    scalar_u8,
+    scalar_u16,
+    scalar_u32,
+    scalar_u64,
+    scalar_i32,
+    scalar_i64
+} from "./const"
+
+export type Input = {
+    from: u32,
+    to: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (in.from == in.to) {
+        return false
+    }
+
+    return match in.from {
+        scalar_u8 => in.to >= scalar_u16 && in.to <= scalar_i64,
+        scalar_u16 => in.to >= scalar_u32 && in.to <= scalar_i64,
+        scalar_u32 => in.to == scalar_u64 || in.to == scalar_i64,
+        scalar_i32 => in.to == scalar_i64,
+        _ => false
+    }
+}

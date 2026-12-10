@@ -1,7 +1,7 @@
 # Self-Hosting & Carbon Rectification Execution Handoff
 
-> **Updated**: 2026-12-10 (after Wave 263 = **Ergonomics Wave A2 (`docs/zx_ergonomics_and_builtin_properties_plan.md` §6 E5 Flexible Formatting)**: completed Wave A (`E1`–`E5`)! Migrated `packages/lint/src/rx/tag_input.zx` from `object` to `multiline`; added `forced_wrap.zx` + `forced_wraps: bool[]` across `layout/{model,scan,measure,should_wrap,suffixes,segment_width,breaks,gap,const,attribute_required,projection/list}.zx` and `compiler/src/zx/frontend/syntax/{program/order/layout_ops,xml/render_projection}.zx` [`PROD_ZIG NET=0`, `SEED_NET=0`]; synced `rules/代码规范.md` & `packages/skills/rx/编码约定.md`; added E5 + RX + idempotency tests in `packages/compiler/tests/style/format_test.zig`; `w263-stage1` `smoke_stage1.py` **`10.48s / 287MB / 10.83MB`** [`STAGE1_SMOKE=PASS`]; `packages/compiler` `test-rx test`, `packages/cli` `test test-stores`, `packages/test` `test-rx-formatting` `52/52` + `test-ergonomics` + `ownership-contracts` + `loop-string-copy` + `map-set` + `rx-state-app`, and `packages/pkgs` all passed)
-> **Promoted Stage0 Generator**: `.zig-cache/verification-tmp/w259-stage3/bin/zxc-bootstrap` (`w259-stage3`, `10.75 MB`, SHA-256 `e134f1d689d614c8c1d7d58fc7d5fbd322a4b71300837331ce87f414c91508d9`, 4-stage `stage2 == stage3 == stage4` fixpoint verified; `w263-stage1` at `.zig-cache/verification-tmp/w263-stage1/bin/zxc-bootstrap`)
+> **Updated**: 2026-12-10 (after Wave 264 = **Integer Widening W1 (`docs/zx_integer_widening_plan.md` Phase 1 coercion widening)**: added single truth source `core/type_table/widens` (`source_packages.zig`), `UnaryOperator.Widen` + IR payload/rule validation (`ir_version 39->40`, fingerprint `v101->v102`), coercion `Widen` before `Some`, constant folding, verification VM, hardware `Extend`, and structured genz `@as(T, x)` AST lowering (`widen_result.zx`) [`PROD_ZIG +5/-3 NET=+2`, `SEED_NET=0`, `unref=0`]; `w264-stage1` `smoke_stage1.py` **`10.55s / 292MB / 10.83MB`** [`STAGE1_SMOKE=PASS`]; `packages/test` `test-integer-widening` + `test-ergonomics` + `ownership-contracts` + `loop-string-copy` + `map-set` + `rx-state-app`, `packages/compiler` `test-rx test`, `packages/cli` `test test-stores`, and `packages/pkgs` all passed)
+> **Promoted Stage0 Generator**: `.zig-cache/verification-tmp/w259-stage3/bin/zxc-bootstrap` (`w259-stage3`, `10.75 MB`, SHA-256 `e134f1d689d614c8c1d7d58fc7d5fbd322a4b71300837331ce87f414c91508d9`, 4-stage `stage2 == stage3 == stage4` fixpoint verified; `w264-stage1` at `.zig-cache/verification-tmp/w264-stage1/bin/zxc-bootstrap`)
 > **Execution Mode**: `CODEX_DELEGATION=off` (Antigravity native coordinator + bounded verification via `scripts/run_bounded.py`; manually started `/goal` session has no 45–60m / 120m / 4-compaction / 1200-step limits and must NOT call `relay_goal_session.py`).
 
 ## 1. Current Completion State
@@ -48,21 +48,21 @@
     - Checked `[x]` in `SH2-E`: `packages/genz/src/zx/{loop_copy,string_append,map_runtime}.zig`.
     - Checked `[x]` in `SH4-D` & `SH4-E`: `packages/compiler/src/rx/analysis/inference/` is **100% `.zig`-free**.
 
-## 2. Wave 263 Summary & Verified Metrics
+## 2. Wave 264 Summary & Verified Metrics
 
-- **Scope (`PROD_ZIG +0/-0 NET=0`, `MAX_SINGLE=0 <= 50`, `SEED_NET=+0`, `unref=0`)**:
-    - **RX Tag & List Thresholds**: Migrated `packages/lint/src/rx/tag_input.zx` from `object: scanned.force` to `multiline: scanned.force`; raised auto-vertical list projection threshold (`< 4` / `>= 4`) across `projection/list.zx`, `layout_ops.zx`, and `render_projection.zx`; added `comma_byte` to `const.zx` / `attribute_required.zx` and tightened `gap.zx` spacing (`{ ... }` padded, `[...]` / `(...)` / `{}` tight).
-    - **E5 Flexible Wrapping Engine**: Added `packages/lint/src/layout/forced_wrap.zx` (`forced_wraps: bool[]` in `model.zx`), updated `scan.zx` (per-container direct item count, direct comments, inner newlines), `measure.zx`, `should_wrap.zx`, `suffixes.zx`, `segment_width.zx` (non-empty `{...}` / `[...]` act as operator stop boundaries so wide `<=3`-item literals wrap inside their delimiters instead of dropping after `=`), and `breaks.zx` (`!after_open` on inline comments).
-    - **Docs & Tests**: Synced `rules/代码规范.md` & `packages/skills/rx/编码约定.md`; added 4 E5 + RX + idempotency tests in `packages/compiler/tests/style/format_test.zig` (without bulk-reformatting unrelated repo files).
-- **Verified Benchmarks & Regressions (`w263-stage1`, `10.83 MB`, `-Doptimize=ReleaseSmall -Dgenerated-partitions=4`)**:
-    - **`smoke_stage1.py`**: `wall=10.48s, max_rss=287MB, bin=10.83MB` (`infer 4692ms, emit 3864ms, write 279ms`), `STAGE1_SMOKE=PASS`.
-    - **Tier 1 Matrix**: `packages/compiler` (`zig build test-rx test`), `packages/cli` (`zig build` + `zig build test test-stores`), `packages/test` (`test-rx-formatting`, `test-ergonomics`, `test-ownership-contracts`, `test-loop-string-copy`, `test-map-set`, `test-rx-state-app`), `packages/pkgs` (`zig build`) -> all `exit 0`.
+- **Scope (`PROD_ZIG +5/-3 NET=+2`, `MAX_SINGLE=+1 <= 50`, `SEED_NET=+0`, `unref=0`)**:
+    - **Core Lattice & IR (`core`, `source_packages.zig`)**: Added `packages/core/src/type_table/widens.zx` (single truth source), `UnaryOperator.Widen` across `function_descriptors.d.zx` / `encode/decode` / `model.zig` (`rhs < 4` in `payloads.zx`) / `ir.zig`, and bumped `ir_version` (`39 -> 40`) & Zig fingerprint domain (`v101 -> v102`).
+    - **Compiler & Genz Lowering**: Inserted `UnaryOperator.Widen` before `Some` in `coerce.zx`, validated `Widen` operands in `rules/operators.zx`, wired constant folding (`constants/{next/operation,scalar/unary}.zx`), verification VM (`expression/unary.zx`, `engine/ops/unary.zx`), hardware `UnaryKind.Extend` (`lower/{expr,unary}.zx`), and structured `@as(T, x)` AST emission (`widen_result.zx` / `unary_result.zx`).
+    - **Tests**: Added `packages/test/tests/ergonomics/integer_widening_test.zig` (`test-integer-widening`) covering the full widening lattice, all §3.2 coercion positions, inlined calls, `std:*` arguments, constant folding, and negative type mismatch guards.
+- **Verified Benchmarks & Regressions (`w264-stage1`, `10.83 MB`, `-Doptimize=ReleaseSmall -Dgenerated-partitions=4`)**:
+    - **`smoke_stage1.py`**: `wall=10.55s, max_rss=292MB, bin=10.83MB` (`infer 4708ms, emit 3869ms, write 279ms`), `STAGE1_SMOKE=PASS`.
+    - **Tier 1 Matrix**: `packages/test` (`test-integer-widening`, `test-ergonomics`, `test-ownership-contracts`, `test-loop-string-copy`, `test-map-set`, `test-rx-state-app`), `packages/compiler` (`zig build test-rx test`), `packages/cli` (`zig build test test-stores`), `packages/pkgs` (`zig build`) -> all `exit 0`.
 
-## 3. Next Wave Priority (Wave 264)
+## 3. Next Wave Priority (Wave 265)
 
-1. **`docs/zx_integer_widening_plan.md` W1 — Lossless Integer Widening Phase 1 (Coercion Sites + `UnaryOperator.Widen` + genz `@as`)**:
-    - Implement Phase 1 coercion-position lossless integer widening (`u8/u16/u32 -> u64`, `u32/i32 -> i64`, etc.), add unified `UnaryOperator.Widen` + genz structured `@as` emission (keeping `stage0` compatibility in self-hosted sources).
-    - Thereafter follow the §4 queue (`zx_integer_widening_plan.md` W2 -> Ergonomics Wave B + Widening W3 merged Tier 2 `stage0` promotion -> Ergonomics Wave C -> Wave D1/D2 + Widening W4/W5).
+1. **`docs/zx_integer_widening_plan.md` W2 — Phase 2 Symmetric Binary Peer Widening + Narrowing Diagnostics (§3.3, §3.5, §4.4)**:
+    - Extend `operators/right.zx` and `operators/binary.zx` so integer binary arithmetic (`+ - * / %`) and comparisons (`== != < <= > >=`) widen the narrower operand to the lossless join via `widens.zx` while preserving untyped integer literal inference (`id32 + 1` stays `u32`), plus actionable narrowing diagnostics in `coerce.zx` (keeping `stage0` compatibility in self-hosted sources).
+    - Thereafter follow the §4 queue (`Ergonomics Wave B + Widening W3` merged Tier 2 `stage0` promotion -> `Ergonomics Wave C` -> `Wave D1/D2 + Widening W4/W5`).
 
 ## 4. 后续排期 / Next Stage Queue
 

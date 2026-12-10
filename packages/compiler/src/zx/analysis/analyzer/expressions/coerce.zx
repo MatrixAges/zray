@@ -1,8 +1,11 @@
 import integers from "std:integer"
 import { ValueKind } from "core/expression_table/append/model"
+import appendUnary from "core/expression_table/append/unary"
 import append from "core/expression_table/append/value"
+import { UnaryOperator } from "core/expression_table/kinds"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
+import widens from "core/type_table/widens"
 
 import type { Span } from "../../../frontend/lexer/token_model"
 import type { Prepared } from "../model"
@@ -20,6 +23,7 @@ export type Output = Result
 export default function (in: Input): Output {
     const actual = in.state.local.expressions.types[integers.widen(in.value)]
     const wrappers: u32[] = []
+    const widen_target: u32 = 0
 
     const tables = {
         base: in.state.types.context.base,
@@ -31,9 +35,14 @@ export default function (in: Input): Output {
         actual,
         expected: in.expected,
         wrappers,
+        widened: false,
+        widen_target,
         failed: false
     }, {
-        while: current => current.expected != current.actual && !current.failed,
+        while: current =>
+            current.expected != current.actual &&
+            !current.widened &&
+            !current.failed,
         next: current => {
             const target = row({
                 tables: current.tables,
@@ -43,6 +52,12 @@ export default function (in: Input): Output {
             if (target.kind == Kind.Optional) {
                 current.wrappers = current.wrappers.push(current.expected)[0]
                 current.expected = target.first
+            } else if (widens({
+                from: current.actual,
+                to: current.expected
+            })) {
+                current.widened = true
+                current.widen_target = current.expected
             } else {
                 current.failed = true
             }
@@ -64,9 +79,26 @@ export default function (in: Input): Output {
         }
     }
 
+    const base = match {
+        path.widened => appendUnary({
+            table: in.state.local.expressions,
+            metadata: {
+                type_id: path.widen_target,
+                span_start: in.span.start,
+                span_end: in.span.end
+            },
+            operator: UnaryOperator.Widen,
+            operand: in.value
+        }),
+        _ => {
+            table: in.state.local.expressions,
+            id: in.value
+        }
+    }
+
     const result = loop({
-        table: in.state.local.expressions,
-        value: in.value,
+        table: base.table,
+        value: base.id,
         wrappers: path.wrappers,
         index: path.wrappers.length,
         span: in.span
