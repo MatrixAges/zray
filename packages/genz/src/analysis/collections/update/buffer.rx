@@ -17,7 +17,10 @@
                 fn="select"
                 in={{
                     source: $in.source,
-                    first: $ctx.grow,
+                    context: $ctx.grow.context,
+                    first: $ctx.grow.omit([
+                        "context"
+                    ]),
                     plain: null
                 }}
             />
@@ -38,7 +41,10 @@
                     ...$in.source,
                     transfer: true
                 },
-                first: $ctx.duplicate,
+                context: $ctx.duplicate.context,
+                first: $ctx.duplicate.omit([
+                    "context"
+                ]),
                 plain: null
             }}
         />
@@ -66,7 +72,10 @@
                 fn="select"
                 in={{
                     source: $in.source,
-                    first: $ctx.grow,
+                    context: $ctx.grow.context,
+                    first: $ctx.grow.omit([
+                        "context"
+                    ]),
                     plain: null
                 }}
             />
@@ -90,8 +99,13 @@
             fn="select"
             in={{
                 source: $in.source,
-                first: $ctx.grow,
-                plain: $ctx.duplicate
+                context: $ctx.duplicate.context,
+                first: $ctx.grow.omit([
+                    "context"
+                ]),
+                plain: $ctx.duplicate.omit([
+                    "context"
+                ])
             }}
         />
 

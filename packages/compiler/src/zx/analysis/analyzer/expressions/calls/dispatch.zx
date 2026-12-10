@@ -141,7 +141,7 @@ export default function (in: Input): Output {
 
     if (imported.found) {
         return {
-            state: in.state,
+            state: capture.state,
             route: Route.Imported,
             index: imported.index
         }
@@ -150,7 +150,7 @@ export default function (in: Input): Output {
     if (imported.known_namespace) {
         return {
             state: {
-                ...in.state,
+                ...capture.state,
                 diagnostic: {
                     code: "name",
                     message: "unknown module member",
@@ -164,7 +164,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        state: in.state,
+        state: capture.state,
         route: Route.Method,
         index: 0
     }

@@ -3,7 +3,7 @@
 > **目标读者**：正在执行 `/goal` 的主控会话
 > **创建日期**：2026-12-10
 > **性质**：三项低风险的**语言能力补齐**，外加一组存量推广。**不新增 RX 标签、不新增 RX 属性、不新增运行库**，守住 [deepthink_optimization.md](deepthink_optimization.md) 宪法。
-> **决策来源（用户 2026-12-10 确认）**：RX 联合分派**沿用 `Case value`，不引入 `as`**，载荷通过“开关主体 + 变体名”的流敏感收窄访问。
+> **决策来源（用户 2026-12-10 确认）**：RX 联合分派**沿用 `Case value`，不引入 `as`**，载荷通过“开关主体 + 变体名”的流敏感收窄访问；“追加并取行号”选定方案 A，即 `xs.append(v)` 返回 `[T[], u32]`，并入 C3（见 C3.4–C3.6）。
 > **排期约束**：每一项都是独立的**功能实现波**，与 P0 生命周期、ABI、性能波分离，三项之间也分波实施。与已排期方案的衔接见 §6。
 > **登记位置**：[todos_self_hosted.md](todos_self_hosted.md)「语言能力补齐专项」与 [HANDOFF.md](自举执行计划/HANDOFF.md) §4，由 `/goal` 主控自行安排波次。
 
@@ -100,7 +100,9 @@
 
 ---
 
-## Part C3：集合查找原语
+## Part C3：集合查找原语 + 追加并取行号 `append`
+
+> 2026-12-10 补充：用户在“追加并取行号”的 A/B/C 方案中选定 **A**，并入本节（C3.4–C3.6）。证据：全仓有 **515 处** `integers.narrow(xs.length)`，是全部 `narrow` 调用中最大的一类，用于“追加一行，并用追加前的长度作为新行 id（u32）”。每一处都是 `throws { IntegerOverflow }` 的隐藏失败路径，宿主层还会把这类溢出重映射成 OOM。
 
 ### C3.1 API
 
@@ -123,6 +125,33 @@
 ### C3.3 存量迁移
 
 - 只改写“纯线性查找”型 `loop`，即循环体只做“判断 → 置 `found` → 推进下标”。循环体里还有其他状态更新的（例如 `append.zx` 中同时写 `conflicts`）要逐个评估，不机械替换。候选由语义 lint 识别（先作为 warning）。
+
+### C3.4 `append` API
+
+| 方法           | 签名               | 语义                                                                                                                                        |
+| -------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `xs.append(v)` | `T[] → [T[], u32]` | 在末尾追加 `v`，返回新列表和**追加前的长度**（即新元素下标，类型 `u32`）。如果追加前的长度已经超过 `u32` 最大值，抛出运行时错误 `TableFull` |
+
+```ts
+const [rows, id] = in.table.rows.append(row)
+```
+
+- **与 `push` 的区别**：`push` 返回 `[T[], void]`，不关心下标；`append` 专门服务于“列式表追加并取行号”。两者共存。
+- **错误语义**：`TableFull` 走 Runtime 错误通道，并纳入错误效果推导。**严禁宿主把它重映射成 `OutOfMemory`**，新增的宿主处理必须原样透出或映射为携带位置的内部错误码。
+- **命名**：列表上目前没有 `append` 方法（全仓唯一的 `.append(` 是 `URLSearchParams` 的方法，属于不同类型，不冲突）。
+- **下标宽度**：固定为 `u32`，与全仓列式表 id 惯例一致。日后类型化 id（S5 单字段包装）落地时，可以再扩展为按目标 id 类型返回，本计划不做。
+
+### C3.5 `append` 实现要点
+
+- 在 `CollectionKind` 中增加 `Append`。分析器、所有权、语义缓存编解码、指纹、验证 VM、genz 都**仿照 `Push` 的现有路径**扩展，只多一步“取追加前长度并做一次 u32 范围检查”。生成的 Zig 是 `if (len > maxInt(u32)) return error.TableFull;` 加原地 push，零额外分配；列表独占时原地写入，与 `push` 相同。
+- 升级 memo / fingerprint 版本号。
+- 测试并入 `collections/find` 套件，或新建 `collections/append`：返回下标正确、连续追加、列表独占时原地写入（`ZXC_CHECK_OWNERSHIP` 无新增冲突）、`TableFull` 错误路径（用小上限的测试钩子或 VM 层模拟，不实际分配 4G 元素）、宿主不把 `TableFull` 映射为 OOM。
+
+### C3.6 `append` 存量迁移
+
+- 新 `stage0` 晋升后，由语义 lint 识别“`const id = integers.narrow(xs.length)` 后紧接 `xs.push(v)`（或等价的 `concat([v])`）”的配对，按 span 结构化改写为 `const [xs2, id] = xs.append(v)`。**严禁正则**。
+- 只是读取长度、没有紧接追加的 `narrow(xs.length)`（例如计数、预分配），不在本次迁移范围内，保持原样或等 ergonomics 的 `.tryU32` 处理。
+- 每个包迁移后，`narrow` 调用数和宿主 `IntegerOverflow → OutOfMemory` 重映射点应当同步下降，在波次记录中登记两项数字。
 
 ---
 
@@ -189,9 +218,9 @@ C1、C2、C3 都需要新编译器支持。自举源码（`compiler`/`genz`/`cor
 
 - [ ] C1：RX `Switch` 联合分派、载荷收窄访问、变体构造落地，`rx/union-switch` 正反例全绿。
 - [ ] C2：字符字面量、字节串字面量、区间模式、`switch` 常量模式、string → `u8[]` 视图落地，测试全绿。
-- [ ] C3：`find`/`findIndex`/`indexOf`/`includes` 落地，测试全绿。
+- [ ] C3：`find`/`findIndex`/`indexOf`/`includes` 与 `append`（`TableFull`，不映射为 OOM）落地，测试全绿。
 - [ ] 新 `stage0` 晋升（与其他方案合并的 Tier 2）。
 - [ ] C1 facade 胶水全部迁移（`unwrap_*`/`wrap_*`/`request_op`/`Op` 物理删除）。
 - [ ] C2 魔数、`fromText` 字面量、分散 ASCII 常量存量清零，lint 升为默认硬门禁。
-- [ ] C3 纯线性查找 `loop` 存量清零。
+- [ ] C3 纯线性查找 `loop` 存量清零；“`narrow(xs.length)` + 追加”配对全部改写为 `append`。
 - [ ] Part D 推广完成；§4 文档全部同步。

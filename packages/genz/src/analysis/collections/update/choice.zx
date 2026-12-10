@@ -4,13 +4,14 @@ import conditional from "../../../ast/context/conditional"
 import { ExpressionsBuiltinName } from "../../../printer/model/expressions"
 import permission from "../../state/list/permission"
 
-import type { Node as Output } from "../../../ast/context/model"
+import type { Node as Output, State as Context } from "../../../ast/context/model"
 import type { Candidate, Input as Source } from "./model"
 
 export type Input = {
     source: Source,
-    first: Candidate,
-    plain?: Candidate
+    context: Context,
+    first: Candidate.Omit("context"),
+    plain?: Candidate.Omit("context")
 }
 
 export default function (in: Input): Output {
@@ -19,7 +20,7 @@ export default function (in: Input): Output {
     if (plain == null) {
         const allocated = block({
             state: {
-                context: in.first.context,
+                context: in.context,
                 body: in.first.body
             },
             value: in.first.id
@@ -49,7 +50,7 @@ export default function (in: Input): Output {
     }
 
     const header = permission({
-        state: plain.context,
+        state: in.context,
         value: in.source.target
     })
 

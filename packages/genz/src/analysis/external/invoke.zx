@@ -9,15 +9,23 @@ import type { Node } from "../../ast/context/model"
 import type { State as Input, Called as Output } from "./model"
 
 export default function (in: Input): Output {
-    const discarded: Node? = match {
+    const discarded: Node = match {
         in.no_input => identifier({
             state: in.context,
             name: bytes.fromText(input_name)
         }),
-        _ => null
+        _ => ({
+            state: in.context,
+            id: 0
+        })
     }
 
-    const context = discarded == null ? in.context : discarded.state
+    const context = discarded.state
+
+    const discard_input: u32? = match {
+        in.no_input => discarded.id,
+        _ => null
+    }
 
     const uses_allocator = allocator({
         expressions: context.expressions.pick([
@@ -44,7 +52,7 @@ export default function (in: Input): Output {
             context: result.state
         },
         returned: result.id,
-        discard_input: discarded == null ? null : discarded.id,
+        discard_input,
         uses_allocator
     }
 }

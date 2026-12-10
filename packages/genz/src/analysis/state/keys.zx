@@ -63,7 +63,7 @@ export default function (in: Input): Output {
             const built = material({
                 types: current.types,
                 keys: current.keys,
-                bytes: current.prefix.push(
+                bytes: copy(current.prefix).push(
                     match {
                         current.element_storage[current.index] =>
                             flag + element_layout_flag,
@@ -103,7 +103,7 @@ export default function (in: Input): Output {
                 const built = material({
                     types: in.types,
                     keys: current.keys,
-                    bytes: prefix.push(
+                    bytes: copy(prefix).push(
                         match {
                             in.element_storage[index] => flag + element_layout_flag,
                             _ => flag

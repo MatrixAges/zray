@@ -15,19 +15,16 @@ import result from "./result"
 import shiftTail from "./shift_tail"
 import wrap from "./wrap"
 
-import type { Body } from "../../../ast/body/model"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const empty_body: Body = {
-        tags: [],
-        offsets: []
-    }
-
     const removed_bound = preserveRemoved({
         source: in,
         context: in.context,
-        body: empty_body
+        body: {
+            tags: [],
+            offsets: []
+        }
     })
 
     const target = prepare({
@@ -176,7 +173,10 @@ export default function (in: Input): Output {
     const fallback_allocated = allocate({
         ...wrapped_removed.state,
         context: yes_block.state,
-        body: empty_body
+        body: {
+            tags: [],
+            offsets: []
+        }
     })
 
     const fallback_done = result(copies(fallback_allocated))

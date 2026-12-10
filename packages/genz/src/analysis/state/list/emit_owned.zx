@@ -46,22 +46,26 @@ export default function (in: Input): Output {
         serial: 0
     })
 
-    const capacity: Node? = match {
+    const capacity: Node = match {
         in.reuse != null => field({
             state: context,
             target: in.reuse.source,
             name: bytes.fromText(cap_field)
         }),
-        _ => null
+        _ => ({
+            state: context,
+            id: 0
+        })
     }
 
-    const exact = nullValue(capacity == null ? context : capacity.state)
+    const cap_id = capacity.id
+    const exact = nullValue(capacity.state)
 
     const retained = match {
-        capacity != null && in.reuse != null => conditional({
+        in.reuse != null => conditional({
             state: exact.state,
             condition: in.reuse.allowed,
-            yes: capacity.id,
+            yes: cap_id,
             no: exact.id
         }),
         _ => exact

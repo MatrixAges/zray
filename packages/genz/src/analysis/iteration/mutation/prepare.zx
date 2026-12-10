@@ -58,13 +58,19 @@ export default function (in: Input): Output {
         copied: copied.id
     })
 
-    const borrowed = unary({
-        state: prepared.context,
-        operator: ExpressionsUnaryOperator.Not,
-        operand: in.owned
-    })
+    const borrowed = match {
+        reserved => unary({
+            state: prepared.context,
+            operator: ExpressionsUnaryOperator.Not,
+            operand: in.owned
+        }),
+        _ => ({
+            state: prepared.context,
+            id: 0
+        })
+    }
 
-    const context = reserved ? borrowed.state : prepared.context
+    const context = borrowed.state
 
     const selected = branch({
         table: {

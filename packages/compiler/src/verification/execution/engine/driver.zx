@@ -24,14 +24,10 @@ export type Output = RunOutput
 
 export default function (in: Input): Output {
     const built = buildInputPool(in.plan)
-    const empty_str: string[] = []
     const empty_bytes: u8[][] = []
     const empty_u16: u16[] = []
-    const empty_u64: u64[] = []
     const empty_cache: CallEntry[] = []
     const empty_evals: Eval[] = []
-    const empty_viols: string[][] = []
-    const empty_rets: Returned[][] = []
     const empty_ret: Returned[] = []
     const empty_u32: u32[] = []
 
@@ -39,18 +35,18 @@ export default function (in: Input): Output {
         pool: built.pool,
         table: {
             count: 0,
-            names: empty_str,
+            names: [],
             expressions: empty_bytes,
             widths: empty_u16,
-            files: empty_str,
-            starts: empty_u64,
-            ends: empty_u64,
-            buckets: empty_u64
+            files: [],
+            starts: [],
+            ends: [],
+            buckets: []
         },
         steps: 0,
         skolem_counter: 0,
-        extra_decls: empty_str,
-        extra_assumptions: empty_str,
+        extra_decls: [],
+        extra_assumptions: [],
         call_cache: empty_cache,
         failed: false,
         contract_error: false,
@@ -62,7 +58,7 @@ export default function (in: Input): Output {
             active: in.active,
             mode: ContractMode.Entry,
             path: smt_true,
-            violations: empty_str,
+            violations: [],
             arg_val: built.root,
             ret_val: 0,
             call_depth: 0
@@ -74,19 +70,19 @@ export default function (in: Input): Output {
         state: init_state,
         stack: entry_stack,
         evals: empty_evals,
-        block_paths: empty_str,
-        block_violations: empty_viols,
-        block_returns: empty_rets,
+        block_paths: [],
+        block_violations: [],
+        block_returns: [],
         precondition: smt_true,
         precondition_count: 0,
-        final_violations: empty_str
+        final_violations: []
     })
 
     if (after_entry.state.failed) {
         return {
             precondition: smt_true,
             precondition_count: 0,
-            violations: empty_str,
+            violations: [],
             table: after_entry.state.table,
             extra_decls: after_entry.state.extra_decls,
             extra_assumptions: after_entry.state.extra_assumptions,
@@ -139,16 +135,16 @@ export default function (in: Input): Output {
     const after_body = runVm({
         ...after_entry,
         stack: body_stack,
-        block_paths: empty_str,
-        block_violations: empty_viols,
-        block_returns: empty_rets
+        block_paths: [],
+        block_violations: [],
+        block_returns: []
     })
 
     if (after_body.state.failed) {
         return {
             precondition: pre_path,
             precondition_count: pre_count,
-            violations: empty_str,
+            violations: [],
             table: after_body.state.table,
             extra_decls: after_body.state.extra_decls,
             extra_assumptions: after_body.state.extra_assumptions,

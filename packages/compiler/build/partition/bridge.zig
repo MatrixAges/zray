@@ -6,6 +6,7 @@ const std = @import("std");
 pub fn Scoped(comptime prefix: []const u8, comptime owns_panic: bool) type {
     return struct {
         pub fn exportAs(comptime function: anytype, comptime symbol: []const u8) void {
+            @setEvalBranchQuota(std.math.maxInt(u32));
             @export(thunk(function), .{ .name = prefix ++ symbol, .visibility = .hidden });
         }
 

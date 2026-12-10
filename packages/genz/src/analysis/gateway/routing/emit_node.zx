@@ -40,14 +40,18 @@ export default function emitNode(in: Input): Output {
         }
     }
 
-    const outer = open(cond.state.statements)
+    const outer = match {
+        prefix.length > 0 => open(cond.state.statements),
+        _ => ({
+            state: cond.state.statements,
+            parent_tags: [],
+            parent_offsets: []
+        })
+    }
 
-    const body_start: State = match {
-        prefix.length > 0 => {
-            ...cond.state,
-            statements: outer.state
-        },
-        _ => cond.state
+    const body_start: State = {
+        ...cond.state,
+        statements: outer.state
     }
 
     const after_term = match {

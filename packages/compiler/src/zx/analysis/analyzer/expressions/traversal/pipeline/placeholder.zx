@@ -116,7 +116,10 @@ export default function (in: Input): Output {
         return {
             handled: true,
             work: fail({
-                work: in,
+                work: {
+                    ...in,
+                    state: captured.state
+                },
                 code: name_code,
                 message: boundary_message
             })

@@ -114,10 +114,18 @@ flowchart TD
     - [ ] RX `Switch on` 标签联合：沿用 `Case value={联合.变体}` + 穷尽检查 + `<主体>.<变体名>` 流敏感收窄访问载荷 + RX 值白名单放行 `联合.变体(值)` 构造（降级复用 `UnionMatch`/`UnionValue`，零新 IR）+ `rx/union-switch` 正反例
     - [ ] 字符字面量 `'a'`（`u8`）+ 字节串字面量 `b"..."` + 包含式区间模式 + `switch case` 常量模式 + string → `u8[]` 零拷贝视图 + 测试与语义 lint（warning）
     - [ ] `find`/`findIndex`/`indexOf`/`includes`（仿 `Some` 路径降级为带 `break` 循环，零分配）+ `collections/find` 测试
+    - [ ] `xs.append(v)` → `[T[], u32]`（仿 `Push` 路径，溢出抛 `TableFull`，严禁宿主重映射为 OOM）+ 测试
     - [ ] 新 `stage0` 晋升（并入合并 Tier 2）
     - [ ] facade 胶水端到端迁移清零（`unwrap_*`/`wrap_*`/`request_op`/`Op` 物理删除）
-    - [ ] 字节魔数、`bytes.fromText("字面量")`、分散 ASCII 常量与纯线性查找 `loop` 存量清零，lint 升默认硬门禁
+    - [ ] 字节魔数、`bytes.fromText("字面量")`、分散 ASCII 常量与纯线性查找 `loop` 存量清零，“`integers.narrow(xs.length)` + 追加”配对改写为 `append`，lint 升默认硬门禁
     - [ ] 推广已有能力：点路径展开替换 ≥2 层嵌套展开、string `==` 替换 `bytes.equals(fromText…)`、`scalar_*` 常量替换类型 ID 魔数；同步修订 `rx_design_doc.md`、`zx_design_doc.md`、`zx_match设计.md`、`rules/RX开发约定.md` 与 `packages/skills/rx/编码约定.md`
+- [ ] **低垂果实清理（[方案](zx_low_hanging_cleanup_plan.md)；不需要新 `stage0`，可在任意两波之间插入；与 P0 / ABI / 性能波分离）**
+    - [ ] 内容完全相同的重复文件清零（25 组 / 26 个，刻意保留项标注）
+    - [ ] 无意义转换清理（`integers.narrow(0)` 等字面量转换、窄宽来回转换）
+    - [ ] 用已有的 `.with(i, v)` 替换 `splice(i, 1, [v])[0]` 单元素替换
+    - [ ] `std:bytes` 新增 `readU16` 与原生端序读取，改写 6 个列/行读取热点，去掉运行时 `os.endianness() == "LE"` 字符串比较
+    - [ ] 内建 `Map`/`Set` 替换手写线性探测哈希表：`hardware/construction/dag` 与 `pkgs/workspace/edges` 试点无回退
+    - [ ] 其余模块私有探测表替换完成（保留 `core` 共享驻留池；热路径保留项写明理由）
 
 ---
 
