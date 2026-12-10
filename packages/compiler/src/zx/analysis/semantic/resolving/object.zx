@@ -55,12 +55,7 @@ export default function (in: Input): Output {
         reference: head.reference
     })
 
-    const names =
-        state.scratch.names.splice(
-            head.fields,
-            state.scratch.names.length - head.fields,
-            []
-        )[1]
+    const names = state.scratch.names.slice(head.fields, state.scratch.names.length)
 
     if (contains({
         names,

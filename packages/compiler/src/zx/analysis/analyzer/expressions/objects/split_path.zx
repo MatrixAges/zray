@@ -17,7 +17,6 @@ export default function (in: Input): Output {
     const initial: string[] = []
 
     return loop({
-        text: in,
         raw,
         pos: 0,
         segments: initial,
@@ -60,11 +59,7 @@ export default function (in: Input): Output {
                 next: cur => { cur.index -= 1 }
             })
 
-            const slice = bytes.fromText(state.text).splice(
-                left.index,
-                right.index - left.index,
-                []
-            )[1]
+            const slice = state.raw.slice(left.index, right.index)
 
             state.segments = state.segments.push(encoding.decodeUtf8(slice))[0]
 

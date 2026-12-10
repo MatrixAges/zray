@@ -15,19 +15,8 @@ export type Output = State
 export default function (in: Input): Output {
     const head = current(in.frames)
 
-    const types =
-        in.scratch.types.splice(
-            head.children,
-            in.scratch.types.length - head.children,
-            []
-        )[1]
-
-    const names =
-        in.scratch.names.splice(
-            head.fields,
-            in.scratch.names.length - head.fields,
-            []
-        )[1]
+    const types = in.scratch.types.slice(head.children, in.scratch.types.length)
+    const names = in.scratch.names.slice(head.fields, in.scratch.names.length)
 
     const object = head.operation == Operation.Object
 

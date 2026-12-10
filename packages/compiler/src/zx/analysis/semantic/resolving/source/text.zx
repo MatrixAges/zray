@@ -11,13 +11,7 @@ export type Input = {
 export type Output = Name
 
 export default function (in: Input): Output {
-    const text = encoding.decodeUtf8(
-        in.source.splice(
-            in.span.start,
-            in.span.end - in.span.start,
-            []
-        )[1]
-    )
+    const text = encoding.decodeUtf8(in.source.slice(in.span.start, in.span.end))
 
     return {
         text: text,

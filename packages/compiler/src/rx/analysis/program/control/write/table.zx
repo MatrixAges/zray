@@ -80,30 +80,29 @@ export default function (in: Input): Output {
         return: state => state.limit
     })
 
-    const empty_u32: u32[] = []
-    const empty_opt: u32?[] = []
-    const empty_bool: bool[] = []
-    const empty_kind: StatementKind[] = []
-
-    const base_table: Table = loop({
+    const init_state: Table & {
+        index: u64
+    } = {
         index: 0,
-        statement_kinds: empty_kind,
-        statement_payloads: empty_u32,
-        evaluations: empty_u32,
-        constant_symbols: empty_u32,
-        constant_values: empty_u32,
-        parallel_first: empty_u32,
-        parallel_count: empty_u32,
-        parallel_symbols: empty_opt,
-        parallel_values: empty_u32,
-        selection_subjects: empty_u32,
-        selection_first: empty_u32,
-        selection_count: empty_u32,
-        selection_exhaustive: empty_bool,
-        case_values: empty_opt,
-        case_bodies: empty_u32,
-        results: empty_opt
-    }, {
+        statement_kinds: [],
+        statement_payloads: [],
+        evaluations: [],
+        constant_symbols: [],
+        constant_values: [],
+        parallel_first: [],
+        parallel_count: [],
+        parallel_symbols: [],
+        parallel_values: [],
+        selection_subjects: [],
+        selection_first: [],
+        selection_count: [],
+        selection_exhaustive: [],
+        case_values: [],
+        case_bodies: [],
+        results: []
+    }
+
+    const base_table: Table = loop(init_state, {
         while: state => state.index < max_cap,
         next: state => {
             if (state.index < integers.widen(capacity.statement_kinds)) {

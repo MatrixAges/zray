@@ -106,11 +106,14 @@ export default function (in: Input): Output {
 
     if (condition_2) {
         if (selected.kind == NodeKind.Application && selected.count > 1) {
+            const empty_nodes: u64[] = []
+            const empty_enumerations: bool[] = []
+
             const collected = loop({
                 pos: selected.position,
                 idx: 0,
-                nodes: state.work.nodes.splice(0, 0, [])[1],
-                enumerations: state.work.enumerations.splice(0, 0, [])[1]
+                nodes: empty_nodes,
+                enumerations: empty_enumerations
             }, {
                 while: s => s.idx < selected.count,
                 next: s => {

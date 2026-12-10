@@ -97,11 +97,10 @@ export default function (in: Input): Output {
                     index: top.index
                 })
 
-                const seen = item.state.scratch.names.splice(
+                const seen = item.state.scratch.names.slice(
                     top.fields,
-                    item.state.scratch.names.length - top.fields,
-                    []
-                )[1]
+                    item.state.scratch.names.length
+                )
 
                 if (contains({
                     names: seen,
@@ -169,17 +168,15 @@ export default function (in: Input): Output {
     const resolved_state = stepped.state
     const done_head = current(resolved_state.frames)
 
-    const types = resolved_state.scratch.types.splice(
+    const types = resolved_state.scratch.types.slice(
         done_head.children,
-        resolved_state.scratch.types.length - done_head.children,
-        []
-    )[1]
+        resolved_state.scratch.types.length
+    )
 
-    const names = resolved_state.scratch.names.splice(
+    const names = resolved_state.scratch.names.slice(
         done_head.fields,
-        resolved_state.scratch.names.length - done_head.fields,
-        []
-    )[1]
+        resolved_state.scratch.names.length
+    )
 
     const candidate: Candidate = {
         kind: Kind.TaggedUnion,

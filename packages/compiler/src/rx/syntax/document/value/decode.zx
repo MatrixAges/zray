@@ -22,11 +22,7 @@ export default function (in: Input): Output {
             const part = parts[state.index]
             const chunk: u8[] = match {
                 part.character => utf8(part.codepoint),
-                _ => source.splice(
-                    part.span.start,
-                    part.span.end - part.span.start,
-                    []
-                )[1]
+                _ => source.slice(part.span.start, part.span.end)
             }
 
             state.parts = state.parts.push(chunk)[0]

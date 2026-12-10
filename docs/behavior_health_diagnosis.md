@@ -1,41 +1,35 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-09 18:22`
-- **当前状态**：**Waves 217–227 主线进度健康（P0 生命周期 Step A 持续净收敛），但当前 Wave 228 存在即时阻塞卡滞与 `zxc lint` / 240 行红线违规需纠偏（(a)/(d)/(f)）**
-- **目标会话**：`db2b3f09-24d2-4cde-bc80-7a309a0a952e`（用户手工启用 `/goal` + `Gemini 4 Neon (High)`；最近一次用户指令 `2026-12-09T11:19:12-05:00` / `11:16:15-05:00` 明确要求优先推进 `docs/todos_self_hosted.md` P0 严格无标注生命周期模型 Step A -> Step B；手工 `/goal` 会话免除 120m / 4 压缩 / 1200 步硬上限，严禁调用 `relay_goal_session.py`；当前自最近一次用户指令后已推进约 423 分钟并完成 11 个干净波次，目前因后台 `task-42295` 处于 `RUN_STATE_IDLE` 等待态）
+- **最新更新时间**：`2026-12-10 01:17`
+- **当前状态**：**Waves 235–237 主线成果健康（命名空间收束 Phase 2 封官、P0 Step B 冲突从 `807` 降至 `675`），但活跃会话因无超时保护的灾难性回溯正则 `task-46205`（PID `22839`）发生 `16m+` 100% CPU 死锁卡滞，同时存在指标台账断更与 `61.3 GB` 缓存膨胀需纠偏（(a)/(b)/(d)/(f)）**
+- **目标会话**：`db2b3f09-24d2-4cde-bc80-7a309a0a952e`（用户手工启用 `/goal` + `Gemini 4 Neon (High)`；最近一次用户指令 `2026-12-09T23:12:14-05:00` 核查 `docs/zx_namespace_consolidation_plan.md` 进度，前序指令 `11:16`/`11:19` 明确优先推进 P0 严格无标注生命周期模型 Step A -> Step B 并保持 `100x` 端到端 `zray -> bin` 主线；手工 `/goal` 会话免除 120m / 4 压缩 / 1200 步硬上限，严禁调用 `relay_goal_session.py`；自 `23:12` 后已推进 `966` 行 / `2` 次压缩并交付 Waves 234–237，自 `01:00:33` 起因 `task-46205` 卡死在 `RUN_STATE_IDLE`）
 
 ## 1. 核查发现的既得成果与跑偏事实
 
 1. **已验证的既得成果（健康，务必保留）**：
-    - **Wave 211 Track B 430 MB RSS 退化已完全解除，Waves 217–227 持续高质量落地**：自用户 `11:16`/`11:19` 指示切入 P0 生命周期专项后，已完成 **11 个干净提交**（最新 `8c461c533` 收口机制 1 并落地机制 3 Pilot 3a），`w227-stage2` 实测 `10.89 MB`（`11,420,752 B`）、`smoke_stage1.py` **`6.52s / 249 MB`**、冷 `main.json` **`6.23–6.26s / 252.5–260.9 MiB`**、冷 `execution.json` **`7.60s / 335.9 MiB`**、冷 `calc.zx` `B1`（`--no-cache`）**`1.30s / 309.7 MiB / 166,248 B`**，`test-ownership-contracts` 已从空跑恢复为 **`100/100` PASS**（`test-loan-lifetime-prototype` `10/10` Zig + `6/6` Node 全绿）。
-    - **环境卫生达标**：当前无多余 `git worktree`、无 `zxc-bootstrap --serve` 残留、无孤儿 `zig` 构建进程、无未清理的闲置 Swarm worker（`0` 个非空闲子会话），`check_repo_rules.py --base HEAD --check-serve` 与 `audit_wave.py --base HEAD --diagnosis-gate --check-serve` 均通过。
-    - **Wave 228 初步不动点已成立**：未提交的 `ZxArena`（`arena_runtime/`）试点已通过 `w228-stage1/2/3` 编译验证，`sha256(w228-stage2) == sha256(w228-stage3) == 363e75115a7c6ec5e8e1b00dd7a116ed79df84271bc0cd0db647960bc5c993e1`，`w228-stage2` `smoke_stage1.py` 为 `6.48s / 258 MB / 10.89 MB`（`STAGE1_SMOKE=PASS`）。
-2. **(a) 未排除 `.zig-cache` 的 `grep -rn` 导致活跃会话即时阻塞卡滞**：
-    - `#42295`（`18:14:34-05:00`）启动 `grep -rn "ownership-contracts" packages/test/`，既未排除 `.zig-cache/` 也未接入 `scripts/run_bounded.py` 或设置超时保护；由于 `packages/test/.zig-cache/z/` 现积压 **`1,316,126`** 个缓存条目（外加 `o/` `19,741` 个目录），`pid 76994/76995` 已空耗 **`7m56s+`**（CPU `4m28s+`）扫描缓存目录并导致主会话持续 `RUN_STATE_IDLE` 挂等（对比 `grep -rn --exclude-dir=.zig-cache` `<0.1s` 即可返回），且 1 分钟前 `#42266` 刚因同类 `.zig-cache/o` `grep` 被取消后再次踩坑。
-3. **(d)/(f) Wave 228 新增 `packages/genz/src/analysis/arena_runtime/` 未跑 `zxc lint` 且 5 个文件严重突破 `240` 行红线**：
-    - 监控实测 `env ZXC_RESIDENT_GENERATOR=0 ./packages/cli/zig-out/bin/zxc lint packages/genz/src/analysis/arena_runtime` 退出码 `1`，存在 **6 项失败**：
-        - [build.rx](../packages/genz/src/analysis/arena_runtime/declarations/build.rx)：`import order, blank lines or indentation require formatting`；
-        - [resize.zx](../packages/genz/src/analysis/arena_runtime/declarations/methods/resize.zx)：**`790` 行**（超 `240` 行上限 `3.3x`）；
-        - [alloc_grow.zx](../packages/genz/src/analysis/arena_runtime/declarations/methods/alloc_grow.zx)：**`575` 行**（超 `240` 行上限 `2.4x`）；
-        - [lifecycle.zx](../packages/genz/src/analysis/arena_runtime/declarations/methods/lifecycle.zx)：**`460` 行**（超 `240` 行上限 `1.9x`）；
-        - [alloc_search.zx](../packages/genz/src/analysis/arena_runtime/declarations/methods/alloc_search.zx)：**`336` 行**（超 `240` 行上限）；
-        - [free.zx](../packages/genz/src/analysis/arena_runtime/declarations/methods/free.zx)：**`335` 行**（超 `240` 行上限）。
-    - 对照同仓标杆 [map_runtime/declarations/](../packages/genz/src/analysis/map_runtime/declarations/)（**0 个文件超 `240` 行**），`arena_runtime/` 仅对其中的 `methods/*.zx` 跑了 `zxc fmt --write`，遗漏了 `build.rx` 与全目录 `zxc lint` 验收。
-4. **(b)/(d) Wave 228 `ZxArena` 冷态 RSS / `calc.zx` 实测尚待补齐，禁止先扩面**：
-    - `w228-stage2` 当前仅跑了 `smoke_stage1.py`（`258 MB` 较 `w227-stage2` `249 MB` 暂升 `+9 MB`，`__TEXT +14.5 KB`），尚未完成冷 `/usr/bin/time -l` `main.json` / `execution.json` / `calc.zx B1` 对比与 `test-ownership-contracts` 新增防泄漏单测实跑。
+    - **命名空间收束 Phase 1 & 2 圆满封官（Wave 234/235）**：`9524e28d2`（`00:05`）完成 Store `Request.zx`/`Adapter.zx` 协议收束，达成 `w235-stage2 == w235-stage3` 按位不动点（`11.03 MB`，SHA-256 `cc9c6a81...`）并晋升 `.zig-cache/.cleanup-keep` 第 1 行；实测冷 `main.json` **`6.33s / 243.6 MiB`**（`-0.28s / -50.2 MiB`）、`execution.json` **`7.54s / 334.5 MiB`**、`calc.zx` 空冷 **`5.13s / 311.7 MiB`**、`B1` **`0.89s / 242.4 MiB`**（`compiler 380/380`、`cli 35/35`、12 套 `test` 全绿；已对照 `w234-stage2` 确认 `test-store-reclamation` 3 项 OOM 属基线既有现象）。
+    - **P0 严格无标注生命周期模型 Step B Pilot 3a & 3b 高效收敛（Wave 236/237）**：`fca37eeeb`（`00:43`）与 `18fd6f24e`（`00:53`）连续推进 `arm_pool` 祖先包含、写槽精确归因与 6 个 `retain*.zx` 显式 `copy(...)` 迁移，`w237-stage1` `smoke_stage1.py` 实测 **`6.58s / 260 MB / 11.03 MB`**（`STAGE1_SMOKE=PASS`），4 清单 `ZXC_CHECK_OWNERSHIP=1` 冲突由 **`807 -> 779 -> 675`**（`-132`，Wave 237 改动 11 文件全部 `0` 冲突），`packages/test` `356/356`、`compiler` `380/380`、`cli` `35/35` 全绿。
+    - **Git 与规范合规**：工作区干净、`extra_wt=0`、`serve_procs=0`、`zig_procs=0`、无未清理的闲置 Swarm 子会话、`REPO_RULES=PASS`、`audit_wave.py --base cf1621512 --diagnosis-gate --check-serve` 返回 `AUDIT=PASS`（`bad_mem=0`、`zig_imp=0`、`std_opaque=0`、`ptrCast=+0`、`PROD_ZIG NET=0`）。
+2. **(a) 无超时保护的灾难性回溯正则导致 `db2b3f09` 彻底死锁卡死（`task-46205` / PID `22839`）**：
+    - `01:00:33-05:00` 启动的 `task-46205` 未接入 `scripts/run_bounded.py --timeout` 也未设 `NotificationTimeoutSeconds`，直接运行 `python3` 正则 `re.compile(r'\.splice\((?:[^()]*|\([^()]*\))*\)\s*\[1\]', re.S)` 扫描 `packages/*/src/*.zx`。
+    - 交替量化结构 `(?:[^()]*|\([^()]*\))*` 在含多层括号或末尾非 `[1]` 的 `.splice(...)` 源码上触发 $O(2^N)$ 指数级灾难回溯，导致 PID `22839` 以 **100.0% CPU 空转超 16 分钟**（`task-46205.log` 为 `0 B`），将主会话死锁在 `RUN_STATE_IDLE`。监控员已于更新本诊断后终止 PID `22839` 唤醒会话。
+3. **(b)/(f) `docs/perf_rss_100x_diagnosis.md` 指标台账断更与端到端 `zray -> bin` 缺口**：
+    - 自 Wave 234（`23:31`）之后，Waves 235、236、237 均未追加写入 [docs/perf_rss_100x_diagnosis.md](perf_rss_100x_diagnosis.md) 第五节汇总表，导致 `artifacts/metrics/perf-analysis/scripts/insert.ts` 默认周期报表漏掉最近 3 波；
+    - Waves 236–237 仅跑了 `smoke_stage1.py`（`main.json` `zray -> .zig`），未补测 `calc.zx`（`B1` / 全冷 `zray -> bin`），且 Wave 235 未记冷态 `zxc-bootstrap` `time -l`（`calc.zx` 全冷 `5.13s` 较 Wave 234 `4.22s` 波动 `+0.91s`，而 `B1` 从 `1.43s` 降至 `0.89s`）。
+4. **(d) `.zig-cache` 磁盘缓存再次膨胀至 `61.3 GB`**：
+    - 实测当前缓存占用：`packages/test/.zig-cache` **`36 GB`**、`packages/compiler/.zig-cache` **`14 GB`**、`packages/cli/.zig-cache` **`10 GB`**、根 `.zig-cache` **`1.3 GB`**（自 Wave 228 `19:07` 清理后 6 小时累计超 `61 GB`），且 `.zig-cache/.cleanup-keep` 仍保留 `w227..w235` 共 8 条历史引导器路径。
 
 ## 2. 对目标会话（`db2b3f09-24d2-4cde-bc80-7a309a0a952e`）的明确纠偏指令
 
-1. **严禁对未排除 `.zig-cache` 的包目录运行裸 `grep`/`find`/`du`**：
-    - 在仓库或 `packages/*` 内检索代码必须使用 `git grep` 或显式加 `--exclude-dir=.zig-cache --exclude-dir=.zxc --exclude-dir=zig-out --exclude-dir=.git`（对大范围检索或脚本批处理统一使用 `scripts/run_bounded.py --timeout <N>` 与 `NotificationTimeoutSeconds` 保护），彻底杜绝在 `.zig-cache/z` 百万级缓存文件上挂等。
-2. **合入 Wave 228 前按职责拆分 `arena_runtime/` 并通过 `zxc lint` 全绿门禁**：
-    - 参照 `packages/genz/src/analysis/map_runtime/declarations/` 的分形组织，将 `resize.zx`（790L）、`alloc_grow.zx`（575L）、`lifecycle.zx`（460L）、`alloc_search.zx`（336L）、`free.zx`（335L）按方法与逻辑步骤拆分为全部 **`<= 240` 行**的内聚模块（不要用 `--max-lines` 绕过），并运行 `zxc fmt --write packages/genz/src/analysis/arena_runtime/` 与 `zxc lint packages/genz/src/analysis/arena_runtime/` 确认 **0 错误**。
-3. **严格执行“先小切片实测冷 RSS/耗时净结果再扩面”**：
-    - 拆分后重编 `w228-stage1/2/3`（保持 `stage2 == stage3` 按位一致与 `smoke_stage1.py` 默认红线 PASS），实测冷 `/usr/bin/time -l` `main.json`、`execution.json`、`calc.zx B1 (--no-cache)` 端到端冷 `zray -> bin` 指标以及 `test-ownership-contracts`（含新增 `non-store loop ZxArena does not leak chunks into bump parent arena`）与 Tier 1 回归。
-    - 确认 `ZxArena` 本身无 RSS/wall 退化并收口提交本切片后，再于下一切片或确认负 RSS 收益后再推进内联 `.map`/`.filter`/`ListOperation.Push`/`Template` 循环 scratch 路由。
-4. **收口时按规范清理膨胀测试缓存**：
-    - Wave 228 收口且无活跃构建时，按 [清理 Skill](../skills/build-artifact-cleanup/SKILL.md) 运行 `python3 scripts/clean_build_artifacts.py --apply`（保留 `.zig-cache/.cleanup-keep` 登记的固定引导器），清理 `packages/test/.zig-cache/`（现 `1.31M+` 条目）与过期验证产物。
-    - 继续保持手工 `/goal` 会话推进（不要调用 `relay_goal_session.py`），本波提交推送时务必一并包含已更新的 [AGENTS.md](../AGENTS.md) 与本诊断文档。
+1. **恢复 Wave 238（Step B Pilot 3c）并彻底封禁无有界保护的正则/Python 扫描**：
+    - 继续按既定路线推进 `Step B Pilot 3c`：优先排查 `genz/analysis/tasks/parallel/execute/run.rx`（21 处）等 `.rx` 编排文件中 `mutating call on '$in.*'`（占剩余 `675` 冲突的 `585` 处）误报根因，以及 `.splice(...)[1]` 热点（`tagged_union.zx`、`control_table/append/copy.zx`、`native_names/step.zx`）与高频 `.zx` 文件的显式 `copy(...)`/别名清理；
+    - **所有 `python3` 扫描、脚本与构建命令必须统一经 `python3 scripts/run_bounded.py --timeout <N> -- ...` 执行并设置 `NotificationTimeoutSeconds`**；禁止编写含嵌套无界量词（如 `(?:[^()]*|\([^()]*\))*`）的正则，检索调用统一改用 `git grep -n '\.splice(' -- 'packages/*/src/*.zx'` 或线性括号深度扫描。
+2. **立即补齐 `docs/perf_rss_100x_diagnosis.md` 第五节台账并守住端到端 `zray -> bin` 覆盖**：
+    - 在下一个提交前，将已归档的 **Wave 235、Wave 236、Wave 237** 实测行补充写入 [docs/perf_rss_100x_diagnosis.md](perf_rss_100x_diagnosis.md) 第五节汇总表（后续每波收口同步追加，确保 `artifacts/metrics/perf-analysis/scripts/insert.ts` 周期报表准确采集）；
+    - 常规 Step B 纯 `.zx`/`.rx` 清理波保持 Tier 1 快验（`smoke_stage1.py` + 精准定向测试 + `-Dgenerated-partitions=4`），触及代码生成/ABI/lowering 或进入 Step B 退役 `zx_weaken` 里程碑时，务必补测 `calc.zx`（`B1` + 全冷 `zray -> bin`）与 `zxc-bootstrap` 冷构建 `/usr/bin/time -l` 对照，禁止仅看 `zray -> .zig`；同时跟踪清零历史遗留的 `test-library-rx-compiled`（`rx_rejections.ts:62`）与 `test-store-reclamation`（3 OOM）。
+3. **清理 `61.3 GB` 过期缓存与冗余 `.cleanup-keep` 条目**：
+    - 在无活跃构建时，精简 `.zig-cache/.cleanup-keep`（仅保留当前活跃 `w235-stage2` 等必要基线）并运行 `python3 scripts/clean_build_artifacts.py --apply` 释放过期测试与编译器缓存空间；
+    - 继续保持手工 `/goal` 会话运行（严禁调用 `relay_goal_session.py`），严格维持 `workspace="inherit"`、`ZXC_RESIDENT_GENERATOR=0` 与 `PROD_ZIG NET=0` / 四类越界零新增。
 
 ## 3. 使用说明
 

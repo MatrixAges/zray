@@ -41,8 +41,8 @@ export default function (in: Input): Output {
 
         return parallel({
             table: in.target,
-            symbols: in.source.parallel_symbols.splice(first, count, [])[1],
-            values: in.source.parallel_values.splice(first, count, [])[1]
+            symbols: in.source.parallel_symbols.slice(first, first + count),
+            values: in.source.parallel_values.slice(first, first + count)
         })
     }
 
@@ -63,7 +63,10 @@ export default function (in: Input): Output {
         return destructure({
             table: in.target,
             value: in.source.destructure_values[integers.widen(payload)],
-            symbols: in.source.destructure_symbols.splice(first, return_input, [])[1]
+            symbols: in.source.destructure_symbols.slice(
+                first,
+                first + return_input
+            )
         })
     }
 
@@ -88,8 +91,8 @@ export default function (in: Input): Output {
             exhaustive: in.source.selection_exhaustive[integers.widen(
                 payload
             )],
-            values: in.source.case_values.splice(first, count, [])[1],
-            bodies: in.source.case_bodies.splice(first, count, [])[1]
+            values: in.source.case_values.slice(first, first + count),
+            bodies: in.source.case_bodies.slice(first, first + count)
         })
     }
 
