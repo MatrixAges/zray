@@ -1,10 +1,11 @@
-# 低垂果实清理计划：内建 `Map`/`Set` 替换手写哈希表、重复文件、无意义转换、原生端序读取、`.with` 推广
+# 低垂果实清理计划：内建 `Map`/`Set` 替换手写哈希表、重复文件、无意义转换、原生端序读取、`.with` 推广、模块注册表收敛、溢出错误映射、存量死代码检测
 
 > **目标读者**：正在执行 `/goal` 的主控会话
 > **创建日期**：2026-12-10
-> **性质**：**纯存量清理与 std 小补齐**。不改语言语义，**不需要新 `stage0`**：本计划用到的 `Map`/`Set`、`.with(i, v)`、带类型字面量，当前 `stage0` 都已支持；G2 只是在 std 中新增函数。
+> **性质**：**纯存量清理、std 小补齐与构建/工具整改**。不改语言语义，**基本不需要新 `stage0`**：本计划用到的 `Map`/`Set`、`.with(i, v)`、带类型字面量，当前 `stage0` 都已支持；G2 只是在 std 中新增函数。唯一例外：H1 如果需要给生成器增加前缀回退解析，删除注册表条目要等新 `stage0` 晋升。
 > **决策来源（用户 2026-12-10 确认）**：F1、F2、F3、G2 写成清理方案并登记排期；原审计中的 G1（单元素替换）经核实 `.with(i, v)` **已经存在**（全仓 415 处在用），所以由“新语言能力”改为本计划的“存量推广”项。原 G3“追加并取行号”选定方案 A，已并入 [zx_union_switch_literals_find_plan.md](zx_union_switch_literals_find_plan.md) 的 C3。
-> **排期约束**：属于**功能/整改波**，不得与 P0 生命周期、ABI、性能修复波混在同一未提交工作树。不依赖新 `stage0`，可以在任意两个波之间插入。建议拆成两波：**波 1 = F2 + F3 + G1 + G2**（机械清理），**波 2 = F1**（单独做，便于性能归因）。
+> **排期约束**：属于**功能/整改波**，不得与 P0 生命周期、ABI、性能修复波混在同一未提交工作树。不依赖新 `stage0`，可以在任意两个波之间插入。建议拆成三波：**波 1 = F2 + F3 + G1 + G2 + H5**（机械清理），**波 2 = F1**（单独做，便于性能归因），**波 3 = H1 + H3 + H4**（构建层、宿主错误映射与工具）。
+> **2026-12-10 补充（第三轮审计，用户确认）**：新增 H1（模块说明符注册表改为约定 + 例外表）、H3（宿主 `IntegerOverflow → OutOfMemory` 伪装清理）、H4（存量死代码检测工具）、H5（冗余布尔写法）。H2（包根别名替代深层相对导入）单独成文：[zx_package_root_imports_plan.md](zx_package_root_imports_plan.md)。H1 若需要改生成器的解析逻辑，则该部分需要新 `stage0`，见 H1 步骤。
 > **登记位置**：[todos_self_hosted.md](todos_self_hosted.md)「语言能力补齐专项」与 [HANDOFF.md](自举执行计划/HANDOFF.md) §4，由 `/goal` 主控自行安排。
 
 ---
@@ -128,6 +129,71 @@ cursor.frames.splice(top, 1, [{ ...frame, target: work.value }])
 
 ---
 
+## H1：模块说明符注册表改为“约定 + 例外表”
+
+### 现状
+
+- [compiler/build/source_packages.zig](../packages/compiler/build/source_packages.zig) 手工登记 212 条 `.{ .specifier, .entry }`，由 [parser.zig](../packages/compiler/build/parser.zig) 写入生成清单的 `packages` 字段交给生成器。其中 **195 条是恒等映射**（specifier 就是去掉扩展名的 entry）。按前缀统计：`core/` 187 条、`genz/` 21 条、`compiler/` 2 条、`lint/` 2 条。该文件累计 116 次提交。
+- 少数是路径对不上的别名，例如 `compiler/error_effects` → `core/error_effects/analyze.zx`、`compiler/type_name` → `zx/frontend/type_name/normalize.zx`。
+- 同一份清单的 `roots` 已经带前缀（`lint/`、`core/`、`genz/`，见 `parser.zig` 的 `manifest_roots`），理论上足以按前缀解析。
+- `cli/build/source.json`（42 个 root、43 条 packages）和 `pkgs/build/source.json`（10 个 root、12 条 packages）是同一机制的 JSON 版本。
+
+### 做法
+
+1. **先确认生成器行为**：在生成器（`stage0`）中定位裸说明符的解析逻辑（`compiler/src/zx/modules/path`、`source_graph`）。如果已经支持“未登记时按 `roots` 前缀解析”，直接进入第 3 步。
+2. **如果不支持**：给解析器增加“按 root 前缀回退解析 `<prefix><path>` → `<root>/<path>.zx|.rx`”。这是编译器改动，必须等**新 `stage0` 晋升后**才能删除注册表条目；可以并入任意一次已排期的合并 Tier 2。
+3. **删除恒等条目**：`source_packages.zig` 只保留确有必要的例外。逐条评估别名能否改成真实路径（同步改写消费方 import）。能改的就删掉别名，目标是整个文件接近清空，甚至物理删除。
+4. **公开接口控制**：如果注册表还承担“哪些模块允许被跨包导入”的白名单职责，就改为在包清单中声明 `exports`（数据），不再逐条手写 Zig。
+5. `cli`/`pkgs` 的 `source.json` 按同一规则收敛：`packages` 中的恒等映射删除，只保留例外。
+6. **验收**：生成结果逐字节不变（同一输入生成的 Zig 文件零差异），`smoke_stage1.py` 通过。预计删除约 195 行生产 Zig，在波次记录中登记。
+
+---
+
+## H3：宿主 `IntegerOverflow → OutOfMemory` 伪装清理
+
+### 现状
+
+57 处 Zig 写着（涉及提到 `IntegerOverflow` 的 77 个 Zig 文件）：
+
+```zig
+error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+```
+
+编译器自身的整数溢出 bug 因此会被报告成“内存不足”。整数拓宽方案和 C3 `append` 只约束“新增”的映射，存量由本节清理。
+
+### 做法
+
+1. 在宿主错误集中新增独立错误 `error.InternalOverflow`（保留源错误名时，也可以直接透出 `error.IntegerOverflow`，二选一并全仓统一）。
+2. 57 处统一改为映射到该错误；`Overflow` 与 `IntegerOverflow` 同等处理。沿调用链修正受影响的错误集声明。
+3. CLI 顶层把该错误输出为“内部整数溢出（编译器缺陷）”，并尽可能附上阶段或入口名，不再提示内存不足。
+4. `scripts/check_repo_rules.py` 增加规则：禁止新增 `IntegerOverflow`/`Overflow` → `OutOfMemory` 的映射，并补对应的脚本测试（`scripts/test_repo_rules.py`）。
+5. 不改变成功路径；受影响包的定向测试中，如果有断言依赖“OOM”文案，只按新错误名更新期望错误，**不得放宽或删除断言**。
+
+---
+
+## H4：存量死代码检测工具
+
+### 现状
+
+`audit_wave.py` 的 `unref` 只检查**本波新增**的 `.rx`/`.zx`（`unref_new_rxzx`），存量死文件和死导出不会被发现。粗扫发现约 60 个导出常量（如 `compiler/src/zx/modules/bootstrap_constants.zx` 的一批 `generation_cache_*`、`genz/src/ast/fresh/const.zx` 的 `bytes_per_word`）和 8 个导出类型（如 `AdmitPathInput`、`RowTarget`、`ScopeRange`）在 ZX/RX/Zig 中都没有引用。但粗扫对相对路径和各类注册表的解析噪声很大，**不能作为删除依据**。
+
+### 做法
+
+1. 由编译器基于**真实模块图**输出报告：未被任何入口（`entries.zig`、各注册表、RX `Call`/`Import`/`Type.from`、宿主 facade）可达的文件，以及未被任何可达模块引用的导出常量、类型、枚举。可以作为 `zxc check` 的一个诊断模式（如 `--report-unreferenced`）。
+2. `scripts/check_repo_rules.py` 接入该报告：先作为 warning；存量清零后升为硬门禁，并把 `audit_wave.py` 的 `unref` 从“仅新增”扩展到全量。
+3. 按报告逐个确认后物理删除死文件和死导出。被宿主、测试或生成物间接使用的误报项，要把使用关系补进模块图，不能靠白名单压掉。
+4. 本项只改工具和脚本；如果需要编译器新增诊断模式，遵守自举顺序（新模式只用于报告，不影响生成结果）。
+
+---
+
+## H5：冗余布尔写法
+
+- 34 处 `x == true` / `x != false` 一类比较，4 处 `c ? true : false`。
+- 增加语法级 lint：只对类型为 `bool`（非 `bool?`）的操作数报告。可选布尔的 `== true` 有语义（排除 `null`），必须保留。
+- 按 span 改写：`x == true` → `x`、`x == false` → `!x`、`c ? true : false` → `c`。
+
+---
+
 ## 门禁与验收
 
 - 每波必过：按当前阶段口径执行 `audit_wave.py`、`check_repo_rules.py`；受影响包的定向测试；改动触及 `compiler`/`genz`/`core` 时，增量编译 `stage1` 并通过 `smoke_stage1.py` 默认红线（严禁 `--allow-perf-regression`）。
@@ -145,3 +211,7 @@ cursor.frames.splice(top, 1, [{ ...frame, target: work.value }])
 - [ ] G2：`readU16`/原生端序读取落地，6 个热点文件改写完成。
 - [ ] F1：两个试点表替换完成且指标无回退。
 - [ ] F1：其余模块私有探测表替换完成（热路径保留项写明理由）。
+- [ ] H5：冗余布尔写法 lint 上线并清零。
+- [ ] H1：模块说明符按前缀约定解析，`source_packages.zig` 与 `cli`/`pkgs` 的 `source.json` 只保留例外，生成结果零差异。
+- [ ] H3：57 处 `IntegerOverflow → OutOfMemory` 替换为独立错误，禁止新增规则上线。
+- [ ] H4：基于模块图的存量未引用报告上线，存量死文件/死导出清零后升为硬门禁。

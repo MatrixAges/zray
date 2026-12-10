@@ -126,6 +126,14 @@ flowchart TD
     - [ ] `std:bytes` 新增 `readU16` 与原生端序读取，改写 6 个列/行读取热点，去掉运行时 `os.endianness() == "LE"` 字符串比较
     - [ ] 内建 `Map`/`Set` 替换手写线性探测哈希表：`hardware/construction/dag` 与 `pkgs/workspace/edges` 试点无回退
     - [ ] 其余模块私有探测表替换完成（保留 `core` 共享驻留池；热路径保留项写明理由）
+    - [ ] 冗余布尔写法 lint 上线并清零（只针对非可选 `bool`）
+    - [ ] 模块说明符注册表改为“前缀约定 + 例外表”：`source_packages.zig` 与 `cli`/`pkgs` 的 `source.json` 删除恒等映射，生成物零差异（如需生成器前缀回退解析，删除条目要等新 `stage0`）
+    - [ ] 宿主 57 处 `IntegerOverflow → OutOfMemory` 改为独立错误，`check_repo_rules.py` 禁止新增
+    - [ ] 基于编译器模块图的存量未引用文件/导出符号报告上线，清零后 `unref` 扩展为全量硬门禁
+- [ ] **包根别名 `@/` 替代深层相对导入（[方案](zx_package_root_imports_plan.md)；排在私有函数吸收、`walk` 迁移、重复文件合并之前；与 P0 / ABI / 性能波分离）**
+    - [ ] 确认或补齐多包自举构建中 `@/` = 当前包源码根的语义（如需改解析器，自举源码使用前须新 `stage0` 晋升）
+    - [ ] `genz` → `compiler` → `cli` → `lint` 中 ≥3 层相对导入机械改写为 `@/`，生成物逐字节不变
+    - [ ] `rules/代码规范.md`、`zxc lint` 规则与 `packages/skills/rx/编码约定.md` 同步
 
 ---
 

@@ -2,9 +2,8 @@ import integers from "std:integer"
 
 import conjoin from "../../../scalar/conjunction"
 import { smt_true } from "../../../scalar/const"
-import { none_id } from "../model"
+import { none_id, unset_binding } from "../model"
 import exprFrame from "./expr_frame"
-import setBinding from "./set_binding"
 
 import type { Frame, Vm } from "../model"
 
@@ -80,14 +79,29 @@ export default function (in: Input): Output {
 
         const sym = exprs.extra[first + 1 + f.index]
 
-        const next_env = match {
-            sym != none_id => setBinding({
-                env: f.saved_env,
-                sym,
-                val: got.value
-            }),
-            _ => f.saved_env
-        }
+        const has_sym = sym != none_id
+        const target_idx = has_sym ? integers.widen(sym) : 0
+        const min_len = has_sym ? target_idx + 1 : 0
+        const next_len = min_len > f.saved_env.length ? min_len : f.saved_env.length
+        const empty_env: u32[] = []
+
+        const next_env = loop({
+            index: 0,
+            items: empty_env
+        }, {
+            while: s => s.index < next_len,
+            next: s => {
+                const elem = match {
+                    has_sym && s.index == target_idx => got.value,
+                    s.index < f.saved_env.length => f.saved_env[s.index],
+                    _ => unset_binding
+                }
+
+                s.items = s.items.push(elem)[0]
+                s.index += 1
+            },
+            return: s => s.items
+        })
 
         const next_idx = f.index + 1
 

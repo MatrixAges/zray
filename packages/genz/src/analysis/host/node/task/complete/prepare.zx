@@ -63,7 +63,7 @@ export default function (in: Input): Output {
     const deferred = header({
         state: release.state.ast.statements,
         kind: S.DeferExpression,
-        offset: in.extra.defer_expression.length
+        offset: release.state.extra.defer_expression.length
     })
 
     const busy = path({
@@ -108,7 +108,8 @@ export default function (in: Input): Output {
             },
             extra: {
                 ...release.state.extra,
-                defer_expression: in.extra.defer_expression.push(release.id)[0]
+                defer_expression:
+                    release.state.extra.defer_expression.push(release.id)[0]
             }
         },
         parent_tags: scope.parent_tags,

@@ -104,13 +104,8 @@ export default function (in: Input): Output {
                         steps: state.steps
                     })
 
-                    if (step.parallel) {
-                        state.parallel_tasks += 1
-                    }
-
-                    if (step.module_step) {
-                        state.module_steps += 1
-                    }
+                    state.parallel_tasks += step.parallel ? 1 : 0
+                    state.module_steps += step.module_step ? 1 : 0
 
                     state.steps = step.steps
                     state.facts = step.facts
@@ -123,8 +118,9 @@ export default function (in: Input): Output {
                         state.events = state.events.push(step.event)[0]
                     }
 
-                    if (step.missing_input != null) {
-                        state.missing_input = step.missing_input
+                    state.missing_input = match {
+                        step.missing_input != null => step.missing_input,
+                        _ => state.missing_input
                     }
 
                     if (step.call) {

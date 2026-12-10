@@ -49,15 +49,13 @@ export default function (in: Input): Output {
         ])
     }
 
-    const empty: Captures = {
-        sources: [],
-        targets: [],
-        values: []
-    }
-
     const condition = merge({
         expressions: in.state.local.expressions,
-        shared: empty,
+        shared: {
+            sources: [],
+            targets: [],
+            values: []
+        },
         captures: in.frame.condition_captures
     })
 
@@ -70,7 +68,14 @@ export default function (in: Input): Output {
     const selected = merge({
         expressions: in.state.local.expressions,
         shared: step.shared,
-        captures: in.projection == null ? empty : in.captures
+        captures: match {
+            in.projection == null => ({
+                sources: [],
+                targets: [],
+                values: []
+            }),
+            _ => in.captures
+        }
     })
 
     if (selected.shared.values.length == 0) {

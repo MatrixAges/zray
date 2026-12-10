@@ -9,7 +9,6 @@ export type Output = ScanOutput
 
 export default function (in: Input): Output {
     const empty_map: Map<string, u64> = Map.empty()
-    const empty_u64: u64[] = []
 
     const name_to_group = loop({
         idx: 0,
@@ -29,7 +28,7 @@ export default function (in: Input): Output {
     if (name_to_group.size == 0) {
         return {
             group_has_call: in.group_has_call,
-            ready_positions: empty_u64
+            ready_positions: []
         }
     }
 
@@ -37,7 +36,7 @@ export default function (in: Input): Output {
         sources: in.root_sources,
         name_to_group,
         group_has_call: in.group_has_call,
-        pending_groups: empty_u64
+        pending_groups: []
     })
 
     const after_inits = scanTextColumn({
@@ -57,7 +56,7 @@ export default function (in: Input): Output {
     if (after_sources.pending_groups.length == 0) {
         return {
             group_has_call: after_sources.group_has_call,
-            ready_positions: empty_u64
+            ready_positions: []
         }
     }
 

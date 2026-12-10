@@ -88,18 +88,22 @@ export default function (in: Input): Output {
         condition: in.invalid_value
     })
 
+    const bytes_type = valid_values.types.bytes
+    const boolean_type = valid_values.types.boolean
+    const no_value = valid_values.values.no
+
     const headers = whileLoop({
         scope: {
             ...outer,
             state: valid_values.statements
         },
-        columns: state.whiles,
+        columns: valid_values.whiles,
         condition: in.while_condition
     })
 
     const returned = result({
         state: headers.state,
-        value: state.values.no
+        value: no_value
     })
 
     return complete({
@@ -110,7 +114,7 @@ export default function (in: Input): Output {
         },
         name: valid_head_name,
         names: [bytes_name],
-        types: [state.types.bytes],
-        result: state.types.boolean
+        types: [bytes_type],
+        result: boolean_type
     })
 }

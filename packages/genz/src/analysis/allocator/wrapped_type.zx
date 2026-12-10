@@ -19,10 +19,10 @@ export default function (in: Input): Output {
         _ => false
     }
 
-    const values = match in.kind {
-        ExpressionsKind.MutableSlice => state.extra.mutable_slice,
-        ExpressionsKind.ManyPointer => state.extra.many_pointer,
-        _ => state.extra.optional_type
+    const offset = match in.kind {
+        ExpressionsKind.MutableSlice => state.extra.mutable_slice.length,
+        ExpressionsKind.ManyPointer => state.extra.many_pointer.length,
+        _ => state.extra.optional_type.length
     }
 
     const result = header({
@@ -32,23 +32,21 @@ export default function (in: Input): Output {
         ]),
         base: state.source.bases.expression_base,
         kind: in.kind,
-        offset: values.length
+        offset
     })
-
-    const appended = values.push(in.value)[0]
 
     const extra = match in.kind {
         ExpressionsKind.MutableSlice => {
             ...state.extra,
-            mutable_slice: appended
+            mutable_slice: state.extra.mutable_slice.push(in.value)[0]
         },
         ExpressionsKind.ManyPointer => {
             ...state.extra,
-            many_pointer: appended
+            many_pointer: state.extra.many_pointer.push(in.value)[0]
         },
         _ => {
             ...state.extra,
-            optional_type: appended
+            optional_type: state.extra.optional_type.push(in.value)[0]
         }
     }
 

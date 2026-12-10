@@ -73,8 +73,10 @@ export default function (in: Input): Output {
         while: state => state.pending.length != 0 || state.row < count,
         next: state => {
             const row = index == null ? state.row : count - state.row - 1
-            const step: TreeStep? = match {
-                index != null => null,
+            const step: TreeStep = match {
+                index != null => ({
+                    pending: state.pending
+                }),
                 _ => next({
                     cursor: {
                         pending: state.pending,
@@ -85,11 +87,9 @@ export default function (in: Input): Output {
                 })
             }
 
-            if (step != null) {
-                state.pending = step.pending
-            }
+            state.pending = step.pending
 
-            const reference: Reference? = step == null ? null : step.reference
+            const reference: Reference? = step.reference
 
             const candidate: Candidate? = match {
                 index != null && readBool({
