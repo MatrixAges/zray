@@ -35,7 +35,7 @@ export type Input = {
 
 export type Output = Emit & Target & {
     columns: LoweredColumn[],
-    scopes: Scope[],
+    scopes: Scope.Omit("state")[],
     enabled: u32,
     available: u32,
     matches: u32,
@@ -165,9 +165,9 @@ export default function (in: Input): Output {
         result,
         columns,
         scopes: [
-            supported,
-            executing,
-            aligned
+            supported.omit(["state"]),
+            executing.omit(["state"]),
+            aligned.omit(["state"])
         ],
         enabled: enabled.id,
         available: available.id,

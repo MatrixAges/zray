@@ -1,0 +1,240 @@
+import encoding from "std:encoding"
+
+import { Tag } from "../../schema/execution/model"
+import classify from "../../schema/execution/tag"
+import { check_task_event } from "../flow/const"
+import taskExit from "../flow/task_exit"
+import nodeFlow from "./node_flow"
+import select from "./select"
+
+import type { View } from "../flow/model"
+import type { Scan, ScanState } from "./model"
+
+export type Input = {
+    scan: Scan,
+    source: u8[],
+    view: View,
+    state: ScanState
+}
+
+export type Output = ScanState
+
+/// Executes a single traversal step of dependency-graph reference & flow scanning.
+export default function (in: Input): Output {
+    const {
+        next,
+        finishing,
+        module_steps,
+        parallel_tasks,
+        steps,
+        calls,
+        results,
+        tasks,
+        groups,
+        selections,
+        facts,
+        unit_firsts,
+        unit_counts,
+        step_rows,
+        events,
+        source_extent,
+        graph_references,
+        parents,
+        missing_input,
+        references
+    } = in.state
+
+    const row = next - 1
+    const node = in.scan.nodes[row]
+    const slot = in.scan.project_flow ? in.scan.slots[row] : 0
+
+    const is_task_exit =
+        in.scan.project_flow &&
+        !finishing &&
+        taskExit({
+            source: in.source,
+            node,
+            attributes: in.scan.attributes
+        })
+
+    const facts0 = is_task_exit ? facts.with(slot, 1) : facts
+
+    const events0 =
+        is_task_exit ? events.push(check_task_event + slot)[0] : events
+
+    if (!finishing && node.children != 0) {
+        return {
+            next: node.children,
+            finishing,
+            module_steps,
+            parallel_tasks,
+            steps,
+            calls,
+            results,
+            tasks,
+            groups,
+            selections,
+            facts: facts0,
+            unit_firsts,
+            unit_counts,
+            step_rows,
+            events: events0,
+            source_extent,
+            graph_references,
+            parents: parents.push(next)[0],
+            missing_input,
+            references
+        }
+    }
+
+    const tag = classify(
+        encoding.sliceBytes(in.scan.source, node.name.start, node.name.end)
+    )
+
+    const node_end = node.name.end - 1
+    const next_extent = node_end > source_extent ? node_end : source_extent
+
+    const reference = select({
+        source: in.source,
+        node,
+        attributes: in.scan.attributes,
+        row,
+        tag
+    })
+
+    const references1 =
+        reference != null ? references.push(reference)[0] : references
+
+    const graph_references1 =
+        graph_references + (reference != null && reference.graph ? 1 : 0)
+
+    const has_sib = node.previous_sibling != 0
+    const no_pop = has_sib || parents.length == 0
+
+    if (!in.scan.project_flow) {
+        if (no_pop) {
+            return {
+                next: has_sib ? node.previous_sibling : 0,
+                finishing: !has_sib && finishing,
+                module_steps,
+                parallel_tasks,
+                steps,
+                calls,
+                results,
+                tasks,
+                groups,
+                selections,
+                facts: facts0,
+                unit_firsts,
+                unit_counts,
+                step_rows,
+                events: events0,
+                source_extent: next_extent,
+                graph_references: graph_references1,
+                parents,
+                missing_input,
+                references: references1
+            }
+        }
+
+        const popped = parents.pop()
+
+        return {
+            next: popped[1] ?? 0,
+            finishing: true,
+            module_steps,
+            parallel_tasks,
+            steps,
+            calls,
+            results,
+            tasks,
+            groups,
+            selections,
+            facts: facts0,
+            unit_firsts,
+            unit_counts,
+            step_rows,
+            events: events0,
+            source_extent: next_extent,
+            graph_references: graph_references1,
+            parents: popped[0],
+            missing_input,
+            references: references1
+        }
+    }
+
+    const step = nodeFlow({
+        source: in.source,
+        nodes: in.scan.nodes,
+        attributes: in.scan.attributes,
+        node,
+        row,
+        slot,
+        tag,
+        parents,
+        facts: facts0,
+        step_rows,
+        view: in.view,
+        module_steps,
+        parallel_tasks,
+        steps
+    })
+
+    const is_ret = !step.call && tag == Tag.Return
+    const is_task = !step.call && !is_ret && tag == Tag.Task
+    const other_tag = !step.call && !is_ret && !is_task
+    const is_sel = other_tag && (tag == Tag.Switch || tag == Tag.If)
+    const events1 = step.event != null ? events0.push(step.event)[0] : events0
+
+    if (no_pop) {
+        return {
+            next: has_sib ? node.previous_sibling : 0,
+            finishing: !has_sib && finishing,
+            module_steps: module_steps + (step.module_step ? 1 : 0),
+            parallel_tasks: parallel_tasks + (step.parallel ? 1 : 0),
+            steps: step.steps,
+            calls: calls + (step.call ? 1 : 0),
+            results: results + (is_ret || (is_task && step.implicit) ? 1 : 0),
+            tasks: tasks + (is_task ? 1 : 0),
+            groups: groups + (other_tag && tag == Tag.Parallel ? 1 : 0),
+            selections: selections + (is_sel ? 1 : 0),
+            facts: step.facts.with(slot, step.fact),
+            unit_firsts: unit_firsts.with(slot, step.unit_first),
+            unit_counts: unit_counts.with(slot, step.unit_count),
+            step_rows: step.step_rows,
+            events: events1,
+            source_extent: next_extent,
+            graph_references: graph_references1,
+            parents,
+            missing_input:
+                step.missing_input != null ? step.missing_input : missing_input,
+            references: references1
+        }
+    }
+
+    const popped = parents.pop()
+
+    return {
+        next: popped[1] ?? 0,
+        finishing: true,
+        module_steps: module_steps + (step.module_step ? 1 : 0),
+        parallel_tasks: parallel_tasks + (step.parallel ? 1 : 0),
+        steps: step.steps,
+        calls: calls + (step.call ? 1 : 0),
+        results: results + (is_ret || (is_task && step.implicit) ? 1 : 0),
+        tasks: tasks + (is_task ? 1 : 0),
+        groups: groups + (other_tag && tag == Tag.Parallel ? 1 : 0),
+        selections: selections + (is_sel ? 1 : 0),
+        facts: step.facts.with(slot, step.fact),
+        unit_firsts: unit_firsts.with(slot, step.unit_first),
+        unit_counts: unit_counts.with(slot, step.unit_count),
+        step_rows: step.step_rows,
+        events: events1,
+        source_extent: next_extent,
+        graph_references: graph_references1,
+        parents: popped[0],
+        missing_input:
+            step.missing_input != null ? step.missing_input : missing_input,
+        references: references1
+    }
+}

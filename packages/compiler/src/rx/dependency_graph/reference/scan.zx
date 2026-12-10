@@ -1,13 +1,7 @@
 import bytes from "std:bytes"
-import encoding from "std:encoding"
 
-import { Tag } from "../../schema/execution/model"
-import classify from "../../schema/execution/tag"
-import { check_task_event } from "../flow/const"
-import taskExit from "../flow/task_exit"
 import zeros from "../flow/zeros"
-import nodeFlow from "./node_flow"
-import select from "./select"
+import scanStep from "./scan_step"
 
 import type { View } from "../flow/model"
 import type { Reference, Scan as Input, Scanned as Output } from "./model"
@@ -55,132 +49,18 @@ export default function (in: Input): Output {
     }, {
         while: state => state.next != 0,
         next: state => {
-            const row = state.next - 1
-            const node = in.nodes[row]
-
-            if (in.project_flow && !state.finishing) {
-                if (taskExit({
-                    source,
-                    node,
-                    attributes: in.attributes
-                })) {
-                    const slot = in.slots[row]
-
-                    state.facts[slot] = 1
-                    state.events = state.events.push(check_task_event + slot)[0]
-                }
-            }
-
-            if (!state.finishing && node.children != 0) {
-                state.parents = state.parents.push(state.next)[0]
-                state.next = node.children
-            } else {
-                const name =
-                    encoding.sliceBytes(in.source, node.name.start, node.name.end)
-                const tag = classify(name)
-
-                const node_end = node.name.end - 1
-
-                if (node_end > state.source_extent) {
-                    state.source_extent = node_end
-                }
-
-                if (in.project_flow) {
-                    const slot = in.slots[row]
-                    const step = nodeFlow({
-                        source,
-                        nodes: in.nodes,
-                        attributes: in.attributes,
-                        node,
-                        row,
-                        slot,
-                        tag,
-                        parents: state.parents,
-                        facts: state.facts,
-                        step_rows: state.step_rows,
-                        view,
-                        module_steps: state.module_steps,
-                        parallel_tasks: state.parallel_tasks,
-                        steps: state.steps
-                    })
-
-                    state.parallel_tasks += step.parallel ? 1 : 0
-                    state.module_steps += step.module_step ? 1 : 0
-
-                    state.steps = step.steps
-                    state.facts = step.facts
-                    state.facts[slot] = step.fact
-                    state.unit_firsts[slot] = step.unit_first
-                    state.unit_counts[slot] = step.unit_count
-                    state.step_rows = step.step_rows
-
-                    if (step.event != null) {
-                        state.events = state.events.push(step.event)[0]
-                    }
-
-                    state.missing_input = match {
-                        step.missing_input != null => step.missing_input,
-                        _ => state.missing_input
-                    }
-
-                    if (step.call) {
-                        state.calls += 1
-                    } else if (tag == Tag.Return) {
-                        state.results += 1
-                    } else if (tag == Tag.Task) {
-                        state.tasks += 1
-                        state.results += step.implicit ? 1 : 0
-                    } else if (tag == Tag.Parallel) {
-                        state.groups += 1
-                    } else if (tag == Tag.Switch || tag == Tag.If) {
-                        state.selections += 1
-                    }
-                }
-
-                const reference = select({
-                    source,
-                    node,
-                    attributes: in.attributes,
-                    row,
-                    tag
-                })
-
-                if (reference != null) {
-                    state.references = state.references.push(reference)[0]
-                    state.graph_references += reference.graph ? 1 : 0
-                }
-
-                if (node.previous_sibling != 0) {
-                    state.next = node.previous_sibling
-                    state.finishing = false
-                } else if (state.parents.length != 0) {
-                    const popped = state.parents.pop()
-
-                    state.parents = popped[0]
-                    state.next = popped[1] ?? 0
-                    state.finishing = true
-                } else {
-                    state.next = 0
-                }
-            }
+            state = scanStep({
+                scan: in,
+                source,
+                view,
+                state
+            })
         },
-        return: state => state.pick([
-            "references",
-            "graph_references",
-            "parallel_tasks",
-            "steps",
-            "calls",
-            "results",
-            "tasks",
-            "groups",
-            "selections",
-            "facts",
-            "unit_firsts",
-            "unit_counts",
-            "step_rows",
-            "events",
-            "missing_input",
-            "source_extent"
+        return: state => state.omit([
+            "next",
+            "finishing",
+            "module_steps",
+            "parents"
         ])
     })
 }

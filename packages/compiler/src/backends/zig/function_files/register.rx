@@ -22,56 +22,13 @@
         }}
     />
 
-    <If on={$in.initializers.count != 0}>
-        <Call
-            fn="initializers"
-            in={{
-                source: $in.initializers,
-                files: $ctx.publication
-            }}
-        />
-
-        <If on={$in.meta != null}>
-            <Call
-                fn="meta_input"
-                in={{
-                    meta: $in.meta,
-                    names: $in.names,
-                    unit_ids: $in.registry.ids,
-                    files: $ctx.initializers,
-                    initializers: $in.initializers.count
-                }}
-            />
-
-            <Call
-                module="../../facade/unit_meta/entry"
-            />
-
-            <Call
-                fn="attach_meta"
-                in={[
-                    $ctx.initializers,
-                    $ctx.entry
-                ]}
-            />
-
-            <Return
-                value={{
-                    valid: true,
-                    files: $ctx.initializers,
-                    meta: $ctx.entry,
-                    published: $ctx.attach_meta
-                }}
-            />
-        </If>
-
-        <Return
-            value={{
-                valid: true,
-                files: $ctx.initializers
-            }}
-        />
-    </If>
+    <Call
+        fn="initializers"
+        in={{
+            source: $in.initializers,
+            files: $ctx.publication
+        }}
+    />
 
     <If on={$in.meta != null}>
         <Call
@@ -80,7 +37,7 @@
                 meta: $in.meta,
                 names: $in.names,
                 unit_ids: $in.registry.ids,
-                files: $ctx.publication,
+                files: $ctx.initializers,
                 initializers: $in.initializers.count
             }}
         />
@@ -92,7 +49,7 @@
         <Call
             fn="attach_meta"
             in={[
-                $ctx.publication,
+                $ctx.initializers,
                 $ctx.entry
             ]}
         />
@@ -100,7 +57,7 @@
         <Return
             value={{
                 valid: true,
-                files: $ctx.publication,
+                files: $ctx.initializers,
                 meta: $ctx.entry,
                 published: $ctx.attach_meta
             }}
@@ -110,7 +67,7 @@
     <Return
         value={{
             valid: true,
-            files: $ctx.publication
+            files: $ctx.initializers
         }}
     />
 </Module>
