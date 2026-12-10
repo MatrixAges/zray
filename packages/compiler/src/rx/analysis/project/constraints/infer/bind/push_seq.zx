@@ -2,6 +2,7 @@ import type { ScopeBindings } from "../../../../inference/expr/model"
 import type { Span } from "../../../../inference/graph/span_model"
 
 export type Input = {
+    accepted: u64,
     bindings: ScopeBindings,
     name: string,
     value: u32,
@@ -11,6 +12,10 @@ export type Input = {
 export type Output = ScopeBindings
 
 export default function (in: Input): Output {
+    if (in.accepted == 0) {
+        return in.bindings
+    }
+
     return {
         names: in.bindings.names.push(in.name)[0],
         values: in.bindings.values.push(in.value)[0],

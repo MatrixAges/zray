@@ -9,7 +9,16 @@
         out={Update.Step}
     />
 
-    <Call fn="boxed_values" in={$in} />
+    <Call
+        fn="boxed_values"
+        in={{
+            cursor: $in.cursor.pick([
+                "source",
+                "box_progress"
+            ]),
+            value: $in.value
+        }}
+    />
 
     <If on={$ctx.boxed_values.ready != null}>
         <If on={$in.cursor.source.in_place && $ctx.boxed_values.ready.boxed == null}>
@@ -17,7 +26,11 @@
                 module="update_initial"
                 in={{
                     cursor: {
-                        ...$in.cursor,
+                        ...$in.cursor.omit([
+                            "box_progress",
+                            "boxes"
+                        ]),
+                        box_progress: null,
                         boxes: $ctx.boxed_values.ready
                     },
                     value: 0
@@ -31,7 +44,11 @@
             value={{
                 work: {
                     cursor: {
-                        ...$in.cursor,
+                        ...$in.cursor.omit([
+                            "box_progress",
+                            "boxes"
+                        ]),
+                        box_progress: null,
                         boxes: $ctx.boxed_values.ready
                     },
                     child: $in.cursor.source.change.reference
@@ -45,7 +62,9 @@
             value={{
                 work: {
                     cursor: {
-                        ...$in.cursor,
+                        ...$in.cursor.omit([
+                            "box_progress"
+                        ]),
                         box_progress: $ctx.boxed_values.progress
                     },
                     child: $ctx.boxed_values.child

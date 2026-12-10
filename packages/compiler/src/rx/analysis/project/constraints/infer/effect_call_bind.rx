@@ -126,20 +126,12 @@
     <Call
         fn="bind/push_seq"
         in={{
+            accepted: $ctx.resolve_reject.accepted,
             bindings: $ctx.truncate_bindings,
             name: $ctx.validate_name.path,
             value: $in.output_node,
             span: $in.mod.calls[$in.flow.call_row].result_span
         }}
-    />
-
-    <Call
-        fn="bind/pick_bindings"
-        in={[
-            $ctx.resolve_reject.accepted,
-            $ctx.push_seq,
-            $ctx.truncate_bindings
-        ]}
     />
 
     <Return
@@ -160,7 +152,7 @@
                 ...$in.flow.omit([
                     "bindings"
                 ]),
-                bindings: $ctx.pick_bindings,
+                bindings: $ctx.push_seq,
                 reply: {
                     call_committed: {}
                 }

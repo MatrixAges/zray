@@ -1,13 +1,13 @@
 import type { StatementSpan } from "ast_rows"
-import type { Output as Built, Result as Output } from "./model"
+import type { Result as Output } from "./model"
 
-export type Input = [Built, StatementSpan]
+export type Input = [u32, StatementSpan]
 
 export default function (in: Input): Output {
-    const [built, span] = in
+    const [root, span] = in
 
     return {
-        root: built.root,
+        root,
         span
     }
 }

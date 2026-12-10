@@ -52,7 +52,12 @@
         <If on={!$ctx.bind.compatible || $ctx.bind.getters == null}>
             <Return
                 value={{
-                    builder: $ctx.getter_spec.builder,
+                    builder: {
+                        ...$ctx.getter_spec.builder.omit([
+                            "stores"
+                        ]),
+                        stores: $ctx.bind.slots
+                    },
                     bindings: $in.bindings,
                     check_initializers: $in.check_initializers,
                     ctrl: {
@@ -67,7 +72,9 @@
         <Call
             fn="append_getters"
             in={{
-                builder: $ctx.getter_spec.builder,
+                builder: $ctx.getter_spec.builder.omit([
+                    "stores"
+                ]),
                 bindings: $in.bindings,
                 bind: $ctx.bind
             }}

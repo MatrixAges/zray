@@ -267,20 +267,12 @@
             <Call
                 fn="bind/push_seq"
                 in={{
+                    accepted: $ctx.resolve_reject.accepted,
                     bindings: $ctx.apply_task_output.bindings,
                     name: $ctx.validate_name.path,
                     value: $in.bind_task_output.value,
                     span: $in.mod.tasks[$in.flow.active_item].result_span
                 }}
-            />
-
-            <Call
-                fn="bind/pick_bindings"
-                in={[
-                    $ctx.resolve_reject.accepted,
-                    $ctx.push_seq,
-                    $ctx.apply_task_output.bindings
-                ]}
             />
 
             <Return
@@ -301,7 +293,7 @@
                         ...$ctx.apply_task_output.omit([
                             "bindings"
                         ]),
-                        bindings: $ctx.pick_bindings
+                        bindings: $ctx.push_seq
                     }
                 }}
             />

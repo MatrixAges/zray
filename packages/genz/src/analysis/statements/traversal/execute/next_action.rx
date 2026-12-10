@@ -11,7 +11,10 @@
             <Call
                 module="execute_rows"
                 in={[
-                    $in,
+                    $in.omit([
+                        "pause",
+                        "effects"
+                    ]),
                     $ctx.unwrap_rows
                 ]}
             />
@@ -38,7 +41,10 @@
         <Call
             module="execute_rows"
             in={[
-                $in,
+                $in.omit([
+                    "pause",
+                    "effects"
+                ]),
                 $ctx.range
             ]}
         />
@@ -46,16 +52,14 @@
         <Return value={$ctx.execute_rows} />
     </If>
 
-    <Call fn="action_input" in={$in} />
-
-    <If on={$ctx.action_input.action == Schedule.Action.Open}>
+    <If on={$in.plan.actions[$in.index] == Schedule.Action.Open}>
         <Call
             module="locals/enter"
             in={{
                 context: $in.context,
                 symbols: $in.symbols,
-                first: $ctx.action_input.first,
-                count: $ctx.action_input.count
+                first: $in.plan.offsets[$in.index],
+                count: $in.plan.counts[$in.index]
             }}
         />
 
@@ -63,7 +67,9 @@
             module="resume_scope"
             in={{
                 cursor: {
-                    ...$in,
+                    ...$in.omit([
+                        "symbols"
+                    ]),
                     symbols: $ctx.enter.symbols
                 },
                 stack: {
@@ -82,14 +88,19 @@
         />
     </If>
 
-    <Call module="step" in={$ctx.action_input} />
+    <Call fn="action_input" in={$in} />
+
+    <Call module="step" />
 
     <If on={$ctx.step.work != null}>
         <Call fn="schedule_pause/make_work" in={$ctx.step.work} />
 
         <Return
             value={{
-                ...$in,
+                ...$in.omit([
+                    "state"
+                ]),
+                state: $ctx.step.state,
                 waiting: true,
                 pause: $ctx.make_work,
                 pending_action: $ctx.step.pending_action,
@@ -98,32 +109,45 @@
         />
     </If>
 
-    <Call
-        fn="advance"
-        in={[
-            $in,
-            $ctx.step.state,
-            $ctx.step.child,
-            $ctx.step.ok
-        ]}
-    />
-
     <If on={$ctx.action_input.action == Schedule.Action.Close}>
         <Call
             fn="locals/close"
             in={{
                 symbols: $in.symbols,
-                checkpoint: $in.state.scope_checkpoints[$ctx.action_input.scope]
+                checkpoint: $ctx.step.state.scope_checkpoints[$ctx.action_input.scope]
             }}
         />
 
-        <Return
-            value={{
-                ...$ctx.advance,
-                symbols: $ctx.close
-            }}
+        <Call
+            fn="advance"
+            in={[
+                {
+                    ...$in.omit([
+                        "state",
+                        "symbols"
+                    ]),
+                    symbols: $ctx.close
+                },
+                $ctx.step.state,
+                $ctx.step.child,
+                $ctx.step.ok
+            ]}
         />
+
+        <Return value={$ctx.advance} />
     </If>
+
+    <Call
+        fn="advance"
+        in={[
+            $in.omit([
+                "state"
+            ]),
+            $ctx.step.state,
+            $ctx.step.child,
+            $ctx.step.ok
+        ]}
+    />
 
     <If on={$ctx.step.binding != null}>
         <Call fn="schedule_pause/make_binding" in={$ctx.step.binding} />

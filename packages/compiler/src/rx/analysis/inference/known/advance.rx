@@ -15,7 +15,9 @@
     <Call
         fn="resume"
         in={[
-            $in,
+            $in.omit([
+                "table"
+            ]),
             $ctx.register
         ]}
     />
@@ -56,5 +58,10 @@
         </Case>
     </Switch>
 
-    <Return value={$ctx.resume} />
+    <Return
+        value={{
+            ...$ctx.resume,
+            table: $in.table
+        }}
+    />
 </Module>

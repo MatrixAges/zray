@@ -2,7 +2,10 @@
     <Type from="model" as="Execution" />
 
     <Args
-        in={[Execution.ScheduleWalk, Execution.ScopeWalk]}
+        in={[
+            Execution.ScheduleWalk.Omit("pause", "effects"),
+            Execution.ScopeWalk
+        ]}
         out={Execution.ScheduleWalk}
     />
 
@@ -14,6 +17,7 @@
         <Return
             value={{
                 ...$in[0],
+                effects: $ctx.scope.effects,
                 pause: $ctx.make_rows,
                 waiting: true
             }}
@@ -33,7 +37,9 @@
         fn="advance"
         in={[
             {
-                ...$in[0],
+                ...$in[0].omit([
+                    "state"
+                ]),
                 effects: $ctx.scope.effects,
                 pause: null
             },

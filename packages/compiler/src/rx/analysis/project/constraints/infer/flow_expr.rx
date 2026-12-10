@@ -232,21 +232,13 @@
                 <Call
                     fn="bind/push_seq"
                     in={{
+                        accepted: $ctx.resolve_reject.accepted,
                         bindings: $ctx.truncate_bindings,
                         name: $ctx.validate_name.path,
                         value:
                             $ctx.append_port.outputs[$ctx.call_spec.callee_module],
                         span: $ctx.call_spec.result_span
                     }}
-                />
-
-                <Call
-                    fn="bind/pick_bindings"
-                    in={[
-                        $ctx.resolve_reject.accepted,
-                        $ctx.push_seq,
-                        $ctx.truncate_bindings
-                    ]}
                 />
 
                 <Return
@@ -269,7 +261,7 @@
                             input_used:
                                 $in.flow.input_used || $in.res.outcome.input_used,
                             eval_req: null,
-                            bindings: $ctx.pick_bindings,
+                            bindings: $ctx.push_seq,
                             reply: {
                                 call_committed: {}
                             }
@@ -409,20 +401,12 @@
             <Call
                 fn="bind/push_seq"
                 in={{
+                    accepted: $ctx.resolve_reject.accepted,
                     bindings: $ctx.truncate_bindings,
                     name: $ctx.validate_name.path,
                     value: $ctx.known.value,
                     span: $in.mod.calls[$in.req.row].result_span
                 }}
-            />
-
-            <Call
-                fn="bind/pick_bindings"
-                in={[
-                    $ctx.resolve_reject.accepted,
-                    $ctx.push_seq,
-                    $ctx.truncate_bindings
-                ]}
             />
 
             <Return
@@ -444,7 +428,7 @@
                         nonnull: $in.res.nonnull,
                         input_used: $in.flow.input_used || $in.res.outcome.input_used,
                         eval_req: null,
-                        bindings: $ctx.pick_bindings,
+                        bindings: $ctx.push_seq,
                         reply: {
                             call_committed: {}
                         }

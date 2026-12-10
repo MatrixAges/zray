@@ -30,7 +30,11 @@
     <Call
         fn="retain_name"
         in={[
-            $ctx.build,
+            $ctx.build.pick([
+                "expressions",
+                "variables",
+                "name_slot"
+            ]),
             $ctx.retainText
         ]}
     />
@@ -96,7 +100,7 @@
     <Call
         fn="published"
         in={[
-            $ctx.build,
+            $ctx.build.root,
             $ctx.publish_span
         ]}
     />
