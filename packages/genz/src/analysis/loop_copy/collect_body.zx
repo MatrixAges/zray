@@ -13,10 +13,13 @@ import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Symbols } from "core/symbol_table/model"
 import type { Table as TypeTable } from "core/type_table/model"
+import type { Layout } from "../uniqueness/slots/model"
 import type { PlanView, Warning } from "./model"
 
 export type Input = {
     types: TypeTable,
+    slot_counts: u32[],
+    slot_layout: Layout,
     symbols: Symbols,
     expressions: Expressions,
     control: Control,
@@ -75,6 +78,8 @@ export default function (in: Input): Output {
                     if (frame.loop_body != null || in.include_non_loop) {
                         const warn = inspectExpr({
                             types: in.types,
+                            slot_counts: in.slot_counts,
+                            slot_layout: in.slot_layout,
                             symbols: in.symbols,
                             expressions: in.expressions,
                             control: in.control,

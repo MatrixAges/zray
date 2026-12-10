@@ -10,6 +10,7 @@ import type { Frame } from "./model"
 export type Input = {
     seen_frames: Frame[],
     seen_buckets: u32[],
+    arm_pool: u32[],
     initial_frame: Frame,
     candidate: Frame
 }
@@ -24,7 +25,8 @@ export default function (in: Input): Output {
     if (in.seen_frames.length == 0) {
         if (sameFrame({
             left: in.initial_frame,
-            right: in.candidate
+            right: in.candidate,
+            arm_pool: in.arm_pool
         })) {
             return {
                 seen_frames: in.seen_frames,
@@ -51,7 +53,8 @@ export default function (in: Input): Output {
             next: state => {
                 state.found = sameFrame({
                     left: in.seen_frames[state.index],
-                    right: in.candidate
+                    right: in.candidate,
+                    arm_pool: in.arm_pool
                 })
                 state.index += 1
             },
@@ -86,12 +89,20 @@ export default function (in: Input): Output {
         !needs_grow => in.seen_buckets,
         _ => growBuckets({
             seen_frames: in.seen_frames,
+            arm_pool: in.arm_pool,
             capacity
         })
     }
 
     const mask = buckets.length - 1
-    const probe_start = integers.andBits(hashFrame(in.candidate), mask)
+
+    const probe_start = integers.andBits(
+        hashFrame({
+            frame: in.candidate,
+            arm_pool: in.arm_pool
+        }),
+        mask
+    )
 
     const probe = loop({
         bucket: probe_start,
@@ -106,7 +117,8 @@ export default function (in: Input): Output {
                 state.done = true
             } else if (sameFrame({
                 left: in.seen_frames[slot - 1],
-                right: in.candidate
+                right: in.candidate,
+                arm_pool: in.arm_pool
             })) {
                 state.found = true
                 state.done = true

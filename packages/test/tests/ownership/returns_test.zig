@@ -3627,6 +3627,78 @@ test "single-module local const zx and field zx coexist with zx runtime namespac
     );
 }
 
+test "chained 6-step ternary list push keeps zero ownership conflicts without fork-arm eviction" {
+    const allocator = std.testing.allocator;
+
+    const main_src =
+        \\export type Input = { c1: bool, c2: bool, c3: bool, c4: bool, c5: bool, c6: bool }
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const s0: u64[] = []
+        \\    const s1 = in.c1 ? s0.push(1)[0] : s0
+        \\    const s2 = in.c2 ? s1.push(2)[0] : s1
+        \\    const s3 = in.c3 ? s2.push(3)[0] : s2
+        \\    const s4 = in.c4 ? s3.push(4)[0] : s3
+        \\    const s5 = in.c5 ? s4.push(5)[0] : s4
+        \\    return in.c6 ? s5.push(6)[0] : s5
+        \\}
+    ;
+
+    const conflicts = try collectOwnershipConflictsForEntry(allocator, &.{.{ .path = "main.zx", .source = main_src }}, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    try std.testing.expectEqual(@as(usize, 0), conflicts.len);
+}
+
+test "mutating call conflict blames exact written object slot rather than first aggregate field" {
+    const allocator = std.testing.allocator;
+
+    const helper_src =
+        \\export type Input = { readonly_list: u64[], written_list: u64[] }
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const updated = in.written_list.push(9)[0]
+        \\
+        \\    return in.readonly_list[0] + updated[0]
+        \\}
+    ;
+    const main_src =
+        \\import helper from "./helper"
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const a: u64[] = [1, 2]
+        \\    const b: u64[] = [3, 4]
+        \\    const total = helper({ readonly_list: a, written_list: b })
+        \\
+        \\    return total + a[0] + b[0]
+        \\}
+    ;
+
+    const conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "helper.zx", .source = helper_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    var saw_b = false;
+
+    for (conflicts) |c| {
+        try std.testing.expect(!std.mem.eql(u8, c.target_name, "a"));
+
+        if (c.kind == .mutating_call and std.mem.eql(u8, c.target_name, "b")) {
+            saw_b = true;
+        }
+    }
+
+    try std.testing.expect(saw_b);
+}
+
 comptime {
     _ = @import("loans/root.zig");
     _ = @import("reduce/root.zig");

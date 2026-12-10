@@ -1,0 +1,125 @@
+import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import objectMember from "../uniqueness/function/levels/object_member"
+import locate from "../uniqueness/slots/locate"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Layout } from "../uniqueness/slots/model"
+
+export type Input = {
+    expressions: Expressions,
+    counts: u32[],
+    layout: Layout,
+    expr_id: u32,
+    slot_offset: u32
+}
+
+export type Output = u32
+
+/// Resolves the sub-expression supplying `in.slot_offset` within an inline aggregate or wrapper argument.
+export default function (in: Input): Output {
+    const empty_u32: u32 = 0
+
+    return loop({
+        expr_id: in.expr_id,
+        slot: in.slot_offset,
+        depth: empty_u32,
+        done: false
+    }, {
+        while: state => !state.done && state.depth < 16,
+        next: state => {
+            const id = integers.widen(state.expr_id)
+
+            if (id >= in.expressions.kinds.length) {
+                state.done = true
+            } else {
+                const kind = in.expressions.kinds[id]
+
+                if (
+                    kind == ExpressionKind.Some ||
+                        kind == ExpressionKind.OptionalValue
+                ) {
+                    state.expr_id = in.expressions.lhs[id]
+                    state.depth += 1
+                } else if (kind == ExpressionKind.Scope) {
+                    state.expr_id =
+                        in.expressions
+                        .extra[integers.widen(
+                            in.expressions.lhs[id]
+                        )]
+                    state.depth += 1
+                } else if (
+                    kind == ExpressionKind.Object ||
+                        kind == ExpressionKind.Tuple
+                ) {
+                    const type_id = integers.widen(in.expressions.types[id])
+                    const owner =
+                        integers.widen(in.layout.unwrapped[type_id])
+                    const offsets = in.layout.offsets[owner]
+
+                    if (
+                        offsets.length == 0 ||
+                            state.slot >= in.counts[type_id]
+                    ) {
+                        state.done = true
+                    } else {
+                        const member_index = locate({
+                            offsets,
+                            slot: state.slot
+                        })
+                        const mi = integers.widen(member_index)
+                        const member_offset = offsets[mi]
+                        const member_type =
+                            integers.widen(in.layout.members[owner][mi])
+
+                        if (
+                            state.slot < member_offset ||
+                                state.slot >=
+                                member_offset + in.counts[member_type]
+                        ) {
+                            state.done = true
+                        } else if (kind == ExpressionKind.Object) {
+                            const lhs = integers.widen(in.expressions.lhs[id])
+                            const count = in.expressions.rhs[id]
+                            const target = objectMember({
+                                expressions: in.expressions,
+                                first: in.expressions.lhs[id] + 1,
+                                count,
+                                index: member_index
+                            })
+
+                            if (target != null) {
+                                state.expr_id = target
+                                state.slot -= member_offset
+                                state.depth += 1
+                            } else {
+                                const spread =
+                                    decodeOptional(in.expressions.extra[lhs])
+
+                                if (spread != null) {
+                                    state.expr_id = spread
+                                    state.depth += 1
+                                } else {
+                                    state.done = true
+                                }
+                            }
+                        } else if (member_index < in.expressions.rhs[id]) {
+                            const lhs = integers.widen(in.expressions.lhs[id])
+
+                            state.expr_id = in.expressions.extra[lhs + mi]
+                            state.slot -= member_offset
+                            state.depth += 1
+                        } else {
+                            state.done = true
+                        }
+                    }
+                } else {
+                    state.done = true
+                }
+            }
+        },
+        return: state => state.expr_id
+    })
+}

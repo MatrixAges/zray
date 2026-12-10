@@ -1,0 +1,66 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    expr_id: u32
+}
+
+export type Output = {
+    has_root: bool,
+    root_symbol: u32,
+    root_field?: u32
+}
+
+/// Peels nested field/tuple-field/optional wrappers to find the underlying symbol reference
+/// and, when immediately projected via a struct `Field`, that innermost field index.
+export default function (in: Input): Output {
+    const empty_u32: u32? = null
+    const zero_u32: u32 = 0
+
+    return loop({
+        cur: in.expr_id,
+        last_field: empty_u32,
+        steps: zero_u32,
+        done: false,
+        has_root: false,
+        root_symbol: zero_u32
+    }, {
+        while: s => !s.done && s.steps < 16,
+        next: s => {
+            const idx = integers.widen(s.cur)
+
+            if (idx >= in.expressions.kinds.length) {
+                s.done = true
+            } else {
+                const kind = in.expressions.kinds[idx]
+
+                if (kind == ExpressionKind.Reference) {
+                    s.has_root = true
+                    s.root_symbol = in.expressions.lhs[idx]
+                    s.done = true
+                } else if (kind == ExpressionKind.Field) {
+                    s.last_field = in.expressions.rhs[idx]
+                    s.cur = in.expressions.lhs[idx]
+                    s.steps += 1
+                } else if (
+                    kind == ExpressionKind.TupleField ||
+                        kind == ExpressionKind.OptionalValue
+                ) {
+                    s.last_field = null
+                    s.cur = in.expressions.lhs[idx]
+                    s.steps += 1
+                } else {
+                    s.done = true
+                }
+            }
+        },
+        return: s => ({
+            has_root: s.has_root,
+            root_symbol: s.root_symbol,
+            root_field: s.last_field
+        })
+    })
+}

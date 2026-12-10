@@ -1,22 +1,25 @@
 import integers from "std:integer"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
-import kind from "core/type_table/kind"
-import { Kind } from "core/type_table/model"
 
 import isTransferred from "./is_transferred"
 import { ConflictReason, WarningKind } from "./model"
+import peelRoot from "./peel_root"
 import resolveName from "./resolve_name"
+import resolveSlotExpr from "./resolve_slot_expr"
 import subsequentWitness from "./subsequent_witness"
 
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Symbols } from "core/symbol_table/model"
 import type { Table as TypeTable } from "core/type_table/model"
+import type { Layout } from "../uniqueness/slots/model"
 import type { PlanView, Warning } from "./model"
 
 export type Input = {
     types: TypeTable,
+    slot_counts: u32[],
+    slot_layout: Layout,
     symbols: Symbols,
     expressions: Expressions,
     control: Control,
@@ -82,87 +85,38 @@ export default function (in: Input): Output {
         return null
     }
 
-    const offender = match in.expressions.kinds[arg_idx] {
-        ExpressionKind.Object => loop({
-            obj_lhs: integers.widen(in.expressions.lhs[arg_idx]),
-            obj_count: integers.widen(in.expressions.rhs[arg_idx]),
-            pos: 0,
-            found: false,
-            expr: arg_expr
-        }, {
-            while: f => !f.found && f.pos < f.obj_count,
-            next: f => {
-                const fe =
-                    in.expressions.extra[f.obj_lhs + 1 + f.obj_count + f.pos]
-                const fe_i = integers.widen(fe)
-                const fe_tk = kind(
-                    in.types.kinds[integers.widen(
-                        in.expressions.types[fe_i]
-                    )]
-                )
-                const has_agg = (
-                    - fe_tk == Kind.List
-                    - or fe_tk == Kind.Map
-                    - or fe_tk == Kind.Set
-                    - or fe_tk == Kind.Object
-                    - or fe_tk == Kind.Tuple
-                    - or fe_tk == Kind.Optional
-                    - or fe_tk == Kind.TaggedUnion
-                )
-                const fe_copy =
-                    in.expressions.kinds[fe_i] == ExpressionKind.Unary &&
-                    decodeUnaryOperator(in.expressions.rhs[fe_i]) ==
-                    UnaryOperator.Copy
-
-                const not_transferred = !isTransferred({
-                    plan: in.plan,
-                    target_id: fe_i,
-                    slot_offset: 0
-                })
-                const candidate = has_agg && !fe_copy
-
-                if (candidate && not_transferred) {
-                    f.found = true
-                    f.expr = fe
-                } else {
-                    f.pos += 1
-                }
-            },
-            return: f => f.expr
-        }),
-        _ => arg_expr
-    }
+    const offender = resolveSlotExpr({
+        expressions: in.expressions,
+        counts: in.slot_counts,
+        layout: in.slot_layout,
+        expr_id: arg_expr,
+        slot_offset: integers.narrow(bad_slot.value)
+    })
 
     const off_i = integers.widen(offender)
-    const off_kind = in.expressions.kinds[off_i]
-    const empty_u32: u32? = null
 
-    const has_root = match off_kind {
-        ExpressionKind.Reference => true,
-        ExpressionKind.Field =>
-            in.expressions.kinds[integers.widen(in.expressions.lhs[off_i])] ==
-            ExpressionKind.Reference,
-        _ => false
+    if (
+        in.expressions.kinds[off_i] == ExpressionKind.Unary &&
+            decodeUnaryOperator(in.expressions.rhs[off_i]) == UnaryOperator.Copy
+    ) {
+        return null
     }
 
+    const root = peelRoot({
+        expressions: in.expressions,
+        expr_id: offender
+    })
+
     const witness = match {
-        has_root => subsequentWitness({
+        root.has_root => subsequentWitness({
             symbols: in.symbols,
             expressions: in.expressions,
             control: in.control,
             root_block: in.root_block,
             loop_expr: in.loop_expr,
             loop_body: in.loop_body,
-            root_symbol: match off_kind {
-                ExpressionKind.Reference => in.expressions.lhs[off_i],
-                _ => in.expressions.lhs[integers.widen(
-                    in.expressions.lhs[off_i]
-                )]
-            },
-            root_field: match off_kind {
-                ExpressionKind.Reference => empty_u32,
-                _ => in.expressions.rhs[off_i]
-            },
+            root_symbol: root.root_symbol,
+            root_field: root.root_field,
             op_expr_id: in.expr_id
         }),
         _ => ({

@@ -1,14 +1,17 @@
+import integers from "std:integer"
+
 import type { Frame } from "./model"
 
 export type Input = {
     left: Frame,
-    right: Frame
+    right: Frame,
+    arm_pool: u32[]
 }
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const { left, right } = in
+    const { left, right, arm_pool } = in
 
     const same_span = (
         - left.node == right.node
@@ -28,7 +31,28 @@ export default function (in: Input): Output {
         return false
     }
 
-    const same_ab = left.a == right.a && left.b == right.b
+    if (left.arms == 0 || left.arm_first == right.arm_first) {
+        return true
+    }
 
-    return same_ab && left.c == right.c && left.d == right.d
+    const scope = {
+        pool: arm_pool,
+        left_first: integers.widen(left.arm_first),
+        right_first: integers.widen(right.arm_first),
+        count: integers.widen(left.arms)
+    }
+
+    return loop({
+        index: 0,
+        same: true
+    }, {
+        while: s => s.same && s.index < scope.count,
+        next: s => {
+            s.same =
+                scope.pool[scope.left_first + s.index] ==
+                scope.pool[scope.right_first + s.index]
+            s.index += 1
+        },
+        return: s => s.same
+    })
 }

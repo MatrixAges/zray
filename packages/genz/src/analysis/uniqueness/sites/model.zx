@@ -43,10 +43,8 @@ export type Input = {
 }
 
 export type Arms = {
-    a: u32,
-    b: u32,
-    c: u32,
-    d: u32,
+    arm_pool: u32[],
+    first: u32,
     count: u32
 }
 
@@ -56,10 +54,7 @@ export type Site = {
     delta: i64,
     top: u32,
     region: u32,
-    a: u32,
-    b: u32,
-    c: u32,
-    d: u32,
+    arm_first: u32,
     arms: u32,
     edge: u32,
     parent: u32,
@@ -71,10 +66,7 @@ export type Frame = {
     node: u32,
     end: u64,
     region: u32,
-    a: u32,
-    b: u32,
-    c: u32,
-    d: u32,
+    arm_first: u32,
     arms: u32,
     delta: i64,
     lo: u32,
@@ -105,7 +97,8 @@ export type Walk = {
 
 export type Trace = {
     first: u32[],
-    sites: Site[]
+    sites: Site[],
+    arm_regions: u32[]
 }
 
 export type Columns = {
@@ -114,11 +107,9 @@ export type Columns = {
     delta: i64[],
     top: u32[],
     region: u32[],
-    a: u32[],
-    b: u32[],
-    c: u32[],
-    d: u32[],
+    arm_first: u32[],
     arms: u32[],
+    arm_regions: u32[],
     edge: u32[],
     parent: u32[],
     role: Role[]

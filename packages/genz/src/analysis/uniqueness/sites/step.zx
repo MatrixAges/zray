@@ -3,7 +3,6 @@ import { max_u32 } from "core/const"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import { Role } from "../order/model"
-import enter from "./enter"
 import { StepKind } from "./model"
 import projectedRange from "./projection_range"
 
@@ -12,6 +11,8 @@ import type { Frame, Site, Step as Output, Walk } from "./model"
 export type Input = {
     walk: Walk,
     frame: Frame,
+    arm_first: u32,
+    arm_count: u32,
     cursor: u64
 }
 
@@ -22,23 +23,11 @@ export default function (in: Input): Output {
         delta: 0,
         top: 0,
         region: 0,
-        a: 0,
-        b: 0,
-        c: 0,
-        d: 0,
+        arm_first: 0,
         arms: 0,
         edge: 0,
         parent: 0,
         role: Role.evaluation
-    }
-
-    const none: Output = {
-        kind: StepKind.None,
-        frame: in.frame,
-        cursor: 0,
-        first: 0,
-        end: 0,
-        site: empty_site
     }
 
     const { frame } = in
@@ -47,6 +36,15 @@ export default function (in: Input): Output {
     const edges = source.edges
     const edge = integers.widen(in.walk.consumers.items[in.cursor])
     const role = edges.role[edge]
+
+    const none: Output = {
+        kind: StepKind.None,
+        frame,
+        cursor: 0,
+        first: 0,
+        end: 0,
+        site: empty_site
+    }
 
     if (role == Role.evaluation) {
         return none
@@ -61,26 +59,11 @@ export default function (in: Input): Output {
         _ => frame.region
     }
 
-    const arms = enter({
-        regions: source.regions,
-        arms: {
-            a: frame.a,
-            b: frame.b,
-            c: frame.c,
-            d: frame.d,
-            count: frame.arms
-        },
-        region
-    })
-
     const path = {
         ...frame,
         region: anchor,
-        a: arms.a,
-        b: arms.b,
-        c: arms.c,
-        d: arms.d,
-        arms: arms.count
+        arm_first: in.arm_first,
+        arms: in.arm_count
     }
 
     const base_window = {
@@ -225,11 +208,8 @@ export default function (in: Input): Output {
             delta: frame.delta,
             top: frame.node,
             region: anchor,
-            a: arms.a,
-            b: arms.b,
-            c: arms.c,
-            d: arms.d,
-            arms: arms.count,
+            arm_first: in.arm_first,
+            arms: in.arm_count,
             edge: in.walk.consumers.items[in.cursor],
             parent,
             role

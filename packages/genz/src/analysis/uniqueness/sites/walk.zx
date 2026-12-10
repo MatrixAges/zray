@@ -11,6 +11,7 @@ export default function (in: Input): Output {
     const empty_sites: Site[] = []
     const empty_frames: Frame[] = []
     const empty_cursors: u64[] = []
+    const empty_arms: u32[] = []
 
     const root_count =
         in.source.symbols.length + in.source.expressions.kinds.length
@@ -21,6 +22,7 @@ export default function (in: Input): Output {
         sites: empty_sites,
         frames: empty_frames,
         cursors: empty_cursors,
+        arm_pool: empty_arms,
         root: 0,
         ref_index: 0,
         ref_end: 0,
@@ -43,12 +45,14 @@ export default function (in: Input): Output {
                             size,
                             sites: current.sites,
                             frames: current.frames,
-                            cursors: current.cursors
+                            cursors: current.cursors,
+                            arm_pool: current.arm_pool
                         })
 
                         current.sites = traced.sites
                         current.frames = traced.frames
                         current.cursors = traced.cursors
+                        current.arm_pool = traced.arm_pool
                     }
 
                     current.ref_index += 1
@@ -98,12 +102,14 @@ export default function (in: Input): Output {
                             size,
                             sites: current.sites,
                             frames: current.frames,
-                            cursors: current.cursors
+                            cursors: current.cursors,
+                            arm_pool: current.arm_pool
                         })
 
                         current.sites = traced.sites
                         current.frames = traced.frames
                         current.cursors = traced.cursors
+                        current.arm_pool = traced.arm_pool
                     }
 
                     current.root += 1
@@ -114,6 +120,7 @@ export default function (in: Input): Output {
 
     return {
         first: result.first.push(integers.narrow(result.sites.length))[0],
-        sites: result.sites
+        sites: result.sites,
+        arm_regions: result.arm_pool
     }
 }

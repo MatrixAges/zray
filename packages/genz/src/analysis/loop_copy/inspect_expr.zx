@@ -7,6 +7,7 @@ import classifyExpr from "./classify_expr"
 import inspectCall from "./inspect_call"
 import isTransferred from "./is_transferred"
 import { ConflictReason } from "./model"
+import peelRoot from "./peel_root"
 import resolveName from "./resolve_name"
 import subsequentWitness from "./subsequent_witness"
 
@@ -14,10 +15,13 @@ import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Symbols } from "core/symbol_table/model"
 import type { Table as TypeTable } from "core/type_table/model"
+import type { Layout } from "../uniqueness/slots/model"
 import type { PlanView, Warning } from "./model"
 
 export type Input = {
     types: TypeTable,
+    slot_counts: u32[],
+    slot_layout: Layout,
     symbols: Symbols,
     expressions: Expressions,
     control: Control,
@@ -45,6 +49,8 @@ export default function (in: Input): Output {
 
         return inspectCall(in.pick([
             "types",
+            "slot_counts",
+            "slot_layout",
             "symbols",
             "expressions",
             "control",
@@ -101,36 +107,21 @@ export default function (in: Input): Output {
         return null
     }
 
-    const tgt_kind = in.expressions.kinds[t_idx]
-    const empty_u32: u32? = null
-
-    const has_root = match tgt_kind {
-        ExpressionKind.Reference => true,
-        ExpressionKind.Field =>
-            in.expressions.kinds[integers.widen(in.expressions.lhs[t_idx])] ==
-            ExpressionKind.Reference,
-        _ => false
-    }
-
-    const root_symbol = match tgt_kind {
-        ExpressionKind.Reference => in.expressions.lhs[t_idx],
-        _ => in.expressions.lhs[integers.widen(in.expressions.lhs[t_idx])]
-    }
-
-    const root_field = match tgt_kind {
-        ExpressionKind.Reference => empty_u32,
-        _ => in.expressions.rhs[t_idx]
-    }
+    const root = peelRoot({
+        expressions: in.expressions,
+        expr_id: classified.target
+    })
 
     const aw = match {
-        !in.include_non_loop && has_root && in.loop_body != null => aliasWitness({
-            symbols: in.symbols,
-            expressions: in.expressions,
-            scope_expr: in.loop_body,
-            root_symbol,
-            root_field,
-            op_expr_id: in.expr_id
-        }),
+        !in.include_non_loop && root.has_root && in.loop_body != null =>
+            aliasWitness({
+                symbols: in.symbols,
+                expressions: in.expressions,
+                scope_expr: in.loop_body,
+                root_symbol: root.root_symbol,
+                root_field: root.root_field,
+                op_expr_id: in.expr_id
+            }),
         _ => ({
             found: false,
             name: "",
@@ -139,15 +130,15 @@ export default function (in: Input): Output {
     }
 
     const witness = match {
-        in.include_non_loop && has_root => subsequentWitness({
+        in.include_non_loop && root.has_root => subsequentWitness({
             symbols: in.symbols,
             expressions: in.expressions,
             control: in.control,
             root_block: in.root_block,
             loop_expr: in.loop_expr,
             loop_body: in.loop_body,
-            root_symbol,
-            root_field,
+            root_symbol: root.root_symbol,
+            root_field: root.root_field,
             op_expr_id: in.expr_id
         }),
         aw.found => {

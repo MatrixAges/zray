@@ -6,6 +6,7 @@ import type { Frame } from "./model"
 
 export type Input = {
     seen_frames: Frame[],
+    arm_pool: u32[],
     capacity: u64
 }
 
@@ -31,7 +32,10 @@ export default function (in: Input): Output {
         while: state => state.index < in.seen_frames.length,
         next: state => {
             const start = integers.andBits(
-                hashFrame(in.seen_frames[state.index]),
+                hashFrame({
+                    frame: in.seen_frames[state.index],
+                    arm_pool: in.arm_pool
+                }),
                 mask
             )
             const slots = state.slots

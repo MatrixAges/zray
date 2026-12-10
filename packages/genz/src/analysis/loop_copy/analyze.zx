@@ -1,5 +1,7 @@
 import integers from "std:integer"
 
+import slotFacts from "../uniqueness/slots/facts"
+import slotLayout from "../uniqueness/slots/layout"
 import collectBody from "./collect_body"
 
 import type { AnalyzeInput, Warning } from "./model"
@@ -13,9 +15,26 @@ export default function (in: Input): Output {
     const empty_warnings: Warning[] = []
     const none_fn: u32? = null
 
+    const slot_types = in.types.pick([
+        "kinds",
+        "first",
+        "second",
+        "children",
+        "field_types"
+    ])
+
+    const facts = slotFacts(slot_types)
+
+    const layout = slotLayout({
+        types: slot_types,
+        counts: facts.counts
+    })
+
     const entry_warnings = match {
         in.body_root != null => collectBody({
             types: in.types,
+            slot_counts: facts.counts,
+            slot_layout: layout,
             symbols: in.body_symbols,
             expressions: in.body_expressions,
             control: in.body_control,
@@ -40,6 +59,8 @@ export default function (in: Input): Output {
             if (root != null) {
                 state.warnings = collectBody({
                     types: in.types,
+                    slot_counts: facts.counts,
+                    slot_layout: layout,
                     symbols: in.function_symbols[state.pos],
                     expressions: in.functions.expressions[state.pos],
                     control: in.functions.control[state.pos],

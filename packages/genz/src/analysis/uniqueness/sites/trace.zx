@@ -1,6 +1,9 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
 
+import { Role } from "../order/model"
+import { arm_frame_budget } from "./const"
+import enter from "./enter"
 import { StepKind } from "./model"
 import recordFrame from "./record_frame"
 import step from "./step"
@@ -13,13 +16,15 @@ export type Input = {
     size: u32,
     sites: Site[],
     frames: Frame[],
-    cursors: u64[]
+    cursors: u64[],
+    arm_pool: u32[]
 }
 
 export type Output = {
     sites: Site[],
     frames: Frame[],
-    cursors: u64[]
+    cursors: u64[],
+    arm_pool: u32[]
 }
 
 export default function (in: Input): Output {
@@ -31,7 +36,8 @@ export default function (in: Input): Output {
         return {
             sites: in.sites,
             frames: in.frames,
-            cursors: in.cursors
+            cursors: in.cursors,
+            arm_pool: in.arm_pool
         }
     }
 
@@ -40,10 +46,7 @@ export default function (in: Input): Output {
         node: in.node,
         end: integers.widen(end),
         region: 0,
-        a: 0,
-        b: 0,
-        c: 0,
-        d: 0,
+        arm_first: 0,
         arms: 0,
         delta: 0,
         lo: 0,
@@ -59,6 +62,7 @@ export default function (in: Input): Output {
         frames: in.frames.push(initial_frame)[0],
         cursors: in.cursors.push(integers.widen(first))[0],
         sites: in.sites,
+        arm_pool: in.arm_pool,
         seen_frames: empty_seen,
         seen_buckets: empty_buckets,
         bind_first: integers.widen(0),
@@ -85,6 +89,7 @@ export default function (in: Input): Output {
                     const recorded = recordFrame({
                         seen_frames: current.seen_frames,
                         seen_buckets: current.seen_buckets,
+                        arm_pool: current.arm_pool,
                         initial_frame: current.initial_frame,
                         candidate
                     })
@@ -109,34 +114,59 @@ export default function (in: Input): Output {
                 } else {
                     current.cursors[top] += 1
 
-                    const next = step({
-                        walk: current.walk,
-                        frame,
-                        cursor
-                    })
+                    const edge =
+                        integers.widen(current.walk.consumers.items[cursor])
+                    const edges = current.walk.source.edges
+                    const role = edges.role[edge]
 
-                    if (next.kind == StepKind.Push) {
-                        const recorded = recordFrame({
-                            seen_frames: current.seen_frames,
-                            seen_buckets: current.seen_buckets,
-                            initial_frame: current.initial_frame,
-                            candidate: next.frame
+                    if (role != Role.evaluation) {
+                        const entered = enter({
+                            regions: current.walk.source.regions,
+                            arms: {
+                                arm_pool: current.arm_pool,
+                                first: frame.arm_first,
+                                count: frame.arms
+                            },
+                            region: edges.region[edge],
+                            budget_ok:
+                                current.seen_frames.length < arm_frame_budget
                         })
 
-                        current.seen_frames = recorded.seen_frames
-                        current.seen_buckets = recorded.seen_buckets
+                        current.arm_pool = entered.arm_pool
 
-                        if (recorded.added) {
-                            current.frames = current.frames.push(next.frame)[0]
-                            current.cursors =
-                                current.cursors.push(next.cursor)[0]
+                        const next = step({
+                            walk: current.walk,
+                            frame,
+                            arm_first: entered.first,
+                            arm_count: entered.count,
+                            cursor
+                        })
+
+                        if (next.kind == StepKind.Push) {
+                            const recorded = recordFrame({
+                                seen_frames: current.seen_frames,
+                                seen_buckets: current.seen_buckets,
+                                arm_pool: current.arm_pool,
+                                initial_frame: current.initial_frame,
+                                candidate: next.frame
+                            })
+
+                            current.seen_frames = recorded.seen_frames
+                            current.seen_buckets = recorded.seen_buckets
+
+                            if (recorded.added) {
+                                current.frames =
+                                    current.frames.push(next.frame)[0]
+                                current.cursors =
+                                    current.cursors.push(next.cursor)[0]
+                            }
+                        } else if (next.kind == StepKind.Bind) {
+                            current.bind_first = next.first
+                            current.bind_end = next.end
+                            current.bind_path = next.frame
+                        } else if (next.kind == StepKind.Emit) {
+                            current.sites = current.sites.push(next.site)[0]
                         }
-                    } else if (next.kind == StepKind.Bind) {
-                        current.bind_first = next.first
-                        current.bind_end = next.end
-                        current.bind_path = next.frame
-                    } else if (next.kind == StepKind.Emit) {
-                        current.sites = current.sites.push(next.site)[0]
                     }
                 }
             }
@@ -144,7 +174,8 @@ export default function (in: Input): Output {
         return: state => ({
             sites: state.sites,
             frames: state.frames,
-            cursors: state.cursors
+            cursors: state.cursors,
+            arm_pool: state.arm_pool
         })
     })
 }
