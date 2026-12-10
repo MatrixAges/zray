@@ -71,7 +71,7 @@ for (const entry of cases) {
             assert.equal(metadata.public_modules.length, 1)
             assert.equal(metadata.public_modules[0].name, entry.public_name)
             if (entry.public_name === 'library') assert.equal(metadata.public_modules[0].path, 'root.zig')
-            else assert.match(metadata.public_modules[0].path, /^public\/public_[0-9a-f]{16}\.zig$/)
+            else assert.match(metadata.public_modules[0].path, /^public\/pub_[0-9a-z]{8}\.zig$/)
             assert.equal(manifest.entry, undefined)
             assert.equal(manifest.library, 'library.zxcir')
             assert.deepEqual(manifest.exports, { '.': { module: '.' } })

@@ -1,9 +1,9 @@
 import bytes from "std:bytes"
-import encoding from "std:encoding"
 import strings from "std:string"
+import fromBytes from "core/hash/base36/from_bytes"
 
+import collisionFree from "./collision_free"
 import {
-    digest_hex_length,
     function_domain,
     function_prefix,
     io_marker,
@@ -20,15 +20,20 @@ export type Input = {
     capabilities: Capabilities
 }
 
-export type Output = string[]
+export type Output = {
+    valid: bool,
+    names: string[]
+}
 
 export default function (in: Input): Output {
     const names: string[] = []
+    const digests: u8[][] = []
 
     return loop({
         source: in.source,
         capabilities: in.capabilities,
         names,
+        digests,
         index: 0
     }, {
         while: current => current.index < current.source.files.length,
@@ -60,21 +65,24 @@ export default function (in: Input): Output {
 
             const key = digest(fields)
 
+            current.digests = current.digests.push(key)[0]
             current.names = current.names.push(
                 strings.join(
                     "",
                     [
                         function_prefix,
-                        encoding.sliceBytes(
-                            encoding.encodeHex(key),
-                            0,
-                            digest_hex_length
-                        )
+                        fromBytes(key)
                     ]
                 )
             )[0]
             current.index += 1
         },
-        return: state => state.names
+        return: state => ({
+            valid: collisionFree({
+                names: state.names,
+                digests: state.digests
+            }),
+            names: state.names
+        })
     })
 }

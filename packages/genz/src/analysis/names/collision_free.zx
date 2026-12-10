@@ -1,0 +1,78 @@
+import bytes from "std:bytes"
+
+import {
+    sort_equal,
+    sort_greater,
+    sort_less
+} from "../uniqueness/replay/ordered/const"
+
+export type Input = {
+    names: string[],
+    digests: u8[][]
+}
+
+export type Output = bool
+
+export type Pair = {
+    name: string,
+    digest: u8[]
+}
+
+export default function (in: Input): Output {
+    if (in.names.length <= 1) {
+        return true
+    }
+
+    const pairs: Pair[] = []
+
+    const collected = loop({
+        names: in.names,
+        digests: in.digests,
+        pairs,
+        index: 0
+    }, {
+        while: state => state.index < state.names.length,
+        next: state => {
+            state.pairs = state.pairs.push({
+                name: state.names[state.index],
+                digest: state.digests[state.index]
+            })[0]
+            state.index += 1
+        },
+        return: state => state.pairs
+    })
+
+    const ordered = collected.sort(
+        (left, right) => match {
+            left.name == right.name => sort_equal,
+            bytes.lessThan(
+                bytes.fromText(left.name),
+                bytes.fromText(right.name)
+            ) =>
+                sort_less,
+            _ => sort_greater
+        }
+    )[0]
+
+    return loop({
+        ordered,
+        index: 1,
+        valid: true
+    }, {
+        while: state => state.valid && state.index < state.ordered.length,
+        next: state => {
+            const previous = state.ordered[state.index - 1]
+            const current = state.ordered[state.index]
+
+            if (
+                current.name == previous.name &&
+                    !bytes.equals(current.digest, previous.digest)
+            ) {
+                state.valid = false
+            }
+
+            state.index += 1
+        },
+        return: state => state.valid
+    })
+}

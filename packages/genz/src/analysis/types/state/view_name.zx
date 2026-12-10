@@ -1,0 +1,24 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import { prefix_length, state_prefix, view_prefix } from "./const"
+
+export type Input = string
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const raw = bytes.fromText(in)
+
+    const suffix = match {
+        bytes.startsWithText(raw, 0, state_prefix) =>
+            encoding.sliceBytes(in, prefix_length, in.length),
+        _ => in
+    }
+
+    return strings.join("", [
+        view_prefix,
+        suffix
+    ])
+}

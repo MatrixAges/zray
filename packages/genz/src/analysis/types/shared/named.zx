@@ -1,11 +1,10 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
-import strings from "std:string"
 
 import named from "../abi/emit/named"
-import { view_prefix } from "../state/const"
 import stateKey from "../state/key"
 import stateName from "../state/name"
+import viewName from "../state/view_name"
 import { Mode } from "./model"
 
 import type { Expressions } from "../abi/model"
@@ -32,10 +31,7 @@ export default function (in: Input): Output {
     })
 
     const name = match {
-        in.step.request.mode == Mode.View => strings.join("", [
-            view_prefix,
-            state
-        ]),
+        in.step.request.mode == Mode.View => viewName(state),
         _ => state
     }
 

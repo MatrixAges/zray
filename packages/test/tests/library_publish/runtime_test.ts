@@ -44,7 +44,7 @@ test('published unified package relocates and executes through independent RX/ZX
         )
 
         for (const module of metadata.public_modules) {
-            assert.match(module.path, /^public\/public_[0-9a-f]{16}\.zig$/)
+            assert.match(module.path, /^public\/pub_[0-9a-z]{8}\.zig$/)
             assert.ok(module.path in files)
         }
 

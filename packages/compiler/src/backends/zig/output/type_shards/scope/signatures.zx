@@ -12,7 +12,7 @@ export type Input = {
 export type Output = string
 
 export default function (in: Input): Output {
-    const { sources } = in.source
+    const { exported, sources } = in.source
 
     const rows = closure({
         selection: in.selection,
@@ -24,10 +24,35 @@ export default function (in: Input): Output {
         ])
     }).sort()[0]
 
-    const chunks = rows.map(row => sources[row])[0]
+    const empty: string[] = []
+
+    const split = loop({
+        rows,
+        exported,
+        sources,
+        private_chunks: empty,
+        public_chunks: empty,
+        index: 0
+    }, {
+        while: state => state.index < state.rows.length,
+        next: state => {
+            const row = state.rows[state.index]
+
+            if (state.exported[row]) {
+                state.public_chunks =
+                    state.public_chunks.push(state.sources[row])[0]
+            } else {
+                state.private_chunks =
+                    state.private_chunks.push(state.sources[row])[0]
+            }
+
+            state.index += 1
+        },
+        return: state => state.private_chunks.concat(state.public_chunks)[0]
+    })
 
     return text([
         [],
-        chunks
+        split
     ])
 }

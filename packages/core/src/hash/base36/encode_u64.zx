@@ -1,0 +1,40 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import { alphabet, length, radix } from "./const"
+
+export type Input = u64
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const table = bytes.fromText(alphabet)
+
+    const chars: u8[] = [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+    ]
+
+    return loop({
+        value: in,
+        chars,
+        table,
+        step: 0
+    }, {
+        while: state => state.step < length,
+        next: state => {
+            const remainder = state.value % radix
+
+            state.chars[length - 1 - state.step] = state.table[remainder]
+            state.value = state.value / radix
+            state.step += 1
+        },
+        return: state => encoding.decodeUtf8(state.chars)
+    })
+}

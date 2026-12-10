@@ -1,5 +1,6 @@
 import encoding from "std:encoding"
 import integers from "std:integer"
+import fromHex from "core/hash/base36/from_hex"
 
 import { zig_suffix } from "../../assembly/const"
 import { shard_directory, shard_prefix } from "../const"
@@ -25,7 +26,7 @@ export default function (in: Input): Output {
             state.buckets.ids[state.row]
         )])
 
-    const hash = encoding.sliceBytes(digest(source), 0, 14)
+    const hash = fromHex(digest(source))
     const path = `${shard_directory}${shard_prefix}${id}_${hash}${zig_suffix}`
 
     const file: File = {

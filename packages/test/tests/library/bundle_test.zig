@@ -3,6 +3,33 @@ const allocation_testing = @import("allocation_testing");
 const f = @import("fixture.zig");
 const compiler = f.compiler;
 
+fn encodeBase36(raw: [8]u8) [8]u8 {
+    const alphabet = "0123456789abcdefghijklmnopqrstuvwxyz";
+    var value = std.mem.readInt(u64, &raw, .big);
+    var out: [8]u8 = undefined;
+    var step: usize = 0;
+
+    while (step < 8) : (step += 1) {
+        out[7 - step] = alphabet[@intCast(value % 36)];
+        value /= 36;
+    }
+
+    return out;
+}
+
+fn isBase36Digest(slice: []const u8) bool {
+    if (slice.len != 8) return false;
+
+    for (slice) |ch| {
+        const digit = ch >= '0' and ch <= '9';
+        const lower = ch >= 'a' and ch <= 'z';
+
+        if (!digit and !lower) return false;
+    }
+
+    return true;
+}
+
 fn library() !compiler.library.Result {
     var value = try f.analyze("main.zx", f.function);
 
@@ -31,7 +58,8 @@ test "unified bundle owns public path names and code after library release" {
 
         std.crypto.hash.sha2.Sha256.hash(public.name, &digest, .{});
 
-        const expected = try std.fmt.allocPrint(std.testing.allocator, "public_{s}", .{std.fmt.bytesToHex(digest[0..8].*, .lower)});
+        const short = encodeBase36(digest[0..8].*);
+        const expected = try std.fmt.allocPrint(std.testing.allocator, "pub_{s}", .{short});
 
         defer std.testing.allocator.free(expected);
 
@@ -39,7 +67,23 @@ test "unified bundle owns public path names and code after library release" {
         try std.testing.expect(std.mem.indexOf(u8, public.file.source, "pub fn execute") != null);
     }
 
+    for (bundle.modules) |module| {
+        try std.testing.expect(std.mem.startsWith(u8, module.name, "mod_"));
+        try std.testing.expect(isBase36Digest(module.name["mod_".len..]));
+    }
+
     try std.testing.expect(bundle.types.len > 0);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.types, "zx_type_") == null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.types, "zxc_module_") == null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.types, "zxc_store_initial_") == null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.types, "view_value_") == null);
+}
+
+test "base36 short-hash formatting preserves boundary values" {
+    try std.testing.expectEqualStrings("00000000", &encodeBase36(.{ 0, 0, 0, 0, 0, 0, 0, 0 }));
+    try std.testing.expectEqualStrings("0000000z", &encodeBase36(.{ 0, 0, 0, 0, 0, 0, 0, 35 }));
+    try std.testing.expectEqualStrings("00000010", &encodeBase36(.{ 0, 0, 0, 0, 0, 0, 0, 36 }));
+    try std.testing.expectEqualStrings("1264sgsf", &encodeBase36(.{ 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff }));
 }
 
 test "unified bundle cached output owns bytes after generation cache release" {

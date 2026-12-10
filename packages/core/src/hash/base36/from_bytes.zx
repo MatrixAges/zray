@@ -1,0 +1,31 @@
+import integers from "std:integer"
+
+import { byte_count, byte_radix } from "./const"
+import encodeU64 from "./encode_u64"
+
+export type Input = u8[]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const value = loop({
+        source: in,
+        index: 0,
+        value: 0
+    }, {
+        while: state => state.index < byte_count,
+        next: state => {
+            const byte = match {
+                state.index < state.source.length =>
+                    integers.widenByte(state.source[state.index]),
+                _ => 0
+            }
+
+            state.value = state.value * byte_radix + byte
+            state.index += 1
+        },
+        return: state => state.value
+    })
+
+    return encodeU64(value)
+}

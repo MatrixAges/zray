@@ -1,0 +1,54 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import {
+    hex_digits,
+    hex_letter_offset,
+    hex_radix,
+    lower_a,
+    lower_f,
+    nine_char,
+    upper_a,
+    upper_f,
+    zero_byte,
+    zero_char
+} from "./const"
+import encodeU64 from "./encode_u64"
+
+export type Input = string
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const text = bytes.fromText(in)
+
+    const value = loop({
+        text,
+        index: 0,
+        value: 0
+    }, {
+        while: state => state.index < hex_digits,
+        next: state => {
+            const code: u8 = match {
+                state.index < state.text.length => state.text[state.index],
+                _ => zero_byte
+            }
+
+            const nibble: u64 = match {
+                code >= zero_char && code <= nine_char =>
+                    integers.widenByte(code - zero_char),
+                code >= lower_a && code <= lower_f =>
+                    integers.widenByte(code - lower_a) + hex_letter_offset,
+                code >= upper_a && code <= upper_f =>
+                    integers.widenByte(code - upper_a) + hex_letter_offset,
+                _ => 0
+            }
+
+            state.value = state.value * hex_radix + nibble
+            state.index += 1
+        },
+        return: state => state.value
+    })
+
+    return encodeU64(value)
+}

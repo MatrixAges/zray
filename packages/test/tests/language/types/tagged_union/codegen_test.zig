@@ -144,7 +144,7 @@ test "ViewType omits zx_origin when StateType retains zx_origin" {
 
     defer bundle.deinit(std.testing.allocator);
 
-    if (std.mem.indexOf(u8, bundle.types, "pub const view_value_")) |start| {
+    if (std.mem.indexOf(u8, bundle.types, "pub const viw_")) |start| {
         const end = std.mem.indexOfPos(u8, bundle.types, start, ";") orelse bundle.types.len;
 
         try std.testing.expect(std.mem.indexOf(u8, bundle.types[start..end], "zx_origin") == null);
@@ -205,5 +205,5 @@ test "large built object with list field emits unboxed value struct without coun
 
     defer bundle.deinit(std.testing.allocator);
 
-    try std.testing.expect(std.mem.indexOf(u8, bundle.types, "pub const value_") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.types, "pub const val_") != null);
 }

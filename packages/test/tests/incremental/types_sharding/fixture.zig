@@ -60,16 +60,16 @@ pub fn create(allocator: std.mem.Allocator, edit: Edit, partitions: usize) !Tree
     };
 
     const structured_signatures: RawSource = .{
-        .names = &.{ "arity", "unused", "used" },
+        .names = &.{ "unused", "used", "zz_abi" },
         .sources = &.{
-            "const arity = @import(\"zxc_abi\");",
-            "pub const unused = struct {\n    pub const call = fn (arity.Unrelated) void;\n};",
-            "pub const used = struct {\n    pub const call = fn (arity.Node) u32;\n};",
+            "pub const unused = struct {\n    pub const call = fn (zz_abi.Unrelated) void;\n};",
+            "pub const used = struct {\n    pub const call = fn (zz_abi.Node) u32;\n};",
+            "const zz_abi = @import(\"zxc_abi\");",
         },
-        .exported = &.{ false, true, true },
-        .dep_targets = &.{ 0, 0 },
-        .dep_starts = &.{ 0, 0, 1 },
-        .dep_counts = &.{ 0, 1, 1 },
+        .exported = &.{ true, true, false },
+        .dep_targets = &.{ 2, 2 },
+        .dep_starts = &.{ 0, 1, 2 },
+        .dep_counts = &.{ 1, 1, 0 },
     };
 
     const published = try shards.executeIn(allocator, .{
@@ -105,6 +105,20 @@ pub fn compare(allocator: std.mem.Allocator) !void {
         try std.testing.expectEqualStrings(file.source, lookup(reordered, file.path).?);
 
         if (std.mem.startsWith(u8, file.path, "types/")) {
+            try std.testing.expect(std.mem.startsWith(u8, file.path, "types/abi_"));
+            try std.testing.expect(std.mem.endsWith(u8, file.path, ".zig"));
+            try std.testing.expectEqual(@as(usize, "types/abi_00_00000000.zig".len), file.path.len);
+
+            const hash_start = "types/abi_00_".len;
+            const hash_end = file.path.len - ".zig".len;
+
+            for (file.path[hash_start..hash_end]) |ch| {
+                const digit = ch >= '0' and ch <= '9';
+                const lower = ch >= 'a' and ch <= 'z';
+
+                try std.testing.expect(digit or lower);
+            }
+
             try std.testing.expectEqualStrings(file.source, lookup(unpartitioned, file.path).?);
 
             if (lookup(unrelated, file.path)) |contents| {

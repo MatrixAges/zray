@@ -47,6 +47,8 @@ export default function (in: Input): Output {
         before: empty_token,
         abi_alias,
         sig_alias,
+        saw_dot: false,
+        rescan: false,
         abi_used: scope.abi.used.slice(),
         abi_whole: scope.abi.whole,
         sig_used: scope.signatures.used.slice(),
@@ -55,13 +57,20 @@ export default function (in: Input): Output {
         while: state => state.offset < state.source.length || state.row < end,
         next: state => {
             if (state.offset >= state.source.length) {
-                state.source = bytes.fromText(files[state.row])
-                state.row += 1
                 state.offset = 0
                 state.previous = empty_token
                 state.before = empty_token
-                state.abi_alias = null
-                state.sig_alias = null
+
+                if (state.rescan) {
+                    state.rescan = false
+                } else {
+                    state.source = bytes.fromText(files[state.row])
+                    state.row += 1
+                    state.abi_alias = null
+                    state.sig_alias = null
+                }
+
+                state.saw_dot = false
             } else {
                 const source = state.source
                 const token = nextToken({
@@ -78,6 +87,13 @@ export default function (in: Input): Output {
                 const dot_prev = source[previous.start] == ascii_dot
                 const single_prev = previous.end == previous.start + 1
                 const member_access = single_prev && dot_prev
+
+                const dot_here =
+                    token.end == token.start + 1 && source[token.start] == ascii_dot
+
+                if (member_access || dot_here) {
+                    state.saw_dot = true
+                }
 
                 if (token.kind == Kind.Identifier && !member_access) {
                     const abi_ref = state.abi_alias
@@ -134,6 +150,10 @@ export default function (in: Input): Output {
 
                         if (bytes.equals(call.module, abi)) {
                             if (selected == null && binding != null) {
+                                if (state.abi_alias == null && state.saw_dot) {
+                                    state.rescan = true
+                                }
+
                                 state.abi_alias = binding
                             } else if (!state.abi_whole) {
                                 const hit = mark({
@@ -149,6 +169,10 @@ export default function (in: Input): Output {
                             }
                         } else if (bytes.equals(call.module, signatures)) {
                             if (selected == null && binding != null) {
+                                if (state.sig_alias == null && state.saw_dot) {
+                                    state.rescan = true
+                                }
+
                                 state.sig_alias = binding
                             } else if (!state.sig_whole) {
                                 const hit = mark({

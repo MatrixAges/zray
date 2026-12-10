@@ -46,10 +46,20 @@
                     }}
                 />
 
+                <If on={!$ctx.functions.valid}>
+                    <Return
+                        value={{
+                            status: Names.Status.InvalidOrigin,
+                            types: [],
+                            functions: []
+                        }}
+                    />
+                </If>
+
                 <Return
                     value={{
                         ...$ctx.type_names,
-                        functions: $ctx.functions
+                        functions: $ctx.functions.names
                     }}
                 />
             </If>

@@ -1,13 +1,12 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
-import strings from "std:string"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import appendDeclaration from "../../../../ast/declarations/append_constant"
 import { ExpressionsKind } from "../../../../printer/model/expressions"
 import scalarWrapper from "../../scalar_wrapper"
-import { view_prefix } from "../const"
+import viewName from "../view_name"
 import aggregate from "./aggregate"
 import list from "./list"
 
@@ -81,10 +80,7 @@ export default function (in: Input): Output {
 
     const changed = state.source.changed[index]
 
-    const view_name = strings.join("", [
-        view_prefix,
-        name
-    ])
+    const view_name = viewName(name)
 
     const viewed = match {
         changed => aggregate({

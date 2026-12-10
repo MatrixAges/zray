@@ -17,7 +17,7 @@ const fixtures = [_]compiler.project.Source{
 fn findKindEnumName(source: []const u8) ![]const u8 {
     var cursor: usize = 0;
 
-    while (std.mem.indexOfPos(u8, source, cursor, "const zx_type_")) |pos| {
+    while (std.mem.indexOfPos(u8, source, cursor, "const typ_")) |pos| {
         const name_start = pos + "const ".len;
         const eq = std.mem.indexOfPos(u8, source, name_start, " = ") orelse break;
         const rhs_start = eq + " = ".len;
@@ -41,7 +41,7 @@ fn verifyGeneratedTypes(source: []const u8) !void {
     var entry_structs: usize = 0;
     var cursor: usize = 0;
 
-    while (std.mem.indexOfPos(u8, source, cursor, "const value_")) |pos| {
+    while (std.mem.indexOfPos(u8, source, cursor, "const val_")) |pos| {
         const name_start = pos + "const ".len;
         const eq = std.mem.indexOfPos(u8, source, name_start, " = ") orelse break;
         const rhs_start = eq + " = ".len;

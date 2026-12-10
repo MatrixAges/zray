@@ -1,8 +1,7 @@
 import crypto from "std:crypto"
-import encoding from "std:encoding"
 import strings from "std:string"
+import fromBytes from "core/hash/base36/from_bytes"
 
-import { digest_hex_length } from "../../names/const"
 import typeName from "../abi/name"
 import { state_prefix, name_separator } from "./const"
 
@@ -32,13 +31,9 @@ export default function (in: Input): Output {
         "",
         [
             state_prefix,
-            encoding.sliceBytes(
-                encoding.encodeHex(crypto.sha256Parts(
-                    parts
-                )),
-                0,
-                digest_hex_length
-            )
+            fromBytes(crypto.sha256Parts(
+                parts
+            ))
         ]
     )
 }

@@ -1,9 +1,10 @@
-import encoding from "std:encoding"
 import strings from "std:string"
+import fromBytes from "core/hash/base36/from_bytes"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
-import { digest_hex_length, type_prefix } from "./const"
+import collisionFree from "./collision_free"
+import { type_prefix } from "./const"
 import digest from "./digest"
 import fields from "./fields"
 
@@ -60,11 +61,7 @@ export default function (in: Input): Output {
                         "",
                         [
                             type_prefix,
-                            encoding.sliceBytes(
-                                encoding.encodeHex(key),
-                                0,
-                                digest_hex_length
-                            )
+                            fromBytes(key)
                         ]
                     )
                 )[0]
@@ -76,7 +73,11 @@ export default function (in: Input): Output {
 
     if (!result.valid || !result.has_forward) {
         return {
-            valid: result.valid,
+            valid: result.valid &&
+                collisionFree({
+                    names: result.names,
+                    digests: result.digests
+                }),
             names: result.names
         }
     }
@@ -105,11 +106,7 @@ export default function (in: Input): Output {
                 "",
                 [
                     type_prefix,
-                    encoding.sliceBytes(
-                        encoding.encodeHex(key),
-                        0,
-                        digest_hex_length
-                    )
+                    fromBytes(key)
                 ]
             )
             current.index += 1
@@ -117,7 +114,10 @@ export default function (in: Input): Output {
     })
 
     return {
-        valid: true,
+        valid: collisionFree({
+            names: refined.names,
+            digests: refined.digests
+        }),
         names: refined.names
     }
 }

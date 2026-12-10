@@ -1,10 +1,10 @@
-import encoding from "std:encoding"
 import strings from "std:string"
 import readU32 from "core/column_view/u32"
+import fromHex from "core/hash/base36/from_hex"
 import memory from "memory"
 
 import digest from "../../../../zx/artifact_codec/digest"
-import { digest_hex_length, store_prefix } from "../../publication/const"
+import { store_prefix } from "../../publication/const"
 
 import type { ReadColumn, TextColumn } from "memory"
 import type { ColumnStoreMode, FunctionBodyRow } from "memory/columns"
@@ -42,13 +42,11 @@ export default function (in: Input): Output {
 
     const identity = (memory.readTextColumn(identities, row, false) ?? "")
 
-    const hash = encoding.sliceBytes(
+    const hash = fromHex(
         digest({
             source: identity,
             start: 0
-        }),
-        0,
-        digest_hex_length
+        })
     )
 
     return {
