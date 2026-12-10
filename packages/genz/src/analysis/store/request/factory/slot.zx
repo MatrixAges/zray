@@ -43,6 +43,8 @@ export default function (in: Input): Output {
         })
     }
 
+    const ro_id = ro_val.id
+
     const acq = match {
         in.state.policy == Policy.ReadOnly => ro_val,
         _ => text({
@@ -53,14 +55,16 @@ export default function (in: Input): Output {
     }
 
     const init_val = match {
-        in.state.policy == Policy.ReadOnly => ro_val,
+        in.state.policy == Policy.ReadOnly => acq,
         _ => invoke({
             state: acq.state,
-            target: ro_val.id,
+            target: ro_id,
             path: ["load"],
             arguments: [acq.id]
         })
     }
+
+    const init_val_id = init_val.id
 
     const initial = identifier({
         state: init_val.state,
@@ -87,7 +91,7 @@ export default function (in: Input): Output {
         initial: append({
             table: in.state.initial,
             name: slot_name,
-            value: init_val.id,
+            value: init_val_id,
             default_value: null,
             comptime_parameter: false
         }),

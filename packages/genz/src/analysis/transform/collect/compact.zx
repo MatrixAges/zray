@@ -66,10 +66,9 @@ export default function (in: Input): Output {
     })
 
     const first = integers.widen(source.bases.statement_base)
-    const empty_table = empty({})
 
     const write_elem = assignment({
-        table: empty_table,
+        table: empty({}),
         base: source.bases.statement_base,
         target: slot.id,
         value: source.value
@@ -83,7 +82,7 @@ export default function (in: Input): Output {
     })
 
     const update = branch({
-        table: empty_table,
+        table: empty({}),
         base: integers.narrow(first + source.element_count + 2),
         condition: source.callback,
         yes_start: source.bases.statement_base,

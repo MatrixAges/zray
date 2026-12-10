@@ -13,10 +13,10 @@ export default function (in: Input): Output {
     const optional = in.kind == ExpressionsKind.OptionalType
     const many = in.kind == ExpressionsKind.ManyPointer
 
-    const values = match {
-        optional => in.state.extra.optional_type,
-        many => in.state.extra.many_pointer,
-        _ => in.state.extra.mutable_slice
+    const offset = match {
+        optional => in.state.extra.optional_type.length,
+        many => in.state.extra.many_pointer.length,
+        _ => in.state.extra.mutable_slice.length
     }
 
     const node = header({
@@ -26,23 +26,21 @@ export default function (in: Input): Output {
         ]),
         base: in.state.context.source.expression_base,
         kind: in.kind,
-        offset: values.length
+        offset
     })
-
-    const appended = values.push(in.value)[0]
 
     const extra = match {
         optional => {
             ...in.state.extra,
-            optional_type: appended
+            optional_type: in.state.extra.optional_type.push(in.value)[0]
         },
         many => {
             ...in.state.extra,
-            many_pointer: appended
+            many_pointer: in.state.extra.many_pointer.push(in.value)[0]
         },
         _ => {
             ...in.state.extra,
-            mutable_slice: appended
+            mutable_slice: in.state.extra.mutable_slice.push(in.value)[0]
         }
     }
 

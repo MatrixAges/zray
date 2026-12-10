@@ -12,7 +12,10 @@ export type Input = {
 export type Output = State
 
 export default function (in: Input): Output {
-    const values = in.discard_error ? in.state.control.discard_error : in.state.deferred
+    const offset = match {
+        in.discard_error => in.state.control.discard_error.length,
+        _ => in.state.deferred.length
+    }
 
     const kind = match {
         in.discard_error => StatementsKind.DiscardError,
@@ -22,7 +25,7 @@ export default function (in: Input): Output {
     const statements = header({
         state: in.state.statements,
         kind,
-        offset: values.length
+        offset
     })
 
     if (in.discard_error) {
@@ -31,7 +34,7 @@ export default function (in: Input): Output {
             statements,
             control: {
                 ...in.state.control,
-                discard_error: values.push(in.value)[0]
+                discard_error: in.state.control.discard_error.push(in.value)[0]
             }
         }
     }
@@ -39,6 +42,6 @@ export default function (in: Input): Output {
     return {
         ...in.state,
         statements,
-        deferred: values.push(in.value)[0]
+        deferred: in.state.deferred.push(in.value)[0]
     }
 }

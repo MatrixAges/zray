@@ -18,11 +18,11 @@ export default function (in: Input): Output {
     const tuple = request.tuple
 
     const value: StateConversion = match {
-        borrowed != null => borrowed.pick([
-            "root",
-            "parts",
-            "last"
-        ]),
+        borrowed != null => ({
+            root: borrowed.root,
+            parts: copy(borrowed.parts),
+            last: borrowed.last
+        }),
         tuple != null => {
             root: emitCast({
                 writer,
@@ -39,22 +39,30 @@ export default function (in: Input): Output {
         }
     }
 
+    const root_in = value.root
+    const parts_in = value.parts
+    const last_in = value.last
+
     const adapted: StateConversion = match {
         request.adapt != null => convertStateValue(
             writer,
             request.input_type,
-            value.root,
+            root_in,
             request.adapt,
             true,
             null
         ),
-        _ => value
+        _ => ({
+            root: root_in,
+            parts: [],
+            last: last_in
+        })
     }
 
     const parts = match {
         request.adapt != null =>
-            value.parts.push(value.last)[0].concat(adapted.parts)[0],
-        _ => value.parts
+            parts_in.push(last_in)[0].concat(adapted.parts)[0],
+        _ => parts_in
     }
 
     const clipped: ConvertedValue? = match {

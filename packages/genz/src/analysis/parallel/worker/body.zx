@@ -19,59 +19,71 @@ export default function (in: Input): Output {
         name: bytes.fromText(self_name)
     })
 
+    const self_id = self.id
+
     const target = field({
         state: self.state,
-        target: self.id,
+        target: self_id,
         name: bytes.fromText(result_name)
     })
 
+    const target_id = target.id
+
     const allocator = field({
         state: target.state,
-        target: self.id,
+        target: self_id,
         name: bytes.fromText(allocator_name)
     })
 
+    const allocator_id = allocator.id
+
     const input = field({
         state: allocator.state,
-        target: self.id,
+        target: self_id,
         name: bytes.fromText(input_name)
     })
 
     const base_args: u32[] = [
-        allocator.id,
+        allocator_id,
         input.id
     ]
 
-    const ctx: Node? = match {
+    const ctx: Node = match {
         in.source.context_name != null => field({
             state: input.state,
-            target: self.id,
+            target: self_id,
             name: bytes.fromText(context_name)
         }),
-        _ => null
+        _ => ({
+            state: input.state,
+            id: 0
+        })
     }
 
-    const after_ctx_state = ctx == null ? input.state : ctx.state
-    const after_ctx_args = ctx == null ? base_args : base_args.push(ctx.id)[0]
+    const after_ctx_args = match {
+        in.source.context_name != null => base_args.push(ctx.id)[0],
+        _ => base_args
+    }
 
-    const io_field: Node? = match {
+    const io_field: Node = match {
         in.source.uses_io => field({
-            state: after_ctx_state,
-            target: self.id,
+            state: ctx.state,
+            target: self_id,
             name: bytes.fromText(io_name)
         }),
-        _ => null
+        _ => ({
+            state: ctx.state,
+            id: 0
+        })
     }
 
-    const final_state = io_field == null ? after_ctx_state : io_field.state
-
     const final_args = match {
-        io_field == null => after_ctx_args,
-        _ => after_ctx_args.push(io_field.id)[0]
+        in.source.uses_io => after_ctx_args.push(io_field.id)[0],
+        _ => after_ctx_args
     }
 
     const value = call({
-        state: final_state,
+        state: io_field.state,
         callee: in.source.callee,
         arguments: final_args,
         fallible: false
@@ -81,7 +93,7 @@ export default function (in: Input): Output {
         ...in,
         context: assignment({
             state: value.state,
-            target: target.id,
+            target: target_id,
             value: value.id
         })
     }

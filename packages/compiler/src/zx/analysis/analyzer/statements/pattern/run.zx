@@ -35,21 +35,20 @@ export default function (in: Input): Output {
                 work.frames = work.frames.pop()[0]
             } else {
                 const child = frame.order[frame.next]
-                const frames = work.frames.with(position, {
+
+                work.frames = work.frames.with(position, {
                     ...frame,
                     next: frame.next + 1
                 })
 
-                if (work.source.blocks.names[child].kind == PatternKind.Hole) {
-                    work.frames = frames
-                } else {
+                if (work.source.blocks.names[child].kind != PatternKind.Hole) {
                     const { work: selected_work, value } = project({
                         work,
                         child
                     })
                     work = {
                         ...selected_work,
-                        frames: frames.push({
+                        frames: selected_work.frames.push({
                             node: child,
                             value,
                             entered: false,

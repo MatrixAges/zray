@@ -110,6 +110,14 @@ flowchart TD
     - [ ] 私有函数单目录试点吸收（仅模块图入度 = 1 单一消费者 helper，物理删除被吸收文件，指标无回退）
     - [ ] `walk` 单状态机目录试点端到端迁移（删除 `Action`/`Phase`/帧类型与对应文件，`ZXC_CHECK_OWNERSHIP` 不增，指标无回退）
     - [ ] 主要手写帧栈状态机目录逐个迁移完成，同步修订 `zx_design_doc.md`、`deepthink_optimization.md` 宪法措辞、`rules/代码规范.md`、`rules/RX开发约定.md` 与 `packages/skills/rx/编码约定.md`
+- [ ] **RX 联合分派 + 字符/字节串字面量 + 集合查找原语（[方案](zx_union_switch_literals_find_plan.md)；前置：P0 Step B 收口；三项各为独立功能实现波，不新增 RX 标签/属性）**
+    - [ ] RX `Switch on` 标签联合：沿用 `Case value={联合.变体}` + 穷尽检查 + `<主体>.<变体名>` 流敏感收窄访问载荷 + RX 值白名单放行 `联合.变体(值)` 构造（降级复用 `UnionMatch`/`UnionValue`，零新 IR）+ `rx/union-switch` 正反例
+    - [ ] 字符字面量 `'a'`（`u8`）+ 字节串字面量 `b"..."` + 包含式区间模式 + `switch case` 常量模式 + string → `u8[]` 零拷贝视图 + 测试与语义 lint（warning）
+    - [ ] `find`/`findIndex`/`indexOf`/`includes`（仿 `Some` 路径降级为带 `break` 循环，零分配）+ `collections/find` 测试
+    - [ ] 新 `stage0` 晋升（并入合并 Tier 2）
+    - [ ] facade 胶水端到端迁移清零（`unwrap_*`/`wrap_*`/`request_op`/`Op` 物理删除）
+    - [ ] 字节魔数、`bytes.fromText("字面量")`、分散 ASCII 常量与纯线性查找 `loop` 存量清零，lint 升默认硬门禁
+    - [ ] 推广已有能力：点路径展开替换 ≥2 层嵌套展开、string `==` 替换 `bytes.equals(fromText…)`、`scalar_*` 常量替换类型 ID 魔数；同步修订 `rx_design_doc.md`、`zx_design_doc.md`、`zx_match设计.md`、`rules/RX开发约定.md` 与 `packages/skills/rx/编码约定.md`
 
 ---
 

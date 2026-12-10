@@ -26,6 +26,9 @@ export default function (in: Input): Output {
     const count = kinds.length
 
     if (f.stage == 0 || f.stage == 1) {
+        const got_val = f.stage == 1 ? vm.evals[vm.evals.length - 1].value : 0
+        const got_safe = f.stage == 1 ? vm.evals[vm.evals.length - 1].safe : smt_true
+
         const vm_cur: Vm = match f.stage {
             1 => {
                 ...vm,
@@ -33,9 +36,6 @@ export default function (in: Input): Output {
             },
             _ => vm
         }
-
-        const got_val = f.stage == 1 ? vm.evals[vm.evals.length - 1].value : 0
-        const got_safe = f.stage == 1 ? vm.evals[vm.evals.length - 1].safe : smt_true
 
         const term = match f.stage {
             1 => vm_cur.state.pool.nodes[integers.widen(got_val)].scalar ?? smt_false,
@@ -127,6 +127,9 @@ export default function (in: Input): Output {
         }
     }
 
+    const got_val = f.stage == 3 ? vm.evals[vm.evals.length - 1].value : 0
+    const got_safe = f.stage == 3 ? vm.evals[vm.evals.length - 1].safe : smt_true
+
     const vm_cur: Vm = match f.stage {
         3 => {
             ...vm,
@@ -139,14 +142,12 @@ export default function (in: Input): Output {
         3 => conjoin({
             left: f.text_a,
             right: conjoin({
-                left: vm.evals[vm.evals.length - 1].safe,
+                left: got_safe,
                 right:
-                    vm_cur.state.pool
-                    .nodes[
-                        integers.widen(
-                            vm.evals[vm.evals.length - 1].value
-                        )
-                    ].scalar ?? smt_false
+                    vm_cur.state.pool.nodes[integers.widen(
+                        got_val
+                    )].scalar ??
+                    smt_false
             })
         }),
         _ => f.text_a

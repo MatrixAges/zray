@@ -12,9 +12,9 @@ export type Input = {
 export default function (in: Input): Output {
     const state = in.state
 
-    const values = match in.kind {
-        ExpressionsKind.MutableSlice => state.extra.mutable_slice,
-        _ => state.extra.many_pointer
+    const offset = match in.kind {
+        ExpressionsKind.MutableSlice => state.extra.mutable_slice.length,
+        _ => state.extra.many_pointer.length
     }
 
     const node = makeHeader({
@@ -24,17 +24,17 @@ export default function (in: Input): Output {
         ]),
         base: state.context.source.expression_base,
         kind: in.kind,
-        offset: values.length
+        offset
     })
 
     const extra = match in.kind {
         ExpressionsKind.MutableSlice => {
             ...state.extra,
-            mutable_slice: values.push(in.value)[0]
+            mutable_slice: state.extra.mutable_slice.push(in.value)[0]
         },
         _ => {
             ...state.extra,
-            many_pointer: values.push(in.value)[0]
+            many_pointer: state.extra.many_pointer.push(in.value)[0]
         }
     }
 

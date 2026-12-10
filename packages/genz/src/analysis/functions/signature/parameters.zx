@@ -26,16 +26,19 @@ export default function (in: Input): Output {
         })
     }
 
-    const context_type: Node? = match {
+    const context_type: Node = match {
         in.store_count > 0 => primitive({
             state: input.context,
             value: ExpressionsPrimitive.Anytype
         }),
-        _ => null
+        _ => ({
+            state: input.context,
+            id: 0
+        })
     }
 
     const context: State = match {
-        context_type != null => {
+        in.store_count > 0 => ({
             context: context_type.state,
             fields: append({
                 table: input.fields,
@@ -44,8 +47,11 @@ export default function (in: Input): Output {
                 default_value: null,
                 comptime_parameter: false
             })
-        },
-        _ => input
+        }),
+        _ => ({
+            context: context_type.state,
+            fields: input.fields
+        })
     }
 
     const io = match {

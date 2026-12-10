@@ -32,63 +32,71 @@ export default function (in: Input): Output {
         ]
     })
 
+    const allocator_id = allocator.id
+
     const field_names: u8[][] = [
         bytes.fromText(allocator_name),
         bytes.fromText(input_name)
     ]
 
     const field_values: u32[] = [
-        allocator.id,
+        allocator_id,
         in.input_type
     ]
 
-    const ctx_ident: Node? = match {
+    const has_ctx = in.context_name != null
+
+    const ctx_ident: Node = match {
         in.context_name != null => identifier({
             state: allocator.state,
             name: in.context_name
         }),
-        _ => null
+        _ => ({
+            state: allocator.state,
+            id: 0
+        })
     }
 
-    const ctx_type: Node? = match {
-        ctx_ident != null => builtin({
+    const ctx_type: Node = match {
+        has_ctx => builtin({
             state: ctx_ident.state,
             name: ExpressionsBuiltinName.TypeOf,
             arguments: [ctx_ident.id]
         }),
-        _ => null
+        _ => ctx_ident
     }
 
-    const after_ctx_state = ctx_type == null ? allocator.state : ctx_type.state
+    const ctx_type_id = ctx_type.id
 
     const after_ctx_names = match {
-        ctx_type == null => field_names,
-        _ => field_names.push(bytes.fromText(context_name))[0]
+        has_ctx => field_names.push(bytes.fromText(context_name))[0],
+        _ => field_names
     }
 
     const after_ctx_values = match {
-        ctx_type == null => field_values,
-        _ => field_values.push(ctx_type.id)[0]
+        has_ctx => field_values.push(ctx_type_id)[0],
+        _ => field_values
     }
 
-    const io_type: Node? = match {
+    const io_type: Node = match {
         in.uses_io => standardField({
-            state: after_ctx_state,
+            state: ctx_type.state,
             path: [io_type_name]
         }),
-        _ => null
+        _ => ctx_type
     }
 
-    const base_state = io_type == null ? after_ctx_state : io_type.state
+    const io_type_id = io_type.id
+    const base_state = io_type.state
 
     const after_io_names = match {
-        io_type == null => after_ctx_names,
-        _ => after_ctx_names.push(bytes.fromText(io_name))[0]
+        in.uses_io => after_ctx_names.push(bytes.fromText(io_name))[0],
+        _ => after_ctx_names
     }
 
     const after_io_values = match {
-        io_type == null => after_ctx_values,
-        _ => after_ctx_values.push(io_type.id)[0]
+        in.uses_io => after_ctx_values.push(io_type_id)[0],
+        _ => after_ctx_values
     }
 
     const result = errorUnion({

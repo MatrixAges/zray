@@ -21,9 +21,11 @@ export type Input = {
     type_expr: u32
 }
 
+export type SavedScope = Scope.Omit("state")
+
 export type Output = {
     state: State,
-    scope: Scope,
+    scope: SavedScope,
     is_null: u32,
     yes_first: u32,
     yes_count: u32,
@@ -94,7 +96,10 @@ export default function (in: Input): Output {
             ...adv,
             statements: null_cl.state
         },
-        scope: null_sc,
+        scope: {
+            parent_tags: null_sc.parent_tags,
+            parent_offsets: null_sc.parent_offsets
+        },
         is_null: is_null.id,
         yes_first: null_cl.first,
         yes_count: null_cl.count,

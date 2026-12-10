@@ -42,6 +42,8 @@ export default function (in: Input): Output {
         owner: in.state.source.shared
     })
 
+    const allocator_id = allocator.id
+
     const value = identifier({
         state: allocator.state,
         name: in.record.input_name
@@ -53,51 +55,58 @@ export default function (in: Input): Output {
     ]
 
     const base_values: u32[] = [
-        allocator.id,
+        allocator_id,
         value.id
     ]
 
-    const ctx_ident: Node? = match {
+    const ctx_ident: Node = match {
         in.record.context_name != null => identifier({
             state: value.state,
             name: in.record.context_name
         }),
-        _ => null
+        _ => ({
+            state: value.state,
+            id: 0
+        })
     }
 
-    const after_ctx_state = ctx_ident == null ? value.state : ctx_ident.state
+    const ctx_id = ctx_ident.id
 
     const after_ctx_names = match {
-        ctx_ident == null => base_names,
-        _ => base_names.push(bytes.fromText(context_name))[0]
+        in.record.context_name != null =>
+            base_names.push(bytes.fromText(context_name))[0],
+        _ => base_names
     }
 
     const after_ctx_values = match {
-        ctx_ident == null => base_values,
-        _ => base_values.push(ctx_ident.id)[0]
+        in.record.context_name != null => base_values.push(ctx_id)[0],
+        _ => base_values
     }
 
-    const io_ident: Node? = match {
+    const io_ident: Node = match {
         in.record.uses_io => identifier({
-            state: after_ctx_state,
+            state: ctx_ident.state,
             name: bytes.fromText(io_name)
         }),
-        _ => null
+        _ => ({
+            state: ctx_ident.state,
+            id: 0
+        })
     }
 
-    const after_io_state = io_ident == null ? after_ctx_state : io_ident.state
+    const io_id = io_ident.id
 
     const after_io_names = match {
-        io_ident == null => after_ctx_names,
-        _ => after_ctx_names.push(bytes.fromText(io_name))[0]
+        in.record.uses_io => after_ctx_names.push(bytes.fromText(io_name))[0],
+        _ => after_ctx_names
     }
 
     const after_io_values = match {
-        io_ident == null => after_ctx_values,
-        _ => after_ctx_values.push(io_ident.id)[0]
+        in.record.uses_io => after_ctx_values.push(io_id)[0],
+        _ => after_ctx_values
     }
 
-    const result = undefinedValue(after_io_state)
+    const result = undefinedValue(io_ident.state)
 
     const type_node = identifier({
         state: result.state,

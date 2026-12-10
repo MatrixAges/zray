@@ -84,8 +84,15 @@ export default function (in: Input): Output {
         values: staged.edits
     })
 
-    const returned: Binding? = match {
-        in.result == null => null,
+    const edits_id = edits.id
+
+    const returned: Binding = match {
+        in.result == null => ({
+            writer: in.writer,
+            context: edits.state,
+            statements: stored,
+            id: 0
+        }),
         _ => bind({
             writer: in.writer,
             context: edits.state,
@@ -95,13 +102,18 @@ export default function (in: Input): Output {
         })
     }
 
+    const returned_id: u32? = match {
+        in.result == null => null,
+        _ => returned.id
+    }
+
     const committed = checked(invokeZx({
-        state: returned == null ? edits.state : returned.context,
+        state: returned.context,
         target: in.receiver,
         method: prepared_method,
         arguments: [
             pending.id,
-            edits.id
+            edits_id
         ],
         fallible: false
     }))
@@ -112,11 +124,11 @@ export default function (in: Input): Output {
         fields: staged.fields,
         statements: result({
             state: evaluate({
-                state: returned == null ? stored : returned.statements,
+                state: returned.statements,
                 value: committed.id,
                 discard: false
             }),
-            value: returned == null ? null : returned.id
+            value: returned_id
         })
     }
 }

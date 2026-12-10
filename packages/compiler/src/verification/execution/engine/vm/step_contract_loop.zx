@@ -42,7 +42,7 @@ export default function (in: Input): Output {
                 right: got.safe
             })
 
-            const ud: DefineOut? = match {
+            const ud: DefineOut = match {
                 unsafe_s != smt_false => defineTerm({
                     state: vm1.state,
                     expression: unsafe_s,
@@ -50,14 +50,19 @@ export default function (in: Input): Output {
                     start: 0,
                     end: 0
                 }),
-                _ => null
+                _ => ({
+                    state: vm1.state,
+                    name: ""
+                })
             }
 
-            const st1 = ud != null ? ud.state : vm1.state
-            const viols1 = ud != null ? f.violations.push(ud.name)[0] : f.violations
+            const viols1 = match {
+                unsafe_s != smt_false => f.violations.push(ud.name)[0],
+                _ => f.violations
+            }
 
             const pred_def = defineTerm({
-                state: st1,
+                state: ud.state,
                 expression: conjoin({
                     left: got.safe,
                     right: term

@@ -217,10 +217,11 @@ flowchart LR
 1. 当前 P0 Step B 收口；
 2. ergonomics Wave A；
 3. 整数拓宽 Phase 1、Phase 2（[zx_integer_widening_plan.md](zx_integer_widening_plan.md)）；
-4. **本方案 A-1（私有函数）→ B-1（`walk`）**；
-5. **合并 Tier 2**：ergonomics Wave B、整数拓宽、本方案 A-1/B-1 一起晋升新 `stage0`。每项功能都已在各自的 Tier 1 波中独立验收，Tier 2 只做不动点验证和晋升，避免连续多次 Tier 2；
-6. ergonomics Wave C；
-7. 本方案 A-2/B-2 试点，与整数拓宽存量清理、ergonomics Wave D1/D2 **按目录错开**推进，同一目录同一波只做一种改造，便于归因。
+4. RX 联合分派、字符/字节串字面量、集合查找 C1 → C2 → C3（[zx_union_switch_literals_find_plan.md](zx_union_switch_literals_find_plan.md)）；
+5. **本方案 A-1（私有函数）→ B-1（`walk`）**；
+6. **合并 Tier 2**：ergonomics Wave B、整数拓宽、C1–C3、本方案 A-1/B-1 一起晋升新 `stage0`（队列过长时可拆成两次 Tier 2，但不能连续两波都是 Tier 2）。每项功能都已在各自的 Tier 1 波中独立验收，Tier 2 只做不动点验证和晋升，避免连续多次 Tier 2；
+7. ergonomics Wave C；
+8. 本方案 A-2/B-2 试点，与整数拓宽存量清理、ergonomics Wave D1/D2 **按目录错开**推进，同一目录同一波只做一种改造，便于归因。
 
 ---
 

@@ -30,13 +30,15 @@ export default function (in: Input): Output {
                 origin.id
             ]
         }),
-        _ => pair
+        _ => origin
     }
 
     const body = {
         tags: in.state.borrow_storage.tags.concat(in.state.body.tags)[0],
         offsets: in.state.borrow_storage.offsets.concat(in.state.body.offsets)[0]
     }
+
+    const values_id = values.id
 
     const value = match {
         body.tags.length == 0 => values,
@@ -45,7 +47,7 @@ export default function (in: Input): Output {
                 context: values.state,
                 body
             },
-            value: values.id
+            value: values_id
         })
     }
 
