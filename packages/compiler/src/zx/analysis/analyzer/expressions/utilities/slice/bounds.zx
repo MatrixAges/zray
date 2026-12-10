@@ -19,6 +19,7 @@ export type Output = Bounds
 export default function (in: Input): Output {
     const source = in.values[0]
     const count = in.values[1]
+    const result_type = in.state.local.expressions.types[integers.widen(source)]
 
     const length = value({
         state: in.state,
@@ -74,7 +75,7 @@ export default function (in: Input): Output {
     return {
         state: zero.state,
         source,
-        result_type: in.state.local.expressions.types[integers.widen(source)],
+        result_type,
         start,
         end: end,
         span: in.span

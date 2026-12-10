@@ -7,7 +7,7 @@ import conditional from "../../../../../ast/context/conditional"
 import field from "../../../../../ast/context/field"
 import identifier from "../../../../../ast/context/identifier"
 import integer from "../../../../../ast/context/integer"
-import index from "../../../../../ast/context/subscript"
+import subscript from "../../../../../ast/context/subscript"
 import forLoop from "../../../../../ast/statements/for_loop"
 import {
     ExpressionsBinaryOperator
@@ -21,6 +21,20 @@ import type { Step as Input, State as Output } from "../model"
 
 export default function (in: Input): Output {
     const frame = in.state.nodes[in.node]
+
+    const {
+        input,
+        original,
+        absent_origin,
+        child,
+        empty,
+        target,
+        capture,
+        index,
+        outer,
+        filled
+    } = frame
+
     const copied = in.source.plan.count[in.node] != 0
 
     const converted = match {
@@ -32,17 +46,17 @@ export default function (in: Input): Output {
                             in.source.plan.count[in.node] - 1
                     ]
             )].result,
-        _ => frame.child
+        _ => child
     }
 
     const position = identifier({
         state: in.state.context,
-        name: frame.index
+        name: index
     })
 
-    const element = index({
+    const element = subscript({
         state: position.state,
-        target: frame.target,
+        target: target,
         index: position.id
     })
 
@@ -66,14 +80,14 @@ export default function (in: Input): Output {
     const loop = forLoop({
         table: {
             ...statements,
-            ...frame.filled
+            ...filled
         },
         base: 0,
-        iterable: frame.input,
-        capture: frame.capture,
+        iterable: input,
+        capture,
         start: assigned.context.source.statement_base + integers.narrow(first),
         count: integers.narrow(assigned.body.tags.length),
-        index: frame.index
+        index
     })
 
     const context = {
@@ -86,43 +100,43 @@ export default function (in: Input): Output {
         valid: assigned.context.valid && loop.valid
     }
 
-    const input = isInput(in.source.plan.modes[in.node])
+    const is_input = isInput(in.source.plan.modes[in.node])
 
     const complete = match {
-        input => record({
+        is_input => record({
             context,
             fields: in.state.fields,
             field_base: in.source.field_base,
             layout: in.source.layouts[in.node],
-            value: frame.target,
+            value: target,
             shared: true
         }),
         _ => {
             context,
             fields: in.state.fields,
-            root: frame.target
+            root: target
         }
     }
 
     const absent = match {
-        input => record({
+        is_input => record({
             context: complete.context,
             fields: complete.fields,
             field_base: in.source.field_base,
             layout: in.source.layouts[in.node],
-            value: frame.empty,
+            value: empty,
             shared: false
         }),
         _ => {
             context: complete.context,
             fields: complete.fields,
-            root: frame.empty
+            root: empty
         }
     }
 
     const length = field({
         state: absent.context,
-        target: frame.input,
+        target: input,
         name: bytes.fromText(length_member)
     })
 
@@ -138,7 +152,7 @@ export default function (in: Input): Output {
         right: zero.id
     })
 
-    const filled = finish({
+    const finished = finish({
         state: condition.state,
         body: loop.table.pick([
             "tags",
@@ -148,20 +162,32 @@ export default function (in: Input): Output {
     })
 
     const result = conditional({
-        state: filled.state,
+        state: finished.state,
         condition: condition.id,
         yes: absent.root,
-        no: filled.id
+        no: finished.id
     })
 
     return {
         ...in.state,
         context: result.state,
         fields: absent.fields,
-        body: frame.outer,
+        body: outer,
         nodes: in.state.nodes.with(in.node, {
-            ...frame,
-            result: result.id
+            input,
+            original,
+            absent_origin,
+            result: result.id,
+            child,
+            empty,
+            target,
+            capture,
+            index,
+            outer,
+            filled: {
+                tags: [],
+                offsets: []
+            }
         })
     }
 }

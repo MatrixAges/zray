@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { max_u32 } from "core/const"
 
 import header from "../../../ast/statements/header"
 import { StatementsKind } from "../../../printer/model/statements"
@@ -8,29 +9,108 @@ import type { Item as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const state = in.state
     const source = state.source
-    const table = state.branches
+
+    const {
+        tags,
+        offsets,
+        branch_condition,
+        branch_yes_start,
+        branch_yes_len,
+        branch_no_start,
+        branch_no_len,
+        branch_capture,
+        branch_capture_reference,
+        branch_error_capture
+    } = state.branches
+
+    if (!source.selected && in.index == 0) {
+        const outer_valid =
+            integers.widen(source.bases.statement_base) + tags.length <
+            integers.widen(max_u32)
+
+        if (!outer_valid) {
+            return {
+                ...state,
+                branches: {
+                    tags,
+                    offsets,
+                    branch_condition,
+                    branch_yes_start,
+                    branch_yes_len,
+                    branch_no_start,
+                    branch_no_len,
+                    branch_capture,
+                    branch_capture_reference,
+                    branch_error_capture
+                },
+                context: {
+                    ...state.context,
+                    valid: false
+                }
+            }
+        }
+
+        const next_conditions =
+            branch_condition.push(source.cases.conditions[in.index])[0]
+
+        return {
+            ...state,
+            context: {
+                ...state.context,
+                valid: state.context.valid
+            },
+            branches: {
+                tags,
+                offsets,
+                branch_condition: next_conditions,
+                branch_yes_start:
+                    branch_yes_start.push(source.cases.body_start[in.index])[0],
+                branch_yes_len:
+                    branch_yes_len.push(source.cases.body_count[in.index])[0],
+                branch_no_start: branch_no_start.push(state.tail.start)[0],
+                branch_no_len: branch_no_len.push(state.tail.count)[0],
+                branch_capture: branch_capture.push(null)[0],
+                branch_capture_reference:
+                    branch_capture_reference.push(false)[0],
+                branch_error_capture: branch_error_capture.push(null)[0]
+            },
+            outer: {
+                tags: [StatementsKind.Branch],
+                offsets: [integers.narrow(next_conditions.length - 1)]
+            },
+            tail: {
+                start: 0,
+                count: 0
+            }
+        }
+    }
 
     const first = integers.narrow(
-        integers.widen(source.bases.statement_base) + table.tags.length
+        integers.widen(source.bases.statement_base) + tags.length
     )
 
     const row = header({
-        ...table.pick([
-            "tags",
-            "offsets"
-        ]),
+        tags,
+        offsets,
         base: source.bases.statement_base,
         kind: StatementsKind.Branch,
-        offset: table.branch_condition.length
+        offset: branch_condition.length
     })
 
     if (!row.valid) {
         return {
             ...state,
             branches: {
-                ...table,
                 tags: row.tags,
-                offsets: row.offsets
+                offsets: row.offsets,
+                branch_condition,
+                branch_yes_start,
+                branch_yes_len,
+                branch_no_start,
+                branch_no_len,
+                branch_capture,
+                branch_capture_reference,
+                branch_error_capture
             },
             context: {
                 ...state.context,
@@ -40,48 +120,19 @@ export default function (in: Input): Output {
     }
 
     const result = {
-        ...row.pick([
-            "tags",
-            "offsets"
-        ]),
+        tags: row.tags,
+        offsets: row.offsets,
         branch_condition:
-            table.branch_condition.push(source.cases.conditions[in.index])[0],
+            branch_condition.push(source.cases.conditions[in.index])[0],
         branch_yes_start:
-            table.branch_yes_start.push(source.cases.body_start[in.index])[0],
+            branch_yes_start.push(source.cases.body_start[in.index])[0],
         branch_yes_len:
-            table.branch_yes_len.push(source.cases.body_count[in.index])[0],
-        branch_no_start: table.branch_no_start.push(state.tail.start)[0],
-        branch_no_len: table.branch_no_len.push(state.tail.count)[0],
-        branch_capture: table.branch_capture.push(null)[0],
-        branch_capture_reference: table.branch_capture_reference.push(false)[0],
-        branch_error_capture: table.branch_error_capture.push(null)[0]
-    }
-
-    if (!source.selected && in.index == 0) {
-        return {
-            ...state,
-            context: {
-                ...state.context,
-                valid: state.context.valid && row.valid
-            },
-            branches: {
-                ...result,
-                ...table.pick([
-                    "tags",
-                    "offsets"
-                ])
-            },
-            outer: {
-                tags: [StatementsKind.Branch],
-                offsets: [
-                    integers.narrow(result.branch_condition.length - 1)
-                ]
-            },
-            tail: {
-                start: 0,
-                count: 0
-            }
-        }
+            branch_yes_len.push(source.cases.body_count[in.index])[0],
+        branch_no_start: branch_no_start.push(state.tail.start)[0],
+        branch_no_len: branch_no_len.push(state.tail.count)[0],
+        branch_capture: branch_capture.push(null)[0],
+        branch_capture_reference: branch_capture_reference.push(false)[0],
+        branch_error_capture: branch_error_capture.push(null)[0]
     }
 
     return {

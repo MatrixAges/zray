@@ -45,11 +45,10 @@ export default function (in: Input): Output {
         fields: {
             names:
                 match {
-                    has_fields => in.source.field_names.splice(
+                    has_fields => in.source.field_names.slice(
                         first,
-                        count,
-                        []
-                    )[1],
+                        first + count
+                    ),
                     _ => []
                 },
             types: match {
@@ -61,11 +60,10 @@ export default function (in: Input): Output {
             match {
                 type_kind == Kind.Enumeration ||
                     type_kind ==
-                    Kind.ErrorSet => in.source.names.splice(
+                    Kind.ErrorSet => in.source.names.slice(
                         first,
-                        count,
-                        []
-                    )[1],
+                        first + count
+                    ),
                 _ => []
             }
     }
