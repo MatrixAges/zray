@@ -3164,6 +3164,407 @@ test "copy identifier can be shadowed by variables and fields and checks arity" 
     try std.testing.expectEqualStrings("copy expects exactly one argument", two_res.value.diagnostic.message);
 }
 
+fn collectOwnershipConflictsForEntry(
+    allocator: std.mem.Allocator,
+    sources: []const compiler.project.Source,
+    entry: []const u8,
+) ![]compiler.loop_copy.Warning {
+    var analysis = try compiler.project.analyze(allocator, sources, .{
+        .entry = entry,
+        .root_dir = "/project",
+    });
+
+    defer analysis.deinit();
+
+    if (analysis.value == .diagnostic) {
+        std.debug.print("unexpected analysis diagnostic: {s}\n", .{analysis.value.diagnostic.message});
+
+        return error.TestUnexpectedCompileFailure;
+    }
+
+    var exported: std.ArrayList(compiler.ir.FunctionId) = .empty;
+
+    defer exported.deinit(allocator);
+
+    for (analysis.public_functions) |item| {
+        if (item.id) |fn_id| try exported.append(allocator, fn_id);
+    }
+
+    return compiler.loop_copy.analyzeOwnershipConflicts(allocator, allocator, analysis.value.ir, exported.items);
+}
+
+fn formatOwnershipConflictText(
+    allocator: std.mem.Allocator,
+    path: []const u8,
+    src_text: []const u8,
+    conflicts: []const compiler.loop_copy.Warning,
+) ![]u8 {
+    var aw = std.Io.Writer.Allocating.init(allocator);
+
+    errdefer aw.deinit();
+
+    for (conflicts) |c| {
+        try compiler.loop_copy.formatConflict(&aw.writer, path, src_text, c);
+    }
+
+    return aw.toOwnedSlice();
+}
+
+test "ownership conflicts detect straight-line subsequent live reference with exact line" {
+    const allocator = std.testing.allocator;
+
+    const src_text =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const a: u64[] = [1, 2]
+        \\    const b = a.push(3)[0]
+        \\    return a[0] + b[0]
+        \\}
+    ;
+
+    const conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = src_text },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    try std.testing.expectEqual(@as(usize, 1), conflicts.len);
+    try std.testing.expectEqual(compiler.loop_copy.Kind.list_push, conflicts[0].kind);
+    try std.testing.expectEqual(compiler.loop_copy.Reason.subsequent_ref, conflicts[0].reason);
+    try std.testing.expect(!conflicts[0].in_loop);
+    try std.testing.expectEqualStrings("a", conflicts[0].alias_name.?);
+
+    const formatted = try formatOwnershipConflictText(allocator, "main.zx", src_text, conflicts);
+
+    defer allocator.free(formatted);
+
+    try std.testing.expect(std.mem.indexOf(u8, formatted, "error[ownership-conflict]") != null);
+    try std.testing.expect(std.mem.indexOf(u8, formatted, "still live at line 7") != null);
+    try std.testing.expect(std.mem.indexOf(u8, formatted, "copy(a)") != null);
+    try std.testing.expect(std.mem.indexOf(u8, formatted, "<Store>") != null);
+}
+
+test "ownership conflicts detect aliased binding across straight-line reverse" {
+    const allocator = std.testing.allocator;
+
+    const dep_src =
+        \\export type Input = u64[]
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in
+        \\}
+    ;
+    const main_src =
+        \\import dependency from "./dependency"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const a: u64[] = [1, 2]
+        \\    const view = dependency(a)
+        \\    const [next, _] = a.reverse()
+        \\    return view[0] + next[0]
+        \\}
+    ;
+
+    const conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "dependency.zx", .source = dep_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    try std.testing.expectEqual(@as(usize, 1), conflicts.len);
+    try std.testing.expectEqual(compiler.loop_copy.Kind.list_reverse, conflicts[0].kind);
+    try std.testing.expectEqual(compiler.loop_copy.Reason.subsequent_ref, conflicts[0].reason);
+    try std.testing.expectEqualStrings("view", conflicts[0].alias_name.?);
+
+    const formatted = try formatOwnershipConflictText(allocator, "main.zx", main_src, conflicts);
+
+    defer allocator.free(formatted);
+
+    try std.testing.expect(std.mem.indexOf(u8, formatted, "still live at line 10") != null);
+    try std.testing.expect(std.mem.indexOf(u8, formatted, "'view'") != null);
+}
+
+test "explicit copy(expr) clears straight-line ownership conflict" {
+    const allocator = std.testing.allocator;
+
+    const src_text =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const a: u64[] = [1, 2]
+        \\    const b = copy(a).push(3)[0]
+        \\    return a[0] + b[0]
+        \\}
+    ;
+
+    const conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = src_text },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    try std.testing.expectEqual(@as(usize, 0), conflicts.len);
+}
+
+test "ownership conflicts detect mutating callee argument and explicit copy clears it" {
+    const allocator = std.testing.allocator;
+
+    const helper_src =
+        \\export type Input = u64[]
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.push(1)[0]
+        \\}
+    ;
+    const conflict_main =
+        \\import appendOne from "./helper"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const a: u64[] = [1, 2]
+        \\    const b = appendOne(a)
+        \\    return a[0] + b[0]
+        \\}
+    ;
+
+    const conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = conflict_main },
+        .{ .path = "helper.zx", .source = helper_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    var found_call = false;
+
+    for (conflicts) |c| {
+        if (c.kind == .mutating_call) {
+            found_call = true;
+
+            try std.testing.expectEqual(compiler.loop_copy.Reason.subsequent_ref, c.reason);
+            try std.testing.expectEqualStrings("a", c.target_name);
+            try std.testing.expectEqualStrings("a", c.alias_name.?);
+        }
+    }
+
+    try std.testing.expect(found_call);
+
+    const resolved_main =
+        \\import appendOne from "./helper"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const a: u64[] = [1, 2]
+        \\    const b = appendOne(copy(a))
+        \\    return a[0] + b[0]
+        \\}
+    ;
+
+    const resolved = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = resolved_main },
+        .{ .path = "helper.zx", .source = helper_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, resolved);
+
+    for (resolved) |c| {
+        try std.testing.expect(c.kind != .mutating_call);
+    }
+}
+
+test "ownership conflicts detect ZX loop outer capture and explicit copy clears it" {
+    const allocator = std.testing.allocator;
+
+    const conflict_src =
+        \\export type Input = { n: u64 }
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const base: u64[] = [1, 2]
+        \\    return loop({ i: 0, acc: 0 }, {
+        \\        while: s => s.i < in.n,
+        \\        next: s => {
+        \\            const grown = base.push(s.i)[0]
+        \\            s.acc += grown.length
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\}
+    ;
+
+    const conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = conflict_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    try std.testing.expect(conflicts.len >= 1);
+    try std.testing.expectEqual(compiler.loop_copy.Kind.list_push, conflicts[0].kind);
+    try std.testing.expectEqual(compiler.loop_copy.Reason.loop_capture, conflicts[0].reason);
+    try std.testing.expect(conflicts[0].in_loop);
+    try std.testing.expectEqualStrings("base", conflicts[0].target_name);
+
+    const resolved_src =
+        \\export type Input = { n: u64 }
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const base: u64[] = [1, 2]
+        \\    return loop({ i: 0, acc: 0 }, {
+        \\        while: s => s.i < in.n,
+        \\        next: s => {
+        \\            const grown = copy(base).push(s.i)[0]
+        \\            s.acc += grown.length
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\}
+    ;
+
+    const resolved = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = resolved_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, resolved);
+
+    try std.testing.expectEqual(@as(usize, 0), resolved.len);
+}
+
+test "ownership conflicts detect ZX loop aliased state field" {
+    const allocator = std.testing.allocator;
+
+    const src_text =
+        \\export type Input = { n: u64, items: u64[] }
+        \\export type Output = { items: u64[], snap: u64[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ i: 0, items: in.items.push(1)[0], snap: in.items }, {
+        \\        while: s => s.i < in.n,
+        \\        next: s => {
+        \\            const snap = s.items
+        \\            s.items = s.items.push(s.i)[0]
+        \\            s.snap = snap
+        \\            s.i += 1
+        \\        },
+        \\        return: s => ({ items: s.items, snap: s.snap })
+        \\    })
+        \\}
+    ;
+
+    const conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = src_text },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    var found_loop_snap = false;
+
+    for (conflicts) |c| {
+        if (c.in_loop and c.kind == .list_push and c.alias_name != null and std.mem.eql(u8, c.alias_name.?, "snap")) {
+            found_loop_snap = true;
+        }
+    }
+
+    try std.testing.expect(found_loop_snap);
+}
+
+test "ownership conflicts detect aliased mutation inside RX Loop" {
+    const allocator = std.testing.allocator;
+    const rx = @import("rx");
+    const rx_analysis = @import("rx_analysis");
+
+    const step_src =
+        \\export type Input = {
+        \\    i: u64,
+        \\    n: u64,
+        \\    items: u64[],
+        \\    snap: u64[]
+        \\}
+        \\
+        \\export type Output = {
+        \\    i: u64,
+        \\    n: u64,
+        \\    items: u64[],
+        \\    snap: u64[]
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const snap = in.items
+        \\    const items = in.items.push(in.i)[0]
+        \\
+        \\    return {
+        \\        i: in.i + 1,
+        \\        n: in.n,
+        \\        items,
+        \\        snap
+        \\    }
+        \\}
+    ;
+    const main_rx =
+        \\<Module>
+        \\    <Type from="step" as="Step" />
+        \\
+        \\    <Args in={Step.Input} out={Step.Output} />
+        \\
+        \\    <Loop on={$in.i < $in.n}>
+        \\        <Call fn="step" in={$in} />
+        \\    </Loop>
+        \\
+        \\    <Return value={$ctx.step} />
+        \\</Module>
+    ;
+
+    var parsed = try rx.parseXml(allocator, main_rx);
+
+    defer parsed.deinit();
+
+    try std.testing.expect(parsed.value == .node);
+
+    var inferred = try rx_analysis.project.infer(allocator, .{
+        .entry = "main.rx",
+        .modules = &.{.{ .path = "main.rx", .node = parsed.value.node }},
+        .sources = &.{.{ .path = "step.zx", .source = step_src }},
+    });
+
+    defer inferred.deinit();
+
+    if (inferred.value == .diagnostic) {
+        std.debug.print("unexpected rx diagnostic: {s}: {s}\n", .{ inferred.value.diagnostic.path, inferred.value.diagnostic.message });
+
+        return error.TestUnexpectedCompileFailure;
+    }
+
+    const conflicts = try compiler.loop_copy.analyzeOwnershipConflicts(allocator, allocator, inferred.value.contract.program, &.{});
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    try std.testing.expect(conflicts.len >= 1);
+
+    var saw_snap = false;
+
+    for (conflicts) |c| {
+        if (c.alias_name != null and std.mem.eql(u8, c.alias_name.?, "snap")) {
+            saw_snap = true;
+        }
+    }
+
+    try std.testing.expect(saw_snap);
+}
+
 comptime {
     _ = @import("loans/root.zig");
     _ = @import("reduce/root.zig");

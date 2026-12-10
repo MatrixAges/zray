@@ -152,7 +152,7 @@ fn compile(init: std.process.Init, args: []const []const u8, stdout: *std.Io.Wri
     } else if ((options.formatting or options.linting) and !options.semantic_lint and !options.workspace_lint) {
         const ok = try @import("cli/lint/batch.zig").run(init.io, backing, options, init.environ_map, stdout, stderr);
 
-        if (ok and options.warn_loop_copy) {
+        if (ok and (options.warn_loop_copy or options.check_ownership)) {
             try @import("cli/loop_copy.zig").reportForInputs(init.io, backing, options, stderr);
         }
 
@@ -173,8 +173,8 @@ fn compile(init: std.process.Init, args: []const []const u8, stdout: *std.Io.Wri
             .stderr = stderr,
         });
 
-        if (result == .success and options.warn_loop_copy and (options.linting or (!options.formatting and !options.verifying and !options.fpga))) {
-            try @import("cli/loop_copy.zig").reportForSource(init.io, backing, options.input, options.project, stderr);
+        if (result == .success and (options.warn_loop_copy or options.check_ownership) and (options.linting or (!options.formatting and !options.verifying and !options.fpga))) {
+            try @import("cli/loop_copy.zig").reportForSource(init.io, backing, options.input, options.project, options.warn_loop_copy, options.check_ownership, stderr);
         }
 
         return result == .success;

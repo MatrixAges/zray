@@ -731,6 +731,8 @@ pub fn build(b: *std.Build) void {
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "allocation_testing", .module = allocation_testing },
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
         },
     });
 

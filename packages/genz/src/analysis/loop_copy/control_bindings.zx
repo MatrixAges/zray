@@ -1,0 +1,186 @@
+import integers from "std:integer"
+import { StatementKind } from "core/control_table/model"
+
+import type { Control } from "core/control_table/model"
+
+export type BindingsState = {
+    is_local: bool[],
+    has_rhs: bool[],
+    rhs: u32[]
+}
+
+export type Input = {
+    control: Control,
+    root_block: u32,
+    symbol_count: u64
+}
+
+export type Output = BindingsState
+
+/// Collects locally bound symbols and RHS expressions from `in.control` blocks.
+export default function (in: Input): Output {
+    const empty_bools: bool[] = []
+    const empty_u32: u32[] = []
+    const zero_u32: u32 = 0
+
+    const init = loop({
+        is_local: empty_bools,
+        has_rhs: empty_bools,
+        rhs: empty_u32
+    }, {
+        while: s => s.is_local.length < in.symbol_count,
+        next: s => {
+            s.is_local = s.is_local.push(false)[0]
+            s.has_rhs = s.has_rhs.push(false)[0]
+            s.rhs = s.rhs.push(zero_u32)[0]
+        },
+        return: s => s
+    })
+
+    return loop({
+        blocks: [in.root_block],
+        is_local: init.is_local,
+        has_rhs: init.has_rhs,
+        rhs: init.rhs
+    }, {
+        while: b => b.blocks.length != 0,
+        next: b => {
+            const popped = b.blocks.pop()
+            const blk_opt = popped[1]
+
+            b.blocks = popped[0]
+
+            if (blk_opt != null) {
+                const blk = integers.widen(blk_opt)
+                const first = integers.widen(in.control.block_first[blk])
+                const end = first + integers.widen(in.control.block_count[blk])
+
+                b = loop({
+                    pos: first,
+                    end,
+                    blocks: b.blocks,
+                    is_local: b.is_local,
+                    has_rhs: b.has_rhs,
+                    rhs: b.rhs
+                }, {
+                    while: s => s.pos < s.end,
+                    next: s => {
+                        const sk = in.control.statement_kinds[s.pos]
+                        const pl = integers.widen(
+                            in.control.statement_payloads[s.pos]
+                        )
+
+                        if (sk == StatementKind.Constant) {
+                            const sym =
+                                integers.widen(in.control.constant_symbols[pl])
+
+                            if (sym < in.symbol_count) {
+                                s.is_local[sym] = true
+                                s.has_rhs[sym] = true
+                                s.rhs[sym] = in.control.constant_values[pl]
+                            }
+                        } else if (sk == StatementKind.Destructure) {
+                            const df =
+                                integers.widen(in.control.destructure_first[pl])
+                            const de = df +
+                                integers.widen(in.control.destructure_count[pl])
+
+                            s.is_local = loop({
+                                p: df,
+                                is_local: s.is_local
+                            }, {
+                                while: d => d.p < de,
+                                next: d => {
+                                    const ds = in.control.destructure_symbols[d.p]
+
+                                    if (
+                                        ds != null &&
+                                            integers.widen(ds) < in.symbol_count
+                                    ) {
+                                        d.is_local[integers.widen(
+                                            ds
+                                        )] = true
+                                    }
+
+                                    d.p += 1
+                                },
+                                return: d => d.is_local
+                            })
+                        } else if (sk == StatementKind.Parallel) {
+                            const pf =
+                                integers.widen(in.control.parallel_first[pl])
+                            const pe = pf +
+                                integers.widen(in.control.parallel_count[pl])
+
+                            const po = loop({
+                                p: pf,
+                                is_local: s.is_local,
+                                has_rhs: s.has_rhs,
+                                rhs: s.rhs
+                            }, {
+                                while: d => d.p < pe,
+                                next: d => {
+                                    const ps = in.control.parallel_symbols[d.p]
+
+                                    if (
+                                        ps != null &&
+                                            integers.widen(ps) < in.symbol_count
+                                    ) {
+                                        const psi = integers.widen(ps)
+
+                                        d.is_local[psi] = true
+                                        d.has_rhs[psi] = true
+                                        d.rhs[psi] = in.control.parallel_values[d.p]
+                                    }
+
+                                    d.p += 1
+                                },
+                                return: d => d
+                            })
+
+                            s.is_local = po.is_local
+                            s.has_rhs = po.has_rhs
+                            s.rhs = po.rhs
+                        } else if (sk == StatementKind.Branch) {
+                            s.blocks =
+                                s.blocks.push(in.control.branch_yes[pl])[0]
+                            s.blocks = s.blocks.push(in.control.branch_no[pl])[0]
+                        } else if (sk == StatementKind.Switch) {
+                            const cf =
+                                integers.widen(in.control.selection_first[pl])
+                            const ce = cf +
+                                integers.widen(in.control.selection_count[pl])
+
+                            s.blocks = loop({
+                                c: cf,
+                                blocks: s.blocks
+                            }, {
+                                while: sw => sw.c < ce,
+                                next: sw => {
+                                    sw.blocks = sw.blocks.push(
+                                        in.control.case_bodies[sw.c]
+                                    )[0]
+                                    sw.c += 1
+                                },
+                                return: sw => sw.blocks
+                            })
+                        }
+
+                        s.pos += 1
+                    },
+                    return: s => ({
+                        blocks: s.blocks,
+                        is_local: s.is_local,
+                        has_rhs: s.has_rhs,
+                        rhs: s.rhs
+                    })
+                })
+            }
+        },
+        return: b => ({
+            is_local: b.is_local,
+            has_rhs: b.has_rhs,
+            rhs: b.rhs
+        })
+    })
+}

@@ -1,6 +1,6 @@
 import bytes from "std:bytes"
 
-import { WarningKind } from "./model"
+import { ConflictReason, WarningKind } from "./model"
 
 import type { FormatInput } from "./model"
 
@@ -8,7 +8,7 @@ export type Input = FormatInput
 
 export type Output = string
 
-/// Formats one `perf-loop-copy` diagnostic line (with trailing newline) matching `zx.source.locate`.
+/// Formats one `perf-loop-copy` warning or `ownership-conflict` diagnostic line (with trailing newline).
 export default function (in: Input): Output {
     const raw = bytes.fromText(in.source)
     const start = in.warning.span_start < raw.length ? in.warning.span_start : raw.length
@@ -49,20 +49,21 @@ export default function (in: Input): Output {
         WarningKind.MapDelete => "map.delete on",
         WarningKind.SetAdd => "set.add on",
         WarningKind.SetDelete => "set.delete on",
+        WarningKind.MutatingCall => "mutating call on",
         _ => "string append on"
     }
 
-    if (in.warning.alias_name != null && in.warning.alias_span_start != null) {
-        const a_start = match {
-            in.warning.alias_span_start < raw.length => in.warning.alias_span_start,
-            _ => raw.length
-        }
-
-        const alias_line = loop({
+    const witness_line = match {
+        in.warning.alias_span_start != null => loop({
             pos: 0,
-            line: 1
+            line: 1,
+            limit: match {
+                in.warning.alias_span_start < raw.length =>
+                    in.warning.alias_span_start,
+                _ => raw.length
+            }
         }, {
-            while: s => s.pos < a_start,
+            while: s => s.pos < s.limit,
             next: s => {
                 if (raw[s.pos] == 10) {
                     s.line += 1
@@ -71,9 +72,33 @@ export default function (in: Input): Output {
                 s.pos += 1
             },
             return: s => s.line
-        })
+        }),
+        _ => loc.line
+    }
 
-        return `${in.path}:${loc.line}:${loc.column}: warning[perf-loop-copy]: ${label} '${in.warning.target_name}' is cloned on every loop iteration because '${in.warning.alias_name}' at line ${alias_line} borrows or aliases it across line ${loc.line}\n`
+    if (in.strict) {
+        const target = in.warning.target_name
+        const alias_label = in.warning.alias_name ?? target
+
+        const prefix =
+            `${in.path}:${loc.line}:${loc.column}: error[ownership-conflict]: ${label} '${target}' cannot consume exclusively`
+
+        return match in.warning.reason {
+            ConflictReason.SubsequentRef =>
+                `${prefix} because '${alias_label}' is still live at line ${witness_line}; remove the later reference, wrap with explicit copy(${target}), or move shared state to <Store>\n`,
+            ConflictReason.LoopCapture =>
+                `${prefix} because '${target}' is captured from outside the enclosing loop at line ${witness_line}; pass it through loop state, wrap with explicit copy(${target}), or move shared state to <Store>\n`,
+            ConflictReason.AliasBinding =>
+                `${prefix} because '${alias_label}' at line ${witness_line} aliases it across line ${loc.line}; remove the alias, wrap with explicit copy(${target}), or move shared state to <Store>\n`,
+            ConflictReason.BorrowedInput =>
+                `${prefix} because '${target}' is a read-only borrow from input; wrap with explicit copy(${target}) to create an owned copy, or move shared state to <Store>\n`,
+            _ =>
+                `${prefix} because its storage is shared across uses; remove the conflicting reference, wrap with explicit copy(${target}), or move shared state to <Store>\n`
+        }
+    }
+
+    if (in.warning.alias_name != null && in.warning.alias_span_start != null) {
+        return `${in.path}:${loc.line}:${loc.column}: warning[perf-loop-copy]: ${label} '${in.warning.target_name}' is cloned on every loop iteration because '${in.warning.alias_name}' at line ${witness_line} borrows or aliases it across line ${loc.line}\n`
     }
 
     return `${in.path}:${loc.line}:${loc.column}: warning[perf-loop-copy]: ${label} '${in.warning.target_name}' is cloned on every loop iteration because its storage is shared across iterations\n`

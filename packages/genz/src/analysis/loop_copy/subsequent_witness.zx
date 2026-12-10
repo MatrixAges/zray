@@ -1,0 +1,227 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import aliasWitness from "./alias_witness"
+import aliasesRelated from "./aliases_related"
+import boundInLoop from "./bound_in_loop"
+import exprMask from "./expr_mask"
+import findSubsequentRef from "./find_subsequent_ref"
+import localBindings from "./local_bindings"
+import { ConflictReason } from "./model"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Symbols } from "core/symbol_table/model"
+
+export type Input = {
+    symbols: Symbols,
+    expressions: Expressions,
+    control: Control,
+    root_block: u32,
+    loop_expr?: u32,
+    loop_body?: u32,
+    root_symbol: u32,
+    root_field?: u32,
+    op_expr_id: u32
+}
+
+export type Output = {
+    reason: ConflictReason,
+    found: bool,
+    name: string,
+    span_start: u64
+}
+
+/// Diagnoses why `(in.root_symbol, in.root_field)` lacks exclusive ownership at `in.op_expr_id`.
+export default function (in: Input): Output {
+    const op_i = integers.widen(in.op_expr_id)
+    const zero_u64: u64 = 0
+    const op_span_ok = op_i * 2 + 1 < in.expressions.spans.length
+    const op_start = op_span_ok ? in.expressions.spans[op_i * 2] : zero_u64
+    const op_end = op_span_ok ? in.expressions.spans[op_i * 2 + 1] : zero_u64
+    const rsi = integers.widen(in.root_symbol)
+    const root_raw = rsi < in.symbols.names.length ? in.symbols.names[rsi] : ""
+    const root_name = root_raw.length != 0 ? root_raw : "value"
+
+    if (in.loop_expr != null && in.loop_body != null) {
+        if (!boundInLoop({
+            expressions: in.expressions,
+            loop_expr: in.loop_expr,
+            loop_body: in.loop_body,
+            sym: in.root_symbol
+        })) {
+            const le_i = integers.widen(in.loop_expr)
+            const l_span_ok = le_i * 2 + 1 < in.expressions.spans.length
+            const l_start = l_span_ok ? in.expressions.spans[le_i * 2] : op_start
+
+            return {
+                reason: ConflictReason.LoopCapture,
+                found: true,
+                name: root_name,
+                span_start: l_start
+            }
+        }
+    }
+
+    const bindings = localBindings({
+        control: in.control,
+        expressions: in.expressions,
+        root_block: in.root_block,
+        symbol_count: in.symbols.names.length
+    })
+
+    const related = loop({
+        related: [in.root_symbol],
+        pass: 0,
+        changed: true
+    }, {
+        while: p => p.changed && p.pass < 4,
+        next: p => {
+            const inner = loop({
+                sym: 0,
+                related: p.related,
+                changed: false
+            }, {
+                while: s => s.sym < bindings.is_local.length,
+                next: s => {
+                    if (bindings.has_rhs[s.sym]) {
+                        const rhs_id = bindings.rhs[s.sym]
+                        const sym_u32 = integers.narrow(s.sym)
+                        const already = loop({
+                            r: 0,
+                            seen: false
+                        }, {
+                            while: c => !c.seen && c.r < s.related.length,
+                            next: c => {
+                                c.seen = s.related[c.r] == sym_u32
+                                c.r += 1
+                            },
+                            return: c => c.seen
+                        })
+
+                        const fresh_rhs = !already && rhs_id != in.op_expr_id
+
+                        if (
+                            fresh_rhs &&
+                                aliasesRelated({
+                                    expressions: in.expressions,
+                                    expr_id: rhs_id,
+                                    related: s.related,
+                                    root_field: in.root_field
+                                })
+                        ) {
+                            s.related = s.related.push(sym_u32)[0]
+                            s.changed = true
+                        }
+                    }
+
+                    s.sym += 1
+                },
+                return: s => s
+            })
+
+            p.related = inner.related
+            p.changed = inner.changed
+            p.pass += 1
+        },
+        return: p => p.related
+    })
+
+    const op_mask = exprMask({
+        expressions: in.expressions,
+        root: in.op_expr_id
+    })
+
+    if (op_end != 0) {
+        const sub = findSubsequentRef({
+            symbols: in.symbols,
+            expressions: in.expressions,
+            in_op_subtree: op_mask,
+            op_span_end: op_end,
+            related,
+            root_field: in.root_field
+        })
+
+        if (sub.found) {
+            return {
+                reason: ConflictReason.SubsequentRef,
+                found: true,
+                name: sub.name,
+                span_start: sub.span_start
+            }
+        }
+    }
+
+    if (in.loop_body != null) {
+        const alias = aliasWitness({
+            symbols: in.symbols,
+            expressions: in.expressions,
+            scope_expr: in.loop_body,
+            root_symbol: in.root_symbol,
+            root_field: in.root_field,
+            op_expr_id: in.op_expr_id
+        })
+
+        if (alias.found) {
+            return {
+                reason: ConflictReason.AliasBinding,
+                found: true,
+                name: alias.name,
+                span_start: alias.span_start
+            }
+        }
+    }
+
+    const from_input = loop({
+        sym: in.root_symbol,
+        steps: 0,
+        borrowed: false
+    }, {
+        while: s => !s.borrowed && s.steps < 8,
+        next: s => {
+            const si = integers.widen(s.sym)
+
+            if (si >= bindings.is_local.length || !bindings.is_local[si]) {
+                s.borrowed = true
+            } else if (!bindings.has_rhs[si]) {
+                s.steps = 8
+            } else {
+                const rhs_i = integers.widen(bindings.rhs[si])
+                const rk = in.expressions.kinds[rhs_i]
+
+                if (rk == ExpressionKind.Reference) {
+                    s.sym = in.expressions.lhs[rhs_i]
+                    s.steps += 1
+                } else if (rk == ExpressionKind.Field) {
+                    const tgt = integers.widen(in.expressions.lhs[rhs_i])
+
+                    if (in.expressions.kinds[tgt] == ExpressionKind.Reference) {
+                        s.sym = in.expressions.lhs[tgt]
+                        s.steps += 1
+                    } else {
+                        s.steps = 8
+                    }
+                } else {
+                    s.steps = 8
+                }
+            }
+        },
+        return: s => s.borrowed
+    })
+
+    if (from_input) {
+        return {
+            reason: ConflictReason.BorrowedInput,
+            found: true,
+            name: root_name,
+            span_start: op_start
+        }
+    }
+
+    return {
+        reason: ConflictReason.SharedStorage,
+        found: false,
+        name: "",
+        span_start: zero_u64
+    }
+}

@@ -1,0 +1,883 @@
+<!doctype html>
+<html lang="zh-CN">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>zray 分波端到端性能与 RSS 指标看板</title>
+        <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+        <style>
+            * {
+                box-sizing: border-box;
+            }
+
+            body {
+                background: var(--background, #0f1117);
+                color: var(--foreground, #e5e7eb);
+                font-size: 13px;
+                line-height: 1.45;
+                margin: 0;
+            }
+
+            .kpi-card {
+                background: var(--card, #161922);
+                border: 1px solid var(--card-border, #262b38);
+                border-radius: 10px;
+                padding: 12px 14px;
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+            }
+
+            .kpi-list {
+                list-style: none;
+                margin: 0;
+                padding: 0;
+                display: flex;
+                flex-direction: column;
+                gap: 5px;
+            }
+
+            .kpi-item {
+                display: grid;
+                grid-template-columns: 92px 1fr;
+                align-items: center;
+                gap: 8px;
+                font-size: 12px;
+            }
+
+            .chip {
+                border: 1px solid var(--border, #2d3343);
+                background: var(--content, #1b1f2a);
+                color: var(--muted-foreground, #9ca3af);
+                border-radius: 999px;
+                padding: 4px 11px;
+                font-size: 12px;
+                font-weight: 500;
+                cursor: pointer;
+                transition:
+                    background-color 140ms ease,
+                    color 140ms ease,
+                    border-color 140ms ease;
+                white-space: nowrap;
+            }
+
+            .chip:hover {
+                border-color: var(--primary, #60a5fa);
+                color: var(--foreground, #f3f4f6);
+            }
+
+            .chip.active {
+                background: var(--primary, #3b82f6);
+                border-color: var(--primary, #3b82f6);
+                color: var(--primary-foreground, #ffffff);
+            }
+
+            .segmented {
+                display: inline-flex;
+                align-items: center;
+                padding: 2px;
+                border-radius: 999px;
+                border: 1px solid var(--border, #2d3343);
+                background: var(--content, #1b1f2a);
+                gap: 2px;
+            }
+
+            .segmented button {
+                border: none;
+                background: transparent;
+                color: var(--muted-foreground, #9ca3af);
+                border-radius: 999px;
+                padding: 3px 10px;
+                font-size: 12px;
+                font-weight: 500;
+                cursor: pointer;
+                white-space: nowrap;
+                transition:
+                    background-color 140ms ease,
+                    color 140ms ease;
+            }
+
+            .segmented button.active {
+                background: var(--primary, #3b82f6);
+                color: var(--primary-foreground, #ffffff);
+            }
+
+            .table-wrap {
+                width: 100%;
+                overflow-x: auto;
+                border-radius: 12px;
+                border: 1px solid var(--border, #2d3343);
+                background: var(--card, #161922);
+            }
+
+            table.metrics-table {
+                width: 100%;
+                min-width: 1240px;
+                border-collapse: separate;
+                border-spacing: 0;
+                text-align: left;
+            }
+
+            table.metrics-table thead th {
+                position: sticky;
+                top: 0;
+                z-index: 2;
+                background: var(--sidebar, #131620);
+                color: var(--muted-foreground, #9ca3af);
+                font-size: 12px;
+                font-weight: 600;
+                letter-spacing: 0.01em;
+                padding: 11px 12px;
+                border-bottom: 1px solid var(--border, #2d3343);
+                vertical-align: bottom;
+                white-space: nowrap;
+            }
+
+            table.metrics-table thead th .th-sub {
+                display: block;
+                font-size: 12px;
+                font-weight: 400;
+                color: var(--placeholder, #6b7280);
+                margin-top: 2px;
+            }
+
+            table.metrics-table tbody tr {
+                transition: background-color 120ms ease;
+            }
+
+            table.metrics-table tbody tr:nth-child(even) td {
+                background: color-mix(in srgb, var(--content, #1b1f2a) 45%, transparent);
+            }
+
+            table.metrics-table tbody tr:hover td {
+                background: color-mix(in srgb, var(--accent, #252b3b) 42%, transparent);
+            }
+
+            table.metrics-table tbody td {
+                padding: 10px 12px;
+                border-bottom: 1px solid var(--card-border, #262b38);
+                vertical-align: top;
+            }
+
+            table.metrics-table tbody tr:last-child td {
+                border-bottom: none;
+            }
+
+            .metric-list {
+                list-style: none;
+                margin: 0;
+                padding: 0;
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+            }
+
+            .metric-row {
+                display: grid;
+                grid-template-columns: 64px 1fr;
+                align-items: start;
+                gap: 8px;
+                padding-bottom: 5px;
+                border-bottom: 1px dashed color-mix(in srgb, var(--card-border, #262b38) 80%, transparent);
+            }
+
+            .metric-row.wide-label {
+                grid-template-columns: 74px 1fr;
+            }
+
+            .metric-row:last-child {
+                border-bottom: none;
+                padding-bottom: 0;
+            }
+
+            .m-key {
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                font-size: 12px;
+                font-weight: 500;
+                color: var(--muted-foreground, #9ca3af);
+                white-space: nowrap;
+                padding-top: 1px;
+            }
+
+            .m-dot {
+                width: 6px;
+                height: 6px;
+                border-radius: 999px;
+                flex-shrink: 0;
+                background: var(--border, #4b5563);
+            }
+
+            .dot-cold {
+                background: var(--chart-1, #38bdf8);
+            }
+            .dot-b1 {
+                background: var(--chart-2, #818cf8);
+            }
+            .dot-warm {
+                background: var(--success, #22c55e);
+            }
+            .dot-zig {
+                background: var(--chart-3, #c084fc);
+            }
+            .dot-exec {
+                background: var(--chart-4, #fb923c);
+            }
+            .dot-bin {
+                background: var(--chart-5, #2dd4bf);
+            }
+            .dot-miss {
+                background: var(--warning, #f59e0b);
+            }
+
+            .part-list {
+                list-style: none;
+                margin: 0;
+                padding: 0;
+                display: flex;
+                flex-direction: column;
+                gap: 3px;
+            }
+
+            .part-item {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr) 74px;
+                align-items: center;
+                gap: 6px;
+            }
+
+            .part-val {
+                font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+                font-variant-numeric: tabular-nums;
+                font-size: 12px;
+                color: var(--foreground, #e5e7eb);
+                text-align: right;
+                white-space: nowrap;
+            }
+
+            .part-note {
+                font-size: 12px;
+                color: var(--muted-foreground, #9ca3af);
+                text-align: right;
+            }
+
+            .delta-pill {
+                display: inline-flex;
+                align-items: center;
+                justify-content: flex-end;
+                gap: 2px;
+                padding: 1px 6px;
+                border-radius: 5px;
+                font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+                font-variant-numeric: tabular-nums;
+                font-size: 12px;
+                font-weight: 600;
+                line-height: 1.25;
+                white-space: nowrap;
+                width: 100%;
+            }
+
+            .delta-pill svg {
+                width: 11px;
+                height: 11px;
+                flex-shrink: 0;
+            }
+
+            .delta-down {
+                color: var(--success, #22c55e);
+                background: color-mix(in srgb, var(--success, #22c55e) 14%, transparent);
+            }
+
+            .delta-up {
+                color: var(--error, #ef4444);
+                background: color-mix(in srgb, var(--error, #ef4444) 14%, transparent);
+            }
+
+            .delta-flat {
+                color: var(--muted-foreground, #9ca3af);
+                background: color-mix(in srgb, var(--border, #4b5563) 35%, transparent);
+            }
+
+            .delta-base {
+                color: var(--placeholder, #6b7280);
+                background: transparent;
+                font-weight: 400;
+                font-family: inherit;
+            }
+
+            .wave-badge {
+                display: inline-flex;
+                align-items: center;
+                font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+                font-weight: 700;
+                font-size: 13px;
+                color: var(--foreground, #f3f4f6);
+            }
+
+            .phase-tag {
+                display: inline-block;
+                padding: 1px 7px;
+                border-radius: 999px;
+                font-size: 12px;
+                font-weight: 500;
+                border: 1px solid var(--card-border, #262b38);
+                background: var(--content, #1b1f2a);
+                color: var(--muted-foreground, #9ca3af);
+            }
+
+            .phase-tag.p0 {
+                background: color-mix(in srgb, var(--primary, #3b82f6) 15%, transparent);
+                border-color: color-mix(in srgb, var(--primary, #3b82f6) 35%, transparent);
+                color: var(--primary, #60a5fa);
+            }
+
+            .phase-tag.milestone {
+                background: color-mix(in srgb, var(--success, #22c55e) 15%, transparent);
+                border-color: color-mix(in srgb, var(--success, #22c55e) 35%, transparent);
+                color: var(--success, #22c55e);
+            }
+
+            .badge-miss {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                padding: 1px 7px;
+                border-radius: 6px;
+                font-size: 12px;
+                font-weight: 600;
+                background: color-mix(in srgb, var(--warning, #f59e0b) 16%, transparent);
+                border: 1px solid color-mix(in srgb, var(--warning, #f59e0b) 38%, transparent);
+                color: var(--warning, #f59e0b);
+            }
+
+            .badge-pass {
+                display: inline-flex;
+                align-items: center;
+                padding: 2px 8px;
+                border-radius: 6px;
+                font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+                font-size: 12px;
+                font-weight: 600;
+                background: color-mix(in srgb, var(--success, #22c55e) 14%, transparent);
+                border: 1px solid color-mix(in srgb, var(--success, #22c55e) 35%, transparent);
+                color: var(--success, #22c55e);
+                white-space: nowrap;
+            }
+
+            .scope-list {
+                list-style: none;
+                margin: 4px 0 0 0;
+                padding: 0;
+                display: flex;
+                flex-direction: column;
+                gap: 2px;
+                color: var(--muted-foreground, #9ca3af);
+                font-size: 12px;
+            }
+
+            .scope-list li {
+                position: relative;
+                padding-left: 10px;
+            }
+
+            .scope-list li::before {
+                content: '';
+                position: absolute;
+                left: 0;
+                top: 7px;
+                width: 4px;
+                height: 4px;
+                border-radius: 999px;
+                background: var(--placeholder, #6b7280);
+            }
+
+            .col-highlight {
+                background: color-mix(in srgb, var(--warning, #f59e0b) 5%, transparent);
+            }
+
+            .health-banner {
+                background: var(--card, #161922);
+                border: 1px solid var(--card-border, #262b38);
+                border-radius: 10px;
+                padding: 12px 14px;
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+            }
+
+            .health-banner.drift {
+                border-color: color-mix(in srgb, var(--error, #ef4444) 45%, var(--card-border, #262b38));
+            }
+
+            .health-banner.healthy {
+                border-color: color-mix(in srgb, var(--success, #22c55e) 38%, var(--card-border, #262b38));
+            }
+
+            .badge-drift {
+                display: inline-flex;
+                align-items: center;
+                padding: 2px 8px;
+                border-radius: 6px;
+                font-size: 12px;
+                font-weight: 600;
+                background: color-mix(in srgb, var(--error, #ef4444) 16%, transparent);
+                border: 1px solid color-mix(in srgb, var(--error, #ef4444) 40%, transparent);
+                color: var(--error, #ef4444);
+                white-space: nowrap;
+            }
+        </style>
+    </head>
+    <body class="p-4 sm:p-6 antialiased">
+        <div class="max-w-[1520px] mx-auto space-y-4">
+            <header class="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[var(--border)]">
+                <div class="space-y-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h1
+                            id="pageTitle"
+                            class="text-base sm:text-lg font-semibold tracking-tight text-[var(--foreground)]"
+                        >
+                            zray 分波端到端性能与 RSS 指标看板
+                        </h1>
+                        <span id="cycleBadge" class="phase-tag p0">当前健康检查周期</span>
+                        <span class="phase-tag">ReleaseSmall · -Dgenerated-partitions=4</span>
+                    </div>
+                    <p id="pageMeta" class="text-xs text-[var(--muted-foreground)]"></p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <div id="compareSwitch" class="segmented" role="group" aria-label="增减百分比对比基准">
+                        <button type="button" class="active" data-compare="prev">对比上一已测波次</button>
+                        <button type="button" data-compare="baseline">对比最早基线</button>
+                    </div>
+                    <button id="sortBtn" type="button" class="chip">排序：最新波次在前 ↓</button>
+                </div>
+            </header>
+
+            <section id="healthSection" class="hidden"></section>
+            <section id="kpiStrip" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"></section>
+
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div id="filterBar" class="flex items-center gap-2 overflow-x-auto pb-1">
+                    <button type="button" class="chip active" data-filter="all">
+                        全部波次 (<span id="cnt-all">0</span>)
+                    </button>
+                    <button type="button" class="chip" data-filter="recent5">近期 5 波</button>
+                    <button type="button" class="chip" data-filter="p0">P0 生命周期</button>
+                    <button type="button" class="chip" data-filter="fullbin">含完整 zray→bin</button>
+                    <button type="button" class="chip" data-filter="missing">存在 zray→bin 缺口</button>
+                </div>
+                <div class="flex flex-wrap items-center gap-3 text-xs text-[var(--muted-foreground)]">
+                    <span class="inline-flex items-center gap-1.5"><span class="m-dot dot-cold"></span>全冷空缓存</span>
+                    <span class="inline-flex items-center gap-1.5"><span class="m-dot dot-b1"></span>B1 暖工具链</span>
+                    <span class="inline-flex items-center gap-1.5"
+                        ><span class="m-dot dot-warm"></span>热缓存 / 增量</span
+                    >
+                    <span class="inline-flex items-center gap-1.5"
+                        ><span class="m-dot dot-miss"></span>未测 / 未记</span
+                    >
+                    <span class="inline-flex items-center gap-1 text-[var(--success)] font-medium">↓ 下降(优)</span>
+                    <span class="inline-flex items-center gap-1 text-[var(--error)] font-medium">↑ 上升(增)</span>
+                </div>
+            </div>
+
+            <div class="table-wrap">
+                <table class="metrics-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 190px">
+                                波次 &amp; 变更焦点
+                                <span class="th-sub">阶段标签与关键改动</span>
+                            </th>
+                            <th style="width: 215px">
+                                产物体积
+                                <span class="th-sub">bootstrap / calc · 环比%</span>
+                            </th>
+                            <th style="width: 285px">
+                                zray → .zig
+                                <span class="th-sub">smoke / main / execution · 环比%</span>
+                            </th>
+                            <th style="width: 295px">
+                                zray → bin（用户程序）
+                                <span class="th-sub">zxc build calc.zx · 环比%</span>
+                            </th>
+                            <th style="width: 275px">
+                                zray → bin（编译器自举）
+                                <span class="th-sub">bin/zxc-bootstrap · 环比%</span>
+                            </th>
+                            <th style="width: 120px">
+                                验收状态
+                                <span class="th-sub">合约 / 不动点</span>
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <script>
+            const PERF_PAYLOAD = /*__PERF_PAYLOAD__*/ null
+
+            const ARROW_UP_SVG =
+                '<svg viewBox="0 0 12 12" fill="none" aria-hidden="true">' +
+                '<path d="M6 2.25V9.75M6 2.25L2.75 5.5M6 2.25L9.25 5.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>' +
+                '</svg>'
+
+            const ARROW_DOWN_SVG =
+                '<svg viewBox="0 0 12 12" fill="none" aria-hidden="true">' +
+                '<path d="M6 9.75V2.25M6 9.75L2.75 6.5M6 9.75L9.25 6.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>' +
+                '</svg>'
+
+            const FLAT_SVG =
+                '<svg viewBox="0 0 12 12" fill="none" aria-hidden="true">' +
+                '<path d="M2.5 6H9.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' +
+                '</svg>'
+
+            let active_filter = 'all'
+            let compare_mode = 'prev'
+            let desc_order = true
+
+            function escapeHtml(text) {
+                return String(text)
+                    .replaceAll('&', '&amp;')
+                    .replaceAll('<', '&lt;')
+                    .replaceAll('>', '&gt;')
+                    .replaceAll('"', '&quot;')
+            }
+
+            function hasMissingBin(wave) {
+                return [...wave.user_bin, ...wave.boot_bin].some(row => row.missing)
+            }
+
+            function renderDeltaBadge(part) {
+                const delta = compare_mode === 'baseline' ? part.baseline_delta : part.prev_delta
+                if (!delta) {
+                    return '<span class="delta-pill delta-base" title="该指标首次实测基线">基线</span>'
+                }
+                const cls =
+                    delta.direction === 'down' ? 'delta-down' : delta.direction === 'up' ? 'delta-up' : 'delta-flat'
+                const icon =
+                    delta.direction === 'down' ? ARROW_DOWN_SVG : delta.direction === 'up' ? ARROW_UP_SVG : FLAT_SVG
+                const tip = `对比 ${delta.compare_wave} (${delta.compare_text})`
+                return `<span class="delta-pill ${cls}" title="${escapeHtml(tip)}">${icon}<span>${escapeHtml(delta.formatted)}</span></span>`
+            }
+
+            function renderMetricList(rows, wide_label) {
+                const items_html = rows
+                    .map(row => {
+                        const dot_cls = row.missing ? 'dot-miss' : row.dot || 'dot-zig'
+                        if (row.missing) {
+                            return (
+                                `<li class="metric-row ${wide_label ? 'wide-label' : ''}">` +
+                                `<span class="m-key"><span class="m-dot ${dot_cls}"></span>${escapeHtml(row.key)}</span>` +
+                                `<div class="flex justify-end"><span class="badge-miss">${escapeHtml(row.raw_text)}</span></div>` +
+                                `</li>`
+                            )
+                        }
+
+                        const parts_html = row.parts
+                            .map(
+                                part =>
+                                    `<li class="part-item">` +
+                                    `<span class="part-val">${escapeHtml(part.text)}</span>` +
+                                    `${renderDeltaBadge(part)}` +
+                                    `</li>`
+                            )
+                            .join('')
+
+                        const note_html = row.note ? `<li class="part-note">${escapeHtml(row.note)}</li>` : ''
+
+                        return (
+                            `<li class="metric-row ${wide_label ? 'wide-label' : ''}">` +
+                            `<span class="m-key"><span class="m-dot ${dot_cls}"></span>${escapeHtml(row.key)}</span>` +
+                            `<ul class="part-list">${parts_html}${note_html}</ul>` +
+                            `</li>`
+                        )
+                    })
+                    .join('')
+
+                return `<ul class="metric-list">${items_html}</ul>`
+            }
+
+            function findRow(rows, series) {
+                return rows.find(item => item.series === series && !item.missing) || null
+            }
+
+            function renderKpiPart(label, dot, row, part_index) {
+                if (!row || !row.parts[part_index]) {
+                    return (
+                        `<li class="kpi-item">` +
+                        `<span class="m-key"><span class="m-dot dot-miss"></span>${escapeHtml(label)}</span>` +
+                        `<div class="flex justify-end"><span class="badge-miss">未测</span></div>` +
+                        `</li>`
+                    )
+                }
+                const part = row.parts[part_index]
+                return (
+                    `<li class="kpi-item">` +
+                    `<span class="m-key"><span class="m-dot ${dot}"></span>${escapeHtml(label)}</span>` +
+                    `<div class="part-item"><span class="part-val">${escapeHtml(part.text)}</span>${renderDeltaBadge(part)}</div>` +
+                    `</li>`
+                )
+            }
+
+            function renderKpis(waves, cycle) {
+                const latest = waves[waves.length - 1]
+                if (!latest) return
+
+                const missing_boot_streak =
+                    cycle && typeof cycle.missing_boot_streak === 'number'
+                        ? cycle.missing_boot_streak
+                        : (() => {
+                              let count = 0
+                              for (let i = waves.length - 1; i >= 0; i -= 1) {
+                                  if (waves[i].boot_bin.every(row => row.missing)) count += 1
+                                  else break
+                              }
+                              return count
+                          })()
+
+                const last_boot_wave =
+                    (cycle && cycle.last_boot_wave) || [...waves].reverse().find(w => w.boot_bin.some(r => !r.missing))
+                const latest_main = findRow(latest.to_zig, 'to_zig:main')
+                const latest_exec = findRow(latest.to_zig, 'to_zig:exec')
+                const latest_smoke = findRow(latest.to_zig, 'to_zig:smoke')
+                const latest_user_cold = findRow(latest.user_bin, 'user_bin:cold')
+                const latest_user_b1 = findRow(latest.user_bin, 'user_bin:b1')
+                const latest_boot_cold = last_boot_wave ? findRow(last_boot_wave.boot_bin, 'boot_bin:cold') : null
+                const latest_bin = findRow(latest.bins, 'bins:bootstrap')
+                const latest_calc = findRow(latest.bins, 'bins:calc')
+
+                const html = `
+        <div class="kpi-card">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-[var(--muted-foreground)]">zray → .zig（${escapeHtml(latest.wave)}）</span>
+            <span class="phase-tag milestone">红线 ≤ 12s / 1200MB</span>
+          </div>
+          <ul class="kpi-list">
+            ${renderKpiPart('smoke 耗时', 'dot-zig', latest_smoke || latest_main, 0)}
+            ${renderKpiPart('main 冷 RSS', 'dot-cold', latest_main, 1)}
+            ${renderKpiPart('exec 冷 RSS', 'dot-exec', latest_exec, 1)}
+          </ul>
+        </div>
+        <div class="kpi-card">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-[var(--muted-foreground)]">zray → bin 用户程序</span>
+            <span class="phase-tag">zxc build calc.zx</span>
+          </div>
+          <ul class="kpi-list">
+            ${renderKpiPart('全冷耗时', 'dot-cold', latest_user_cold, 0)}
+            ${renderKpiPart('全冷 RSS', 'dot-cold', latest_user_cold, 1)}
+            ${renderKpiPart('B1 耗时', 'dot-b1', latest_user_b1, 0)}
+          </ul>
+        </div>
+        <div class="kpi-card">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-[var(--muted-foreground)]">zray → bin 自举构建</span>
+            ${
+                missing_boot_streak > 0
+                    ? `<span class="badge-miss">连续 ${missing_boot_streak} 波未测</span>`
+                    : '<span class="phase-tag milestone">最新已测</span>'
+            }
+          </div>
+          <ul class="kpi-list">
+            ${renderKpiPart(`${last_boot_wave ? last_boot_wave.wave : ''} 全冷耗时`, 'dot-cold', latest_boot_cold, 0)}
+            ${renderKpiPart(`${last_boot_wave ? last_boot_wave.wave : ''} 全冷 RSS`, 'dot-cold', latest_boot_cold, 1)}
+            <li class="kpi-item">
+              <span class="m-key"><span class="m-dot ${missing_boot_streak > 0 ? 'dot-miss' : 'dot-warm'}"></span>当前状态</span>
+              <div class="flex justify-end">${
+                  missing_boot_streak > 0
+                      ? `<span class="badge-miss">${escapeHtml(latest.wave)} 未测</span>`
+                      : '<span class="badge-pass">已覆盖</span>'
+              }</div>
+            </li>
+          </ul>
+        </div>
+        <div class="kpi-card">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-[var(--muted-foreground)]">产物体积与验收</span>
+            <span class="badge-pass">${escapeHtml(latest.status[latest.status.length - 1] || 'PASS')}</span>
+          </div>
+          <ul class="kpi-list">
+            ${renderKpiPart('bootstrap', 'dot-bin', latest_bin, 0)}
+            ${renderKpiPart('calc 二进制', 'dot-bin', latest_calc, 0)}
+            <li class="kpi-item">
+              <span class="m-key"><span class="m-dot dot-warm"></span>不动点</span>
+              <span class="part-val">${escapeHtml(latest.status[0] || 'PASS')}</span>
+            </li>
+          </ul>
+        </div>
+      `
+
+                document.getElementById('kpiStrip').innerHTML = html
+            }
+
+            function filterWaves(waves) {
+                const sorted_asc = waves.slice().sort((a, b) => a.id - b.id)
+                const recent_cutoff = sorted_asc.length >= 5 ? sorted_asc[sorted_asc.length - 5].id : 0
+
+                return waves.filter(wave => {
+                    if (active_filter === 'recent5') return wave.id >= recent_cutoff
+                    if (active_filter === 'p0') return wave.phase === 'p0'
+                    if (active_filter === 'fullbin') return !hasMissingBin(wave)
+                    if (active_filter === 'missing') return hasMissingBin(wave)
+                    return true
+                })
+            }
+
+            function renderHealth(health) {
+                const container = document.getElementById('healthSection')
+                if (!health) {
+                    container.className = 'hidden'
+                    container.innerHTML = ''
+                    return
+                }
+
+                const is_drift = health.status === 'drift'
+                const badge = is_drift
+                    ? '<span class="badge-drift">发现跑偏 · 已触发纠偏</span>'
+                    : '<span class="badge-pass">巡检健康 · 正常运行</span>'
+
+                const buildBlock = (title, items) => {
+                    if (!Array.isArray(items) || items.length === 0) return ''
+                    const rows = items.map(item => `<li>${escapeHtml(item)}</li>`).join('')
+                    return (
+                        `<div class="space-y-1">` +
+                        `<div class="text-xs font-semibold text-[var(--muted-foreground)]">${escapeHtml(title)}</div>` +
+                        `<ul class="scope-list">${rows}</ul>` +
+                        `</div>`
+                    )
+                }
+
+                const blocks = [
+                    buildBlock('已核验用户最新指令', health.user_directives),
+                    buildBlock('巡检核查发现', health.findings),
+                    buildBlock('已执行纠偏 / 处置', health.actions)
+                ].filter(Boolean)
+
+                container.className = `health-banner ${is_drift ? 'drift' : 'healthy'}`
+                container.innerHTML =
+                    `<div class="flex flex-wrap items-center justify-between gap-2">` +
+                    `<div class="flex flex-wrap items-center gap-2">` +
+                    `${badge}` +
+                    (health.session_id
+                        ? `<span class="text-xs text-[var(--muted-foreground)]">目标会话：<code class="text-[var(--code-foreground)]">${escapeHtml(health.session_id)}</code></span>`
+                        : '') +
+                    `</div>` +
+                    (health.summary
+                        ? `<span class="text-xs font-medium text-[var(--foreground)]">${escapeHtml(health.summary)}</span>`
+                        : '') +
+                    `</div>` +
+                    (blocks.length > 0
+                        ? `<div class="grid grid-cols-1 md:grid-cols-${Math.min(blocks.length, 3)} gap-3 pt-2 border-t border-[var(--card-border)]">${blocks.join('')}</div>`
+                        : '')
+            }
+
+            function formatCommitTime(iso) {
+                if (!iso) return ''
+                const date = new Date(iso)
+                if (Number.isNaN(date.getTime())) return ''
+                const pad = n => String(n).padStart(2, '0')
+                return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+            }
+
+            function render() {
+                const waves = PERF_PAYLOAD && Array.isArray(PERF_PAYLOAD.waves) ? PERF_PAYLOAD.waves : []
+                const cycle = PERF_PAYLOAD && PERF_PAYLOAD.cycle ? PERF_PAYLOAD.cycle : null
+                const first_wave = waves[0]?.wave || 'W0'
+                const last_wave = waves[waves.length - 1]?.wave || 'W0'
+                const range_title = first_wave === last_wave ? first_wave : `${first_wave} – ${last_wave}`
+
+                document.getElementById('pageTitle').textContent =
+                    `zray 分波端到端性能与 RSS 指标看板（${range_title}）`
+                document.getElementById('cycleBadge').textContent = cycle ? cycle.label : `共 ${waves.length} 波`
+                document.getElementById('pageMeta').innerHTML =
+                    `生成时间：<code class="text-[var(--code-foreground)]">${escapeHtml(PERF_PAYLOAD.generated_at)}</code> · ` +
+                    `Git HEAD：<code class="text-[var(--code-foreground)]">${escapeHtml(PERF_PAYLOAD.git_head)}</code>` +
+                    (cycle
+                        ? ` · 历史总波次：<code class="text-[var(--code-foreground)]">${cycle.total_waves_in_history}</code>`
+                        : '') +
+                    ` · 数据来源：<code class="text-[var(--code-foreground)]">${escapeHtml(PERF_PAYLOAD.source_docs.join(' / '))}</code>`
+
+                document.getElementById('cnt-all').textContent = String(waves.length)
+                document
+                    .querySelectorAll('#filterBar button[data-filter="recent5"], #filterBar button[data-filter="p0"]')
+                    .forEach(btn => {
+                        btn.style.display = waves.length <= 5 ? 'none' : ''
+                    })
+                renderHealth(PERF_PAYLOAD ? PERF_PAYLOAD.health : null)
+                renderKpis(waves, cycle)
+
+                const visible = filterWaves(waves)
+                    .slice()
+                    .sort((a, b) => (desc_order ? b.id - a.id : a.id - b.id))
+
+                const tbody = document.getElementById('tableBody')
+                tbody.innerHTML = visible
+                    .map(wave => {
+                        const tag_cls = wave.phase === 'p0' ? 'p0' : wave.phase === 'milestone' ? 'milestone' : ''
+                        const commit_label = formatCommitTime(wave.committed_at)
+                        const notes_html = wave.notes.map(note => `<li>${escapeHtml(note)}</li>`).join('')
+                        const status_html = wave.status
+                            .map((item, idx) =>
+                                idx === 0
+                                    ? `<li><span class="badge-pass">${escapeHtml(item)}</span></li>`
+                                    : `<li class="text-xs text-[var(--muted-foreground)]">${escapeHtml(item)}</li>`
+                            )
+                            .join('')
+                        const boot_miss_cls = wave.boot_bin.every(row => row.missing) ? 'col-highlight' : ''
+
+                        return `
+            <tr>
+              <td>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="wave-badge">${escapeHtml(wave.wave)}</span>
+                  <span class="phase-tag ${tag_cls}">${escapeHtml(wave.phase_label)}</span>
+                </div>
+                ${commit_label ? `<div class="text-xs text-[var(--placeholder)] mt-0.5 font-mono">${escapeHtml(commit_label)}</div>` : ''}
+                <div class="text-xs font-medium text-[var(--foreground)] mt-1">${escapeHtml(wave.title)}</div>
+                <ul class="scope-list">${notes_html}</ul>
+              </td>
+              <td>${renderMetricList(wave.bins, true)}</td>
+              <td>${renderMetricList(wave.to_zig, false)}</td>
+              <td>${renderMetricList(wave.user_bin, false)}</td>
+              <td class="${boot_miss_cls}">${renderMetricList(wave.boot_bin, true)}</td>
+              <td><ul class="metric-list" style="gap: 6px;">${status_html}</ul></td>
+            </tr>
+          `
+                    })
+                    .join('')
+            }
+
+            document.getElementById('filterBar').addEventListener('click', event => {
+                const btn = event.target.closest('button[data-filter]')
+                if (!btn) return
+                active_filter = btn.dataset.filter
+                document.querySelectorAll('#filterBar .chip').forEach(el => {
+                    el.classList.toggle('active', el === btn)
+                })
+                render()
+            })
+
+            document.getElementById('compareSwitch').addEventListener('click', event => {
+                const btn = event.target.closest('button[data-compare]')
+                if (!btn) return
+                compare_mode = btn.dataset.compare
+                document.querySelectorAll('#compareSwitch button').forEach(el => {
+                    el.classList.toggle('active', el === btn)
+                })
+                render()
+            })
+
+            document.getElementById('sortBtn').addEventListener('click', () => {
+                desc_order = !desc_order
+                document.getElementById('sortBtn').textContent = desc_order
+                    ? '排序：最新波次在前 ↓'
+                    : '排序：按时间升序 ↑'
+                render()
+            })
+
+            render()
+        </script>
+    </body>
+</html>

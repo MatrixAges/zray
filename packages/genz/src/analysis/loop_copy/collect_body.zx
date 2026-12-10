@@ -6,7 +6,7 @@ import analyzeLoop from "../string_append/analyze_loop"
 import collectSites from "../string_append/collect_sites"
 import aliasWitness from "./alias_witness"
 import inspectExpr from "./inspect_expr"
-import { WarningKind } from "./model"
+import { ConflictReason, WarningKind } from "./model"
 import seedFrames from "./seed_frames"
 
 import type { Control } from "core/control_table/model"
@@ -21,9 +21,11 @@ export type Input = {
     expressions: Expressions,
     control: Control,
     plan: PlanView,
+    written: bool[][],
     root_block: u32,
     fn_index?: u32,
-    warnings: Warning[]
+    warnings: Warning[],
+    include_non_loop: bool
 }
 
 export type Output = Warning[]
@@ -70,15 +72,20 @@ export default function (in: Input): Output {
                     state.visited[idx] = true
                     const kind = in.expressions.kinds[idx]
 
-                    if (frame.loop_body != null) {
+                    if (frame.loop_body != null || in.include_non_loop) {
                         const warn = inspectExpr({
                             types: in.types,
                             symbols: in.symbols,
                             expressions: in.expressions,
+                            control: in.control,
                             plan: in.plan,
+                            written: in.written,
+                            root_block: in.root_block,
+                            loop_expr: frame.loop_expr,
                             loop_body: frame.loop_body,
                             expr_id: frame.expr,
-                            fn_index: in.fn_index
+                            fn_index: in.fn_index,
+                            include_non_loop: in.include_non_loop
                         })
 
                         if (warn != null) {
@@ -153,8 +160,16 @@ export default function (in: Input): Output {
                                         _ => empty_u64
                                     }
 
+                                    const str_reason = match {
+                                        witness.found =>
+                                            ConflictReason.AliasBinding,
+                                        _ => ConflictReason.SharedStorage
+                                    }
+
                                     w.warnings = w.warnings.push({
                                         kind: WarningKind.StringAppend,
+                                        reason: str_reason,
+                                        in_loop: true,
                                         target_name: `${sym_label}.${site.field_name}`,
                                         span_start,
                                         span_end,
@@ -171,14 +186,17 @@ export default function (in: Input): Output {
 
                         state.stack = state.stack.push({
                             expr: iter_initial,
+                            loop_expr: frame.loop_expr,
                             loop_body: frame.loop_body
                         })[0]
                         state.stack = state.stack.push({
                             expr: iter_cond,
+                            loop_expr: frame.expr,
                             loop_body: iter_body
                         })[0]
                         state.stack = state.stack.push({
                             expr: iter_body,
+                            loop_expr: frame.expr,
                             loop_body: iter_body
                         })[0]
                     } else {
@@ -195,6 +213,7 @@ export default function (in: Input): Output {
                             next: k => {
                                 k.items = k.items.push({
                                     expr: kids[k.pos],
+                                    loop_expr: frame.loop_expr,
                                     loop_body: frame.loop_body
                                 })[0]
                                 k.pos += 1

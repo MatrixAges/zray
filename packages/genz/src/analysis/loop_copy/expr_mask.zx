@@ -1,0 +1,66 @@
+import integers from "std:integer"
+
+import children from "../ir/children"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    root: u32
+}
+
+export type Output = bool[]
+
+/// Returns a boolean mask marking every expression reachable inside `in.root`.
+export default function (in: Input): Output {
+    const count = in.expressions.kinds.length
+    const empty: bool[] = []
+
+    const mask = loop(empty, {
+        while: s => s.length < count,
+        next: s => {
+            s = s.push(false)[0]
+        },
+        return: s => s
+    })
+
+    return loop({
+        stack: [in.root],
+        mask,
+        expressions: in.expressions
+    }, {
+        while: s => s.stack.length != 0,
+        next: s => {
+            const popped = s.stack.pop()
+            const id_opt = popped[1]
+
+            s.stack = popped[0]
+
+            if (id_opt != null) {
+                const idx = integers.widen(id_opt)
+
+                if (idx < count && !s.mask[idx]) {
+                    s.mask[idx] = true
+                    const kids = children({
+                        table: s.expressions,
+                        id: idx
+                    })
+
+                    s.stack = loop({
+                        pos: 0,
+                        stack: s.stack,
+                        kids
+                    }, {
+                        while: k => k.pos < k.kids.length,
+                        next: k => {
+                            k.stack = k.stack.push(k.kids[k.pos])[0]
+                            k.pos += 1
+                        },
+                        return: k => k.stack
+                    })
+                }
+            }
+        },
+        return: s => s.mask
+    })
+}

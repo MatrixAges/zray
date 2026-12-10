@@ -1,0 +1,99 @@
+import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import controlBindings from "./control_bindings"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { BindingsState } from "./control_bindings"
+
+export type Input = {
+    control: Control,
+    expressions: Expressions,
+    root_block: u32,
+    symbol_count: u64
+}
+
+export type Output = BindingsState
+
+/// Collects locally bound symbols and their RHS expressions from `in.control` and `in.expressions`.
+export default function (in: Input): Output {
+    const ctrl = controlBindings(in.pick([
+        "control",
+        "root_block",
+        "symbol_count"
+    ]))
+
+    return loop({
+        idx: 0,
+        is_local: ctrl.is_local,
+        has_rhs: ctrl.has_rhs,
+        rhs: ctrl.rhs
+    }, {
+        while: st => st.idx < in.expressions.kinds.length,
+        next: st => {
+            const kind = in.expressions.kinds[st.idx]
+            const lhs = integers.widen(in.expressions.lhs[st.idx])
+
+            if (kind == ExpressionKind.Iteration) {
+                const cs = integers.widen(in.expressions.extra[lhs + 1])
+                const ps = integers.widen(in.expressions.extra[lhs + 2])
+                const init_expr = in.expressions.extra[lhs]
+
+                if (cs < in.symbol_count) {
+                    st.is_local[cs] = true
+                    st.has_rhs[cs] = true
+                    st.rhs[cs] = init_expr
+                }
+
+                if (ps < in.symbol_count) {
+                    st.is_local[ps] = true
+                    st.has_rhs[ps] = true
+                    st.rhs[ps] = init_expr
+                }
+            } else if (kind == ExpressionKind.Scope) {
+                const bc = integers.widen(in.expressions.rhs[st.idx])
+
+                const so = loop({
+                    pos: 0,
+                    is_local: st.is_local,
+                    has_rhs: st.has_rhs,
+                    rhs: st.rhs
+                }, {
+                    while: k => k.pos < bc,
+                    next: k => {
+                        const sym = decodeOptional(
+                            in.expressions.extra[lhs + 1 + k.pos]
+                        )
+
+                        if (
+                            sym != null &&
+                                integers.widen(sym) < in.symbol_count
+                        ) {
+                            const si = integers.widen(sym)
+
+                            k.is_local[si] = true
+                            k.has_rhs[si] = true
+                            k.rhs[si] = in.expressions.extra[lhs + 1 + bc + k.pos]
+                        }
+
+                        k.pos += 1
+                    },
+                    return: k => k
+                })
+
+                st.is_local = so.is_local
+                st.has_rhs = so.has_rhs
+                st.rhs = so.rhs
+            }
+
+            st.idx += 1
+        },
+        return: st => ({
+            is_local: st.is_local,
+            has_rhs: st.has_rhs,
+            rhs: st.rhs
+        })
+    })
+}

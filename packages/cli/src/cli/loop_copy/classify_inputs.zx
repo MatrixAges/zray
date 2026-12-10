@@ -28,11 +28,13 @@ export default function (in: Input): Output {
             const raw = bytes.fromText(path)
             const has_zx = raw.length >= 3 &&
                 bytes.startsWithText(raw, raw.length - 3, ".zx")
+            const has_rx = raw.length >= 3 &&
+                bytes.startsWithText(raw, raw.length - 3, ".rx")
             const [err, info] = try stat(path)
 
             if (err == null && info.kind == Kind.Directory) {
                 s.dirs = s.dirs.push(path)[0]
-            } else if (has_zx) {
+            } else if (has_zx || has_rx) {
                 s.files = s.files.push(path)[0]
             } else if (in.strict) {
                 s.rejected_input = path

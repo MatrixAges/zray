@@ -1,0 +1,142 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Symbols } from "core/symbol_table/model"
+
+export type Input = {
+    symbols: Symbols,
+    expressions: Expressions,
+    in_op_subtree: bool[],
+    op_span_end: u64,
+    related: u32[],
+    root_field?: u32
+}
+
+export type Output = {
+    found: bool,
+    name: string,
+    span_start: u64
+}
+
+/// Finds the earliest expression after `in.op_span_end` (outside `in.in_op_subtree`) that
+/// reads any binding in `in.related` (respecting `in.root_field` when set on `in.related[0]`).
+export default function (in: Input): Output {
+    const count = in.expressions.kinds.length
+    const empty_bools: bool[] = []
+
+    const other_field_base = loop(empty_bools, {
+        while: m => m.length < count,
+        next: m => {
+            m = m.push(false)[0]
+        },
+        return: m => m
+    })
+
+    const excluded = match {
+        in.root_field != null => loop({
+            idx: 0,
+            mask: other_field_base,
+            target_field: in.root_field
+        }, {
+            while: s => s.idx < count,
+            next: s => {
+                if (
+                    in.expressions.kinds[s.idx] == ExpressionKind.Field &&
+                        in.expressions.rhs[s.idx] != s.target_field
+                ) {
+                    const base = integers.widen(in.expressions.lhs[s.idx])
+
+                    if (base < count) {
+                        s.mask[base] = true
+                    }
+                }
+
+                s.idx += 1
+            },
+            return: s => s.mask
+        }),
+        _ => other_field_base
+    }
+
+    const zero_u64: u64 = 0
+
+    return loop({
+        idx: 0,
+        found: false,
+        name: "",
+        span_start: zero_u64
+    }, {
+        while: s => s.idx < count,
+        next: s => {
+            if (!in.in_op_subtree[s.idx] && !excluded[s.idx]) {
+                const span_ok = s.idx * 2 + 1 < in.expressions.spans.length
+                const e_start = span_ok ? in.expressions.spans[s.idx * 2] : zero_u64
+
+                const later = e_start != 0 && e_start >= in.op_span_end
+                const earlier_hit = !s.found || e_start < s.span_start
+
+                if (later && earlier_hit) {
+                    const kind = in.expressions.kinds[s.idx]
+                    const sym_opt: u32? = match kind {
+                        ExpressionKind.Reference => match {
+                            in.root_field == null ||
+                                in.expressions.lhs[s.idx] != in.related[0] =>
+                                in.expressions.lhs[s.idx],
+                            _ => null
+                        },
+                        ExpressionKind.Field => match {
+                            in.root_field != null &&
+                                in.expressions.rhs[s.idx] == in.root_field &&
+                                in.expressions
+                                .kinds[integers.widen(
+                                    in.expressions.lhs[s.idx]
+                                )] ==
+                                ExpressionKind.Reference =>
+                                in.expressions
+                                .lhs[integers.widen(
+                                    in.expressions.lhs[s.idx]
+                                )],
+                            _ => null
+                        },
+                        _ => null
+                    }
+
+                    if (sym_opt != null) {
+                        const hit = loop({
+                            r: 0,
+                            ok: false
+                        }, {
+                            while: c => !c.ok && c.r < in.related.length,
+                            next: c => {
+                                c.ok = in.related[c.r] == sym_opt
+                                c.r += 1
+                            },
+                            return: c => c.ok
+                        })
+
+                        if (hit) {
+                            const si = integers.widen(sym_opt)
+                            const raw = match {
+                                si < in.symbols.names.length =>
+                                    in.symbols.names[si],
+                                _ => ""
+                            }
+
+                            s.found = true
+                            s.name = raw.length != 0 ? raw : "value"
+                            s.span_start = e_start
+                        }
+                    }
+                }
+            }
+
+            s.idx += 1
+        },
+        return: s => ({
+            found: s.found,
+            name: s.name,
+            span_start: s.span_start
+        })
+    })
+}

@@ -4,12 +4,13 @@ import type { PlanView } from "./model"
 
 export type Input = {
     plan: PlanView,
-    target_id: u64
+    target_id: u64,
+    slot_offset: u64
 }
 
 export type Output = bool
 
-/// Returns whether the uniqueness plan records a transfer bit for `in.target_id`.
+/// Returns whether the uniqueness plan records a transfer bit for `in.target_id` at `in.slot_offset`.
 export default function (in: Input): Output {
     if (
         in.plan.slot_first.length == 0 ||
@@ -21,11 +22,14 @@ export default function (in: Input): Output {
     const first_slot = in.plan.slot_first[in.target_id]
     const end_slot = in.plan.slot_first[in.target_id + 1]
 
-    if (end_slot <= first_slot) {
+    if (
+        end_slot <= first_slot ||
+            in.slot_offset >= integers.widen(end_slot - first_slot)
+    ) {
         return false
     }
 
-    const bit = integers.widen(first_slot - in.plan.slot_first[0])
+    const bit = integers.widen(first_slot - in.plan.slot_first[0]) + in.slot_offset
     const word = bit / 64
 
     if (word >= in.plan.transfers.length) {

@@ -1,0 +1,198 @@
+import integers from "std:integer"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import isTransferred from "./is_transferred"
+import { ConflictReason, WarningKind } from "./model"
+import resolveName from "./resolve_name"
+import subsequentWitness from "./subsequent_witness"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { PlanView, Warning } from "./model"
+
+export type Input = {
+    types: TypeTable,
+    symbols: Symbols,
+    expressions: Expressions,
+    control: Control,
+    plan: PlanView,
+    written: bool[][],
+    root_block: u32,
+    loop_expr?: u32,
+    loop_body?: u32,
+    expr_id: u32,
+    fn_index?: u32
+}
+
+export type Output = Warning?
+
+    /// Checks whether a `Call` expression passes a shared/non-transferred argument to a mutating slot.
+export default function (in: Input): Output {
+    const id = integers.widen(in.expr_id)
+    const lhs = integers.widen(in.expressions.lhs[id])
+    const callee = integers.widen(in.expressions.extra[lhs])
+    const arg_expr = in.expressions.extra[lhs + 1]
+
+    if (callee >= in.written.length) {
+        return null
+    }
+
+    const arg_idx = integers.widen(arg_expr)
+
+    if (
+        in.expressions.kinds[arg_idx] == ExpressionKind.Unary &&
+            decodeUnaryOperator(in.expressions.rhs[arg_idx]) ==
+            UnaryOperator.Copy
+    ) {
+        return null
+    }
+
+    const cal_written = in.written[callee]
+
+    const bad_slot = loop({
+        slot: 0,
+        found: false,
+        value: 0
+    }, {
+        while: s => !s.found && s.slot < cal_written.length,
+        next: s => {
+            if (
+                cal_written[s.slot] &&
+                    !isTransferred({
+                        plan: in.plan,
+                        target_id: arg_idx,
+                        slot_offset: s.slot
+                    })
+            ) {
+                s.found = true
+                s.value = s.slot
+            } else {
+                s.slot += 1
+            }
+        },
+        return: s => s
+    })
+
+    if (!bad_slot.found) {
+        return null
+    }
+
+    const offender = match in.expressions.kinds[arg_idx] {
+        ExpressionKind.Object => loop({
+            obj_lhs: integers.widen(in.expressions.lhs[arg_idx]),
+            obj_count: integers.widen(in.expressions.rhs[arg_idx]),
+            pos: 0,
+            found: false,
+            expr: arg_expr
+        }, {
+            while: f => !f.found && f.pos < f.obj_count,
+            next: f => {
+                const fe =
+                    in.expressions.extra[f.obj_lhs + 1 + f.obj_count + f.pos]
+                const fe_i = integers.widen(fe)
+                const fe_tk = kind(
+                    in.types.kinds[integers.widen(
+                        in.expressions.types[fe_i]
+                    )]
+                )
+                const has_agg = (
+                    - fe_tk == Kind.List
+                    - or fe_tk == Kind.Map
+                    - or fe_tk == Kind.Set
+                    - or fe_tk == Kind.Object
+                    - or fe_tk == Kind.Tuple
+                    - or fe_tk == Kind.Optional
+                    - or fe_tk == Kind.TaggedUnion
+                )
+                const fe_copy =
+                    in.expressions.kinds[fe_i] == ExpressionKind.Unary &&
+                    decodeUnaryOperator(in.expressions.rhs[fe_i]) ==
+                    UnaryOperator.Copy
+
+                const not_transferred = !isTransferred({
+                    plan: in.plan,
+                    target_id: fe_i,
+                    slot_offset: 0
+                })
+                const candidate = has_agg && !fe_copy
+
+                if (candidate && not_transferred) {
+                    f.found = true
+                    f.expr = fe
+                } else {
+                    f.pos += 1
+                }
+            },
+            return: f => f.expr
+        }),
+        _ => arg_expr
+    }
+
+    const off_i = integers.widen(offender)
+    const off_kind = in.expressions.kinds[off_i]
+    const empty_u32: u32? = null
+
+    const has_root = match off_kind {
+        ExpressionKind.Reference => true,
+        ExpressionKind.Field =>
+            in.expressions.kinds[integers.widen(in.expressions.lhs[off_i])] ==
+            ExpressionKind.Reference,
+        _ => false
+    }
+
+    const witness = match {
+        has_root => subsequentWitness({
+            symbols: in.symbols,
+            expressions: in.expressions,
+            control: in.control,
+            root_block: in.root_block,
+            loop_expr: in.loop_expr,
+            loop_body: in.loop_body,
+            root_symbol: match off_kind {
+                ExpressionKind.Reference => in.expressions.lhs[off_i],
+                _ => in.expressions.lhs[integers.widen(
+                    in.expressions.lhs[off_i]
+                )]
+            },
+            root_field: match off_kind {
+                ExpressionKind.Reference => empty_u32,
+                _ => in.expressions.rhs[off_i]
+            },
+            op_expr_id: in.expr_id
+        }),
+        _ => ({
+            reason: ConflictReason.SharedStorage,
+            found: false,
+            name: "",
+            span_start: 0
+        })
+    }
+
+    const span_valid = id * 2 + 1 < in.expressions.spans.length
+    const span_start = span_valid ? in.expressions.spans[id * 2] : 0
+    const span_end = span_valid ? in.expressions.spans[id * 2 + 1] : 0
+    const empty_str: string? = null
+    const empty_u64: u64? = null
+
+    return {
+        kind: WarningKind.MutatingCall,
+        reason: witness.reason,
+        in_loop: in.loop_body != null,
+        target_name: resolveName({
+            types: in.types,
+            symbols: in.symbols,
+            expressions: in.expressions,
+            expr_id: offender
+        }),
+        span_start,
+        span_end,
+        alias_name: witness.found ? witness.name : empty_str,
+        alias_span_start: witness.found ? witness.span_start : empty_u64,
+        function_index: in.fn_index
+    }
+}

@@ -11,7 +11,7 @@ fn collectFiles(io: std.Io, allocator: std.mem.Allocator, options: Options, stri
     const collected = try @import("cli_source").loop_copy_collect.executeIn(allocator, .{ .inputs = raw_inputs, .strict = strict }, io);
 
     if (collected.rejected_input) |bad| {
-        try stderr.print("{s}: unsupported input for check; expected .zx source or directory\n", .{bad});
+        try stderr.print("{s}: unsupported input for check; expected .zx or .rx source or directory\n", .{bad});
         try stderr.flush();
 
         return null;
@@ -20,8 +20,8 @@ fn collectFiles(io: std.Io, allocator: std.mem.Allocator, options: Options, stri
     return collected.files;
 }
 
-/// Executes `zxc check` across one or more `.zx` files or directories, running semantic checking
-/// and emitting `warning[perf-loop-copy]` diagnostics when `options.warn_loop_copy` is set.
+/// Executes `zxc check` across one or more `.zx`/`.rx` files or directories, running semantic checking
+/// and emitting `warning[perf-loop-copy]` / `error[ownership-conflict]` diagnostics when enabled.
 pub fn runCheck(io: std.Io, backing: std.mem.Allocator, options: Options, stderr: *std.Io.Writer) !bool {
     var arena = std.heap.ArenaAllocator.init(backing);
 
@@ -33,15 +33,15 @@ pub fn runCheck(io: std.Io, backing: std.mem.Allocator, options: Options, stderr
 
     var all_ok = true;
 
-    for (files) |file_path| { if (!try inspectFile(io, backing, file_path, options.project, options.warn_loop_copy, true, stderr)) all_ok = false; }
+    for (files) |file_path| { if (!try inspectFile(io, backing, file_path, options.project, options.warn_loop_copy, options.check_ownership, true, stderr)) all_ok = false; }
     try stderr.flush();
 
     return all_ok;
 }
 
-/// Emits `--warn-loop-copy` diagnostics for all `.zx` inputs processed by syntax linting.
+/// Emits `--warn-loop-copy` / `--check-ownership` diagnostics for all inputs processed by syntax linting.
 pub fn reportForInputs(io: std.Io, backing: std.mem.Allocator, options: Options, stderr: *std.Io.Writer) !void {
-    if (!options.warn_loop_copy) return;
+    if (!options.warn_loop_copy and !options.check_ownership) return;
 
     var arena = std.heap.ArenaAllocator.init(backing);
 
@@ -49,20 +49,20 @@ pub fn reportForInputs(io: std.Io, backing: std.mem.Allocator, options: Options,
 
     const files = (try collectFiles(io, arena.allocator(), options, false, stderr)).?;
 
-    for (files) |file_path| _ = try inspectFile(io, backing, file_path, options.project, true, false, stderr);
+    for (files) |file_path| _ = try inspectFile(io, backing, file_path, options.project, options.warn_loop_copy, options.check_ownership, false, stderr);
     try stderr.flush();
 }
 
-/// Emits `--warn-loop-copy` diagnostics for a single `.zx` source file after semantic checks succeed.
-pub fn reportForSource(io: std.Io, backing: std.mem.Allocator, path: []const u8, project_path: ?[]const u8, stderr: *std.Io.Writer) !void {
-    if (!std.mem.endsWith(u8, path, ".zx")) return;
+/// Emits `--warn-loop-copy` / `--check-ownership` diagnostics for a single source file after semantic checks succeed.
+pub fn reportForSource(io: std.Io, backing: std.mem.Allocator, path: []const u8, project_path: ?[]const u8, emit_loop_copy: bool, check_ownership: bool, stderr: *std.Io.Writer) !void {
+    if (!std.mem.endsWith(u8, path, ".zx") and !std.mem.endsWith(u8, path, ".rx")) return;
 
-    _ = try inspectFile(io, backing, path, project_path, true, false, stderr);
+    _ = try inspectFile(io, backing, path, project_path, emit_loop_copy, check_ownership, false, stderr);
 
     try stderr.flush();
 }
 
-fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project_path: ?[]const u8, emit_loop_copy: bool, report_errors: bool, stderr: *std.Io.Writer) !bool {
+fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project_path: ?[]const u8, emit_loop_copy: bool, check_ownership: bool, report_errors: bool, stderr: *std.Io.Writer) !bool {
     var arena = std.heap.ArenaAllocator.init(backing);
 
     defer arena.deinit();
@@ -85,7 +85,7 @@ fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project
     const resolved_entry = try std.fs.path.resolve(allocator, &.{ cwd, path });
     var project_opts = loaded.project;
 
-    if (std.mem.endsWith(u8, path, ".zx")) project_opts.entry = resolved_entry;
+    if (std.mem.endsWith(u8, path, ".zx") or std.mem.endsWith(u8, path, ".rx")) project_opts.entry = resolved_entry;
 
     const entry_read = sources.readText(io, allocator, project_opts.entry, null) catch |err| {
         if (report_errors) try stderr.print("{s}: read failed ({s})\n", .{ path, @errorName(err) });
@@ -124,15 +124,25 @@ fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project
             return false;
         },
         .ir => |program| {
-            if (!emit_loop_copy) return true;
+            if (!emit_loop_copy and !check_ownership) return true;
 
             var exported_ids: std.ArrayList(zx.ir.FunctionId) = .empty;
 
             for (analyzed.public_functions) |item| if (item.id) |fn_id| try exported_ids.append(allocator, fn_id);
 
-            const warnings = try compiler.loop_copy.analyze(allocator, backing, program, exported_ids.items);
+            if (emit_loop_copy) {
+                const warnings = try compiler.loop_copy.analyze(allocator, backing, program, exported_ids.items);
 
-            for (warnings) |warning| try compiler.loop_copy.formatWarning(stderr, path, entry_read.source, warning);
+                for (warnings) |warning| try compiler.loop_copy.formatWarning(stderr, path, entry_read.source, warning);
+            }
+
+            if (check_ownership) {
+                const conflicts = try compiler.loop_copy.analyzeOwnershipConflicts(allocator, backing, program, exported_ids.items);
+
+                for (conflicts) |conflict| try compiler.loop_copy.formatConflict(stderr, path, entry_read.source, conflict);
+
+                return conflicts.len == 0;
+            }
 
             return true;
         },

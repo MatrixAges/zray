@@ -1,7 +1,12 @@
 import integers from "std:integer"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeOptional from "core/expression_table/decode/optional"
-import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
 
 import crosses from "../../order/crosses_concurrent"
 import { Definition } from "../../order/model"
@@ -196,6 +201,9 @@ export default function qualify(in: Input): Output {
                         expressions
                         .extra[offset + 1]
                 })
+        case ExpressionKind.Unary:
+            return decodeUnaryOperator(expressions.rhs[node]) ==
+                UnaryOperator.Copy
         case ExpressionKind.Capture:
             return false
         case ExpressionKind.Task:

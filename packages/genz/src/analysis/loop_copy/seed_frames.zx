@@ -47,11 +47,13 @@ export default function (in: Input): Output {
                         if (sk == StatementKind.Evaluate) {
                             s.frames = s.frames.push({
                                 expr: in.control.evaluations[pl],
+                                loop_expr: none_body,
                                 loop_body: none_body
                             })[0]
                         } else if (sk == StatementKind.Constant) {
                             s.frames = s.frames.push({
                                 expr: in.control.constant_values[pl],
+                                loop_expr: none_body,
                                 loop_body: none_body
                             })[0]
                         } else if (sk == StatementKind.Parallel) {
@@ -69,6 +71,7 @@ export default function (in: Input): Output {
                                 next: ps => {
                                     ps.frames = ps.frames.push({
                                         expr: in.control.parallel_values[ps.p],
+                                        loop_expr: none_body,
                                         loop_body: none_body
                                     })[0]
                                     ps.p += 1
@@ -78,11 +81,13 @@ export default function (in: Input): Output {
                         } else if (sk == StatementKind.Destructure) {
                             s.frames = s.frames.push({
                                 expr: in.control.destructure_values[pl],
+                                loop_expr: none_body,
                                 loop_body: none_body
                             })[0]
                         } else if (sk == StatementKind.Branch) {
                             s.frames = s.frames.push({
                                 expr: in.control.branch_conditions[pl],
+                                loop_expr: none_body,
                                 loop_body: none_body
                             })[0]
                             s.block_stack =
@@ -92,6 +97,7 @@ export default function (in: Input): Output {
                         } else if (sk == StatementKind.Switch) {
                             s.frames = s.frames.push({
                                 expr: in.control.selection_subjects[pl],
+                                loop_expr: none_body,
                                 loop_body: none_body
                             })[0]
                             const c_first =
@@ -113,6 +119,7 @@ export default function (in: Input): Output {
                                     if (cv != null) {
                                         sw.frames = sw.frames.push({
                                             expr: cv,
+                                            loop_expr: none_body,
                                             loop_body: none_body
                                         })[0]
                                     }
@@ -133,6 +140,7 @@ export default function (in: Input): Output {
                         } else if (sk == StatementKind.StoreSet) {
                             s.frames = s.frames.push({
                                 expr: in.control.setter_values[pl],
+                                loop_expr: none_body,
                                 loop_body: none_body
                             })[0]
                         } else if (sk == StatementKind.Result) {
@@ -141,6 +149,7 @@ export default function (in: Input): Output {
                             if (rv != null) {
                                 s.frames = s.frames.push({
                                     expr: rv,
+                                    loop_expr: none_body,
                                     loop_body: none_body
                                 })[0]
                             }

@@ -18,11 +18,22 @@ export enum WarningKind {
     MapDelete,
     SetAdd,
     SetDelete,
-    StringAppend
+    StringAppend,
+    MutatingCall
+}
+
+export enum ConflictReason {
+    SubsequentRef,
+    AliasBinding,
+    LoopCapture,
+    BorrowedInput,
+    SharedStorage
 }
 
 export type Warning = {
     kind: WarningKind,
+    reason: ConflictReason,
+    in_loop: bool,
     target_name: string,
     span_start: u64,
     span_end: u64,
@@ -39,6 +50,7 @@ export type PlanView = {
 
 export type Frame = {
     expr: u32,
+    loop_expr?: u32,
     loop_body?: u32
 }
 
@@ -51,11 +63,14 @@ export type AnalyzeInput = {
     entry_plan: PlanView,
     functions: FunctionTable,
     function_symbols: Symbols[],
-    function_plans: PlanView[]
+    function_plans: PlanView[],
+    written: bool[][],
+    include_non_loop: bool
 }
 
 export type FormatInput = {
     path: string,
     source: string,
-    warning: Warning
+    warning: Warning,
+    strict: bool
 }

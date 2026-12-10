@@ -1,0 +1,96 @@
+import integers from "std:integer"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    expr_id: u32,
+    related: u32[],
+    root_field?: u32
+}
+
+export type Output = bool
+
+/// Returns whether `in.expr_id` derives from or aliases a symbol in `in.related`.
+export default function (in: Input): Output {
+    const base_idx = loop({
+        cur: integers.widen(in.expr_id),
+        steps: 0
+    }, {
+        while: u => u.steps < 8,
+        next: u => {
+            const k = in.expressions.kinds[u.cur]
+
+            if (k == ExpressionKind.ListOperation) {
+                const f = integers.widen(in.expressions.lhs[u.cur])
+                const ck = decodeCollectionKind(in.expressions.extra[f])
+
+                if (ck == CollectionKind.Slice) {
+                    u.cur = integers.widen(in.expressions.extra[f + 1])
+                    u.steps += 1
+                } else {
+                    u.steps = 8
+                }
+            } else if (
+                k == ExpressionKind.OptionalValue || k == ExpressionKind.Some
+            ) {
+                u.cur = integers.widen(in.expressions.lhs[u.cur])
+                u.steps += 1
+            } else if (k == ExpressionKind.Call) {
+                const f = integers.widen(in.expressions.lhs[u.cur])
+
+                u.cur = integers.widen(in.expressions.extra[f + 1])
+                u.steps += 1
+            } else {
+                u.steps = 8
+            }
+        },
+        return: u => u.cur
+    })
+
+    const b_kind = in.expressions.kinds[base_idx]
+
+    if (b_kind == ExpressionKind.Reference) {
+        const sym = in.expressions.lhs[base_idx]
+
+        return (in.root_field == null || sym != in.related[0]) && loop({
+            r: 0,
+            hit: false
+        }, {
+            while: c => !c.hit && c.r < in.related.length,
+            next: c => {
+                c.hit = in.related[c.r] == sym
+                c.r += 1
+            },
+            return: c => c.hit
+        })
+    }
+
+    const is_field = b_kind == ExpressionKind.Field
+    const has_rf = in.root_field != null
+    const eq_field = has_rf && in.expressions.rhs[base_idx] == in.root_field
+
+    if (is_field && eq_field) {
+        const tgt = integers.widen(in.expressions.lhs[base_idx])
+
+        if (in.expressions.kinds[tgt] == ExpressionKind.Reference) {
+            const sym = in.expressions.lhs[tgt]
+
+            return loop({
+                r: 0,
+                hit: false
+            }, {
+                while: c => !c.hit && c.r < in.related.length,
+                next: c => {
+                    c.hit = in.related[c.r] == sym
+                    c.r += 1
+                },
+                return: c => c.hit
+            })
+        }
+    }
+
+    return false
+}

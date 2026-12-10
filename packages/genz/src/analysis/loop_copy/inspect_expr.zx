@@ -1,11 +1,16 @@
 import integers from "std:integer"
-import { ExpressionKind } from "core/expression_table/kinds"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 
 import aliasWitness from "./alias_witness"
 import classifyExpr from "./classify_expr"
+import inspectCall from "./inspect_call"
 import isTransferred from "./is_transferred"
+import { ConflictReason } from "./model"
 import resolveName from "./resolve_name"
+import subsequentWitness from "./subsequent_witness"
 
+import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Symbols } from "core/symbol_table/model"
 import type { Table as TypeTable } from "core/type_table/model"
@@ -15,18 +20,48 @@ export type Input = {
     types: TypeTable,
     symbols: Symbols,
     expressions: Expressions,
+    control: Control,
     plan: PlanView,
-    loop_body: u32,
+    written: bool[][],
+    root_block: u32,
+    loop_expr?: u32,
+    loop_body?: u32,
     expr_id: u32,
-    fn_index?: u32
+    fn_index?: u32,
+    include_non_loop: bool
 }
 
 export type Output = Warning?
 
-    /// Inspects an expression inside a loop body and emits a `perf-loop-copy` warning when a
-    /// collection operation, update, filter, or same-type map degrades to copying.
+    /// Inspects an expression for loop copies or ownership-conflict implicit COW sites.
 export default function (in: Input): Output {
     const id = integers.widen(in.expr_id)
+    const kind = in.expressions.kinds[id]
+
+    if (kind == ExpressionKind.Call) {
+        if (!in.include_non_loop) {
+            return null
+        }
+
+        return inspectCall(in.pick([
+            "types",
+            "symbols",
+            "expressions",
+            "control",
+            "plan",
+            "written",
+            "root_block",
+            "loop_expr",
+            "loop_body",
+            "expr_id",
+            "fn_index"
+        ]))
+    }
+
+    if (!in.include_non_loop && in.loop_body == null) {
+        return null
+    }
+
     const zero_u64: u64 = 0
 
     const raw_flags = match {
@@ -45,13 +80,24 @@ export default function (in: Input): Output {
     }
 
     const t_idx = integers.widen(classified.target)
+    const zero_offset: u64 = 0
 
     const transferred = isTransferred({
         plan: in.plan,
-        target_id: t_idx
+        target_id: t_idx,
+        slot_offset: zero_offset
     })
 
-    if (classified.in_place && transferred) {
+    if (in.include_non_loop) {
+        const is_copy =
+            in.expressions.kinds[t_idx] == ExpressionKind.Unary &&
+            decodeUnaryOperator(in.expressions.rhs[t_idx]) ==
+            UnaryOperator.Copy
+
+        if (is_copy || transferred) {
+            return null
+        }
+    } else if (classified.in_place && transferred) {
         return null
     }
 
@@ -76,8 +122,8 @@ export default function (in: Input): Output {
         _ => in.expressions.rhs[t_idx]
     }
 
-    const witness = match {
-        has_root => aliasWitness({
+    const aw = match {
+        !in.include_non_loop && has_root && in.loop_body != null => aliasWitness({
             symbols: in.symbols,
             expressions: in.expressions,
             scope_expr: in.loop_body,
@@ -92,6 +138,32 @@ export default function (in: Input): Output {
         })
     }
 
+    const witness = match {
+        in.include_non_loop && has_root => subsequentWitness({
+            symbols: in.symbols,
+            expressions: in.expressions,
+            control: in.control,
+            root_block: in.root_block,
+            loop_expr: in.loop_expr,
+            loop_body: in.loop_body,
+            root_symbol,
+            root_field,
+            op_expr_id: in.expr_id
+        }),
+        aw.found => {
+            reason: ConflictReason.AliasBinding,
+            found: true,
+            name: aw.name,
+            span_start: aw.span_start
+        },
+        _ => {
+            reason: ConflictReason.SharedStorage,
+            found: false,
+            name: "",
+            span_start: 0
+        }
+    }
+
     const span_valid = id * 2 + 1 < in.expressions.spans.length
     const span_start = span_valid ? in.expressions.spans[id * 2] : 0
     const span_end = span_valid ? in.expressions.spans[id * 2 + 1] : 0
@@ -100,6 +172,8 @@ export default function (in: Input): Output {
 
     return {
         kind: classified.warn_kind,
+        reason: witness.reason,
+        in_loop: in.loop_body != null,
         target_name: resolveName({
             types: in.types,
             symbols: in.symbols,

@@ -12,8 +12,9 @@ export default function (in: Input): Output {
     const format_only = in.check || in.write
     const style_command = format || lint
     const unsupported_loop_copy = format || hardware || verify
+    const diag_flag = in.warn_loop_copy || in.check_ownership
 
-    if (in.warn_loop_copy && unsupported_loop_copy) {
+    if (diag_flag && unsupported_loop_copy) {
         return false
     }
 

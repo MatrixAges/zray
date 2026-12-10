@@ -20,9 +20,11 @@ export default function (in: Input): Output {
             expressions: in.body_expressions,
             control: in.body_control,
             plan: in.entry_plan,
+            written: in.written,
             root_block: in.body_root,
             fn_index: none_fn,
-            warnings: empty_warnings
+            warnings: empty_warnings,
+            include_non_loop: in.include_non_loop
         }),
         _ => empty_warnings
     }
@@ -42,9 +44,11 @@ export default function (in: Input): Output {
                     expressions: in.functions.expressions[state.pos],
                     control: in.functions.control[state.pos],
                     plan: in.function_plans[state.pos],
+                    written: in.written,
                     root_block: root,
                     fn_index: integers.narrow(state.pos),
-                    warnings: state.warnings
+                    warnings: state.warnings,
+                    include_non_loop: in.include_non_loop
                 })
             }
 
