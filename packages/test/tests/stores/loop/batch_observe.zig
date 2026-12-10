@@ -12,7 +12,7 @@ pub fn execute(arena: *std.heap.ArenaAllocator, input: Input, request: anytype) 
     const first = request.store_0.*.first.ptr;
     const second = request.store_0.*.second.ptr;
     const rows = request.store_0.*.rows.ptr;
-    const claim = request.zxStoreClaim() orelse return error.MissingExecutionClaim;
+    const claim = @TypeOf(request.*).zx.storeClaim(request) orelse return error.MissingExecutionClaim;
 
     try std.testing.expectEqual(@as(usize, 3), claim.count());
 

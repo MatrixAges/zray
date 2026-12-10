@@ -5,7 +5,6 @@ import binary from "../../../ast/context/binary"
 import identifier from "../../../ast/context/identifier"
 import initialize from "../../../ast/context/initialize"
 import integer from "../../../ast/context/integer"
-import invoke from "../../../ast/context/method"
 import origin from "../../../ast/rows/origin"
 import statements from "../../../ast/statements/builder/initialize"
 import open from "../../../ast/statements/builder/open"
@@ -13,6 +12,7 @@ import { ExpressionsBinaryOperator as Op } from "../../../printer/model/expressi
 import { claim_method, prepared_method, resolve_method } from "../../store/claim/const"
 import { context_name } from "../../store/const"
 import hasMethod from "../../store/has_method"
+import invokeZx from "../../store/invoke_zx"
 import slotName from "../../store/retain_slot_name"
 import bind from "../../store/transaction/sparse_bind"
 import readValues from "./sparse_values"
@@ -92,11 +92,12 @@ export default function (in: Input): Output {
         right: resolve_support.id
     })
 
-    const available = invoke({
+    const available = invokeZx({
         state: enabled.state,
         target: receiver.id,
-        path: [claim_method],
-        arguments: []
+        method: claim_method,
+        arguments: [],
+        fallible: false
     })
 
     const capture = bytes.fromText("zx_claim")
@@ -116,14 +117,15 @@ export default function (in: Input): Output {
         value: integers.widen(edit.slot)
     })
 
-    const resolved = invoke({
+    const resolved = invokeZx({
         state: local_slot.state,
         target: receiver.id,
-        path: [resolve_method],
+        method: resolve_method,
         arguments: [
             local_slot.id,
             source
-        ]
+        ],
+        fallible: false
     })
 
     const supported = open(statements(bases.statement_base))

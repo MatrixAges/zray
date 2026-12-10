@@ -1,13 +1,13 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
 
-import builtin from "../../../ast/context/builtin"
 import field from "../../../ast/context/field"
 import identifier from "../../../ast/context/identifier"
+import primitive from "../../../ast/context/primitive"
 import result from "../../../ast/context/result"
 import declaration from "../../../ast/declarations/append_function"
 import append from "../../../ast/fields/append"
-import { ExpressionsBuiltinName } from "../../../printer/model/expressions"
+import { ExpressionsPrimitive } from "../../../printer/model/expressions"
 import optional from "../../allocator/optional_type"
 import capability from "../../allocator/scratch_backing"
 import { backing_method } from "../../allocator/scratch_names"
@@ -44,10 +44,9 @@ export default function (in: Input): Output {
         method_name
     })
 
-    const self_type = builtin({
+    const self_type = primitive({
         state: backing.state,
-        name: ExpressionsBuiltinName.This,
-        arguments: []
+        value: ExpressionsPrimitive.Anytype
     })
 
     const return_type = match {

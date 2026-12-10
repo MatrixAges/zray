@@ -19,7 +19,7 @@ test "generated Request reuses an exclusive column and detaches when its capacit
 
     const report = try request.execute(0);
 
-    try std.testing.expectEqual(null, request.zxStoreClaim());
+    try std.testing.expectEqual(null, @TypeOf(request).zx.storeClaim(&request));
     try std.testing.expect(report.before != report.first);
     try std.testing.expectEqual(report.first, report.after_write);
     try std.testing.expectEqual(report.first, report.after_append);

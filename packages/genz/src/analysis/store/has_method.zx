@@ -1,12 +1,19 @@
 import bytes from "std:bytes"
 
+import binary from "../../ast/context/binary"
+import boolean from "../../ast/context/boolean"
 import builtin from "../../ast/context/builtin"
-import call from "../../ast/context/call"
 import comptimeValue from "../../ast/context/comptime"
-import standard from "../../ast/context/standard_field"
+import conditional from "../../ast/context/conditional"
+import field from "../../ast/context/field"
 import text from "../../ast/context/text"
-import { ExpressionsBuiltinName, ExpressionsKind } from "../../printer/model/expressions"
-import { has_method_name, meta_name } from "./const"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName,
+    ExpressionsKind
+} from "../../printer/model/expressions"
+import { namespace_name } from "../runtime/const"
+import baseType from "./base_type"
 
 import type { State, Node as Output } from "../../ast/context/model"
 
@@ -17,38 +24,87 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
-    const callable = standard({
+    const base = baseType({
         state: in.state,
-        path: [
-            meta_name,
-            has_method_name
+        context: in.context
+    })
+
+    const base_info = builtin({
+        state: base.state,
+        name: ExpressionsBuiltinName.TypeInfo,
+        arguments: [base.id]
+    })
+
+    const struct_tag = text({
+        state: base_info.state,
+        kind: ExpressionsKind.EnumLiteral,
+        value: bytes.fromText("struct")
+    })
+
+    const is_struct = binary({
+        state: struct_tag.state,
+        operator: Op.Equal,
+        left: base_info.id,
+        right: struct_tag.id
+    })
+
+    const ns_name = text({
+        state: is_struct.state,
+        kind: ExpressionsKind.String,
+        value: bytes.fromText(namespace_name)
+    })
+
+    const has_ns = builtin({
+        state: ns_name.state,
+        name: ExpressionsBuiltinName.HasDecl,
+        arguments: [
+            base.id,
+            ns_name.id
         ]
     })
 
-    const context_type = builtin({
-        state: callable.state,
-        name: ExpressionsBuiltinName.TypeOf,
-        arguments: [in.context]
+    const ns = field({
+        state: has_ns.state,
+        target: base.id,
+        name: bytes.fromText(namespace_name)
     })
 
-    const name = text({
-        state: context_type.state,
+    const method_name = text({
+        state: ns.state,
         kind: ExpressionsKind.String,
         value: bytes.fromText(in.method)
     })
 
-    const supported = call({
-        state: name.state,
-        callee: callable.id,
+    const has_fn = builtin({
+        state: method_name.state,
+        name: ExpressionsBuiltinName.HasDecl,
         arguments: [
-            context_type.id,
-            name.id
-        ],
-        fallible: false
+            ns.id,
+            method_name.id
+        ]
+    })
+
+    const supported = binary({
+        state: has_fn.state,
+        operator: Op.LogicalAnd,
+        left: has_ns.id,
+        right: has_fn.id
+    })
+
+    const absent = boolean({
+        state: supported.state,
+        value: false
+    })
+
+    const guarded = conditional({
+        state: absent.state,
+        condition: is_struct.id,
+        yes: supported.id,
+        no: absent.id
     })
 
     return comptimeValue({
-        state: supported.state,
-        value: supported.id
+        state: guarded.state,
+        value: guarded.id
     })
 }

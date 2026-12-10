@@ -21,7 +21,7 @@ pub const Output = struct {
 };
 
 pub fn execute(arena: *std.heap.ArenaAllocator, _: Input, request: anytype) !Output {
-    const claim = request.zxStoreClaim() orelse return error.MissingExecutionClaim;
+    const claim = @TypeOf(request.*).zx.storeClaim(request) orelse return error.MissingExecutionClaim;
 
     try std.testing.expectEqual(@as(usize, 0), claim.count());
 

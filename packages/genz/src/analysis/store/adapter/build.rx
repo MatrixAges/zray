@@ -19,30 +19,16 @@
     <Call fn="context" />
     <Call fn="patch" />
 
-    <Task name="regular" out={$ctx.commit}>
-        <Call
-            fn="commit"
-            in={{
-                changes: $ctx.patch,
-                prepared: false
-            }}
-        />
-    </Task>
-
     <Task name="prepared" out={$ctx.commit}>
         <Call
             fn="commit"
             in={{
-                changes: {
-                    readable: $ctx.task.regular,
-                    patch: $ctx.patch.patch
-                },
+                changes: $ctx.patch,
                 prepared: true
             }}
         />
     </Task>
 
-    <Call fn="begin" />
     <Call fn="observe" />
     <Call fn="resolve_slot" />
     <Call fn="read_slot" />
@@ -67,6 +53,22 @@
         />
     </Task>
 
+    <Call fn="mark_zx" />
+
+    <Task name="regular" out={$ctx.commit}>
+        <Call
+            fn="commit"
+            in={{
+                changes: {
+                    readable: $ctx.mark_zx,
+                    patch: $ctx.patch.patch
+                },
+                prepared: false
+            }}
+        />
+    </Task>
+
+    <Call fn="begin" />
     <Call fn="finish" />
 
     <Call fn="../rows.requireAllocation" in={$ctx.finish.valid} />
@@ -106,17 +108,33 @@
         ]}
     />
 
-    <Call
-        fn="../rows.publishAstDeclarations"
-        in={[
-            $in.writer,
-            {
-                declaration: {
-                    functions: $ctx.finish.declarations
+    <Task name="functions" out={$ctx.publishAstDeclarations}>
+        <Call
+            fn="../rows.publishAstDeclarations"
+            in={[
+                $in.writer,
+                {
+                    declaration: {
+                        functions: $ctx.finish.declarations
+                    }
                 }
-            }
-        ]}
-    />
+            ]}
+        />
+    </Task>
+
+    <Task name="zx_namespace" out={$ctx.publishAstDeclarations}>
+        <Call
+            fn="../rows.publishAstDeclarations"
+            in={[
+                $in.writer,
+                {
+                    declaration: {
+                        module_constants: $ctx.finish.zx_namespace
+                    }
+                }
+            ]}
+        />
+    </Task>
 
     <Call
         fn="../rows.appendAstFields"

@@ -1,6 +1,6 @@
 import conditional from "../../../ast/context/conditional"
-import invoke from "../../../ast/context/method"
 import hasMethod from "../has_method"
+import invokeZx from "../invoke_zx"
 import { observe_method } from "./const"
 
 import type { State, Node as Output } from "../../../ast/context/model"
@@ -19,14 +19,15 @@ export default function (in: Input): Output {
         method: observe_method
     })
 
-    const observed = invoke({
+    const observed = invokeZx({
         state: support.state,
         target: in.receiver,
-        path: [observe_method],
+        method: observe_method,
         arguments: [
             in.slot,
             in.value
-        ]
+        ],
+        fallible: false
     })
 
     return conditional({

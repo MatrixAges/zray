@@ -7,7 +7,7 @@ import object from "../../../ast/context/object"
 import appendValues from "../../../ast/fields/append_values"
 import fresh from "../../../ast/fresh"
 import retainText from "../../../ast/rows/retain_text"
-import { context_prefix, block_prefix } from "./const"
+import { block_prefix, context_prefix } from "./const"
 import container from "./container"
 
 import type { Readable as Input, Output } from "./model"
@@ -104,6 +104,7 @@ export default function (in: Input): Output {
         variables: output.state.variables,
         fields: structure.state.fields,
         declarations: structure.state.declarations,
+        zx_namespace: structure.zx_namespace,
         root: output.id,
         serial: output.state.serial,
         valid: output.state.valid

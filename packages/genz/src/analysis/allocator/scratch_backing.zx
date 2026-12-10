@@ -1,7 +1,7 @@
 import conditional from "../../ast/context/conditional"
-import method from "../../ast/context/method"
 import nullValue from "../../ast/context/null_value"
 import hasMethod from "../store/has_method"
+import invokeZx from "../store/invoke_zx"
 import { backing_method } from "./scratch_names"
 
 import type { Node as Output, State } from "../../ast/context/model"
@@ -21,11 +21,12 @@ export default function (in: Input): Output {
         method: method_name
     })
 
-    const backing = method({
+    const backing = invokeZx({
         state: condition.state,
         target: in.context,
-        path: [method_name],
-        arguments: []
+        method: method_name,
+        arguments: [],
+        fallible: false
     })
 
     const missing = nullValue(backing.state)

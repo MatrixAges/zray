@@ -5,6 +5,7 @@ import identifier from "../../../../ast/context/identifier"
 import integer from "../../../../ast/context/integer"
 import invoke from "../../../../ast/context/method"
 import evaluate from "../../../../ast/statements/builder/evaluate"
+import { namespace_name } from "../../../runtime/const"
 import { apply_prepared_name, claim_field, prepared_name } from "../../claim/const"
 import invalidate from "../../claim/invalidate"
 
@@ -56,9 +57,13 @@ export default function (in: Input): Output {
 
     const applied = invoke({
         state: first.state,
-        target: state.self,
-        path: [apply_prepared_name],
+        target: state.request_type,
+        path: [
+            namespace_name,
+            apply_prepared_name
+        ],
         arguments: [
+            state.self,
             edits.id,
             first.id
         ]

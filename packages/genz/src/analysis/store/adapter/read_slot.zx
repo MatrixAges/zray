@@ -6,7 +6,6 @@ import builtin from "../../../ast/context/builtin"
 import conditional from "../../../ast/context/conditional"
 import field from "../../../ast/context/field"
 import identifier from "../../../ast/context/identifier"
-import invoke from "../../../ast/context/method"
 import primitive from "../../../ast/context/primitive"
 import result from "../../../ast/context/result"
 import index from "../../../ast/context/subscript"
@@ -20,6 +19,7 @@ import {
 import slots from "../begin/array"
 import { read_method, slot_parameter } from "../claim/const"
 import hasMethod from "../has_method"
+import invokeZx from "../invoke_zx"
 import retainSlotName from "../retain_slot_name"
 import { parent_name, self_name } from "./const"
 
@@ -140,11 +140,12 @@ export default function (in: Input): Output {
         index: slot.id
     })
 
-    const forwarded = invoke({
+    const forwarded = invokeZx({
         state: mapped.state,
         target: parent.id,
-        path: [read_method],
-        arguments: [mapped.id]
+        method: read_method,
+        arguments: [mapped.id],
+        fallible: false
     })
 
     const fallback = index({
@@ -166,10 +167,9 @@ export default function (in: Input): Output {
         no: fallback.id
     })
 
-    const self_type = builtin({
+    const self_type = primitive({
         state: resolved.state,
-        name: ExpressionsBuiltinName.This,
-        arguments: []
+        value: ExpressionsPrimitive.Anytype
     })
 
     const context = result({

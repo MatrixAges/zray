@@ -1,0 +1,42 @@
+import bytes from "std:bytes"
+
+import call from "../../ast/context/call"
+import field from "../../ast/context/field"
+import { namespace_name } from "../runtime/const"
+import baseType from "./base_type"
+
+import type { State, Node as Output } from "../../ast/context/model"
+
+export type Input = {
+    state: State,
+    target: u32,
+    method: string,
+    arguments: u32[],
+    fallible: bool
+}
+
+export default function (in: Input): Output {
+    const base = baseType({
+        state: in.state,
+        context: in.target
+    })
+
+    const ns = field({
+        state: base.state,
+        target: base.id,
+        name: bytes.fromText(namespace_name)
+    })
+
+    const callee = field({
+        state: ns.state,
+        target: ns.id,
+        name: bytes.fromText(in.method)
+    })
+
+    return call({
+        state: callee.state,
+        callee: callee.id,
+        arguments: [in.target].concat(in.arguments)[0],
+        fallible: in.fallible
+    })
+}

@@ -1,8 +1,8 @@
 import conditional from "../../../ast/context/conditional"
 import field from "../../../ast/context/field"
 import integer from "../../../ast/context/integer"
-import invoke from "../../../ast/context/method"
 import hasMethod from "../has_method"
+import invokeZx from "../invoke_zx"
 import retainSlotName from "../retain_slot_name"
 import { read_method } from "./const"
 
@@ -28,11 +28,12 @@ export default function (in: Input): Output {
         value: in.slot
     })
 
-    const fetched = invoke({
+    const fetched = invokeZx({
         state: index.state,
         target: in.context,
-        path: [read_method],
-        arguments: [index.id]
+        method: read_method,
+        arguments: [index.id],
+        fallible: false
     })
 
     const fallback = field({

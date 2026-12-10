@@ -1,17 +1,16 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
 
-import builtin from "../../../ast/context/builtin"
 import conditional from "../../../ast/context/conditional"
 import field from "../../../ast/context/field"
 import identifier from "../../../ast/context/identifier"
 import integer from "../../../ast/context/integer"
-import invoke from "../../../ast/context/method"
+import primitive from "../../../ast/context/primitive"
 import result from "../../../ast/context/result"
 import index from "../../../ast/context/subscript"
 import declaration from "../../../ast/declarations/append_function"
 import appendFields from "../../../ast/fields/append_values"
-import { ExpressionsBuiltinName } from "../../../printer/model/expressions"
+import { ExpressionsPrimitive } from "../../../printer/model/expressions"
 import slots from "../begin/array"
 import {
     resolve_method,
@@ -20,6 +19,7 @@ import {
 } from "../claim/const"
 import parameters from "../claim/slot_parameters"
 import hasMethod from "../has_method"
+import invokeZx from "../invoke_zx"
 import { parent_name, self_name } from "./const"
 
 import type { Readable as Input, Readable as Output } from "./model"
@@ -51,14 +51,15 @@ export default function (in: Input): Output {
         index: args.slot
     })
 
-    const resolved = invoke({
+    const resolved = invokeZx({
         state: slot.state,
         target: parent.id,
-        path: [resolve_method],
+        method: resolve_method,
         arguments: [
             slot.id,
             args.version
-        ]
+        ],
+        fallible: false
     })
 
     const supported = hasMethod({
@@ -79,10 +80,9 @@ export default function (in: Input): Output {
         no: missing.id
     })
 
-    const self_type = builtin({
+    const self_type = primitive({
         state: address.state,
-        name: ExpressionsBuiltinName.This,
-        arguments: []
+        value: ExpressionsPrimitive.Anytype
     })
 
     const context = result({

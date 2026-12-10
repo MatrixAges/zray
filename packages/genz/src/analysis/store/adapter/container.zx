@@ -1,8 +1,13 @@
+import bytes from "std:bytes"
 import integers from "std:integer"
 
+import appendConstant from "../../../ast/declarations/append_constant"
+import emptyConstants from "../../../ast/declarations/empty"
 import construct from "../../../ast/expressions/container"
+import { namespace_name } from "../../runtime/const"
 
-import type { State, Node as Output } from "./model"
+import type { Columns as Constants } from "../../../ast/declarations/model"
+import type { State, Node } from "./model"
 
 export type Input = {
     state: State,
@@ -10,31 +15,62 @@ export type Input = {
     count: u32
 }
 
+export type Output = Node & {
+    zx_namespace: Constants
+}
+
 export default function (in: Input): Output {
     const state = in.state
+    const declaration_base = state.source.declaration_base
+    const total = integers.narrow(state.declarations.tags.length)
+
+    const initial_expressions = {
+        ...state.context.expressions.pick([
+            "tags",
+            "offsets"
+        ]),
+        ...state.extra.pick([
+            "container_type_fields_start",
+            "container_type_fields_len",
+            "container_type_declarations_start",
+            "container_type_declarations_len"
+        ])
+    }
+
+    const zx_container = construct({
+        table: initial_expressions,
+        base: state.source.bases.expression_base,
+        fields_first: 0,
+        fields_count: 0,
+        declarations_first: declaration_base,
+        declarations_count: state.zx_count
+    })
+
+    const zx_declared = appendConstant({
+        table: emptyConstants({}),
+        value: {
+            name: bytes.fromText(namespace_name),
+            value: zx_container.id,
+            type_expr: null,
+            exported: true
+        }
+    })
 
     const value = construct({
-        table: {
-            ...state.context.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
-            ...state.extra.pick([
-                "container_type_fields_start",
-                "container_type_fields_len",
-                "container_type_declarations_start",
-                "container_type_declarations_len"
-            ])
-        },
+        table: zx_container.table,
         base: state.source.bases.expression_base,
         fields_first: in.first,
         fields_count: in.count,
-        declarations_first: state.source.declaration_base,
-        declarations_count: integers.narrow(state.declarations.tags.length)
+        declarations_first: declaration_base + state.zx_count,
+        declarations_count: total - state.zx_count + 1
     })
+
+    const containers_valid =
+        state.context.valid && zx_container.valid && zx_declared.valid
 
     return {
         id: value.id,
+        zx_namespace: zx_declared.table,
         state: {
             ...state,
             context: {
@@ -46,7 +82,7 @@ export default function (in: Input): Output {
                         "offsets"
                     ])
                 },
-                valid: state.context.valid && value.valid
+                valid: containers_valid && value.valid
             },
             extra: {
                 ...state.extra,

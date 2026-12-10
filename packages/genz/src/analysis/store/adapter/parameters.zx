@@ -15,7 +15,8 @@ import type { State } from "./model"
 export type Input = {
     state: State,
     name: u8[],
-    comptime_parameter: bool
+    comptime_parameter: bool,
+    self_any: bool
 }
 
 export type Output = {
@@ -24,11 +25,17 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const self = builtin({
-        state: in.state.context,
-        name: ExpressionsBuiltinName.This,
-        arguments: []
-    })
+    const self = match {
+        in.self_any => primitive({
+            state: in.state.context,
+            value: ExpressionsPrimitive.Anytype
+        }),
+        _ => builtin({
+            state: in.state.context,
+            name: ExpressionsBuiltinName.This,
+            arguments: []
+        })
+    }
 
     const value = primitive({
         state: self.state,

@@ -1,0 +1,66 @@
+import bytes from "std:bytes"
+
+import binary from "../../ast/context/binary"
+import builtin from "../../ast/context/builtin"
+import conditional from "../../ast/context/conditional"
+import standard from "../../ast/context/standard"
+import text from "../../ast/context/text"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName,
+    ExpressionsKind
+} from "../../printer/model/expressions"
+import { meta_name } from "./const"
+
+import type { State, Node } from "../../ast/context/model"
+
+export type Input = {
+    state: State,
+    context: u32
+}
+
+export type Output = Node
+
+export default function (in: Input): Output {
+    const context_type = builtin({
+        state: in.state,
+        name: ExpressionsBuiltinName.TypeOf,
+        arguments: [in.context]
+    })
+
+    const info = builtin({
+        state: context_type.state,
+        name: ExpressionsBuiltinName.TypeInfo,
+        arguments: [context_type.id]
+    })
+
+    const pointer_tag = text({
+        state: info.state,
+        kind: ExpressionsKind.EnumLiteral,
+        value: bytes.fromText("pointer")
+    })
+
+    const is_pointer = binary({
+        state: pointer_tag.state,
+        operator: Op.Equal,
+        left: info.id,
+        right: pointer_tag.id
+    })
+
+    const child = standard({
+        state: is_pointer.state,
+        path: [
+            meta_name,
+            "Child"
+        ],
+        arguments: [context_type.id],
+        fallible: false
+    })
+
+    return conditional({
+        state: child.state,
+        condition: is_pointer.id,
+        yes: child.id,
+        no: context_type.id
+    })
+}

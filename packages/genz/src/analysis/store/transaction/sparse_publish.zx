@@ -3,7 +3,6 @@ import bytes from "std:bytes"
 import checked from "../../../ast/context/checked"
 import field from "../../../ast/context/field"
 import identifier from "../../../ast/context/identifier"
-import invoke from "../../../ast/context/method"
 import tuple from "../../../ast/context/tuple"
 import empty from "../../../ast/fields/empty"
 import assign from "../../../ast/statements/builder/assignment"
@@ -11,6 +10,7 @@ import evaluate from "../../../ast/statements/builder/evaluate"
 import result from "../../../ast/statements/builder/result"
 import { prepared_method } from "../claim/const"
 import { pending_name } from "../const"
+import invokeZx from "../invoke_zx"
 import bind from "./sparse_bind"
 import stage from "./sparse_stage"
 
@@ -95,14 +95,15 @@ export default function (in: Input): Output {
         })
     }
 
-    const committed = checked(invoke({
+    const committed = checked(invokeZx({
         state: returned == null ? edits.state : returned.context,
         target: in.receiver,
-        path: [prepared_method],
+        method: prepared_method,
         arguments: [
             pending.id,
             edits.id
-        ]
+        ],
+        fallible: false
     }))
 
     return {

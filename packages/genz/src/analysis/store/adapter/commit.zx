@@ -11,6 +11,7 @@ import append from "../../../ast/fields/append"
 import { ExpressionsPrimitive } from "../../../printer/model/expressions"
 import { prepared_method, prepared_name } from "../claim/const"
 import { commit_name } from "../const"
+import invokeZx from "../invoke_zx"
 import { self_name, parent_name, changes_name } from "./const"
 import forwardPrepared from "./forward_prepared"
 import parameters from "./parameters"
@@ -43,7 +44,7 @@ export default function (in: Input): Output {
     const callee = field({
         state: parent.state,
         target: parent.id,
-        name: bytes.fromText(name)
+        name: bytes.fromText(commit_name)
     })
 
     const edit = identifier({
@@ -51,20 +52,24 @@ export default function (in: Input): Output {
         name: bytes.fromText(prepared_name)
     })
 
-    const arguments = match {
-        prepared => [
-            changes.patch,
-            edit.id
-        ],
-        _ => [changes.patch]
+    const invoke = match {
+        prepared => invokeZx({
+            state: edit.state,
+            target: parent.id,
+            method: prepared_method,
+            arguments: [
+                changes.patch,
+                edit.id
+            ],
+            fallible: true
+        }),
+        _ => call({
+            state: edit.state,
+            callee: callee.id,
+            arguments: [changes.patch],
+            fallible: true
+        })
     }
-
-    const invoke = call({
-        state: edit.state,
-        callee: callee.id,
-        arguments,
-        fallible: true
-    })
 
     const forwarded = match {
         !prepared => invoke,
@@ -80,7 +85,8 @@ export default function (in: Input): Output {
             context: forwarded.state
         },
         name: bytes.fromText(changes_name),
-        comptime_parameter: false
+        comptime_parameter: false,
+        self_any: prepared
     })
 
     const any = primitive({

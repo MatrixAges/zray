@@ -1,6 +1,7 @@
 import type { State as Context, Input as Bases } from "../../../ast/context/model"
 import type { Variables } from "../../../ast/context/model"
 import type { Columns as Functions } from "../../../ast/declarations/function"
+import type { Columns as Constants } from "../../../ast/declarations/model"
 import type { Columns as Forms } from "../../../ast/expressions/forms/model"
 import type { Columns as Expressions } from "../../../ast/expressions/model"
 import type { Columns as Statements } from "../../../ast/statements/model"
@@ -31,7 +32,8 @@ export type State = {
     context: Context,
     extra: Extra,
     fields: FieldRows,
-    declarations: Functions
+    declarations: Functions,
+    zx_count: u32
 }
 
 export type Readable = {
@@ -59,6 +61,7 @@ export type Output = {
     variables: Variables,
     fields: FieldRows,
     declarations: Functions,
+    zx_namespace: Constants,
     root: u32,
     serial: u64,
     valid: bool
