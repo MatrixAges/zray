@@ -109,7 +109,19 @@
         <Return
             value={{
                 cursor: {
-                    ...$in.cursor,
+                    ...$in.cursor.omit([
+                        "target",
+                        "index"
+                    ]),
+                    target: {
+                        ...$in.cursor.target.omit([
+                            "spans"
+                        ]),
+                        spans: {
+                            parts: [],
+                            last: 0
+                        }
+                    },
                     index: {
                         root: $ctx.bind_operand.root,
                         spans: $ctx.append_spans

@@ -3,7 +3,19 @@
 
     <Args in={Flow.Input} out={Flow.Output} />
 
-    <Call module="text" in={$in} />
+    <Call
+        module="text"
+        in={{
+            body: $in.body,
+            held: $in.held,
+            text_held: $in.text_held,
+            out_held: $in.out_held,
+            function_index: $in.function_index,
+            own: $in.current.held,
+            own_out: $in.current.out_held,
+            reached: $in.current.text_held
+        }}
+    />
 
     <Call
         fn="slot_held"
@@ -12,13 +24,25 @@
             held: $in.held,
             out_held: $in.out_held,
             function_index: $in.function_index,
-            current: $in.current,
+            current: {
+                held: $in.current.held,
+                text_held: [],
+                written: [],
+                read: [],
+                out_held: $in.current.out_held
+            },
             text: $ctx.text
         }}
     />
 
     <Task name="written" out={$ctx.walk}>
-        <Call fn="writes" in={$in} />
+        <Call
+            fn="writes"
+            in={$in.pick([
+                "body",
+                "written"
+            ])}
+        />
 
         <Call
             fn="walk"
@@ -40,7 +64,21 @@
     </Task>
 
     <Task name="read" out={$ctx.walk}>
-        <Call fn="reads" in={$in} />
+        <Call
+            fn="reads"
+            in={{
+                ...$in.omit([
+                    "current"
+                ]),
+                current: {
+                    held: $ctx.slot_held.held,
+                    text_held: $ctx.text.reached,
+                    written: $ctx.task.written.reached,
+                    read: $in.current.read,
+                    out_held: $ctx.slot_held.out_held
+                }
+            }}
+        />
 
         <Call
             fn="walk"

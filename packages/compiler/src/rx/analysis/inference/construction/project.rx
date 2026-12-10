@@ -87,7 +87,10 @@
             value={{
                 done: false,
                 state: {
-                    ...$in.state,
+                    ...$in.state.omit([
+                        "proj_keys",
+                        "proj_spreads"
+                    ]),
                     proj_row: $ctx.step.state.row,
                     proj_keys: $ctx.step.state.keys,
                     proj_spreads: $ctx.step.state.spreads
@@ -111,7 +114,15 @@
         <Return
             value={{
                 done: false,
-                state: $in.state,
+                state: {
+                    ...$in.state.omit([
+                        "proj_keys",
+                        "proj_spreads"
+                    ]),
+                    proj_row: $ctx.step.state.row,
+                    proj_keys: $ctx.step.state.keys,
+                    proj_spreads: $ctx.step.state.spreads
+                },
                 outcome: {
                     action: Objects.ObjectAction.RejectConstruction,
                     row: $ctx.step.reject_row,
@@ -160,7 +171,10 @@
                 ...$ctx.resolve
             },
             state: {
-                ...$in.state,
+                ...$in.state.omit([
+                    "proj_keys",
+                    "proj_spreads"
+                ]),
                 phase: Construction.Phase.Application,
                 proj_keys: [],
                 proj_spreads: [],

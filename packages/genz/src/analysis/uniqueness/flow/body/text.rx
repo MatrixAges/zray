@@ -1,18 +1,36 @@
 <Module>
     <Type from="model" as="Flow" />
 
-    <Args in={Flow.Input} out={Flow.Result} />
+    <Args
+        in={{
+            body: Flow.Body,
+            held: bool[][],
+            text_held: bool[][],
+            out_held: u32[][],
+            function_index: u32,
+            own: bool[],
+            own_out: u32[],
+            reached: bool[]
+        }}
+        out={Flow.Result}
+    />
 
-    <If on={$in.current.text_held.length == 0}>
+    <If on={$in.reached.length == 0}>
         <Return
             value={{
-                reached: $in.current.text_held,
+                reached: $in.reached,
                 changed: false
             }}
         />
     </If>
 
-    <Call fn="calls" in={$in} />
+    <Call
+        fn="calls"
+        in={$in.pick([
+            "body",
+            "text_held"
+        ])}
+    />
 
     <Call
         fn="walk"
@@ -23,12 +41,12 @@
                 out_held: $in.out_held,
                 contents: true,
                 function_index: $in.function_index,
-                own: $in.current.held,
-                own_out: $in.current.out_held,
+                own: $in.own,
+                own_out: $in.own_out,
                 tracking: false
             },
             roots: $ctx.calls,
-            reached: $in.current.text_held
+            reached: $in.reached
         }}
     />
 
