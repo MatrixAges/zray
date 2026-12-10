@@ -15,6 +15,13 @@ export type Output = Result
 export default function (in: Input): Output {
     const value = in.value
 
+    if (in.operator == UnaryOperator.Copy) {
+        return {
+            value,
+            message: ""
+        }
+    }
+
     if (in.operator == UnaryOperator.Not) {
         return {
             value: {

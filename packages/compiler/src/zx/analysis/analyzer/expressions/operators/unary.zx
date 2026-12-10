@@ -9,7 +9,7 @@ import type { Result } from "../model"
 export type Input = {
     state: Prepared,
     operand: u32,
-    negative: bool,
+    operator: UnaryOperator,
     span: Span
 }
 
@@ -18,8 +18,10 @@ export type Output = Result
 export default function (in: Input): Output {
     const type_id = in.state.local.expressions.types[integers.widen(in.operand)]
 
+    const is_negate = in.operator == UnaryOperator.Negate
+
     const condition = (
-        - in.negative
+        - is_negate
         - and (type_id < 6 || type_id > 9)
     )
 
@@ -45,7 +47,7 @@ export default function (in: Input): Output {
             span_start: in.span.start,
             span_end: in.span.end
         },
-        operator: in.negative ? UnaryOperator.Negate : UnaryOperator.Not,
+        operator: in.operator,
         operand: in.operand
     })
 

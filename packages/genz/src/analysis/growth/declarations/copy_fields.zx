@@ -1,0 +1,44 @@
+import assignment from "../../../ast/statements/builder/assignment"
+import branch from "../../../ast/statements/builder/branch"
+import evaluate from "../../../ast/statements/builder/evaluate"
+import open from "../../../ast/statements/builder/open"
+import complete from "./complete"
+import exprs from "./copy_fields_exprs"
+import { Method } from "./model"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const e = exprs(in)
+    const st = e.state
+
+    const yes_scope = open(st.statements)
+
+    const assigned = assignment({
+        state: yes_scope.state,
+        target: e.dst_field,
+        value: e.copied
+    })
+
+    const rec = evaluate({
+        state: assigned,
+        value: e.step,
+        discard: false
+    })
+
+    const stmts = branch({
+        scope: {
+            ...yes_scope,
+            state: rec
+        },
+        condition: e.cond
+    })
+
+    return complete({
+        state: {
+            ...st,
+            statements: stmts
+        },
+        method: Method.CopyFields
+    })
+}

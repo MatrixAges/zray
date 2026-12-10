@@ -1,0 +1,177 @@
+import bytes from "std:bytes"
+
+import address from "../../../ast/context/address"
+import binary from "../../../ast/context/binary"
+import builtin from "../../../ast/context/builtin"
+import comptimeExpr from "../../../ast/context/comptime"
+import emptyObject from "../../../ast/context/empty_object"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import text from "../../../ast/context/text"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F,
+    ExpressionsKind as K
+} from "../../../printer/model/expressions"
+import { idx_name, src_name, writable_name } from "./const"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = {
+    state: State,
+    src_id: u32,
+    writable_id: u32,
+    idx_id: u32,
+    buf_id: u32,
+    src_len: u32,
+    is_empty: u32,
+    empty_slice: u32,
+    c_scalar: u32
+}
+
+export default function (in: Input): Output {
+    const { symbols } = in
+
+    const t_id = symbols.element
+
+    const src = identifier({
+        state: in.context,
+        name: bytes.fromText(src_name)
+    })
+
+    const writable = identifier({
+        state: src.state,
+        name: bytes.fromText(writable_name)
+    })
+
+    const idx = identifier({
+        state: writable.state,
+        name: bytes.fromText(idx_name)
+    })
+
+    const buf_id = identifier({
+        state: idx.state,
+        name: bytes.fromText("buf")
+    })
+
+    const src_len = field({
+        state: buf_id.state,
+        target: src.id,
+        name: bytes.fromText("len")
+    })
+
+    const is_empty = binary({
+        state: src_len.state,
+        operator: B.Equal,
+        left: src_len.id,
+        right: symbols.zero
+    })
+
+    const empty_obj = emptyObject(is_empty.state)
+
+    const empty_slice = address({
+        state: empty_obj.state,
+        value: empty_obj.id
+    })
+
+    const ti = builtin({
+        state: empty_slice.state,
+        name: F.TypeInfo,
+        arguments: [t_id]
+    })
+
+    const lit_int = text({
+        state: ti.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("int")
+    })
+
+    const lit_float = text({
+        state: lit_int.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("float")
+    })
+
+    const lit_bool = text({
+        state: lit_float.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("bool")
+    })
+
+    const lit_enum = text({
+        state: lit_bool.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("enum")
+    })
+
+    const is_int = binary({
+        state: lit_enum.state,
+        operator: B.Equal,
+        left: ti.id,
+        right: lit_int.id
+    })
+
+    const is_float = binary({
+        state: is_int.state,
+        operator: B.Equal,
+        left: ti.id,
+        right: lit_float.id
+    })
+
+    const is_bool = binary({
+        state: is_float.state,
+        operator: B.Equal,
+        left: ti.id,
+        right: lit_bool.id
+    })
+
+    const is_enum = binary({
+        state: is_bool.state,
+        operator: B.Equal,
+        left: ti.id,
+        right: lit_enum.id
+    })
+
+    const int_or_float = binary({
+        state: is_enum.state,
+        operator: B.LogicalOr,
+        left: is_int.id,
+        right: is_float.id
+    })
+
+    const bool_or_enum = binary({
+        state: int_or_float.state,
+        operator: B.LogicalOr,
+        left: is_bool.id,
+        right: is_enum.id
+    })
+
+    const is_scalar = binary({
+        state: bool_or_enum.state,
+        operator: B.LogicalOr,
+        left: int_or_float.id,
+        right: bool_or_enum.id
+    })
+
+    const c_scalar = comptimeExpr({
+        state: is_scalar.state,
+        value: is_scalar.id
+    })
+
+    return {
+        state: {
+            ...in,
+            context: c_scalar.state
+        },
+        src_id: src.id,
+        writable_id: writable.id,
+        idx_id: idx.id,
+        buf_id: buf_id.id,
+        src_len: src_len.id,
+        is_empty: is_empty.id,
+        empty_slice: empty_slice.id,
+        c_scalar: c_scalar.id
+    }
+}

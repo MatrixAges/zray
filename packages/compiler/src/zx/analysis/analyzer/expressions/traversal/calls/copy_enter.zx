@@ -1,0 +1,44 @@
+import items from "../../items"
+import { Phase, Action } from "../model"
+
+import type { Work } from "../model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const node = in.source.tree.nodes[in.node]
+
+    if (node.count != 1) {
+        return {
+            ...in,
+            state: {
+                ...in.state,
+                diagnostic: {
+                    code: "type_mismatch",
+                    message: "copy expects exactly one argument",
+                    start: node.span.start,
+                    end: node.span.end
+                }
+            }
+        }
+    }
+
+    const args = items({
+        extra_data: in.source.tree.extra_data,
+        head: node.head,
+        count: node.count
+    })
+
+    return {
+        ...in,
+        node: args[0],
+        phase: Phase.Evaluate,
+        frames: {
+            ...in.frames,
+            actions: in.frames.actions.push(Action.Copy)[0],
+            singles: in.frames.singles.push(in.node)[0]
+        }
+    }
+}

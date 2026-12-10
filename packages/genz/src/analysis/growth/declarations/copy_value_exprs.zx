@@ -1,0 +1,193 @@
+import bytes from "std:bytes"
+
+import address from "../../../ast/context/address"
+import builtin from "../../../ast/context/builtin"
+import call from "../../../ast/context/call"
+import identifier from "../../../ast/context/identifier"
+import tryValue from "../../../ast/context/try_value"
+import undef from "../../../ast/context/undefined"
+import { ExpressionsBuiltinName as F } from "../../../printer/model/expressions"
+import { copy_fields_name, copy_map_name, copy_union_name } from "../const"
+import { out_name } from "./const"
+import sliceExprs from "./copy_value_slice_exprs"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = {
+    state: State,
+    dst: u32,
+    src: u32,
+    writable: u32,
+    c_unwrap: u32,
+    c_ptr: u32,
+    c_slice: u32,
+    c_one_ptr: u32,
+    c_src_view: u32,
+    c_opt: u32,
+    c_struct: u32,
+    c_from: u32,
+    c_map: u32,
+    c_union: u32,
+    call_unwrap: u32,
+    slice_from_view: u32,
+    slice_from_raw: u32,
+    zs_from_view: u32,
+    zs_from_raw: u32,
+    call_create: u32,
+    p_id: u32,
+    p_deref: u32,
+    child_copy: u32,
+    call_opt: u32,
+    opt_null: u32,
+    from_slice_w: u32,
+    from_slice_ro: u32,
+    call_map: u32,
+    undef_val: u32,
+    out_id: u32,
+    call_fields: u32,
+    call_union: u32,
+    fallback_as: u32
+}
+
+export default function (in: Input): Output {
+    const s = sliceExprs(in)
+    const p = s.p
+
+    const { symbols } = p.state
+
+    const map_fn = identifier({
+        state: p.state.context,
+        name: bytes.fromText(copy_map_name)
+    })
+
+    const map_c = call({
+        state: map_fn.state,
+        callee: map_fn.id,
+        arguments: [
+            p.dst,
+            symbols.allocator,
+            p.src,
+            p.writable
+        ],
+        fallible: false
+    })
+
+    const call_map = tryValue({
+        state: map_c.state,
+        value: map_c.id
+    })
+
+    const undef_val = undef(call_map.state)
+
+    const out_id = identifier({
+        state: undef_val.state,
+        name: bytes.fromText(out_name)
+    })
+
+    const out_addr = address({
+        state: out_id.state,
+        value: out_id.id
+    })
+
+    const src_addr = address({
+        state: out_addr.state,
+        value: p.src
+    })
+
+    const fields_fn = identifier({
+        state: src_addr.state,
+        name: bytes.fromText(copy_fields_name)
+    })
+
+    const fields_c = call({
+        state: fields_fn.state,
+        callee: fields_fn.id,
+        arguments: [
+            p.dst,
+            symbols.zero,
+            symbols.allocator,
+            out_addr.id,
+            src_addr.id,
+            p.writable
+        ],
+        fallible: false
+    })
+
+    const call_fields = tryValue({
+        state: fields_c.state,
+        value: fields_c.id
+    })
+
+    const union_fn = identifier({
+        state: call_fields.state,
+        name: bytes.fromText(copy_union_name)
+    })
+
+    const union_c = call({
+        state: union_fn.state,
+        callee: union_fn.id,
+        arguments: [
+            p.dst,
+            symbols.zero,
+            symbols.allocator,
+            src_addr.id,
+            p.writable
+        ],
+        fallible: false
+    })
+
+    const call_union = tryValue({
+        state: union_c.state,
+        value: union_c.id
+    })
+
+    const fallback_as = builtin({
+        state: call_union.state,
+        name: F.As,
+        arguments: [
+            p.dst,
+            p.src
+        ]
+    })
+
+    return {
+        state: {
+            ...p.state,
+            context: fallback_as.state
+        },
+        dst: p.dst,
+        src: p.src,
+        writable: p.writable,
+        c_unwrap: p.c_unwrap,
+        c_ptr: p.c_ptr,
+        c_slice: p.c_slice,
+        c_one_ptr: p.c_one_ptr,
+        c_src_view: p.c_src_view,
+        c_opt: p.c_opt,
+        c_struct: p.c_struct,
+        c_from: p.c_from,
+        c_map: p.c_map,
+        c_union: p.c_union,
+        call_unwrap: s.call_unwrap,
+        slice_from_view: s.slice_from_view,
+        slice_from_raw: s.slice_from_raw,
+        zs_from_view: s.zs_from_view,
+        zs_from_raw: s.zs_from_raw,
+        call_create: s.call_create,
+        p_id: s.p_id,
+        p_deref: s.p_deref,
+        child_copy: s.child_copy,
+        call_opt: s.call_opt,
+        opt_null: s.opt_null,
+        from_slice_w: s.from_slice_w,
+        from_slice_ro: s.from_slice_ro,
+        call_map: call_map.id,
+        undef_val: undef_val.id,
+        out_id: out_id.id,
+        call_fields: call_fields.id,
+        call_union: call_union.id,
+        fallback_as: fallback_as.id
+    }
+}

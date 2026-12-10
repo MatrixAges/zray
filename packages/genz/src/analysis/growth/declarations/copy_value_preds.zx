@@ -1,0 +1,177 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import builtin from "../../../ast/context/builtin"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import text from "../../../ast/context/text"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F,
+    ExpressionsKind as K
+} from "../../../printer/model/expressions"
+import { dst_name, src_name, writable_name } from "./const"
+import dstPtrPreds from "./copy_value_dst_ptr_preds"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = {
+    state: State,
+    dst: u32,
+    src: u32,
+    writable: u32,
+    src_ty: u32,
+    src_ti: u32,
+    dst_ti: u32,
+    struct_lit: u32,
+    c_unwrap: u32,
+    c_ptr: u32,
+    c_slice: u32,
+    c_one_ptr: u32,
+    dst_ptr_child: u32
+}
+
+export default function (in: Input): Output {
+    const dst = identifier({
+        state: in.context,
+        name: bytes.fromText(dst_name)
+    })
+
+    const src = identifier({
+        state: dst.state,
+        name: bytes.fromText(src_name)
+    })
+
+    const writable = identifier({
+        state: src.state,
+        name: bytes.fromText(writable_name)
+    })
+
+    const src_ty = builtin({
+        state: writable.state,
+        name: F.TypeOf,
+        arguments: [src.id]
+    })
+
+    const src_ti = builtin({
+        state: src_ty.state,
+        name: F.TypeInfo,
+        arguments: [src_ty.id]
+    })
+
+    const dst_ti = builtin({
+        state: src_ti.state,
+        name: F.TypeInfo,
+        arguments: [dst.id]
+    })
+
+    const ptr_lit = text({
+        state: dst_ti.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("pointer")
+    })
+
+    const one_lit = text({
+        state: ptr_lit.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("one")
+    })
+
+    const arr_lit = text({
+        state: one_lit.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("array")
+    })
+
+    const struct_lit = text({
+        state: arr_lit.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("struct")
+    })
+
+    const src_is_ptr = binary({
+        state: struct_lit.state,
+        operator: B.Equal,
+        left: src_ti.id,
+        right: ptr_lit.id
+    })
+
+    const src_ptr = field({
+        state: src_is_ptr.state,
+        target: src_ti.id,
+        name: bytes.fromText("pointer")
+    })
+
+    const src_ptr_sz = field({
+        state: src_ptr.state,
+        target: src_ptr.id,
+        name: bytes.fromText("size")
+    })
+
+    const src_ptr_one = binary({
+        state: src_ptr_sz.state,
+        operator: B.Equal,
+        left: src_ptr_sz.id,
+        right: one_lit.id
+    })
+
+    const src_is_one = binary({
+        state: src_ptr_one.state,
+        operator: B.LogicalAnd,
+        left: src_is_ptr.id,
+        right: src_ptr_one.id
+    })
+
+    const src_child = field({
+        state: src_is_one.state,
+        target: src_ptr.id,
+        name: bytes.fromText("child")
+    })
+
+    const src_child_ti = builtin({
+        state: src_child.state,
+        name: F.TypeInfo,
+        arguments: [src_child.id]
+    })
+
+    const src_not_arr = binary({
+        state: src_child_ti.state,
+        operator: B.NotEqual,
+        left: src_child_ti.id,
+        right: arr_lit.id
+    })
+
+    const src_unwrap_ok = binary({
+        state: src_not_arr.state,
+        operator: B.LogicalAnd,
+        left: src_is_one.id,
+        right: src_not_arr.id
+    })
+
+    const dp = dstPtrPreds({
+        state: {
+            ...in,
+            context: src_unwrap_ok.state
+        },
+        dst_ti: dst_ti.id,
+        src_unwrap_ok: src_unwrap_ok.id
+    })
+
+    return {
+        state: dp.state,
+        dst: dst.id,
+        src: src.id,
+        writable: writable.id,
+        src_ty: src_ty.id,
+        src_ti: src_ti.id,
+        dst_ti: dst_ti.id,
+        struct_lit: struct_lit.id,
+        c_unwrap: dp.c_unwrap,
+        c_ptr: dp.c_ptr,
+        c_slice: dp.c_slice,
+        c_one_ptr: dp.c_one_ptr,
+        dst_ptr_child: dp.dst_ptr_child
+    }
+}

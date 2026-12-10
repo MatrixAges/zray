@@ -1,0 +1,170 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import builtin from "../../../ast/context/builtin"
+import comptimeExpr from "../../../ast/context/comptime"
+import field from "../../../ast/context/field"
+import text from "../../../ast/context/text"
+import unary from "../../../ast/context/unary"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F,
+    ExpressionsKind as K,
+    ExpressionsUnaryOperator as U
+} from "../../../printer/model/expressions"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    dst_ti: u32,
+    src_unwrap_ok: u32
+}
+
+export type Output = {
+    state: State,
+    c_unwrap: u32,
+    c_ptr: u32,
+    c_slice: u32,
+    c_one_ptr: u32,
+    dst_ptr_child: u32
+}
+
+export default function (in: Input): Output {
+    const ctx = in.state.context
+
+    const ptr_lit = text({
+        state: ctx,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("pointer")
+    })
+
+    const one_lit = text({
+        state: ptr_lit.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("one")
+    })
+
+    const slice_lit = text({
+        state: one_lit.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("slice")
+    })
+
+    const opaque_lit = text({
+        state: slice_lit.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("opaque")
+    })
+
+    const dst_is_ptr = binary({
+        state: opaque_lit.state,
+        operator: B.Equal,
+        left: in.dst_ti,
+        right: ptr_lit.id
+    })
+
+    const dst_ptr = field({
+        state: dst_is_ptr.state,
+        target: in.dst_ti,
+        name: bytes.fromText("pointer")
+    })
+
+    const dst_ptr_sz = field({
+        state: dst_ptr.state,
+        target: dst_ptr.id,
+        name: bytes.fromText("size")
+    })
+
+    const dst_ptr_child = field({
+        state: dst_ptr_sz.state,
+        target: dst_ptr.id,
+        name: bytes.fromText("child")
+    })
+
+    const dst_ptr_slice = binary({
+        state: dst_ptr_child.state,
+        operator: B.Equal,
+        left: dst_ptr_sz.id,
+        right: slice_lit.id
+    })
+
+    const dst_ptr_one = binary({
+        state: dst_ptr_slice.state,
+        operator: B.Equal,
+        left: dst_ptr_sz.id,
+        right: one_lit.id
+    })
+
+    const dst_is_one = binary({
+        state: dst_ptr_one.state,
+        operator: B.LogicalAnd,
+        left: dst_is_ptr.id,
+        right: dst_ptr_one.id
+    })
+
+    const not_dst_one = unary({
+        state: dst_is_one.state,
+        operator: U.Not,
+        operand: dst_is_one.id
+    })
+
+    const unwrap_and = binary({
+        state: not_dst_one.state,
+        operator: B.LogicalAnd,
+        left: in.src_unwrap_ok,
+        right: not_dst_one.id
+    })
+
+    const c_unwrap = comptimeExpr({
+        state: unwrap_and.state,
+        value: unwrap_and.id
+    })
+
+    const dst_child_ti = builtin({
+        state: c_unwrap.state,
+        name: F.TypeInfo,
+        arguments: [dst_ptr_child.id]
+    })
+
+    const dst_not_opaque = binary({
+        state: dst_child_ti.state,
+        operator: B.NotEqual,
+        left: dst_child_ti.id,
+        right: opaque_lit.id
+    })
+
+    const one_non_opaque = binary({
+        state: dst_not_opaque.state,
+        operator: B.LogicalAnd,
+        left: dst_ptr_one.id,
+        right: dst_not_opaque.id
+    })
+
+    const c_ptr = comptimeExpr({
+        state: one_non_opaque.state,
+        value: dst_is_ptr.id
+    })
+
+    const c_slice = comptimeExpr({
+        state: c_ptr.state,
+        value: dst_ptr_slice.id
+    })
+
+    const c_one_ptr = comptimeExpr({
+        state: c_slice.state,
+        value: one_non_opaque.id
+    })
+
+    return {
+        state: {
+            ...in.state,
+            context: c_one_ptr.state
+        },
+        c_unwrap: c_unwrap.id,
+        c_ptr: c_ptr.id,
+        c_slice: c_slice.id,
+        c_one_ptr: c_one_ptr.id,
+        dst_ptr_child: dst_ptr_child.id
+    }
+}

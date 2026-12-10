@@ -3,10 +3,12 @@ import integers from "std:integer"
 import { type_id_string } from "../../const"
 import decodeCollectionKind from "../../expression_table/decode/collection_kind"
 import decodeTransformKind from "../../expression_table/decode/transform_kind"
+import decodeUnaryOperator from "../../expression_table/decode/unary_operator"
 import {
     ExpressionKind,
     CollectionKind,
-    TransformKind
+    TransformKind,
+    UnaryOperator
 } from "../../expression_table/kinds"
 import { Kind } from "../../type_table/model"
 import row from "../../type_table/row"
@@ -200,6 +202,10 @@ export default function (in: Input): Output {
     const allocating_map =
         kind == ExpressionKind.Map && expressions.rhs[in.index] > 0
 
+    const allocating_copy =
+        kind == ExpressionKind.Unary &&
+        decodeUnaryOperator(expressions.rhs[in.index]) == UnaryOperator.Copy
+
     const allocating = (
         match kind {
             ExpressionKind.Capture => true,
@@ -208,7 +214,7 @@ export default function (in: Input): Output {
             ExpressionKind.Template => true,
             ExpressionKind.Object => true,
             ExpressionKind.StoreGet => true,
-            _ => allocating_map
+            _ => allocating_map || allocating_copy
         }
     )
 

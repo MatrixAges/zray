@@ -1,0 +1,65 @@
+import branch from "../../../ast/statements/builder/branch"
+import close from "../../../ast/statements/builder/close"
+import elseBranch from "../../../ast/statements/builder/else_branch"
+import evaluate from "../../../ast/statements/builder/evaluate"
+import open from "../../../ast/statements/builder/open"
+import result from "../../../ast/statements/builder/result"
+import complete from "./complete"
+import exprs from "./copy_union_exprs"
+import { Method } from "./model"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const e = exprs(in)
+    const st = e.state
+
+    const yes_scope = open(st.statements)
+    const match_scope = open(yes_scope.state)
+
+    const hit_ret = result({
+        state: match_scope.state,
+        value: e.union_val
+    })
+
+    const after_match = branch({
+        scope: {
+            ...match_scope,
+            state: hit_ret
+        },
+        condition: e.tag_match
+    })
+
+    const rec_ret = result({
+        state: after_match,
+        value: e.try_rec
+    })
+
+    const yes_closed = close(rec_ret)
+
+    const no_scope = open(yes_closed.state)
+
+    const d_unreach = evaluate({
+        state: no_scope.state,
+        value: e.unreach,
+        discard: false
+    })
+
+    const stmts = elseBranch({
+        scope: {
+            ...no_scope,
+            state: d_unreach
+        },
+        condition: e.cond,
+        yes_first: yes_closed.first,
+        yes_count: yes_closed.count
+    })
+
+    return complete({
+        state: {
+            ...st,
+            statements: stmts
+        },
+        method: Method.CopyUnion
+    })
+}

@@ -1,0 +1,189 @@
+import bytes from "std:bytes"
+
+import binding from "../../../ast/statements/builder/binding"
+import branch from "../../../ast/statements/builder/branch"
+import close from "../../../ast/statements/builder/close"
+import elseBranch from "../../../ast/statements/builder/else_branch"
+import evaluate from "../../../ast/statements/builder/evaluate"
+import open from "../../../ast/statements/builder/open"
+import result from "../../../ast/statements/builder/result"
+import complete from "./complete"
+import { out_name } from "./const"
+import exprs from "./copy_value_exprs"
+import ptrBranch from "./copy_value_ptr"
+import zsliceBranch from "./copy_value_slices"
+import { Method } from "./model"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const e = exprs(in)
+    const st = e.state
+
+    // 1. Unwrap non-array single-item pointer when Dst is not a single-item pointer.
+    const s1_yes_scope = open(st.statements)
+
+    const s1_yes = close(result({
+        state: s1_yes_scope.state,
+        value: e.call_unwrap
+    }))
+
+    const s1_no_scope = {
+        ...s1_yes_scope,
+        state: s1_yes.state
+    }
+
+    // 2. Pointer Dst: slice / non-opaque *T / opaque fallback.
+    const s2_yes = close(ptrBranch({
+        stmts: s1_no_scope.state,
+        e
+    }))
+
+    const s2_no_scope = open(s2_yes.state)
+    // 3. Optional Dst.
+    const s3_yes_scope = open(s2_no_scope.state)
+    const s3_opt_scope = open(s3_yes_scope.state)
+
+    const s3_opt_branch = branch({
+        scope: {
+            ...s3_opt_scope,
+            state: result({
+                state: s3_opt_scope.state,
+                value: e.call_opt
+            })
+        },
+        condition: e.src,
+        capture: bytes.fromText("v")
+    })
+
+    const s3_yes = close(result({
+        state: s3_opt_branch,
+        value: e.opt_null
+    }))
+
+    const s3_no_scope = open(s3_yes.state)
+    // 4. Struct Dst: ZxSlice / ZxMap / struct & tuple & ZxSet.
+    const s4_yes_scope = open(s3_no_scope.state)
+
+    const s4_from_yes = close(zsliceBranch({
+        stmts: open(s4_yes_scope.state).state,
+        e
+    }))
+
+    const s4_from_no_scope = open(s4_from_yes.state)
+
+    const s4_map_yes = close(result({
+        state: open(s4_from_no_scope.state).state,
+        value: e.call_map
+    }))
+
+    const s4_map_no_scope = open(s4_map_yes.state)
+
+    const s4_out_var = binding({
+        state: s4_map_no_scope.state,
+        name: bytes.fromText(out_name),
+        type_expr: e.dst,
+        value: e.undef_val,
+        mutable: true
+    })
+
+    const s4_call_fields = evaluate({
+        state: s4_out_var,
+        value: e.call_fields,
+        discard: false
+    })
+
+    const s4_map_branch = elseBranch({
+        scope: {
+            ...s4_map_no_scope,
+            state: result({
+                state: s4_call_fields,
+                value: e.out_id
+            })
+        },
+        condition: e.c_map,
+        yes_first: s4_map_yes.first,
+        yes_count: s4_map_yes.count
+    })
+
+    const s4_yes = close(elseBranch({
+        scope: {
+            ...s4_from_no_scope,
+            state: s4_map_branch
+        },
+        condition: e.c_from,
+        yes_first: s4_from_yes.first,
+        yes_count: s4_from_yes.count
+    }))
+
+    const s4_no_scope = open(s4_yes.state)
+
+    // 5. Tagged union Dst vs 6. Fallback scalar/enum/void.
+    const s5_yes = close(result({
+        state: open(s4_no_scope.state).state,
+        value: e.call_union
+    }))
+
+    const s5_no_scope = open(s5_yes.state)
+
+    const s5_branch = elseBranch({
+        scope: {
+            ...s5_no_scope,
+            state: result({
+                state: s5_no_scope.state,
+                value: e.fallback_as
+            })
+        },
+        condition: e.c_union,
+        yes_first: s5_yes.first,
+        yes_count: s5_yes.count
+    })
+
+    const s4_branch = elseBranch({
+        scope: {
+            ...s4_no_scope,
+            state: s5_branch
+        },
+        condition: e.c_struct,
+        yes_first: s4_yes.first,
+        yes_count: s4_yes.count
+    })
+
+    const s3_branch = elseBranch({
+        scope: {
+            ...s3_no_scope,
+            state: s4_branch
+        },
+        condition: e.c_opt,
+        yes_first: s3_yes.first,
+        yes_count: s3_yes.count
+    })
+
+    const s2_branch = elseBranch({
+        scope: {
+            ...s2_no_scope,
+            state: s3_branch
+        },
+        condition: e.c_ptr,
+        yes_first: s2_yes.first,
+        yes_count: s2_yes.count
+    })
+
+    const stmts = elseBranch({
+        scope: {
+            ...s1_no_scope,
+            state: s2_branch
+        },
+        condition: e.c_unwrap,
+        yes_first: s1_yes.first,
+        yes_count: s1_yes.count
+    })
+
+    return complete({
+        state: {
+            ...st,
+            statements: stmts
+        },
+        method: Method.Copy
+    })
+}

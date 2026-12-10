@@ -1,0 +1,154 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import builtin from "../../../ast/context/builtin"
+import comptimeExpr from "../../../ast/context/comptime"
+import field from "../../../ast/context/field"
+import nullValue from "../../../ast/context/null_value"
+import text from "../../../ast/context/text"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F,
+    ExpressionsKind as K
+} from "../../../printer/model/expressions"
+import structPreds from "./copy_value_struct_preds"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = {
+    state: State,
+    dst: u32,
+    src: u32,
+    writable: u32,
+    c_unwrap: u32,
+    c_ptr: u32,
+    c_slice: u32,
+    c_one_ptr: u32,
+    c_src_view: u32,
+    c_opt: u32,
+    c_struct: u32,
+    c_from: u32,
+    c_map: u32,
+    c_union: u32,
+    dst_ptr_child: u32,
+    opt_child: u32,
+    zs_elem: u32
+}
+
+export default function (in: Input): Output {
+    const p = structPreds(in)
+    const ctx = p.state.context
+
+    const union_lit = text({
+        state: ctx,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("union")
+    })
+
+    const entry_txt = text({
+        state: union_lit.state,
+        kind: K.String,
+        value: bytes.fromText("Entry")
+    })
+
+    const mask_txt = text({
+        state: entry_txt.state,
+        kind: K.String,
+        value: bytes.fromText("bucket_mask")
+    })
+
+    const has_entry = builtin({
+        state: mask_txt.state,
+        name: F.HasDecl,
+        arguments: [
+            p.dst,
+            entry_txt.id
+        ]
+    })
+
+    const has_mask = builtin({
+        state: has_entry.state,
+        name: F.HasField,
+        arguments: [
+            p.dst,
+            mask_txt.id
+        ]
+    })
+
+    const map_and = binary({
+        state: has_mask.state,
+        operator: B.LogicalAnd,
+        left: has_entry.id,
+        right: has_mask.id
+    })
+
+    const c_map = comptimeExpr({
+        state: map_and.state,
+        value: map_and.id
+    })
+
+    const is_union = binary({
+        state: c_map.state,
+        operator: B.Equal,
+        left: p.dst_ti,
+        right: union_lit.id
+    })
+
+    const union_info = field({
+        state: is_union.state,
+        target: p.dst_ti,
+        name: bytes.fromText("union")
+    })
+
+    const tag_type = field({
+        state: union_info.state,
+        target: union_info.id,
+        name: bytes.fromText("tag_type")
+    })
+
+    const null_val = nullValue(tag_type.state)
+
+    const has_tag = binary({
+        state: null_val.state,
+        operator: B.NotEqual,
+        left: tag_type.id,
+        right: null_val.id
+    })
+
+    const union_and = binary({
+        state: has_tag.state,
+        operator: B.LogicalAnd,
+        left: is_union.id,
+        right: has_tag.id
+    })
+
+    const c_union = comptimeExpr({
+        state: union_and.state,
+        value: union_and.id
+    })
+
+    return {
+        state: {
+            ...p.state,
+            context: c_union.state
+        },
+        dst: p.dst,
+        src: p.src,
+        writable: p.writable,
+        c_unwrap: p.c_unwrap,
+        c_ptr: p.c_ptr,
+        c_slice: p.c_slice,
+        c_one_ptr: p.c_one_ptr,
+        c_src_view: p.c_src_view,
+        c_opt: p.c_opt,
+        c_struct: p.c_struct,
+        c_from: p.c_from,
+        c_map: c_map.id,
+        c_union: c_union.id,
+        dst_ptr_child: p.dst_ptr_child,
+        opt_child: p.opt_child,
+        zs_elem: p.zs_elem
+    }
+}

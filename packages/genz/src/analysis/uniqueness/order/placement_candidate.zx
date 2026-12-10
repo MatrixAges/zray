@@ -1,7 +1,12 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
 import decodeTransformKind from "core/expression_table/decode/transform_kind"
-import { ExpressionKind, TransformKind } from "core/expression_table/kinds"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    ExpressionKind,
+    TransformKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
 import { scalar_void } from "core/type_table/const"
 
 import staticCandidate from "../../static_list/candidate"
@@ -88,6 +93,9 @@ export default function (in: Input): Output {
                 kinds: expressions.kinds
             })
         },
+        ExpressionKind.Unary =>
+            repetition != max_u32 &&
+            decodeUnaryOperator(expressions.rhs[row]) == UnaryOperator.Copy,
         _ => false
     }
 

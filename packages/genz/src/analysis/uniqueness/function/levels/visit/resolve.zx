@@ -1,7 +1,8 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
 import decodeOptional from "core/expression_table/decode/optional"
-import { ExpressionKind } from "core/expression_table/kinds"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 import memory from "memory"
 
 import { buffer_slot } from "../../../flow/body/const"
@@ -109,6 +110,18 @@ export default function (in: Input): Output {
                 ...current,
                 value: current.empty ? Knowledge.All : Knowledge.Unique
             }
+
+        case ExpressionKind.Unary:
+            if (
+                decodeUnaryOperator(expressions.rhs[node]) == UnaryOperator.Copy
+            ) {
+                return {
+                    ...current,
+                    value: Knowledge.Unique
+                }
+            }
+
+            return current
 
         case ExpressionKind.Call:
             if (body.output_lengths.count == 0) {

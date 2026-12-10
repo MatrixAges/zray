@@ -1,0 +1,196 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import builtin from "../../../ast/context/builtin"
+import call from "../../../ast/context/call"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import subscript from "../../../ast/context/subscript"
+import text from "../../../ast/context/text"
+import tryValue from "../../../ast/context/try_value"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F,
+    ExpressionsKind as K
+} from "../../../printer/model/expressions"
+import { copy_name } from "../const"
+import finishMap from "./copy_map_finish"
+import setup from "./copy_map_setup"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = {
+    state: State,
+    is_empty: u32,
+    empty_obj: u32,
+    n_expr: u32,
+    idx_id: u32,
+    lt_n: u32,
+    next_idx: u32,
+    try_entries: u32,
+    try_ctrl: u32,
+    try_slots: u32,
+    dest_slot: u32,
+    copied_entry: u32,
+    res_obj: u32
+}
+
+export default function (in: Input): Output {
+    const s = setup(in)
+    const st = s.state
+
+    const { symbols } = st
+
+    const alloc_id = symbols.allocator
+
+    const lt_n = binary({
+        state: st.context,
+        operator: B.Less,
+        left: s.idx_id,
+        right: s.n_id
+    })
+
+    const dest_slot = subscript({
+        state: lt_n.state,
+        target: s.entries_id,
+        index: s.idx_id
+    })
+
+    const src_entries = field({
+        state: dest_slot.state,
+        target: s.src,
+        name: bytes.fromText("entries")
+    })
+
+    const src_entry = subscript({
+        state: src_entries.state,
+        target: src_entries.id,
+        index: s.idx_id
+    })
+
+    const src_key = field({
+        state: src_entry.state,
+        target: src_entry.id,
+        name: bytes.fromText("key")
+    })
+
+    const src_val = field({
+        state: src_key.state,
+        target: src_entry.id,
+        name: bytes.fromText("val")
+    })
+
+    const key_str = text({
+        state: src_val.state,
+        kind: K.String,
+        value: bytes.fromText("key")
+    })
+
+    const val_str = text({
+        state: key_str.state,
+        kind: K.String,
+        value: bytes.fromText("val")
+    })
+
+    const key_ty = builtin({
+        state: val_str.state,
+        name: F.FieldType,
+        arguments: [
+            s.dst_entry,
+            key_str.id
+        ]
+    })
+
+    const val_ty = builtin({
+        state: key_ty.state,
+        name: F.FieldType,
+        arguments: [
+            s.dst_entry,
+            val_str.id
+        ]
+    })
+
+    const copy_fn = identifier({
+        state: val_ty.state,
+        name: bytes.fromText(copy_name)
+    })
+
+    const call_key = call({
+        state: copy_fn.state,
+        callee: copy_fn.id,
+        arguments: [
+            key_ty.id,
+            alloc_id,
+            src_key.id,
+            s.writable
+        ],
+        fallible: false
+    })
+
+    const try_key = tryValue({
+        state: call_key.state,
+        value: call_key.id
+    })
+
+    const call_val = call({
+        state: try_key.state,
+        callee: copy_fn.id,
+        arguments: [
+            val_ty.id,
+            alloc_id,
+            src_val.id,
+            s.writable
+        ],
+        fallible: false
+    })
+
+    const try_val = tryValue({
+        state: call_val.state,
+        value: call_val.id
+    })
+
+    const next_idx = binary({
+        state: try_val.state,
+        operator: B.Add,
+        left: s.idx_id,
+        right: symbols.one
+    })
+
+    const finished = finishMap({
+        state: {
+            ...st,
+            context: next_idx.state
+        },
+        dst_entry: s.dst_entry,
+        src: s.src,
+        src_len: s.src_len,
+        src_mask: s.src_mask,
+        writable: s.writable,
+        entries_id: s.entries_id,
+        ctrl_id: s.ctrl_id,
+        slots_id: s.slots_id,
+        dupe_fn: s.dupe_fn,
+        buckets_expr: s.buckets_expr,
+        try_key: try_key.id,
+        try_val: try_val.id,
+        dest_slot: dest_slot.id
+    })
+
+    return {
+        state: finished.state,
+        is_empty: s.is_empty,
+        empty_obj: s.empty_obj,
+        n_expr: s.n_expr,
+        idx_id: s.idx_id,
+        lt_n: lt_n.id,
+        next_idx: next_idx.id,
+        try_entries: s.try_entries,
+        try_ctrl: finished.try_ctrl,
+        try_slots: finished.try_slots,
+        dest_slot: dest_slot.id,
+        copied_entry: finished.copied_entry,
+        res_obj: finished.res_obj
+    }
+}

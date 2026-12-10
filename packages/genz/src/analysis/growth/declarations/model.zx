@@ -7,7 +7,10 @@ import type { Table as Declarations } from "../../../ast/declarations/table/mode
 import type { Columns as Fields } from "../../../ast/fields/model"
 import type { State as Statements } from "../../../ast/statements/builder/model"
 import type { Columns as Scopes } from "../../../ast/statements/builder/scope"
+import type { Columns as Whiles } from "../../../ast/statements/builder/while_loop"
 import type { Columns as StatementColumns } from "../../../ast/statements/model"
+
+export type Loops = Scopes & Whiles
 
 export enum Method {
     Reserve,
@@ -17,7 +20,12 @@ export enum Method {
     Renew,
     ConvertFields,
     ConvertValue,
-    Convert
+    Convert,
+    CopySlice,
+    CopyFields,
+    CopyUnion,
+    CopyMap,
+    Copy
 }
 
 export type Input = {
@@ -67,7 +75,7 @@ export type State = {
     source: Input,
     context: Context,
     statements: Statements,
-    scopes: Scopes,
+    scopes: Loops,
     fields: Fields,
     declarations: Declarations,
     extra: Extra,

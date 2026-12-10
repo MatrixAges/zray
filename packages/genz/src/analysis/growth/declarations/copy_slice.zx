@@ -1,0 +1,124 @@
+import bytes from "std:bytes"
+
+import assignment from "../../../ast/statements/builder/assignment"
+import binding from "../../../ast/statements/builder/binding"
+import branch from "../../../ast/statements/builder/branch"
+import close from "../../../ast/statements/builder/close"
+import elseBranch from "../../../ast/statements/builder/else_branch"
+import open from "../../../ast/statements/builder/open"
+import result from "../../../ast/statements/builder/result"
+import whileLoop from "../../../ast/statements/builder/while_loop"
+import complete from "./complete"
+import { idx_name } from "./const"
+import exprs from "./copy_slice_exprs"
+import { Method } from "./model"
+
+import type { Loops, State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const e = exprs(in)
+    const st = e.state
+
+    const { symbols } = st
+
+    const empty_scope = open(st.statements)
+
+    const empty_ret = result({
+        state: empty_scope.state,
+        value: e.empty_slice
+    })
+
+    const after_empty = branch({
+        scope: {
+            ...empty_scope,
+            state: empty_ret
+        },
+        condition: e.is_empty
+    })
+
+    const yes_scope = open(after_empty)
+
+    const yes_ret = result({
+        state: yes_scope.state,
+        value: e.try_dupe
+    })
+
+    const yes_closed = close(yes_ret)
+
+    const no_scope = {
+        ...yes_scope,
+        state: yes_closed.state
+    }
+
+    const bind_buf = binding({
+        state: no_scope.state,
+        name: bytes.fromText("buf"),
+        value: e.try_alloc,
+        mutable: false
+    })
+
+    const bind_idx = binding({
+        state: bind_buf,
+        name: bytes.fromText(idx_name),
+        type_expr: symbols.size,
+        value: symbols.zero,
+        mutable: true
+    })
+
+    const loop_scope = open(bind_idx)
+
+    const assign_elem = assignment({
+        state: loop_scope.state,
+        target: e.buf_elem,
+        value: e.try_copy
+    })
+
+    const step_idx = assignment({
+        state: assign_elem,
+        target: e.idx_id,
+        value: e.next_idx
+    })
+
+    const built_loop = whileLoop({
+        scope: {
+            ...loop_scope,
+            state: step_idx
+        },
+        columns: st.scopes.pick([
+            "while_loop_condition",
+            "while_loop_body_start",
+            "while_loop_body_len",
+            "while_loop_capture"
+        ]),
+        condition: e.lt_len
+    })
+
+    const no_ret = result({
+        state: built_loop.state,
+        value: e.buf_id
+    })
+
+    const after_scalar = elseBranch({
+        scope: {
+            ...no_scope,
+            state: no_ret
+        },
+        condition: e.c_scalar,
+        yes_first: yes_closed.first,
+        yes_count: yes_closed.count
+    })
+
+    const next_scopes: Loops = {
+        ...st.scopes,
+        ...built_loop.columns
+    }
+
+    return complete({
+        state: {
+            ...st,
+            statements: after_scalar,
+            scopes: next_scopes
+        },
+        method: Method.CopySlice
+    })
+}

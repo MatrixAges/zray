@@ -1,6 +1,7 @@
 import bytes from "std:bytes"
 
 import builtin from "../../../ast/context/builtin"
+import constSlice from "../../../ast/context/const_slice"
 import identifier from "../../../ast/context/identifier"
 import {
     ExpressionsBuiltinName,
@@ -59,6 +60,48 @@ export default function (in: Input): Output {
             state: in.state,
             id: in.state.symbols.unit
         }
+    }
+
+    if (in.method == Method.CopyFields) {
+        return fallible({
+            state: in.state,
+            payload: in.state.symbols.unit
+        })
+    }
+
+    const dst_return =
+        in.method == Method.CopyUnion ||
+        in.method == Method.CopyMap ||
+        in.method == Method.Copy
+
+    if (dst_return) {
+        const dst = identifier({
+            state: in.state.context,
+            name: bytes.fromText(dst_name)
+        })
+
+        return fallible({
+            state: {
+                ...in.state,
+                context: dst.state
+            },
+            payload: dst.id
+        })
+    }
+
+    if (in.method == Method.CopySlice) {
+        const slice = constSlice({
+            state: in.state.context,
+            value: in.state.symbols.element
+        })
+
+        return fallible({
+            state: {
+                ...in.state,
+                context: slice.state
+            },
+            payload: slice.id
+        })
     }
 
     if (in.method == Method.ConvertValue || in.method == Method.Convert) {

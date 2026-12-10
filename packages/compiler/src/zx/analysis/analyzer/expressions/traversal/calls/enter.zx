@@ -4,6 +4,7 @@ import imported from "../imported/enter"
 import iteration from "../iteration/enter"
 import { Phase, Action } from "../model"
 import parallel from "../parallel/enter"
+import copyEnter from "./copy_enter"
 import emptyCollection from "./empty_collection"
 import unionConstructor from "./union_constructor"
 
@@ -63,6 +64,7 @@ export default function (in: Input): Output {
 
     return match result.route {
         Route.Failed => work,
+        Route.Copy => copyEnter(work),
         Route.Imported => imported({
             work,
             index: result.index

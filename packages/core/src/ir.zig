@@ -160,7 +160,7 @@ pub const Expression = struct {
         iteration: Iteration,
         list_update: ListUpdate,
         call: struct { function: FunctionId, argument: ExprId, stores: []const u32 = &.{} },
-        unary: struct { operator: enum { negate, not }, operand: ExprId },
+        unary: struct { operator: enum { negate, not, copy }, operand: ExprId },
         binary: struct { operator: Operator, left: ExprId, right: ExprId },
         conditional: struct { condition: ExprId, yes: ExprId, no: ExprId },
         match_expr: Match,

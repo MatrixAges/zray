@@ -1,0 +1,120 @@
+import bytes from "std:bytes"
+
+import assignment from "../../../ast/statements/builder/assignment"
+import binding from "../../../ast/statements/builder/binding"
+import branch from "../../../ast/statements/builder/branch"
+import open from "../../../ast/statements/builder/open"
+import result from "../../../ast/statements/builder/result"
+import whileLoop from "../../../ast/statements/builder/while_loop"
+import complete from "./complete"
+import { idx_name } from "./const"
+import exprs from "./copy_map_exprs"
+import { Method } from "./model"
+
+import type { Loops, State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const e = exprs(in)
+    const st = e.state
+
+    const { symbols } = st
+
+    const empty_scope = open(st.statements)
+
+    const empty_ret = result({
+        state: empty_scope.state,
+        value: e.empty_obj
+    })
+
+    const after_empty = branch({
+        scope: {
+            ...empty_scope,
+            state: empty_ret
+        },
+        condition: e.is_empty
+    })
+
+    const bind_n = binding({
+        state: after_empty,
+        name: bytes.fromText("n"),
+        type_expr: symbols.size,
+        value: e.n_expr,
+        mutable: false
+    })
+
+    const bind_entries = binding({
+        state: bind_n,
+        name: bytes.fromText("new_entries"),
+        value: e.try_entries,
+        mutable: false
+    })
+
+    const bind_idx = binding({
+        state: bind_entries,
+        name: bytes.fromText(idx_name),
+        type_expr: symbols.size,
+        value: symbols.zero,
+        mutable: true
+    })
+
+    const loop_scope = open(bind_idx)
+
+    const assign_entry = assignment({
+        state: loop_scope.state,
+        target: e.dest_slot,
+        value: e.copied_entry
+    })
+
+    const step_idx = assignment({
+        state: assign_entry,
+        target: e.idx_id,
+        value: e.next_idx
+    })
+
+    const built_loop = whileLoop({
+        scope: {
+            ...loop_scope,
+            state: step_idx
+        },
+        columns: st.scopes.pick([
+            "while_loop_condition",
+            "while_loop_body_start",
+            "while_loop_body_len",
+            "while_loop_capture"
+        ]),
+        condition: e.lt_n
+    })
+
+    const bind_ctrl = binding({
+        state: built_loop.state,
+        name: bytes.fromText("new_ctrl"),
+        value: e.try_ctrl,
+        mutable: false
+    })
+
+    const bind_slots = binding({
+        state: bind_ctrl,
+        name: bytes.fromText("new_slots"),
+        value: e.try_slots,
+        mutable: false
+    })
+
+    const final_ret = result({
+        state: bind_slots,
+        value: e.res_obj
+    })
+
+    const next_scopes: Loops = {
+        ...st.scopes,
+        ...built_loop.columns
+    }
+
+    return complete({
+        state: {
+            ...st,
+            statements: final_ret,
+            scopes: next_scopes
+        },
+        method: Method.CopyMap
+    })
+}

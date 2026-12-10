@@ -1,4 +1,5 @@
 import { max_u32 } from "core/const"
+import { UnaryOperator } from "core/expression_table/kinds"
 
 import { ExprKind } from "../../../../frontend/parser/expressions/state/model"
 import { NameKind } from "../../source/model"
@@ -66,15 +67,21 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.action == Action.Unary) {
+    if (in.action == Action.Unary || in.action == Action.Copy) {
         const node =
             work.source.tree
             .nodes[work.frames.singles[work.frames.singles.length - 1]]
 
+        const operator = match {
+            in.action == Action.Copy => UnaryOperator.Copy,
+            node.flag => UnaryOperator.Negate,
+            _ => UnaryOperator.Not
+        }
+
         const result = unary({
             state: work.state,
             operand: work.value,
-            negative: node.flag,
+            operator,
             span: node.span
         })
 

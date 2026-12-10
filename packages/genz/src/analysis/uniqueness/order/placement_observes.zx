@@ -2,10 +2,12 @@ import integers from "std:integer"
 import { max_u32 } from "core/const"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import {
     BinaryOperator,
     CollectionKind,
-    ExpressionKind
+    ExpressionKind,
+    UnaryOperator
 } from "core/expression_table/kinds"
 
 import { Definition, Role } from "./model"
@@ -105,6 +107,11 @@ export default function (in: Input): Output {
             _ => Use.Escape
         },
         ExpressionKind.Template => Use.Read,
+        ExpressionKind.Unary => match {
+            decodeUnaryOperator(table.rhs[row]) == UnaryOperator.Copy => Use.Read,
+            storage_free => Use.Read,
+            _ => Use.Escape
+        },
         _ => Use.Escape
     }
 }

@@ -2845,6 +2845,325 @@ test "loop scratch arena keeps escaping template and list literal in durable all
     );
 }
 
+fn checkCopyScratch(bundle: *const compiler.zig.ModuleBundle) !void {
+    try checkNonStoreIterationScratch(bundle);
+
+    errdefer std.debug.print("--- missing copy iteration scratch in entry ---\n{s}\n", .{bundle.entry.source});
+
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zxCopy(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_allocator,") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".rewindRetainingCapacity()") != null);
+}
+
+fn checkEscapingCopySplit(bundle: *const compiler.zig.ModuleBundle) !void {
+    errdefer std.debug.print("--- unexpected copy escape split in entry ---\n{s}\n", .{bundle.entry.source});
+
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_arena") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".rewindRetainingCapacity()") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zxCopy(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ", allocator,") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ", zx_iteration_allocator,") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ", true)") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ", false)") != null);
+}
+
+test "explicit copy(list) yields independent snapshot without zx_weaken" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const xs: u64[] = [10, 20, 30]
+        \\  const snap = copy(xs)
+        \\  const [orig_next, _] = xs.push(40)
+        \\  const [snap_next, _] = snap.reverse()
+        \\  return orig_next.length * 1000 + orig_next[3] * 10 + snap_next[0]
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, expectNoWeakenInEntry,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 4430), out);
+        \\}
+    );
+}
+
+test "explicit copy(expr) deep-copies nested struct, tuple, map, set, union, optional, string, and scalar" {
+    const types_src =
+        \\export enum Tag {
+        \\  Empty,
+        \\  Box(u64[])
+        \\}
+        \\
+        \\export type Bundle = {
+        \\  pair: [u64[], string],
+        \\  map: Map<string, u64[]>,
+        \\  set: Set<string>,
+        \\  tag: Tag,
+        \\  opt?: u64[],
+        \\  count: u64
+        \\}
+    ;
+    const main_src =
+        \\import { Tag } from "./types"
+        \\
+        \\import type { Bundle, Tag as TagType } from "./types"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const base_nums: u64[] = [1, 2]
+        \\  const m0: Map<string, u64[]> = Map.empty()
+        \\  const [m1, _] = m0.set("k", [7, 8])
+        \\  const s0: Set<string> = Set.empty()
+        \\  const [s1, _] = s0.add("alpha")
+        \\  const label = `hi-${base_nums.length}`
+        \\  const src: Bundle = {
+        \\    pair: [base_nums, label],
+        \\    map: m1,
+        \\    set: s1,
+        \\    tag: Tag.Box([9, 10]),
+        \\    opt: [5, 6],
+        \\    count: copy(42)
+        \\  }
+        \\  const cloned = copy(src)
+        \\  const [orig_nums, _] = src.pair[0].push(99)
+        \\  const [m2, _] = src.map.set("k", [100])
+        \\  const [s2, _] = src.set.delete("alpha")
+        \\  const opt_val = cloned.opt ?? [0]
+        \\  const map_vals = cloned.map.get("k") ?? [0]
+        \\  const tag_val = match cloned.tag {
+        \\    Tag.Empty => 0,
+        \\    Tag.Box(vs) => vs[0]
+        \\  }
+        \\  return (
+        \\    cloned.pair[0][0] * 100000 +
+        \\    map_vals[0] * 10000 +
+        \\    (cloned.set.has("alpha") ? 1000 : 0) +
+        \\    tag_val * 100 +
+        \\    opt_val[0] * 10 +
+        \\    cloned.count +
+        \\    (orig_nums.length == 3 && (m2.get("k") ?? [0])[0] == 100 && !s2.has("alpha") && cloned.pair[1] == "hi-2" ? 1 : 0)
+        \\  )
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "types.zx", .source = types_src },
+        .{ .path = "main.zx", .source = main_src },
+    }, null,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 171993), out);
+        \\}
+    );
+}
+
+test "non-escaping copy(list) in loop routes to ZxArena with O(1) memory reuse" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const xs: u64[] = [3, 4, 5, 6]
+        \\  return loop({ i: 0, total: 0 }, {
+        \\    while: s => s.i < 2000,
+        \\    next: s => {
+        \\      const tmp = copy(xs)
+        \\      s.total += tmp[0] + tmp[3]
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.total
+        \\  })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, checkCopyScratch,
+        \\const std = @import("std");
+        \\const CountingAllocator = struct {
+        \\    child: std.mem.Allocator,
+        \\    live_bytes: usize = 0,
+        \\    peak_live_bytes: usize = 0,
+        \\    total_alloc_bytes: usize = 0,
+        \\    fn allocator(self: *CountingAllocator) std.mem.Allocator {
+        \\        return .{ .ptr = self, .vtable = &.{ .alloc = alloc, .resize = resize, .remap = remap, .free = free } };
+        \\    }
+        \\    fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
+        \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+        \\        const ptr = self.child.rawAlloc(len, alignment, ret_addr) orelse return null;
+        \\        self.live_bytes += len;
+        \\        self.total_alloc_bytes += len;
+        \\        if (self.live_bytes > self.peak_live_bytes) self.peak_live_bytes = self.live_bytes;
+        \\        return ptr;
+        \\    }
+        \\    fn resize(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) bool {
+        \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+        \\        if (!self.child.rawResize(buf, alignment, new_len, ret_addr)) return false;
+        \\        if (new_len >= buf.len) {
+        \\            const delta = new_len - buf.len;
+        \\            self.live_bytes += delta;
+        \\            self.total_alloc_bytes += delta;
+        \\            if (self.live_bytes > self.peak_live_bytes) self.peak_live_bytes = self.live_bytes;
+        \\        } else {
+        \\            self.live_bytes -= buf.len - new_len;
+        \\        }
+        \\        return true;
+        \\    }
+        \\    fn remap(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) ?[*]u8 {
+        \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+        \\        const ptr = self.child.rawRemap(buf, alignment, new_len, ret_addr) orelse return null;
+        \\        if (new_len >= buf.len) {
+        \\            const delta = new_len - buf.len;
+        \\            self.live_bytes += delta;
+        \\            self.total_alloc_bytes += delta;
+        \\            if (self.live_bytes > self.peak_live_bytes) self.peak_live_bytes = self.live_bytes;
+        \\        } else {
+        \\            self.live_bytes -= buf.len - new_len;
+        \\        }
+        \\        return ptr;
+        \\    }
+        \\    fn free(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
+        \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+        \\        self.live_bytes -= buf.len;
+        \\        self.child.rawFree(buf, alignment, ret_addr);
+        \\    }
+        \\};
+        \\test "runtime O(1) copy(list) iteration reuse" {
+        \\    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    const out = try entry.callRawValue(counting.allocator());
+        \\    try std.testing.expectEqual(@as(u64, 18000), out);
+        \\    try std.testing.expect(counting.peak_live_bytes <= 16 * 1024);
+        \\    try std.testing.expect(counting.total_alloc_bytes <= 16 * 1024);
+        \\}
+    );
+}
+
+test "escaping copy(list) uses durable allocator with writable=true while non-escaping copy uses scratch with writable=false" {
+    const grow_sum_src =
+        \\export type Input = u64[]
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const [grown, _] = in.push(99)
+        \\  return grown[3] + grown.length
+        \\}
+    ;
+    const main_src =
+        \\import growSum from "./grow_sum"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const xs: u64[] = [7, 8, 9]
+        \\  const empty: u64[] = []
+        \\  const res = loop({ i: 0, total: 0, saved: empty }, {
+        \\    while: s => s.i < 10,
+        \\    next: s => {
+        \\      if (s.i == 5) {
+        \\        s.saved = copy(xs)
+        \\      } else {
+        \\        const tmp = copy(xs)
+        \\        s.total += growSum(tmp)
+        \\      }
+        \\      s.i += 1
+        \\    },
+        \\    return: s => ({ saved: s.saved, total: s.total })
+        \\  })
+        \\  const [saved_pushed, _] = res.saved.push(99)
+        \\  return saved_pushed[3] * 1000 + res.total
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "grow_sum.zx", .source = grow_sum_src },
+        .{ .path = "main.zx", .source = main_src },
+    }, checkEscapingCopySplit,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 99927), out);
+        \\}
+    );
+}
+
+test "copy identifier can be shadowed by variables and fields and checks arity" {
+    const helper_src =
+        \\export type Input = { copy: u64 }
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const copy = in.copy + 10
+        \\  return copy
+        \\}
+    ;
+    const main_src =
+        \\import helper from "./helper"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  return helper({ copy: 5 })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "helper.zx", .source = helper_src },
+    }, null,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 15), out);
+        \\}
+    );
+
+    const empty_args_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const xs = copy()
+        \\  return 0
+        \\}
+    ;
+    var empty_res = try compiler.project.analyze(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = empty_args_src },
+    }, .{ .entry = "main.zx", .root_dir = "/project" });
+
+    defer empty_res.deinit();
+
+    try std.testing.expect(empty_res.value == .diagnostic);
+    try std.testing.expectEqualStrings("copy expects exactly one argument", empty_res.value.diagnostic.message);
+
+    const two_args_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const xs = copy([1], [2])
+        \\  return 0
+        \\}
+    ;
+    var two_res = try compiler.project.analyze(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = two_args_src },
+    }, .{ .entry = "main.zx", .root_dir = "/project" });
+
+    defer two_res.deinit();
+
+    try std.testing.expect(two_res.value == .diagnostic);
+    try std.testing.expectEqualStrings("copy expects exactly one argument", two_res.value.diagnostic.message);
+}
+
 comptime {
     _ = @import("loans/root.zig");
     _ = @import("reduce/root.zig");

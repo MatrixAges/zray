@@ -1,0 +1,58 @@
+import bytes from "std:bytes"
+
+import binding from "../../../ast/statements/builder/binding"
+import close from "../../../ast/statements/builder/close"
+import elseBranch from "../../../ast/statements/builder/else_branch"
+import open from "../../../ast/statements/builder/open"
+import result from "../../../ast/statements/builder/result"
+
+import type { State as Statements } from "../../../ast/statements/builder/model"
+import type { Output as Exprs } from "./copy_value_exprs"
+
+export type Input = {
+    stmts: Statements,
+    e: Exprs,
+    init_val: u32
+}
+
+export type Output = Statements
+
+export default function (in: Input): Output {
+    const { e } = in
+
+    const bound = binding({
+        state: in.stmts,
+        name: bytes.fromText("copied"),
+        value: in.init_val,
+        mutable: false
+    })
+
+    const w_yes_scope = open(bound)
+
+    const w_yes_ret = result({
+        state: w_yes_scope.state,
+        value: e.from_slice_w
+    })
+
+    const w_yes = close(w_yes_ret)
+
+    const w_no_scope = {
+        ...w_yes_scope,
+        state: w_yes.state
+    }
+
+    const w_no_ret = result({
+        state: w_no_scope.state,
+        value: e.from_slice_ro
+    })
+
+    return elseBranch({
+        scope: {
+            ...w_no_scope,
+            state: w_no_ret
+        },
+        condition: e.writable,
+        yes_first: w_yes.first,
+        yes_count: w_yes.count
+    })
+}

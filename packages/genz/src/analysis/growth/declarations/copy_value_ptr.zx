@@ -1,0 +1,88 @@
+import bytes from "std:bytes"
+
+import assignment from "../../../ast/statements/builder/assignment"
+import binding from "../../../ast/statements/builder/binding"
+import close from "../../../ast/statements/builder/close"
+import elseBranch from "../../../ast/statements/builder/else_branch"
+import open from "../../../ast/statements/builder/open"
+import result from "../../../ast/statements/builder/result"
+
+import type { State as Statements } from "../../../ast/statements/builder/model"
+import type { Output as Exprs } from "./copy_value_exprs"
+
+export type Input = {
+    stmts: Statements,
+    e: Exprs
+}
+
+export type Output = Statements
+
+export default function (in: Input): Output {
+    const { e } = in
+
+    const s2s_v_yes = close(result({
+        state: open(in.stmts).state,
+        value: e.slice_from_view
+    }))
+
+    const s2s_v_no_scope = open(s2s_v_yes.state)
+
+    const s2s_yes = close(elseBranch({
+        scope: {
+            ...s2s_v_no_scope,
+            state: result({
+                state: s2s_v_no_scope.state,
+                value: e.slice_from_raw
+            })
+        },
+        condition: e.c_src_view,
+        yes_first: s2s_v_yes.first,
+        yes_count: s2s_v_yes.count
+    }))
+
+    const s2s_no_scope = open(s2s_yes.state)
+    const p_yes_scope = open(s2s_no_scope.state)
+
+    const p_bind = binding({
+        state: p_yes_scope.state,
+        name: bytes.fromText("ptr"),
+        value: e.call_create,
+        mutable: false
+    })
+
+    const p_assign = assignment({
+        state: p_bind,
+        target: e.p_deref,
+        value: e.child_copy
+    })
+
+    const p_yes = close(result({
+        state: p_assign,
+        value: e.p_id
+    }))
+
+    const p_no_scope = open(p_yes.state)
+
+    const s2p_branch = elseBranch({
+        scope: {
+            ...p_no_scope,
+            state: result({
+                state: p_no_scope.state,
+                value: e.src
+            })
+        },
+        condition: e.c_one_ptr,
+        yes_first: p_yes.first,
+        yes_count: p_yes.count
+    })
+
+    return elseBranch({
+        scope: {
+            ...s2s_no_scope,
+            state: s2p_branch
+        },
+        condition: e.c_slice,
+        yes_first: s2s_yes.first,
+        yes_count: s2s_yes.count
+    })
+}

@@ -1,0 +1,188 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import builtin from "../../../ast/context/builtin"
+import call from "../../../ast/context/call"
+import emptyObject from "../../../ast/context/empty_object"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import tryValue from "../../../ast/context/try_value"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F
+} from "../../../printer/model/expressions"
+import { dst_name, idx_name, src_name, writable_name } from "./const"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = {
+    state: State,
+    dst: u32,
+    src: u32,
+    writable: u32,
+    idx_id: u32,
+    n_id: u32,
+    entries_id: u32,
+    ctrl_id: u32,
+    slots_id: u32,
+    src_len: u32,
+    src_mask: u32,
+    is_empty: u32,
+    empty_obj: u32,
+    n_expr: u32,
+    buckets_expr: u32,
+    dst_entry: u32,
+    dupe_fn: u32,
+    try_entries: u32
+}
+
+export default function (in: Input): Output {
+    const { symbols } = in
+
+    const alloc_id = symbols.allocator
+
+    const dst = identifier({
+        state: in.context,
+        name: bytes.fromText(dst_name)
+    })
+
+    const src = identifier({
+        state: dst.state,
+        name: bytes.fromText(src_name)
+    })
+
+    const writable = identifier({
+        state: src.state,
+        name: bytes.fromText(writable_name)
+    })
+
+    const idx = identifier({
+        state: writable.state,
+        name: bytes.fromText(idx_name)
+    })
+
+    const n_id = identifier({
+        state: idx.state,
+        name: bytes.fromText("n")
+    })
+
+    const entries_id = identifier({
+        state: n_id.state,
+        name: bytes.fromText("new_entries")
+    })
+
+    const ctrl_id = identifier({
+        state: entries_id.state,
+        name: bytes.fromText("new_ctrl")
+    })
+
+    const slots_id = identifier({
+        state: ctrl_id.state,
+        name: bytes.fromText("new_slots")
+    })
+
+    const src_len = field({
+        state: slots_id.state,
+        target: src.id,
+        name: bytes.fromText("len")
+    })
+
+    const src_mask = field({
+        state: src_len.state,
+        target: src.id,
+        name: bytes.fromText("bucket_mask")
+    })
+
+    const is_empty = binary({
+        state: src_mask.state,
+        operator: B.Equal,
+        left: src_len.id,
+        right: symbols.zero
+    })
+
+    const empty_obj = emptyObject(is_empty.state)
+
+    const n_expr = builtin({
+        state: empty_obj.state,
+        name: F.As,
+        arguments: [
+            symbols.size,
+            src_len.id
+        ]
+    })
+
+    const mask_usize = builtin({
+        state: n_expr.state,
+        name: F.As,
+        arguments: [
+            symbols.size,
+            src_mask.id
+        ]
+    })
+
+    const buckets_expr = binary({
+        state: mask_usize.state,
+        operator: B.Add,
+        left: mask_usize.id,
+        right: symbols.one
+    })
+
+    const dst_entry = field({
+        state: buckets_expr.state,
+        target: dst.id,
+        name: bytes.fromText("Entry")
+    })
+
+    const alloc_fn = field({
+        state: dst_entry.state,
+        target: alloc_id,
+        name: bytes.fromText("alloc")
+    })
+
+    const dupe_fn = field({
+        state: alloc_fn.state,
+        target: alloc_id,
+        name: bytes.fromText("dupe")
+    })
+
+    const call_entries = call({
+        state: dupe_fn.state,
+        callee: alloc_fn.id,
+        arguments: [
+            dst_entry.id,
+            n_id.id
+        ],
+        fallible: false
+    })
+
+    const try_entries = tryValue({
+        state: call_entries.state,
+        value: call_entries.id
+    })
+
+    return {
+        state: {
+            ...in,
+            context: try_entries.state
+        },
+        dst: dst.id,
+        src: src.id,
+        writable: writable.id,
+        idx_id: idx.id,
+        n_id: n_id.id,
+        entries_id: entries_id.id,
+        ctrl_id: ctrl_id.id,
+        slots_id: slots_id.id,
+        src_len: src_len.id,
+        src_mask: src_mask.id,
+        is_empty: is_empty.id,
+        empty_obj: empty_obj.id,
+        n_expr: n_expr.id,
+        buckets_expr: buckets_expr.id,
+        dst_entry: dst_entry.id,
+        dupe_fn: dupe_fn.id,
+        try_entries: try_entries.id
+    }
+}

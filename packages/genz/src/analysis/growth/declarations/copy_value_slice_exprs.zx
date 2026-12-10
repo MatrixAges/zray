@@ -1,0 +1,215 @@
+import bytes from "std:bytes"
+
+import builtin from "../../../ast/context/builtin"
+import call from "../../../ast/context/call"
+import constSlice from "../../../ast/context/const_slice"
+import dereference from "../../../ast/context/dereference"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import method from "../../../ast/context/method"
+import nullValue from "../../../ast/context/null_value"
+import tryValue from "../../../ast/context/try_value"
+import { ExpressionsBuiltinName as F } from "../../../printer/model/expressions"
+import ptrExprs from "./copy_value_ptr_exprs"
+
+import type { Output as Preds } from "./copy_value_agg_preds"
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = {
+    p: Preds,
+    copy_fn: u32,
+    call_unwrap: u32,
+    slice_from_view: u32,
+    slice_from_raw: u32,
+    zs_from_view: u32,
+    zs_from_raw: u32,
+    call_create: u32,
+    p_id: u32,
+    p_deref: u32,
+    child_copy: u32,
+    call_opt: u32,
+    opt_null: u32,
+    from_slice_w: u32,
+    from_slice_ro: u32
+}
+
+export default function (in: Input): Output {
+    const b = ptrExprs(in)
+    const p = b.p
+
+    const { symbols } = p.state
+
+    const zs_slice_ty = constSlice({
+        state: p.state.context,
+        value: p.zs_elem
+    })
+
+    const zs_as = builtin({
+        state: zs_slice_ty.state,
+        name: F.As,
+        arguments: [
+            zs_slice_ty.id,
+            p.src
+        ]
+    })
+
+    const zfv_c = call({
+        state: zs_as.state,
+        callee: b.slice_fn,
+        arguments: [
+            p.zs_elem,
+            symbols.allocator,
+            b.src_view,
+            p.writable
+        ],
+        fallible: false
+    })
+
+    const zs_from_view = tryValue({
+        state: zfv_c.state,
+        value: zfv_c.id
+    })
+
+    const zfr_c = call({
+        state: zs_from_view.state,
+        callee: b.slice_fn,
+        arguments: [
+            p.zs_elem,
+            symbols.allocator,
+            zs_as.id,
+            p.writable
+        ],
+        fallible: false
+    })
+
+    const zs_from_raw = tryValue({
+        state: zfr_c.state,
+        value: zfr_c.id
+    })
+
+    const create_fn = field({
+        state: zs_from_raw.state,
+        target: symbols.allocator,
+        name: bytes.fromText("create")
+    })
+
+    const create_c = call({
+        state: create_fn.state,
+        callee: create_fn.id,
+        arguments: [p.dst_ptr_child],
+        fallible: false
+    })
+
+    const call_create = tryValue({
+        state: create_c.state,
+        value: create_c.id
+    })
+
+    const p_id = identifier({
+        state: call_create.state,
+        name: bytes.fromText("ptr")
+    })
+
+    const p_deref = dereference({
+        state: p_id.state,
+        value: p_id.id
+    })
+
+    const cc = call({
+        state: p_deref.state,
+        callee: b.copy_fn,
+        arguments: [
+            p.dst_ptr_child,
+            symbols.allocator,
+            b.src_deref,
+            p.writable
+        ],
+        fallible: false
+    })
+
+    const child_copy = tryValue({
+        state: cc.state,
+        value: cc.id
+    })
+
+    const cap_v = identifier({
+        state: child_copy.state,
+        name: bytes.fromText("v")
+    })
+
+    const opt_c = call({
+        state: cap_v.state,
+        callee: b.copy_fn,
+        arguments: [
+            p.opt_child,
+            symbols.allocator,
+            cap_v.id,
+            p.writable
+        ],
+        fallible: false
+    })
+
+    const call_opt = tryValue({
+        state: opt_c.state,
+        value: opt_c.id
+    })
+
+    const opt_null = nullValue(call_opt.state)
+
+    const copied_id = identifier({
+        state: opt_null.state,
+        name: bytes.fromText("copied")
+    })
+
+    const copied_len = field({
+        state: copied_id.state,
+        target: copied_id.id,
+        name: bytes.fromText("len")
+    })
+
+    const from_slice_w = method({
+        state: copied_len.state,
+        target: p.dst,
+        path: ["fromSlice"],
+        arguments: [
+            copied_id.id,
+            copied_len.id
+        ]
+    })
+
+    const from_slice_ro = method({
+        state: from_slice_w.state,
+        target: p.dst,
+        path: ["fromSlice"],
+        arguments: [
+            copied_id.id,
+            symbols.zero
+        ]
+    })
+
+    return {
+        p: {
+            ...p,
+            state: {
+                ...p.state,
+                context: from_slice_ro.state
+            }
+        },
+        copy_fn: b.copy_fn,
+        call_unwrap: b.call_unwrap,
+        slice_from_view: b.slice_from_view,
+        slice_from_raw: b.slice_from_raw,
+        zs_from_view: zs_from_view.id,
+        zs_from_raw: zs_from_raw.id,
+        call_create: call_create.id,
+        p_id: p_id.id,
+        p_deref: p_deref.id,
+        child_copy: child_copy.id,
+        call_opt: call_opt.id,
+        opt_null: opt_null.id,
+        from_slice_w: from_slice_w.id,
+        from_slice_ro: from_slice_ro.id
+    }
+}

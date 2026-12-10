@@ -28,6 +28,16 @@ export default function (in: Input): Output {
 
     const v = state.values[integers.widen(operand_val)]
 
+    const op = decodeUnary(op_code)
+
+    if (op == UnaryOperator.Copy) {
+        return {
+            state,
+            value: operand_val,
+            safe: operand_safe
+        }
+    }
+
     if (v.kind != ValueKind.Scalar) {
         return {
             state: {
@@ -39,8 +49,6 @@ export default function (in: Input): Output {
             safe: 0
         }
     }
-
-    const op = decodeUnary(op_code)
 
     if (op == UnaryOperator.Not) {
         const inv = unary({

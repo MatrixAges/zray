@@ -1,0 +1,91 @@
+import bytes from "std:bytes"
+import { AstPayloadOwnership } from "ast_rows"
+import { requireAllocation } from "memory"
+
+import boolean from "../../../ast/context/boolean"
+import call from "../../../ast/context/call"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import initialize from "../../../ast/context/initialize"
+import effects from "../../../ast/rows/effects"
+import astOrigin from "../../../ast/rows/origin"
+import publishAstRows from "../../../ast/rows/publish"
+import resultOwner from "../../allocator/result_owner"
+import { copy_name } from "../../growth/const"
+import { abi_binding } from "../../types/abi/const"
+
+import type { Unary } from "./operator"
+
+export type Input = Unary.Omit("operand") & {
+    value: u32
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const { writer } = in
+
+    const origin = astOrigin(writer)
+    const ctx0 = initialize(origin)
+
+    const alloc_id = identifier({
+        state: ctx0,
+        name: bytes.fromText(resultOwner(in.scratch))
+    })
+
+    const writable_id = boolean({
+        state: alloc_id.state,
+        value: in.scratch == null
+    })
+
+    const direct = match {
+        in.shared => identifier({
+            state: writable_id.state,
+            name: bytes.fromText(abi_binding)
+        }),
+        _ => identifier({
+            state: writable_id.state,
+            name: bytes.fromText(copy_name)
+        })
+    }
+
+    const callee = match {
+        in.shared => field({
+            state: direct.state,
+            target: direct.id,
+            name: bytes.fromText(copy_name)
+        }),
+        _ => direct
+    }
+
+    const invoked = call({
+        state: callee.state,
+        callee: callee.id,
+        arguments: [
+            in.type_expr,
+            alloc_id.id,
+            in.value,
+            writable_id.id
+        ],
+        fallible: true
+    })
+
+    requireAllocation(invoked.state.valid)
+
+    const published = publishAstRows([
+        writer,
+        {
+            effects: effects([
+                invoked.state.serial,
+                in.scratch == null
+            ]),
+            expression: {
+                source: invoked.state.expressions,
+                forms: invoked.state.forms,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
+    ])
+
+    return invoked.id
+}

@@ -1,10 +1,12 @@
 import integers from "std:integer"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import decodeTransformKind from "core/expression_table/decode/transform_kind"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import {
     CollectionKind,
     ExpressionKind,
-    TransformKind
+    TransformKind,
+    UnaryOperator
 } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
@@ -44,6 +46,8 @@ export default function (in: Input): Output {
                     TransformKind.Map,
                 ExpressionKind.Template => expressions.rhs[row] != 0,
                 ExpressionKind.List => expressions.rhs[row] != 0,
+                ExpressionKind.Unary =>
+                    decodeUnaryOperator(expressions.rhs[row]) == UnaryOperator.Copy,
                 _ => false
             }
         )
@@ -79,6 +83,12 @@ export default function (in: Input): Output {
                 if (state.expressions.rhs[state.row] != 0) {
                     state.has_candidate = true
                 }
+            } else if (
+                kind == ExpressionKind.Unary &&
+                    decodeUnaryOperator(state.expressions.rhs[state.row]) ==
+                    UnaryOperator.Copy
+            ) {
+                state.has_candidate = true
             }
 
             state.row += 1

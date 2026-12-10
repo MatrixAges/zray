@@ -1,0 +1,205 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import builtin from "../../../ast/context/builtin"
+import call from "../../../ast/context/call"
+import comptimeExpr from "../../../ast/context/comptime"
+import dereference from "../../../ast/context/dereference"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import subscript from "../../../ast/context/subscript"
+import tryValue from "../../../ast/context/try_value"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F
+} from "../../../printer/model/expressions"
+import { copy_fields_name, copy_name } from "../const"
+import { dst_name, idx_name, out_name, src_name, writable_name } from "./const"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = {
+    state: State,
+    out: u32,
+    src: u32,
+    cond: u32,
+    dst_field: u32,
+    copied: u32,
+    step: u32
+}
+
+export default function (in: Input): Output {
+    const { symbols } = in
+
+    const dst = identifier({
+        state: in.context,
+        name: bytes.fromText(dst_name)
+    })
+
+    const idx = identifier({
+        state: dst.state,
+        name: bytes.fromText(idx_name)
+    })
+
+    const out = identifier({
+        state: idx.state,
+        name: bytes.fromText(out_name)
+    })
+
+    const src = identifier({
+        state: out.state,
+        name: bytes.fromText(src_name)
+    })
+
+    const writable = identifier({
+        state: src.state,
+        name: bytes.fromText(writable_name)
+    })
+
+    const ti = builtin({
+        state: writable.state,
+        name: F.TypeInfo,
+        arguments: [dst.id]
+    })
+
+    const ti_struct = field({
+        state: ti.state,
+        target: ti.id,
+        name: bytes.fromText("struct")
+    })
+
+    const field_names = field({
+        state: ti_struct.state,
+        target: ti_struct.id,
+        name: bytes.fromText("field_names")
+    })
+
+    const len = field({
+        state: field_names.state,
+        target: field_names.id,
+        name: bytes.fromText("len")
+    })
+
+    const less = binary({
+        state: len.state,
+        operator: B.Less,
+        left: idx.id,
+        right: len.id
+    })
+
+    const cond = comptimeExpr({
+        state: less.state,
+        value: less.id
+    })
+
+    const fname = subscript({
+        state: cond.state,
+        target: field_names.id,
+        index: idx.id
+    })
+
+    const out_deref = dereference({
+        state: fname.state,
+        value: out.id
+    })
+
+    const src_deref = dereference({
+        state: out_deref.state,
+        value: src.id
+    })
+
+    const dst_field = builtin({
+        state: src_deref.state,
+        name: F.Field,
+        arguments: [
+            out_deref.id,
+            fname.id
+        ]
+    })
+
+    const src_field = builtin({
+        state: dst_field.state,
+        name: F.Field,
+        arguments: [
+            src_deref.id,
+            fname.id
+        ]
+    })
+
+    const field_ty = builtin({
+        state: src_field.state,
+        name: F.FieldType,
+        arguments: [
+            dst.id,
+            fname.id
+        ]
+    })
+
+    const copy_val = identifier({
+        state: field_ty.state,
+        name: bytes.fromText(copy_name)
+    })
+
+    const copied_call = call({
+        state: copy_val.state,
+        callee: copy_val.id,
+        arguments: [
+            field_ty.id,
+            symbols.allocator,
+            src_field.id,
+            writable.id
+        ],
+        fallible: false
+    })
+
+    const copied = tryValue({
+        state: copied_call.state,
+        value: copied_call.id
+    })
+
+    const next_idx = binary({
+        state: copied.state,
+        operator: B.Add,
+        left: idx.id,
+        right: symbols.one
+    })
+
+    const copy_fields = identifier({
+        state: next_idx.state,
+        name: bytes.fromText(copy_fields_name)
+    })
+
+    const step_call = call({
+        state: copy_fields.state,
+        callee: copy_fields.id,
+        arguments: [
+            dst.id,
+            next_idx.id,
+            symbols.allocator,
+            out.id,
+            src.id,
+            writable.id
+        ],
+        fallible: false
+    })
+
+    const step = tryValue({
+        state: step_call.state,
+        value: step_call.id
+    })
+
+    return {
+        state: {
+            ...in,
+            context: step.state
+        },
+        out: out.id,
+        src: src.id,
+        cond: cond.id,
+        dst_field: dst_field.id,
+        copied: copied.id,
+        step: step.id
+    }
+}

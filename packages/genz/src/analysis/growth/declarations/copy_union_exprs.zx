@@ -1,0 +1,205 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import builtin from "../../../ast/context/builtin"
+import call from "../../../ast/context/call"
+import comptimeExpr from "../../../ast/context/comptime"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import subscript from "../../../ast/context/subscript"
+import tryValue from "../../../ast/context/try_value"
+import unreachableValue from "../../../ast/context/unreachable"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F
+} from "../../../printer/model/expressions"
+import { copy_name, copy_union_name } from "../const"
+import { dst_name, idx_name, src_name, writable_name } from "./const"
+import tagCheck from "./copy_union_tag"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = {
+    state: State,
+    src: u32,
+    cond: u32,
+    tag_match: u32,
+    union_val: u32,
+    try_rec: u32,
+    unreach: u32
+}
+
+export default function (in: Input): Output {
+    const { symbols } = in
+
+    const dst = identifier({
+        state: in.context,
+        name: bytes.fromText(dst_name)
+    })
+
+    const idx = identifier({
+        state: dst.state,
+        name: bytes.fromText(idx_name)
+    })
+
+    const src = identifier({
+        state: idx.state,
+        name: bytes.fromText(src_name)
+    })
+
+    const writable = identifier({
+        state: src.state,
+        name: bytes.fromText(writable_name)
+    })
+
+    const ti = builtin({
+        state: writable.state,
+        name: F.TypeInfo,
+        arguments: [dst.id]
+    })
+
+    const ti_union = field({
+        state: ti.state,
+        target: ti.id,
+        name: bytes.fromText("union")
+    })
+
+    const field_names = field({
+        state: ti_union.state,
+        target: ti_union.id,
+        name: bytes.fromText("field_names")
+    })
+
+    const field_types = field({
+        state: field_names.state,
+        target: ti_union.id,
+        name: bytes.fromText("field_types")
+    })
+
+    const len = field({
+        state: field_types.state,
+        target: field_names.id,
+        name: bytes.fromText("len")
+    })
+
+    const less = binary({
+        state: len.state,
+        operator: B.Less,
+        left: idx.id,
+        right: len.id
+    })
+
+    const cond = comptimeExpr({
+        state: less.state,
+        value: less.id
+    })
+
+    const fname = subscript({
+        state: cond.state,
+        target: field_names.id,
+        index: idx.id
+    })
+
+    const ftype = subscript({
+        state: fname.state,
+        target: field_types.id,
+        index: idx.id
+    })
+
+    const tag = tagCheck({
+        state: {
+            ...in,
+            context: ftype.state
+        },
+        src: src.id,
+        fname: fname.id
+    })
+
+    const src_payload = builtin({
+        state: tag.state.context,
+        name: F.Field,
+        arguments: [
+            tag.src_deref,
+            fname.id
+        ]
+    })
+
+    const copy_fn = identifier({
+        state: src_payload.state,
+        name: bytes.fromText(copy_name)
+    })
+
+    const call_copy = call({
+        state: copy_fn.state,
+        callee: copy_fn.id,
+        arguments: [
+            ftype.id,
+            symbols.allocator,
+            src_payload.id,
+            writable.id
+        ],
+        fallible: false
+    })
+
+    const try_copy = tryValue({
+        state: call_copy.state,
+        value: call_copy.id
+    })
+
+    const union_val = builtin({
+        state: try_copy.state,
+        name: F.UnionInit,
+        arguments: [
+            dst.id,
+            fname.id,
+            try_copy.id
+        ]
+    })
+
+    const next_idx = binary({
+        state: union_val.state,
+        operator: B.Add,
+        left: idx.id,
+        right: symbols.one
+    })
+
+    const rec_fn = identifier({
+        state: next_idx.state,
+        name: bytes.fromText(copy_union_name)
+    })
+
+    const rec_call = call({
+        state: rec_fn.state,
+        callee: rec_fn.id,
+        arguments: [
+            dst.id,
+            next_idx.id,
+            symbols.allocator,
+            src.id,
+            writable.id
+        ],
+        fallible: false
+    })
+
+    const try_rec = tryValue({
+        state: rec_call.state,
+        value: rec_call.id
+    })
+
+    const unreach = unreachableValue(try_rec.state)
+
+    return {
+        state: {
+            ...in,
+            context: unreach.state
+        },
+        src: src.id,
+        cond: cond.id,
+        tag_match: tag.tag_match,
+        union_val: union_val.id,
+        try_rec: try_rec.id,
+        unreach: unreach.id
+    }
+}

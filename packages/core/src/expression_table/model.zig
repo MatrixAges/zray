@@ -73,6 +73,7 @@ pub const TransformKind = if (Layouts != void) Layouts.TransformKind else enum {
 pub const UnaryOperator = if (Layouts != void) Layouts.UnaryOperator else enum {
     Negate,
     Not,
+    Copy,
 };
 
 pub const BinaryOperator = if (Layouts != void) Layouts.BinaryOperator else enum {
@@ -202,7 +203,7 @@ pub const Validation = struct {
                     continue;
                 },
                 .Unary => {
-                    if (rhs > @backingInt(UnaryOperator.Not)) return false;
+                    if (rhs > @backingInt(UnaryOperator.Copy)) return false;
 
                     continue;
                 },

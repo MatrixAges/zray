@@ -1,0 +1,96 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import builtin from "../../../ast/context/builtin"
+import call from "../../../ast/context/call"
+import { standard_name } from "../../../ast/context/const"
+import dereference from "../../../ast/context/dereference"
+import imported from "../../../ast/context/import_path"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F
+} from "../../../printer/model/expressions"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    src: u32,
+    fname: u32
+}
+
+export type Output = {
+    state: State,
+    src_deref: u32,
+    tag_match: u32
+}
+
+export default function (in: Input): Output {
+    const src_deref = dereference({
+        state: in.state.context,
+        value: in.src
+    })
+
+    const active_tag_fn = imported({
+        state: src_deref.state,
+        module: standard_name,
+        path: [
+            "meta",
+            "activeTag"
+        ]
+    })
+
+    const active_tag = call({
+        state: active_tag_fn.state,
+        callee: active_tag_fn.id,
+        arguments: [src_deref.id],
+        fallible: false
+    })
+
+    const src_ty = builtin({
+        state: active_tag.state,
+        name: F.TypeOf,
+        arguments: [src_deref.id]
+    })
+
+    const tag_fn = imported({
+        state: src_ty.state,
+        module: standard_name,
+        path: [
+            "meta",
+            "Tag"
+        ]
+    })
+
+    const tag_ty = call({
+        state: tag_fn.state,
+        callee: tag_fn.id,
+        arguments: [src_ty.id],
+        fallible: false
+    })
+
+    const tag_member = builtin({
+        state: tag_ty.state,
+        name: F.Field,
+        arguments: [
+            tag_ty.id,
+            in.fname
+        ]
+    })
+
+    const tag_match = binary({
+        state: tag_member.state,
+        operator: B.Equal,
+        left: active_tag.id,
+        right: tag_member.id
+    })
+
+    return {
+        state: {
+            ...in.state,
+            context: tag_match.state
+        },
+        src_deref: src_deref.id,
+        tag_match: tag_match.id
+    }
+}

@@ -1,0 +1,148 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import call from "../../../ast/context/call"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import subscript from "../../../ast/context/subscript"
+import tryValue from "../../../ast/context/try_value"
+import { ExpressionsBinaryOperator as B } from "../../../printer/model/expressions"
+import { copy_name } from "../const"
+import preds from "./copy_slice_preds"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = {
+    state: State,
+    idx_id: u32,
+    buf_id: u32,
+    is_empty: u32,
+    empty_slice: u32,
+    c_scalar: u32,
+    try_dupe: u32,
+    try_alloc: u32,
+    lt_len: u32,
+    buf_elem: u32,
+    try_copy: u32,
+    next_idx: u32
+}
+
+export default function (in: Input): Output {
+    const p = preds(in)
+    const st = p.state
+
+    const { symbols } = st
+
+    const t_id = symbols.element
+    const alloc_id = symbols.allocator
+
+    const dupe_fn = field({
+        state: st.context,
+        target: alloc_id,
+        name: bytes.fromText("dupe")
+    })
+
+    const call_dupe = call({
+        state: dupe_fn.state,
+        callee: dupe_fn.id,
+        arguments: [
+            t_id,
+            p.src_id
+        ],
+        fallible: false
+    })
+
+    const try_dupe = tryValue({
+        state: call_dupe.state,
+        value: call_dupe.id
+    })
+
+    const alloc_fn = field({
+        state: try_dupe.state,
+        target: alloc_id,
+        name: bytes.fromText("alloc")
+    })
+
+    const call_alloc = call({
+        state: alloc_fn.state,
+        callee: alloc_fn.id,
+        arguments: [
+            t_id,
+            p.src_len
+        ],
+        fallible: false
+    })
+
+    const try_alloc = tryValue({
+        state: call_alloc.state,
+        value: call_alloc.id
+    })
+
+    const lt_len = binary({
+        state: try_alloc.state,
+        operator: B.Less,
+        left: p.idx_id,
+        right: p.src_len
+    })
+
+    const buf_elem = subscript({
+        state: lt_len.state,
+        target: p.buf_id,
+        index: p.idx_id
+    })
+
+    const src_elem = subscript({
+        state: buf_elem.state,
+        target: p.src_id,
+        index: p.idx_id
+    })
+
+    const copy_fn = identifier({
+        state: src_elem.state,
+        name: bytes.fromText(copy_name)
+    })
+
+    const call_copy = call({
+        state: copy_fn.state,
+        callee: copy_fn.id,
+        arguments: [
+            t_id,
+            alloc_id,
+            src_elem.id,
+            p.writable_id
+        ],
+        fallible: false
+    })
+
+    const try_copy = tryValue({
+        state: call_copy.state,
+        value: call_copy.id
+    })
+
+    const next_idx = binary({
+        state: try_copy.state,
+        operator: B.Add,
+        left: p.idx_id,
+        right: symbols.one
+    })
+
+    return {
+        state: {
+            ...st,
+            context: next_idx.state
+        },
+        idx_id: p.idx_id,
+        buf_id: p.buf_id,
+        is_empty: p.is_empty,
+        empty_slice: p.empty_slice,
+        c_scalar: p.c_scalar,
+        try_dupe: try_dupe.id,
+        try_alloc: try_alloc.id,
+        lt_len: lt_len.id,
+        buf_elem: buf_elem.id,
+        try_copy: try_copy.id,
+        next_idx: next_idx.id
+    }
+}

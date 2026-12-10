@@ -39,6 +39,9 @@ export default function (in: Input): Output {
                         UnaryOperator.Not =>
                         in.type_id ==
                         1,
+                    decodeUnaryOperator(expressions.rhs[in.payload]) ==
+                        UnaryOperator.Copy =>
+                        true,
                     _ => number == Numeric.Signed || number == Numeric.Float
                 }
             )

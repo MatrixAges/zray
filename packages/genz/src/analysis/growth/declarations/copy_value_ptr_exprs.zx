@@ -1,0 +1,139 @@
+import bytes from "std:bytes"
+
+import builtin from "../../../ast/context/builtin"
+import call from "../../../ast/context/call"
+import constSlice from "../../../ast/context/const_slice"
+import dereference from "../../../ast/context/dereference"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import method from "../../../ast/context/method"
+import tryValue from "../../../ast/context/try_value"
+import { ExpressionsBuiltinName as F } from "../../../printer/model/expressions"
+import { copy_name, copy_slice_name } from "../const"
+import predicates from "./copy_value_agg_preds"
+
+import type { Output as Preds } from "./copy_value_agg_preds"
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = {
+    p: Preds,
+    copy_fn: u32,
+    slice_fn: u32,
+    src_deref: u32,
+    src_view: u32,
+    call_unwrap: u32,
+    slice_from_view: u32,
+    slice_from_raw: u32
+}
+
+export default function (in: Input): Output {
+    const p = predicates(in)
+
+    const { symbols } = p.state
+
+    const src_deref = dereference({
+        state: p.state.context,
+        value: p.src
+    })
+
+    const copy_fn = identifier({
+        state: src_deref.state,
+        name: bytes.fromText(copy_name)
+    })
+
+    const slice_fn = identifier({
+        state: copy_fn.state,
+        name: bytes.fromText(copy_slice_name)
+    })
+
+    const unwrap_call = call({
+        state: slice_fn.state,
+        callee: copy_fn.id,
+        arguments: [
+            p.dst,
+            symbols.allocator,
+            src_deref.id,
+            p.writable
+        ],
+        fallible: false
+    })
+
+    const try_unwrap = tryValue({
+        state: unwrap_call.state,
+        value: unwrap_call.id
+    })
+
+    const src_view = method({
+        state: try_unwrap.state,
+        target: p.src,
+        path: ["view"],
+        arguments: []
+    })
+
+    const ptr_slice_ty = constSlice({
+        state: src_view.state,
+        value: p.dst_ptr_child
+    })
+
+    const c_src_as = builtin({
+        state: ptr_slice_ty.state,
+        name: F.As,
+        arguments: [
+            ptr_slice_ty.id,
+            p.src
+        ]
+    })
+
+    const sfv_c = call({
+        state: c_src_as.state,
+        callee: slice_fn.id,
+        arguments: [
+            p.dst_ptr_child,
+            symbols.allocator,
+            src_view.id,
+            p.writable
+        ],
+        fallible: false
+    })
+
+    const slice_from_view = tryValue({
+        state: sfv_c.state,
+        value: sfv_c.id
+    })
+
+    const sfr_c = call({
+        state: slice_from_view.state,
+        callee: slice_fn.id,
+        arguments: [
+            p.dst_ptr_child,
+            symbols.allocator,
+            c_src_as.id,
+            p.writable
+        ],
+        fallible: false
+    })
+
+    const slice_from_raw = tryValue({
+        state: sfr_c.state,
+        value: sfr_c.id
+    })
+
+    return {
+        p: {
+            ...p,
+            state: {
+                ...p.state,
+                context: slice_from_raw.state
+            }
+        },
+        copy_fn: copy_fn.id,
+        slice_fn: slice_fn.id,
+        src_deref: src_deref.id,
+        src_view: src_view.id,
+        call_unwrap: try_unwrap.id,
+        slice_from_view: slice_from_view.id,
+        slice_from_raw: slice_from_raw.id
+    }
+}

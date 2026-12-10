@@ -15,13 +15,19 @@ export type Input = {
     expressions: Expressions,
     types: Table,
     id: u32,
-    binary: bool
+    binary: bool,
+    type_expr: u32,
+    shared: bool,
+    scratch?: bool
 }
 
 export type Unary = {
     writer: AstWriter,
     operator: UnaryOperator,
-    operand: u32
+    operand: u32,
+    type_expr: u32,
+    shared: bool,
+    scratch?: bool
 }
 
 export type Output = {
@@ -66,7 +72,10 @@ export default function (in: Input): Output {
         unary: {
             writer,
             operator: decodeUnaryOperator(expressions.rhs[integers.widen(id)]),
-            operand: expressions.lhs[integers.widen(id)]
+            operand: expressions.lhs[integers.widen(id)],
+            type_expr: in.type_expr,
+            shared: in.shared,
+            scratch: in.scratch
         }
     }
 }
