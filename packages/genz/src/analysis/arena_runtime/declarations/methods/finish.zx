@@ -1,0 +1,60 @@
+import integers from "std:integer"
+
+import containerType from "../ast/container_type"
+import stdPath from "../ast/std_path"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = State
+
+/// Emits `ZxArena`'s struct fields and `ContainerType` covering all contiguous inner declarations.
+export default function (in: Input): Output {
+    const alloc_type = stdPath({
+        state: in,
+        parts: [
+            "mem",
+            "Allocator"
+        ]
+    })
+
+    const s = alloc_type.state
+
+    const decls_count =
+        s.source.declaration_base +
+        integers.narrow(s.declarations.tags.length) -
+        s.arena_decls_start
+
+    const container = containerType({
+        state: s,
+        fields: [
+            {
+                name: "child",
+                value: alloc_type.id
+            },
+            {
+                name: "first",
+                value: s.symbols.opt_chunk_ptr,
+                default_value: s.symbols.null_val
+            },
+            {
+                name: "current",
+                value: s.symbols.opt_chunk_ptr,
+                default_value: s.symbols.null_val
+            },
+            {
+                name: "end",
+                value: s.symbols.usize_prim,
+                default_value: s.symbols.zero
+            }
+        ],
+        decls_start: s.arena_decls_start,
+        decls_count
+    })
+
+    return {
+        ...container.state,
+        arena_container: container.id
+    }
+}

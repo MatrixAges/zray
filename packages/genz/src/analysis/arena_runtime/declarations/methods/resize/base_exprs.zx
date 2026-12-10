@@ -1,0 +1,182 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../../ast/context/binary"
+import builtin from "../../../../../ast/context/builtin"
+import field from "../../../../../ast/context/field"
+import optionalUnwrap from "../../../../../ast/context/optional_unwrap"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "../../../../../printer/model/expressions"
+import methodCall from "../../ast/method_call"
+import stdPath from "../../ast/std_path"
+import headerConst from "../header_const"
+import resizeIdentifiers from "./identifiers"
+
+import type { State } from "../../model"
+
+export type Input = State
+
+export type Output = {
+    state: State,
+    header_expr: u32,
+    align_type: u32,
+    align16: u32,
+    ctx_id: u32,
+    mem_id: u32,
+    align_id: u32,
+    new_len_id: u32,
+    ret_addr_id: u32,
+    hdr_id: u32,
+    chunk_id: u32,
+    raw_id: u32,
+    base_id: u32,
+    start_id: u32,
+    req_id: u32,
+    grown_id: u32,
+    target_id: u32,
+    align16_id: u32,
+    ptr_cast_self: u32,
+    self_cur: u32,
+    self_end: u32,
+    self_child: u32,
+    cur_eq_null: u32,
+    bool_false: u32,
+    bool_true: u32,
+    unwrap_cur: u32,
+    cast_raw: u32,
+    base_expr: u32
+}
+
+/// Builds base identifiers and entry expressions for `ZxArena.resize`.
+export default function (in: Input): Output {
+    const sym = in.symbols
+    const header_expr = headerConst(in)
+
+    const align_type = stdPath({
+        state: header_expr.state,
+        parts: [
+            "mem",
+            "Alignment"
+        ]
+    })
+
+    const align16 = methodCall({
+        state: align_type.state,
+        target: align_type.id,
+        member: "fromByteUnits",
+        arguments: [sym.sixteen]
+    })
+
+    const ids = resizeIdentifiers(align16.state)
+
+    const align_cast_ctx = builtin({
+        state: ids.state.context,
+        name: B.AlignCast,
+        arguments: [ids.ctx_id]
+    })
+
+    const ptr_cast_self = builtin({
+        state: align_cast_ctx.state,
+        name: B.PtrCast,
+        arguments: [align_cast_ctx.id]
+    })
+
+    const self_cur = field({
+        state: ptr_cast_self.state,
+        target: sym.self_id,
+        name: bytes.fromText("current")
+    })
+
+    const self_end = field({
+        state: self_cur.state,
+        target: sym.self_id,
+        name: bytes.fromText("end")
+    })
+
+    const self_child = field({
+        state: self_end.state,
+        target: sym.self_id,
+        name: bytes.fromText("child")
+    })
+
+    const cur_eq_null = binary({
+        state: self_child.state,
+        operator: O.Equal,
+        left: self_cur.id,
+        right: sym.null_val
+    })
+
+    const bool_false = binary({
+        state: cur_eq_null.state,
+        operator: O.NotEqual,
+        left: sym.zero,
+        right: sym.zero
+    })
+
+    const bool_true = binary({
+        state: bool_false.state,
+        operator: O.Equal,
+        left: sym.zero,
+        right: sym.zero
+    })
+
+    const unwrap_cur = optionalUnwrap({
+        state: bool_true.state,
+        value: self_cur.id
+    })
+
+    const cast_raw = builtin({
+        state: unwrap_cur.state,
+        name: B.PtrCast,
+        arguments: [ids.chunk_id]
+    })
+
+    const raw_int = builtin({
+        state: cast_raw.state,
+        name: B.IntFromPtr,
+        arguments: [ids.raw_id]
+    })
+
+    const base_expr = binary({
+        state: raw_int.state,
+        operator: O.Add,
+        left: raw_int.id,
+        right: ids.hdr_id
+    })
+
+    return {
+        state: {
+            ...ids.state,
+            context: base_expr.state,
+            valid: ids.state.valid && base_expr.state.valid
+        },
+        header_expr: header_expr.id,
+        align_type: align_type.id,
+        align16: align16.id,
+        ctx_id: ids.ctx_id,
+        mem_id: ids.mem_id,
+        align_id: ids.align_id,
+        new_len_id: ids.new_len_id,
+        ret_addr_id: ids.ret_addr_id,
+        hdr_id: ids.hdr_id,
+        chunk_id: ids.chunk_id,
+        raw_id: ids.raw_id,
+        base_id: ids.base_id,
+        start_id: ids.start_id,
+        req_id: ids.req_id,
+        grown_id: ids.grown_id,
+        target_id: ids.target_id,
+        align16_id: ids.align16_id,
+        ptr_cast_self: ptr_cast_self.id,
+        self_cur: self_cur.id,
+        self_end: self_end.id,
+        self_child: self_child.id,
+        cur_eq_null: cur_eq_null.id,
+        bool_false: bool_false.id,
+        bool_true: bool_true.id,
+        unwrap_cur: unwrap_cur.id,
+        cast_raw: cast_raw.id,
+        base_expr: base_expr.id
+    }
+}

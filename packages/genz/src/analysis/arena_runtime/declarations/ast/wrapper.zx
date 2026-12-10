@@ -1,0 +1,69 @@
+import makeHeader from "../../../../ast/expressions/header"
+import { ExpressionsKind } from "../../../../printer/model/expressions"
+
+import type { State, Node as Output } from "../model"
+
+export type Input = {
+    state: State,
+    kind: ExpressionsKind,
+    value: u32
+}
+
+/// Emits a `ManyPointer`, `ConstPointer`, `MutableSlice`, or `OptionalType` wrapper expression.
+export default function (in: Input): Output {
+    const s = in.state
+
+    const values = match in.kind {
+        ExpressionsKind.ManyPointer => s.extra.many_pointer,
+        ExpressionsKind.ConstPointer => s.extra.const_pointer,
+        ExpressionsKind.MutableSlice => s.extra.mutable_slice,
+        _ => s.extra.optional_type
+    }
+
+    const node = makeHeader({
+        ...s.context.expressions.pick([
+            "tags",
+            "offsets"
+        ]),
+        base: s.context.source.expression_base,
+        kind: in.kind,
+        offset: values.length
+    })
+
+    const extra = match in.kind {
+        ExpressionsKind.ManyPointer => {
+            ...s.extra,
+            many_pointer: values.push(in.value)[0]
+        },
+        ExpressionsKind.ConstPointer => {
+            ...s.extra,
+            const_pointer: values.push(in.value)[0]
+        },
+        ExpressionsKind.MutableSlice => {
+            ...s.extra,
+            mutable_slice: values.push(in.value)[0]
+        },
+        _ => {
+            ...s.extra,
+            optional_type: values.push(in.value)[0]
+        }
+    }
+
+    return {
+        id: node.id,
+        state: {
+            ...s,
+            extra,
+            context: {
+                ...s.context,
+                expressions: {
+                    ...s.context.expressions,
+                    tags: node.tags,
+                    offsets: node.offsets
+                },
+                valid: s.context.valid && node.valid
+            },
+            valid: s.valid && node.valid
+        }
+    }
+}

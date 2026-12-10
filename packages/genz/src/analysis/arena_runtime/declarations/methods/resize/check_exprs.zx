@@ -1,0 +1,151 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../../ast/context/binary"
+import builtin from "../../../../../ast/context/builtin"
+import field from "../../../../../ast/context/field"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "../../../../../printer/model/expressions"
+
+import type { State } from "../../model"
+import type { Output as BaseExprs } from "./base_exprs"
+
+export type Input = BaseExprs
+
+export type Output = {
+    state: State,
+    mem_ptr: u32,
+    not_last: u32,
+    shrink_ok: u32,
+    start_expr: u32,
+    chunk_size: u32,
+    fits_in_chunk: u32,
+    start_plus_new: u32
+}
+
+/// Builds last-allocation and chunk-fit predicate expressions for `ZxArena.resize`.
+export default function (in: Input): Output {
+    const mem_ptr = field({
+        state: in.state.context,
+        target: in.mem_id,
+        name: bytes.fromText("ptr")
+    })
+
+    const mem_len = field({
+        state: mem_ptr.state,
+        target: in.mem_id,
+        name: bytes.fromText("len")
+    })
+
+    const mem_int = builtin({
+        state: mem_len.state,
+        name: B.IntFromPtr,
+        arguments: [mem_ptr.id]
+    })
+
+    const mem_end = binary({
+        state: mem_int.state,
+        operator: O.Add,
+        left: mem_int.id,
+        right: mem_len.id
+    })
+
+    const arena_end = binary({
+        state: mem_end.state,
+        operator: O.Add,
+        left: in.base_id,
+        right: in.self_end
+    })
+
+    const lt_base = binary({
+        state: arena_end.state,
+        operator: O.Less,
+        left: mem_int.id,
+        right: in.base_id
+    })
+
+    const ne_end = binary({
+        state: lt_base.state,
+        operator: O.NotEqual,
+        left: mem_end.id,
+        right: arena_end.id
+    })
+
+    const not_last = binary({
+        state: ne_end.state,
+        operator: O.LogicalOr,
+        left: lt_base.id,
+        right: ne_end.id
+    })
+
+    const shrink_ok = binary({
+        state: not_last.state,
+        operator: O.LessEqual,
+        left: in.new_len_id,
+        right: mem_len.id
+    })
+
+    const start_expr = binary({
+        state: shrink_ok.state,
+        operator: O.Subtract,
+        left: mem_int.id,
+        right: in.base_id
+    })
+
+    const chunk_size = field({
+        state: start_expr.state,
+        target: in.chunk_id,
+        name: bytes.fromText("size")
+    })
+
+    const new_le_chunk = binary({
+        state: chunk_size.state,
+        operator: O.LessEqual,
+        left: in.new_len_id,
+        right: chunk_size.id
+    })
+
+    const chunk_rem = binary({
+        state: new_le_chunk.state,
+        operator: O.Subtract,
+        left: chunk_size.id,
+        right: in.new_len_id
+    })
+
+    const start_le_rem = binary({
+        state: chunk_rem.state,
+        operator: O.LessEqual,
+        left: in.start_id,
+        right: chunk_rem.id
+    })
+
+    const fits_in_chunk = binary({
+        state: start_le_rem.state,
+        operator: O.LogicalAnd,
+        left: new_le_chunk.id,
+        right: start_le_rem.id
+    })
+
+    const start_plus_new = binary({
+        state: fits_in_chunk.state,
+        operator: O.Add,
+        left: in.start_id,
+        right: in.new_len_id
+    })
+
+    return {
+        state: {
+            ...in.state,
+            context: start_plus_new.state,
+            valid: in.state.valid && start_plus_new.state.valid
+        },
+        mem_ptr: mem_ptr.id,
+        not_last: not_last.id,
+        shrink_ok: shrink_ok.id,
+        start_expr: start_expr.id,
+        chunk_size: chunk_size.id,
+        fits_in_chunk: fits_in_chunk.id,
+        start_plus_new: start_plus_new.id
+    }
+}

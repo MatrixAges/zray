@@ -1,0 +1,206 @@
+import bytes from "std:bytes"
+
+import assignment from "../../../../../ast/context/assignment"
+import binary from "../../../../../ast/context/binary"
+import binding from "../../../../../ast/context/binding"
+import { ExpressionsBinaryOperator as O } from "../../../../../printer/model/expressions"
+import addFn from "../../ast/add_fn"
+import branchStmt from "../../ast/branch_stmt"
+import discardStmt from "../../ast/discard_stmt"
+import stmtPos from "../../ast/stmt_pos"
+import freeExprs from "./exprs"
+
+import type { State } from "../../model"
+
+export type Input = State
+
+export type Output = State
+
+/// Emits `fn free(...) void` inside `ZxArena`.
+export default function (in: Input): Output {
+    const e = freeExprs(in)
+    const sym = e.state.symbols
+
+    const mem_end = binary({
+        state: e.state.context,
+        operator: O.Add,
+        left: e.mem_int,
+        right: e.mem_len
+    })
+
+    const arena_end = binary({
+        state: mem_end.state,
+        operator: O.Add,
+        left: e.base_id,
+        right: e.self_end
+    })
+
+    const len_nz = binary({
+        state: arena_end.state,
+        operator: O.NotEqual,
+        left: e.mem_len,
+        right: sym.zero
+    })
+
+    const len_le_end = binary({
+        state: len_nz.state,
+        operator: O.LessEqual,
+        left: e.mem_len,
+        right: e.self_end
+    })
+
+    const nz_and_le = binary({
+        state: len_le_end.state,
+        operator: O.LogicalAnd,
+        left: len_nz.id,
+        right: len_le_end.id
+    })
+
+    const eq_end = binary({
+        state: nz_and_le.state,
+        operator: O.Equal,
+        left: mem_end.id,
+        right: arena_end.id
+    })
+
+    const is_last = binary({
+        state: eq_end.state,
+        operator: O.LogicalAnd,
+        left: nz_and_le.id,
+        right: eq_end.id
+    })
+
+    const rewound_end = binary({
+        state: is_last.state,
+        operator: O.Subtract,
+        left: e.self_end,
+        right: e.mem_len
+    })
+
+    const s_prep: State = {
+        ...e.state,
+        context: rewound_end.state,
+        valid: e.state.valid && rewound_end.state.valid
+    }
+
+    const upd_start = stmtPos(s_prep)
+
+    const u_ctx = assignment({
+        state: s_prep.context,
+        target: e.self_end,
+        value: rewound_end.id
+    })
+
+    const s_u: State = {
+        ...s_prep,
+        context: u_ctx,
+        valid: s_prep.valid && u_ctx.valid
+    }
+
+    const upd_count = stmtPos(s_u) - upd_start
+    const inner_start = stmtPos(s_u)
+
+    const f0 = binding({
+        state: s_u.context,
+        name: bytes.fromText("chunk"),
+        value: e.unwrap_cur
+    })
+
+    const f1 = binding({
+        state: f0,
+        name: bytes.fromText("header"),
+        type_expr: sym.usize_prim,
+        value: e.header_expr
+    })
+
+    const f2 = binding({
+        state: f1,
+        name: bytes.fromText("raw"),
+        type_expr: sym.u8_many_ptr,
+        value: e.cast_raw
+    })
+
+    const f3 = binding({
+        state: f2,
+        name: bytes.fromText("base_addr"),
+        type_expr: sym.usize_prim,
+        value: e.base_expr
+    })
+
+    const s_f: State = {
+        ...s_u,
+        context: f3,
+        valid: s_u.valid && f3.valid
+    }
+
+    const s_after_upd = branchStmt({
+        state: s_f,
+        condition: is_last.id,
+        yes_start: upd_start,
+        yes_count: upd_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const inner_count = stmtPos(s_after_upd) - inner_start
+    const fn_start = stmtPos(s_after_upd)
+
+    const s_d0 = discardStmt({
+        state: s_after_upd,
+        value: e.align_id
+    })
+
+    const s_d1 = discardStmt({
+        state: s_d0,
+        value: e.ret_addr_id
+    })
+
+    const b_self = binding({
+        state: s_d1.context,
+        name: bytes.fromText("self"),
+        type_expr: sym.this_ptr,
+        value: e.ptr_cast_self
+    })
+
+    const s_body0: State = {
+        ...s_d1,
+        context: b_self,
+        valid: s_d1.valid && b_self.valid
+    }
+
+    const s_after_cur = branchStmt({
+        state: s_body0,
+        condition: e.cur_ne_null,
+        yes_start: inner_start,
+        yes_count: inner_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    return addFn({
+        state: s_after_cur,
+        name: "free",
+        params: [
+            {
+                name: "context",
+                value: sym.anyopaque_ptr
+            },
+            {
+                name: "memory",
+                value: sym.u8_mut_slice
+            },
+            {
+                name: "alignment",
+                value: e.align_type
+            },
+            {
+                name: "ret_addr",
+                value: sym.usize_prim
+            }
+        ],
+        return_type: sym.void_prim,
+        body_start: fn_start,
+        body_count: stmtPos(s_after_cur) - fn_start,
+        exported: false
+    })
+}

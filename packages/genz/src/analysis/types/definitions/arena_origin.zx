@@ -1,0 +1,80 @@
+import integers from "std:integer"
+
+import type { Input as Output } from "../../arena_runtime/declarations/model"
+import type { ArenaLayout as Input } from "./bundle_model"
+
+/// Computes AST expression, statement, field, and declaration base offsets for `ZxArena`.
+export default function (in: Input): Output {
+    const { origin, abi, state, growth, maps, exported } = in
+
+    const growth_exprs: u64 = match {
+        growth != null => growth.context.expressions.tags.length,
+        _ => 0
+    }
+
+    const growth_stmts: u64 = match {
+        growth != null => growth.statements.tags.length,
+        _ => 0
+    }
+
+    const growth_fields: u64 = match {
+        growth != null => growth.fields.name.length,
+        _ => 0
+    }
+
+    const growth_decls: u64 = match {
+        growth != null => growth.declarations.tags.length,
+        _ => 0
+    }
+
+    const map_exprs: u64 = match {
+        maps != null => maps.context.expressions.tags.length,
+        _ => 0
+    }
+
+    const map_stmts: u64 = match {
+        maps != null => maps.statements.tags.length,
+        _ => 0
+    }
+
+    const map_fields: u64 = match {
+        maps != null => maps.fields.name.length,
+        _ => 0
+    }
+
+    const map_decls: u64 = match {
+        maps != null => maps.declarations.tags.length,
+        _ => 0
+    }
+
+    const expressions =
+        abi.types.expressions.tags.length +
+        state.types.expressions.tags.length +
+        growth_exprs +
+        map_exprs
+
+    const statements = growth_stmts + map_stmts
+
+    const fields =
+        abi.fields.name.length +
+        state.fields.name.length +
+        growth_fields +
+        map_fields
+
+    const decls =
+        abi.types.declarations.tags.length +
+        state.types.declarations.tags.length +
+        growth_decls +
+        map_decls
+
+    return {
+        bases: {
+            ...origin,
+            expression_base: origin.expression_base + integers.narrow(expressions),
+            statement_base: origin.statement_base + integers.narrow(statements),
+            field_base: origin.field_base + integers.narrow(fields)
+        },
+        exported,
+        declaration_base: in.declaration_base + integers.narrow(decls)
+    }
+}

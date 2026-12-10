@@ -1,0 +1,91 @@
+import type {
+    Input as Bases,
+    State as Context,
+    Variables
+} from "../../../ast/context/model"
+import type { Table as Declarations } from "../../../ast/declarations/table/model"
+import type { Columns as Fields } from "../../../ast/fields/model"
+import type { Columns as StatementColumns } from "../../../ast/statements/model"
+
+export type Input = {
+    bases: Bases,
+    exported: bool,
+    declaration_base: u32
+}
+
+export type Extra = {
+    optional_type: u32[],
+    mutable_slice: u32[],
+    many_pointer: u32[],
+    const_pointer: u32[],
+    struct_type_start: u32[],
+    struct_type_len: u32[],
+    container_type_fields_start: u32[],
+    container_type_fields_len: u32[],
+    container_type_declarations_start: u32[],
+    container_type_declarations_len: u32[]
+}
+
+export type Symbols = {
+    u8_prim: u32,
+    usize_prim: u32,
+    bool_prim: u32,
+    void_prim: u32,
+    anyopaque_prim: u32,
+    anyopaque_ptr: u32,
+    u8_many_ptr: u32,
+    opt_u8_many_ptr: u32,
+    u8_mut_slice: u32,
+    zero: u32,
+    two: u32,
+    sixteen: u32,
+    min_chunk: u32,
+    null_val: u32,
+    alloc_type: u32,
+    align_type: u32,
+    align_mod: u32,
+    align_16: u32,
+    header_expr: u32,
+    chunk_id: u32,
+    chunk_ptr: u32,
+    opt_chunk_ptr: u32,
+    self_id: u32,
+    this_type: u32,
+    this_ptr: u32
+}
+
+export type State = {
+    source: Input,
+    context: Context,
+    fields: Fields,
+    declarations: Declarations,
+    extra: Extra,
+    symbols: Symbols,
+    arena_decls_start: u32,
+    arena_container: u32,
+    valid: bool
+}
+
+export type Node = {
+    state: State,
+    id: u32
+}
+
+export type FieldSpec = {
+    name: string,
+    value: u32,
+    default_value?: u32,
+    comptime_parameter?: bool
+}
+
+export type Output = {
+    context: Context,
+    statements: StatementColumns,
+    variables: Variables,
+    fields: Fields,
+    declarations: Declarations,
+    extra: Extra,
+    valid: bool,
+    uses_allocator: bool,
+    declaration_start: u32
+}

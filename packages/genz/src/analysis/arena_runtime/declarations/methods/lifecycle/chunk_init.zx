@@ -1,0 +1,93 @@
+import bytes from "std:bytes"
+
+import identifier from "../../../../../ast/context/identifier"
+import result from "../../../../../ast/context/result"
+import addConst from "../../ast/add_const"
+import addFn from "../../ast/add_fn"
+import objectValues from "../../ast/object_values"
+import stdPath from "../../ast/std_path"
+import stmtPos from "../../ast/stmt_pos"
+import structType from "../../ast/struct_type"
+
+import type { State } from "../../model"
+
+export type Input = State
+
+export type Output = State
+
+/// Emits `Chunk` and `init` inside `ZxArena`.
+export default function (in: Input): Output {
+    const chunk_struct = structType({
+        state: in,
+        fields: [
+            {
+                name: "next",
+                value: in.symbols.opt_chunk_ptr
+            },
+            {
+                name: "size",
+                value: in.symbols.usize_prim
+            }
+        ]
+    })
+
+    const s1 = addConst({
+        state: chunk_struct.state,
+        name: "Chunk",
+        value: chunk_struct.id,
+        exported: false
+    })
+
+    const alloc_type = stdPath({
+        state: s1,
+        parts: [
+            "mem",
+            "Allocator"
+        ]
+    })
+
+    const child_id = identifier({
+        state: alloc_type.state.context,
+        name: bytes.fromText("child")
+    })
+
+    const s_init_pre: State = {
+        ...alloc_type.state,
+        context: child_id.state,
+        valid: alloc_type.state.valid && child_id.state.valid
+    }
+
+    const init_start = stmtPos(s_init_pre)
+
+    const init_obj = objectValues({
+        state: s_init_pre,
+        names: [bytes.fromText("child")],
+        values: [child_id.id]
+    })
+
+    const init_ret = result({
+        state: init_obj.state.context,
+        value: init_obj.id
+    })
+
+    const s_init_post: State = {
+        ...init_obj.state,
+        context: init_ret,
+        valid: init_obj.state.valid && init_ret.valid
+    }
+
+    return addFn({
+        state: s_init_post,
+        name: "init",
+        params: [
+            {
+                name: "child",
+                value: alloc_type.id
+            }
+        ],
+        return_type: in.symbols.this_type,
+        body_start: init_start,
+        body_count: stmtPos(s_init_post) - init_start,
+        exported: in.source.exported
+    })
+}

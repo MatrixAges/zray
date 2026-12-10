@@ -1,0 +1,194 @@
+import bytes from "std:bytes"
+
+import assignment from "../../../../../ast/context/assignment"
+import binary from "../../../../../ast/context/binary"
+import binding from "../../../../../ast/context/binding"
+import field from "../../../../../ast/context/field"
+import result from "../../../../../ast/context/result"
+import slice from "../../../../../ast/context/slice"
+import { ExpressionsBinaryOperator as O } from "../../../../../printer/model/expressions"
+import branchStmt from "../../ast/branch_stmt"
+import stmtPos from "../../ast/stmt_pos"
+import searchExprs from "./search_exprs"
+
+import type { State } from "../../model"
+
+export type Input = {
+    state: State,
+    header_id: u32,
+    align_id: u32,
+    len_id: u32
+}
+
+export type Output = {
+    state: State,
+    condition: u32,
+    loop_start: u32,
+    loop_count: u32
+}
+
+/// Emits the chunk-search `while` loop inside `ZxArena.alloc`.
+export default function (in: Input): Output {
+    const e = searchExprs(in)
+    const s0 = e.state
+    const sym = s0.symbols
+
+    const off_plus_len = binary({
+        state: s0.context,
+        operator: O.Add,
+        left: e.offset_id,
+        right: in.len_id
+    })
+
+    const new_end = binary({
+        state: off_plus_len.state,
+        operator: O.Subtract,
+        left: off_plus_len.id,
+        right: in.header_id
+    })
+
+    const ret_slice = slice({
+        state: new_end.state,
+        target: e.raw_id,
+        start: e.offset_id,
+        end: off_plus_len.id
+    })
+
+    const ret_ptr = field({
+        state: ret_slice.state,
+        target: ret_slice.id,
+        name: bytes.fromText("ptr")
+    })
+
+    const self_cur = field({
+        state: ret_ptr.state,
+        target: sym.self_id,
+        name: bytes.fromText("current")
+    })
+
+    const self_end = field({
+        state: self_cur.state,
+        target: sym.self_id,
+        name: bytes.fromText("end")
+    })
+
+    const chunk_next = field({
+        state: self_end.state,
+        target: e.chunk_id,
+        name: bytes.fromText("next")
+    })
+
+    const s_prep: State = {
+        ...s0,
+        context: chunk_next.state,
+        valid: s0.valid && chunk_next.state.valid
+    }
+
+    const yes_start = stmtPos(s_prep)
+
+    const y0 = assignment({
+        state: s_prep.context,
+        target: self_cur.id,
+        value: e.chunk_id
+    })
+
+    const y1 = assignment({
+        state: y0,
+        target: self_end.id,
+        value: new_end.id
+    })
+
+    const y2 = result({
+        state: y1,
+        value: ret_ptr.id
+    })
+
+    const s_y: State = {
+        ...s_prep,
+        context: y2,
+        valid: s_prep.valid && y2.valid
+    }
+
+    const yes_count = stmtPos(s_y) - yes_start
+    const loop_start = stmtPos(s_y)
+
+    const b0 = binding({
+        state: s_y.context,
+        name: bytes.fromText("chunk"),
+        value: e.unwrap_cur
+    })
+
+    const b1 = binding({
+        state: b0,
+        name: bytes.fromText("raw"),
+        type_expr: sym.u8_many_ptr,
+        value: e.cast_raw
+    })
+
+    const b2 = binding({
+        state: b1,
+        name: bytes.fromText("aligned_addr"),
+        type_expr: sym.usize_prim,
+        value: e.fwd_call
+    })
+
+    const b3 = binding({
+        state: b2,
+        name: bytes.fromText("offset"),
+        type_expr: sym.usize_prim,
+        value: e.off_expr
+    })
+
+    const b4 = binding({
+        state: b3,
+        name: bytes.fromText("cap"),
+        type_expr: sym.usize_prim,
+        value: e.cap_expr
+    })
+
+    const s_b: State = {
+        ...s_y,
+        context: b4,
+        valid: s_y.valid && b4.valid
+    }
+
+    const s_if = branchStmt({
+        state: s_b,
+        condition: e.fits,
+        yes_start,
+        yes_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const a0 = assignment({
+        state: s_if.context,
+        target: e.tail_id,
+        value: e.chunk_id
+    })
+
+    const a1 = assignment({
+        state: a0,
+        target: e.cur_id,
+        value: chunk_next.id
+    })
+
+    const a2 = assignment({
+        state: a1,
+        target: e.end_id,
+        value: sym.zero
+    })
+
+    const s_body: State = {
+        ...s_if,
+        context: a2,
+        valid: s_if.valid && a2.valid
+    }
+
+    return {
+        state: s_body,
+        condition: e.cur_ne_null,
+        loop_start,
+        loop_count: stmtPos(s_body) - loop_start
+    }
+}

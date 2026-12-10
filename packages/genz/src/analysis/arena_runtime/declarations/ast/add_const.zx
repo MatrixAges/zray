@@ -1,0 +1,34 @@
+import bytes from "std:bytes"
+
+import makeConstant from "../../../../ast/declarations/table/constant"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    name: string,
+    value: u32,
+    type_expr?: u32,
+    exported: bool
+}
+
+export type Output = State
+
+/// Appends a `const` declaration into `state.declarations`.
+export default function (in: Input): Output {
+    const res = makeConstant({
+        state: in.state.declarations,
+        value: {
+            name: bytes.fromText(in.name),
+            type_expr: in.type_expr,
+            value: in.value,
+            exported: in.exported
+        }
+    })
+
+    return {
+        ...in.state,
+        declarations: res.state,
+        valid: in.state.valid && res.valid
+    }
+}

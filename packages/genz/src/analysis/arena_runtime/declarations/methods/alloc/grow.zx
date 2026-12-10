@@ -1,0 +1,194 @@
+import bytes from "std:bytes"
+
+import assignment from "../../../../../ast/context/assignment"
+import binding from "../../../../../ast/context/binding"
+import result from "../../../../../ast/context/result"
+import branchStmt from "../../ast/branch_stmt"
+import growExprs from "./grow_exprs"
+import growLinkExprs from "./grow_link_exprs"
+import growSpans from "./grow_spans"
+
+import type { State } from "../../model"
+import type { Output as SearchLoop } from "./search"
+
+export type Input = {
+    search: SearchLoop,
+    ptr_cast_self: u32,
+    header_expr: u32,
+    align_bytes: u32,
+    self_cur: u32,
+    self_end: u32,
+    header_id: u32,
+    align_id: u32,
+    len_id: u32,
+    ret_addr_id: u32,
+    align_bytes_id: u32
+}
+
+export type Output = {
+    state: State,
+    body_start: u32
+}
+
+/// Emits chunk allocation, OOM check, linking, and full `ZxArena.alloc` body.
+export default function (in: Input): Output {
+    const ge = growExprs({
+        search: in.search,
+        header_id: in.header_id,
+        len_id: in.len_id,
+        ret_addr_id: in.ret_addr_id,
+        align_bytes_id: in.align_bytes_id
+    })
+
+    const le = growLinkExprs({
+        exprs: ge,
+        header_id: in.header_id,
+        align_id: in.align_id,
+        len_id: in.len_id
+    })
+
+    const sp = growSpans({
+        search: in.search,
+        grow: ge,
+        link: le,
+        ptr_cast_self: in.ptr_cast_self,
+        header_expr: in.header_expr,
+        align_bytes: in.align_bytes,
+        self_cur: in.self_cur,
+        self_end: in.self_end
+    })
+
+    const sym = sp.state.symbols
+
+    const g0 = binding({
+        state: sp.state.context,
+        name: bytes.fromText("prev_size"),
+        type_expr: sym.usize_prim,
+        value: ge.prev_expr
+    })
+
+    const g1 = binding({
+        state: g0,
+        name: bytes.fromText("needed"),
+        type_expr: sym.usize_prim,
+        value: ge.needed_expr
+    })
+
+    const g2 = binding({
+        state: g1,
+        name: bytes.fromText("grown"),
+        type_expr: sym.usize_prim,
+        value: ge.grown_expr
+    })
+
+    const g3 = binding({
+        state: g2,
+        name: bytes.fromText("size"),
+        type_expr: sym.usize_prim,
+        value: ge.size_expr
+    })
+
+    const g4 = binding({
+        state: g3,
+        name: bytes.fromText("total"),
+        type_expr: sym.usize_prim,
+        value: ge.total_expr
+    })
+
+    const g5 = binding({
+        state: g4,
+        name: bytes.fromText("maybe_mem"),
+        type_expr: sym.opt_u8_many_ptr,
+        value: ge.raw_alloc
+    })
+
+    const s_g0: State = {
+        ...sp.state,
+        context: g5,
+        valid: sp.state.valid && g5.valid
+    }
+
+    const s_after_oom = branchStmt({
+        state: s_g0,
+        condition: le.maybe_eq_null,
+        yes_start: sp.oom_start,
+        yes_count: sp.oom_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const l0 = binding({
+        state: s_after_oom.context,
+        name: bytes.fromText("mem"),
+        type_expr: sym.u8_many_ptr,
+        value: le.unwrap_mem
+    })
+
+    const l1 = binding({
+        state: l0,
+        name: bytes.fromText("chunk"),
+        type_expr: sym.chunk_ptr,
+        value: le.ptr_cast_chunk
+    })
+
+    const l2 = assignment({
+        state: l1,
+        target: le.chunk_deref,
+        value: le.chunk_init
+    })
+
+    const s_link_pre: State = {
+        ...s_after_oom,
+        context: l2,
+        valid: s_after_oom.valid && l2.valid
+    }
+
+    const s_linked = branchStmt({
+        state: s_link_pre,
+        condition: ge.tail_ne_null,
+        yes_start: sp.link_yes,
+        yes_count: sp.link_yes_count,
+        no_start: sp.link_no,
+        no_count: sp.link_no_count
+    })
+
+    const f0 = binding({
+        state: s_linked.context,
+        name: bytes.fromText("aligned_addr"),
+        type_expr: sym.usize_prim,
+        value: le.fwd_call
+    })
+
+    const f1 = binding({
+        state: f0,
+        name: bytes.fromText("offset"),
+        type_expr: sym.usize_prim,
+        value: le.off_expr
+    })
+
+    const f2 = assignment({
+        state: f1,
+        target: le.self_cur,
+        value: ge.chunk_id
+    })
+
+    const f3 = assignment({
+        state: f2,
+        target: le.self_end,
+        value: le.new_end
+    })
+
+    const f4 = result({
+        state: f3,
+        value: le.ret_ptr
+    })
+
+    return {
+        state: {
+            ...s_linked,
+            context: f4,
+            valid: s_linked.valid && f4.valid
+        },
+        body_start: sp.body_start
+    }
+}

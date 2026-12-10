@@ -170,6 +170,7 @@ const TypeDefinitions = struct {
             .reuse_workspace = self.type_scratch != null,
             .force_growth = false,
             .growth_scan = if (scan) zx.facade.ref(@FieldType(Input, "growth_scan"), &growth_scan) else null,
+            .has_stores = self.program.stores.count() != 0,
         };
 
         const result = (@import("zx").columns.invoke(generated.executeValue, abi_scratch.allocator(), &input) catch |err|
@@ -192,6 +193,7 @@ const TypeDefinitions = struct {
 
         if (result.growth) |growth| try appendTypeRows(self, declarations, growth);
         if (result.maps) |maps| try appendTypeRows(self, declarations, maps);
+        if (result.arena) |arena| try appendTypeRows(self, declarations, arena);
 
         self.uses_allocator = self.uses_allocator or result.uses_allocator;
     }

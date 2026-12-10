@@ -1,0 +1,202 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../../ast/context/binary"
+import builtin from "../../../../../ast/context/builtin"
+import field from "../../../../../ast/context/field"
+import identifier from "../../../../../ast/context/identifier"
+import optionalUnwrap from "../../../../../ast/context/optional_unwrap"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "../../../../../printer/model/expressions"
+import methodCall from "../../ast/method_call"
+
+import type { State } from "../../model"
+
+export type Input = {
+    state: State,
+    header_id: u32,
+    align_id: u32,
+    len_id: u32
+}
+
+export type Output = {
+    state: State,
+    cur_id: u32,
+    tail_id: u32,
+    end_id: u32,
+    chunk_id: u32,
+    raw_id: u32,
+    offset_id: u32,
+    cur_ne_null: u32,
+    unwrap_cur: u32,
+    cast_raw: u32,
+    fwd_call: u32,
+    off_expr: u32,
+    cap_expr: u32,
+    fits: u32
+}
+
+/// Builds expressions for the `ZxArena.alloc` chunk-search loop.
+export default function (in: Input): Output {
+    const s0 = in.state
+    const sym = s0.symbols
+
+    const cur_id = identifier({
+        state: s0.context,
+        name: bytes.fromText("cur")
+    })
+
+    const tail_id = identifier({
+        state: cur_id.state,
+        name: bytes.fromText("tail")
+    })
+
+    const end_id = identifier({
+        state: tail_id.state,
+        name: bytes.fromText("end")
+    })
+
+    const chunk_id = identifier({
+        state: end_id.state,
+        name: bytes.fromText("chunk")
+    })
+
+    const raw_id = identifier({
+        state: chunk_id.state,
+        name: bytes.fromText("raw")
+    })
+
+    const aligned_id = identifier({
+        state: raw_id.state,
+        name: bytes.fromText("aligned_addr")
+    })
+
+    const offset_id = identifier({
+        state: aligned_id.state,
+        name: bytes.fromText("offset")
+    })
+
+    const cap_id = identifier({
+        state: offset_id.state,
+        name: bytes.fromText("cap")
+    })
+
+    const cur_ne_null = binary({
+        state: cap_id.state,
+        operator: O.NotEqual,
+        left: cur_id.id,
+        right: sym.null_val
+    })
+
+    const unwrap_cur = optionalUnwrap({
+        state: cur_ne_null.state,
+        value: cur_id.id
+    })
+
+    const cast_raw = builtin({
+        state: unwrap_cur.state,
+        name: B.PtrCast,
+        arguments: [chunk_id.id]
+    })
+
+    const raw_int = builtin({
+        state: cast_raw.state,
+        name: B.IntFromPtr,
+        arguments: [raw_id.id]
+    })
+
+    const base_addr = binary({
+        state: raw_int.state,
+        operator: O.Add,
+        left: raw_int.id,
+        right: in.header_id
+    })
+
+    const bump_addr = binary({
+        state: base_addr.state,
+        operator: O.Add,
+        left: base_addr.id,
+        right: end_id.id
+    })
+
+    const fwd_call = methodCall({
+        state: {
+            ...s0,
+            context: bump_addr.state,
+            valid: s0.valid && bump_addr.state.valid
+        },
+        target: in.align_id,
+        member: "forward",
+        arguments: [bump_addr.id]
+    })
+
+    const off_expr = binary({
+        state: fwd_call.state.context,
+        operator: O.Subtract,
+        left: aligned_id.id,
+        right: raw_int.id
+    })
+
+    const chunk_size = field({
+        state: off_expr.state,
+        target: chunk_id.id,
+        name: bytes.fromText("size")
+    })
+
+    const cap_expr = binary({
+        state: chunk_size.state,
+        operator: O.Add,
+        left: in.header_id,
+        right: chunk_size.id
+    })
+
+    const off_le_cap = binary({
+        state: cap_expr.state,
+        operator: O.LessEqual,
+        left: offset_id.id,
+        right: cap_id.id
+    })
+
+    const avail = binary({
+        state: off_le_cap.state,
+        operator: O.Subtract,
+        left: cap_id.id,
+        right: offset_id.id
+    })
+
+    const len_le_avail = binary({
+        state: avail.state,
+        operator: O.LessEqual,
+        left: in.len_id,
+        right: avail.id
+    })
+
+    const fits = binary({
+        state: len_le_avail.state,
+        operator: O.LogicalAnd,
+        left: off_le_cap.id,
+        right: len_le_avail.id
+    })
+
+    return {
+        state: {
+            ...fwd_call.state,
+            context: fits.state,
+            valid: fwd_call.state.valid && fits.state.valid
+        },
+        cur_id: cur_id.id,
+        tail_id: tail_id.id,
+        end_id: end_id.id,
+        chunk_id: chunk_id.id,
+        raw_id: raw_id.id,
+        offset_id: offset_id.id,
+        cur_ne_null: cur_ne_null.id,
+        unwrap_cur: unwrap_cur.id,
+        cast_raw: cast_raw.id,
+        fwd_call: fwd_call.id,
+        off_expr: off_expr.id,
+        cap_expr: cap_expr.id,
+        fits: fits.id
+    }
+}

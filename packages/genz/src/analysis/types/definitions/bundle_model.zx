@@ -1,5 +1,6 @@
 import type { Input as Origin } from "../../../ast/context/model"
 import type { Columns as FieldColumns } from "../../../ast/fields/model"
+import type { Output as ArenaDecls } from "../../arena_runtime/declarations/model"
 import type { Output as Growth } from "../../growth/declarations/model"
 import type { Output as MapDecls } from "../../map_runtime/declarations/model"
 import type { GrowthInput } from "../../string_append/model"
@@ -24,7 +25,8 @@ export type Input = Definitions.Omit("base", "field_base") & State.Pick(
     shared_types: bool,
     reuse_workspace: bool,
     force_growth: bool,
-    growth_scan?: GrowthInput
+    growth_scan?: GrowthInput,
+    has_stores: bool
 }
 
 export type Rows = {
@@ -38,6 +40,7 @@ export type Rows = {
     },
     growth?: Growth,
     maps?: MapDecls,
+    arena?: ArenaDecls,
     uses_allocator: bool
 }
 
@@ -64,4 +67,16 @@ export type MapLayout = {
     state: StateOutput,
     growth?: Growth,
     kinds: u8[]
+}
+
+export type ArenaLayout = {
+    origin: Origin,
+    declaration_base: u32,
+    exported: bool,
+    abi: Output,
+    state: StateOutput,
+    growth?: Growth,
+    maps?: MapDecls,
+    growth_scan?: GrowthInput,
+    has_stores: bool
 }

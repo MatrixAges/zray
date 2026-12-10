@@ -1,0 +1,150 @@
+import binary from "../../../../../ast/context/binary"
+import builtin from "../../../../../ast/context/builtin"
+import slice from "../../../../../ast/context/slice"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "../../../../../printer/model/expressions"
+import methodCall from "../../ast/method_call"
+
+import type { State } from "../../model"
+import type { Output as BaseExprs } from "./base_exprs"
+import type { Output as CheckExprs } from "./check_exprs"
+
+export type Input = {
+    base: BaseExprs,
+    check: CheckExprs
+}
+
+export type Output = {
+    state: State,
+    req_expr: u32,
+    grown_expr: u32,
+    target_expr: u32,
+    grow_target_call: u32,
+    try_req_cond: u32
+}
+
+/// Builds chunk growth and `rawResize` fallback expressions for `ZxArena.resize`.
+export default function (in: Input): Output {
+    const b = in.base
+    const c = in.check
+    const sym = c.state.symbols
+
+    const req_expr = binary({
+        state: c.state.context,
+        operator: O.SaturatingAdd,
+        left: b.start_id,
+        right: b.new_len_id
+    })
+
+    const half_chunk = builtin({
+        state: req_expr.state,
+        name: B.DivTrunc,
+        arguments: [
+            c.chunk_size,
+            sym.two
+        ]
+    })
+
+    const grown_expr = binary({
+        state: half_chunk.state,
+        operator: O.SaturatingAdd,
+        left: c.chunk_size,
+        right: half_chunk.id
+    })
+
+    const target_expr = builtin({
+        state: grown_expr.state,
+        name: B.Max,
+        arguments: [
+            b.req_id,
+            b.grown_id
+        ]
+    })
+
+    const total_target = binary({
+        state: target_expr.state,
+        operator: O.SaturatingAdd,
+        left: b.hdr_id,
+        right: b.target_id
+    })
+
+    const total_req = binary({
+        state: total_target.state,
+        operator: O.SaturatingAdd,
+        left: b.hdr_id,
+        right: b.req_id
+    })
+
+    const chunk_total = binary({
+        state: total_req.state,
+        operator: O.Add,
+        left: b.hdr_id,
+        right: c.chunk_size
+    })
+
+    const cur_slice = slice({
+        state: chunk_total.state,
+        target: b.raw_id,
+        start: sym.zero,
+        end: chunk_total.id
+    })
+
+    const s_prep0: State = {
+        ...c.state,
+        context: cur_slice.state,
+        valid: c.state.valid && cur_slice.state.valid
+    }
+
+    const grow_target_call = methodCall({
+        state: s_prep0,
+        target: b.self_child,
+        member: "rawResize",
+        arguments: [
+            cur_slice.id,
+            b.align16_id,
+            total_target.id,
+            b.ret_addr_id
+        ]
+    })
+
+    const grow_req_call = methodCall({
+        state: grow_target_call.state,
+        target: b.self_child,
+        member: "rawResize",
+        arguments: [
+            cur_slice.id,
+            b.align16_id,
+            total_req.id,
+            b.ret_addr_id
+        ]
+    })
+
+    const target_ne_req = binary({
+        state: grow_req_call.state.context,
+        operator: O.NotEqual,
+        left: b.target_id,
+        right: b.req_id
+    })
+
+    const try_req_cond = binary({
+        state: target_ne_req.state,
+        operator: O.LogicalAnd,
+        left: target_ne_req.id,
+        right: grow_req_call.id
+    })
+
+    return {
+        state: {
+            ...grow_req_call.state,
+            context: try_req_cond.state,
+            valid: grow_req_call.state.valid && try_req_cond.state.valid
+        },
+        req_expr: req_expr.id,
+        grown_expr: grown_expr.id,
+        target_expr: target_expr.id,
+        grow_target_call: grow_target_call.id,
+        try_req_cond: try_req_cond.id
+    }
+}

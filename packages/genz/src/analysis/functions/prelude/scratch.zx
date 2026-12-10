@@ -17,7 +17,8 @@ export default function (in: Input): Output {
             types: in.optional_type,
             bind_allocator: true,
             iteration: false,
-            has_store
+            has_store,
+            shared_types: in.source.shared_types
         }),
         _ => {
             state: in.context,
@@ -30,7 +31,8 @@ export default function (in: Input): Output {
             ...selected,
             bind_allocator: iteration,
             iteration: true,
-            has_store
+            has_store,
+            shared_types: in.source.shared_types
         }),
         _ => selected
     }

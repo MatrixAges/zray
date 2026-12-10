@@ -1,0 +1,59 @@
+import bytes from "std:bytes"
+
+import builtin from "../../../../ast/context/builtin"
+import call from "../../../../ast/context/call"
+import field from "../../../../ast/context/field"
+import { ExpressionsBuiltinName } from "../../../../printer/model/expressions"
+import stdPath from "../ast/std_path"
+
+import type { Node, State } from "../model"
+
+export type Input = State
+
+export type Output = Node
+
+/// Emits `(@import("std")).mem.alignForward(usize, @sizeOf(Chunk), 16)`.
+export default function (in: Input): Output {
+    const size_of = builtin({
+        state: in.context,
+        name: ExpressionsBuiltinName.SizeOf,
+        arguments: [in.symbols.chunk_id]
+    })
+
+    const s1: State = {
+        ...in,
+        context: size_of.state,
+        valid: in.valid && size_of.state.valid
+    }
+
+    const mem_mod = stdPath({
+        state: s1,
+        parts: ["mem"]
+    })
+
+    const fn_fld = field({
+        state: mem_mod.state.context,
+        target: mem_mod.id,
+        name: bytes.fromText("alignForward")
+    })
+
+    const call_node = call({
+        state: fn_fld.state,
+        callee: fn_fld.id,
+        arguments: [
+            in.symbols.usize_prim,
+            size_of.id,
+            in.symbols.sixteen
+        ],
+        fallible: false
+    })
+
+    return {
+        id: call_node.id,
+        state: {
+            ...mem_mod.state,
+            context: call_node.state,
+            valid: mem_mod.state.valid && call_node.state.valid
+        }
+    }
+}

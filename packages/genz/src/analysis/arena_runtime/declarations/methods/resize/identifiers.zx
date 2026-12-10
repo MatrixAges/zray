@@ -1,0 +1,120 @@
+import bytes from "std:bytes"
+
+import identifier from "../../../../../ast/context/identifier"
+
+import type { State } from "../../model"
+
+export type Input = State
+
+export type Output = {
+    state: State,
+    ctx_id: u32,
+    mem_id: u32,
+    align_id: u32,
+    new_len_id: u32,
+    ret_addr_id: u32,
+    hdr_id: u32,
+    chunk_id: u32,
+    raw_id: u32,
+    base_id: u32,
+    start_id: u32,
+    req_id: u32,
+    grown_id: u32,
+    target_id: u32,
+    align16_id: u32
+}
+
+/// Allocates identifier AST nodes used across `ZxArena.resize` and `remap`.
+export default function (in: Input): Output {
+    const ctx_id = identifier({
+        state: in.context,
+        name: bytes.fromText("context")
+    })
+
+    const mem_id = identifier({
+        state: ctx_id.state,
+        name: bytes.fromText("memory")
+    })
+
+    const align_id = identifier({
+        state: mem_id.state,
+        name: bytes.fromText("alignment")
+    })
+
+    const new_len_id = identifier({
+        state: align_id.state,
+        name: bytes.fromText("new_len")
+    })
+
+    const ret_addr_id = identifier({
+        state: new_len_id.state,
+        name: bytes.fromText("ret_addr")
+    })
+
+    const hdr_id = identifier({
+        state: ret_addr_id.state,
+        name: bytes.fromText("header")
+    })
+
+    const chunk_id = identifier({
+        state: hdr_id.state,
+        name: bytes.fromText("chunk")
+    })
+
+    const raw_id = identifier({
+        state: chunk_id.state,
+        name: bytes.fromText("raw")
+    })
+
+    const base_id = identifier({
+        state: raw_id.state,
+        name: bytes.fromText("base_addr")
+    })
+
+    const start_id = identifier({
+        state: base_id.state,
+        name: bytes.fromText("start")
+    })
+
+    const req_id = identifier({
+        state: start_id.state,
+        name: bytes.fromText("required")
+    })
+
+    const grown_id = identifier({
+        state: req_id.state,
+        name: bytes.fromText("grown")
+    })
+
+    const target_id = identifier({
+        state: grown_id.state,
+        name: bytes.fromText("target")
+    })
+
+    const align16_id = identifier({
+        state: target_id.state,
+        name: bytes.fromText("align16")
+    })
+
+    return {
+        state: {
+            ...in,
+            context: align16_id.state,
+            valid: in.valid && align16_id.state.valid
+        },
+        ctx_id: ctx_id.id,
+        mem_id: mem_id.id,
+        align_id: align_id.id,
+        new_len_id: new_len_id.id,
+        ret_addr_id: ret_addr_id.id,
+        hdr_id: hdr_id.id,
+        chunk_id: chunk_id.id,
+        raw_id: raw_id.id,
+        base_id: base_id.id,
+        start_id: start_id.id,
+        req_id: req_id.id,
+        grown_id: grown_id.id,
+        target_id: target_id.id,
+        align16_id: align16_id.id
+    }
+}

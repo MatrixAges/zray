@@ -202,7 +202,7 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
 
             scope.publish(self, &pred, .Predicate);
         } else if (outcome.read_prelude != null) {
-            prelude_state = .{ .uses_allocator = self.uses_allocator, .uses_scratch = self.placement.used, .loop_scratch = self.placement.scratch_loops.len != 0, .uses_io = self.uses_io, .uses_process = self.uses_process, .uses_context = self.uses_context, .used_input = self.used[0], .auxiliary_base = @intCast(self.task_declarations.count()) };
+            prelude_state = .{ .shared_types = self.shared_types, .uses_allocator = self.uses_allocator, .uses_scratch = self.placement.used, .loop_scratch = self.placement.scratch_loops.len != 0, .uses_io = self.uses_io, .uses_process = self.uses_process, .uses_context = self.uses_context, .used_input = self.used[0], .auxiliary_base = @intCast(self.task_declarations.count()) };
             reply.prelude = zx.facade.ref(@FieldType(Reply, "prelude"), &prelude_state);
         } else if (outcome.publish) |prelude| {
             _ = try self.task_declarations.appendConstants(self.allocator, prelude.declarations, true);

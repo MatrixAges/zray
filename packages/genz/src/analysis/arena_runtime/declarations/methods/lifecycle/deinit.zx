@@ -1,0 +1,120 @@
+import bytes from "std:bytes"
+
+import assignment from "../../../../../ast/context/assignment"
+import binding from "../../../../../ast/context/binding"
+import expression from "../../../../../ast/context/expression_statement"
+import variable from "../../../../../ast/context/variable"
+import addFn from "../../ast/add_fn"
+import stmtPos from "../../ast/stmt_pos"
+import whileLoop from "../../ast/while_loop"
+import deinitExprs from "./deinit_exprs"
+
+import type { State } from "../../model"
+
+export type Input = State
+
+export type Output = State
+
+/// Emits `deinit` inside `ZxArena`.
+export default function (in: Input): Output {
+    const e = deinitExprs(in)
+    const loop_start = stmtPos(e.state)
+
+    const w_ctx0 = binding({
+        state: e.state.context,
+        name: bytes.fromText("chunk"),
+        value: e.unwrap_next
+    })
+
+    const w_ctx1 = assignment({
+        state: w_ctx0,
+        target: e.next_id,
+        value: e.chunk_next
+    })
+
+    const w_ctx2 = binding({
+        state: w_ctx1,
+        name: bytes.fromText("raw"),
+        type_expr: e.state.symbols.u8_many_ptr,
+        value: e.cast_raw
+    })
+
+    const w_ctx3 = expression({
+        state: w_ctx2,
+        value: e.free_call
+    })
+
+    const s_d1: State = {
+        ...e.state,
+        context: w_ctx3,
+        valid: e.state.valid && w_ctx3.valid
+    }
+
+    const loop_count = stmtPos(s_d1) - loop_start
+    const deinit_start = stmtPos(s_d1)
+
+    const d_ctx0 = binding({
+        state: s_d1.context,
+        name: bytes.fromText("header"),
+        type_expr: s_d1.symbols.usize_prim,
+        value: e.header_expr
+    })
+
+    const d_ctx1 = variable({
+        state: d_ctx0,
+        name: bytes.fromText("next"),
+        value: e.self_first
+    })
+
+    const s_d0: State = {
+        ...s_d1,
+        context: d_ctx1,
+        valid: s_d1.valid && d_ctx1.valid
+    }
+
+    const s_d2 = whileLoop({
+        state: s_d0,
+        condition: e.next_ne_null,
+        body_start: loop_start,
+        body_count: loop_count
+    })
+
+    const r_ctx0 = assignment({
+        state: s_d2.context,
+        target: e.self_first,
+        value: s_d2.symbols.null_val
+    })
+
+    const r_ctx1 = assignment({
+        state: r_ctx0,
+        target: e.self_cur,
+        value: s_d2.symbols.null_val
+    })
+
+    const r_ctx2 = assignment({
+        state: r_ctx1,
+        target: e.self_end,
+        value: s_d2.symbols.zero
+    })
+
+    const s_deinit: State = {
+        ...s_d2,
+        context: r_ctx2,
+        valid: s_d2.valid && r_ctx2.valid
+    }
+
+    return addFn({
+        state: s_deinit,
+        name: "deinit",
+        params: [
+            {
+                name: "self",
+                value: s_deinit.symbols.this_ptr
+            }
+        ],
+        return_type: s_deinit.symbols.void_prim,
+        body_start: deinit_start,
+        body_count: stmtPos(s_deinit) - deinit_start,
+        exported: s_deinit.source.exported
+    })
+}

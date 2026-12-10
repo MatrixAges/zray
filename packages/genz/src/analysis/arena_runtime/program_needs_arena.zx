@@ -1,0 +1,46 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { GrowthInput } from "../string_append/model"
+
+export type Input = {
+    scan?: GrowthInput,
+    has_stores: bool
+}
+
+export type Output = bool
+
+/// Returns whether the module set needs `ZxArena` in `zxc_abi`.
+export default function (in: Input): Output {
+    if (in.has_stores) {
+        return true
+    }
+
+    const scan = in.scan
+
+    if (scan == null) {
+        return false
+    }
+
+    if (scan.body_expressions.kinds.some(
+        kind => kind == ExpressionKind.Iteration
+    )) {
+        return true
+    }
+
+    return loop({
+        index: 0,
+        found: false
+    }, {
+        while: state => !state.found && state.index < scan.functions.expressions.length,
+        next: state => {
+            const table = scan.functions.expressions[state.index]
+
+            if (table.kinds.some(kind => kind == ExpressionKind.Iteration)) {
+                state.found = true
+            }
+
+            state.index += 1
+        },
+        return: state => state.found
+    })
+}

@@ -1,0 +1,124 @@
+import bytes from "std:bytes"
+
+import binding from "../../../../../ast/context/binding"
+import result from "../../../../../ast/context/result"
+import addFn from "../../ast/add_fn"
+import branchStmt from "../../ast/branch_stmt"
+import stmtPos from "../../ast/stmt_pos"
+
+import type { State } from "../../model"
+import type { Output as BaseExprs } from "./base_exprs"
+import type { Output as BodyFirst } from "./body_first"
+import type { Output as GrowExprs } from "./grow_exprs"
+import type { Output as Spans } from "./spans"
+
+export type Input = {
+    base: BaseExprs,
+    grow: GrowExprs,
+    spans: Spans,
+    first: BodyFirst
+}
+
+export type Output = State
+
+/// Emits the growth tail and `addFn` declaration of `ZxArena.resize`.
+export default function (in: Input): Output {
+    const b = in.base
+    const gr = in.grow
+    const sp = in.spans
+    const s_after_fc = in.first.state
+    const sym = s_after_fc.symbols
+
+    const g0 = binding({
+        state: s_after_fc.context,
+        name: bytes.fromText("required"),
+        type_expr: sym.usize_prim,
+        value: gr.req_expr
+    })
+
+    const g1 = binding({
+        state: g0,
+        name: bytes.fromText("grown"),
+        type_expr: sym.usize_prim,
+        value: gr.grown_expr
+    })
+
+    const g2 = binding({
+        state: g1,
+        name: bytes.fromText("target"),
+        type_expr: sym.usize_prim,
+        value: gr.target_expr
+    })
+
+    const g3 = binding({
+        state: g2,
+        name: bytes.fromText("align16"),
+        value: b.align16
+    })
+
+    const s_g: State = {
+        ...s_after_fc,
+        context: g3,
+        valid: s_after_fc.valid && g3.valid
+    }
+
+    const s_after_gt = branchStmt({
+        state: s_g,
+        condition: gr.grow_target_call,
+        yes_start: sp.gt_start,
+        yes_count: sp.gt_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const s_after_gr = branchStmt({
+        state: s_after_gt,
+        condition: gr.try_req_cond,
+        yes_start: sp.gr_start,
+        yes_count: sp.gr_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const r_end_ctx = result({
+        state: s_after_gr.context,
+        value: b.bool_false
+    })
+
+    const s_resize: State = {
+        ...s_after_gr,
+        context: r_end_ctx,
+        valid: s_after_gr.valid && r_end_ctx.valid
+    }
+
+    return addFn({
+        state: s_resize,
+        name: "resize",
+        params: [
+            {
+                name: "context",
+                value: sym.anyopaque_ptr
+            },
+            {
+                name: "memory",
+                value: sym.u8_mut_slice
+            },
+            {
+                name: "alignment",
+                value: b.align_type
+            },
+            {
+                name: "new_len",
+                value: sym.usize_prim
+            },
+            {
+                name: "ret_addr",
+                value: sym.usize_prim
+            }
+        ],
+        return_type: sym.bool_prim,
+        body_start: in.first.r_start,
+        body_count: stmtPos(s_resize) - in.first.r_start,
+        exported: false
+    })
+}

@@ -212,7 +212,12 @@ const Host = struct {
 
         switch (effect.step) {
             .OpenRounds => {
-                if (effect.cleared) |cleared| @memcpy(ctx.summaries.storage.?.demands, cleared);
+                if (effect.cleared) |cleared| {
+                    const demands = ctx.summaries.storage.?.demands;
+
+                    if (demands.ptr != cleared.ptr) @memcpy(demands, cleared);
+                }
+
                 if (effect.hits) |hits| Replay.markHits(ctx.memo, hits);
                 if (frame.active == .replay) frame.close();
                 try ctx.prepareWorkers();
@@ -286,9 +291,9 @@ const Host = struct {
 
                     rev_state.epoch = reset.epoch;
 
-                    @memcpy(rev_state.inputs, reset.inputs);
-                    @memcpy(rev_state.outputs, reset.outputs);
-                    @memcpy(rev_state.visited, reset.visited);
+                    if (rev_state.inputs.ptr != reset.inputs.ptr) @memcpy(rev_state.inputs, reset.inputs);
+                    if (rev_state.outputs.ptr != reset.outputs.ptr) @memcpy(rev_state.outputs, reset.outputs);
+                    if (rev_state.visited.ptr != reset.visited.ptr) @memcpy(rev_state.visited, reset.visited);
                 }
 
                 try frame.active.round.open(ctx, effect.kind.?, effect.initial.?);
@@ -441,7 +446,13 @@ const Host = struct {
                 } };
 
                 if (!frame.active.replay.scratch.reset(.{ .retain_with_limit = 4 << 20 })) return error.OutOfMemory;
-                if (effect.cleared) |cleared| @memcpy(ctx.summaries.storage.?.demands, cleared);
+
+                if (effect.cleared) |cleared| {
+                    const demands = ctx.summaries.storage.?.demands;
+
+                    if (demands.ptr != cleared.ptr) @memcpy(demands, cleared);
+                }
+
                 if (effect.digest) |digest| @memcpy(&ctx.memo.key, digest);
                 if (effect.hits) |hits| Replay.markHits(ctx.memo, hits);
 
@@ -503,9 +514,14 @@ const Round = struct {
     pub fn open(self: *Round, ctx: *Context, kind: RoundKind, initial: anytype) Error!void {
         const rounds = &ctx.rounds.?;
 
-        @memcpy(rounds.queued, initial.queued);
+        if (rounds.queued.ptr != initial.queued.ptr) @memcpy(rounds.queued, initial.queued);
 
-        if (initial.guarantees) |guarantees| @memcpy(ctx.summaries.storage.?.guarantees, guarantees);
+        if (initial.guarantees) |guarantees| {
+            const dst = ctx.summaries.storage.?.guarantees;
+
+            if (dst.ptr != guarantees.ptr) @memcpy(dst, guarantees);
+        }
+
         if (initial.plans) |layout| self.plans = try PlanWriter.fromLayout(ctx.allocator, layout);
 
         self.plan_target = if (kind == .Plan) self.plans.target() else null;

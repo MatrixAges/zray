@@ -1,0 +1,18 @@
+<Module>
+    <Type from="model" as="ArenaDecls" />
+
+    <Args in={ArenaDecls.Input} out={ArenaDecls.Output} />
+
+    <Call fn="prepare" in={$in} />
+
+    <Call fn="methods/lifecycle/chunk_init" />
+    <Call fn="methods/lifecycle/deinit" />
+    <Call fn="methods/lifecycle/rewind_allocator" />
+    <Call fn="methods/alloc/alloc" />
+    <Call fn="methods/resize/resize" />
+    <Call fn="methods/free/free" />
+    <Call fn="methods/finish" />
+    <Call fn="publish" />
+
+    <Return value={$ctx.publish} />
+</Module>

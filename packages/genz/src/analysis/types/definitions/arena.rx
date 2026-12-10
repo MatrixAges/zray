@@ -1,0 +1,24 @@
+<Module>
+    <Type from="bundle_model" as="Bundle" />
+    <Type from="../../arena_runtime/declarations/model" as="ArenaDecls" />
+
+    <Args in={Bundle.ArenaLayout} out={ArenaDecls.Output?} />
+
+    <Call
+        fn="../../arena_runtime/program_needs_arena"
+        in={{
+            scan: $in.growth_scan,
+            has_stores: $in.has_stores
+        }}
+    />
+
+    <If on={!$ctx.program_needs_arena}>
+        <Return value={null} />
+    </If>
+
+    <Call fn="arena_origin" in={$in} />
+
+    <Call module="../../arena_runtime/declarations/build" />
+
+    <Return value={$ctx.build} />
+</Module>

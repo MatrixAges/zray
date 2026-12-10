@@ -1,0 +1,55 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import makeFunction from "../../../../ast/declarations/function"
+import appendFunction from "../../../../ast/declarations/table/function"
+import appendFields from "./append_fields"
+
+import type { State, FieldSpec } from "../model"
+
+export type Input = {
+    state: State,
+    name: string,
+    params: FieldSpec[],
+    return_type: u32,
+    body_start: u32,
+    body_count: u32,
+    exported: bool
+}
+
+export type Output = State
+
+/// Appends parameter fields and a `Function` declaration into `state.declarations`.
+export default function (in: Input): Output {
+    const appended_params = appendFields({
+        state: in.state,
+        fields: in.params
+    })
+
+    const s = appended_params.state
+
+    const decl = makeFunction({
+        base: integers.narrow(s.declarations.tags.length),
+        name: bytes.fromText(in.name),
+        parameters_start: appended_params.start,
+        parameters_count: appended_params.count,
+        return_type: in.return_type,
+        body_start: in.body_start,
+        body_count: in.body_count,
+        exported: in.exported,
+        abi_export: false,
+        inlined: false
+    })
+
+    const appended_decl = appendFunction({
+        state: s.declarations,
+        value: decl.table,
+        parameter_base: 0
+    })
+
+    return {
+        ...s,
+        declarations: appended_decl.state,
+        valid: s.valid && decl.valid && appended_decl.valid
+    }
+}

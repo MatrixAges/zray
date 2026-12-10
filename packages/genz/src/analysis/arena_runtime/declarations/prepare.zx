@@ -1,0 +1,192 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import builtin from "../../../ast/context/builtin"
+import identifier from "../../../ast/context/identifier"
+import initialize from "../../../ast/context/initialize"
+import integer from "../../../ast/context/integer"
+import nullValue from "../../../ast/context/null_value"
+import pointer from "../../../ast/context/pointer"
+import primitive from "../../../ast/context/primitive"
+import makeDeclarations from "../../../ast/declarations/table/create"
+import makeFields from "../../../ast/fields/empty"
+import {
+    ExpressionsBuiltinName,
+    ExpressionsKind,
+    ExpressionsPrimitive as P
+} from "../../../printer/model/expressions"
+import wrapper from "./ast/wrapper"
+
+import type { Input, State } from "./model"
+
+export type Output = State
+
+/// Initializes shared leaf types and literals for `ZxArena` AST generation.
+export default function (in: Input): Output {
+    const start = initialize(in.bases)
+
+    const u8_prim = primitive({
+        state: start,
+        value: P.U8
+    })
+
+    const usize_prim = primitive({
+        state: u8_prim.state,
+        value: P.Usize
+    })
+
+    const bool_prim = primitive({
+        state: usize_prim.state,
+        value: P.Bool
+    })
+
+    const void_prim = primitive({
+        state: bool_prim.state,
+        value: P.Void
+    })
+
+    const anyopaque_prim = primitive({
+        state: void_prim.state,
+        value: P.Anyopaque
+    })
+
+    const anyopaque_ptr = pointer({
+        state: anyopaque_prim.state,
+        value: anyopaque_prim.id
+    })
+
+    const zero = integer({
+        state: anyopaque_ptr.state,
+        value: 0
+    })
+
+    const two = integer({
+        state: zero.state,
+        value: 2
+    })
+
+    const sixteen = integer({
+        state: two.state,
+        value: 16
+    })
+
+    const min_chunk = integer({
+        state: sixteen.state,
+        value: 512
+    })
+
+    const null_val = nullValue(min_chunk.state)
+
+    const chunk_id = identifier({
+        state: null_val.state,
+        name: bytes.fromText("Chunk")
+    })
+
+    const chunk_ptr = pointer({
+        state: chunk_id.state,
+        value: chunk_id.id
+    })
+
+    const self_id = identifier({
+        state: chunk_ptr.state,
+        name: bytes.fromText("self")
+    })
+
+    const this_type = builtin({
+        state: self_id.state,
+        name: ExpressionsBuiltinName.This,
+        arguments: []
+    })
+
+    const this_ptr = pointer({
+        state: this_type.state,
+        value: this_type.id
+    })
+
+    const base_state: State = {
+        source: in,
+        context: this_ptr.state,
+        fields: makeFields({}),
+        declarations: makeDeclarations({}),
+        extra: {
+            optional_type: [],
+            mutable_slice: [],
+            many_pointer: [],
+            const_pointer: [],
+            struct_type_start: [],
+            struct_type_len: [],
+            container_type_fields_start: [],
+            container_type_fields_len: [],
+            container_type_declarations_start: [],
+            container_type_declarations_len: []
+        },
+        symbols: {
+            u8_prim: u8_prim.id,
+            usize_prim: usize_prim.id,
+            bool_prim: bool_prim.id,
+            void_prim: void_prim.id,
+            anyopaque_prim: anyopaque_prim.id,
+            anyopaque_ptr: anyopaque_ptr.id,
+            u8_many_ptr: 0,
+            opt_u8_many_ptr: 0,
+            u8_mut_slice: 0,
+            zero: zero.id,
+            two: two.id,
+            sixteen: sixteen.id,
+            min_chunk: min_chunk.id,
+            null_val: null_val.id,
+            alloc_type: 0,
+            align_type: 0,
+            align_mod: 0,
+            align_16: 0,
+            header_expr: 0,
+            chunk_id: chunk_id.id,
+            chunk_ptr: chunk_ptr.id,
+            opt_chunk_ptr: 0,
+            self_id: self_id.id,
+            this_type: this_type.id,
+            this_ptr: this_ptr.id
+        },
+        arena_decls_start: in.declaration_base,
+        arena_container: 0,
+        valid: this_ptr.state.valid
+    }
+
+    const u8_many = wrapper({
+        state: base_state,
+        kind: ExpressionsKind.ManyPointer,
+        value: u8_prim.id
+    })
+
+    const opt_u8_many = wrapper({
+        state: u8_many.state,
+        kind: ExpressionsKind.OptionalType,
+        value: u8_many.id
+    })
+
+    const u8_mut_slice = wrapper({
+        state: opt_u8_many.state,
+        kind: ExpressionsKind.MutableSlice,
+        value: u8_prim.id
+    })
+
+    const opt_chunk_ptr = wrapper({
+        state: u8_mut_slice.state,
+        kind: ExpressionsKind.OptionalType,
+        value: chunk_ptr.id
+    })
+
+    return {
+        ...opt_chunk_ptr.state,
+        arena_decls_start:
+            in.declaration_base +
+            integers.narrow(opt_chunk_ptr.state.declarations.tags.length),
+        symbols: {
+            ...opt_chunk_ptr.state.symbols,
+            u8_many_ptr: u8_many.id,
+            opt_u8_many_ptr: opt_u8_many.id,
+            u8_mut_slice: u8_mut_slice.id,
+            opt_chunk_ptr: opt_chunk_ptr.id
+        }
+    }
+}

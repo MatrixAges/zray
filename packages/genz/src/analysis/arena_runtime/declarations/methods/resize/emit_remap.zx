@@ -1,0 +1,119 @@
+import bytes from "std:bytes"
+
+import call from "../../../../../ast/context/call"
+import identifier from "../../../../../ast/context/identifier"
+import result from "../../../../../ast/context/result"
+import addFn from "../../ast/add_fn"
+import branchStmt from "../../ast/branch_stmt"
+import stmtPos from "../../ast/stmt_pos"
+
+import type { State } from "../../model"
+import type { Output as BaseExprs } from "./base_exprs"
+import type { Output as CheckExprs } from "./check_exprs"
+
+export type Input = {
+    state: State,
+    base: BaseExprs,
+    check: CheckExprs
+}
+
+export type Output = State
+
+/// Emits `fn remap(...) ?[*]u8` inside `ZxArena`.
+export default function (in: Input): Output {
+    const b = in.base
+    const c = in.check
+    const s0 = in.state
+    const sym = s0.symbols
+
+    const resize_fn = identifier({
+        state: s0.context,
+        name: bytes.fromText("resize")
+    })
+
+    const call_resize = call({
+        state: resize_fn.state,
+        callee: resize_fn.id,
+        arguments: [
+            b.ctx_id,
+            b.mem_id,
+            b.align_id,
+            b.new_len_id,
+            b.ret_addr_id
+        ],
+        fallible: false
+    })
+
+    const rm_yes = stmtPos(s0)
+
+    const s_rm0: State = {
+        ...s0,
+        context: call_resize.state,
+        valid: s0.valid && call_resize.state.valid
+    }
+
+    const rm_y_ctx = result({
+        state: s_rm0.context,
+        value: c.mem_ptr
+    })
+
+    const s_rm_y: State = {
+        ...s_rm0,
+        context: rm_y_ctx,
+        valid: s_rm0.valid && rm_y_ctx.valid
+    }
+
+    const rm_yes_count = stmtPos(s_rm_y) - rm_yes
+    const rm_start = stmtPos(s_rm_y)
+
+    const s_rm_if = branchStmt({
+        state: s_rm_y,
+        condition: call_resize.id,
+        yes_start: rm_yes,
+        yes_count: rm_yes_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const rm_ret = result({
+        state: s_rm_if.context,
+        value: sym.null_val
+    })
+
+    const s_remap: State = {
+        ...s_rm_if,
+        context: rm_ret,
+        valid: s_rm_if.valid && rm_ret.valid
+    }
+
+    return addFn({
+        state: s_remap,
+        name: "remap",
+        params: [
+            {
+                name: "context",
+                value: sym.anyopaque_ptr
+            },
+            {
+                name: "memory",
+                value: sym.u8_mut_slice
+            },
+            {
+                name: "alignment",
+                value: b.align_type
+            },
+            {
+                name: "new_len",
+                value: sym.usize_prim
+            },
+            {
+                name: "ret_addr",
+                value: sym.usize_prim
+            }
+        ],
+        return_type: sym.opt_u8_many_ptr,
+        body_start: rm_start,
+        body_count: stmtPos(s_remap) - rm_start,
+        exported: false
+    })
+}

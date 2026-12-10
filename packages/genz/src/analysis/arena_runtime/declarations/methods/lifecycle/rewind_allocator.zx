@@ -1,0 +1,179 @@
+import bytes from "std:bytes"
+
+import address from "../../../../../ast/context/address"
+import assignment from "../../../../../ast/context/assignment"
+import field from "../../../../../ast/context/field"
+import identifier from "../../../../../ast/context/identifier"
+import result from "../../../../../ast/context/result"
+import { rewind_method_name } from "../../../const"
+import addFn from "../../ast/add_fn"
+import objectValues from "../../ast/object_values"
+import stdPath from "../../ast/std_path"
+import stmtPos from "../../ast/stmt_pos"
+
+import type { State } from "../../model"
+
+export type Input = State
+
+export type Output = State
+
+/// Emits `rewindRetainingCapacity` and `allocator` inside `ZxArena`.
+export default function (in: Input): Output {
+    const self_first = field({
+        state: in.context,
+        target: in.symbols.self_id,
+        name: bytes.fromText("first")
+    })
+
+    const self_cur = field({
+        state: self_first.state,
+        target: in.symbols.self_id,
+        name: bytes.fromText("current")
+    })
+
+    const self_end = field({
+        state: self_cur.state,
+        target: in.symbols.self_id,
+        name: bytes.fromText("end")
+    })
+
+    const s_pre: State = {
+        ...in,
+        context: self_end.state,
+        valid: in.valid && self_end.state.valid
+    }
+
+    const rw_start = stmtPos(s_pre)
+
+    const rw_ctx0 = assignment({
+        state: s_pre.context,
+        target: self_cur.id,
+        value: self_first.id
+    })
+
+    const rw_ctx1 = assignment({
+        state: rw_ctx0,
+        target: self_end.id,
+        value: s_pre.symbols.zero
+    })
+
+    const s_rw: State = {
+        ...s_pre,
+        context: rw_ctx1,
+        valid: s_pre.valid && rw_ctx1.valid
+    }
+
+    const s4 = addFn({
+        state: s_rw,
+        name: rewind_method_name,
+        params: [
+            {
+                name: "self",
+                value: s_rw.symbols.this_ptr
+            }
+        ],
+        return_type: s_rw.symbols.void_prim,
+        body_start: rw_start,
+        body_count: stmtPos(s_rw) - rw_start,
+        exported: s_rw.source.exported
+    })
+
+    const alloc_type = stdPath({
+        state: s4,
+        parts: [
+            "mem",
+            "Allocator"
+        ]
+    })
+
+    const fn_alloc = identifier({
+        state: alloc_type.state.context,
+        name: bytes.fromText("alloc")
+    })
+
+    const fn_resize = identifier({
+        state: fn_alloc.state,
+        name: bytes.fromText("resize")
+    })
+
+    const fn_remap = identifier({
+        state: fn_resize.state,
+        name: bytes.fromText("remap")
+    })
+
+    const fn_free = identifier({
+        state: fn_remap.state,
+        name: bytes.fromText("free")
+    })
+
+    const s_vt_pre: State = {
+        ...alloc_type.state,
+        context: fn_free.state,
+        valid: alloc_type.state.valid && fn_free.state.valid
+    }
+
+    const vtable_obj = objectValues({
+        state: s_vt_pre,
+        names: [
+            bytes.fromText("alloc"),
+            bytes.fromText("resize"),
+            bytes.fromText("remap"),
+            bytes.fromText("free")
+        ],
+        values: [
+            fn_alloc.id,
+            fn_resize.id,
+            fn_remap.id,
+            fn_free.id
+        ]
+    })
+
+    const vtable_ref = address({
+        state: vtable_obj.state.context,
+        value: vtable_obj.id
+    })
+
+    const alloc_ret = objectValues({
+        state: {
+            ...vtable_obj.state,
+            context: vtable_ref.state,
+            valid: vtable_obj.state.valid && vtable_ref.state.valid
+        },
+        names: [
+            bytes.fromText("ptr"),
+            bytes.fromText("vtable")
+        ],
+        values: [
+            in.symbols.self_id,
+            vtable_ref.id
+        ]
+    })
+
+    const a_ret_stmt = result({
+        state: alloc_ret.state.context,
+        value: alloc_ret.id
+    })
+
+    const a_start = stmtPos(alloc_ret.state)
+
+    const s_alloc_fn: State = {
+        ...alloc_ret.state,
+        context: a_ret_stmt,
+        valid: alloc_ret.state.valid && a_ret_stmt.valid
+    }
+
+    return addFn({
+        state: s_alloc_fn,
+        name: "allocator",
+        params: [
+            {
+                name: "self",
+                value: in.symbols.this_ptr
+            }
+        ],
+        return_type: alloc_type.id,
+        body_start: a_start,
+        body_count: stmtPos(s_alloc_fn) - a_start,
+        exported: in.source.exported
+    })
+}

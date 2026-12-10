@@ -1,0 +1,196 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../../ast/context/binary"
+import builtin from "../../../../../ast/context/builtin"
+import dereference from "../../../../../ast/context/dereference"
+import field from "../../../../../ast/context/field"
+import optionalUnwrap from "../../../../../ast/context/optional_unwrap"
+import slice from "../../../../../ast/context/slice"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "../../../../../printer/model/expressions"
+import methodCall from "../../ast/method_call"
+import objectValues from "../../ast/object_values"
+
+import type { State } from "../../model"
+import type { Output as GrowExprs } from "./grow_exprs"
+
+export type Input = {
+    exprs: GrowExprs,
+    header_id: u32,
+    align_id: u32,
+    len_id: u32
+}
+
+export type Output = {
+    state: State,
+    maybe_eq_null: u32,
+    unwrap_mem: u32,
+    ptr_cast_chunk: u32,
+    chunk_deref: u32,
+    chunk_init: u32,
+    tail_next: u32,
+    self_first: u32,
+    self_cur: u32,
+    self_end: u32,
+    fwd_call: u32,
+    off_expr: u32,
+    new_end: u32,
+    ret_ptr: u32
+}
+
+/// Builds chunk-init and tail-link expressions for `ZxArena.alloc`.
+export default function (in: Input): Output {
+    const e = in.exprs
+    const s0 = e.state
+    const sym = s0.symbols
+
+    const maybe_eq_null = binary({
+        state: s0.context,
+        operator: O.Equal,
+        left: e.maybe_id,
+        right: sym.null_val
+    })
+
+    const unwrap_mem = optionalUnwrap({
+        state: maybe_eq_null.state,
+        value: e.maybe_id
+    })
+
+    const align_cast_mem = builtin({
+        state: unwrap_mem.state,
+        name: B.AlignCast,
+        arguments: [e.mem_id]
+    })
+
+    const ptr_cast_chunk = builtin({
+        state: align_cast_mem.state,
+        name: B.PtrCast,
+        arguments: [align_cast_mem.id]
+    })
+
+    const chunk_deref = dereference({
+        state: ptr_cast_chunk.state,
+        value: e.chunk_id
+    })
+
+    const chunk_init = objectValues({
+        state: {
+            ...s0,
+            context: chunk_deref.state,
+            valid: s0.valid && chunk_deref.state.valid
+        },
+        names: [
+            bytes.fromText("next"),
+            bytes.fromText("size")
+        ],
+        values: [
+            sym.null_val,
+            e.size_id
+        ]
+    })
+
+    const tail_next = field({
+        state: chunk_init.state.context,
+        target: e.unwrap_tail,
+        name: bytes.fromText("next")
+    })
+
+    const self_first = field({
+        state: tail_next.state,
+        target: sym.self_id,
+        name: bytes.fromText("first")
+    })
+
+    const mem_int = builtin({
+        state: self_first.state,
+        name: B.IntFromPtr,
+        arguments: [e.mem_id]
+    })
+
+    const base_addr = binary({
+        state: mem_int.state,
+        operator: O.Add,
+        left: mem_int.id,
+        right: in.header_id
+    })
+
+    const fwd_call = methodCall({
+        state: {
+            ...chunk_init.state,
+            context: base_addr.state,
+            valid: chunk_init.state.valid && base_addr.state.valid
+        },
+        target: in.align_id,
+        member: "forward",
+        arguments: [base_addr.id]
+    })
+
+    const off_expr = binary({
+        state: fwd_call.state.context,
+        operator: O.Subtract,
+        left: e.aligned_id,
+        right: mem_int.id
+    })
+
+    const off_plus_len = binary({
+        state: off_expr.state,
+        operator: O.Add,
+        left: e.offset_id,
+        right: in.len_id
+    })
+
+    const new_end = binary({
+        state: off_plus_len.state,
+        operator: O.Subtract,
+        left: off_plus_len.id,
+        right: in.header_id
+    })
+
+    const self_cur = field({
+        state: new_end.state,
+        target: sym.self_id,
+        name: bytes.fromText("current")
+    })
+
+    const self_end = field({
+        state: self_cur.state,
+        target: sym.self_id,
+        name: bytes.fromText("end")
+    })
+
+    const ret_slice = slice({
+        state: self_end.state,
+        target: e.mem_id,
+        start: e.offset_id,
+        end: off_plus_len.id
+    })
+
+    const ret_ptr = field({
+        state: ret_slice.state,
+        target: ret_slice.id,
+        name: bytes.fromText("ptr")
+    })
+
+    return {
+        state: {
+            ...fwd_call.state,
+            context: ret_ptr.state,
+            valid: fwd_call.state.valid && ret_ptr.state.valid
+        },
+        maybe_eq_null: maybe_eq_null.id,
+        unwrap_mem: unwrap_mem.id,
+        ptr_cast_chunk: ptr_cast_chunk.id,
+        chunk_deref: chunk_deref.id,
+        chunk_init: chunk_init.id,
+        tail_next: tail_next.id,
+        self_first: self_first.id,
+        self_cur: self_cur.id,
+        self_end: self_end.id,
+        fwd_call: fwd_call.id,
+        off_expr: off_expr.id,
+        new_end: new_end.id,
+        ret_ptr: ret_ptr.id
+    }
+}

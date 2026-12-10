@@ -1,0 +1,228 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../../ast/context/binary"
+import builtin from "../../../../../ast/context/builtin"
+import conditional from "../../../../../ast/context/conditional"
+import field from "../../../../../ast/context/field"
+import identifier from "../../../../../ast/context/identifier"
+import optionalUnwrap from "../../../../../ast/context/optional_unwrap"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "../../../../../printer/model/expressions"
+import methodCall from "../../ast/method_call"
+import stdPath from "../../ast/std_path"
+
+import type { State } from "../../model"
+import type { Output as SearchLoop } from "./search"
+
+export type Input = {
+    search: SearchLoop,
+    header_id: u32,
+    len_id: u32,
+    ret_addr_id: u32,
+    align_bytes_id: u32
+}
+
+export type Output = {
+    state: State,
+    tail_id: u32,
+    maybe_id: u32,
+    mem_id: u32,
+    chunk_id: u32,
+    aligned_id: u32,
+    offset_id: u32,
+    size_id: u32,
+    tail_ne_null: u32,
+    unwrap_tail: u32,
+    prev_expr: u32,
+    needed_expr: u32,
+    grown_expr: u32,
+    size_expr: u32,
+    total_expr: u32,
+    raw_alloc: u32
+}
+
+/// Builds size-growth and `rawAlloc` expressions for `ZxArena.alloc`.
+export default function (in: Input): Output {
+    const s0 = in.search.state
+    const sym = s0.symbols
+
+    const tail_id = identifier({
+        state: s0.context,
+        name: bytes.fromText("tail")
+    })
+
+    const prev_id = identifier({
+        state: tail_id.state,
+        name: bytes.fromText("prev_size")
+    })
+
+    const needed_id = identifier({
+        state: prev_id.state,
+        name: bytes.fromText("needed")
+    })
+
+    const grown_id = identifier({
+        state: needed_id.state,
+        name: bytes.fromText("grown")
+    })
+
+    const size_id = identifier({
+        state: grown_id.state,
+        name: bytes.fromText("size")
+    })
+
+    const total_id = identifier({
+        state: size_id.state,
+        name: bytes.fromText("total")
+    })
+
+    const maybe_id = identifier({
+        state: total_id.state,
+        name: bytes.fromText("maybe_mem")
+    })
+
+    const mem_id = identifier({
+        state: maybe_id.state,
+        name: bytes.fromText("mem")
+    })
+
+    const chunk_id = identifier({
+        state: mem_id.state,
+        name: bytes.fromText("chunk")
+    })
+
+    const aligned_id = identifier({
+        state: chunk_id.state,
+        name: bytes.fromText("aligned_addr")
+    })
+
+    const offset_id = identifier({
+        state: aligned_id.state,
+        name: bytes.fromText("offset")
+    })
+
+    const tail_ne_null = binary({
+        state: offset_id.state,
+        operator: O.NotEqual,
+        left: tail_id.id,
+        right: sym.null_val
+    })
+
+    const unwrap_tail = optionalUnwrap({
+        state: tail_ne_null.state,
+        value: tail_id.id
+    })
+
+    const tail_size = field({
+        state: unwrap_tail.state,
+        target: unwrap_tail.id,
+        name: bytes.fromText("size")
+    })
+
+    const prev_expr = conditional({
+        state: tail_size.state,
+        condition: tail_ne_null.id,
+        yes: tail_size.id,
+        no: sym.min_chunk
+    })
+
+    const needed_expr = binary({
+        state: prev_expr.state,
+        operator: O.SaturatingAdd,
+        left: in.len_id,
+        right: in.align_bytes_id
+    })
+
+    const half_prev = builtin({
+        state: needed_expr.state,
+        name: B.DivTrunc,
+        arguments: [
+            prev_id.id,
+            sym.two
+        ]
+    })
+
+    const grown_expr = binary({
+        state: half_prev.state,
+        operator: O.SaturatingAdd,
+        left: prev_id.id,
+        right: half_prev.id
+    })
+
+    const size_expr = builtin({
+        state: grown_expr.state,
+        name: B.Max,
+        arguments: [
+            needed_id.id,
+            grown_id.id
+        ]
+    })
+
+    const total_expr = binary({
+        state: size_expr.state,
+        operator: O.SaturatingAdd,
+        left: in.header_id,
+        right: size_id.id
+    })
+
+    const align_type = stdPath({
+        state: {
+            ...s0,
+            context: total_expr.state,
+            valid: s0.valid && total_expr.state.valid
+        },
+        parts: [
+            "mem",
+            "Alignment"
+        ]
+    })
+
+    const align16 = methodCall({
+        state: align_type.state,
+        target: align_type.id,
+        member: "fromByteUnits",
+        arguments: [sym.sixteen]
+    })
+
+    const self_child = field({
+        state: align16.state.context,
+        target: sym.self_id,
+        name: bytes.fromText("child")
+    })
+
+    const raw_alloc = methodCall({
+        state: {
+            ...align16.state,
+            context: self_child.state,
+            valid: align16.state.valid && self_child.state.valid
+        },
+        target: self_child.id,
+        member: "rawAlloc",
+        arguments: [
+            total_id.id,
+            align16.id,
+            in.ret_addr_id
+        ]
+    })
+
+    return {
+        state: raw_alloc.state,
+        tail_id: tail_id.id,
+        maybe_id: maybe_id.id,
+        mem_id: mem_id.id,
+        chunk_id: chunk_id.id,
+        aligned_id: aligned_id.id,
+        offset_id: offset_id.id,
+        size_id: size_id.id,
+        tail_ne_null: tail_ne_null.id,
+        unwrap_tail: unwrap_tail.id,
+        prev_expr: prev_expr.id,
+        needed_expr: needed_expr.id,
+        grown_expr: grown_expr.id,
+        size_expr: size_expr.id,
+        total_expr: total_expr.id,
+        raw_alloc: raw_alloc.id
+    }
+}

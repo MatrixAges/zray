@@ -1,0 +1,184 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../../ast/context/binary"
+import builtin from "../../../../../ast/context/builtin"
+import field from "../../../../../ast/context/field"
+import identifier from "../../../../../ast/context/identifier"
+import optionalUnwrap from "../../../../../ast/context/optional_unwrap"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "../../../../../printer/model/expressions"
+import stdPath from "../../ast/std_path"
+import headerConst from "../header_const"
+
+import type { State } from "../../model"
+
+export type Input = State
+
+export type Output = {
+    state: State,
+    header_expr: u32,
+    align_type: u32,
+    align_id: u32,
+    ret_addr_id: u32,
+    base_id: u32,
+    ptr_cast_self: u32,
+    self_cur: u32,
+    self_end: u32,
+    cur_ne_null: u32,
+    unwrap_cur: u32,
+    cast_raw: u32,
+    base_expr: u32,
+    mem_len: u32,
+    mem_int: u32
+}
+
+/// Builds entry and pointer-range expressions for `ZxArena.free`.
+export default function (in: Input): Output {
+    const sym = in.symbols
+    const header_expr = headerConst(in)
+
+    const align_type = stdPath({
+        state: header_expr.state,
+        parts: [
+            "mem",
+            "Alignment"
+        ]
+    })
+
+    const ctx_id = identifier({
+        state: align_type.state.context,
+        name: bytes.fromText("context")
+    })
+
+    const mem_id = identifier({
+        state: ctx_id.state,
+        name: bytes.fromText("memory")
+    })
+
+    const align_id = identifier({
+        state: mem_id.state,
+        name: bytes.fromText("alignment")
+    })
+
+    const ret_addr_id = identifier({
+        state: align_id.state,
+        name: bytes.fromText("ret_addr")
+    })
+
+    const chunk_id = identifier({
+        state: ret_addr_id.state,
+        name: bytes.fromText("chunk")
+    })
+
+    const raw_id = identifier({
+        state: chunk_id.state,
+        name: bytes.fromText("raw")
+    })
+
+    const hdr_id = identifier({
+        state: raw_id.state,
+        name: bytes.fromText("header")
+    })
+
+    const base_id = identifier({
+        state: hdr_id.state,
+        name: bytes.fromText("base_addr")
+    })
+
+    const align_cast_ctx = builtin({
+        state: base_id.state,
+        name: B.AlignCast,
+        arguments: [ctx_id.id]
+    })
+
+    const ptr_cast_self = builtin({
+        state: align_cast_ctx.state,
+        name: B.PtrCast,
+        arguments: [align_cast_ctx.id]
+    })
+
+    const self_cur = field({
+        state: ptr_cast_self.state,
+        target: sym.self_id,
+        name: bytes.fromText("current")
+    })
+
+    const self_end = field({
+        state: self_cur.state,
+        target: sym.self_id,
+        name: bytes.fromText("end")
+    })
+
+    const cur_ne_null = binary({
+        state: self_end.state,
+        operator: O.NotEqual,
+        left: self_cur.id,
+        right: sym.null_val
+    })
+
+    const unwrap_cur = optionalUnwrap({
+        state: cur_ne_null.state,
+        value: self_cur.id
+    })
+
+    const cast_raw = builtin({
+        state: unwrap_cur.state,
+        name: B.PtrCast,
+        arguments: [chunk_id.id]
+    })
+
+    const raw_int = builtin({
+        state: cast_raw.state,
+        name: B.IntFromPtr,
+        arguments: [raw_id.id]
+    })
+
+    const base_expr = binary({
+        state: raw_int.state,
+        operator: O.Add,
+        left: raw_int.id,
+        right: hdr_id.id
+    })
+
+    const mem_ptr = field({
+        state: base_expr.state,
+        target: mem_id.id,
+        name: bytes.fromText("ptr")
+    })
+
+    const mem_len = field({
+        state: mem_ptr.state,
+        target: mem_id.id,
+        name: bytes.fromText("len")
+    })
+
+    const mem_int = builtin({
+        state: mem_len.state,
+        name: B.IntFromPtr,
+        arguments: [mem_ptr.id]
+    })
+
+    return {
+        state: {
+            ...align_type.state,
+            context: mem_int.state,
+            valid: align_type.state.valid && mem_int.state.valid
+        },
+        header_expr: header_expr.id,
+        align_type: align_type.id,
+        align_id: align_id.id,
+        ret_addr_id: ret_addr_id.id,
+        base_id: base_id.id,
+        ptr_cast_self: ptr_cast_self.id,
+        self_cur: self_cur.id,
+        self_end: self_end.id,
+        cur_ne_null: cur_ne_null.id,
+        unwrap_cur: unwrap_cur.id,
+        cast_raw: cast_raw.id,
+        base_expr: base_expr.id,
+        mem_len: mem_len.id,
+        mem_int: mem_int.id
+    }
+}

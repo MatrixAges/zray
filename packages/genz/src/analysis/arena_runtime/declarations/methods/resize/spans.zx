@@ -1,0 +1,147 @@
+import assignment from "../../../../../ast/context/assignment"
+import result from "../../../../../ast/context/result"
+import stmtPos from "../../ast/stmt_pos"
+
+import type { State } from "../../model"
+import type { Output as BaseExprs } from "./base_exprs"
+import type { Output as CheckExprs } from "./check_exprs"
+import type { Output as GrowExprs } from "./grow_exprs"
+
+export type Input = {
+    base: BaseExprs,
+    check: CheckExprs,
+    grow: GrowExprs
+}
+
+export type Output = {
+    state: State,
+    n0_start: u32,
+    n0_count: u32,
+    nl_start: u32,
+    nl_count: u32,
+    fc_start: u32,
+    fc_count: u32,
+    gt_start: u32,
+    gt_count: u32,
+    gr_start: u32,
+    gr_count: u32
+}
+
+/// Emits child branch statement spans for `ZxArena.resize`.
+export default function (in: Input): Output {
+    const b = in.base
+    const c = in.check
+    const s_prep = in.grow.state
+    const n0_start = stmtPos(s_prep)
+
+    const n0_ctx = result({
+        state: s_prep.context,
+        value: b.bool_false
+    })
+
+    const s_n0: State = {
+        ...s_prep,
+        context: n0_ctx,
+        valid: s_prep.valid && n0_ctx.valid
+    }
+
+    const n0_count = stmtPos(s_n0) - n0_start
+    const nl_start = stmtPos(s_n0)
+
+    const nl_ret = result({
+        state: s_n0.context,
+        value: c.shrink_ok
+    })
+
+    const s_nl: State = {
+        ...s_n0,
+        context: nl_ret,
+        valid: s_n0.valid && nl_ret.valid
+    }
+
+    const nl_count = stmtPos(s_nl) - nl_start
+    const fc_start = stmtPos(s_nl)
+
+    const fc0 = assignment({
+        state: s_nl.context,
+        target: b.self_end,
+        value: c.start_plus_new
+    })
+
+    const fc1 = result({
+        state: fc0,
+        value: b.bool_true
+    })
+
+    const s_fc: State = {
+        ...s_nl,
+        context: fc1,
+        valid: s_nl.valid && fc1.valid
+    }
+
+    const fc_count = stmtPos(s_fc) - fc_start
+    const gt_start = stmtPos(s_fc)
+
+    const gt0 = assignment({
+        state: s_fc.context,
+        target: c.chunk_size,
+        value: b.target_id
+    })
+
+    const gt1 = assignment({
+        state: gt0,
+        target: b.self_end,
+        value: b.req_id
+    })
+
+    const gt2 = result({
+        state: gt1,
+        value: b.bool_true
+    })
+
+    const s_gt: State = {
+        ...s_fc,
+        context: gt2,
+        valid: s_fc.valid && gt2.valid
+    }
+
+    const gt_count = stmtPos(s_gt) - gt_start
+    const gr_start = stmtPos(s_gt)
+
+    const gr0 = assignment({
+        state: s_gt.context,
+        target: c.chunk_size,
+        value: b.req_id
+    })
+
+    const gr1 = assignment({
+        state: gr0,
+        target: b.self_end,
+        value: b.req_id
+    })
+
+    const gr2 = result({
+        state: gr1,
+        value: b.bool_true
+    })
+
+    const s_gr: State = {
+        ...s_gt,
+        context: gr2,
+        valid: s_gt.valid && gr2.valid
+    }
+
+    return {
+        state: s_gr,
+        n0_start,
+        n0_count,
+        nl_start,
+        nl_count,
+        fc_start,
+        fc_count,
+        gt_start,
+        gt_count,
+        gr_start,
+        gr_count: stmtPos(s_gr) - gr_start
+    }
+}

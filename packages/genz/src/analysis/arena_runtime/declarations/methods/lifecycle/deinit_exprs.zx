@@ -1,0 +1,172 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../../ast/context/binary"
+import builtin from "../../../../../ast/context/builtin"
+import field from "../../../../../ast/context/field"
+import identifier from "../../../../../ast/context/identifier"
+import optionalUnwrap from "../../../../../ast/context/optional_unwrap"
+import slice from "../../../../../ast/context/slice"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "../../../../../printer/model/expressions"
+import methodCall from "../../ast/method_call"
+import stdPath from "../../ast/std_path"
+import headerConst from "../header_const"
+
+import type { State } from "../../model"
+
+export type Input = State
+
+export type Output = {
+    state: State,
+    header_expr: u32,
+    self_first: u32,
+    self_cur: u32,
+    self_end: u32,
+    next_id: u32,
+    chunk_next: u32,
+    next_ne_null: u32,
+    unwrap_next: u32,
+    cast_raw: u32,
+    free_call: u32
+}
+
+/// Builds AST expressions required by `ZxArena.deinit`.
+export default function (in: Input): Output {
+    const header_expr = headerConst(in)
+
+    const align_type = stdPath({
+        state: header_expr.state,
+        parts: [
+            "mem",
+            "Alignment"
+        ]
+    })
+
+    const align16 = methodCall({
+        state: align_type.state,
+        target: align_type.id,
+        member: "fromByteUnits",
+        arguments: [in.symbols.sixteen]
+    })
+
+    const self_first = field({
+        state: align16.state.context,
+        target: in.symbols.self_id,
+        name: bytes.fromText("first")
+    })
+
+    const self_cur = field({
+        state: self_first.state,
+        target: in.symbols.self_id,
+        name: bytes.fromText("current")
+    })
+
+    const self_end = field({
+        state: self_cur.state,
+        target: in.symbols.self_id,
+        name: bytes.fromText("end")
+    })
+
+    const self_child = field({
+        state: self_end.state,
+        target: in.symbols.self_id,
+        name: bytes.fromText("child")
+    })
+
+    const next_id = identifier({
+        state: self_child.state,
+        name: bytes.fromText("next")
+    })
+
+    const chunk_var = identifier({
+        state: next_id.state,
+        name: bytes.fromText("chunk")
+    })
+
+    const raw_var = identifier({
+        state: chunk_var.state,
+        name: bytes.fromText("raw")
+    })
+
+    const hdr_var = identifier({
+        state: raw_var.state,
+        name: bytes.fromText("header")
+    })
+
+    const chunk_next = field({
+        state: hdr_var.state,
+        target: chunk_var.id,
+        name: bytes.fromText("next")
+    })
+
+    const chunk_size = field({
+        state: chunk_next.state,
+        target: chunk_var.id,
+        name: bytes.fromText("size")
+    })
+
+    const next_ne_null = binary({
+        state: chunk_size.state,
+        operator: O.NotEqual,
+        left: next_id.id,
+        right: in.symbols.null_val
+    })
+
+    const unwrap_next = optionalUnwrap({
+        state: next_ne_null.state,
+        value: next_id.id
+    })
+
+    const cast_raw = builtin({
+        state: unwrap_next.state,
+        name: B.PtrCast,
+        arguments: [chunk_var.id]
+    })
+
+    const total_len = binary({
+        state: cast_raw.state,
+        operator: O.Add,
+        left: hdr_var.id,
+        right: chunk_size.id
+    })
+
+    const raw_slice = slice({
+        state: total_len.state,
+        target: raw_var.id,
+        start: in.symbols.zero,
+        end: total_len.id
+    })
+
+    const deinit_base: State = {
+        ...align16.state,
+        context: raw_slice.state,
+        valid: align16.state.valid && raw_slice.state.valid
+    }
+
+    const free_call = methodCall({
+        state: deinit_base,
+        target: self_child.id,
+        member: "rawFree",
+        arguments: [
+            raw_slice.id,
+            align16.id,
+            in.symbols.zero
+        ]
+    })
+
+    return {
+        state: free_call.state,
+        header_expr: header_expr.id,
+        self_first: self_first.id,
+        self_cur: self_cur.id,
+        self_end: self_end.id,
+        next_id: next_id.id,
+        chunk_next: chunk_next.id,
+        next_ne_null: next_ne_null.id,
+        unwrap_next: unwrap_next.id,
+        cast_raw: cast_raw.id,
+        free_call: free_call.id
+    }
+}

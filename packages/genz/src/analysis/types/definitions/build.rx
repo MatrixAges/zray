@@ -114,6 +114,27 @@
         <Return value={null} />
     </If>
 
+    <Call
+        module="arena"
+        in={{
+            ...$in.pick([
+                "origin",
+                "declaration_base",
+                "exported",
+                "growth_scan",
+                "has_stores"
+            ]),
+            abi: $ctx.fields,
+            state: $ctx.build,
+            growth: $ctx.growth,
+            maps: $ctx.map
+        }}
+    />
+
+    <If on={$ctx.arena != null && !$ctx.arena.valid}>
+        <Return value={null} />
+    </If>
+
     <Return
         value={{
             abi: {
@@ -126,6 +147,7 @@
             },
             growth: $ctx.growth,
             maps: $ctx.map,
+            arena: $ctx.arena,
             workspace: {
                 abi_types: $ctx.fields.types.values,
                 abi_layouts: $ctx.fields.types.layouts,

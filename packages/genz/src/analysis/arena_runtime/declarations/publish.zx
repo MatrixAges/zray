@@ -1,0 +1,34 @@
+import integers from "std:integer"
+
+import { arena_type_name } from "../const"
+import addConst from "./ast/add_const"
+
+import type { State, Output as Result } from "./model"
+
+export type Input = State
+
+export type Output = Result
+
+/// Publishes the top-level `ZxArena` declaration and returns final AST output tables.
+export default function (in: Input): Output {
+    const declaration_start = integers.narrow(in.declarations.tags.length)
+
+    const after_const = addConst({
+        state: in,
+        name: arena_type_name,
+        value: in.arena_container,
+        exported: in.source.exported
+    })
+
+    return {
+        context: after_const.context,
+        statements: after_const.context.statements,
+        variables: after_const.context.variables,
+        fields: after_const.fields,
+        declarations: after_const.declarations,
+        extra: after_const.extra,
+        valid: after_const.valid && after_const.context.valid,
+        uses_allocator: false,
+        declaration_start
+    }
+}

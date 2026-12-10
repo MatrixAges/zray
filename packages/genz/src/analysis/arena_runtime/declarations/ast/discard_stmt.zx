@@ -1,0 +1,41 @@
+import header from "../../../../ast/statements/header"
+import { StatementsKind } from "../../../../printer/model/statements"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    value: u32
+}
+
+export type Output = State
+
+/// Appends `_ = <value>;` into `in.state.context.statements`.
+export default function (in: Input): Output {
+    const st = in.state.context.statements
+
+    const result = header({
+        ...st.pick([
+            "tags",
+            "offsets"
+        ]),
+        base: in.state.context.source.statement_base,
+        kind: StatementsKind.Discard,
+        offset: st.discard.length
+    })
+
+    return {
+        ...in.state,
+        context: {
+            ...in.state.context,
+            statements: {
+                ...st,
+                tags: result.tags,
+                offsets: result.offsets,
+                discard: st.discard.push(in.value)[0]
+            },
+            valid: in.state.context.valid && result.valid
+        },
+        valid: in.state.valid && result.valid
+    }
+}

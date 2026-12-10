@@ -1,0 +1,67 @@
+import container from "../../../../ast/expressions/container"
+import appendFields from "./append_fields"
+
+import type { State, Node as Output, FieldSpec } from "../model"
+
+export type Input = {
+    state: State,
+    fields: FieldSpec[],
+    decls_start: u32,
+    decls_count: u32
+}
+
+/// Emits a `ContainerType` expression binding struct fields and contiguous inner declarations.
+export default function (in: Input): Output {
+    const appended = appendFields({
+        state: in.state,
+        fields: in.fields
+    })
+
+    const s = appended.state
+
+    const res = container({
+        table: {
+            ...s.context.expressions.pick([
+                "tags",
+                "offsets"
+            ]),
+            ...s.extra.pick([
+                "container_type_fields_start",
+                "container_type_fields_len",
+                "container_type_declarations_start",
+                "container_type_declarations_len"
+            ])
+        },
+        base: s.context.source.expression_base,
+        fields_first: appended.start,
+        fields_count: appended.count,
+        declarations_first: in.decls_start,
+        declarations_count: in.decls_count
+    })
+
+    return {
+        id: res.id,
+        state: {
+            ...s,
+            extra: {
+                ...s.extra,
+                ...res.table.omit([
+                    "tags",
+                    "offsets"
+                ])
+            },
+            context: {
+                ...s.context,
+                expressions: {
+                    ...s.context.expressions,
+                    ...res.table.pick([
+                        "tags",
+                        "offsets"
+                    ])
+                },
+                valid: s.context.valid && res.valid
+            },
+            valid: s.valid && res.valid
+        }
+    }
+}

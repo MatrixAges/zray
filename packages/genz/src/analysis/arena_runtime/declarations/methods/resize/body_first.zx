@@ -1,0 +1,127 @@
+import bytes from "std:bytes"
+
+import binding from "../../../../../ast/context/binding"
+import branchStmt from "../../ast/branch_stmt"
+import discardStmt from "../../ast/discard_stmt"
+import stmtPos from "../../ast/stmt_pos"
+
+import type { State } from "../../model"
+import type { Output as BaseExprs } from "./base_exprs"
+import type { Output as CheckExprs } from "./check_exprs"
+import type { Output as Spans } from "./spans"
+
+export type Input = {
+    base: BaseExprs,
+    check: CheckExprs,
+    spans: Spans
+}
+
+export type Output = {
+    state: State,
+    r_start: u32
+}
+
+/// Emits the entry, `not_last`, and `fits_in_chunk` prefix of `ZxArena.resize`.
+export default function (in: Input): Output {
+    const b = in.base
+    const c = in.check
+    const sp = in.spans
+    const sym = sp.state.symbols
+    const r_start = stmtPos(sp.state)
+
+    const s_dis = discardStmt({
+        state: sp.state,
+        value: b.align_id
+    })
+
+    const s_ctx0 = binding({
+        state: s_dis.context,
+        name: bytes.fromText("self"),
+        type_expr: sym.this_ptr,
+        value: b.ptr_cast_self
+    })
+
+    const s_b0: State = {
+        ...s_dis,
+        context: s_ctx0,
+        valid: s_dis.valid && s_ctx0.valid
+    }
+
+    const s_after_cur = branchStmt({
+        state: s_b0,
+        condition: b.cur_eq_null,
+        yes_start: sp.n0_start,
+        yes_count: sp.n0_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const r0 = binding({
+        state: s_after_cur.context,
+        name: bytes.fromText("chunk"),
+        value: b.unwrap_cur
+    })
+
+    const r1 = binding({
+        state: r0,
+        name: bytes.fromText("header"),
+        type_expr: sym.usize_prim,
+        value: b.header_expr
+    })
+
+    const r2 = binding({
+        state: r1,
+        name: bytes.fromText("raw"),
+        type_expr: sym.u8_many_ptr,
+        value: b.cast_raw
+    })
+
+    const r3 = binding({
+        state: r2,
+        name: bytes.fromText("base_addr"),
+        type_expr: sym.usize_prim,
+        value: b.base_expr
+    })
+
+    const s_r1: State = {
+        ...s_after_cur,
+        context: r3,
+        valid: s_after_cur.valid && r3.valid
+    }
+
+    const s_after_nl = branchStmt({
+        state: s_r1,
+        condition: c.not_last,
+        yes_start: sp.nl_start,
+        yes_count: sp.nl_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const st_ctx = binding({
+        state: s_after_nl.context,
+        name: bytes.fromText("start"),
+        type_expr: sym.usize_prim,
+        value: c.start_expr
+    })
+
+    const s_st: State = {
+        ...s_after_nl,
+        context: st_ctx,
+        valid: s_after_nl.valid && st_ctx.valid
+    }
+
+    const s_after_fc = branchStmt({
+        state: s_st,
+        condition: c.fits_in_chunk,
+        yes_start: sp.fc_start,
+        yes_count: sp.fc_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    return {
+        state: s_after_fc,
+        r_start
+    }
+}

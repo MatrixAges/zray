@@ -6,14 +6,15 @@ import { requireAllocation } from "memory"
 import identifier from "../../../ast/context/identifier"
 import initialize from "../../../ast/context/initialize"
 import method from "../../../ast/context/method"
-import text from "../../../ast/context/text"
 import collect from "../../../ast/rows/collect_spans"
 import origin from "../../../ast/rows/origin"
 import publishAstRows from "../../../ast/rows/publish"
+import emptyStatementRows from "../../../ast/statements/empty"
 import publish from "../../../ast/statements/publish_basic"
-import { ExpressionsKind } from "../../../printer/model/expressions"
+import publishSpan from "../../../ast/statements/publish_span"
 import { StatementsKind } from "../../../printer/model/statements"
 import { iteration_arena_name } from "../../allocator/scratch_names"
+import { rewind_method_name } from "../../arena_runtime/const"
 import empty from "../../statements/basic/empty"
 import unpackSpan from "../../tasks/worker/execute/reference"
 
@@ -35,41 +36,36 @@ export default function (in: Input): Output {
         name: bytes.fromText(iteration_arena_name)
     })
 
-    const mode = text({
+    const rewind = method({
         state: arena.state,
-        kind: ExpressionsKind.EnumLiteral,
-        value: bytes.fromText("retain_capacity")
-    })
-
-    const reset = method({
-        state: mode.state,
         target: arena.id,
-        path: ["reset"],
-        arguments: [mode.id]
+        path: [rewind_method_name],
+        arguments: []
     })
 
-    requireAllocation(reset.state.valid)
+    requireAllocation(rewind.state.valid)
 
     const published = publishAstRows([
         writer,
         {
             expression: {
-                source: reset.state.expressions,
-                forms: reset.state.forms,
+                source: rewind.state.expressions,
+                forms: rewind.state.forms,
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
     ])
 
-    const discard = unpackSpan(publish([
+    const rewind_stmt = unpackSpan(publishSpan({
         writer,
-        {
-            ...empty({}),
-            tags: [StatementsKind.Discard],
+        rows: {
+            ...emptyStatementRows({}),
+            tags: [StatementsKind.Expression],
             offsets: [0],
-            discard: [reset.id]
-        }
-    ]))
+            expression: [rewind.id]
+        },
+        ownership: AstPayloadOwnership.BorrowingText
+    }))
 
     const cleanup = unpackSpan(publish([
         writer,
@@ -77,8 +73,8 @@ export default function (in: Input): Output {
             ...empty({}),
             tags: [StatementsKind.DeferScope],
             offsets: [0],
-            defer_scope_start: [discard.start],
-            defer_scope_len: [discard.count]
+            defer_scope_start: [rewind_stmt.start],
+            defer_scope_len: [rewind_stmt.count]
         }
     ]))
 
@@ -104,6 +100,6 @@ export default function (in: Input): Output {
             start: joined.start,
             count: integers.widen(joined.count)
         },
-        reset: discard.start
+        reset: rewind_stmt.start
     }
 }

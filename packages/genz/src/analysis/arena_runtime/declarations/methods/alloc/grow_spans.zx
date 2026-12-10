@@ -1,0 +1,150 @@
+import bytes from "std:bytes"
+
+import assignment from "../../../../../ast/context/assignment"
+import binding from "../../../../../ast/context/binding"
+import result from "../../../../../ast/context/result"
+import variable from "../../../../../ast/context/variable"
+import stmtPos from "../../ast/stmt_pos"
+import whileLoop from "../../ast/while_loop"
+
+import type { State } from "../../model"
+import type { Output as GrowExprs } from "./grow_exprs"
+import type { Output as GrowLink } from "./grow_link_exprs"
+import type { Output as SearchLoop } from "./search"
+
+export type Input = {
+    search: SearchLoop,
+    grow: GrowExprs,
+    link: GrowLink,
+    ptr_cast_self: u32,
+    header_expr: u32,
+    align_bytes: u32,
+    self_cur: u32,
+    self_end: u32
+}
+
+export type Output = {
+    state: State,
+    oom_start: u32,
+    oom_count: u32,
+    link_yes: u32,
+    link_yes_count: u32,
+    link_no: u32,
+    link_no_count: u32,
+    body_start: u32
+}
+
+/// Emits child branch spans and the search `while` loop prefix of `ZxArena.alloc`.
+export default function (in: Input): Output {
+    const s_prep = in.link.state
+    const sym = s_prep.symbols
+    const oom_start = stmtPos(s_prep)
+
+    const oom_ret = result({
+        state: s_prep.context,
+        value: sym.null_val
+    })
+
+    const s_oom: State = {
+        ...s_prep,
+        context: oom_ret,
+        valid: s_prep.valid && oom_ret.valid
+    }
+
+    const oom_count = stmtPos(s_oom) - oom_start
+    const link_yes = stmtPos(s_oom)
+
+    const ly_ctx = assignment({
+        state: s_oom.context,
+        target: in.link.tail_next,
+        value: in.grow.chunk_id
+    })
+
+    const s_ly: State = {
+        ...s_oom,
+        context: ly_ctx,
+        valid: s_oom.valid && ly_ctx.valid
+    }
+
+    const link_yes_count = stmtPos(s_ly) - link_yes
+    const link_no = stmtPos(s_ly)
+
+    const ln_ctx = assignment({
+        state: s_ly.context,
+        target: in.link.self_first,
+        value: in.grow.chunk_id
+    })
+
+    const s_ln: State = {
+        ...s_ly,
+        context: ln_ctx,
+        valid: s_ly.valid && ln_ctx.valid
+    }
+
+    const link_no_count = stmtPos(s_ln) - link_no
+    const body_start = stmtPos(s_ln)
+
+    const p0 = binding({
+        state: s_ln.context,
+        name: bytes.fromText("self"),
+        type_expr: sym.this_ptr,
+        value: in.ptr_cast_self
+    })
+
+    const p1 = binding({
+        state: p0,
+        name: bytes.fromText("header"),
+        type_expr: sym.usize_prim,
+        value: in.header_expr
+    })
+
+    const p2 = binding({
+        state: p1,
+        name: bytes.fromText("align_bytes"),
+        type_expr: sym.usize_prim,
+        value: in.align_bytes
+    })
+
+    const p3 = variable({
+        state: p2,
+        name: bytes.fromText("cur"),
+        type_expr: sym.opt_chunk_ptr,
+        value: in.self_cur
+    })
+
+    const p4 = variable({
+        state: p3,
+        name: bytes.fromText("tail"),
+        type_expr: sym.opt_chunk_ptr,
+        value: in.self_cur
+    })
+
+    const p5 = variable({
+        state: p4,
+        name: bytes.fromText("end"),
+        type_expr: sym.usize_prim,
+        value: in.self_end
+    })
+
+    const s_loop = whileLoop({
+        state: {
+            ...s_ln,
+            context: p5,
+            valid: s_ln.valid && p5.valid
+        },
+        condition: in.search.condition,
+        body_start: in.search.loop_start,
+        body_count: in.search.loop_count
+    })
+
+    return {
+        state: s_loop,
+        oom_start,
+        oom_count,
+        link_yes,
+        link_yes_count,
+        link_no,
+        link_no_count,
+        body_start
+    }
+}

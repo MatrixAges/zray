@@ -1,0 +1,36 @@
+import bytes from "std:bytes"
+
+import field from "../../ast/context/field"
+import identifier from "../../ast/context/identifier"
+import { arena_type_name } from "../arena_runtime/const"
+import { abi_binding } from "../types/abi/const"
+
+import type { Node, State } from "../../ast/context/model"
+
+export type Input = {
+    state: State,
+    shared_types: bool
+}
+
+export type Output = Node
+
+/// Emits `(zx_abi).ZxArena` when using shared types or `ZxArena` in single-module mode.
+export default function (in: Input): Output {
+    if (!in.shared_types) {
+        return identifier({
+            state: in.state,
+            name: bytes.fromText(arena_type_name)
+        })
+    }
+
+    const abi = identifier({
+        state: in.state,
+        name: bytes.fromText(abi_binding)
+    })
+
+    return field({
+        state: abi.state,
+        target: abi.id,
+        name: bytes.fromText(arena_type_name)
+    })
+}

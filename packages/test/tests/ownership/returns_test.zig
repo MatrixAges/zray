@@ -2141,8 +2141,10 @@ fn checkNonStoreIterationScratch(bundle: *const compiler.zig.ModuleBundle) !void
     errdefer std.debug.print("--- missing iteration scratch in entry ---\n{s}\n", .{bundle.entry.source});
 
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_arena") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "ZxArena).init(") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_allocator") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".reset(.retain_capacity)") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".rewindRetainingCapacity()") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".reset(.retain_capacity)") == null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zxc_context") == null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_scratch_arena") == null);
 }
@@ -2151,7 +2153,9 @@ fn checkEscapingAndScratchSplit(bundle: *const compiler.zig.ModuleBundle) !void 
     errdefer std.debug.print("--- unexpected escape placement in entry ---\n{s}\n", .{bundle.entry.source});
 
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_arena") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".reset(.retain_capacity)") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "ZxArena).init(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".rewindRetainingCapacity()") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".reset(.retain_capacity)") == null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "callValue(allocator,") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "callValue(zx_iteration_allocator,") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zxc_context") == null);
@@ -2255,6 +2259,102 @@ test "non-store loop scratch arena reuses O(1) memory across 200 non-escaping ca
         \\    try std.testing.expectEqual(@as(usize, 0), counting.live_bytes);
         \\    try std.testing.expect(counting.peak_live_bytes <= 32 * 1024);
         \\    try std.testing.expect(counting.total_alloc_bytes <= 32 * 1024);
+        \\}
+    );
+}
+
+test "non-store loop ZxArena does not leak chunks into bump parent arena" {
+    const helper_src =
+        \\export type Input = u64
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\  const empty: u64[] = []
+        \\  return loop({ items: empty, k: 0 }, {
+        \\    while: s => s.k < 128,
+        \\    next: s => {
+        \\      s.items = s.items.push(in + s.k)[0]
+        \\      s.k += 1
+        \\    },
+        \\    return: s => s.items
+        \\  })
+        \\}
+    ;
+    const main_src =
+        \\import makeTemp from "./helper"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  return loop({ i: 0, total: 0 }, {
+        \\    while: s => s.i < 200,
+        \\    next: s => {
+        \\      const tmp = makeTemp(s.i)
+        \\      s.total += tmp.length + tmp[0]
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.total
+        \\  })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "helper.zx", .source = helper_src },
+    }, checkNonStoreIterationScratch,
+        \\const std = @import("std");
+        \\const CountingAllocator = struct {
+        \\    child: std.mem.Allocator,
+        \\    live_bytes: usize = 0,
+        \\    total_alloc_bytes: usize = 0,
+        \\    fn allocator(self: *CountingAllocator) std.mem.Allocator {
+        \\        return .{ .ptr = self, .vtable = &.{ .alloc = alloc, .resize = resize, .remap = remap, .free = free } };
+        \\    }
+        \\    fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
+        \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+        \\        const ptr = self.child.rawAlloc(len, alignment, ret_addr) orelse return null;
+        \\        self.live_bytes += len;
+        \\        self.total_alloc_bytes += len;
+        \\        return ptr;
+        \\    }
+        \\    fn resize(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) bool {
+        \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+        \\        if (!self.child.rawResize(buf, alignment, new_len, ret_addr)) return false;
+        \\        if (new_len >= buf.len) {
+        \\            const delta = new_len - buf.len;
+        \\            self.live_bytes += delta;
+        \\            self.total_alloc_bytes += delta;
+        \\        } else {
+        \\            self.live_bytes -= buf.len - new_len;
+        \\        }
+        \\        return true;
+        \\    }
+        \\    fn remap(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) ?[*]u8 {
+        \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+        \\        const ptr = self.child.rawRemap(buf, alignment, new_len, ret_addr) orelse return null;
+        \\        if (new_len >= buf.len) {
+        \\            const delta = new_len - buf.len;
+        \\            self.live_bytes += delta;
+        \\            self.total_alloc_bytes += delta;
+        \\        } else {
+        \\            self.live_bytes -= buf.len - new_len;
+        \\        }
+        \\        return ptr;
+        \\    }
+        \\    fn free(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
+        \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+        \\        self.live_bytes -= buf.len;
+        \\        self.child.rawFree(buf, alignment, ret_addr);
+        \\    }
+        \\};
+        \\test "runtime zero bump-parent leak" {
+        \\    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    var outer = std.heap.ArenaAllocator.init(counting.allocator());
+        \\    defer outer.deinit();
+        \\    const out = try entry.callRawValue(outer.allocator());
+        \\    try std.testing.expectEqual(@as(u64, 45500), out);
+        \\    try std.testing.expect(counting.total_alloc_bytes <= 16 * 1024);
         \\}
     );
 }

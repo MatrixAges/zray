@@ -1,0 +1,152 @@
+import bytes from "std:bytes"
+
+import builtin from "../../../../../ast/context/builtin"
+import field from "../../../../../ast/context/field"
+import identifier from "../../../../../ast/context/identifier"
+import { ExpressionsBuiltinName as B } from "../../../../../printer/model/expressions"
+import addFn from "../../ast/add_fn"
+import methodCall from "../../ast/method_call"
+import stdPath from "../../ast/std_path"
+import stmtPos from "../../ast/stmt_pos"
+import headerConst from "../header_const"
+import allocGrow from "./grow"
+import allocSearch from "./search"
+
+import type { State } from "../../model"
+
+export type Input = State
+
+export type Output = State
+
+/// Emits `fn alloc(...) ?[*]u8` inside `ZxArena`.
+export default function (in: Input): Output {
+    const sym = in.symbols
+    const header_expr = headerConst(in)
+
+    const align_type = stdPath({
+        state: header_expr.state,
+        parts: [
+            "mem",
+            "Alignment"
+        ]
+    })
+
+    const ctx_id = identifier({
+        state: align_type.state.context,
+        name: bytes.fromText("context")
+    })
+
+    const len_id = identifier({
+        state: ctx_id.state,
+        name: bytes.fromText("len")
+    })
+
+    const align_id = identifier({
+        state: len_id.state,
+        name: bytes.fromText("alignment")
+    })
+
+    const ret_addr_id = identifier({
+        state: align_id.state,
+        name: bytes.fromText("ret_addr")
+    })
+
+    const hdr_id = identifier({
+        state: ret_addr_id.state,
+        name: bytes.fromText("header")
+    })
+
+    const align_bytes_id = identifier({
+        state: hdr_id.state,
+        name: bytes.fromText("align_bytes")
+    })
+
+    const align_cast_ctx = builtin({
+        state: align_bytes_id.state,
+        name: B.AlignCast,
+        arguments: [ctx_id.id]
+    })
+
+    const ptr_cast_self = builtin({
+        state: align_cast_ctx.state,
+        name: B.PtrCast,
+        arguments: [align_cast_ctx.id]
+    })
+
+    const to_bytes = methodCall({
+        state: {
+            ...align_type.state,
+            context: ptr_cast_self.state,
+            valid: align_type.state.valid && ptr_cast_self.state.valid
+        },
+        target: align_id.id,
+        member: "toByteUnits",
+        arguments: []
+    })
+
+    const self_cur = field({
+        state: to_bytes.state.context,
+        target: sym.self_id,
+        name: bytes.fromText("current")
+    })
+
+    const self_end = field({
+        state: self_cur.state,
+        target: sym.self_id,
+        name: bytes.fromText("end")
+    })
+
+    const s_prep: State = {
+        ...to_bytes.state,
+        context: self_end.state,
+        valid: to_bytes.state.valid && self_end.state.valid
+    }
+
+    const s_loop = allocSearch({
+        state: s_prep,
+        header_id: hdr_id.id,
+        align_id: align_id.id,
+        len_id: len_id.id
+    })
+
+    const s_done = allocGrow({
+        search: s_loop,
+        ptr_cast_self: ptr_cast_self.id,
+        header_expr: header_expr.id,
+        align_bytes: to_bytes.id,
+        self_cur: self_cur.id,
+        self_end: self_end.id,
+        header_id: hdr_id.id,
+        align_id: align_id.id,
+        len_id: len_id.id,
+        ret_addr_id: ret_addr_id.id,
+        align_bytes_id: align_bytes_id.id
+    })
+
+    return addFn({
+        state: s_done.state,
+        name: "alloc",
+        params: [
+            {
+                name: "context",
+                value: sym.anyopaque_ptr
+            },
+            {
+                name: "len",
+                value: sym.usize_prim
+            },
+            {
+                name: "alignment",
+                value: align_type.id
+            },
+            {
+                name: "ret_addr",
+                value: sym.usize_prim
+            }
+        ],
+        return_type: sym.opt_u8_many_ptr,
+        body_start: s_done.body_start,
+        body_count: stmtPos(s_done.state) - s_done.body_start,
+        exported: false
+    })
+}
