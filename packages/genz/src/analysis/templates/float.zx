@@ -5,13 +5,15 @@ import standard from "../../ast/context/standard"
 import text from "../../ast/context/text"
 import tuple from "../../ast/context/tuple"
 import { ExpressionsKind } from "../../printer/model/expressions"
-import { allocator_name, float_format, format_name, alloc_print_name } from "./const"
+import resultOwner from "../allocator/result_owner"
+import { float_format, format_name, alloc_print_name } from "./const"
 
 import type { State, Node } from "../../ast/context/model"
 
 export type Input = {
     state: State,
-    value: u32
+    value: u32,
+    scratch?: bool
 }
 
 export type Output = Node
@@ -19,7 +21,7 @@ export type Output = Node
 export default function (in: Input): Output {
     const allocator = identifier({
         state: in.state,
-        name: bytes.fromText(allocator_name)
+        name: bytes.fromText(resultOwner(in.scratch))
     })
 
     const format = text({

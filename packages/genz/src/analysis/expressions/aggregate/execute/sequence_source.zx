@@ -22,7 +22,8 @@ export type Sequence = {
     unboxed: bool,
     items: u32[],
     first_item: u64,
-    item_count: u64
+    item_count: u64,
+    scratch?: bool
 }
 
 export type SequenceColumns = Expressions.Pick(
@@ -30,7 +31,7 @@ export type SequenceColumns = Expressions.Pick(
 )
 
 export type Input =
-    Sequence.Pick("frame", "writer", "type_id", "types", "kind") & {
+    Sequence.Pick("frame", "writer", "type_id", "types", "kind", "scratch") & {
         expressions: SequenceColumns,
         id: u32,
         active: bool,
@@ -58,7 +59,8 @@ export default function (in: Input): Output {
             "writer",
             "type_id",
             "types",
-            "kind"
+            "kind",
+            "scratch"
         ]),
         expression_types: expressions.types,
         expression_kinds: expressions.kinds,

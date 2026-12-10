@@ -573,7 +573,7 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
         input.renewals = zx.facade.ref(@FieldType(Input, "renewals"), &renewals_view);
         input.used = self.used;
         input.inline_lists = if (self.iteration_value) |context| context.inline_lists else false;
-        input.scratch = if (plain_eval and row.value == .transform) self.scratchFor(id) else null;
+        input.scratch = if (plain_eval and !mode.object_layout and !mode.union_layout and mode.collection_layout == null and (row.value == .transform or row.value == .template or row.value == .list)) self.scratchFor(id) else null;
 
         const SaIn = zx.facade.DerefOptionalField(Input, "string_append");
         const sa_val: SaIn = if (mode.string_append) |sa| .{ .buf_name = sa.active.buf_names[sa.entry.buf_slot], .init_name = sa.active.init_names[sa.entry.buf_slot], .state_name = self.names[sa.active.state_symbol], .field_name = self.program.types.get(@fromBackingInt(self.program.symbols.types[sa.active.state_symbol])).object.at(sa.entry.field_index).name, .first_non_empty = sa.entry.first_non_empty } else undefined;

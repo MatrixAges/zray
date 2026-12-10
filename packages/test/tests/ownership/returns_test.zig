@@ -2149,6 +2149,38 @@ fn checkNonStoreIterationScratch(bundle: *const compiler.zig.ModuleBundle) !void
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_scratch_arena") == null);
 }
 
+fn checkNonStoreTemplateScratch(bundle: *const compiler.zig.ModuleBundle) !void {
+    try checkNonStoreIterationScratch(bundle);
+
+    errdefer std.debug.print("--- missing template iteration scratch in entry ---\n{s}\n", .{bundle.entry.source});
+
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "concat(zx_iteration_allocator,") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "allocPrint(zx_iteration_allocator,") != null);
+}
+
+fn checkNonStoreListScratch(bundle: *const compiler.zig.ModuleBundle) !void {
+    try checkNonStoreIterationScratch(bundle);
+
+    errdefer std.debug.print("--- missing list iteration scratch in entry ---\n{s}\n", .{bundle.entry.source});
+
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "(zx_iteration_allocator).dupe(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "(allocator).dupe(") == null);
+}
+
+fn checkEscapingTemplateAndListSplit(bundle: *const compiler.zig.ModuleBundle) !void {
+    errdefer std.debug.print("--- unexpected template/list escape split in entry ---\n{s}\n", .{bundle.entry.source});
+
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_arena") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "ZxArena).init(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".rewindRetainingCapacity()") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".reset(.retain_capacity)") == null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "concat(zx_iteration_allocator,") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "concat(allocator,") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "(zx_iteration_allocator).dupe(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "(allocator).dupe(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zxc_context") == null);
+}
+
 fn checkEscapingAndScratchSplit(bundle: *const compiler.zig.ModuleBundle) !void {
     errdefer std.debug.print("--- unexpected escape placement in entry ---\n{s}\n", .{bundle.entry.source});
 
@@ -2569,6 +2601,246 @@ test "nested loops suspend outer scratch arena so outer temporaries survive inne
         \\test "runtime output" {
         \\    const out = try entry.callValue(std.testing.allocator);
         \\    try std.testing.expectEqual(@as(u64, 12170), out);
+        \\}
+    );
+}
+
+test "non-store loop scratch arena reuses O(1) memory for non-escaping template strings" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  return loop({ i: 0, total: 0 }, {
+        \\    while: s => s.i < 200,
+        \\    next: s => {
+        \\      const f: f64 = s.i == 0 ? 1.5 : 2.5
+        \\      const text = `item-${s.i}-${f}`
+        \\      s.total += text.length
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.total
+        \\  })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, checkNonStoreTemplateScratch,
+        \\const std = @import("std");
+        \\const CountingAllocator = struct {
+        \\    child: std.mem.Allocator,
+        \\    live_bytes: usize = 0,
+        \\    peak_live_bytes: usize = 0,
+        \\    total_alloc_bytes: usize = 0,
+        \\    fn allocator(self: *CountingAllocator) std.mem.Allocator {
+        \\        return .{ .ptr = self, .vtable = &.{ .alloc = alloc, .resize = resize, .remap = remap, .free = free } };
+        \\    }
+        \\    fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
+        \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+        \\        const ptr = self.child.rawAlloc(len, alignment, ret_addr) orelse return null;
+        \\        self.live_bytes += len;
+        \\        self.total_alloc_bytes += len;
+        \\        if (self.live_bytes > self.peak_live_bytes) self.peak_live_bytes = self.live_bytes;
+        \\        return ptr;
+        \\    }
+        \\    fn resize(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) bool {
+        \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+        \\        if (!self.child.rawResize(buf, alignment, new_len, ret_addr)) return false;
+        \\        if (new_len >= buf.len) {
+        \\            const delta = new_len - buf.len;
+        \\            self.live_bytes += delta;
+        \\            self.total_alloc_bytes += delta;
+        \\            if (self.live_bytes > self.peak_live_bytes) self.peak_live_bytes = self.live_bytes;
+        \\        } else {
+        \\            self.live_bytes -= buf.len - new_len;
+        \\        }
+        \\        return true;
+        \\    }
+        \\    fn remap(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) ?[*]u8 {
+        \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+        \\        const ptr = self.child.rawRemap(buf, alignment, new_len, ret_addr) orelse return null;
+        \\        if (new_len >= buf.len) {
+        \\            const delta = new_len - buf.len;
+        \\            self.live_bytes += delta;
+        \\            self.total_alloc_bytes += delta;
+        \\            if (self.live_bytes > self.peak_live_bytes) self.peak_live_bytes = self.live_bytes;
+        \\        } else {
+        \\            self.live_bytes -= buf.len - new_len;
+        \\        }
+        \\        return ptr;
+        \\    }
+        \\    fn free(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
+        \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+        \\        self.live_bytes -= buf.len;
+        \\        self.child.rawFree(buf, alignment, ret_addr);
+        \\    }
+        \\};
+        \\test "runtime O(1) template iteration reuse" {
+        \\    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    const out = try entry.callRawValue(counting.allocator());
+        \\    try std.testing.expectEqual(@as(u64, 2290), out);
+        \\    try std.testing.expect(counting.peak_live_bytes <= 16 * 1024);
+        \\    try std.testing.expect(counting.total_alloc_bytes <= 16 * 1024);
+        \\}
+    );
+}
+
+test "non-store loop scratch arena reuses O(1) memory for non-escaping dynamic list literals" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  return loop({ i: 0, total: 0 }, {
+        \\    while: s => s.i < 1000,
+        \\    next: s => {
+        \\      const xs: u64[] = [s.i, s.i + 1, s.i + 2, s.i + 3, s.i + 4, s.i + 5, s.i + 6, s.i + 7]
+        \\      s.total += xs[0] + xs[7]
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.total
+        \\  })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, checkNonStoreListScratch,
+        \\const std = @import("std");
+        \\const CountingAllocator = struct {
+        \\    child: std.mem.Allocator,
+        \\    live_bytes: usize = 0,
+        \\    peak_live_bytes: usize = 0,
+        \\    total_alloc_bytes: usize = 0,
+        \\    fn allocator(self: *CountingAllocator) std.mem.Allocator {
+        \\        return .{ .ptr = self, .vtable = &.{ .alloc = alloc, .resize = resize, .remap = remap, .free = free } };
+        \\    }
+        \\    fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
+        \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+        \\        const ptr = self.child.rawAlloc(len, alignment, ret_addr) orelse return null;
+        \\        self.live_bytes += len;
+        \\        self.total_alloc_bytes += len;
+        \\        if (self.live_bytes > self.peak_live_bytes) self.peak_live_bytes = self.live_bytes;
+        \\        return ptr;
+        \\    }
+        \\    fn resize(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) bool {
+        \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+        \\        if (!self.child.rawResize(buf, alignment, new_len, ret_addr)) return false;
+        \\        if (new_len >= buf.len) {
+        \\            const delta = new_len - buf.len;
+        \\            self.live_bytes += delta;
+        \\            self.total_alloc_bytes += delta;
+        \\            if (self.live_bytes > self.peak_live_bytes) self.peak_live_bytes = self.live_bytes;
+        \\        } else {
+        \\            self.live_bytes -= buf.len - new_len;
+        \\        }
+        \\        return true;
+        \\    }
+        \\    fn remap(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) ?[*]u8 {
+        \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+        \\        const ptr = self.child.rawRemap(buf, alignment, new_len, ret_addr) orelse return null;
+        \\        if (new_len >= buf.len) {
+        \\            const delta = new_len - buf.len;
+        \\            self.live_bytes += delta;
+        \\            self.total_alloc_bytes += delta;
+        \\            if (self.live_bytes > self.peak_live_bytes) self.peak_live_bytes = self.live_bytes;
+        \\        } else {
+        \\            self.live_bytes -= buf.len - new_len;
+        \\        }
+        \\        return ptr;
+        \\    }
+        \\    fn free(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
+        \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+        \\        self.live_bytes -= buf.len;
+        \\        self.child.rawFree(buf, alignment, ret_addr);
+        \\    }
+        \\};
+        \\test "runtime O(1) list literal iteration reuse" {
+        \\    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    const out = try entry.callRawValue(counting.allocator());
+        \\    try std.testing.expectEqual(@as(u64, 1006000), out);
+        \\    try std.testing.expect(counting.peak_live_bytes <= 16 * 1024);
+        \\    try std.testing.expect(counting.total_alloc_bytes <= 16 * 1024);
+        \\}
+    );
+}
+
+test "scratch dynamic list literal passed to mutating callee does not free scratch memory on durable allocator" {
+    const grow_sum_src =
+        \\export type Input = u64[]
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const [grown, _] = in.push(99)
+        \\  return grown[0] + grown[1] + grown[2] + grown.length
+        \\}
+    ;
+    const main_src =
+        \\import growSum from "./grow_sum"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  return loop({ i: 0, total: 0 }, {
+        \\    while: s => s.i < 200,
+        \\    next: s => {
+        \\      const xs: u64[] = [s.i, s.i + 1]
+        \\      s.total += growSum(xs)
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.total
+        \\  })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "grow_sum.zx", .source = grow_sum_src },
+    }, checkNonStoreListScratch,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 60400), out);
+        \\}
+    );
+}
+
+test "loop scratch arena keeps escaping template and list literal in durable allocator" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const empty_list: u64[] = []
+        \\  return loop({ i: 0, total: 0, saved_text: "", saved_list: empty_list }, {
+        \\    while: s => s.i < 50,
+        \\    next: s => {
+        \\      if (s.i == 10) {
+        \\        const f: f64 = 1.5
+        \\        s.saved_text = `keep-${s.i}-${f}`
+        \\        s.saved_list = [s.i, s.i + 100, s.i + 200]
+        \\      } else {
+        \\        const f: f64 = 2.5
+        \\        const tmp_text = `drop-${s.i}-${f}`
+        \\        const tmp_list: u64[] = [s.i, s.i + 1]
+        \\        s.total += tmp_text.length + tmp_list[0] + tmp_list[1]
+        \\      }
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.saved_text.length + s.saved_list[0] + s.saved_list[1] + s.saved_list[2] + s.total
+        \\  })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, checkEscapingTemplateAndListSplit,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 3349), out);
         \\}
     );
 }

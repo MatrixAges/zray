@@ -7,7 +7,8 @@ import identifier from "../../ast/context/identifier"
 import primitive from "../../ast/context/primitive"
 import standard from "../../ast/context/standard"
 import { ExpressionsPrimitive } from "../../printer/model/expressions"
-import { allocator_name, memory_name, concat_name } from "./const"
+import resultOwner from "../allocator/result_owner"
+import { memory_name, concat_name } from "./const"
 import scope from "./scope"
 
 import type { State, Output } from "./model"
@@ -33,7 +34,7 @@ export default function (in: Input): Output {
 
     const allocator = identifier({
         state: values.state,
-        name: bytes.fromText(allocator_name)
+        name: bytes.fromText(resultOwner(in.source.scratch))
     })
 
     const target = address({

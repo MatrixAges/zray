@@ -39,8 +39,14 @@ export default function (in: Input): Output {
                     id: in.source.values[current.index]
                 },
                 scalar_bool => boolean(input),
-                scalar_f32 => float(input),
-                scalar_f64 => float(input),
+                scalar_f32 => float({
+                    ...input,
+                    scratch: in.source.scratch
+                }),
+                scalar_f64 => float({
+                    ...input,
+                    scratch: in.source.scratch
+                }),
                 _ => decimal(input)
             }
 

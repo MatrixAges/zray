@@ -2,7 +2,7 @@ import bytes from "std:bytes"
 import integers from "std:integer"
 
 import { ExpressionsKind } from "../../../printer/model/expressions"
-import { allocator_name } from "../../growth/declarations/const"
+import resultOwner from "../../allocator/result_owner"
 import invoke from "../../invocation/nodes"
 import { duplicate_name } from "./const"
 
@@ -12,7 +12,8 @@ import type { Allocation as Output } from "./model"
 export type Input = {
     base: u32,
     element: u32,
-    capture?: Capture
+    capture?: Capture,
+    scratch?: bool
 }
 
 export default function (in: Input): Output {
@@ -48,7 +49,7 @@ export default function (in: Input): Output {
             ...call.nodes,
             tags: tags.concat(call.nodes.tags)[0],
             offsets: offsets.concat(call.nodes.offsets)[0],
-            identifier: [bytes.fromText(allocator_name)],
+            identifier: [bytes.fromText(resultOwner(in.scratch))],
             field_target: [allocator],
             field_name: [bytes.fromText(duplicate_name)]
         },

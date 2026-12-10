@@ -42,6 +42,8 @@ export default function (in: Input): Output {
                         )]
                     ) ==
                     TransformKind.Map,
+                ExpressionKind.Template => expressions.rhs[row] != 0,
+                ExpressionKind.List => expressions.rhs[row] != 0,
                 _ => false
             }
         )
@@ -71,6 +73,10 @@ export default function (in: Input): Output {
                 )
 
                 if (transform_kind == TransformKind.Map) {
+                    state.has_candidate = true
+                }
+            } else if (kind == ExpressionKind.Template || kind == ExpressionKind.List) {
+                if (state.expressions.rhs[state.row] != 0) {
                     state.has_candidate = true
                 }
             }

@@ -4,6 +4,7 @@ import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import { ExpressionKind, TransformKind } from "core/expression_table/kinds"
 import { scalar_void } from "core/type_table/const"
 
+import staticCandidate from "../../static_list/candidate"
 import callEligible from "./placement_call"
 import storageFree from "./placement_storage_free"
 
@@ -61,6 +62,32 @@ export default function (in: Input): Output {
                     expressions.lhs[row]
                 )]
             ) == TransformKind.Map,
+        ExpressionKind.Template => match {
+            repetition == max_u32 => false,
+            expressions.rhs[row] > 1 => true,
+            expressions.rhs[row] == 1 =>
+                expressions
+                .kinds[
+                    integers.widen(
+                        expressions.extra[integers.widen(
+                            expressions.lhs[row]
+                        )]
+                    )
+                ] != ExpressionKind.String,
+            _ => false
+        },
+        ExpressionKind.List => match {
+            repetition == max_u32 => false,
+            expressions.rhs[row] == 0 => false,
+            _ => !staticCandidate({
+                type_id,
+                types,
+                items: expressions.extra,
+                first_item: integers.widen(expressions.lhs[row]),
+                item_count: integers.widen(expressions.rhs[row]),
+                kinds: expressions.kinds
+            })
+        },
         _ => false
     }
 
