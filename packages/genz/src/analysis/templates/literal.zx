@@ -1,15 +1,16 @@
 import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
+import initialize from "../../ast/context/initialize"
 import text from "../../ast/context/text"
 import { ExpressionsKind } from "../../printer/model/expressions"
 
-import type { Output as Template, State as Input } from "./model"
+import type { Input, Output as Template } from "./model"
 
 export type Output = Template?
 
 export default function (in: Input): Output {
-    const { items, values, expression_kinds } = in.source
+    const { items, values, expression_kinds } = in
 
     if (items.length > 1) {
         return null
@@ -22,14 +23,22 @@ export default function (in: Input): Output {
         return null
     }
 
+    const context = initialize(in.pick([
+        "capture",
+        "expression_base",
+        "statement_base",
+        "field_base",
+        "serial"
+    ]))
+
     const value = match {
         items.length == 0 => text({
-            state: in.context,
+            state: context,
             kind: ExpressionsKind.String,
             value: []
         }),
         _ => {
-            state: in.context,
+            state: context,
             id: values[0]
         }
     }

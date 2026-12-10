@@ -3,16 +3,15 @@
 
     <Args in={Template.Input} out={Template.Output} />
 
-    <Call fn="initialize" in={$in} />
-
-    <Call fn="literal" />
+    <Call fn="literal" in={$in} />
 
     <If on={$ctx.literal != null}>
         <Return value={$ctx.literal} />
     </If>
 
-    <Call fn="format" in={$ctx.initialize} />
+    <Call fn="initialize" in={$in} />
 
+    <Call fn="format" />
     <Call fn="concat" />
 
     <Return value={$ctx.concat} />

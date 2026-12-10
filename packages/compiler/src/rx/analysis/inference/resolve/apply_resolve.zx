@@ -6,7 +6,10 @@ import applyIndex from "./apply_index"
 import type { Table as TypeTable } from "core/type_table/model"
 import type { ApplyInput as Input, Session as Resolver } from "./model"
 
-export type Output = Resolver
+export type Output = {
+    resolver: Resolver,
+    index_changed: bool
+}
 
 export default function (in: Input): Output {
     const { resolver, outcome } = in
@@ -53,6 +56,8 @@ export default function (in: Input): Output {
         })
     }
 
+    const index_changed = outcome.refreshed != null || outcome.insertion != null
+
     const base_index = applyIndex({
         current: resolver.base_index,
         refreshed: outcome.refreshed,
@@ -63,16 +68,19 @@ export default function (in: Input): Output {
     const type_id = outcome.type_id ?? 0
 
     return {
-        ...resolver,
-        graph: {
-            ...resolver.graph,
-            kinds: resolver.graph.kinds.with(node, Kind.Known),
-            arguments: resolver.graph.arguments.with(node, type_id)
+        resolver: {
+            ...resolver,
+            graph: {
+                ...resolver.graph,
+                kinds: resolver.graph.kinds.with(node, Kind.Known),
+                arguments: resolver.graph.arguments.with(node, type_id)
+            },
+            tables: {
+                ...resolver.tables,
+                base
+            },
+            base_index
         },
-        tables: {
-            ...resolver.tables,
-            base
-        },
-        base_index
+        index_changed
     }
 }

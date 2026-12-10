@@ -5,15 +5,6 @@
 
     <Call module="../../analysis/analyzer/declarations" in={$in.declarations} />
 
-    <Call
-        fn="initial"
-        in={{
-            syntax: $in.declarations.syntax,
-            types: $ctx.declarations.types,
-            diagnostic: $ctx.declarations.diagnostic
-        }}
-    />
-
     <If on={$ctx.declarations.diagnostic.message == ""}>
         <Call
             module="../../analysis/analyzer/signature"
@@ -55,7 +46,6 @@
 
                 <Return
                     value={{
-                        ...$ctx.initial,
                         type_delta: $ctx.analyze.types.delta,
                         nominal_delta: $ctx.analyze.types.nominal_delta,
                         input_type: $ctx.signature.input_type,
@@ -66,6 +56,8 @@
                             constant_scope: $ctx.analyze.scope,
                             constant_first: $ctx.analyze.first
                         },
+                        type_only: $in.declarations.syntax.body == null,
+                        has_store: $in.declarations.syntax.has_store,
                         diagnostic: $ctx.analyze.diagnostic
                     }}
                 />
@@ -73,11 +65,18 @@
 
             <Return
                 value={{
-                    ...$ctx.initial,
                     type_delta: $ctx.exports.state.types.delta,
                     nominal_delta: $ctx.exports.state.types.nominal_delta,
                     input_type: $ctx.signature.input_type,
                     output_type: $ctx.signature.output_type,
+                    surface: {
+                        export_names: [],
+                        export_types: [],
+                        constant_scope: null,
+                        constant_first: 0
+                    },
+                    type_only: $in.declarations.syntax.body == null,
+                    has_store: $in.declarations.syntax.has_store,
                     diagnostic: $ctx.exports.state.diagnostic
                 }}
             />
@@ -85,11 +84,18 @@
             <Else>
                 <Return
                     value={{
-                        ...$ctx.initial,
                         type_delta: $ctx.signature.types.delta,
                         nominal_delta: $ctx.signature.types.nominal_delta,
                         input_type: $ctx.signature.input_type,
                         output_type: $ctx.signature.output_type,
+                        surface: {
+                            export_names: [],
+                            export_types: [],
+                            constant_scope: null,
+                            constant_first: 0
+                        },
+                        type_only: $in.declarations.syntax.body == null,
+                        has_store: $in.declarations.syntax.has_store,
                         diagnostic: $ctx.signature.diagnostic
                     }}
                 />
@@ -97,6 +103,15 @@
         </If>
 
         <Else>
+            <Call
+                fn="initial"
+                in={{
+                    syntax: $in.declarations.syntax,
+                    types: $ctx.declarations.types,
+                    diagnostic: $ctx.declarations.diagnostic
+                }}
+            />
+
             <Return value={$ctx.initial} />
         </Else>
     </If>

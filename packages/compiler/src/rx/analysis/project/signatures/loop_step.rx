@@ -18,7 +18,9 @@
         <If on={$ctx.run.kind == Resolve.StepKind.Prepare}>
             <Return
                 value={{
-                    ...$in,
+                    ...$in.omit([
+                        "resolve"
+                    ]),
                     resolve: $ctx.run.state,
                     prepared: true
                 }}
@@ -30,14 +32,19 @@
                 fn="../../inference/resolve/apply_resolve"
                 in={{
                     resolver: $in.resolver,
-                    outcome: $ctx.run
+                    outcome: $ctx.run.omit([
+                        "state"
+                    ])
                 }}
             />
 
             <Return
                 value={{
-                    ...$in,
-                    resolver: $ctx.apply_resolve,
+                    ...$in.omit([
+                        "resolver",
+                        "resolve"
+                    ]),
+                    resolver: $ctx.apply_resolve.resolver,
                     resolve: $ctx.run.state,
                     prepared: false
                 }}
@@ -50,7 +57,9 @@
         >
             <Return
                 value={{
-                    ...$in,
+                    ...$in.omit([
+                        "resolve"
+                    ]),
                     done: true,
                     resolve: $ctx.run.state,
                     prepared: false,
@@ -63,9 +72,23 @@
                 }}
             />
         </If>
+
+        <Call
+            module="advance"
+            in={{
+                ...$in.omit([
+                    "resolve"
+                ]),
+                resolve: $ctx.run.state
+            }}
+        />
+
+        <Return value={$ctx.advance} />
+
+        <Else>
+            <Call module="advance" in={$in} />
+
+            <Return value={$ctx.advance} />
+        </Else>
     </If>
-
-    <Call module="advance" in={$in} />
-
-    <Return value={$ctx.advance} />
 </Module>

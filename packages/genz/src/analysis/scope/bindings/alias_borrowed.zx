@@ -36,13 +36,14 @@ export default function (in: Input): Output {
     const empty_borrowed: bool[] = []
     const empty_sources: u32?[] = []
     const empty_updates: Alias[] = []
+    const empty_restore: Alias[] = []
 
     if (source.matching == null || count == 0) {
         return {
-            borrowed: empty_borrowed,
-            alias_sources: empty_sources,
-            updates: empty_updates,
-            restore: empty_updates
+            borrowed: [],
+            alias_sources: [],
+            updates: [],
+            restore: []
         }
     }
 
@@ -69,21 +70,35 @@ export default function (in: Input): Output {
 
     if (!candidate) {
         return {
-            borrowed: empty_borrowed,
-            alias_sources: empty_sources,
-            updates: empty_updates,
-            restore: empty_updates
+            borrowed: [],
+            alias_sources: [],
+            updates: [],
+            restore: []
         }
     }
 
+    const empty_names: u8[][] = []
+
+    const copied_names = loop({
+        index: 0,
+        items: empty_names
+    }, {
+        while: state => state.index < source.names.length,
+        next: state => {
+            state.items = state.items.push(source.names[state.index])[0]
+            state.index += 1
+        },
+        return: state => state.items
+    })
+
     return loop({
         index: 0,
-        names: source.names,
-        borrowed_symbols: source.borrowed_symbols,
+        names: copied_names,
+        borrowed_symbols: copy(source.borrowed_symbols),
         borrowed: empty_borrowed,
         alias_sources: empty_sources,
         updates: empty_updates,
-        restore: empty_updates
+        restore: empty_restore
     }, {
         while: state => state.index < count,
         next: state => {
@@ -127,8 +142,14 @@ export default function (in: Input): Output {
             const has_updates = state.updates.length != 0
 
             return {
-                borrowed: has_updates ? state.borrowed : empty_borrowed,
-                alias_sources: has_updates ? state.alias_sources : empty_sources,
+                borrowed: match {
+                    has_updates => state.borrowed,
+                    _ => []
+                },
+                alias_sources: match {
+                    has_updates => state.alias_sources,
+                    _ => []
+                },
                 updates: state.updates,
                 restore: state.restore.reverse()[0]
             }
