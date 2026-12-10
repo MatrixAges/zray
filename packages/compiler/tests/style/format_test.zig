@@ -110,3 +110,179 @@ test "style: checkAndFormatSource validates and formats in a single pass" {
     try std.testing.expect(rejected == .diagnostic);
     try std.testing.expectEqualStrings("naming", @tagName(rejected.diagnostic.code));
 }
+
+fn expectFormatted(source: []const u8, path: []const u8, expected: []const u8) !void {
+    const first = try compiler.format(std.testing.allocator, source, path);
+
+    defer first.deinit(std.testing.allocator);
+
+    if (first == .diagnostic) {
+        std.debug.print("format diagnostic ({s}): {s}\n", .{ path, first.diagnostic.message });
+    }
+
+    try std.testing.expect(first == .source);
+    try std.testing.expectEqualStrings(expected, first.source);
+
+    const second = try compiler.format(std.testing.allocator, first.source, path);
+
+    defer second.deinit(std.testing.allocator);
+
+    if (second == .diagnostic) {
+        std.debug.print("reformat diagnostic ({s}): {s}\n", .{ path, second.diagnostic.message });
+    }
+
+    try std.testing.expect(second == .source);
+    try std.testing.expectEqualStrings(first.source, second.source);
+}
+
+test "style: E5 keeps short objects, types, arrays, and calls single-line up to 3 items" {
+    const source =
+        "export type Input = { a: u64, b: string, c: bool }\n\n" ++
+        "export type Output = u64\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    const empty = {}\n" ++
+        "    const single = { value: in.a }\n" ++
+        "    const short_obj = { first: in.a, second: in.c, value: 0 }\n" ++
+        "    const short_arr = [in.a, 2, 3]\n" ++
+        "    const called = in.helper(in.a, 2, 3)\n\n" ++
+        "    return called + single.value + short_arr[0] + (empty == {} ? 0 : 1)\n" ++
+        "}\n";
+
+    try expectFormatted(source, "short.zx", source);
+}
+
+test "style: E5 wraps 4+ items, overlong 2-3 items, nested multiline, comments, and preserves enums" {
+    const four_plus =
+        "export enum Mode { Fast, Safe }\n\n" ++
+        "export type Input = { first: u64, second: u64, third: u64, fourth: u64 }\n\n" ++
+        "export type Output = u64\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    const obj = { a: 1, b: 2, c: 3, d: 4 }\n" ++
+        "    const arr = [1, 2, 3, 4]\n" ++
+        "    const picked = in.pick(\"first\", \"second\", \"third\", \"fourth\")\n" ++
+        "    const nested = { a: 1, b: [1, 2, 3, 4] }\n" ++
+        "    const nested_arr = [1, { a: 1, b: 2, c: 3, d: 4 }]\n\n" ++
+        "    return obj.a + arr[0] + picked.first + nested.a + nested_arr[0]\n" ++
+        "}\n";
+
+    const expected_four_plus =
+        "export enum Mode {\n    Fast,\n    Safe\n}\n\n" ++
+        "export type Input = {\n    first: u64,\n    second: u64,\n    third: u64,\n    fourth: u64\n}\n\n" ++
+        "export type Output = u64\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    const obj = {\n        a: 1,\n        b: 2,\n        c: 3,\n        d: 4\n    }\n\n" ++
+        "    const arr = [\n        1,\n        2,\n        3,\n        4\n    ]\n\n" ++
+        "    const picked = in.pick(\n        \"first\",\n        \"second\",\n        \"third\",\n        \"fourth\"\n    )\n\n" ++
+        "    const nested = {\n        a: 1,\n        b: [\n            1,\n            2,\n            3,\n            4\n        ]\n    }\n\n" ++
+        "    const nested_arr = [\n        1,\n        {\n            a: 1,\n            b: 2,\n            c: 3,\n            d: 4\n        }\n    ]\n\n" ++
+        "    return obj.a + arr[0] + picked.first + nested.a + nested_arr[0]\n" ++
+        "}\n";
+
+    try expectFormatted(four_plus, "four_plus.zx", expected_four_plus);
+
+    const wide_three =
+        "export type Input = u64\n\n" ++
+        "export type Output = u64\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    const obj = { long_field_alpha: in + 1000000, long_field_beta: in + 2000000, third: 3 }\n\n" ++
+        "    return obj.long_field_alpha + obj.long_field_beta + obj.third\n" ++
+        "}\n";
+
+    const expected_wide_three =
+        "export type Input = u64\n\n" ++
+        "export type Output = u64\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    const obj = {\n" ++
+        "        long_field_alpha: in + 1000000,\n" ++
+        "        long_field_beta: in + 2000000,\n" ++
+        "        third: 3\n" ++
+        "    }\n\n" ++
+        "    return obj.long_field_alpha + obj.long_field_beta + obj.third\n" ++
+        "}\n";
+
+    try expectFormatted(wide_three, "wide_three.zx", expected_wide_three);
+
+    const commented =
+        "export type Input = u64\n\n" ++
+        "export type Output = u64\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    const kept = { /* keep */ }\n" ++
+        "    const pair = {\n        a: in, // note\n        b: 2\n    }\n\n" ++
+        "    return pair.a + pair.b + (kept == {} ? 0 : 1)\n" ++
+        "}\n";
+
+    const expected_commented =
+        "export type Input = u64\n\n" ++
+        "export type Output = u64\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    const kept = {\n        /* keep */\n    }\n\n" ++
+        "    const pair = {\n        a: in, // note\n        b: 2\n    }\n\n" ++
+        "    return pair.a + pair.b + (kept == {} ? 0 : 1)\n" ++
+        "}\n";
+
+    try expectFormatted(commented, "commented.zx", expected_commented);
+}
+
+test "style: E5 hugs single multiline arg and preserves existing multiline short objects" {
+    const hugged =
+        "export type Input = { a: u64, b: u64, c: u64, d: u64 }\n\n" ++
+        "export type Output = u64\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    const manual = {\n        value: in.a,\n        flag: true\n    }\n" ++
+        "    const items = [in.a, 2]\n" ++
+        "    const mapped = items.map(x => {\n        const widened_intermediate_sum = x + 1000000\n\n        return widened_intermediate_sum + 1\n    })[0]\n" ++
+        "    const total = in.consume({ a: in.a, b: 2, c: 3, d: 4 })\n\n" ++
+        "    return total + manual.value + mapped.length\n" ++
+        "}\n";
+
+    const expected_hugged =
+        "export type Input = {\n    a: u64,\n    b: u64,\n    c: u64,\n    d: u64\n}\n\n" ++
+        "export type Output = u64\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    const manual = {\n        value: in.a,\n        flag: true\n    }\n\n" ++
+        "    const items = [in.a, 2]\n\n" ++
+        "    const mapped = items.map(x => {\n        const widened_intermediate_sum = x + 1000000\n\n        return widened_intermediate_sum + 1\n    })[0]\n\n" ++
+        "    const total = in.consume({\n        a: in.a,\n        b: 2,\n        c: 3,\n        d: 4\n    })\n\n" ++
+        "    return total + manual.value + mapped.length\n" ++
+        "}\n";
+
+    try expectFormatted(hugged, "hugged.zx", expected_hugged);
+}
+
+test "style: E5 handles RX attributes and preserves multiline XML opening tags" {
+    const rx_source =
+        "<Module>\n" ++
+        "    <Call fn=\"single\" in={{ user: $ctx.load, items: $in.items }} />\n" ++
+        "    <Call fn=\"short_list\" in={[$in.a, $in.b, $in.c]} />\n" ++
+        "    <Call fn=\"wrap_obj\" in={{ a: 1, b: 2, c: 3, d: 4 }} />\n" ++
+        "    <Call fn=\"wrap_list\" in={[$in.a, $in.b, $in.c, $in.d]} />\n" ++
+        "    <Call fn=\"wrap_pick\" in={$in.pick(\"a\", \"b\", \"c\", \"d\")} />\n" ++
+        "    <Call\n" ++
+        "       fn=\"a\"\n" ++
+        "       in=\"$in\" />\n" ++
+        "</Module>\n";
+
+    const expected_rx =
+        "<Module>\n" ++
+        "    <Call fn=\"single\" in={{ user: $ctx.load, items: $in.items }} />\n" ++
+        "    <Call fn=\"short_list\" in={[$in.a, $in.b, $in.c]} />\n\n" ++
+        "    <Call\n" ++
+        "        fn=\"wrap_obj\"\n" ++
+        "        in={{\n            a: 1,\n            b: 2,\n            c: 3,\n            d: 4\n        }}\n" ++
+        "    />\n\n" ++
+        "    <Call\n" ++
+        "        fn=\"wrap_list\"\n" ++
+        "        in={[\n            $in.a,\n            $in.b,\n            $in.c,\n            $in.d\n        ]}\n" ++
+        "    />\n\n" ++
+        "    <Call\n" ++
+        "        fn=\"wrap_pick\"\n" ++
+        "        in={$in.pick(\n            \"a\",\n            \"b\",\n            \"c\",\n            \"d\"\n        )}\n" ++
+        "    />\n\n" ++
+        "    <Call\n" ++
+        "        fn=\"a\"\n" ++
+        "        in=\"$in\"\n" ++
+        "    />\n" ++
+        "</Module>\n";
+
+    try expectFormatted(rx_source, "module.rx", expected_rx);
+}

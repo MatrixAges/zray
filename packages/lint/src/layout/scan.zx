@@ -12,6 +12,7 @@ import {
     keyword_default
 } from "./const"
 import { no_operator } from "./const"
+import forcedWrap from "./forced_wrap"
 import gapWidth from "./gap"
 import genericAngleOpen from "./generic_angle"
 import operatorPriority from "./operator"
@@ -30,6 +31,10 @@ export default function (in: Input): Output {
     const vertical_counts: u64[] = []
     const gaps: u64[] = []
     const selections: bool[] = []
+    const item_counts: u64[] = []
+    const has_pending: bool[] = []
+    const direct_comments: bool[] = []
+    const forced_wraps: bool[] = []
 
     const result = loop({
         input: in,
@@ -46,6 +51,10 @@ export default function (in: Input): Output {
         vertical_counts,
         gaps,
         selections,
+        item_counts,
+        has_pending,
+        direct_comments,
+        forced_wraps,
         selection_depth: 0
     }, {
         while: current => current.index < current.input.tokens.length,
@@ -126,6 +135,10 @@ export default function (in: Input): Output {
                 current.prefix = 0
             }
 
+            if (token.newline) {
+                current.vertical_count += 1
+            }
+
             current.partners = current.partners.push(null)[0]
             current.owners = current.owners.push(parent)[0]
             current.depths = current.depths.push(depth)[0]
@@ -137,8 +150,24 @@ export default function (in: Input): Output {
                 )[0]
             current.gaps = current.gaps.push(gap)[0]
             current.selections = current.selections.push(false)[0]
+            current.item_counts = current.item_counts.push(0)[0]
+            current.has_pending = current.has_pending.push(false)[0]
+            current.direct_comments = current.direct_comments.push(false)[0]
+            current.forced_wraps =
+                current.forced_wraps.push(token.multiline && !token.block)[0]
             current.width += token.text.length + gap
             current.prefix += token.text.length + gap
+
+            if (parent != null && !closing) {
+                if (token.comment) {
+                    current.direct_comments[parent] = true
+                } else if (token.text == comma) {
+                    current.has_pending[parent] = false
+                } else if (!current.has_pending[parent]) {
+                    current.item_counts[parent] += 1
+                    current.has_pending[parent] = true
+                }
+            }
 
             const condition_2 = (
                 - selection
@@ -151,20 +180,6 @@ export default function (in: Input): Output {
                 current.selection_depth += 1
             }
 
-            const next = current.index + 1
-            const count = current.input.tokens.length
-            const nonempty_object = match {
-                token.object && next < count =>
-                    current.input.tokens[next].text != close_object,
-                _ => false
-            }
-
-            const condition_3 = token.multiline || nonempty_object
-
-            if (condition_3) {
-                current.vertical_count += 1
-            }
-
             if (closing && current.stack.length != 0) {
                 const popped = current.stack.pop()
                 const first = popped[1]
@@ -175,6 +190,21 @@ export default function (in: Input): Output {
                     current.selection_depth -= current.selections[first] ? 1 : 0
                     current.depths[current.index] =
                         current.stack.length - 1 + current.selection_depth
+                    const inner_vertical =
+                        current.vertical_counts[current.index] >
+                        current.vertical_counts[first]
+                    const forced = forcedWrap({
+                        token: current.input.tokens[first],
+                        item_count: current.item_counts[first],
+                        direct_comment: current.direct_comments[first],
+                        children: inner_vertical
+                    })
+
+                    current.forced_wraps[first] = forced
+
+                    if (forced) {
+                        current.vertical_count += 1
+                    }
                 }
 
                 current.stack = popped[0]
@@ -200,6 +230,7 @@ export default function (in: Input): Output {
         trailers: [],
         flat_width_suffix: [],
         flat_next: [],
-        selections: result.selections
+        selections: result.selections,
+        forced_wraps: result.forced_wraps
     }
 }

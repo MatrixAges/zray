@@ -1,4 +1,4 @@
-import { comma, no_operator } from "./const"
+import { comma, no_operator, open_list } from "./const"
 import operatorPriority from "./operator"
 
 import type { Graph } from "./model"
@@ -72,11 +72,17 @@ export default function (in: Input): Output {
                             - and priority <= limit
                         )
 
-                        current.done = (
-                            - token.object
-                            - or token.multiline
-                            - or priority_end
-                        )
+                        const forced =
+                            current.input.graph.forced_wraps[current.index]
+                        const nonempty =
+                            partner != null && partner > current.index + 1
+                        const obj_container = token.object && nonempty
+                        const list_container =
+                            token.text == open_list && !token.block && nonempty
+                        const stop_token =
+                            forced || obj_container || list_container
+
+                        current.done = stop_token || priority_end
                         current.index += 1
                     }
                 }

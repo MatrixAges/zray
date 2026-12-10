@@ -87,12 +87,18 @@ export default function (in: Input): Output {
 
             const partner = current.graph.partners[index]
             const closing_partner = partner != null && partner < index
+            const forced = current.graph.forced_wraps[index]
+            const nonempty = partner != null && partner > index + 1
+            const list_container =
+                token.text == open_list && !token.block && nonempty
+            const obj_container = token.object && nonempty
             const is_stop =
                 (
                     - token.text == comma
                     - or closing_partner
-                    - or token.object
-                    - or token.multiline
+                    - or forced
+                    - or obj_container
+                    - or list_container
                     - or is_operator
                 )
 

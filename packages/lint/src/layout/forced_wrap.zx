@@ -1,0 +1,41 @@
+import { open_call, open_list } from "./const"
+
+import type { Token } from "./model"
+
+export type Input = {
+    token: Token,
+    item_count: u64,
+    direct_comment: bool,
+    children: bool
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (in.token.block) {
+        return false
+    }
+
+    if (in.token.multiline) {
+        return true
+    }
+
+    const is_object = in.token.object
+    const is_list = in.token.text == open_list
+    const is_call = in.token.text == open_call
+    const is_container = is_object || is_list || is_call
+
+    if (!is_container) {
+        return false
+    }
+
+    if (in.direct_comment || in.item_count >= 4) {
+        return true
+    }
+
+    if (in.children) {
+        return is_object || (is_list && in.item_count >= 2)
+    }
+
+    return false
+}

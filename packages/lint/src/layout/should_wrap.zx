@@ -34,8 +34,7 @@ export default function (in: Input): Output {
         graph.input.tokens[partner].text.length
 
     return match {
-        token.object => true,
-        token.multiline => true,
+        graph.forced_wraps[in.index] => true,
         children => false,
         _ => in.column + token.gap + size + tail > in.limit
     }

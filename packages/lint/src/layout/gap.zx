@@ -24,11 +24,19 @@ export default function (in: Input): Output {
         return 0
     }
 
-    const after_open =
-        in.previous == open_object || in.previous == open_call || in.previous == open_list
+    if (in.previous == open_object && in.current == close_object) {
+        return 0
+    }
 
-    const before_close =
-        in.current == close_object || in.current == close_call || in.current == close_list
+    const tight_open = in.previous == open_call || in.previous == open_list
+    const tight_close = in.current == close_call || in.current == close_list
+
+    if (tight_open || tight_close) {
+        return 0
+    }
+
+    const after_open = in.previous == open_object
+    const before_close = in.current == close_object
 
     const operator =
         priority(in.previous) != no_operator || priority(in.current) != no_operator
