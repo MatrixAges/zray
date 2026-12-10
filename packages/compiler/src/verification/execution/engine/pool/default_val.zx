@@ -50,7 +50,7 @@ export default function (in: Input): Output {
     ]
 
     return loop({
-        pool: in.pool,
+        pool: copy(in.pool),
         stack: init_stack,
         results: empty_u32
     }, {
@@ -124,7 +124,7 @@ export default function (in: Input): Output {
                 } else if (is_agg) {
                     const n = integers.widen(types.second[row])
                     const base = integers.widen(types.first[row])
-                    const tag_res: Output? = match k {
+                    const tagged: Output = match k {
                         9 => pushScalar({
                             pool: s.pool,
                             text: bvLit({
@@ -132,16 +132,17 @@ export default function (in: Input): Output {
                                 width: enumWidth(n)
                             })
                         }),
-                        _ => null
+                        _ => ({
+                            pool: s.pool,
+                            id: 0
+                        })
                     }
 
-                    if (tag_res != null) {
-                        s.pool = tag_res.pool
-                    }
+                    s.pool = tagged.pool
 
-                    const init_elems: u32[] = match {
-                        tag_res != null => [
-                            tag_res.id
+                    const init_elems: u32[] = match k {
+                        9 => [
+                            tagged.id
                         ],
                         _ => empty_u32
                     }

@@ -50,6 +50,8 @@ export type Input = {
     count: u64
 }
 
+export type SavedScope = Scope.Omit("state")
+
 export type Output = {
     state: State,
     type_expr: u32,
@@ -61,11 +63,11 @@ export type Output = {
     field_type_exprs: u32[],
     key_id: u32,
     matched_id: u32,
-    emp_sc: Scope,
+    emp_sc: SavedScope,
     emp_first: u32,
     emp_count: u32,
-    outer: Scope,
-    lp_sc: Scope,
+    outer: SavedScope,
+    lp_sc: SavedScope,
     lp_name: u8[],
     is_cb: u32,
     is_cm: u32,
@@ -363,11 +365,20 @@ export default function (in: Input): Output {
         field_type_exprs: decls.field_type_exprs,
         key_id: key_res.value,
         matched_id: mat_id.id,
-        emp_sc,
+        emp_sc: {
+            parent_tags: emp_sc.parent_tags,
+            parent_offsets: emp_sc.parent_offsets
+        },
         emp_first: emp_cl.first,
         emp_count: emp_cl.count,
-        outer,
-        lp_sc,
+        outer: {
+            parent_tags: outer.parent_tags,
+            parent_offsets: outer.parent_offsets
+        },
+        lp_sc: {
+            parent_tags: lp_sc.parent_tags,
+            parent_offsets: lp_sc.parent_offsets
+        },
         lp_name: n_lp.name,
         is_cb: is_cb.id,
         is_cm: is_cm.id,

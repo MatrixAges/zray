@@ -19,7 +19,7 @@ export type Input = {
 export type Output = {
     state: State,
     eval: Eval
-}?
+}
 
 export default function (in: Input): Output {
     const { state, op_raw, left, right } = in
@@ -60,72 +60,68 @@ export default function (in: Input): Output {
         }
     }
 
-    if (op_raw == 6 || op_raw == 7) {
-        const rn = state.pool.nodes[integers.widen(right.value)]
-        const r_some_id = state.pool.children[integers.widen(rn.first)]
-        const r_pay_id = state.pool.children[integers.widen(rn.first) + 1]
-        const r_some = state.pool.nodes[integers.widen(r_some_id)].scalar ?? smt_false
+    const rn = state.pool.nodes[integers.widen(right.value)]
+    const r_some_id = state.pool.children[integers.widen(rn.first)]
+    const r_pay_id = state.pool.children[integers.widen(rn.first) + 1]
+    const r_some = state.pool.nodes[integers.widen(r_some_id)].scalar ?? smt_false
 
-        const both_none = strings.join("", [
-            "(and (not ",
-            l_some,
-            ") (not ",
-            r_some,
-            "))"
-        ])
+    const both_none = strings.join("", [
+        "(and (not ",
+        l_some,
+        ") (not ",
+        r_some,
+        "))"
+    ])
 
-        const payload_eq = eqVal({
-            pool: state.pool,
-            lhs: l_pay_id,
-            rhs: r_pay_id
-        })
+    const payload_eq = eqVal({
+        pool: state.pool,
+        lhs: l_pay_id,
+        rhs: r_pay_id
+    })
 
-        const both_some = strings.join("", [
-            "(and ",
-            l_some,
-            " ",
-            r_some,
-            " ",
-            payload_eq,
+    const both_some = strings.join("", [
+        "(and ",
+        l_some,
+        " ",
+        r_some,
+        " ",
+        payload_eq,
+        ")"
+    ])
+
+    const eq = strings.join("", [
+        "(or ",
+        both_none,
+        " ",
+        both_some,
+        ")"
+    ])
+
+    const text = match op_raw {
+        6 => eq,
+        _ => strings.join("", [
+            "(not ",
+            eq,
             ")"
         ])
-
-        const eq = strings.join("", [
-            "(or ",
-            both_none,
-            " ",
-            both_some,
-            ")"
-        ])
-
-        const text = match op_raw {
-            6 => eq,
-            _ => strings.join("", [
-                "(not ",
-                eq,
-                ")"
-            ])
-        }
-
-        const pushed = pushScalar({
-            pool: state.pool,
-            text
-        })
-
-        return {
-            state: {
-                ...state,
-                pool: pushed.pool
-            },
-            eval: {
-                value: pushed.id,
-                safe: conjoin({
-                    left: left.safe,
-                    right: right.safe
-                })
-            }
-        }
     }
 
-    return null
+    const pushed = pushScalar({
+        pool: state.pool,
+        text
+    })
+
+    return {
+        state: {
+            ...state,
+            pool: pushed.pool
+        },
+        eval: {
+            value: pushed.id,
+            safe: conjoin({
+                left: left.safe,
+                right: right.safe
+            })
+        }
+    }
 }

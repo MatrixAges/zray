@@ -46,7 +46,7 @@ export default function (in: Input): Output {
     }
 
     return loop({
-        st: in.state,
+        st: copy(in.state),
         stack: [
             base_frame
         ],
@@ -130,22 +130,23 @@ export default function (in: Input): Output {
                 } else if (is_agg) {
                     const n = integers.widen(types.second[row])
                     const base = integers.widen(types.first[row])
-                    const tag_res: Output? = match k {
+                    const tagged: Output = match k {
                         9 => emitLeaf({
                             state: s.st,
                             width: enumWidth(n),
                             members: n
                         }),
-                        _ => null
+                        _ => ({
+                            state: s.st,
+                            id: 0
+                        })
                     }
 
-                    if (tag_res != null) {
-                        s.st = tag_res.state
-                    }
+                    s.st = tagged.state
 
-                    const init_elems: u32[] = match {
-                        tag_res != null => [
-                            tag_res.id
+                    const init_elems: u32[] = match k {
+                        9 => [
+                            tagged.id
                         ],
                         _ => empty_u32
                     }

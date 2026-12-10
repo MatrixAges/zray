@@ -102,7 +102,7 @@ export default function (in: Input): Output {
         results: []
     }
 
-    const base_table: Table = loop(init_state, {
+    const first_half = loop(init_state, {
         while: state => state.index < max_cap,
         next: state => {
             if (state.index < integers.widen(capacity.statement_kinds)) {
@@ -125,6 +125,17 @@ export default function (in: Input): Output {
                 state.parallel_count = state.parallel_count.push(0)[0]
             }
 
+            state.index += 1
+        },
+        return: state => ({
+            ...state,
+            index: 0
+        })
+    })
+
+    const base_table: Table = loop(first_half, {
+        while: state => state.index < max_cap,
+        next: state => {
             if (state.index < integers.widen(capacity.parallel_symbols)) {
                 state.parallel_symbols = state.parallel_symbols.push(null)[0]
                 state.parallel_values = state.parallel_values.push(0)[0]

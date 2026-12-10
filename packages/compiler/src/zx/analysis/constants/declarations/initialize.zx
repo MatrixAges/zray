@@ -25,8 +25,14 @@ export default function (in: Input): Output {
     return {
         input: in,
         types: in.types,
-        names: imports != null ? imports.names : names,
-        values: imports != null ? imports.values : values,
+        names: match {
+            imports != null => copy(imports.names),
+            _ => names
+        },
+        values: match {
+            imports != null => copy(imports.values),
+            _ => values
+        },
         first,
         index: 0,
         diagnostic: {

@@ -46,17 +46,20 @@ export default function (in: Input): Output {
     const lt_row = integers.widen(exprs.types[integers.widen(lid)])
     const op_raw = exprs.rhs[row]
 
-    if (types.kinds[lt_row] == 2) {
-        const opt = optionalBinary({
+    const opt_op = match op_raw {
+        0 => true,
+        6 => true,
+        7 => true,
+        _ => false
+    }
+
+    if (types.kinds[lt_row] == 2 && opt_op) {
+        return optionalBinary({
             state,
             op_raw,
             left,
             right
         })
-
-        if (opt != null) {
-            return opt
-        }
     }
 
     const ltext = state.pool.nodes[integers.widen(left.value)].scalar

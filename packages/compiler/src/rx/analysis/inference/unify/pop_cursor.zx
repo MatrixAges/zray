@@ -1,10 +1,21 @@
-import type { Cursor as Input } from "./model"
+import type { Cursor, Frame } from "./model"
 
-export type Output = Input
+export type Input = Cursor
+
+export type Output = {
+    cursor: Cursor,
+    snapshot: Frame
+}
 
 export default function (in: Input): Output {
+    const snapshot = in.frames[in.frames.length - 1].snapshot
+    const frames = in.frames.pop()[0]
+
     return {
-        ...in,
-        frames: in.frames.splice(0, in.frames.length - 1, [])[1]
+        cursor: {
+            ...in,
+            frames
+        },
+        snapshot
     }
 }

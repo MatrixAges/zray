@@ -56,12 +56,10 @@
                 <Return
                     value={{
                         running: false,
-                        cursor: $ctx.pop_cursor,
+                        cursor: $ctx.pop_cursor.cursor,
                         outcome: {
                             done: false,
-                            frame:
-                                $in.cursor.frames[$in.cursor.frames.length -
-                                    1].snapshot,
+                            frame: $ctx.pop_cursor.snapshot,
                             publish: $ctx.commit,
                             length: $ctx.read_fields.length,
                             capacity: $ctx.publish.capacity,
@@ -92,7 +90,7 @@
                 <Return
                     value={{
                         running: false,
-                        cursor: $ctx.pop_cursor,
+                        cursor: $ctx.pop_cursor.cursor,
                         outcome: {
                             done: false,
                             publish: $ctx.commit,
@@ -108,7 +106,7 @@
             <Return
                 value={{
                     running: true,
-                    cursor: $ctx.pop_cursor
+                    cursor: $ctx.pop_cursor.cursor
                 }}
             />
         </If>

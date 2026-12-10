@@ -88,10 +88,11 @@ export default function (in: Input): Output {
                                     fields: left.kind == ExprKind.Object
                                 })
 
-                                state.equal = next != null
-
                                 if (next != null) {
                                     state.stack = next
+                                } else {
+                                    state.equal = false
+                                    state.stack = []
                                 }
                             } else {
                                 state.equal = false
