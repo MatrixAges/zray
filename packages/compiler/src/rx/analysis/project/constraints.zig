@@ -76,6 +76,8 @@ pub const Solver = struct {
             .index_allocator = backing,
         };
 
+        defer types.construction_index.deinit(backing);
+
         types.items = try frontend.type_table.storage(res_alloc, loaded.project.context.types);
 
         try types.initialize();

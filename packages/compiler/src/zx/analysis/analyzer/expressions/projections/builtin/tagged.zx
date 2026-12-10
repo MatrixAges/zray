@@ -1,0 +1,71 @@
+import { type_id_string, type_id_u32 } from "core/const"
+import { UnaryOperator } from "core/expression_table/kinds"
+import { Kind } from "core/type_table/model"
+
+import unaryEmit from "./unary_emit"
+
+import type { Outcome, Request } from "./model"
+
+export type Input = Request
+
+export type Output = Outcome
+
+export default function (in: Input): Output {
+    if (in.type_row.kind == Kind.Enumeration) {
+        if (in.name.text == "ordinal") {
+            return unaryEmit({
+                state: in.state,
+                target: in.target,
+                type_id: type_id_u32,
+                operator: UnaryOperator.EnumOrdinal,
+                span: in.span
+            })
+        }
+
+        if (in.name.text == "name") {
+            return unaryEmit({
+                state: in.state,
+                target: in.target,
+                type_id: type_id_string,
+                operator: UnaryOperator.TagName,
+                span: in.span
+            })
+        }
+
+        return {
+            handled: false,
+            result: {
+                state: in.state,
+                value: 0
+            }
+        }
+    }
+
+    if (in.type_row.kind == Kind.TaggedUnion && in.name.text == "tagName") {
+        return unaryEmit({
+            state: in.state,
+            target: in.target,
+            type_id: type_id_string,
+            operator: UnaryOperator.TagName,
+            span: in.span
+        })
+    }
+
+    if (in.type_row.kind == Kind.ErrorSet && in.name.text == "name") {
+        return unaryEmit({
+            state: in.state,
+            target: in.target,
+            type_id: type_id_string,
+            operator: UnaryOperator.ErrorName,
+            span: in.span
+        })
+    }
+
+    return {
+        handled: false,
+        result: {
+            state: in.state,
+            value: 0
+        }
+    }
+}

@@ -70,6 +70,40 @@
             <Return value={$ctx.field_opt} />
         </Case>
 
+        <Case value={Access.OutcomeAction.WrapKnownList}>
+            <Call
+                module="known"
+                in={{
+                    state: $in.state,
+                    types: [
+                        $in.outcome.value
+                    ],
+                    site: $in.site
+                }}
+            />
+
+            <If on={$ctx.known.reject != null}>
+                <Return
+                    value={{
+                        state: $ctx.known.state,
+                        value: 0,
+                        reject: $ctx.known.reject
+                    }}
+                />
+            </If>
+
+            <Call
+                fn="field_list"
+                in={{
+                    state: $ctx.known.state,
+                    payload: $ctx.known.value,
+                    site: $in.site
+                }}
+            />
+
+            <Return value={$ctx.field_list} />
+        </Case>
+
         <Case value={Access.OutcomeAction.AppendMember}>
             <Call fn="field_add" in={$in} />
 

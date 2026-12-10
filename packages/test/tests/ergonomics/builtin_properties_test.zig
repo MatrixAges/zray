@@ -1116,3 +1116,677 @@ test "RX: <If> .isNull/.isNotNull narrowing, variadic pick/omit, builtin propert
     try expectRxError(allocator, rx_neg_non_opt, &.{.{ .path = "types.zx", .source = types_src }}, "optional type");
     try expectRxError(allocator, rx_neg_tup_oob, &.{.{ .path = "types.zx", .source = types_src }}, "out of bounds");
 }
+
+test "Wave B: integer, bool, and float builtin unary properties, boundaries, and single-eval" {
+    const allocator = std.testing.allocator;
+
+    const int_bool_src =
+        \\export type Input = {
+        \\    b: u8,
+        \\    s: u16,
+        \\    u: u32,
+        \\    w: u64,
+        \\    si: i32,
+        \\    sw: i64,
+        \\    flag: bool
+        \\}
+        \\
+        \\export type Output = {
+        \\    to_f64_u: f64,
+        \\    to_f64_i: f64,
+        \\    try_u8?: u8,
+        \\    try_u16?: u16,
+        \\    try_u32?: u32,
+        \\    abs_i32: u32,
+        \\    abs_i64: u64,
+        \\    clz_u8: u8,
+        \\    ctz_u32: u8,
+        \\    pop_u64: u8,
+        \\    swap_u16: u16,
+        \\    swap_u32: u32,
+        \\    swap_u64: u64,
+        \\    pow2: bool,
+        \\    bool_u8: u8,
+        \\    bool_u64: u64
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    return {
+        \\        to_f64_u: in.u.toF64,
+        \\        to_f64_i: in.si.toF64,
+        \\        try_u8: in.w.tryU8,
+        \\        try_u16: in.si.tryU16,
+        \\        try_u32: in.sw.tryU32,
+        \\        abs_i32: in.si.abs,
+        \\        abs_i64: in.sw.abs,
+        \\        clz_u8: in.b.leadingZeros,
+        \\        ctz_u32: in.u.trailingZeros,
+        \\        pop_u64: in.w.onesCount,
+        \\        swap_u16: in.s.byteSwap,
+        \\        swap_u32: in.u.byteSwap,
+        \\        swap_u64: in.w.byteSwap,
+        \\        pow2: in.w.isPowerOfTwo,
+        \\        bool_u8: in.flag.toU8,
+        \\        bool_u64: in.flag.toU64
+        \\    }
+        \\}
+    ;
+
+    const int_bool_code = try compileZx(allocator, int_bool_src);
+
+    defer allocator.free(int_bool_code);
+
+    const int_bool_runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "Wave B int/bool runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const out1 = try gen.executeIn(arena.allocator(), .{
+        \\        .b = 0b0001_0000,
+        \\        .s = 0x1234,
+        \\        .u = 0x12345678,
+        \\        .w = 64,
+        \\        .si = std.math.minInt(i32),
+        \\        .sw = std.math.minInt(i64),
+        \\        .flag = true,
+        \\    });
+        \\    try std.testing.expectEqual(@as(f64, @floatFromInt(@as(u32, 0x12345678))), out1.to_f64_u);
+        \\    try std.testing.expectEqual(@as(f64, @floatFromInt(std.math.minInt(i32))), out1.to_f64_i);
+        \\    try std.testing.expectEqual(@as(?u8, 64), out1.try_u8);
+        \\    try std.testing.expectEqual(@as(?u16, null), out1.try_u16);
+        \\    try std.testing.expectEqual(@as(?u32, null), out1.try_u32);
+        \\    try std.testing.expectEqual(@as(u32, 2147483648), out1.abs_i32);
+        \\    try std.testing.expectEqual(@as(u64, 9223372036854775808), out1.abs_i64);
+        \\    try std.testing.expectEqual(@as(u8, 3), out1.clz_u8);
+        \\    try std.testing.expectEqual(@as(u8, 3), out1.ctz_u32);
+        \\    try std.testing.expectEqual(@as(u8, 1), out1.pop_u64);
+        \\    try std.testing.expectEqual(@as(u16, 0x3412), out1.swap_u16);
+        \\    try std.testing.expectEqual(@as(u32, 0x78563412), out1.swap_u32);
+        \\    try std.testing.expectEqual(@byteSwap(@as(u64, 64)), out1.swap_u64);
+        \\    try std.testing.expect(out1.pow2);
+        \\    try std.testing.expectEqual(@as(u8, 1), out1.bool_u8);
+        \\    try std.testing.expectEqual(@as(u64, 1), out1.bool_u64);
+        \\
+        \\    const out2 = try gen.executeIn(arena.allocator(), .{
+        \\        .b = 0,
+        \\        .s = 0,
+        \\        .u = 0,
+        \\        .w = 0,
+        \\        .si = 42,
+        \\        .sw = 12345,
+        \\        .flag = false,
+        \\    });
+        \\    try std.testing.expect(!out2.pow2);
+        \\    try std.testing.expectEqual(@as(?u8, 0), out2.try_u8);
+        \\    try std.testing.expectEqual(@as(?u16, 42), out2.try_u16);
+        \\    try std.testing.expectEqual(@as(?u32, 12345), out2.try_u32);
+        \\    try std.testing.expectEqual(@as(u8, 0), out2.bool_u8);
+        \\    try std.testing.expectEqual(@as(u64, 0), out2.bool_u64);
+        \\
+        \\    const out3 = try gen.executeIn(arena.allocator(), .{
+        \\        .b = 255,
+        \\        .s = 65535,
+        \\        .u = 3,
+        \\        .w = std.math.maxInt(u64),
+        \\        .si = -1,
+        \\        .sw = std.math.maxInt(i64),
+        \\        .flag = false,
+        \\    });
+        \\    try std.testing.expectEqual(@as(?u8, null), out3.try_u8);
+        \\    try std.testing.expectEqual(@as(?u32, null), out3.try_u32);
+        \\    try std.testing.expectEqual(@as(u8, 64), out3.pop_u64);
+        \\    try std.testing.expect(!out3.pow2);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, int_bool_code, int_bool_runner);
+
+    const float_src =
+        \\export type Input = { f32v: f32, f64v: f64 }
+        \\
+        \\export type Output = {
+        \\    fin: bool,
+        \\    inf: bool,
+        \\    is_int: bool,
+        \\    abs_v: f64,
+        \\    fl: f64,
+        \\    ce: f64,
+        \\    ro: f64,
+        \\    tr: f64,
+        \\    fr: f64,
+        \\    sq: f64,
+        \\    widen32: f64,
+        \\    narrow64: f32,
+        \\    bits32: u32,
+        \\    bits64: u64
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    return {
+        \\        fin: in.f64v.isFinite,
+        \\        inf: in.f64v.isInfinite,
+        \\        is_int: in.f64v.isInteger,
+        \\        abs_v: in.f64v.abs,
+        \\        fl: in.f64v.floor,
+        \\        ce: in.f64v.ceil,
+        \\        ro: in.f64v.round,
+        \\        tr: in.f64v.trunc,
+        \\        fr: in.f64v.fract,
+        \\        sq: in.f64v.abs.sqrt,
+        \\        widen32: in.f32v.toF64,
+        \\        narrow64: in.f64v.toF32,
+        \\        bits32: in.f32v.bits,
+        \\        bits64: in.f64v.bits
+        \\    }
+        \\}
+    ;
+
+    const float_code = try compileZx(allocator, float_src);
+
+    defer allocator.free(float_code);
+
+    const float_runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "Wave B float runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const out1 = try gen.executeIn(arena.allocator(), .{ .f32v = 1.5, .f64v = -2.25 });
+        \\    try std.testing.expect(out1.fin);
+        \\    try std.testing.expect(!out1.inf);
+        \\    try std.testing.expect(!out1.is_int);
+        \\    try std.testing.expectEqual(@as(f64, 2.25), out1.abs_v);
+        \\    try std.testing.expectEqual(@as(f64, -3.0), out1.fl);
+        \\    try std.testing.expectEqual(@as(f64, -2.0), out1.ce);
+        \\    try std.testing.expectEqual(@as(f64, -2.0), out1.ro);
+        \\    try std.testing.expectEqual(@as(f64, -2.0), out1.tr);
+        \\    try std.testing.expectEqual(@as(f64, -0.25), out1.fr);
+        \\    try std.testing.expectEqual(@as(f64, 1.5), out1.sq);
+        \\    try std.testing.expectEqual(@as(f64, 1.5), out1.widen32);
+        \\    try std.testing.expectEqual(@as(f32, -2.25), out1.narrow64);
+        \\    try std.testing.expectEqual(@as(u32, @bitCast(@as(f32, 1.5))), out1.bits32);
+        \\    try std.testing.expectEqual(@as(u64, @bitCast(@as(f64, -2.25))), out1.bits64);
+        \\
+        \\    const out_int = try gen.executeIn(arena.allocator(), .{ .f32v = 0.0, .f64v = 4.0 });
+        \\    try std.testing.expect(out_int.is_int);
+        \\    try std.testing.expectEqual(@as(f64, 0.0), out_int.fr);
+        \\
+        \\    const out_inf = try gen.executeIn(arena.allocator(), .{ .f32v = 0.0, .f64v = std.math.inf(f64) });
+        \\    try std.testing.expect(!out_inf.fin);
+        \\    try std.testing.expect(out_inf.inf);
+        \\    try std.testing.expect(!out_inf.is_int);
+        \\
+        \\    const out_nan = try gen.executeIn(arena.allocator(), .{ .f32v = 0.0, .f64v = std.math.nan(f64) });
+        \\    try std.testing.expect(!out_nan.fin);
+        \\    try std.testing.expect(!out_nan.inf);
+        \\    try std.testing.expect(!out_nan.is_int);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, float_code, float_runner);
+
+    // Verify .isInteger and .fract evaluate non-trivial calls once (via non-inlined f64[] helper or IR/Zig check)
+    const make_f_src =
+        \\export type Input = { step: u64 }
+        \\
+        \\export type Output = f64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ i: 0, acc: 0.25 }, {
+        \\        while: s => s.i < in.step,
+        \\        next: s => {
+        \\            s.acc += 1.0
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\}
+    ;
+    const single_eval_f_src =
+        \\import makeFloat from "./make"
+        \\
+        \\export type Input = { step: u64 }
+        \\
+        \\export type Output = { whole: bool, rem: f64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    return {
+        \\        whole: makeFloat({ step: in.step }).isInteger,
+        \\        rem: makeFloat({ step: in.step }).fract
+        \\    }
+        \\}
+    ;
+
+    var bundle = try compileZxModules(allocator, &.{
+        .{ .path = "make.zx", .source = make_f_src },
+        .{ .path = "main.zx", .source = single_eval_f_src },
+    });
+
+    defer bundle.deinit();
+
+    const start_idx = std.mem.indexOf(u8, bundle.entry.source, "pub fn executeIn(") orelse 0;
+    const end_idx = std.mem.indexOfPos(u8, bundle.entry.source, start_idx, "pub fn execute(") orelse bundle.entry.source.len;
+    const execute_in_body = bundle.entry.source[start_idx..end_idx];
+    const direct_calls = countOccurrences(execute_in_body, ".executeIn(");
+    const wrapped_calls = countOccurrences(execute_in_body, ".callValue(");
+    const module_calls = countOccurrences(execute_in_body, ").call(");
+    const scalar_loops = countOccurrences(execute_in_body, "while (");
+
+    if (direct_calls + wrapped_calls + module_calls != 2 and scalar_loops != 2) {
+        std.debug.print("unexpected single-eval body:\n{s}\n", .{execute_in_body});
+
+        return error.TestExpectedEqual;
+    }
+}
+
+test "Wave B: string bytes/trim/blank, enum/union/error metadata, and negative type guards" {
+    const allocator = std.testing.allocator;
+    const fail_decl = "export declare function checkVal(flag: bool): u64 throws { EmptyValue }\n";
+
+    const str_meta_src =
+        \\import fail from "zig:fail"
+        \\
+        \\export enum Color { Red, Green, Blue }
+        \\
+        \\export enum Shape { Circle(u64), Dot }
+        \\
+        \\export type Input = {
+        \\    text: string,
+        \\    color: Color,
+        \\    shape: Shape,
+        \\    fail: bool
+        \\}
+        \\
+        \\export type Output = {
+        \\    bytes: u8[],
+        \\    tr: string,
+        \\    ts: string,
+        \\    te: string,
+        \\    blank: bool,
+        \\    not_blank: bool,
+        \\    ord: u32,
+        \\    cname: string,
+        \\    tag: string,
+        \\    err_name: string
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const [err, _] = try fail.checkVal(in.fail)
+        \\
+        \\    return {
+        \\        bytes: in.text.bytes,
+        \\        tr: in.text.trimmed,
+        \\        ts: in.text.trimmedStart,
+        \\        te: in.text.trimmedEnd,
+        \\        blank: in.text.isBlank,
+        \\        not_blank: in.text.isNotBlank,
+        \\        ord: in.color.ordinal,
+        \\        cname: in.color.name,
+        \\        tag: in.shape.tagName,
+        \\        err_name: err.isNotNull ? err.name : ""
+        \\    }
+        \\}
+    ;
+
+    var analysis = try compiler.project.analyze(allocator, &.{
+        .{ .path = "main.zx", .source = str_meta_src },
+    }, .{
+        .entry = "main.zx",
+        .root_dir = "/project",
+        .native_interfaces = &.{.{
+            .specifier = "zig:fail",
+            .path = "fail.d.zx",
+            .source = fail_decl,
+            .module = "fail",
+        }},
+    });
+
+    defer analysis.deinit();
+
+    if (analysis.value == .diagnostic) {
+        std.debug.print("unexpected module diagnostic ({s}): {s}\n", .{
+            @tagName(analysis.value.diagnostic.code),
+            analysis.value.diagnostic.message,
+        });
+
+        return error.TestUnexpectedCompileFailure;
+    }
+
+    var bundle = try compiler.zig.emitModules(allocator, &analysis);
+
+    defer bundle.deinit();
+
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "@errorName(") != null);
+
+    const meta_zcode = try allocator.allocSentinel(u8, bundle.entry.source.len, 0);
+
+    defer allocator.free(meta_zcode);
+    @memcpy(meta_zcode, bundle.entry.source);
+
+    var meta_ast = try std.zig.Ast.parse(allocator, meta_zcode, .{ .mode = .zig });
+
+    defer meta_ast.deinit(allocator);
+
+    try std.testing.expectEqual(@as(usize, 0), meta_ast.errors.len);
+
+    // Check single-file string/enum/union metadata at runtime via runGeneratedRunner
+    const single_src =
+        \\export enum Color { Red, Green, Blue }
+        \\
+        \\export enum Shape { Circle(u64), Dot }
+        \\
+        \\export type Input = { text: string, color: Color, shape: Shape }
+        \\
+        \\export type Output = {
+        \\    bytes: u8[],
+        \\    tr: string,
+        \\    ts: string,
+        \\    te: string,
+        \\    blank: bool,
+        \\    not_blank: bool,
+        \\    ord: u32,
+        \\    cname: string,
+        \\    tag: string
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    return {
+        \\        bytes: in.text.bytes,
+        \\        tr: in.text.trimmed,
+        \\        ts: in.text.trimmedStart,
+        \\        te: in.text.trimmedEnd,
+        \\        blank: in.text.isBlank,
+        \\        not_blank: in.text.isNotBlank,
+        \\        ord: in.color.ordinal,
+        \\        cname: in.color.name,
+        \\        tag: in.shape.tagName
+        \\    }
+        \\}
+    ;
+
+    const code = try compileZx(allocator, single_src);
+
+    defer allocator.free(code);
+
+    const runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "Wave B string/enum/union runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const raw = "  hi \t\n";
+        \\    const out1 = try gen.executeIn(arena.allocator(), .{
+        \\        .text = raw,
+        \\        .color = .Blue,
+        \\        .shape = .{ .Circle = 99 },
+        \\    });
+        \\    try std.testing.expectEqual(@intFromPtr(raw.ptr), @intFromPtr(out1.bytes.ptr));
+        \\    try std.testing.expectEqual(raw.len, out1.bytes.len);
+        \\    try std.testing.expectEqualStrings("hi", out1.tr);
+        \\    try std.testing.expectEqualStrings("hi \t\n", out1.ts);
+        \\    try std.testing.expectEqualStrings("  hi", out1.te);
+        \\    try std.testing.expect(@intFromPtr(out1.tr.ptr) == @intFromPtr(raw.ptr) + 2);
+        \\    try std.testing.expect(!out1.blank);
+        \\    try std.testing.expect(out1.not_blank);
+        \\    try std.testing.expectEqual(@as(u32, 2), out1.ord);
+        \\    try std.testing.expectEqualStrings("Blue", out1.cname);
+        \\    try std.testing.expectEqualStrings("Circle", out1.tag);
+        \\
+        \\    const out2 = try gen.executeIn(arena.allocator(), .{
+        \\        .text = " \r\n\t ",
+        \\        .color = .Red,
+        \\        .shape = .Dot,
+        \\    });
+        \\    try std.testing.expectEqualStrings("", out2.tr);
+        \\    try std.testing.expect(out2.blank);
+        \\    try std.testing.expect(!out2.not_blank);
+        \\    try std.testing.expectEqual(@as(u32, 0), out2.ord);
+        \\    try std.testing.expectEqualStrings("Red", out2.cname);
+        \\    try std.testing.expectEqualStrings("Dot", out2.tag);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, code, runner);
+
+    // Negative guards
+    const neg_unsigned_abs =
+        \\export type Input = u32
+        \\
+        \\export type Output = u32
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.abs
+        \\}
+    ;
+    const neg_signed_clz =
+        \\export type Input = i32
+        \\
+        \\export type Output = u8
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.leadingZeros
+        \\}
+    ;
+    const neg_signed_pow2 =
+        \\export type Input = i32
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.isPowerOfTwo
+        \\}
+    ;
+    const neg_u8_bswap =
+        \\export type Input = u8
+        \\
+        \\export type Output = u8
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.byteSwap
+        \\}
+    ;
+    const neg_try_same_u8 =
+        \\export type Input = u8
+        \\
+        \\export type Output = u8?
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.tryU8
+        \\}
+    ;
+    const neg_try_same_u16 =
+        \\export type Input = u16
+        \\
+        \\export type Output = u16?
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.tryU16
+        \\}
+    ;
+    const neg_try_same_u32 =
+        \\export type Input = u32
+        \\
+        \\export type Output = u32?
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.tryU32
+        \\}
+    ;
+    const neg_list_bytes =
+        \\export type Input = u64[]
+        \\
+        \\export type Output = u8[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.bytes
+        \\}
+    ;
+
+    try expectCompileError(allocator, neg_unsigned_abs, "signed");
+    try expectCompileError(allocator, neg_signed_clz, "unsigned");
+    try expectCompileError(allocator, neg_signed_pow2, "unsigned");
+    try expectCompileError(allocator, neg_u8_bswap, "byteSwap");
+    try expectCompileError(allocator, neg_try_same_u8, "wider or signed");
+    try expectCompileError(allocator, neg_try_same_u16, "wider or signed");
+    try expectCompileError(allocator, neg_try_same_u32, "wider or signed");
+    try expectCompileError(allocator, neg_list_bytes, "field access requires an object");
+}
+
+test "Wave B: RX builtin unary property inference and codegen" {
+    const allocator = std.testing.allocator;
+
+    const types_src =
+        \\export enum Color { Red, Green, Blue }
+        \\
+        \\export enum Mode { Fast(u64), Idle }
+        \\
+        \\export type Req = {
+        \\    text: string,
+        \\    count: u64,
+        \\    color: Color,
+        \\    mode: Mode,
+        \\    val: u64,
+        \\    flag: bool,
+        \\    f: f64,
+        \\    s_val: i32,
+        \\    u_val: u32,
+        \\    b_val: u8
+        \\}
+        \\
+        \\export type Res = {
+        \\    trimmed: string,
+        \\    bytes: u8[],
+        \\    ord: u32,
+        \\    cname: string,
+        \\    tag: string,
+        \\    small?: u8,
+        \\    flag_u8: u8,
+        \\    floored: f64,
+        \\    bits: u64
+        \\}
+    ;
+
+    const main_rx =
+        \\<Module>
+        \\    <Type from="types" as="T" />
+        \\
+        \\    <Args in={T.Req} out={T.Res} />
+        \\
+        \\    <If on={$in.text.isNotBlank && $in.count.isPowerOfTwo}>
+        \\        <Return
+        \\            value={{
+        \\                trimmed: $in.text.trimmed,
+        \\                bytes: $in.text.bytes,
+        \\                ord: $in.color.ordinal,
+        \\                cname: $in.color.name,
+        \\                tag: $in.mode.tagName,
+        \\                small: $in.val.tryU8,
+        \\                flag_u8: $in.flag.toU8,
+        \\                floored: $in.f.floor,
+        \\                bits: $in.f.bits
+        \\            }}
+        \\        />
+        \\    </If>
+        \\
+        \\    <Return
+        \\        value={{
+        \\            trimmed: "",
+        \\            bytes: "".bytes,
+        \\            ord: $in.color.ordinal,
+        \\            cname: $in.color.name,
+        \\            tag: $in.mode.tagName,
+        \\            small: $in.val.tryU8,
+        \\            flag_u8: $in.flag.toU8,
+        \\            floored: 0.0,
+        \\            bits: 0
+        \\        }}
+        \\    />
+        \\</Module>
+    ;
+
+    const rx_code = try compileRx(allocator, main_rx, &.{.{ .path = "types.zx", .source = types_src }});
+
+    defer allocator.free(rx_code);
+
+    const runner_code =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "Wave B RX runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    const out = try gen.executeIn(arena.allocator(), .{
+        \\        .text = "  abc ",
+        \\        .count = 8,
+        \\        .color = .Green,
+        \\        .mode = .{ .Fast = 3 },
+        \\        .val = 200,
+        \\        .flag = true,
+        \\        .f = 3.75,
+        \\        .s_val = -1,
+        \\        .u_val = 2,
+        \\        .b_val = 4,
+        \\    });
+        \\    try std.testing.expectEqualStrings("abc", out.trimmed);
+        \\    try std.testing.expectEqualStrings("  abc ", out.bytes);
+        \\    try std.testing.expectEqual(@as(u32, 1), out.ord);
+        \\    try std.testing.expectEqualStrings("Green", out.cname);
+        \\    try std.testing.expectEqualStrings("Fast", out.tag);
+        \\    try std.testing.expectEqual(@as(?u8, 200), out.small);
+        \\    try std.testing.expectEqual(@as(u8, 1), out.flag_u8);
+        \\    try std.testing.expectEqual(@as(f64, 3.0), out.floored);
+        \\    try std.testing.expectEqual(@as(u64, @bitCast(@as(f64, 3.75))), out.bits);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, rx_code, runner_code);
+
+    const rx_neg_clz =
+        \\<Module>
+        \\    <Type from="types" as="T" />
+        \\
+        \\    <Args in={T.Req} out={u8} />
+        \\
+        \\    <Return value={$in.s_val.leadingZeros} />
+        \\</Module>
+    ;
+    const rx_neg_abs =
+        \\<Module>
+        \\    <Type from="types" as="T" />
+        \\
+        \\    <Args in={T.Req} out={u32} />
+        \\
+        \\    <Return value={$in.u_val.abs} />
+        \\</Module>
+    ;
+    const rx_neg_bswap =
+        \\<Module>
+        \\    <Type from="types" as="T" />
+        \\
+        \\    <Args in={T.Req} out={u8} />
+        \\
+        \\    <Return value={$in.b_val.byteSwap} />
+        \\</Module>
+    ;
+    const rx_neg_try =
+        \\<Module>
+        \\    <Type from="types" as="T" />
+        \\
+        \\    <Args in={T.Req} out={u8?} />
+        \\
+        \\    <Return value={$in.b_val.tryU8} />
+        \\</Module>
+    ;
+
+    try expectRxError(allocator, rx_neg_clz, &.{.{ .path = "types.zx", .source = types_src }}, "unsigned");
+    try expectRxError(allocator, rx_neg_abs, &.{.{ .path = "types.zx", .source = types_src }}, "signed");
+    try expectRxError(allocator, rx_neg_bswap, &.{.{ .path = "types.zx", .source = types_src }}, "byteSwap");
+    try expectRxError(allocator, rx_neg_try, &.{.{ .path = "types.zx", .source = types_src }}, "wider or signed");
+}

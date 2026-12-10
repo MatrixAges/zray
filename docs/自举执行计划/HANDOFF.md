@@ -1,7 +1,7 @@
 # Self-Hosting & Carbon Rectification Execution Handoff
 
-> **Updated**: 2026-12-10 (after Wave 265 = **Integer Widening W2 (`docs/zx_integer_widening_plan.md` Phase 2 symmetric binary peer widening + narrowing diagnostics)**: added `integer_mismatch.zx` actionable narrowing/signedness hints across `coerce.zx` & `operators/binary.zx`, `untyped_number.zx` literal-tree preservation + peer mode in `operators/right.zx` / `traversal/binary.zx`, chained LHS fix in `hints/binary.zx`, and symmetric `UnaryOperator.Widen` insertion in `operators/binary.zx` [`PROD_ZIG +0/-0 NET=+0`, `SEED_NET=0`, `unref=0`]; `w265-stage1` `smoke_stage1.py` **`10.43s / 292MB / 10.81MB`** [`STAGE1_SMOKE=PASS`]; `packages/test` `test-integer-widening` + `test-ergonomics` + `ownership-contracts` + `loop-string-copy` + `map-set` + `rx-state-app`, `packages/compiler` `test-rx test`, `packages/cli` `test test-stores`, and `packages/pkgs` all passed)
-> **Promoted Stage0 Generator**: `.zig-cache/verification-tmp/w259-stage3/bin/zxc-bootstrap` (`w259-stage3`, `10.75 MB`, SHA-256 `e134f1d689d614c8c1d7d58fc7d5fbd322a4b71300837331ce87f414c91508d9`, 4-stage `stage2 == stage3 == stage4` fixpoint verified; `w265-stage1` at `.zig-cache/verification-tmp/w265-stage1/bin/zxc-bootstrap`)
+> **Updated**: 2026-12-10 (after Wave 266 = **Ergonomics Wave B (`docs/zx_ergonomics_and_builtin_properties_plan.md` — Unified Builtin Unary Primitives)**: extended `UnaryOperator` `4..31` in `core` [`ir_version 40->41`], added 10 Zig builtins + `builtin_unary_result.zx` + `Use.Borrow` classification in `genz`, implemented ZX/RX builtin unary projections & inference [`fingerprint v102->v103`], and fixed a 3-alloc `types.construction_index` leak in `rx/analysis/project/constraints.zig`; `w266-stage1` `smoke_stage1.py` **`9.80s / 282MB / 10.84MB`** [`STAGE1_SMOKE=PASS`]; `packages/test` 6 suites, `packages/compiler` `test-rx test`, `packages/cli` `test test-stores`, and `packages/pkgs` all passed)
+> **Promoted Stage0 Generator**: `.zig-cache/verification-tmp/w259-stage3/bin/zxc-bootstrap` (`w259-stage3`, `10.75 MB`, SHA-256 `e134f1d689d614c8c1d7d58fc7d5fbd322a4b71300837331ce87f414c91508d9`, 4-stage `stage2 == stage3 == stage4` fixpoint verified; `w266-stage1` at `.zig-cache/verification-tmp/w266-stage1/bin/zxc-bootstrap`)
 > **Execution Mode**: `CODEX_DELEGATION=off` (Antigravity native coordinator + bounded verification via `scripts/run_bounded.py`; manually started `/goal` session has no 45–60m / 120m / 4-compaction / 1200-step limits and must NOT call `relay_goal_session.py`).
 
 ## 1. Current Completion State
@@ -48,20 +48,20 @@
     - Checked `[x]` in `SH2-E`: `packages/genz/src/zx/{loop_copy,string_append,map_runtime}.zig`.
     - Checked `[x]` in `SH4-D` & `SH4-E`: `packages/compiler/src/rx/analysis/inference/` is **100% `.zig`-free**.
 
-## 2. Wave 265 Summary & Verified Metrics
+## 2. Wave 266 Summary & Verified Metrics
 
-- **Scope (`PROD_ZIG +0/-0 NET=+0`, `MAX_SINGLE=+0 <= 50`, `SEED_NET=+0`, `unref=0`)**:
-    - **Diagnostics & Peer Widening (`compiler/src/zx/analysis/analyzer/expressions/`)**: Added `integer_mismatch.zx` actionable narrowing/signedness messages (`coerce.zx` + `operators/binary.zx`), `untyped_number.zx` iterative literal-tree guard + nullable peer expectation (`operators/right.zx`, `traversal/binary.zx`), `hints/binary.zx` integer LHS `expected` bypass (`left >= 2 && left <= 7 ? null : left`) for chained arithmetic, and symmetric `UnaryOperator.Widen` insertion in `operators/binary.zx`.
-    - **Tests**: Extended `packages/test/tests/ergonomics/integer_widening_test.zig` (both operand orders, `id32 < xs.length`, chained `u8 + u16 + u32 + u64`, literal-preservation regressions, `@as` verification, and actionable narrowing/peer diagnostics) and aligned 3 obsolete pre-widening assertions in `packages/compiler/tests/language/operators/invalid_test.zig` + 3 mixed-signedness rejection cases.
-- **Verified Benchmarks & Regressions (`w265-stage1`, `10.81 MB`, `-Doptimize=ReleaseSmall -Dgenerated-partitions=4`)**:
-    - **`smoke_stage1.py`**: `wall=10.43s, max_rss=292MB, bin=10.81MB` (`infer 4717ms, emit 3848ms, write 245ms`), `STAGE1_SMOKE=PASS`.
-    - **Tier 1 Matrix**: `packages/test` (`test-integer-widening`, `test-ergonomics`, `test-ownership-contracts`, `test-loop-string-copy`, `test-map-set`, `test-rx-state-app`), `packages/compiler` (`zig build test-rx test`), `packages/cli` (`zig build test test-stores`), `packages/pkgs` (`zig build`) -> all `exit 0`.
+- **Scope (`core` `ir_version 40->41` + `genz` + `compiler` `fingerprint v102->v103`)**:
+    - **IR & Builtins**: Added 28 `UnaryOperator` variants (`4..31`) in `packages/core`, 10 Zig builtins + structured AST lowering (`builtin_unary_result.zx`) + `Use.Borrow` observation (`placement_observes.zx`) in `packages/genz`, and non-`Negate` guards + `rules/unary_builtin.zx` in `packages/compiler`.
+    - **ZX & RX Builtin Unary Properties**: Implemented `.toF64`/`.tryU8`/`.tryU16`/`.tryU32`/`.abs`/`.leadingZeros`/`.trailingZeros`/`.popCount`/`.byteSwap`/`.isPowerOfTwo` (`IntPopCount(x) == 1`), bool `.toU8`/`.toU64`, float `.isFinite`/`.isInfinite`/`.isInteger`/`.fract`/`.floor`/`.ceil`/`.round`/`.trunc`/`.sqrt`/`.toF64`/`.tryF32`/`.bits`, string `.bytes`/`.trimmed`/`.trimmedStart`/`.trimmedEnd`/`.isBlank`/`.isNotBlank`, enum `.ordinal`/`.name`, tagged union `.tagName`, and error `.name` across ZX & RX, plus `types.construction_index.deinit(backing)` leak fix in `rx/analysis/project/constraints.zig`.
+    - **Tests**: Added 3 Wave B runtime/codegen/negative test blocks in `packages/test/tests/ergonomics/builtin_properties_test.zig` (keeping `stage0` compatibility across all self-hosted sources).
+- **Verified Benchmarks & Regressions (`w266-stage1`, `10.84 MB`, `-Doptimize=ReleaseSmall -Dgenerated-partitions=4`)**:
+    - **`smoke_stage1.py`**: `wall=9.80s, max_rss=282MB, bin=10.84MB` (`infer 4647ms, emit 3858ms, write 273ms`), `STAGE1_SMOKE=PASS`.
+    - **Tier 1 Matrix**: `packages/test` (`test-ergonomics`, `test-integer-widening`, `test-ownership-contracts`, `test-loop-string-copy`, `test-map-set`, `test-rx-state-app`), `packages/compiler` (`zig build test-rx test`), `packages/cli` (`zig build test test-stores`), `packages/pkgs` (`zig build`) -> all `exit 0` (`0` leaks).
 
 ## 3. Next Wave Priority (Next Stage Queue)
 
-1. **`docs/zx_ergonomics_and_builtin_properties_plan.md` Wave B — Unified Builtin Unary Primitive for Remaining Zero-Cost Properties** (Tier 1 feature wave):
-    - Implement unified builtin unary IR + lowering for `.tryU32`/bit ops/float math/string `.bytes`/`.trimmed`/`.isBlank`/enum `.ordinal`/`.name` etc. (checking `docs/zx_integer_widening_plan.md` §7 so deprecated `.toU64`/`.toI64` / `IntWiden*` entries are removed/updated cleanly before implementation, and keeping `stage0` compatibility in self-hosted sources).
-    - Thereafter check whether `zx_union_switch_literals_find_plan.md` (`C1`–`C3`) / `zx_private_helpers_and_walk_plan.md` (`A-1`, `B-1`) / `zx_generators_plan.md` (`G1`) can share the upcoming **merged Tier 2 `stage0` promotion milestone** (`Ergonomics Wave B + Widening W3`), or execute `Ergonomics Wave B + Widening W3` first per §4.
+1. **Merged Tier 2 `stage0` Promotion Milestone OR Pre-Tier-2 Compiler Feature Waves (`docs/zx_integer_widening_plan.md` W3 + `docs/zx_union_switch_literals_find_plan.md` C1–C3 + `docs/zx_private_helpers_and_walk_plan.md` A-1/B-1)**:
+    - Per §4 scheduling, evaluate whether to promote `stage0` immediately (unblocking Ergonomics Wave C `pick`/`omit` switch + E6 shortcut lint + Wave D1/D2) or land the remaining pre-promotion compiler syntax waves (`C1`–`C3`, `A-1`, `B-1`, `G1`) as Tier 1 compiler waves first so everything shares a single clean-cache 3-stage Tier 2 `stage2 == stage3` fixpoint promotion + 3x end-to-end `zray -> bin` cold benchmark.
 
 ## 4. 后续排期 / Next Stage Queue
 

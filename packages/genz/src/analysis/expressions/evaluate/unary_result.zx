@@ -5,6 +5,7 @@ import emptyExpressions from "../../../ast/expressions/empty"
 import { astExpressionCount } from "../../../ast/rows/counts"
 import publishAstRows from "../../../ast/rows/publish"
 import emitUnary from "../../operators/unary"
+import builtinUnaryResult from "./builtin_unary_result"
 import copyResult from "./copy_result"
 import widenResult from "./widen_result"
 
@@ -21,8 +22,22 @@ export default function (in: Input): Output {
         return copyResult(in)
     }
 
-    if (in.operator == UnaryOperator.Widen) {
+    const identity_cast = match in.operator {
+        UnaryOperator.Widen => true,
+        UnaryOperator.FloatWiden => true,
+        UnaryOperator.StringBytes => true,
+        _ => false
+    }
+
+    if (identity_cast) {
         return widenResult(in)
+    }
+
+    if (
+        in.operator != UnaryOperator.Negate &&
+            in.operator != UnaryOperator.Not
+    ) {
+        return builtinUnaryResult(in)
     }
 
     const { writer } = in

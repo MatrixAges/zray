@@ -3,10 +3,16 @@ import appendCollection from "core/expression_table/append/collection"
 import { SequenceKind, ValueKind } from "core/expression_table/append/model"
 import appendSequence from "core/expression_table/append/sequence"
 import appendString from "core/expression_table/append/string"
-import { BinaryOperator, CollectionKind } from "core/expression_table/kinds"
+import appendUnary from "core/expression_table/append/unary"
+import {
+    BinaryOperator,
+    CollectionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
 import { Kind } from "core/type_table/model"
 
 import { Operation } from "../../../../../modules/intrinsic/model"
+import construct from "../../../types/construct"
 import binary from "../../operators/binary"
 import bindings from "../../utilities/bindings"
 import choice from "../../utilities/building/choice"
@@ -16,6 +22,7 @@ import value from "../../utilities/building/value"
 import finish from "../../utilities/finish"
 import literalInt from "./literal_int"
 import sequenceAt from "./sequence_at"
+import unaryEmit from "./unary_emit"
 
 import type { Outcome, Request } from "./model"
 
@@ -364,6 +371,116 @@ export default function (in: Input): Output {
                 bindings: bound.bindings,
                 span: in.span
             })
+        }
+    }
+
+    if (in.type_id == type_id_string) {
+        if (in.name.text == "bytes") {
+            const list_type = construct({
+                state: in.state,
+                span: in.span,
+                candidate: {
+                    kind: Kind.List,
+                    first: type_id_u8,
+                    second: 0,
+                    label: "",
+                    children: [],
+                    fields: {
+                        names: [],
+                        types: []
+                    },
+                    names: []
+                }
+            })
+
+            if (list_type.state.diagnostic.message != "") {
+                return {
+                    handled: true,
+                    result: {
+                        state: list_type.state,
+                        value: 0
+                    }
+                }
+            }
+
+            return unaryEmit({
+                state: list_type.state,
+                target: in.target,
+                type_id: list_type.id,
+                operator: UnaryOperator.StringBytes,
+                span: in.span
+            })
+        }
+
+        const is_trim = (
+            - in.name.text == "trimmed"
+            - or in.name.text == "trimmedStart"
+            - or in.name.text == "trimmedEnd"
+        )
+
+        if (is_trim) {
+            return unaryEmit({
+                state: in.state,
+                target: in.target,
+                type_id: type_id_string,
+                operator: match in.name.text {
+                    "trimmed" => UnaryOperator.StringTrim,
+                    "trimmedStart" => UnaryOperator.StringTrimStart,
+                    _ => UnaryOperator.StringTrimEnd
+                },
+                span: in.span
+            })
+        }
+
+        if (in.name.text == "isBlank" || in.name.text == "isNotBlank") {
+            const trimmed = appendUnary({
+                table: in.state.local.expressions,
+                metadata: {
+                    type_id: type_id_string,
+                    span_start: in.span.start,
+                    span_end: in.span.end
+                },
+                operator: UnaryOperator.StringTrim,
+                operand: in.target
+            })
+
+            const trimmed_state = {
+                ...in.state,
+                local: {
+                    ...in.state.local,
+                    expressions: trimmed.table
+                }
+            }
+
+            const length = value({
+                state: trimmed_state,
+                span: in.span,
+                type_id: type_id_u64,
+                kind: ValueKind.Length,
+                value: trimmed.id
+            })
+
+            const zero = literalInt({
+                state: length.state,
+                type_id: type_id_u64,
+                value: 0,
+                negative: false,
+                span: in.span
+            })
+
+            return {
+                handled: true,
+                result: binary({
+                    state: zero.state,
+                    operator: match {
+                        in.name.text == "isBlank" => BinaryOperator.Equal,
+                        _ => BinaryOperator.Greater
+                    },
+                    left: length.value,
+                    right: zero.value,
+                    span: in.span
+                })
+            }
         }
     }
 

@@ -1,7 +1,7 @@
 import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 
 import maximum from "../../analyzer/expressions/numbers/maximum"
-import { message_negation_overflow } from "../const"
+import { message_closed_scalar, message_negation_overflow } from "../const"
 
 import type { Value, Result } from "./model"
 
@@ -40,6 +40,13 @@ export default function (in: Input): Output {
                 boolean: !value.boolean
             },
             message: ""
+        }
+    }
+
+    if (in.operator != UnaryOperator.Negate) {
+        return {
+            value,
+            message: message_closed_scalar
         }
     }
 

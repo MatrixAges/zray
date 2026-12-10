@@ -1,0 +1,43 @@
+import appendUnary from "core/expression_table/append/unary"
+
+import type { UnaryOperator } from "core/expression_table/kinds"
+import type { Span } from "../../../../../frontend/lexer/token_model"
+import type { Prepared } from "../../../model"
+import type { Outcome } from "./model"
+
+export type Input = {
+    state: Prepared,
+    target: u32,
+    type_id: u32,
+    operator: UnaryOperator,
+    span: Span
+}
+
+export type Output = Outcome
+
+export default function (in: Input): Output {
+    const result = appendUnary({
+        table: in.state.local.expressions,
+        metadata: {
+            type_id: in.type_id,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        operator: in.operator,
+        operand: in.target
+    })
+
+    return {
+        handled: true,
+        result: {
+            state: {
+                ...in.state,
+                local: {
+                    ...in.state.local,
+                    expressions: result.table
+                }
+            },
+            value: result.id
+        }
+    }
+}

@@ -1,0 +1,162 @@
+import integers from "std:integer"
+import { UnaryOperator } from "core/expression_table/kinds"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { Numeric } from "./model"
+import numeric from "./numeric"
+
+import type { Table } from "core/type_table/model"
+
+export type Input = {
+    operator: UnaryOperator,
+    operand_type: u32,
+    result_type: u32,
+    table: Table
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const src = in.operand_type
+    const dst = in.result_type
+    const src_num = numeric(src)
+    const dst_num = numeric(dst)
+    const src_row = integers.widen(src)
+    const dst_row = integers.widen(dst)
+    const src_kind = kind(in.table.kinds[src_row])
+    const dst_kind = kind(in.table.kinds[dst_row])
+
+    const src_int = src_num == Numeric.Integer || src_num == Numeric.Signed
+    const src_unsigned = src_num == Numeric.Integer
+    const src_signed = src_num == Numeric.Signed
+    const src_float = src_num == Numeric.Float
+
+    if (in.operator == UnaryOperator.IntToF64) {
+        return src_int && dst == 9
+    }
+
+    const is_try = match in.operator {
+        UnaryOperator.IntTryU8 => true,
+        UnaryOperator.IntTryU16 => true,
+        UnaryOperator.IntTryU32 => true,
+        _ => false
+    }
+
+    if (is_try) {
+        const dst_inner: u32 = match in.operator {
+            UnaryOperator.IntTryU8 => 2,
+            UnaryOperator.IntTryU16 => 3,
+            _ => 4
+        }
+
+        const src_valid = src_int && (dst_inner >= src ? src >= 6 : true)
+
+        return src_valid &&
+            dst_kind == Kind.Optional &&
+            in.table.first[dst_row] == dst_inner
+    }
+
+    if (in.operator == UnaryOperator.Abs) {
+        if (src_float) {
+            return dst == src
+        }
+
+        return match src {
+            6 => dst == 4,
+            7 => dst == 5,
+            _ => false
+        }
+    }
+
+    const is_bit_count = match in.operator {
+        UnaryOperator.IntClz => true,
+        UnaryOperator.IntCtz => true,
+        UnaryOperator.IntPopCount => true,
+        _ => false
+    }
+
+    if (is_bit_count) {
+        return src_unsigned && dst == 2
+    }
+
+    if (in.operator == UnaryOperator.IntByteSwap) {
+        return src_unsigned && src >= 3 && dst == src
+    }
+
+    if (in.operator == UnaryOperator.IntIsPowerOfTwo) {
+        return src_unsigned && dst == 1
+    }
+
+    if (
+        in.operator == UnaryOperator.FloatIsFinite ||
+            in.operator == UnaryOperator.FloatIsInfinite
+    ) {
+        return src_float && dst == 1
+    }
+
+    const float_same = match in.operator {
+        UnaryOperator.FloatFloor => true,
+        UnaryOperator.FloatCeil => true,
+        UnaryOperator.FloatRound => true,
+        UnaryOperator.FloatTrunc => true,
+        UnaryOperator.FloatSqrt => true,
+        _ => false
+    }
+
+    if (float_same) {
+        return src_float && dst == src
+    }
+
+    if (in.operator == UnaryOperator.FloatWiden) {
+        return src_float && dst == 9
+    }
+
+    if (in.operator == UnaryOperator.FloatNarrow) {
+        return src_float && dst == 8
+    }
+
+    if (in.operator == UnaryOperator.FloatBits) {
+        return match src {
+            8 => dst == 4,
+            9 => dst == 5,
+            _ => false
+        }
+    }
+
+    if (in.operator == UnaryOperator.BoolToInt) {
+        return src == 1 && (dst == 2 || dst == 5)
+    }
+
+    if (in.operator == UnaryOperator.StringBytes) {
+        return src == 10 && dst_kind == Kind.List && in.table.first[dst_row] == 2
+    }
+
+    const string_trim = match in.operator {
+        UnaryOperator.StringTrim => true,
+        UnaryOperator.StringTrimStart => true,
+        UnaryOperator.StringTrimEnd => true,
+        _ => false
+    }
+
+    if (string_trim) {
+        return src == 10 && dst == 10
+    }
+
+    if (in.operator == UnaryOperator.EnumOrdinal) {
+        return src_kind == Kind.Enumeration && dst == 4
+    }
+
+    if (in.operator == UnaryOperator.TagName) {
+        return (src_kind == Kind.Enumeration || src_kind == Kind.TaggedUnion) &&
+            dst == 10
+    }
+
+    if (in.operator == UnaryOperator.ErrorName) {
+        return src_kind == Kind.ErrorSet && dst == 10
+    }
+
+    const dummy = dst_num == Numeric.Other || src_signed
+
+    return dummy && false
+}

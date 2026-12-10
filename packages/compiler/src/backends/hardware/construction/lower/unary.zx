@@ -137,6 +137,18 @@ export default function (in: Input): Output {
         }
     }
 
+    if (op != UnaryOperator.Negate) {
+        return {
+            state: {
+                ...state,
+                valid: false,
+                message: "unsupported unary builtin in hardware lowering"
+            },
+            value: 0,
+            safe: 0
+        }
+    }
+
     const width = state.builder.nodes[integers.widen(v.node)].node.width
 
     const neg_node = unary({

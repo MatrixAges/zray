@@ -67,6 +67,18 @@ export default function (in: Input): Output {
         })
     }
 
+    if (op != UnaryOperator.Not && op != UnaryOperator.Negate) {
+        return {
+            state: {
+                ...state,
+                failed: true,
+                contract_error: false,
+                message: unsupported_message
+            },
+            eval: operand
+        }
+    }
+
     const type_id = exprs.types[row]
     const trow = integers.widen(type_id)
 

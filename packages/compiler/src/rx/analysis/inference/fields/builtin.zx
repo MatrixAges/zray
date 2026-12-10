@@ -1,11 +1,15 @@
 import {
+    kind_enumeration,
+    kind_error_set,
     kind_list,
     kind_object,
     kind_optional,
+    kind_tagged_union,
     kind_tuple,
     scalar_bool,
     scalar_f64,
     scalar_string,
+    scalar_u32,
     scalar_u8,
     scalar_u64
 } from "core/type_table/const"
@@ -199,6 +203,48 @@ export default function (in: Input): Output {
         }
 
         return null
+    }
+
+    if (in.kind == Kind.Known && in.type_kind == kind_enumeration) {
+        if (in.name == "ordinal") {
+            return {
+                route: Route.KnownMember,
+                value: scalar_u32
+            }
+        }
+
+        if (in.name == "name") {
+            return {
+                route: Route.KnownMember,
+                value: scalar_string
+            }
+        }
+
+        return null
+    }
+
+    const is_union_tag =
+        in.kind == Kind.Known &&
+        in.type_kind == kind_tagged_union &&
+        in.name == "tagName"
+
+    if (is_union_tag) {
+        return {
+            route: Route.KnownMember,
+            value: scalar_string
+        }
+    }
+
+    const is_error_name =
+        in.kind == Kind.Known &&
+        in.type_kind == kind_error_set &&
+        in.name == "name"
+
+    if (is_error_name) {
+        return {
+            route: Route.KnownMember,
+            value: scalar_string
+        }
     }
 
     const seq = builtinSeq(in)

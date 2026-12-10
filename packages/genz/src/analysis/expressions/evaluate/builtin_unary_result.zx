@@ -1,0 +1,241 @@
+import { AstPayloadOwnership } from "ast_rows"
+import { UnaryOperator } from "core/expression_table/kinds"
+import { requireAllocation } from "memory"
+
+import address from "../../../ast/context/address"
+import builtin from "../../../ast/context/builtin"
+import call from "../../../ast/context/call"
+import importPath from "../../../ast/context/import_path"
+import initialize from "../../../ast/context/initialize"
+import primitive from "../../../ast/context/primitive"
+import astOrigin from "../../../ast/rows/origin"
+import publishAstRows from "../../../ast/rows/publish"
+import {
+    ExpressionsBuiltinName,
+    ExpressionsPrimitive
+} from "../../../printer/model/expressions"
+
+import type { Unary } from "./operator"
+
+export type Input = Unary.Omit("operand") & {
+    value: u32
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const { writer } = in
+
+    const origin = astOrigin(writer)
+
+    const missing_builtin: ExpressionsBuiltinName? = null
+
+    const builtin_op: ExpressionsBuiltinName? = match in.operator {
+        UnaryOperator.IntToF64 => ExpressionsBuiltinName.FloatFromInt,
+        UnaryOperator.Abs => ExpressionsBuiltinName.Abs,
+        UnaryOperator.IntClz => ExpressionsBuiltinName.Clz,
+        UnaryOperator.IntCtz => ExpressionsBuiltinName.Ctz,
+        UnaryOperator.IntPopCount => ExpressionsBuiltinName.PopCount,
+        UnaryOperator.IntByteSwap => ExpressionsBuiltinName.ByteSwap,
+        UnaryOperator.FloatFloor => ExpressionsBuiltinName.Floor,
+        UnaryOperator.FloatCeil => ExpressionsBuiltinName.Ceil,
+        UnaryOperator.FloatRound => ExpressionsBuiltinName.Round,
+        UnaryOperator.FloatTrunc => ExpressionsBuiltinName.Trunc,
+        UnaryOperator.FloatSqrt => ExpressionsBuiltinName.Sqrt,
+        UnaryOperator.FloatNarrow => ExpressionsBuiltinName.FloatCast,
+        UnaryOperator.FloatBits => ExpressionsBuiltinName.BitCast,
+        UnaryOperator.BoolToInt => ExpressionsBuiltinName.IntFromBool,
+        UnaryOperator.EnumOrdinal => ExpressionsBuiltinName.IntFromEnum,
+        UnaryOperator.TagName => ExpressionsBuiltinName.TagName,
+        UnaryOperator.ErrorName => ExpressionsBuiltinName.ErrorName,
+        _ => missing_builtin
+    }
+
+    if (builtin_op != null) {
+        const inner = builtin({
+            state: initialize(origin),
+            name: builtin_op,
+            arguments: [in.value]
+        })
+
+        const cast = builtin({
+            state: inner.state,
+            name: ExpressionsBuiltinName.As,
+            arguments: [
+                in.type_expr,
+                inner.id
+            ]
+        })
+
+        requireAllocation(cast.state.valid)
+
+        const published = publishAstRows([
+            writer,
+            {
+                expression: {
+                    source: cast.state.expressions,
+                    forms: cast.state.forms,
+                    ownership: AstPayloadOwnership.Owned
+                }
+            }
+        ])
+
+        return cast.id
+    }
+
+    const is_math_unary = match in.operator {
+        UnaryOperator.IntIsPowerOfTwo => true,
+        UnaryOperator.FloatIsFinite => true,
+        UnaryOperator.FloatIsInfinite => true,
+        _ => false
+    }
+
+    if (is_math_unary) {
+        const fn_name = match in.operator {
+            UnaryOperator.IntIsPowerOfTwo => "isPowerOfTwo",
+            UnaryOperator.FloatIsFinite => "isFinite",
+            _ => "isInf"
+        }
+
+        const callee = importPath({
+            state: initialize(origin),
+            module: "std",
+            path: [
+                "math",
+                fn_name
+            ]
+        })
+
+        const invoked = call({
+            state: callee.state,
+            callee: callee.id,
+            arguments: [in.value],
+            fallible: false
+        })
+
+        requireAllocation(invoked.state.valid)
+
+        const published = publishAstRows([
+            writer,
+            {
+                expression: {
+                    source: invoked.state.expressions,
+                    forms: invoked.state.forms,
+                    ownership: AstPayloadOwnership.Owned
+                }
+            }
+        ])
+
+        return invoked.id
+    }
+
+    const missing_prim: ExpressionsPrimitive? = null
+
+    const try_prim: ExpressionsPrimitive? = match in.operator {
+        UnaryOperator.IntTryU8 => ExpressionsPrimitive.U8,
+        UnaryOperator.IntTryU16 => ExpressionsPrimitive.U16,
+        UnaryOperator.IntTryU32 => ExpressionsPrimitive.U32,
+        _ => missing_prim
+    }
+
+    if (try_prim != null) {
+        const callee = importPath({
+            state: initialize(origin),
+            module: "std",
+            path: [
+                "math",
+                "cast"
+            ]
+        })
+
+        const target_type = primitive({
+            state: callee.state,
+            value: try_prim
+        })
+
+        const invoked = call({
+            state: target_type.state,
+            callee: callee.id,
+            arguments: [
+                target_type.id,
+                in.value
+            ],
+            fallible: false
+        })
+
+        requireAllocation(invoked.state.valid)
+
+        const published = publishAstRows([
+            writer,
+            {
+                expression: {
+                    source: invoked.state.expressions,
+                    forms: invoked.state.forms,
+                    ownership: AstPayloadOwnership.Owned
+                }
+            }
+        ])
+
+        return invoked.id
+    }
+
+    const trim_fn = match in.operator {
+        UnaryOperator.StringTrim => "trim",
+        UnaryOperator.StringTrimStart => "trimStart",
+        _ => "trimEnd"
+    }
+
+    const callee = importPath({
+        state: initialize(origin),
+        module: "std",
+        path: [
+            "mem",
+            trim_fn
+        ]
+    })
+
+    const byte_type = primitive({
+        state: callee.state,
+        value: ExpressionsPrimitive.U8
+    })
+
+    const ws = importPath({
+        state: byte_type.state,
+        module: "std",
+        path: [
+            "ascii",
+            "whitespace"
+        ]
+    })
+
+    const ws_ptr = address({
+        state: ws.state,
+        value: ws.id
+    })
+
+    const invoked = call({
+        state: ws_ptr.state,
+        callee: callee.id,
+        arguments: [
+            byte_type.id,
+            in.value,
+            ws_ptr.id
+        ],
+        fallible: false
+    })
+
+    requireAllocation(invoked.state.valid)
+
+    const published = publishAstRows([
+        writer,
+        {
+            expression: {
+                source: invoked.state.expressions,
+                forms: invoked.state.forms,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
+    ])
+
+    return invoked.id
+}

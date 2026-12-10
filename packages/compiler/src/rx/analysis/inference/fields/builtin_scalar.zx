@@ -4,11 +4,17 @@ import {
     scalar_f32,
     scalar_f64,
     scalar_i32,
-    scalar_u8
+    scalar_u8,
+    scalar_u16,
+    scalar_u32,
+    scalar_u64
 } from "core/type_table/const"
 
 import {
-    signed_only_message
+    byteswap_only_message,
+    narrow_try_message,
+    signed_only_message,
+    unsigned_only_message
 } from "../../../../zx/analysis/analyzer/expressions/projections/builtin/const"
 import { Kind } from "../unification/model"
 import { Route } from "./model"
@@ -34,6 +40,20 @@ export default function (in: Input): Output {
             }
         }
 
+        if (in.name == "toU8") {
+            return {
+                route: Route.KnownMember,
+                value: scalar_u8
+            }
+        }
+
+        if (in.name == "toU64") {
+            return {
+                route: Route.KnownMember,
+                value: scalar_u64
+            }
+        }
+
         return null
     }
 
@@ -43,6 +63,7 @@ export default function (in: Input): Output {
 
     const is_float = sid == scalar_f32 || sid == scalar_f64
     const is_signed = sid >= scalar_i32
+    const is_unsigned = !is_float && !is_signed
 
     const zero_check = match in.name {
         "isZero" => true,
@@ -86,15 +107,6 @@ export default function (in: Input): Output {
         }
     }
 
-    const is_nan = is_float && (in.name == "isNaN" || in.name == "isNotNaN")
-
-    if (is_nan) {
-        return {
-            route: Route.KnownMember,
-            value: scalar_bool
-        }
-    }
-
     if (in.name == "sign") {
         if (!is_signed) {
             return {
@@ -108,6 +120,160 @@ export default function (in: Input): Output {
             route: Route.KnownMember,
             value: is_float ? in.argument : scalar_i32
         }
+    }
+
+    if (in.name == "abs") {
+        if (!is_signed) {
+            return {
+                route: Route.Reject,
+                value: 0,
+                message: signed_only_message
+            }
+        }
+
+        if (is_float) {
+            return {
+                route: Route.KnownMember,
+                value: sid
+            }
+        }
+
+        return {
+            route: Route.KnownMember,
+            value: sid == scalar_i32 ? scalar_u32 : scalar_u64
+        }
+    }
+
+    if (!is_float) {
+        if (in.name == "toF64") {
+            return {
+                route: Route.KnownMember,
+                value: scalar_f64
+            }
+        }
+
+        const is_try = (
+            - in.name == "tryU8"
+            - or in.name == "tryU16"
+            - or in.name == "tryU32"
+        )
+
+        if (is_try) {
+            const inner_id: u32 = match in.name {
+                "tryU8" => scalar_u8,
+                "tryU16" => scalar_u16,
+                _ => scalar_u32
+            }
+
+            const valid_src = inner_id >= sid ? is_signed : true
+
+            if (!valid_src) {
+                return {
+                    route: Route.Reject,
+                    value: 0,
+                    message: narrow_try_message
+                }
+            }
+
+            return {
+                route: Route.WrapKnownOptional,
+                value: inner_id
+            }
+        }
+
+        const bit_count = (
+            - in.name == "leadingZeros"
+            - or in.name == "trailingZeros"
+            - or in.name == "onesCount"
+        )
+
+        if (bit_count || in.name == "isPowerOfTwo") {
+            if (!is_unsigned) {
+                return {
+                    route: Route.Reject,
+                    value: 0,
+                    message: unsigned_only_message
+                }
+            }
+
+            return {
+                route: Route.KnownMember,
+                value: in.name == "isPowerOfTwo" ? scalar_bool : scalar_u8
+            }
+        }
+
+        if (in.name == "byteSwap") {
+            if (!is_unsigned || sid < scalar_u16) {
+                return {
+                    route: Route.Reject,
+                    value: 0,
+                    message: byteswap_only_message
+                }
+            }
+
+            return {
+                route: Route.KnownMember,
+                value: sid
+            }
+        }
+    }
+
+    if (is_float) {
+        const float_bool = match in.name {
+            "isNaN" => true,
+            "isNotNaN" => true,
+            "isFinite" => true,
+            "isInfinite" => true,
+            "isInteger" => true,
+            _ => false
+        }
+
+        if (float_bool) {
+            return {
+                route: Route.KnownMember,
+                value: scalar_bool
+            }
+        }
+
+        const float_same = match in.name {
+            "floor" => true,
+            "ceil" => true,
+            "round" => true,
+            "trunc" => true,
+            "fract" => true,
+            "sqrt" => true,
+            _ => false
+        }
+
+        if (float_same) {
+            return {
+                route: Route.KnownMember,
+                value: sid
+            }
+        }
+
+        if (in.name == "toF64") {
+            return {
+                route: Route.KnownMember,
+                value: scalar_f64
+            }
+        }
+
+        if (in.name == "toF32") {
+            return {
+                route: Route.KnownMember,
+                value: scalar_f32
+            }
+        }
+
+        if (in.name == "bits") {
+            return {
+                route: Route.KnownMember,
+                value: sid == scalar_f32 ? scalar_u32 : scalar_u64
+            }
+        }
+
+        return null
     }
 
     if (sid != scalar_u8) {

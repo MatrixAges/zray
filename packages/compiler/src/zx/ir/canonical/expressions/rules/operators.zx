@@ -14,6 +14,7 @@ import comparable from "./comparable"
 import { Numeric } from "./model"
 import numeric from "./numeric"
 import typed from "./typed"
+import unaryBuiltin from "./unary_builtin"
 
 import type { Check } from "./model"
 
@@ -34,6 +35,24 @@ export default function (in: Input): Output {
             return operand_index < context.index && widens({
                 from: expressions.types[operand_index],
                 to: in.type_id
+            })
+        }
+
+        const standard_unary = match op {
+            UnaryOperator.Negate => true,
+            UnaryOperator.Not => true,
+            UnaryOperator.Copy => true,
+            _ => false
+        }
+
+        if (!standard_unary) {
+            const operand_index = integers.widen(expressions.lhs[in.payload])
+
+            return operand_index < context.index && unaryBuiltin({
+                operator: op,
+                operand_type: expressions.types[operand_index],
+                result_type: in.type_id,
+                table: context.table
             })
         }
 

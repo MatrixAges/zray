@@ -35,6 +35,12 @@ export default function (in: Input): Output {
         }
     }
 
+    if (op != UnaryOperator.Not && op != UnaryOperator.Negate) {
+        return {
+            diagnostic: unsupported_message
+        }
+    }
+
     const type_row = integers.widen(type_id)
 
     const width = match kind(types.kinds[type_row]) {

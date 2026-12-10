@@ -1,0 +1,33 @@
+import { Kind } from "../unification/model"
+import addNode from "./add_node"
+
+import type { SpanSite } from "../solve/span_site"
+import type { Output as Result } from "./field_mod"
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    payload: u32,
+    site: SpanSite
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const empty: u32[] = []
+
+    const created = addNode([
+        in.state,
+        {
+            kind: Kind.List,
+            argument: in.payload,
+            members: empty
+        },
+        in.site
+    ])
+
+    return {
+        state: created.state,
+        value: created.id
+    }
+}

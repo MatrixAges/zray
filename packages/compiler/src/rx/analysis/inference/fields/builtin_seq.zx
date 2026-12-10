@@ -80,6 +80,35 @@ export default function (in: Input): Output {
         }
     }
 
+    if (is_known_string) {
+        if (in.name == "bytes") {
+            return {
+                route: Route.WrapKnownList,
+                value: scalar_u8
+            }
+        }
+
+        const is_trim = (
+            - in.name == "trimmed"
+            - or in.name == "trimmedStart"
+            - or in.name == "trimmedEnd"
+        )
+
+        if (is_trim) {
+            return {
+                route: Route.KnownMember,
+                value: scalar_string
+            }
+        }
+
+        if (in.name == "isBlank" || in.name == "isNotBlank") {
+            return {
+                route: Route.KnownMember,
+                value: scalar_bool
+            }
+        }
+    }
+
     const seq_elem = match in.name {
         "first" => true,
         "second" => true,

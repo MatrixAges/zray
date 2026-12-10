@@ -14,9 +14,11 @@ import bindings from "../../utilities/bindings"
 import zero from "../../utilities/building/zero"
 import finish from "../../utilities/finish"
 import byte from "./byte"
+import byteName from "./byte_name"
 import { signed_only_message, type_code } from "./const"
 import literalInt from "./literal_int"
 import reject from "./reject"
+import scalarBuiltin from "./scalar_builtin"
 import sign from "./sign"
 
 import type { Outcome, Request } from "./model"
@@ -26,14 +28,6 @@ export type Input = Request
 export type Output = Outcome
 
 export default function (in: Input): Output {
-    const unhandled: Outcome = {
-        handled: false,
-        result: {
-            state: in.state,
-            value: 0
-        }
-    }
-
     if (in.type_id == type_id_bool) {
         if (in.name.text == "not") {
             return {
@@ -47,11 +41,17 @@ export default function (in: Input): Output {
             }
         }
 
-        return unhandled
+        return scalarBuiltin(in)
     }
 
     if (in.type_id < type_id_u8 || in.type_id > type_id_f64) {
-        return unhandled
+        return {
+            handled: false,
+            result: {
+                state: in.state,
+                value: 0
+            }
+        }
     }
 
     const is_float = in.type_id == type_id_f32 || in.type_id == type_id_f64
@@ -228,9 +228,9 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.type_id == type_id_u8) {
+    if (in.type_id == type_id_u8 && byteName(in.name.text)) {
         return byte(in)
     }
 
-    return unhandled
+    return scalarBuiltin(in)
 }

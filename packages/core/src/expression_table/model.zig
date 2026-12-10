@@ -204,7 +204,7 @@ pub const Validation = struct {
                     continue;
                 },
                 .Unary => {
-                    if (rhs > @backingInt(UnaryOperator.Widen)) return false;
+                    if (rhs > @backingInt(UnaryOperator.ErrorName)) return false;
 
                     continue;
                 },

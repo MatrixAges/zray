@@ -8,6 +8,7 @@ import optional from "./optional"
 import reject from "./reject"
 import scalar from "./scalar"
 import sequence from "./sequence"
+import tagged from "./tagged"
 import tuple from "./tuple"
 
 import type { Span } from "../../../../../frontend/lexer/token_model"
@@ -57,6 +58,13 @@ export default function (in: Input): Output {
         })
     }
 
+    const is_tagged = match type_row.kind {
+        Kind.Enumeration => true,
+        Kind.TaggedUnion => true,
+        Kind.ErrorSet => true,
+        _ => false
+    }
+
     const is_sequence = (
         - type_id == type_id_string
         - or type_row.kind == Kind.List
@@ -74,6 +82,14 @@ export default function (in: Input): Output {
             span: in.span
         }),
         type_row.kind == Kind.Tuple => tuple({
+            state: in.state,
+            target: in.target,
+            type_id,
+            type_row,
+            name: in.name,
+            span: in.span
+        }),
+        is_tagged => tagged({
             state: in.state,
             target: in.target,
             type_id,

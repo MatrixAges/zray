@@ -1,0 +1,468 @@
+import {
+    type_id_bool,
+    type_id_f32,
+    type_id_f64,
+    type_id_i32,
+    type_id_u8,
+    type_id_u16,
+    type_id_u32,
+    type_id_u64
+} from "core/const"
+import appendUnary from "core/expression_table/append/unary"
+import { BinaryOperator, UnaryOperator } from "core/expression_table/kinds"
+
+import { Operation } from "../../../../../modules/intrinsic/model"
+import binary from "../../operators/binary"
+import bindings from "../../utilities/bindings"
+import optional from "../../utilities/building/optional"
+import finish from "../../utilities/finish"
+import {
+    byteswap_only_message,
+    narrow_try_message,
+    signed_only_message,
+    type_code,
+    unsigned_only_message
+} from "./const"
+import literalInt from "./literal_int"
+import reject from "./reject"
+import unaryEmit from "./unary_emit"
+
+import type { Outcome, Request } from "./model"
+
+export type Input = Request
+
+export type Output = Outcome
+
+export default function (in: Input): Output {
+    if (in.type_id == type_id_bool) {
+        if (in.name.text == "toU8") {
+            return unaryEmit({
+                state: in.state,
+                target: in.target,
+                type_id: type_id_u8,
+                operator: UnaryOperator.BoolToInt,
+                span: in.span
+            })
+        }
+
+        if (in.name.text == "toU64") {
+            return unaryEmit({
+                state: in.state,
+                target: in.target,
+                type_id: type_id_u64,
+                operator: UnaryOperator.BoolToInt,
+                span: in.span
+            })
+        }
+
+        return {
+            handled: false,
+            result: {
+                state: in.state,
+                value: 0
+            }
+        }
+    }
+
+    if (in.type_id < type_id_u8 || in.type_id > type_id_f64) {
+        return {
+            handled: false,
+            result: {
+                state: in.state,
+                value: 0
+            }
+        }
+    }
+
+    const is_float = in.type_id == type_id_f32 || in.type_id == type_id_f64
+    const is_signed = in.type_id >= type_id_i32
+    const is_unsigned = !is_float && !is_signed
+
+    if (!is_float) {
+        if (in.name.text == "toF64") {
+            return unaryEmit({
+                state: in.state,
+                target: in.target,
+                type_id: type_id_f64,
+                operator: UnaryOperator.IntToF64,
+                span: in.span
+            })
+        }
+
+        const is_try = (
+            - in.name.text == "tryU8"
+            - or in.name.text == "tryU16"
+            - or in.name.text == "tryU32"
+        )
+
+        if (is_try) {
+            const inner_id: u32 = match in.name.text {
+                "tryU8" => type_id_u8,
+                "tryU16" => type_id_u16,
+                _ => type_id_u32
+            }
+
+            const valid_src = inner_id >= in.type_id ? is_signed : true
+
+            if (!valid_src) {
+                return reject({
+                    state: in.state,
+                    code: type_code,
+                    message: narrow_try_message,
+                    start: in.name.start,
+                    end: in.name.end
+                })
+            }
+
+            const wrapped = optional({
+                state: in.state,
+                type_id: inner_id,
+                span: in.span
+            })
+
+            if (wrapped.state.diagnostic.message != "") {
+                return {
+                    handled: true,
+                    result: {
+                        state: wrapped.state,
+                        value: 0
+                    }
+                }
+            }
+
+            const try_op = match in.name.text {
+                "tryU8" => UnaryOperator.IntTryU8,
+                "tryU16" => UnaryOperator.IntTryU16,
+                _ => UnaryOperator.IntTryU32
+            }
+
+            return unaryEmit({
+                state: wrapped.state,
+                target: in.target,
+                type_id: wrapped.id,
+                operator: try_op,
+                span: in.span
+            })
+        }
+
+        if (in.name.text == "abs") {
+            if (!is_signed) {
+                return reject({
+                    state: in.state,
+                    code: type_code,
+                    message: signed_only_message,
+                    start: in.name.start,
+                    end: in.name.end
+                })
+            }
+
+            return unaryEmit({
+                state: in.state,
+                target: in.target,
+                type_id: in.type_id == type_id_i32 ? type_id_u32 : type_id_u64,
+                operator: UnaryOperator.Abs,
+                span: in.span
+            })
+        }
+
+        const bit_op = match in.name.text {
+            "leadingZeros" => true,
+            "trailingZeros" => true,
+            "onesCount" => true,
+            _ => false
+        }
+
+        if (bit_op) {
+            if (!is_unsigned) {
+                return reject({
+                    state: in.state,
+                    code: type_code,
+                    message: unsigned_only_message,
+                    start: in.name.start,
+                    end: in.name.end
+                })
+            }
+
+            return unaryEmit({
+                state: in.state,
+                target: in.target,
+                type_id: type_id_u8,
+                operator: match in.name.text {
+                    "leadingZeros" => UnaryOperator.IntClz,
+                    "trailingZeros" => UnaryOperator.IntCtz,
+                    _ => UnaryOperator.IntPopCount
+                },
+                span: in.span
+            })
+        }
+
+        if (in.name.text == "byteSwap") {
+            if (!is_unsigned || in.type_id < type_id_u16) {
+                return reject({
+                    state: in.state,
+                    code: type_code,
+                    message: byteswap_only_message,
+                    start: in.name.start,
+                    end: in.name.end
+                })
+            }
+
+            return unaryEmit({
+                state: in.state,
+                target: in.target,
+                type_id: in.type_id,
+                operator: UnaryOperator.IntByteSwap,
+                span: in.span
+            })
+        }
+
+        if (in.name.text == "isPowerOfTwo") {
+            if (!is_unsigned) {
+                return reject({
+                    state: in.state,
+                    code: type_code,
+                    message: unsigned_only_message,
+                    start: in.name.start,
+                    end: in.name.end
+                })
+            }
+
+            const pop = appendUnary({
+                table: in.state.local.expressions,
+                metadata: {
+                    type_id: type_id_u8,
+                    span_start: in.span.start,
+                    span_end: in.span.end
+                },
+                operator: UnaryOperator.IntPopCount,
+                operand: in.target
+            })
+
+            const pop_state = {
+                ...in.state,
+                local: {
+                    ...in.state.local,
+                    expressions: pop.table
+                }
+            }
+
+            const one = literalInt({
+                state: pop_state,
+                type_id: type_id_u8,
+                value: 1,
+                negative: false,
+                span: in.span
+            })
+
+            return {
+                handled: true,
+                result: binary({
+                    state: one.state,
+                    operator: BinaryOperator.Equal,
+                    left: pop.id,
+                    right: one.value,
+                    span: in.span
+                })
+            }
+        }
+
+        return {
+            handled: false,
+            result: {
+                state: in.state,
+                value: 0
+            }
+        }
+    }
+
+    if (in.name.text == "isFinite" || in.name.text == "isInfinite") {
+        return unaryEmit({
+            state: in.state,
+            target: in.target,
+            type_id: type_id_bool,
+            operator: match {
+                in.name.text == "isFinite" => UnaryOperator.FloatIsFinite,
+                _ => UnaryOperator.FloatIsInfinite
+            },
+            span: in.span
+        })
+    }
+
+    if (in.name.text == "isInteger") {
+        const bound = bindings({
+            state: in.state,
+            operation: Operation.Head,
+            values: [in.target],
+            span: in.span
+        })
+
+        const source = bound.values[0]
+
+        const finite = appendUnary({
+            table: bound.state.local.expressions,
+            metadata: {
+                type_id: type_id_bool,
+                span_start: in.span.start,
+                span_end: in.span.end
+            },
+            operator: UnaryOperator.FloatIsFinite,
+            operand: source
+        })
+
+        const trunc = appendUnary({
+            table: finite.table,
+            metadata: {
+                type_id: in.type_id,
+                span_start: in.span.start,
+                span_end: in.span.end
+            },
+            operator: UnaryOperator.FloatTrunc,
+            operand: source
+        })
+
+        const trunc_state = {
+            ...bound.state,
+            local: {
+                ...bound.state.local,
+                expressions: trunc.table
+            }
+        }
+
+        const eq = binary({
+            state: trunc_state,
+            operator: BinaryOperator.Equal,
+            left: trunc.id,
+            right: source,
+            span: in.span
+        })
+
+        const combined = binary({
+            state: eq.state,
+            operator: BinaryOperator.LogicalAnd,
+            left: finite.id,
+            right: eq.value,
+            span: in.span
+        })
+
+        return {
+            handled: true,
+            result: finish({
+                result: combined,
+                bindings: bound.bindings,
+                span: in.span
+            })
+        }
+    }
+
+    if (in.name.text == "fract") {
+        const bound = bindings({
+            state: in.state,
+            operation: Operation.Head,
+            values: [in.target],
+            span: in.span
+        })
+
+        const source = bound.values[0]
+
+        const trunc = appendUnary({
+            table: bound.state.local.expressions,
+            metadata: {
+                type_id: in.type_id,
+                span_start: in.span.start,
+                span_end: in.span.end
+            },
+            operator: UnaryOperator.FloatTrunc,
+            operand: source
+        })
+
+        const trunc_state = {
+            ...bound.state,
+            local: {
+                ...bound.state.local,
+                expressions: trunc.table
+            }
+        }
+
+        const sub = binary({
+            state: trunc_state,
+            operator: BinaryOperator.Subtract,
+            left: source,
+            right: trunc.id,
+            span: in.span
+        })
+
+        return {
+            handled: true,
+            result: finish({
+                result: sub,
+                bindings: bound.bindings,
+                span: in.span
+            })
+        }
+    }
+
+    const float_same = match in.name.text {
+        "abs" => true,
+        "floor" => true,
+        "ceil" => true,
+        "round" => true,
+        "trunc" => true,
+        "sqrt" => true,
+        _ => false
+    }
+
+    if (float_same) {
+        return unaryEmit({
+            state: in.state,
+            target: in.target,
+            type_id: in.type_id,
+            operator: match in.name.text {
+                "abs" => UnaryOperator.Abs,
+                "floor" => UnaryOperator.FloatFloor,
+                "ceil" => UnaryOperator.FloatCeil,
+                "round" => UnaryOperator.FloatRound,
+                "trunc" => UnaryOperator.FloatTrunc,
+                _ => UnaryOperator.FloatSqrt
+            },
+            span: in.span
+        })
+    }
+
+    if (in.name.text == "toF64") {
+        return unaryEmit({
+            state: in.state,
+            target: in.target,
+            type_id: type_id_f64,
+            operator: UnaryOperator.FloatWiden,
+            span: in.span
+        })
+    }
+
+    if (in.name.text == "toF32") {
+        return unaryEmit({
+            state: in.state,
+            target: in.target,
+            type_id: type_id_f32,
+            operator: UnaryOperator.FloatNarrow,
+            span: in.span
+        })
+    }
+
+    if (in.name.text == "bits") {
+        return unaryEmit({
+            state: in.state,
+            target: in.target,
+            type_id: in.type_id == type_id_f32 ? type_id_u32 : type_id_u64,
+            operator: UnaryOperator.FloatBits,
+            span: in.span
+        })
+    }
+
+    return {
+        handled: false,
+        result: {
+            state: in.state,
+            value: 0
+        }
+    }
+}
