@@ -104,7 +104,10 @@ export default function (in: Input): Output {
         start: in.shell_id
     })) {
         return fail({
-            state: in.state,
+            state: {
+                ...in.state,
+                delta: updated_delta
+            },
             code: "type_mismatch",
             message: "recursive type has infinite size",
             name: in.name

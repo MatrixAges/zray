@@ -10,7 +10,6 @@ export type Input = {
 export type Output = string[][]
 
 export default function (in: Input): Output {
-    const executable = [in.zig]
     const commands: Output = []
 
     return loop({
@@ -21,13 +20,13 @@ export default function (in: Input): Output {
         next: state => {
             const index = in.pending[state.row]
             const arguments = render({
-                values: in.arguments,
+                values: copy(in.arguments),
                 indexed: in.indexed,
                 index
             })
+            const command = [in.zig].concat(arguments)[0]
 
-            state.commands =
-                state.commands.push(executable.concat(arguments)[0])[0]
+            state.commands = state.commands.push(command)[0]
             state.row += 1
         },
         return: state => state.commands

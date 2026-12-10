@@ -1,0 +1,48 @@
+import writeU64 from "./write/u64"
+
+import type { Step } from "./model"
+
+export type Input = {
+    buf: u8[],
+    step: Step
+}
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const { tag, text, marker, word, following } = in.step
+
+    const with_tag = match {
+        tag != null => writeU64({
+            output: in.buf,
+            value: tag
+        }),
+        _ => in.buf
+    }
+
+    const with_text = match {
+        text != null => with_tag.concat(text)[0],
+        _ => with_tag
+    }
+
+    const with_marker = match {
+        marker != null => with_text.push(marker)[0],
+        _ => with_text
+    }
+
+    const with_word = match {
+        word != null => writeU64({
+            output: with_marker,
+            value: word
+        }),
+        _ => with_marker
+    }
+
+    return match {
+        following != null => writeU64({
+            output: with_word,
+            value: following
+        }),
+        _ => with_word
+    }
+}

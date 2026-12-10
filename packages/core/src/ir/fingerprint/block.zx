@@ -2,7 +2,7 @@ import crypto from "std:crypto"
 
 import frameStep from "./frame_step"
 import { FrameKind } from "./model"
-import writeU64 from "./write/u64"
+import writeStep from "./write_step"
 
 import type { Block as Input, Frame } from "./model"
 
@@ -62,36 +62,10 @@ export default function block(in: Input): Output {
                 state.stack = state.stack.push(step.child)[0]
             }
 
-            const { tag, text, marker, word, following } = step
-
-            if (tag != null) {
-                state.buf = writeU64({
-                    output: state.buf,
-                    value: tag
-                })
-            }
-
-            if (text != null) {
-                state.buf = state.buf.concat(text)[0]
-            }
-
-            if (marker != null) {
-                state.buf = state.buf.push(marker)[0]
-            }
-
-            if (word != null) {
-                state.buf = writeU64({
-                    output: state.buf,
-                    value: word
-                })
-            }
-
-            if (following != null) {
-                state.buf = writeU64({
-                    output: state.buf,
-                    value: following
-                })
-            }
+            state.buf = writeStep({
+                buf: state.buf,
+                step
+            })
 
             if (state.buf.length >= chunk_limit) {
                 state.digest = match {

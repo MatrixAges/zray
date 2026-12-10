@@ -7,6 +7,9 @@ export default function (in: Input): Output {
 
     return {
         source: in,
-        names: in.names == null ? names : in.names.sort()[0]
+        names: match {
+            in.names == null => names,
+            _ => copy(in.names).sort()[0]
+        }
     }
 }

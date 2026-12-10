@@ -33,15 +33,16 @@ export default function (in: Input): Output {
             const name = bytes.fromText(names[state.row])
             const expression = bytes.fromText(expressions[state.row])
 
-            const part = prefix
+            state.out = state.out
+                .concat(prefix)[0]
                 .concat(name)[0]
                 .concat(equal)[0]
-                .concat(expression)[0]
+                .concat(
+                    expression
+                )[0]
                 .concat(
                     line
                 )[0]
-
-            state.out = state.out.concat(part)[0]
             state.row += 1
         },
         return: state => state.out

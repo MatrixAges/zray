@@ -15,18 +15,43 @@ export type Input = {
 
 export default function (in: Input): Output {
     const plain = in.plain
-    const context = plain == null ? in.first.context : plain.context
 
-    const header = match {
-        plain == null => {
-            state: context,
-            id: 0
-        },
-        _ => permission({
-            state: context,
+    if (plain == null) {
+        const allocated = block({
+            state: {
+                context: in.first.context,
+                body: in.first.body
+            },
+            value: in.first.id
+        })
+
+        if (!in.source.transfer) {
+            return allocated
+        }
+
+        const allowed = permission({
+            state: allocated.state,
             value: in.source.target
         })
+
+        const existing = builtin({
+            state: allowed.state,
+            name: ExpressionsBuiltinName.ConstCast,
+            arguments: [in.source.items]
+        })
+
+        return conditional({
+            state: existing.state,
+            condition: allowed.id,
+            yes: existing.id,
+            no: allocated.id
+        })
     }
+
+    const header = permission({
+        state: plain.context,
+        value: in.source.target
+    })
 
     const first = block({
         state: {
@@ -36,26 +61,20 @@ export default function (in: Input): Output {
         value: in.first.id
     })
 
-    const second = match {
-        plain == null => first,
-        _ => block({
-            state: {
-                context: first.state,
-                body: plain.body
-            },
-            value: plain.id
-        })
-    }
+    const second = block({
+        state: {
+            context: first.state,
+            body: plain.body
+        },
+        value: plain.id
+    })
 
-    const allocated = match {
-        plain == null => first,
-        _ => conditional({
-            state: second.state,
-            condition: header.id,
-            yes: first.id,
-            no: second.id
-        })
-    }
+    const allocated = conditional({
+        state: second.state,
+        condition: header.id,
+        yes: first.id,
+        no: second.id
+    })
 
     if (!in.source.transfer) {
         return allocated

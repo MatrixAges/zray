@@ -34,10 +34,10 @@ export default function (in: Input): Output {
     }
 
     const base_count = in.base.kinds.length
-    const empty_u32: u32[] = []
+    const init_items: u32[] = []
 
     const initial_full = loop({
-        items: empty_u32,
+        items: init_items,
         k: 0
     }, {
         while: s => s.k < base_count,
@@ -48,14 +48,14 @@ export default function (in: Input): Output {
         return: s => s.items
     })
 
+    const init_mapping: u32[] = []
     const empty_deferred: Deferred[] = []
     const zero_u32: u32 = 0
 
     const pass1 = loop({
-        input: in,
         delta: empty,
         origins,
-        mapping: empty_u32,
+        mapping: init_mapping,
         full_mapping: initial_full,
         deferred: empty_deferred,
         index: 0,
@@ -116,7 +116,7 @@ export default function (in: Input): Output {
                     })[0]
                 } else {
                     const padded = loop({
-                        full: cur.full_mapping,
+                        full: copy(cur.full_mapping),
                         len: base_count + in.delta.kinds.length
                     }, {
                         while: s => s.full.length < s.len,
@@ -171,11 +171,12 @@ export default function (in: Input): Output {
                     mapping_ids: cur.mapping
                 })
 
+                cur.delta = res.delta
+                cur.origins = res.origins
+
                 if (res.conflict) {
                     cur.conflict = true
                 } else {
-                    cur.delta = res.delta
-                    cur.origins = res.origins
                     cur.mapping = cur.mapping.push(res.id)[0]
                     cur.full_mapping = cur.full_mapping.push(res.id)[0]
                 }

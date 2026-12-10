@@ -95,6 +95,17 @@ flowchart TD
 
 ---
 
+## 语言能力补齐专项：整数无损隐式拓宽（[方案](zx_integer_widening_plan.md)）
+
+- [ ] **ZX 整数无损隐式拓宽落地并退役 `std:integer` 拓宽函数（前置：P0 Step B 收口；功能实现波，与 Ownership / ABI / 性能波分离；排期与 `zx_ergonomics_and_builtin_properties_plan.md` 衔接见方案 §7，启动前先修订该方案重叠条目）**
+    - [ ] Phase 1 试点：共享判定 `core/type_table/widens.zx` + `UnaryOperator.Widen` + `coerce` 单向拓宽 + genz 结构化 `@as` 生成 + 语义缓存/指纹版本升级 + `packages/test` `integer-widening` 正反例套件（自举源码零使用）
+    - [ ] Phase 2：二元算术/比较对称上确界统一（未定型字面量行为不变）+ 有损方向可操作诊断
+    - [ ] Tier 2 三阶段逐比特不动点并晋升新 `stage0`（优先与 ergonomics 方案引导器晋升合并为同一次 Tier 2）
+    - [ ] 类型驱动 `redundant-widen` 语义 lint 上线（warning），非自举包冗余调用清零
+    - [ ] 自举包（`core` → `lint` → `genz` → `compiler` → `cli`）冗余调用分包清零，物理删除 `std:integer` 的 `widen`/`widenShort`/`widenByte`/`widenSigned`，lint 升默认硬门禁，更新 `packages/skills/rx/编码约定.md`
+
+---
+
 ## SH-Phase 0：准入核验与存量越界逃生口清零
 
 - [ ] **SH-Phase 0 完成**

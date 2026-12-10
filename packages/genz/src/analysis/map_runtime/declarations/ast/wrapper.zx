@@ -13,11 +13,11 @@ export type Input = {
 export default function (in: Input): Output {
     const s = in.state
 
-    const values = match in.kind {
-        ExpressionsKind.ManyPointer => s.extra.many_pointer,
-        ExpressionsKind.ConstPointer => s.extra.const_pointer,
-        ExpressionsKind.MutableSlice => s.extra.mutable_slice,
-        _ => s.extra.optional_type
+    const offset = match in.kind {
+        ExpressionsKind.ManyPointer => s.extra.many_pointer.length,
+        ExpressionsKind.ConstPointer => s.extra.const_pointer.length,
+        ExpressionsKind.MutableSlice => s.extra.mutable_slice.length,
+        _ => s.extra.optional_type.length
     }
 
     const node = makeHeader({
@@ -27,25 +27,25 @@ export default function (in: Input): Output {
         ]),
         base: s.context.source.expression_base,
         kind: in.kind,
-        offset: values.length
+        offset
     })
 
     const extra = match in.kind {
         ExpressionsKind.ManyPointer => {
             ...s.extra,
-            many_pointer: values.push(in.value)[0]
+            many_pointer: s.extra.many_pointer.push(in.value)[0]
         },
         ExpressionsKind.ConstPointer => {
             ...s.extra,
-            const_pointer: values.push(in.value)[0]
+            const_pointer: s.extra.const_pointer.push(in.value)[0]
         },
         ExpressionsKind.MutableSlice => {
             ...s.extra,
-            mutable_slice: values.push(in.value)[0]
+            mutable_slice: s.extra.mutable_slice.push(in.value)[0]
         },
         _ => {
             ...s.extra,
-            optional_type: values.push(in.value)[0]
+            optional_type: s.extra.optional_type.push(in.value)[0]
         }
     }
 
