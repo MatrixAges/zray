@@ -5,5 +5,17 @@ export type Input = string[]
 export type Output = string[]
 
 export default function (in: Input): Output {
-    return strings.copyList(in)
+    const items: string[] = []
+
+    return loop({
+        index: 0,
+        items
+    }, {
+        while: state => state.index < in.length,
+        next: state => {
+            state.items = state.items.push(strings.copy(in[state.index]))[0]
+            state.index += 1
+        },
+        return: state => state.items
+    })
 }

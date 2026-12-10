@@ -88,24 +88,23 @@ export default function (in: Input): Output {
         })
     }
 
+    const result_type =
+        work.state.local.expressions.types[integers.widen(work.value)]
+
+    const input_kind =
+        work.state.local.expressions.kinds[integers.widen(frame.input)]
+
     const result = append({
         table: work.state.local.expressions,
         metadata: {
-            type_id: work.state.local.expressions.types[integers.widen(work.value)],
+            type_id: result_type,
             span_start: node.span.start,
             span_end: node.span.end
         },
         result: work.value,
         symbols: [frame.symbol],
         values: [frame.input],
-        borrows:
-            [
-                borrow(
-                    work.state.local.expressions.kinds[integers.widen(
-                        frame.input
-                    )]
-                )
-            ]
+        borrows: [borrow(input_kind)]
     })
 
     return {

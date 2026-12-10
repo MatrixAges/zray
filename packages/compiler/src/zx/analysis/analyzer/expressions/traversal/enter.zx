@@ -62,19 +62,19 @@ export default function (in: Input): Output {
     const leaf_handled = result.handled
     const leaf_value = result.result.value
 
-    const work = {
-        ...current,
-        frames,
-        state: result.result.state
-    }
-
     if (leaf_handled) {
         return {
-            ...work,
+            ...current,
+            frames,
+            state: result.result.state,
             value: leaf_value,
             phase: Phase.Complete
         }
     }
 
-    return dispatch(work)
+    return dispatch({
+        ...current,
+        frames,
+        state: result.result.state
+    })
 }

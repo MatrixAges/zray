@@ -54,11 +54,10 @@ export default function (in: Input): Output {
         fallible: true
     })
 
-    const table = empty({})
     const first = integers.widen(source.bases.statement_base)
 
     const update = branch({
-        table,
+        table: empty({}),
         base: integers.narrow(first + source.element_count + 1),
         condition: source.callback,
         yes_start: source.bases.statement_base,
@@ -72,7 +71,7 @@ export default function (in: Input): Output {
         source,
         context: finished.state,
         branch_body: {
-            ...table,
+            ...empty({}),
             tags: [StatementsKind.Expression],
             offsets: [0],
             expression: [write.id]
