@@ -517,8 +517,8 @@
 
         <script>
             const PERF_PAYLOAD = {
-                generated_at: '2026-12-10T02:44:16.565Z',
-                git_head: 'a96a2d2ca',
+                generated_at: '2026-12-10T02:46:08.650Z',
+                git_head: '3266bb4c6',
                 source_docs: ['docs/perf_rss_100x_diagnosis.md', 'docs/自举执行计划/waves/wave-*.md'],
                 waves: [
                     {
@@ -892,14 +892,386 @@
                         ],
                         status: ['stage2==3', '合约 110/110'],
                         committed_at: '2026-12-09T20:48:08-05:00'
+                    },
+                    {
+                        id: 231,
+                        wave: 'W231',
+                        phase: 'p0',
+                        phase_label: 'P0 Step B',
+                        title: '全语言所有权冲突诊断',
+                        notes: ['analyzeOwnershipConflicts/formatConflict', 'CLI --check-ownership 与 .rx <Loop> 支持'],
+                        bins: [
+                            {
+                                key: 'bootstrap',
+                                series: 'bins:bootstrap',
+                                dot: 'dot-bin',
+                                missing: false,
+                                raw_text: '10.94 MB',
+                                parts: [
+                                    {
+                                        text: '10.94 MB',
+                                        numeric: 10.94,
+                                        unit_kind: 'bytes',
+                                        prev_delta: {
+                                            direction: 'down',
+                                            percent: -0.1,
+                                            formatted: '0.1%',
+                                            compare_wave: 'W230',
+                                            compare_text: '10.95 MB'
+                                        },
+                                        baseline_delta: {
+                                            direction: 'down',
+                                            percent: -3.9,
+                                            formatted: '3.9%',
+                                            compare_wave: 'W186',
+                                            compare_text: '11.38 MB'
+                                        }
+                                    }
+                                ]
+                            },
+                            {
+                                key: 'calc',
+                                series: 'bins:calc',
+                                dot: 'dot-bin',
+                                missing: false,
+                                raw_text: '166,248 B',
+                                parts: [
+                                    {
+                                        text: '166,248 B',
+                                        numeric: 0.15854644775390625,
+                                        unit_kind: 'bytes',
+                                        prev_delta: {
+                                            direction: 'flat',
+                                            percent: 0,
+                                            formatted: '0.0%',
+                                            compare_wave: 'W230',
+                                            compare_text: '166,248 B'
+                                        },
+                                        baseline_delta: {
+                                            direction: 'down',
+                                            percent: -1.2,
+                                            formatted: '1.2%',
+                                            compare_wave: 'W193',
+                                            compare_text: '168,200 B'
+                                        }
+                                    }
+                                ]
+                            }
+                        ],
+                        to_zig: [
+                            {
+                                key: 'smoke',
+                                series: 'to_zig:smoke',
+                                dot: 'dot-zig',
+                                missing: false,
+                                raw_text: '6.59s / 245 MB',
+                                parts: [
+                                    {
+                                        text: '6.59s',
+                                        numeric: 6.59,
+                                        unit_kind: 'time',
+                                        prev_delta: {
+                                            direction: 'up',
+                                            percent: 0.5,
+                                            formatted: '0.5%',
+                                            compare_wave: 'W230',
+                                            compare_text: '6.56s'
+                                        },
+                                        baseline_delta: {
+                                            direction: 'up',
+                                            percent: 1.1,
+                                            formatted: '1.1%',
+                                            compare_wave: 'W227',
+                                            compare_text: '6.52s'
+                                        }
+                                    },
+                                    {
+                                        text: '245 MB',
+                                        numeric: 245,
+                                        unit_kind: 'bytes',
+                                        prev_delta: {
+                                            direction: 'down',
+                                            percent: -7.2,
+                                            formatted: '7.2%',
+                                            compare_wave: 'W230',
+                                            compare_text: '264 MB'
+                                        },
+                                        baseline_delta: {
+                                            direction: 'down',
+                                            percent: -1.6,
+                                            formatted: '1.6%',
+                                            compare_wave: 'W227',
+                                            compare_text: '249 MB'
+                                        }
+                                    }
+                                ]
+                            },
+                            {
+                                key: 'main 冷',
+                                series: 'to_zig:main',
+                                dot: 'dot-cold',
+                                missing: false,
+                                raw_text: '6.59–6.60s / 298.8 MiB',
+                                parts: [
+                                    {
+                                        text: '6.59–6.60s',
+                                        numeric: 6.595,
+                                        unit_kind: 'time',
+                                        prev_delta: {
+                                            direction: 'up',
+                                            percent: 0.4,
+                                            formatted: '0.4%',
+                                            compare_wave: 'W230',
+                                            compare_text: '6.57s'
+                                        },
+                                        baseline_delta: {
+                                            direction: 'up',
+                                            percent: 0.5,
+                                            formatted: '0.5%',
+                                            compare_wave: 'W186',
+                                            compare_text: '6.56s'
+                                        }
+                                    },
+                                    {
+                                        text: '298.8 MiB',
+                                        numeric: 298.8,
+                                        unit_kind: 'bytes',
+                                        prev_delta: {
+                                            direction: 'up',
+                                            percent: 0.5,
+                                            formatted: '0.5%',
+                                            compare_wave: 'W230',
+                                            compare_text: '297.3 MiB'
+                                        },
+                                        baseline_delta: {
+                                            direction: 'up',
+                                            percent: 26.6,
+                                            formatted: '26.6%',
+                                            compare_wave: 'W186',
+                                            compare_text: '236 MB'
+                                        }
+                                    }
+                                ]
+                            },
+                            {
+                                key: 'exec 冷',
+                                series: 'to_zig:exec',
+                                dot: 'dot-exec',
+                                missing: false,
+                                raw_text: '7.70s / 344.4 MiB',
+                                parts: [
+                                    {
+                                        text: '7.70s',
+                                        numeric: 7.7,
+                                        unit_kind: 'time',
+                                        prev_delta: {
+                                            direction: 'down',
+                                            percent: -0.3,
+                                            formatted: '0.3%',
+                                            compare_wave: 'W230',
+                                            compare_text: '7.72s'
+                                        },
+                                        baseline_delta: {
+                                            direction: 'down',
+                                            percent: -9,
+                                            formatted: '9.0%',
+                                            compare_wave: 'W214',
+                                            compare_text: '8.46s'
+                                        }
+                                    },
+                                    {
+                                        text: '344.4 MiB',
+                                        numeric: 344.4,
+                                        unit_kind: 'bytes',
+                                        prev_delta: {
+                                            direction: 'up',
+                                            percent: 3,
+                                            formatted: '3.0%',
+                                            compare_wave: 'W230',
+                                            compare_text: '334.4 MiB'
+                                        },
+                                        baseline_delta: {
+                                            direction: 'down',
+                                            percent: -26.6,
+                                            formatted: '26.6%',
+                                            compare_wave: 'W214',
+                                            compare_text: '469.5 MiB'
+                                        }
+                                    }
+                                ]
+                            }
+                        ],
+                        user_bin: [
+                            {
+                                key: '全冷',
+                                series: 'user_bin:cold',
+                                dot: 'dot-cold',
+                                missing: false,
+                                raw_text: '4.00s / 311.6 MiB',
+                                parts: [
+                                    {
+                                        text: '4.00s',
+                                        numeric: 4,
+                                        unit_kind: 'time',
+                                        prev_delta: {
+                                            direction: 'down',
+                                            percent: -3.8,
+                                            formatted: '3.8%',
+                                            compare_wave: 'W230',
+                                            compare_text: '4.16s'
+                                        },
+                                        baseline_delta: {
+                                            direction: 'down',
+                                            percent: -48.3,
+                                            formatted: '48.3%',
+                                            compare_wave: 'W186',
+                                            compare_text: '7.71–7.75s'
+                                        }
+                                    },
+                                    {
+                                        text: '311.6 MiB',
+                                        numeric: 311.6,
+                                        unit_kind: 'bytes',
+                                        prev_delta: {
+                                            direction: 'up',
+                                            percent: 0.5,
+                                            formatted: '0.5%',
+                                            compare_wave: 'W230',
+                                            compare_text: '310.1 MiB'
+                                        },
+                                        baseline_delta: {
+                                            direction: 'down',
+                                            percent: -72.5,
+                                            formatted: '72.5%',
+                                            compare_wave: 'W186',
+                                            compare_text: '1,132 MB'
+                                        }
+                                    }
+                                ]
+                            },
+                            {
+                                key: 'B1',
+                                series: 'user_bin:b1',
+                                dot: 'dot-b1',
+                                missing: false,
+                                raw_text: '1.34s / 309.7 MiB',
+                                parts: [
+                                    {
+                                        text: '1.34s',
+                                        numeric: 1.34,
+                                        unit_kind: 'time',
+                                        prev_delta: {
+                                            direction: 'up',
+                                            percent: 1.5,
+                                            formatted: '1.5%',
+                                            compare_wave: 'W230',
+                                            compare_text: '1.32s'
+                                        },
+                                        baseline_delta: {
+                                            direction: 'down',
+                                            percent: -7.6,
+                                            formatted: '7.6%',
+                                            compare_wave: 'W193',
+                                            compare_text: '1.45s'
+                                        }
+                                    },
+                                    {
+                                        text: '309.7 MiB',
+                                        numeric: 309.7,
+                                        unit_kind: 'bytes',
+                                        prev_delta: {
+                                            direction: 'up',
+                                            percent: 0.1,
+                                            formatted: '0.1%',
+                                            compare_wave: 'W230',
+                                            compare_text: '309.5 MiB'
+                                        },
+                                        baseline_delta: {
+                                            direction: 'down',
+                                            percent: -1.1,
+                                            formatted: '1.1%',
+                                            compare_wave: 'W193',
+                                            compare_text: '313.1 MiB'
+                                        }
+                                    }
+                                ]
+                            },
+                            {
+                                key: '暖增量',
+                                series: 'user_bin:inc',
+                                dot: 'dot-warm',
+                                missing: false,
+                                raw_text: '0.61s / 163.2 MiB',
+                                parts: [
+                                    {
+                                        text: '0.61s',
+                                        numeric: 0.61,
+                                        unit_kind: 'time',
+                                        prev_delta: {
+                                            direction: 'up',
+                                            percent: 3.4,
+                                            formatted: '3.4%',
+                                            compare_wave: 'W230',
+                                            compare_text: '0.59s'
+                                        },
+                                        baseline_delta: {
+                                            direction: 'down',
+                                            percent: -14,
+                                            formatted: '14.0%',
+                                            compare_wave: 'W193',
+                                            compare_text: '0.709s'
+                                        }
+                                    },
+                                    {
+                                        text: '163.2 MiB',
+                                        numeric: 163.2,
+                                        unit_kind: 'bytes',
+                                        prev_delta: {
+                                            direction: 'up',
+                                            percent: 0.1,
+                                            formatted: '0.1%',
+                                            compare_wave: 'W230',
+                                            compare_text: '163.0 MiB'
+                                        },
+                                        baseline_delta: {
+                                            direction: 'down',
+                                            percent: -5.8,
+                                            formatted: '5.8%',
+                                            compare_wave: 'W193',
+                                            compare_text: '173.2 MiB'
+                                        }
+                                    }
+                                ]
+                            },
+                            {
+                                key: '热无改',
+                                series: 'user_bin:warm',
+                                dot: 'dot-miss',
+                                missing: true,
+                                raw_text: '未记',
+                                parts: []
+                            }
+                        ],
+                        boot_bin: [
+                            {
+                                key: '全冷',
+                                series: 'boot_bin:cold',
+                                dot: 'dot-miss',
+                                missing: true,
+                                raw_text: '未测',
+                                parts: []
+                            }
+                        ],
+                        status: ['stage2==3', '合约 117/117'],
+                        committed_at: '2026-12-09T21:44:53-05:00'
                     }
                 ],
                 cycle: {
                     scope: 'cycle',
-                    label: '当前健康检查周期（近 1h：12-09 20:44 – 12-09 21:44）',
+                    label: '当前健康检查周期（近 1h：12-09 20:46 – 12-09 21:46）',
                     window_hours: 1,
-                    since: '2026-12-10T01:44:16.565Z',
-                    until: '2026-12-10T02:44:16.565Z',
+                    since: '2026-12-10T01:46:08.650Z',
+                    until: '2026-12-10T02:46:08.650Z',
                     total_waves_in_history: 23,
                     fallback_latest: false,
                     missing_boot_streak: 15,
@@ -1226,16 +1598,17 @@
                 health: {
                     status: 'healthy',
                     session_id: 'db2b3f09-24d2-4cde-bc80-7a309a0a952e',
-                    summary: '活跃 /goal 会话正常运行，P0 生命周期 Step B 持续推进，门禁与环境卫生全部达标',
+                    summary:
+                        '活跃 /goal 会话正常运行，本健康检查周期已完成 W230–W231（117/117 合约全绿），门禁与环境卫生达标',
                     user_directives: [
                         '100x 极致优化须覆盖冷启动与端到端 zray -> bin（同时含 zxc build 与 bin/zxc-bootstrap）',
                         '优先推进 P0 严格无标注生命周期模型（Step A -> Step B），小切片试点实测再扩面',
                         '后续健康检查报告统一改用 perf-analysis HTML artifact，默认仅统计当前健康检查周期内波次'
                     ],
                     findings: [
-                        '当前健康检查周期内提交 Wave 230（显式 copy(expr) + zxCopy，110/110 合约全绿，stage2==stage3）',
-                        'zray -> bin 用户全冷 4.16s / 310.1 MiB；编译器自举 bin/zxc-bootstrap 全冷自 W216 起已连续 14 波未测',
-                        '无多余 git worktree，无残留 --serve/zig 进程，smoke_stage1.py 红线保持 1200MB/12s/13MB'
+                        '本周期落地 W230（显式 copy(expr) + zxCopy）与 W231（全语言所有权冲突诊断 + --check-ownership，117/117 PASS）',
+                        '用户 zray -> bin 全冷由 4.16s 降至 4.00s（↓3.8%），smoke RSS 由 264 MB 降至 245 MB（↓7.2%）',
+                        '编译器自举 bin/zxc-bootstrap 全冷 zray -> bin 自 W216 起已连续 15 波未测；无多余 worktree 或残留进程'
                     ],
                     actions: []
                 }

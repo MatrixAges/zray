@@ -90,6 +90,10 @@ function parseDynamicWaveRow(args: {
         matchFirst(wall_cell, /B1(?:（[^）]+）)?\s*([0-9.–-]+s)/),
         matchFirst(rss_cell, /B1\s*([0-9.–-]+\s*M[i]?B)/)
     )
+    const user_inc_pair = combineTimeRss(
+        matchFirst(wall_cell, /增量\s*([0-9.–-]+s)/),
+        matchFirst(rss_cell, /暖\s*([0-9.–-]+\s*M[i]?B)/)
+    )
     const user_warm_pair = combineTimeRss(
         matchFirst(wall_cell, /热\s*([0-9.–-]+\s*(?:ms|s))/),
         matchFirst(rss_cell, /热\s*([0-9.–-]+\s*M[i]?B)/)
@@ -110,6 +114,9 @@ function parseDynamicWaveRow(args: {
             raw_text: user_b1_pair ?? '未测',
             missing: !user_b1_pair
         }),
+        ...(user_inc_pair
+            ? [buildMetricRow({ key: '暖增量', series: 'user_bin:inc', dot: 'dot-warm', raw_text: user_inc_pair })]
+            : []),
         buildMetricRow({
             key: '热无改',
             series: 'user_bin:warm',
@@ -139,13 +146,27 @@ function parseDynamicWaveRow(args: {
         contract_count ? `合约 ${contract_count}` : '回归全绿'
     ]
 
+    const clean_summary = stripMarkdown(summary)
+    const colon_index = clean_summary.indexOf('：')
+    const headline = colon_index >= 0 ? clean_summary.slice(colon_index + 1).trim() : clean_summary
+    const parts_summary = headline
+        .split(/\s*\+\s*|\s*·\s*/)
+        .map(segment => segment.trim())
+        .filter(segment => segment.length > 0)
+    const title = parts_summary[0] ?? clean_summary
+    const notes = parts_summary.slice(1, 3)
+
     return {
         id,
         wave: `W${id}`,
-        phase: summary.includes('P0') ? 'p0' : 'opt',
-        phase_label: summary.includes('Step B') ? 'P0 Step B' : summary.includes('P0') ? 'P0 专项' : '迭代波',
-        title: summary.slice(0, 42),
-        notes: [summary.length > 42 ? summary.slice(42, 96) : '自 docs/perf_rss_100x_diagnosis.md 自动提取'],
+        phase: clean_summary.includes('P0') ? 'p0' : 'opt',
+        phase_label: clean_summary.includes('Step B')
+            ? 'P0 Step B'
+            : clean_summary.includes('P0')
+              ? 'P0 专项'
+              : '迭代波',
+        title,
+        notes: notes.length > 0 ? notes : ['自 docs/perf_rss_100x_diagnosis.md 自动提取'],
         bins,
         to_zig,
         user_bin,
