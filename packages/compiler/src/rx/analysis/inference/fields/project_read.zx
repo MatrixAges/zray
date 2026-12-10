@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { kind_tuple } from "core/type_table/const"
 
 import { Kind } from "../unification/model"
 
@@ -27,12 +28,29 @@ export default function (in: Input): Output {
         _ => null
     }
 
+    const arg = nodes.arguments[index]
+    const arg_row = integers.widen(arg)
+
+    const is_known_tuple =
+        kind == Kind.Known && tables.base.kinds[arg_row] == kind_tuple
+
+    const tuple_first = is_known_tuple ? integers.widen(tables.base.first[arg_row]) : 0
+    const tuple_count = is_known_tuple ? integers.widen(tables.base.second[arg_row]) : 0
+
+    const children: u32[] = match {
+        kind == Kind.Tuple => members,
+        is_known_tuple =>
+            tables.base.children.slice(tuple_first, tuple_first + tuple_count),
+        _ => []
+    }
+
     return {
         kind,
-        argument: nodes.arguments[index],
+        argument: arg,
         restricted: nodes.allowed[index] != null,
         inferred_count: kind == Kind.Object ? members.length : 0,
         inferred,
+        children,
         types: tables.base.pick([
             "kinds",
             "first",

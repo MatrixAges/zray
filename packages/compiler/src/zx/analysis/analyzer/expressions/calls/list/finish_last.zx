@@ -1,0 +1,86 @@
+import integers from "std:integer"
+import { type_id_string, type_id_u8 } from "core/const"
+import decodeU64 from "core/expression_table/decode/u64"
+import { ExpressionKind } from "core/expression_table/kinds"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import {
+    tuple_last_literal_message,
+    type_code
+} from "../../projections/builtin/const"
+import sequenceAt from "../../projections/builtin/sequence_at"
+import tupleAt from "../../projections/builtin/tuple_at"
+
+import type { Span } from "../../../../../frontend/lexer/token_model"
+import type { Prepared } from "../../../model"
+import type { Result } from "../../model"
+
+export type Input = {
+    state: Prepared,
+    target: u32,
+    n: u32,
+    span: Span
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const list = in.state.local.expressions.types[integers.widen(in.target)]
+
+    const target_row = row({
+        tables: {
+            base: in.state.types.context.base,
+            delta: in.state.types.delta
+        },
+        id: list
+    })
+
+    if (target_row.kind == Kind.Tuple) {
+        const arg_idx = integers.widen(in.n)
+
+        if (in.state.local.expressions.kinds[arg_idx] != ExpressionKind.Integer) {
+            return {
+                state: {
+                    ...in.state,
+                    diagnostic: {
+                        code: type_code,
+                        message: tuple_last_literal_message,
+                        start: in.span.start,
+                        end: in.span.end
+                    }
+                },
+                value: 0
+            }
+        }
+
+        const n = decodeU64({
+            lo: in.state.local.expressions.lhs[arg_idx],
+            hi: in.state.local.expressions.rhs[arg_idx]
+        })
+
+        const length = integers.widen(target_row.second)
+        const tuple_idx = n == 0 || n > length ? length : length - n
+
+        return tupleAt({
+            state: in.state,
+            target: in.target,
+            type_row: target_row,
+            index: tuple_idx,
+            error_span: in.span,
+            span: in.span
+        }).result
+    }
+
+    const element_type = list == type_id_string ? type_id_u8 : target_row.first
+
+    return sequenceAt({
+        state: in.state,
+        target: in.target,
+        element_type,
+        from_end: true,
+        index: 0,
+        dynamic_n: in.n,
+        span: in.span
+    })
+}

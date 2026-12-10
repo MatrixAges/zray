@@ -49,6 +49,57 @@
             />
         </Case>
 
+        <Case value={Fields.Route.Return}>
+            <Return
+                value={{
+                    action: Access.OutcomeAction.Return,
+                    value: $ctx.plan.value,
+                    revise: false
+                }}
+            />
+        </Case>
+
+        <Case value={Fields.Route.ReturnSelf}>
+            <Return
+                value={{
+                    action: Access.OutcomeAction.ReturnSelf,
+                    value: 0,
+                    revise: false
+                }}
+            />
+        </Case>
+
+        <Case value={Fields.Route.WrapKnownOptional}>
+            <Return
+                value={{
+                    action: Access.OutcomeAction.WrapKnownOptional,
+                    value: $ctx.plan.value,
+                    revise: false
+                }}
+            />
+        </Case>
+
+        <Case value={Fields.Route.WrapNodeOptional}>
+            <Return
+                value={{
+                    action: Access.OutcomeAction.WrapNodeOptional,
+                    value: $ctx.plan.value,
+                    revise: false
+                }}
+            />
+        </Case>
+
+        <Case value={Fields.Route.Reject}>
+            <Return
+                value={{
+                    action: Access.OutcomeAction.Reject,
+                    value: 0,
+                    revise: false,
+                    message: $ctx.plan.message ?? "invalid field access"
+                }}
+            />
+        </Case>
+
         <Default>
             <If
                 on={$ctx.plan.route != Fields.Route.Length &&

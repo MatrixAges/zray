@@ -1,0 +1,292 @@
+import { type_id_u8 } from "core/const"
+import { BinaryOperator } from "core/expression_table/kinds"
+
+import { Operation } from "../../../../../modules/intrinsic/model"
+import binary from "../../operators/binary"
+import bindings from "../../utilities/bindings"
+import choice from "../../utilities/building/choice"
+import finish from "../../utilities/finish"
+import {
+    ascii_bound,
+    ascii_case_offset,
+    ascii_cr,
+    ascii_digit_first,
+    ascii_digit_last,
+    ascii_hex_lower_first,
+    ascii_hex_lower_last,
+    ascii_hex_upper_first,
+    ascii_hex_upper_last,
+    ascii_lf,
+    ascii_lower_first,
+    ascii_lower_last,
+    ascii_space,
+    ascii_tab,
+    ascii_upper_first,
+    ascii_upper_last
+} from "./const"
+import inRange from "./in_range"
+import literalInt from "./literal_int"
+
+import type { Outcome, Request } from "./model"
+
+export type Input = Request
+
+export type Output = Outcome
+
+export default function (in: Input): Output {
+    const unhandled: Outcome = {
+        handled: false,
+        result: {
+            state: in.state,
+            value: 0
+        }
+    }
+
+    if (in.name.text == "isAscii") {
+        const bound = literalInt({
+            state: in.state,
+            type_id: type_id_u8,
+            value: ascii_bound,
+            negative: false,
+            span: in.span
+        })
+
+        return {
+            handled: true,
+            result: binary({
+                state: bound.state,
+                operator: BinaryOperator.Less,
+                left: in.target,
+                right: bound.value,
+                span: in.span
+            })
+        }
+    }
+
+    const recognized = match in.name.text {
+        "isDigit" => true,
+        "isUpper" => true,
+        "isLower" => true,
+        "isAlpha" => true,
+        "isAlnum" => true,
+        "isHexDigit" => true,
+        "isWhitespace" => true,
+        "toLower" => true,
+        "toUpper" => true,
+        _ => false
+    }
+
+    if (!recognized) {
+        return unhandled
+    }
+
+    const bound = bindings({
+        state: in.state,
+        operation: Operation.Head,
+        values: [in.target],
+        span: in.span
+    })
+
+    const source = bound.values[0]
+
+    if (in.name.text == "toLower" || in.name.text == "toUpper") {
+        const lower = in.name.text == "toLower"
+
+        const matches = inRange({
+            state: bound.state,
+            target: source,
+            type_id: type_id_u8,
+            low: lower ? ascii_upper_first : ascii_lower_first,
+            high: lower ? ascii_upper_last : ascii_lower_last,
+            span: in.span
+        })
+
+        const delta = literalInt({
+            state: matches.state,
+            type_id: type_id_u8,
+            value: ascii_case_offset,
+            negative: false,
+            span: in.span
+        })
+
+        const converted = binary({
+            state: delta.state,
+            operator: lower ? BinaryOperator.Add : BinaryOperator.Subtract,
+            left: source,
+            right: delta.value,
+            span: in.span
+        })
+
+        const chosen = choice({
+            state: converted.state,
+            span: in.span,
+            condition: matches.value,
+            yes: converted.value,
+            no: source
+        })
+
+        return {
+            handled: true,
+            result: finish({
+                result: chosen,
+                bindings: bound.bindings,
+                span: in.span
+            })
+        }
+    }
+
+    if (in.name.text == "isWhitespace") {
+        const codes: u64[] = [
+            ascii_space,
+            ascii_tab,
+            ascii_lf,
+            ascii_cr
+        ]
+
+        const first_lit = literalInt({
+            state: bound.state,
+            type_id: type_id_u8,
+            value: codes[0],
+            negative: false,
+            span: in.span
+        })
+
+        const first_eq = binary({
+            state: first_lit.state,
+            operator: BinaryOperator.Equal,
+            left: source,
+            right: first_lit.value,
+            span: in.span
+        })
+
+        const checks = loop({
+            index: 1,
+            result: first_eq
+        }, {
+            while: state => state.index < codes.length,
+            next: state => {
+                const lit = literalInt({
+                    state: state.result.state,
+                    type_id: type_id_u8,
+                    value: codes[state.index],
+                    negative: false,
+                    span: in.span
+                })
+
+                const eq = binary({
+                    state: lit.state,
+                    operator: BinaryOperator.Equal,
+                    left: source,
+                    right: lit.value,
+                    span: in.span
+                })
+
+                state.result = binary({
+                    state: eq.state,
+                    operator: BinaryOperator.LogicalOr,
+                    left: state.result.value,
+                    right: eq.value,
+                    span: in.span
+                })
+
+                state.index += 1
+            },
+            return: state => state.result
+        })
+
+        return {
+            handled: true,
+            result: finish({
+                result: checks,
+                bindings: bound.bindings,
+                span: in.span
+            })
+        }
+    }
+
+    const lows: u64[] = match in.name.text {
+        "isDigit" => [ascii_digit_first],
+        "isUpper" => [ascii_upper_first],
+        "isLower" => [ascii_lower_first],
+        "isAlpha" => [
+            ascii_upper_first,
+            ascii_lower_first
+        ],
+        "isAlnum" => [
+            ascii_upper_first,
+            ascii_lower_first,
+            ascii_digit_first
+        ],
+        _ => [
+            ascii_digit_first,
+            ascii_hex_upper_first,
+            ascii_hex_lower_first
+        ]
+    }
+
+    const highs: u64[] = match in.name.text {
+        "isDigit" => [ascii_digit_last],
+        "isUpper" => [ascii_upper_last],
+        "isLower" => [ascii_lower_last],
+        "isAlpha" => [
+            ascii_upper_last,
+            ascii_lower_last
+        ],
+        "isAlnum" => [
+            ascii_upper_last,
+            ascii_lower_last,
+            ascii_digit_last
+        ],
+        _ => [
+            ascii_digit_last,
+            ascii_hex_upper_last,
+            ascii_hex_lower_last
+        ]
+    }
+
+    const first = inRange({
+        state: bound.state,
+        target: source,
+        type_id: type_id_u8,
+        low: lows[0],
+        high: highs[0],
+        span: in.span
+    })
+
+    const combined = loop({
+        index: 1,
+        result: first
+    }, {
+        while: state => state.index < lows.length,
+        next: state => {
+            const next_range = inRange({
+                state: state.result.state,
+                target: source,
+                type_id: type_id_u8,
+                low: lows[state.index],
+                high: highs[state.index],
+                span: in.span
+            })
+
+            state.result = binary({
+                state: next_range.state,
+                operator: BinaryOperator.LogicalOr,
+                left: state.result.value,
+                right: next_range.value,
+                span: in.span
+            })
+
+            state.index += 1
+        },
+        return: state => state.result
+    })
+
+    return {
+        handled: true,
+        result: finish({
+            result: combined,
+            bindings: bound.bindings,
+            span: in.span
+        })
+    }
+}

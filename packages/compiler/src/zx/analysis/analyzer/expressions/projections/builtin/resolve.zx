@@ -1,0 +1,101 @@
+import integers from "std:integer"
+import { type_id_string } from "core/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { optional_only_message, type_code } from "./const"
+import optional from "./optional"
+import reject from "./reject"
+import scalar from "./scalar"
+import sequence from "./sequence"
+import tuple from "./tuple"
+
+import type { Span } from "../../../../../frontend/lexer/token_model"
+import type { Name } from "../../../../semantic/resolving/source/model"
+import type { Prepared } from "../../../model"
+import type { Outcome } from "./model"
+
+export type Input = {
+    state: Prepared,
+    target: u32,
+    name: Name,
+    span: Span
+}
+
+export type Output = Outcome
+
+export default function (in: Input): Output {
+    const type_id = in.state.local.expressions.types[integers.widen(in.target)]
+
+    const type_row = row({
+        tables: {
+            base: in.state.types.context.base,
+            delta: in.state.types.delta
+        },
+        id: type_id
+    })
+
+    if (type_row.kind == Kind.Object) {
+        return {
+            handled: false,
+            result: {
+                state: in.state,
+                value: 0
+            }
+        }
+    }
+
+    const is_null_prop = in.name.text == "isNull" || in.name.text == "isNotNull"
+
+    if (is_null_prop && type_row.kind != Kind.Optional) {
+        return reject({
+            state: in.state,
+            code: type_code,
+            message: optional_only_message,
+            start: in.name.start,
+            end: in.name.end
+        })
+    }
+
+    const is_sequence = (
+        - type_id == type_id_string
+        - or type_row.kind == Kind.List
+        - or type_row.kind == Kind.Map
+        - or type_row.kind == Kind.Set
+    )
+
+    return match {
+        type_row.kind == Kind.Optional => optional({
+            state: in.state,
+            target: in.target,
+            type_id,
+            type_row,
+            name: in.name,
+            span: in.span
+        }),
+        type_row.kind == Kind.Tuple => tuple({
+            state: in.state,
+            target: in.target,
+            type_id,
+            type_row,
+            name: in.name,
+            span: in.span
+        }),
+        is_sequence => sequence({
+            state: in.state,
+            target: in.target,
+            type_id,
+            type_row,
+            name: in.name,
+            span: in.span
+        }),
+        _ => scalar({
+            state: in.state,
+            target: in.target,
+            type_id,
+            type_row,
+            name: in.name,
+            span: in.span
+        })
+    }
+}

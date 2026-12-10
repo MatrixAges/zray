@@ -7,6 +7,7 @@ import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
 import construct from "../../../types/construct"
+import finishLast from "./finish_last"
 
 import type { Span } from "../../../../../frontend/lexer/token_model"
 import type { Prepared } from "../../../model"
@@ -17,6 +18,7 @@ export type Input = {
     target: u32,
     kind: CollectionKind,
     replacement: bool,
+    last_nth?: bool,
     values: u32[],
     span: Span
 }
@@ -24,6 +26,15 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
+    if (in.last_nth == true) {
+        return finishLast({
+            state: in.state,
+            target: in.target,
+            n: in.values[0],
+            span: in.span
+        })
+    }
+
     const list = in.state.local.expressions.types[integers.widen(in.target)]
 
     if (in.replacement) {

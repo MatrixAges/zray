@@ -1,0 +1,90 @@
+import constant from "../../../../constants/lookup"
+import lookup from "../../../bindings/lookup"
+import { name_code, unknown_constant_message } from "./const"
+import literalInt from "./literal_int"
+import typeConstant from "./type_constant"
+
+import type { Values } from "core/constant/model"
+import type { Span } from "../../../../../frontend/lexer/token_model"
+import type { Name } from "../../../../semantic/resolving/source/model"
+import type { Prepared } from "../../../model"
+import type { Outcome } from "./model"
+
+export type Input = {
+    state: Prepared,
+    constant_values?: Values,
+    type_name: Name,
+    property: Name,
+    span: Span
+}
+
+export type Output = Outcome
+
+export default function (in: Input): Output {
+    const unhandled: Outcome = {
+        handled: false,
+        result: {
+            state: in.state,
+            value: 0
+        }
+    }
+
+    const local_binding = lookup({
+        active: in.state.local.active,
+        names: in.state.local.symbols.names,
+        scope_floor: in.state.local.scope_floor,
+        name: in.type_name.text
+    })
+
+    const const_binding = match {
+        in.constant_values == null => null,
+        _ => constant({
+            active: in.state.local.active,
+            names: in.state.local.symbols.names,
+            constants: in.constant_values,
+            name: in.type_name.text
+        })
+    }
+
+    if (local_binding != null || const_binding != null) {
+        return unhandled
+    }
+
+    const spec = typeConstant({
+        type_name: in.type_name.text,
+        property: in.property.text
+    })
+
+    if (!spec.is_type) {
+        return unhandled
+    }
+
+    if (!spec.found) {
+        return {
+            handled: true,
+            result: {
+                state: {
+                    ...in.state,
+                    diagnostic: {
+                        code: name_code,
+                        message: unknown_constant_message,
+                        start: in.property.start,
+                        end: in.property.end
+                    }
+                },
+                value: 0
+            }
+        }
+    }
+
+    return {
+        handled: true,
+        result: literalInt({
+            state: in.state,
+            type_id: spec.type_id,
+            value: spec.value,
+            negative: spec.negative,
+            span: in.span
+        })
+    }
+}

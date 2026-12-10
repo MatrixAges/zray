@@ -1,0 +1,62 @@
+import integers from "std:integer"
+import append from "core/expression_table/append/projection"
+
+import { tuple_bounds_message, type_code } from "./const"
+import reject from "./reject"
+
+import type { TypeRow } from "core/type_table/model"
+import type { Span } from "../../../../../frontend/lexer/token_model"
+import type { Prepared } from "../../../model"
+import type { Outcome } from "./model"
+
+export type Input = {
+    state: Prepared,
+    target: u32,
+    type_row: TypeRow,
+    index: u64,
+    error_span: Span,
+    span: Span
+}
+
+export type Output = Outcome
+
+export default function (in: Input): Output {
+    if (in.index >= integers.widen(in.type_row.second)) {
+        return reject({
+            state: in.state,
+            code: type_code,
+            message: tuple_bounds_message,
+            start: in.error_span.start,
+            end: in.error_span.end
+        })
+    }
+
+    const table = in.type_row.delta ? in.state.types.delta : in.state.types.context.base
+    const element_type = table.children[integers.widen(in.type_row.first) + in.index]
+
+    const result = append({
+        table: in.state.local.expressions,
+        metadata: {
+            type_id: element_type,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        target: in.target,
+        index: integers.narrow(in.index),
+        tuple: true
+    })
+
+    return {
+        handled: true,
+        result: {
+            state: {
+                ...in.state,
+                local: {
+                    ...in.state.local,
+                    expressions: result.table
+                }
+            },
+            value: result.id
+        }
+    }
+}

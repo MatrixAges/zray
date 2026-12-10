@@ -1,0 +1,30 @@
+import type { Prepared } from "../../../model"
+import type { Outcome } from "./model"
+
+export type Input = {
+    state: Prepared,
+    code: string,
+    message: string,
+    start: u64,
+    end: u64
+}
+
+export type Output = Outcome
+
+export default function (in: Input): Output {
+    return {
+        handled: true,
+        result: {
+            state: {
+                ...in.state,
+                diagnostic: {
+                    code: in.code,
+                    message: in.message,
+                    start: in.start,
+                    end: in.end
+                }
+            },
+            value: 0
+        }
+    }
+}

@@ -1,5 +1,8 @@
 import encoding from "std:encoding"
+import { scalar_u64 } from "core/type_table/const"
 
+import typeConstant from "../../../../../zx/analysis/analyzer/expressions/projections/builtin/type_constant"
+import { ExprKind } from "../../../../../zx/frontend/parser/expressions/state/model"
 import emptyFrame from "../empty_frame"
 import enumCheck from "../enum_check"
 import { FrameKind } from "../model"
@@ -46,6 +49,14 @@ export default function (in: Input): Output {
 
     if (ec.type_id != null) {
         if (!ec.member) {
+            if (field_name == "count") {
+                return {
+                    handled: true,
+                    need_known: scalar_u64,
+                    stack
+                }
+            }
+
             const name_span = sourceSpan([
                 env.attr,
                 env.span_offset,
@@ -70,6 +81,53 @@ export default function (in: Input): Output {
             handled: true,
             need_known: ec.type_id,
             stack
+        }
+    }
+
+    const owner_node = tree.nodes[node.first]
+
+    if (owner_node.kind == ExprKind.Identifier) {
+        const owner_name =
+            encoding.sliceBytes(
+                env.attr.source,
+                owner_node.name.start,
+                owner_node.name.end
+            )
+
+        if (!env.bindings.names.some(binding => binding == owner_name)) {
+            const spec = typeConstant({
+                type_name: owner_name,
+                property: field_name
+            })
+
+            if (spec.is_type) {
+                if (!spec.found) {
+                    const name_span = sourceSpan([
+                        env.attr,
+                        env.span_offset,
+                        node.name.start,
+                        node.name.end
+                    ])
+
+                    return {
+                        handled: true,
+                        stack,
+                        reject: {
+                            type_construction: false,
+                            code: "name",
+                            message: "unknown type constant",
+                            start: name_span.start,
+                            end: name_span.end
+                        }
+                    }
+                }
+
+                return {
+                    handled: true,
+                    need_known: spec.type_id,
+                    stack
+                }
+            }
         }
     }
 

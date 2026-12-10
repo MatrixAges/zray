@@ -17,14 +17,14 @@
 
 ### 1.1 六项核心任务
 
-| 编号   | 主题                              | 优化前典型写法                                             | 优化后写法                                                | 运行时开销                              |
-| :----- | :-------------------------------- | :--------------------------------------------------------- | :-------------------------------------------------------- | :-------------------------------------- |
-| **E1** | 二元组 `[res, part]` 协议属性     | `arr.push(x)[0].push(y)[0]`、`arr.reduce(...)[1]`          | `arr.push(x).value.push(y).value`、`arr.reduce(...).part` | 0（直接降级为 `Projection`）            |
-| **E2** | 数组 / 元组序号属性与 `.last(n)`  | `arr.length > 1 ? arr[1] : null`、`arr[arr.length - 2]`    | `arr.second`、`arr.sixth`、`arr.last`、`arr.last(2)`      | 0（边界检查 + 直接索引）                |
-| **E3** | 统一 `pick` / `omit` 连续参数     | `$in.omit(["entry"])` vs `Input.Omit("entry")`             | `$in.omit("entry")` 与 `Input.Omit("entry")` 完全对称     | 0（纯前端/分析器语法统一）              |
-| **E4** | 全类型零成本内建快捷属性          | `x != null`、`n == 0`、`s.length > 0`、`integers.widen(x)` | `x.isNotNull`、`n.isZero`、`s.isNotEmpty`、`x.toU64`      | 0（直接降级为标量运算 / `@builtin`）    |
-| **E5** | 函数参数 / 对象 / 数组灵活换行    | 短对象 `{ a: 1 }` / 短数组 `[a, b]` / 单参调用被强拆多行   | 单项不换行、`≤3` 项且未超宽时保持单行                     | 0（纯 `zxc fmt` / `zxc lint` 排版规则） |
-| **E6** | `zxc lint` 快捷属性检测与全仓改造 | 存量冗长写法缺乏静态提示、风格不统一                       | 语法级 + 语义级 lint 精准提示，全仓分包改造并清零告警     | 0（编译期静态检查）                     |
+| 编号   | 主题                              | 优化前典型写法                                           | 优化后写法                                                                                | 运行时开销                              |
+| :----- | :-------------------------------- | :------------------------------------------------------- | :---------------------------------------------------------------------------------------- | :-------------------------------------- |
+| **E1** | 二元组 `[res, part]` 协议属性     | `arr.push(x)[0].push(y)[0]`、`arr.reduce(...)[1]`        | `arr.push(x).value.push(y).value`、`arr.reduce(...).part`                                 | 0（直接降级为 `Projection`）            |
+| **E2** | 数组 / 元组序号属性与 `.last(n)`  | `arr.length > 1 ? arr[1] : null`、`arr[arr.length - 2]`  | `arr.second`、`arr.sixth`、`arr.last`、`arr.last(2)`                                      | 0（边界检查 + 直接索引）                |
+| **E3** | 统一 `pick` / `omit` 连续参数     | `$in.omit(["entry"])` vs `Input.Omit("entry")`           | `$in.omit("entry")` 与 `Input.Omit("entry")` 完全对称                                     | 0（纯前端/分析器语法统一）              |
+| **E4** | 全类型零成本内建快捷属性          | `x != null`、`n == 0`、`s.length > 0`、`x` 的类型查询    | `x.isNotNull`、`n.isZero`、`s.isNotEmpty`（无损整数拓宽见 `zx_integer_widening_plan.md`） | 0（直接降级为标量运算 / `@builtin`）    |
+| **E5** | 函数参数 / 对象 / 数组灵活换行    | 短对象 `{ a: 1 }` / 短数组 `[a, b]` / 单参调用被强拆多行 | 单项不换行、`≤3` 项且未超宽时保持单行                                                     | 0（纯 `zxc fmt` / `zxc lint` 排版规则） |
+| **E6** | `zxc lint` 快捷属性检测与全仓改造 | 存量冗长写法缺乏静态提示、风格不统一                     | 语法级 + 语义级 lint 精准提示，全仓分包改造并清零告警                                     | 0（编译期静态检查）                     |
 
 ### 1.2 属性 vs 方法的设计红线
 
@@ -154,28 +154,26 @@
 
 ### 5.2 整数类型（`u8` / `u16` / `u32` / `u64` / `i32` / `i64`）
 
-| 属性                             | 适用范围               | 结果类型                | 编译期等价降级                              | IR / 后端需求 |
-| :------------------------------- | :--------------------- | :---------------------- | :------------------------------------------ | :------------ |
-| `.isZero`                        | 全部整数               | `bool`                  | `x == 0`                                    | 零新 IR       |
-| `.isNotZero`                     | 全部整数               | `bool`                  | `x != 0`                                    | 零新 IR       |
-| `.isPositive`                    | 全部整数               | `bool`                  | `x > 0`                                     | 零新 IR       |
-| `.isNegative`                    | `i32` / `i64`          | `bool`                  | `x < 0`（无符号编译期拒绝）                 | 零新 IR       |
-| `.isNonNegative`                 | `i32` / `i64`          | `bool`                  | `x >= 0`                                    | 零新 IR       |
-| `.isNonPositive`                 | `i32` / `i64`          | `bool`                  | `x <= 0`                                    | 零新 IR       |
-| `.isEven`                        | 全部整数               | `bool`                  | `(x % 2) == 0`（Zig/LLVM 降为单条位测指令） | 零新 IR       |
-| `.isOdd`                         | 全部整数               | `bool`                  | `(x % 2) != 0`                              | 零新 IR       |
-| `.sign`                          | `i32` / `i64`          | `i32`                   | `tmp < 0 ? -1 : (tmp > 0 ? 1 : 0)`          | 零新 IR       |
-| `.isPowerOfTwo`                  | 无符号整数             | `bool`                  | `std.math.isPowerOfTwo(x)`                  | 内建一元原语  |
-| `.abs`                           | `i32` / `i64`          | `u32` / `u64`           | `@abs(x)`（无溢出）                         | 内建一元原语  |
-| `.leadingZeros`                  | 无符号整数             | `u8`                    | `@clz(x)`                                   | 内建一元原语  |
-| `.trailingZeros`                 | 无符号整数             | `u8`                    | `@ctz(x)`                                   | 内建一元原语  |
-| `.onesCount`                     | 无符号整数             | `u8`                    | `@popCount(x)`                              | 内建一元原语  |
-| `.byteSwap`                      | `u16` / `u32` / `u64`  | 同类型                  | `@byteSwap(x)`                              | 内建一元原语  |
-| `.toU32`                         | `u8` / `u16`           | `u32`                   | `@as(u32, x)`                               | 内建一元原语  |
-| `.toU64`                         | `u8` / `u16` / `u32`   | `u64`                   | `@as(u64, x)`（替代 `integers.widen*`）     | 内建一元原语  |
-| `.toI64`                         | `u8`/`u16`/`u32`/`i32` | `i64`                   | `@as(i64, x)`                               | 内建一元原语  |
-| `.toF64`                         | 全部整数               | `f64`                   | `@floatFromInt(x)`                          | 内建一元原语  |
-| `.tryU8` / `.tryU16` / `.tryU32` | 更宽或有符号整数       | `u8?` / `u16?` / `u32?` | `std.math.cast(T, x)`（溢出返回 `null`）    | 内建一元原语  |
+| 属性                             | 适用范围              | 结果类型                | 编译期等价降级                                                                                                                   | IR / 后端需求 |
+| :------------------------------- | :-------------------- | :---------------------- | :------------------------------------------------------------------------------------------------------------------------------- | :------------ |
+| `.isZero`                        | 全部整数              | `bool`                  | `x == 0`                                                                                                                         | 零新 IR       |
+| `.isNotZero`                     | 全部整数              | `bool`                  | `x != 0`                                                                                                                         | 零新 IR       |
+| `.isPositive`                    | 全部整数              | `bool`                  | `x > 0`                                                                                                                          | 零新 IR       |
+| `.isNegative`                    | `i32` / `i64`         | `bool`                  | `x < 0`（无符号编译期拒绝）                                                                                                      | 零新 IR       |
+| `.isNonNegative`                 | `i32` / `i64`         | `bool`                  | `x >= 0`                                                                                                                         | 零新 IR       |
+| `.isNonPositive`                 | `i32` / `i64`         | `bool`                  | `x <= 0`                                                                                                                         | 零新 IR       |
+| `.isEven`                        | 全部整数              | `bool`                  | `(x % 2) == 0`（Zig/LLVM 降为单条位测指令）                                                                                      | 零新 IR       |
+| `.isOdd`                         | 全部整数              | `bool`                  | `(x % 2) != 0`                                                                                                                   | 零新 IR       |
+| `.sign`                          | `i32` / `i64`         | `i32`                   | `tmp < 0 ? -1 : (tmp > 0 ? 1 : 0)`                                                                                               | 零新 IR       |
+| `.isPowerOfTwo`                  | 无符号整数            | `bool`                  | `std.math.isPowerOfTwo(x)`                                                                                                       | 内建一元原语  |
+| `.abs`                           | `i32` / `i64`         | `u32` / `u64`           | `@abs(x)`（无溢出）                                                                                                              | 内建一元原语  |
+| `.leadingZeros`                  | 无符号整数            | `u8`                    | `@clz(x)`                                                                                                                        | 内建一元原语  |
+| `.trailingZeros`                 | 无符号整数            | `u8`                    | `@ctz(x)`                                                                                                                        | 内建一元原语  |
+| `.onesCount`                     | 无符号整数            | `u8`                    | `@popCount(x)`                                                                                                                   | 内建一元原语  |
+| `.byteSwap`                      | `u16` / `u32` / `u64` | 同类型                  | `@byteSwap(x)`                                                                                                                   | 内建一元原语  |
+| `.toU32` / `.toU64` / `.toI64`   | —                     | —                       | 已由隐式无损整数拓宽替代（无 coercion 位置用 `const r: u64 = x`），见 [zx_integer_widening_plan.md](zx_integer_widening_plan.md) |
+| `.toF64`                         | 全部整数              | `f64`                   | `@floatFromInt(x)`                                                                                                               | 内建一元原语  |
+| `.tryU8` / `.tryU16` / `.tryU32` | 更宽或有符号整数      | `u8?` / `u16?` / `u32?` | `std.math.cast(T, x)`（溢出返回 `null`）                                                                                         | 内建一元原语  |
 
 #### `u8`（ASCII 字节）专属属性（全部零分配、零新 IR）
 
@@ -308,32 +306,32 @@
 
 无需类型表即可 100% 精准识别的模式（同时覆盖 `.zx` 与 `.rx` 属性表达式）：
 
-| 检测到的冗长写法                                                                        | 提示使用的快捷属性 / 写法                               | 备注                                       |
-| :-------------------------------------------------------------------------------------- | :------------------------------------------------------ | :----------------------------------------- |
-| `expr.{push,pop,splice,concat,sort,reverse,map,filter,reduce,set,add,delete}(...)[0]`   | `...value`                                              | 精准匹配已知返回二元组的集合方法           |
-| `expr.{pop,splice,reduce,set,add,delete}(...)[1]`                                       | `...part`                                               | 精准匹配已知返回二元组的集合方法           |
-| `x == null` / `null == x`                                                               | `x.isNull`                                              | ZX/RX 中仅可空值允许判空，零误报           |
-| `x != null` / `null != x`                                                               | `x.isNotNull`                                           | 同上                                       |
-| `x.length == 0` / `0 == x.length` / `x.size == 0` / `x == ""` / `"" == x`               | `x.isEmpty`                                             | 列表、字符串、Map、Set 均适用              |
-| `x.length > 0` / `x.length != 0` / `x.size > 0` / `x.size != 0` / `x != ""` / `"" != x` | `x.isNotEmpty`                                          | 同上                                       |
-| `x.length == 1`                                                                         | `x.isSingle`                                            | 列表/字符串单元素判断                      |
-| `x.length > k ? x[k] : null`（`k` ∈ `0..5`）                                            | `x.first` ~ `x.sixth`                                   | 安全位置访问                               |
-| `x.length > 0 ? x[x.length - 1] : null`                                                 | `x.last`                                                | 安全末位访问                               |
-| `x.length >= n ? x[x.length - n] : null`                                                | `x.last(n)`                                             | 安全倒数第 `n` 位访问                      |
-| `x.length > 0 ? x.length - 1 : null`                                                    | `x.lastIndex`                                           | 末位索引                                   |
-| `x.length > 0 ? x.slice(1, x.length) : []` / `...slice(0, x.length - 1) : []`           | `x.tail` / `x.init`                                     | 零拷贝去首/去尾切片                        |
-| `x == 0` / `0 == x` / `x == 0.0`                                                        | `x.isZero`                                              | 数值零值判断（若与枚举比较冲突则交语义层） |
-| `x != 0` / `0 != x` / `x != 0.0`                                                        | `x.isNotZero`                                           | 数值非零判断                               |
-| `x > 0` / `x > 0.0`                                                                     | `x.isPositive`                                          | 正数判断                                   |
-| `x < 0` / `x < 0.0`                                                                     | `x.isNegative`                                          | 负数判断                                   |
-| `x % 2 == 0` / `x % 2 != 0` / `x % 2 == 1`                                              | `x.isEven` / `x.isOdd`                                  | 奇偶判断                                   |
-| `x ?? 0` / `x ?? 0.0` / `x ?? ""` / `x ?? []` / `x ?? false` / `x ?? true`              | `.orZero` / `.orEmpty` / `.orFalse` / `.orTrue`         | 可空常用默认值                             |
-| `utils.{isNil,isNotNil,head,last}(x)`、`utils.{drop,dropRight}(x, 1)`                   | `.isNull`/`.isNotNull`/`.first`/`.last`/`.tail`/`.init` | 替代 `std:utils`                           |
-| `integers.{widen,widenShort,widenByte}(x)`、`integers.widenSigned(x)`                   | `x.toU64` / `x.toI64`                                   | 替代 `std:integer` 无损拓宽                |
-| `floats.{isFinite,bits,widen,narrow}(x)`                                                | `.isFinite`/`.bits`/`.toF64`/`.toF32`                   | 替代 `std:float`                           |
-| `math.{abs,floor,ceil,round,sqrt}(x)`                                                   | `.abs`/`.floor`/`.ceil`/`.round`/`.sqrt`                | 替代 `std:math` 单目函数                   |
-| `strings.{trim,trimStart,trimEnd}(s)`、`bytes.fromText(s)`                              | `.trimmed`/`.trimmedStart`/`.trimmedEnd`/`.bytes`       | 替代 `std:string` / `std:bytes`            |
-| `obj.pick([...])` / `obj.omit([...])`                                                   | `obj.pick(...)` / `obj.omit(...)`                       | 兼容过渡期提示，收口后编译器直接报错       |
+| 检测到的冗长写法                                                                        | 提示使用的快捷属性 / 写法                               | 备注                                                             |
+| :-------------------------------------------------------------------------------------- | :------------------------------------------------------ | :--------------------------------------------------------------- |
+| `expr.{push,pop,splice,concat,sort,reverse,map,filter,reduce,set,add,delete}(...)[0]`   | `...value`                                              | 精准匹配已知返回二元组的集合方法                                 |
+| `expr.{pop,splice,reduce,set,add,delete}(...)[1]`                                       | `...part`                                               | 精准匹配已知返回二元组的集合方法                                 |
+| `x == null` / `null == x`                                                               | `x.isNull`                                              | ZX/RX 中仅可空值允许判空，零误报                                 |
+| `x != null` / `null != x`                                                               | `x.isNotNull`                                           | 同上                                                             |
+| `x.length == 0` / `0 == x.length` / `x.size == 0` / `x == ""` / `"" == x`               | `x.isEmpty`                                             | 列表、字符串、Map、Set 均适用                                    |
+| `x.length > 0` / `x.length != 0` / `x.size > 0` / `x.size != 0` / `x != ""` / `"" != x` | `x.isNotEmpty`                                          | 同上                                                             |
+| `x.length == 1`                                                                         | `x.isSingle`                                            | 列表/字符串单元素判断                                            |
+| `x.length > k ? x[k] : null`（`k` ∈ `0..5`）                                            | `x.first` ~ `x.sixth`                                   | 安全位置访问                                                     |
+| `x.length > 0 ? x[x.length - 1] : null`                                                 | `x.last`                                                | 安全末位访问                                                     |
+| `x.length >= n ? x[x.length - n] : null`                                                | `x.last(n)`                                             | 安全倒数第 `n` 位访问                                            |
+| `x.length > 0 ? x.length - 1 : null`                                                    | `x.lastIndex`                                           | 末位索引                                                         |
+| `x.length > 0 ? x.slice(1, x.length) : []` / `...slice(0, x.length - 1) : []`           | `x.tail` / `x.init`                                     | 零拷贝去首/去尾切片                                              |
+| `x == 0` / `0 == x` / `x == 0.0`                                                        | `x.isZero`                                              | 数值零值判断（若与枚举比较冲突则交语义层）                       |
+| `x != 0` / `0 != x` / `x != 0.0`                                                        | `x.isNotZero`                                           | 数值非零判断                                                     |
+| `x > 0` / `x > 0.0`                                                                     | `x.isPositive`                                          | 正数判断                                                         |
+| `x < 0` / `x < 0.0`                                                                     | `x.isNegative`                                          | 负数判断                                                         |
+| `x % 2 == 0` / `x % 2 != 0` / `x % 2 == 1`                                              | `x.isEven` / `x.isOdd`                                  | 奇偶判断                                                         |
+| `x ?? 0` / `x ?? 0.0` / `x ?? ""` / `x ?? []` / `x ?? false` / `x ?? true`              | `.orZero` / `.orEmpty` / `.orFalse` / `.orTrue`         | 可空常用默认值                                                   |
+| `utils.{isNil,isNotNil,head,last}(x)`、`utils.{drop,dropRight}(x, 1)`                   | `.isNull`/`.isNotNull`/`.first`/`.last`/`.tail`/`.init` | 替代 `std:utils`                                                 |
+| `integers.{widen,widenShort,widenByte}(x)`、`integers.widenSigned(x)`                   | 由隐式拓宽取代，按 `redundant-widen` 删除               | 见 [zx_integer_widening_plan.md](zx_integer_widening_plan.md) §5 |
+| `floats.{isFinite,bits,widen,narrow}(x)`                                                | `.isFinite`/`.bits`/`.toF64`/`.toF32`                   | 替代 `std:float`                                                 |
+| `math.{abs,floor,ceil,round,sqrt}(x)`                                                   | `.abs`/`.floor`/`.ceil`/`.round`/`.sqrt`                | 替代 `std:math` 单目函数                                         |
+| `strings.{trim,trimStart,trimEnd}(s)`、`bytes.fromText(s)`                              | `.trimmed`/`.trimmedStart`/`.trimmedEnd`/`.bytes`       | 替代 `std:string` / `std:bytes`                                  |
+| `obj.pick([...])` / `obj.omit([...])`                                                   | `obj.pick(...)` / `obj.omit(...)`                       | 兼容过渡期提示，收口后编译器直接报错                             |
 
 #### 层级 2：语义级 Lint（`packages/cli/src/cli/lint/semantic.zig` + `packages/compiler/src/zx/analysis/`）
 
@@ -411,7 +409,7 @@
 
 为避免在 `ExpressionKind` 中为每个 `@builtin` 爆炸式新增十几个种类，建议在 `packages/core` 中引入**一个统一的一元内建转换/查询原语**（扩展 `UnaryOperator` 或新增单一 `BuiltinUnary` 枚举），包含：
 
-- `IntWidenU32` / `IntWidenU64` / `IntWidenI64` / `IntToF64` / `IntTryU8` / `IntTryU16` / `IntTryU32`
+- `IntToF64` / `IntTryU8` / `IntTryU16` / `IntTryU32`（`IntWiden*` 合并为 `zx_integer_widening_plan.md` 中的单一 `UnaryOperator.Widen`）
 - `IntAbs` / `IntClz` / `IntCtz` / `IntPopCount` / `IntByteSwap` / `IntIsPowerOfTwo`
 - `FloatIsFinite` / `FloatIsInfinite` / `FloatIsInteger` / `FloatAbs` / `FloatFloor` / `FloatCeil` / `FloatRound` / `FloatTrunc` / `FloatFract` / `FloatSqrt` / `FloatWiden` / `FloatNarrow` / `FloatBits`
 - `BoolToU8` / `BoolToU64`
@@ -448,12 +446,12 @@
 
 - **范围**：
     - 引入统一 `BuiltinUnary`（或扩展 `UnaryOperator`），补齐 5.2–5.7 节中需 Zig `@builtin` / `std.math` / `std.mem.trim*` 降级的属性：
-        - 整数：`.toU32` / `.toU64` / `.toI64` / `.toF64` / `.tryU8` / `.tryU16` / `.tryU32` / `.abs` / `.leadingZeros` / `.trailingZeros` / `.onesCount` / `.byteSwap` / `.isPowerOfTwo`；
+        - 整数：`.toF64` / `.tryU8` / `.tryU16` / `.tryU32` / `.abs` / `.leadingZeros` / `.trailingZeros` / `.onesCount` / `.byteSwap` / `.isPowerOfTwo`（无损整数拓宽归并至 `zx_integer_widening_plan.md`）；
         - 浮点：`.isFinite` / `.isInfinite` / `.isInteger` / `.abs` / `.floor` / `.ceil` / `.round` / `.trunc` / `.fract` / `.sqrt` / `.toF64` / `.toF32` / `.bits`；
         - 布尔：`.toU8` / `.toU64`；
         - 字符串：`.bytes` / `.trimmed` / `.trimmedStart` / `.trimmedEnd` / `.isBlank` / `.isNotBlank`；
         - 枚举 / 联合 / 错误：`.ordinal` / `.name` / `.tagName`。
-- **验收**：因触及 `core` IR 与 `genz` 发射，先过 `smoke_stage1.py` 默认红线，再按 Tier 2 关口跑一次清缓存 3 阶段自编译（`stage1 == stage2 == stage3`），**并晋升新 `stage2` 引导器**（为 Wave C 铺路）。
+- **验收**：因触及 `core` IR 与 `genz` 发射，先过 `smoke_stage1.py` 默认红线，再按 Tier 2 关口与 [zx_integer_widening_plan.md](zx_integer_widening_plan.md) W3 合并执行一次清缓存 3 阶段自编译（`stage1 == stage2 == stage3`），**并晋升新 `stage2` 引导器**（为 Wave C 铺路）。
 
 ### Wave C（`pick` / `omit` 连续参数全仓切换、快捷属性 Lint 上线与文档收口波）
 
@@ -467,7 +465,7 @@
 
 - **前置**：Wave C 完结，新 `stage2` 引导器已全面支持 E1–E6。
 - **范围（可按改动规模拆为 D1/D2 两个独立小波，严禁单波塞入不可控巨量手工 diff）**：
-    1. **Wave D1（底层包改造）**：按 E1–E6 改造 `packages/core`、`packages/lint`、`packages/genz` 中的 `[0]`/`[1]`、`== null`/`!= null`、`.length == 0`/`.length > 0`/`== ""`、`== 0`/`!= 0`、`integers.widen*` 等冗长写法，清理多余 `std:*` 导入并执行 `zxc fmt --write` 统一 E5 灵活换行；
+    1. **Wave D1（底层包改造）**：按 E1–E6 改造 `packages/core`、`packages/lint`、`packages/genz` 中的 `[0]`/`[1]`、`== null`/`!= null`、`.length == 0`/`.length > 0`/`== ""`、`== 0`/`!= 0` 等冗长写法（`integers.widen*` 按 `zx_integer_widening_plan.md` W4–W5 `redundant-widen` 同步清理），清理多余 `std:*` 导入并执行 `zxc fmt --write` 统一 E5 灵活换行；
     2. **Wave D2（上层包改造 + 默认门禁启用）**：改造 `packages/compiler`、`packages/cli`、`packages/pkgs`（及非底层运算符专项的 `packages/test`），将快捷属性 lint 规则正式升为 `zxc lint` 默认硬门禁，全仓跑通 `zxc lint` 零告警 + `smoke_stage1.py` + 回归矩阵（收口按需跑一次 Tier 2 刷新最新固定 `stage2` 引导器）。
 
 ---

@@ -5,20 +5,28 @@ export enum Route {
     Open,
     KnownMember,
     Member,
+    Return,
+    ReturnSelf,
+    WrapKnownOptional,
+    WrapNodeOptional,
     MissingMember,
     AppendMember,
     ScalarConflict,
     Length,
     RequireList,
     DeferLength,
+    Reject,
     InvalidDeclared,
     InvalidInferred
 }
 
 export type Receiver = {
     kind: Kind,
+    argument: u32,
     type_kind: u8,
     type_argument: u32,
+    inner_kind: u8,
+    children: u32[],
     restricted: bool,
     name: string
 }
@@ -42,5 +50,6 @@ export type Lookup = Members & {
 
 export type Output = {
     route: Route,
-    value: u32
+    value: u32,
+    message?: string
 }

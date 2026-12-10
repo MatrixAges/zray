@@ -1,4 +1,6 @@
 import integers from "std:integer"
+import { type_id_u64 } from "core/const"
+import appendInteger from "core/expression_table/append/integer"
 import { ValueKind } from "core/expression_table/append/model"
 import appendUnion from "core/expression_table/append/union_value"
 import append from "core/expression_table/append/value"
@@ -46,6 +48,30 @@ export default function (in: Input): Output {
     })
 
     if (found == null) {
+        if (!in.error_member && in.name.text == "count") {
+            const count_result = appendInteger({
+                table: in.state.local.expressions,
+                metadata: {
+                    type_id: type_id_u64,
+                    span_start: in.span.start,
+                    span_end: in.span.end
+                },
+                value: count,
+                negative: false
+            })
+
+            return {
+                state: {
+                    ...in.state,
+                    local: {
+                        ...in.state.local,
+                        expressions: count_result.table
+                    }
+                },
+                value: count_result.id
+            }
+        }
+
         const message = match {
             in.error_member =>
                 "error is not a member of this expression's finite error set",

@@ -1,0 +1,236 @@
+import {
+    type_id_bool,
+    type_id_f32,
+    type_id_f64,
+    type_id_i32,
+    type_id_u8
+} from "core/const"
+import { BinaryOperator, UnaryOperator } from "core/expression_table/kinds"
+
+import { Operation } from "../../../../../modules/intrinsic/model"
+import binary from "../../operators/binary"
+import unary from "../../operators/unary"
+import bindings from "../../utilities/bindings"
+import zero from "../../utilities/building/zero"
+import finish from "../../utilities/finish"
+import byte from "./byte"
+import { signed_only_message, type_code } from "./const"
+import literalInt from "./literal_int"
+import reject from "./reject"
+import sign from "./sign"
+
+import type { Outcome, Request } from "./model"
+
+export type Input = Request
+
+export type Output = Outcome
+
+export default function (in: Input): Output {
+    const unhandled: Outcome = {
+        handled: false,
+        result: {
+            state: in.state,
+            value: 0
+        }
+    }
+
+    if (in.type_id == type_id_bool) {
+        if (in.name.text == "not") {
+            return {
+                handled: true,
+                result: unary({
+                    state: in.state,
+                    operand: in.target,
+                    operator: UnaryOperator.Not,
+                    span: in.span
+                })
+            }
+        }
+
+        return unhandled
+    }
+
+    if (in.type_id < type_id_u8 || in.type_id > type_id_f64) {
+        return unhandled
+    }
+
+    const is_float = in.type_id == type_id_f32 || in.type_id == type_id_f64
+    const is_integer = !is_float
+    const is_signed = in.type_id >= type_id_i32
+
+    const zero_check = match in.name.text {
+        "isZero" => true,
+        "isNotZero" => true,
+        "isPositive" => true,
+        _ => false
+    }
+
+    if (zero_check) {
+        const z = zero({
+            state: in.state,
+            span: in.span,
+            type_id: in.type_id
+        })
+
+        const operator = match in.name.text {
+            "isZero" => BinaryOperator.Equal,
+            "isNotZero" => BinaryOperator.NotEqual,
+            _ => BinaryOperator.Greater
+        }
+
+        return {
+            handled: true,
+            result: binary({
+                state: z.state,
+                operator,
+                left: in.target,
+                right: z.value,
+                span: in.span
+            })
+        }
+    }
+
+    const signed_cmp = match in.name.text {
+        "isNegative" => true,
+        "isNonNegative" => true,
+        "isNonPositive" => true,
+        _ => false
+    }
+
+    if (signed_cmp) {
+        if (!is_signed) {
+            return reject({
+                state: in.state,
+                code: type_code,
+                message: signed_only_message,
+                start: in.name.start,
+                end: in.name.end
+            })
+        }
+
+        const z = zero({
+            state: in.state,
+            span: in.span,
+            type_id: in.type_id
+        })
+
+        const operator = match in.name.text {
+            "isNegative" => BinaryOperator.Less,
+            "isNonNegative" => BinaryOperator.GreaterEqual,
+            _ => BinaryOperator.LessEqual
+        }
+
+        return {
+            handled: true,
+            result: binary({
+                state: z.state,
+                operator,
+                left: in.target,
+                right: z.value,
+                span: in.span
+            })
+        }
+    }
+
+    const is_parity =
+        is_integer && (in.name.text == "isEven" || in.name.text == "isOdd")
+
+    if (is_parity) {
+        const two = literalInt({
+            state: in.state,
+            type_id: in.type_id,
+            value: 2,
+            negative: false,
+            span: in.span
+        })
+
+        const rem = binary({
+            state: two.state,
+            operator: BinaryOperator.Remainder,
+            left: in.target,
+            right: two.value,
+            span: in.span
+        })
+
+        const z = zero({
+            state: rem.state,
+            span: in.span,
+            type_id: in.type_id
+        })
+
+        return {
+            handled: true,
+            result: binary({
+                state: z.state,
+                operator: match {
+                    in.name.text == "isEven" => BinaryOperator.Equal,
+                    _ => BinaryOperator.NotEqual
+                },
+                left: rem.value,
+                right: z.value,
+                span: in.span
+            })
+        }
+    }
+
+    const is_nan = is_float && (in.name.text == "isNaN" || in.name.text == "isNotNaN")
+
+    if (is_nan) {
+        const bound = bindings({
+            state: in.state,
+            operation: Operation.Head,
+            values: [in.target],
+            span: in.span
+        })
+
+        const source = bound.values[0]
+
+        const cmp = binary({
+            state: bound.state,
+            operator: match {
+                in.name.text == "isNaN" => BinaryOperator.NotEqual,
+                _ => BinaryOperator.Equal
+            },
+            left: source,
+            right: source,
+            span: in.span
+        })
+
+        return {
+            handled: true,
+            result: finish({
+                result: cmp,
+                bindings: bound.bindings,
+                span: in.span
+            })
+        }
+    }
+
+    if (in.name.text == "sign") {
+        if (!is_signed) {
+            return reject({
+                state: in.state,
+                code: type_code,
+                message: signed_only_message,
+                start: in.name.start,
+                end: in.name.end
+            })
+        }
+
+        return {
+            handled: true,
+            result: sign({
+                state: in.state,
+                target: in.target,
+                type_id: in.type_id,
+                span: in.span
+            })
+        }
+    }
+
+    if (in.type_id == type_id_u8) {
+        return byte(in)
+    }
+
+    return unhandled
+}

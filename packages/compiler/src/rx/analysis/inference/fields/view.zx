@@ -1,5 +1,5 @@
 import integers from "std:integer"
-import { kind_object } from "core/type_table/const"
+import { kind_object, kind_optional } from "core/type_table/const"
 
 import { Kind } from "../unification/model"
 
@@ -40,13 +40,17 @@ export type Input = {
     inferred_count: u64,
     inferred?: Inferred,
     types: TypeRows,
-    previous?: Extent
+    previous?: Extent,
+    children?: u32[]
 }
 
 export type Output = {
     kind: Shape,
+    argument: u32,
     type_kind: u8,
     type_argument: u32,
+    inner_kind: u8,
+    children: u32[],
     restricted: bool,
     mode: Mode,
     count: u64,
@@ -65,6 +69,15 @@ export default function (in: Input): Output {
     const row = integers.widen(in.argument)
     const type_kind = known ? types.kinds[row] : 0
     const type_argument = known ? types.first[row] : 0
+
+    const inner_kind = match {
+        known && type_kind == kind_optional =>
+            types.kinds[integers.widen(type_argument)],
+        _ => 0
+    }
+
+    const empty_children: u32[] = []
+    const children = in.children ?? empty_children
 
     const mode = match kind {
         Kind.Unknown => Mode.Unknown,
@@ -99,8 +112,11 @@ export default function (in: Input): Output {
 
     return {
         kind,
+        argument: in.argument,
         type_kind,
         type_argument,
+        inner_kind,
+        children,
         restricted,
         mode,
         count,

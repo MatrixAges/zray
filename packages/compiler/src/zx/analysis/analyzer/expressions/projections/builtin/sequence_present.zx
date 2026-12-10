@@ -1,0 +1,43 @@
+import { BinaryOperator } from "core/expression_table/kinds"
+
+import binary from "../../operators/binary"
+
+import type { Span } from "../../../../../frontend/lexer/token_model"
+import type { Prepared } from "../../../model"
+import type { Result } from "../../model"
+
+export type Input = {
+    state: Prepared,
+    offset: u32,
+    zero: u32,
+    length: u32,
+    span: Span
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const positive = binary({
+        state: in.state,
+        operator: BinaryOperator.Greater,
+        left: in.offset,
+        right: in.zero,
+        span: in.span
+    })
+
+    const within = binary({
+        state: positive.state,
+        operator: BinaryOperator.LessEqual,
+        left: in.offset,
+        right: in.length,
+        span: in.span
+    })
+
+    return binary({
+        state: within.state,
+        operator: BinaryOperator.LogicalAnd,
+        left: positive.value,
+        right: within.value,
+        span: in.span
+    })
+}

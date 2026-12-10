@@ -1,3 +1,5 @@
+import encoding from "std:encoding"
+
 import { Operator } from "../../../zx/frontend/parser/expressions/prepare/model"
 import { ExprKind } from "../../../zx/frontend/parser/expressions/state/model"
 import admit from "./admit"
@@ -27,7 +29,12 @@ export default function (in: Input): Output {
         }
     }
 
-    if (first.kind != ExprKind.Binary && first.kind != ExprKind.Unary) {
+    const unsupported_root =
+        first.kind != ExprKind.Binary &&
+        first.kind != ExprKind.Unary &&
+        first.kind != ExprKind.Field
+
+    if (unsupported_root) {
         return {
             borrowed: empty_borrowed,
             rendered: empty_rendered
@@ -65,12 +72,26 @@ export default function (in: Input): Output {
                 state.depth += 1
                 state.condition = node.first
             } else {
+                const is_null_field = node.kind == ExprKind.Field
+
+                const field_name = match {
+                    is_null_field =>
+                        encoding.sliceBytes(in.source, node.name.start, node.name.end),
+                    _ => ""
+                }
+
+                const confirms_present = field_name == "isNotNull" && state.truth
+                const confirms_absent = field_name == "isNull" && !state.truth
+                const field_confirms =
+                    is_null_field && (confirms_present || confirms_absent)
+
                 const equality = node.operator == Operator.Equal && !state.truth
                 const inequality = node.operator == Operator.NotEqual && state.truth
                 const confirms = binary && (equality || inequality)
 
-                if (confirms) {
+                if (field_confirms || confirms) {
                     const value: u64? = match {
+                        field_confirms => node.first,
                         in.nodes[node.first].kind == ExprKind.Null => node.second,
                         in.nodes[node.second].kind == ExprKind.Null => node.first,
                         _ => null

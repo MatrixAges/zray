@@ -64,31 +64,26 @@ export default function (in: Input): Output {
         }
     }
 
-    const wrong_arity = call.count == 0 || call.count - 1 != offset
-
-    if (call.type_argument != 0 || wrong_arity) {
+    if (call.type_argument != 0 || call.count < offset) {
         return {
             ...call.span,
             names: [],
-            message: "object selection requires one static field array",
+            message: "object selection requires string literal fields",
             code: "type_mismatch"
         }
     }
 
-    const list_id = integers.widen(extra_data[call.head + offset])
-    const key_list = nodes[list_id]
+    const remaining = call.count - offset
 
-    if (key_list.kind != ExprKind.List) {
-        return {
-            ...key_list.span,
-            names: [],
-            message: "object selection fields must be a string literal array",
-            code: "type_mismatch"
-        }
+    if (remaining == 0) {
+        return start
     }
 
-    const first = key_list.head
-    const size = key_list.count
+    const first_arg = nodes[integers.widen(extra_data[call.head + offset])]
+    const single_list = remaining == 1 && first_arg.kind == ExprKind.List
+
+    const first = single_list ? first_arg.head : call.head + offset
+    const size = single_list ? first_arg.count : remaining
 
     const invalid: u64? = null
 

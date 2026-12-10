@@ -1,0 +1,211 @@
+import {
+    kind_list,
+    kind_object,
+    kind_optional,
+    kind_tuple,
+    scalar_bool,
+    scalar_f64,
+    scalar_string,
+    scalar_u8,
+    scalar_u64
+} from "core/type_table/const"
+
+import {
+    bool_optional_message,
+    empty_optional_message,
+    numeric_optional_message,
+    optional_only_message,
+    pair_only_message,
+    tuple_bounds_message
+} from "../../../../zx/analysis/analyzer/expressions/projections/builtin/const"
+import { Kind } from "../unification/model"
+import builtinScalar from "./builtin_scalar"
+import builtinSeq from "./builtin_seq"
+import { Route } from "./model"
+
+import type { Output as Plan, Receiver } from "./model"
+
+export type Input = Receiver
+
+export type Output = Plan?
+
+export default function (in: Input): Output {
+    const unresolvable =
+        in.kind == Kind.Unknown || in.kind == Kind.Object || in.kind == Kind.Sequence
+
+    if (unresolvable) {
+        return null
+    }
+
+    if (in.kind == Kind.Known && in.type_kind == kind_object) {
+        return null
+    }
+
+    if (in.name == "isNull" || in.name == "isNotNull") {
+        const is_opt = in.kind == Kind.Optional ||
+            (in.kind == Kind.Known && in.type_kind == kind_optional)
+
+        if (is_opt) {
+            return {
+                route: Route.KnownMember,
+                value: scalar_bool
+            }
+        }
+
+        return {
+            route: Route.Reject,
+            value: 0,
+            message: optional_only_message
+        }
+    }
+
+    if (in.kind == Kind.Optional) {
+        const unwrap = match in.name {
+            "orZero" => true,
+            "orEmpty" => true,
+            "orFalse" => true,
+            "orTrue" => true,
+            _ => false
+        }
+
+        if (unwrap) {
+            return {
+                route: Route.Return,
+                value: in.argument
+            }
+        }
+
+        return null
+    }
+
+    if (in.kind == Kind.Known && in.type_kind == kind_optional) {
+        const inner = in.type_argument
+
+        if (in.name == "orZero") {
+            if (inner >= scalar_u8 && inner <= scalar_f64) {
+                return {
+                    route: Route.KnownMember,
+                    value: inner
+                }
+            }
+
+            return {
+                route: Route.Reject,
+                value: 0,
+                message: numeric_optional_message
+            }
+        }
+
+        if (in.name == "orEmpty") {
+            if (inner == scalar_string || in.inner_kind == kind_list) {
+                return {
+                    route: Route.KnownMember,
+                    value: inner
+                }
+            }
+
+            return {
+                route: Route.Reject,
+                value: 0,
+                message: empty_optional_message
+            }
+        }
+
+        if (in.name == "orFalse" || in.name == "orTrue") {
+            if (inner == scalar_bool) {
+                return {
+                    route: Route.KnownMember,
+                    value: scalar_bool
+                }
+            }
+
+            return {
+                route: Route.Reject,
+                value: 0,
+                message: bool_optional_message
+            }
+        }
+
+        return null
+    }
+
+    const is_tuple =
+        in.kind == Kind.Tuple || (in.kind == Kind.Known && in.type_kind == kind_tuple)
+
+    if (is_tuple) {
+        const len = in.children.length
+        const item_route = in.kind == Kind.Known ? Route.KnownMember : Route.Return
+
+        if (in.name == "length") {
+            return {
+                route: Route.KnownMember,
+                value: scalar_u64
+            }
+        }
+
+        if (in.name == "value" || in.name == "part") {
+            if (len != 2) {
+                return {
+                    route: Route.Reject,
+                    value: 0,
+                    message: pair_only_message
+                }
+            }
+
+            return {
+                route: item_route,
+                value: in.children[in.name == "value" ? 0 : 1]
+            }
+        }
+
+        if (in.name == "last") {
+            if (len == 0) {
+                return {
+                    route: Route.Reject,
+                    value: 0,
+                    message: tuple_bounds_message
+                }
+            }
+
+            return {
+                route: item_route,
+                value: in.children[len - 1]
+            }
+        }
+
+        const ordinal: u64 = match in.name {
+            "first" => 0,
+            "second" => 1,
+            "third" => 2,
+            "fourth" => 3,
+            "fifth" => 4,
+            "sixth" => 5,
+            _ => 6
+        }
+
+        if (ordinal < 6) {
+            if (ordinal >= len) {
+                return {
+                    route: Route.Reject,
+                    value: 0,
+                    message: tuple_bounds_message
+                }
+            }
+
+            return {
+                route: item_route,
+                value: in.children[ordinal]
+            }
+        }
+
+        return null
+    }
+
+    const seq = builtinSeq(in)
+
+    if (seq != null) {
+        return seq
+    }
+
+    return builtinScalar(in)
+}

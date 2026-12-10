@@ -14,6 +14,62 @@
             />
         </Case>
 
+        <Case value={Access.OutcomeAction.ReturnSelf}>
+            <Return
+                value={{
+                    state: $in.state,
+                    value: $in.root_id
+                }}
+            />
+        </Case>
+
+        <Case value={Access.OutcomeAction.WrapKnownOptional}>
+            <Call
+                module="known"
+                in={{
+                    state: $in.state,
+                    types: [
+                        $in.outcome.value
+                    ],
+                    site: $in.site
+                }}
+            />
+
+            <If on={$ctx.known.reject != null}>
+                <Return
+                    value={{
+                        state: $ctx.known.state,
+                        value: 0,
+                        reject: $ctx.known.reject
+                    }}
+                />
+            </If>
+
+            <Call
+                fn="field_opt"
+                in={{
+                    state: $ctx.known.state,
+                    payload: $ctx.known.value,
+                    site: $in.site
+                }}
+            />
+
+            <Return value={$ctx.field_opt} />
+        </Case>
+
+        <Case value={Access.OutcomeAction.WrapNodeOptional}>
+            <Call
+                fn="field_opt"
+                in={{
+                    state: $in.state,
+                    payload: $in.outcome.value,
+                    site: $in.site
+                }}
+            />
+
+            <Return value={$ctx.field_opt} />
+        </Case>
+
         <Case value={Access.OutcomeAction.AppendMember}>
             <Call fn="field_add" in={$in} />
 

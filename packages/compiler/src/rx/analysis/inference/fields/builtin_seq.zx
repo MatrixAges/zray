@@ -1,0 +1,109 @@
+import {
+    kind_list,
+    kind_map,
+    kind_scalar,
+    kind_set,
+    scalar_bool,
+    scalar_string,
+    scalar_u8,
+    scalar_u64
+} from "core/type_table/const"
+
+import { Kind } from "../unification/model"
+import { Route } from "./model"
+
+import type { Output as Plan, Receiver } from "./model"
+
+export type Input = Receiver
+
+export type Output = Plan?
+
+export default function (in: Input): Output {
+    const is_map_or_set = in.kind == Kind.Known &&
+        (in.type_kind == kind_map || in.type_kind == kind_set)
+
+    const is_known_list = in.kind == Kind.Known && in.type_kind == kind_list
+
+    const is_known_string = in.kind == Kind.Known &&
+        in.type_kind == kind_scalar &&
+        in.type_argument == scalar_string
+
+    const is_list_node = in.kind == Kind.List
+
+    const is_sequence = (
+        - is_map_or_set
+        - or is_known_list
+        - or is_known_string
+        - or is_list_node
+    )
+
+    if (!is_sequence) {
+        return null
+    }
+
+    if (in.name == "isEmpty" || in.name == "isNotEmpty") {
+        return {
+            route: Route.KnownMember,
+            value: scalar_bool
+        }
+    }
+
+    if (is_map_or_set) {
+        return null
+    }
+
+    if (in.name == "isSingle") {
+        return {
+            route: Route.KnownMember,
+            value: scalar_bool
+        }
+    }
+
+    if (in.name == "lastIndex") {
+        return {
+            route: Route.WrapKnownOptional,
+            value: scalar_u64
+        }
+    }
+
+    if (in.name == "tail" || in.name == "init") {
+        if (is_list_node) {
+            return {
+                route: Route.ReturnSelf,
+                value: 0
+            }
+        }
+
+        return {
+            route: Route.KnownMember,
+            value: in.argument
+        }
+    }
+
+    const seq_elem = match in.name {
+        "first" => true,
+        "second" => true,
+        "third" => true,
+        "fourth" => true,
+        "fifth" => true,
+        "sixth" => true,
+        "last" => true,
+        _ => false
+    }
+
+    if (!seq_elem) {
+        return null
+    }
+
+    if (is_list_node) {
+        return {
+            route: Route.WrapNodeOptional,
+            value: in.argument
+        }
+    }
+
+    return {
+        route: Route.WrapKnownOptional,
+        value: is_known_list ? in.type_argument : scalar_u8
+    }
+}

@@ -9,6 +9,7 @@ import {
     method_reverse,
     method_splice,
     method_slice,
+    method_last,
     method_concat,
     method_concat_text,
     method_push,
@@ -31,6 +32,7 @@ export type Input = {
 export type Output = {
     kind: CollectionKind,
     replacement: bool,
+    last_nth: bool,
     hints: u32[],
     code: string,
     message: string
@@ -39,6 +41,7 @@ export type Output = {
 export default function (in: Input): Output {
     const text = in.name == method_concat_text
     const replacement = in.name == method_with
+    const last_nth = in.name == method_last
 
     const kind = match in.name {
         method_pop => CollectionKind.Pop,
@@ -55,6 +58,7 @@ export default function (in: Input): Output {
         (
             - text
             - or replacement
+            - or last_nth
             - or in.name == method_push
             - or in.name == method_pop
             - or in.name == method_sort
@@ -72,6 +76,7 @@ export default function (in: Input): Output {
             type_id_u64,
             in.element
         ],
+        last_nth => [type_id_u64],
         kind == CollectionKind.Push => [in.element],
         kind == CollectionKind.Concat => [text ? type_id_string : in.list],
         kind == CollectionKind.Splice => [
@@ -103,6 +108,7 @@ export default function (in: Input): Output {
     return {
         kind,
         replacement,
+        last_nth,
         hints,
         code: !known ? name_code : type_code,
         message: message

@@ -1,0 +1,167 @@
+import { type_id_u64 } from "core/const"
+import { ValueKind } from "core/expression_table/append/model"
+import { BinaryOperator } from "core/expression_table/kinds"
+
+import { Operation } from "../../../../../modules/intrinsic/model"
+import binary from "../../operators/binary"
+import bindings from "../../utilities/bindings"
+import choice from "../../utilities/building/choice"
+import none from "../../utilities/building/none"
+import optional from "../../utilities/building/optional"
+import value from "../../utilities/building/value"
+import finish from "../../utilities/finish"
+import subscript from "../subscript"
+import literalInt from "./literal_int"
+import sequencePresent from "./sequence_present"
+
+import type { Span } from "../../../../../frontend/lexer/token_model"
+import type { Prepared } from "../../../model"
+import type { Result } from "../../model"
+
+export type Input = {
+    state: Prepared,
+    target: u32,
+    element_type: u32,
+    from_end: bool,
+    index: u64,
+    dynamic_n?: u32,
+    span: Span
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const raw_values: u32[] = match {
+        in.dynamic_n == null => [in.target],
+        _ => [
+            in.target,
+            in.dynamic_n ?? 0
+        ]
+    }
+
+    const bound = bindings({
+        state: in.state,
+        operation: Operation.Head,
+        values: raw_values,
+        span: in.span
+    })
+
+    const source = bound.values[0]
+
+    const length = value({
+        state: bound.state,
+        span: in.span,
+        type_id: type_id_u64,
+        kind: ValueKind.Length,
+        value: source
+    })
+
+    const offset = match {
+        in.from_end && in.dynamic_n != null => {
+            state: length.state,
+            value: bound.values[1]
+        },
+        _ => literalInt({
+            state: length.state,
+            type_id: type_id_u64,
+            value: in.index,
+            negative: false,
+            span: in.span
+        })
+    }
+
+    const zero = literalInt({
+        state: offset.state,
+        type_id: type_id_u64,
+        value: 0,
+        negative: false,
+        span: in.span
+    })
+
+    const present = match {
+        !in.from_end => binary({
+            state: zero.state,
+            operator: BinaryOperator.Greater,
+            left: length.value,
+            right: offset.value,
+            span: in.span
+        }),
+        in.dynamic_n == null => binary({
+            state: zero.state,
+            operator: BinaryOperator.Greater,
+            left: length.value,
+            right: zero.value,
+            span: in.span
+        }),
+        _ => sequencePresent({
+            state: zero.state,
+            offset: offset.value,
+            zero: zero.value,
+            length: length.value,
+            span: in.span
+        })
+    }
+
+    const position = match {
+        in.from_end => binary({
+            state: present.state,
+            operator: BinaryOperator.Subtract,
+            left: length.value,
+            right: offset.value,
+            span: in.span
+        }),
+        _ => {
+            state: present.state,
+            value: offset.value
+        }
+    }
+
+    const element = subscript({
+        state: position.state,
+        target: source,
+        index: position.value,
+        index_span: in.span,
+        span: in.span
+    })
+
+    const wrapped = optional({
+        state: element.state,
+        type_id: in.element_type,
+        span: in.span
+    })
+
+    if (wrapped.state.diagnostic.message != "") {
+        return {
+            state: wrapped.state,
+            value: 0
+        }
+    }
+
+    const some = value({
+        state: wrapped.state,
+        span: in.span,
+        type_id: wrapped.id,
+        kind: ValueKind.Some,
+        value: element.value
+    })
+
+    const empty = none({
+        state: some.state,
+        span: in.span,
+        type_id: wrapped.id
+    })
+
+    const chosen = choice({
+        state: empty.state,
+        span: in.span,
+        condition: present.value,
+        yes: some.value,
+        no: empty.value
+    })
+
+    return finish({
+        result: chosen,
+        bindings: bound.bindings,
+        span: in.span
+    })
+}

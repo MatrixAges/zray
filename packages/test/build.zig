@@ -304,6 +304,28 @@ pub fn build(b: *std.Build) void {
 
     loop_string_copy_step.dependOn(&b.addRunArtifact(s4a2b_loop_string_copy_test).step);
 
+    const ergonomics_step = b.step("test-ergonomics", "Validate zero-new-IR builtin properties, pair properties, ordinals, and variadic pick/omit");
+
+    const ergonomics_mod = b.createModule(.{
+        .root_source_file = b.path("tests/ergonomics/builtin_properties_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+        },
+    });
+
+    const ergonomics_test = b.addTest(.{
+        .name = "ergonomics-tests",
+        .root_module = ergonomics_mod,
+    });
+
+    ergonomics_step.dependOn(&b.addRunArtifact(ergonomics_test).step);
+    test_step.dependOn(ergonomics_step);
+
     const map_set_step = b.step("test-map-set", "Validate built-in Map<K, V> and Set<K> types and COW operations");
 
     const s4b1_map_set_mod = b.createModule(.{

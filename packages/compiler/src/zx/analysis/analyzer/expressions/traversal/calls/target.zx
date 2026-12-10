@@ -14,7 +14,7 @@ import {
     unsupported_code,
     clone_message
 } from "../../calls/const"
-import { method_slice, method_sort } from "../../calls/list/const"
+import { method_last, method_slice, method_sort } from "../../calls/list/const"
 import plan from "../../calls/list/plan"
 import items from "../../items"
 import { method_pick, method_omit } from "../../selection/const"
@@ -75,6 +75,11 @@ export default function (in: Input): Output {
 
     const string_slice = list == type_id_string && name.text == method_slice
 
+    const seq_target =
+        target.kind == Kind.List || target.kind == Kind.Tuple || list == type_id_string
+
+    const seq_last = seq_target && name.text == method_last
+
     if (target.kind == Kind.Map || target.kind == Kind.Set) {
         return mapTarget({
             work: in,
@@ -84,7 +89,9 @@ export default function (in: Input): Output {
         })
     }
 
-    if (target.kind != Kind.List && !string_slice) {
+    const unsupported_target = target.kind != Kind.List && !string_slice && !seq_last
+
+    if (unsupported_target) {
         const valid_text = name.text == method_pick || name.text == method_omit
 
         const condition = (
@@ -209,6 +216,7 @@ export default function (in: Input): Output {
         target: in.value,
         kind: planned.kind,
         replacement: planned.replacement,
+        last_nth: planned.last_nth,
         arguments: items({
             extra_data: in.source.tree.extra_data,
             head: node.head,

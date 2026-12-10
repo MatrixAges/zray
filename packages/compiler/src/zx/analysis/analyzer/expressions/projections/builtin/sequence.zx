@@ -1,0 +1,371 @@
+import { type_id_string, type_id_u8, type_id_u64 } from "core/const"
+import appendCollection from "core/expression_table/append/collection"
+import { SequenceKind, ValueKind } from "core/expression_table/append/model"
+import appendSequence from "core/expression_table/append/sequence"
+import appendString from "core/expression_table/append/string"
+import { BinaryOperator, CollectionKind } from "core/expression_table/kinds"
+import { Kind } from "core/type_table/model"
+
+import { Operation } from "../../../../../modules/intrinsic/model"
+import binary from "../../operators/binary"
+import bindings from "../../utilities/bindings"
+import choice from "../../utilities/building/choice"
+import none from "../../utilities/building/none"
+import optional from "../../utilities/building/optional"
+import value from "../../utilities/building/value"
+import finish from "../../utilities/finish"
+import literalInt from "./literal_int"
+import sequenceAt from "./sequence_at"
+
+import type { Outcome, Request } from "./model"
+
+export type Input = Request
+
+export type Output = Outcome
+
+export default function (in: Input): Output {
+    const unhandled: Outcome = {
+        handled: false,
+        result: {
+            state: in.state,
+            value: 0
+        }
+    }
+
+    if (in.name.text == "isEmpty" || in.name.text == "isNotEmpty") {
+        const length = value({
+            state: in.state,
+            span: in.span,
+            type_id: type_id_u64,
+            kind: ValueKind.Length,
+            value: in.target
+        })
+
+        const zero = literalInt({
+            state: length.state,
+            type_id: type_id_u64,
+            value: 0,
+            negative: false,
+            span: in.span
+        })
+
+        return {
+            handled: true,
+            result: binary({
+                state: zero.state,
+                operator: match {
+                    in.name.text == "isEmpty" => BinaryOperator.Equal,
+                    _ => BinaryOperator.Greater
+                },
+                left: length.value,
+                right: zero.value,
+                span: in.span
+            })
+        }
+    }
+
+    const is_map_or_set = in.type_row.kind == Kind.Map || in.type_row.kind == Kind.Set
+
+    if (is_map_or_set) {
+        return unhandled
+    }
+
+    if (in.name.text == "isSingle") {
+        const length = value({
+            state: in.state,
+            span: in.span,
+            type_id: type_id_u64,
+            kind: ValueKind.Length,
+            value: in.target
+        })
+
+        const one = literalInt({
+            state: length.state,
+            type_id: type_id_u64,
+            value: 1,
+            negative: false,
+            span: in.span
+        })
+
+        return {
+            handled: true,
+            result: binary({
+                state: one.state,
+                operator: BinaryOperator.Equal,
+                left: length.value,
+                right: one.value,
+                span: in.span
+            })
+        }
+    }
+
+    const element_type =
+        in.type_id == type_id_string ? type_id_u8 : in.type_row.first
+
+    if (in.name.text == "last") {
+        return {
+            handled: true,
+            result: sequenceAt({
+                state: in.state,
+                target: in.target,
+                element_type,
+                from_end: true,
+                index: 1,
+                span: in.span
+            })
+        }
+    }
+
+    const ordinal = match in.name.text {
+        "first" => 0,
+        "second" => 1,
+        "third" => 2,
+        "fourth" => 3,
+        "fifth" => 4,
+        "sixth" => 5,
+        _ => 6
+    }
+
+    if (ordinal < 6) {
+        return {
+            handled: true,
+            result: sequenceAt({
+                state: in.state,
+                target: in.target,
+                element_type,
+                from_end: false,
+                index: ordinal,
+                span: in.span
+            })
+        }
+    }
+
+    if (in.name.text == "lastIndex") {
+        const bound = bindings({
+            state: in.state,
+            operation: Operation.Head,
+            values: [in.target],
+            span: in.span
+        })
+
+        const source = bound.values[0]
+
+        const length = value({
+            state: bound.state,
+            span: in.span,
+            type_id: type_id_u64,
+            kind: ValueKind.Length,
+            value: source
+        })
+
+        const zero = literalInt({
+            state: length.state,
+            type_id: type_id_u64,
+            value: 0,
+            negative: false,
+            span: in.span
+        })
+
+        const cond = binary({
+            state: zero.state,
+            operator: BinaryOperator.Greater,
+            left: length.value,
+            right: zero.value,
+            span: in.span
+        })
+
+        const one = literalInt({
+            state: cond.state,
+            type_id: type_id_u64,
+            value: 1,
+            negative: false,
+            span: in.span
+        })
+
+        const idx = binary({
+            state: one.state,
+            operator: BinaryOperator.Subtract,
+            left: length.value,
+            right: one.value,
+            span: in.span
+        })
+
+        const wrapped = optional({
+            state: idx.state,
+            type_id: type_id_u64,
+            span: in.span
+        })
+
+        if (wrapped.state.diagnostic.message != "") {
+            return {
+                handled: true,
+                result: {
+                    state: wrapped.state,
+                    value: 0
+                }
+            }
+        }
+
+        const some = value({
+            state: wrapped.state,
+            span: in.span,
+            type_id: wrapped.id,
+            kind: ValueKind.Some,
+            value: idx.value
+        })
+
+        const empty = none({
+            state: some.state,
+            span: in.span,
+            type_id: wrapped.id
+        })
+
+        const chosen = choice({
+            state: empty.state,
+            span: in.span,
+            condition: cond.value,
+            yes: some.value,
+            no: empty.value
+        })
+
+        return {
+            handled: true,
+            result: finish({
+                result: chosen,
+                bindings: bound.bindings,
+                span: in.span
+            })
+        }
+    }
+
+    if (in.name.text == "tail" || in.name.text == "init") {
+        const bound = bindings({
+            state: in.state,
+            operation: Operation.Head,
+            values: [in.target],
+            span: in.span
+        })
+
+        const source = bound.values[0]
+
+        const length = value({
+            state: bound.state,
+            span: in.span,
+            type_id: type_id_u64,
+            kind: ValueKind.Length,
+            value: source
+        })
+
+        const zero = literalInt({
+            state: length.state,
+            type_id: type_id_u64,
+            value: 0,
+            negative: false,
+            span: in.span
+        })
+
+        const one = literalInt({
+            state: zero.state,
+            type_id: type_id_u64,
+            value: 1,
+            negative: false,
+            span: in.span
+        })
+
+        const cond = binary({
+            state: one.state,
+            operator: BinaryOperator.Greater,
+            left: length.value,
+            right: zero.value,
+            span: in.span
+        })
+
+        const end_bound = match {
+            in.name.text == "tail" => {
+                state: cond.state,
+                value: length.value
+            },
+            _ => binary({
+                state: cond.state,
+                operator: BinaryOperator.Subtract,
+                left: length.value,
+                right: one.value,
+                span: in.span
+            })
+        }
+
+        const start_bound = in.name.text == "tail" ? one.value : zero.value
+
+        const sliced = appendCollection({
+            table: end_bound.state.local.expressions,
+            metadata: {
+                type_id: in.type_id,
+                span_start: in.span.start,
+                span_end: in.span.end
+            },
+            kind: CollectionKind.Slice,
+            target: source,
+            arguments: [
+                start_bound,
+                end_bound.value
+            ]
+        })
+
+        const sliced_state = {
+            ...end_bound.state,
+            local: {
+                ...end_bound.state.local,
+                expressions: sliced.table
+            }
+        }
+
+        const empty = match {
+            in.type_id == type_id_string => appendString({
+                table: sliced_state.local.expressions,
+                metadata: {
+                    type_id: type_id_string,
+                    span_start: in.span.start,
+                    span_end: in.span.end
+                },
+                value: ""
+            }),
+            _ => appendSequence({
+                table: sliced_state.local.expressions,
+                metadata: {
+                    type_id: in.type_id,
+                    span_start: in.span.start,
+                    span_end: in.span.end
+                },
+                kind: SequenceKind.List,
+                values: []
+            })
+        }
+
+        const empty_state = {
+            ...sliced_state,
+            local: {
+                ...sliced_state.local,
+                expressions: empty.table
+            }
+        }
+
+        const chosen = choice({
+            state: empty_state,
+            span: in.span,
+            condition: cond.value,
+            yes: sliced.id,
+            no: empty.id
+        })
+
+        return {
+            handled: true,
+            result: finish({
+                result: chosen,
+                bindings: bound.bindings,
+                span: in.span
+            })
+        }
+    }
+
+    return unhandled
+}

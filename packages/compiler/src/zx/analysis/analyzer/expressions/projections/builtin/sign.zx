@@ -1,0 +1,149 @@
+import { type_id_f32, type_id_f64, type_id_i32 } from "core/const"
+import { BinaryOperator } from "core/expression_table/kinds"
+
+import { Operation } from "../../../../../modules/intrinsic/model"
+import binary from "../../operators/binary"
+import bindings from "../../utilities/bindings"
+import choice from "../../utilities/building/choice"
+import zero from "../../utilities/building/zero"
+import finish from "../../utilities/finish"
+import literalFloat from "./literal_float"
+import literalInt from "./literal_int"
+
+import type { Span } from "../../../../../frontend/lexer/token_model"
+import type { Prepared } from "../../../model"
+import type { Result } from "../../model"
+
+export type Input = {
+    state: Prepared,
+    target: u32,
+    type_id: u32,
+    span: Span
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const is_float = in.type_id == type_id_f32 || in.type_id == type_id_f64
+
+    const bound = bindings({
+        state: in.state,
+        operation: Operation.Head,
+        values: [in.target],
+        span: in.span
+    })
+
+    const source = bound.values[0]
+
+    const z = zero({
+        state: bound.state,
+        span: in.span,
+        type_id: in.type_id
+    })
+
+    const lt = binary({
+        state: z.state,
+        operator: BinaryOperator.Less,
+        left: source,
+        right: z.value,
+        span: in.span
+    })
+
+    const gt = binary({
+        state: lt.state,
+        operator: BinaryOperator.Greater,
+        left: source,
+        right: z.value,
+        span: in.span
+    })
+
+    if (is_float) {
+        const neg_one = literalFloat({
+            state: gt.state,
+            type_id: in.type_id,
+            value: -1.0,
+            span: in.span
+        })
+
+        const pos_one = literalFloat({
+            state: neg_one.state,
+            type_id: in.type_id,
+            value: 1.0,
+            span: in.span
+        })
+
+        const res_zero = zero({
+            state: pos_one.state,
+            span: in.span,
+            type_id: in.type_id
+        })
+
+        const pos_or_zero = choice({
+            state: res_zero.state,
+            span: in.span,
+            condition: gt.value,
+            yes: pos_one.value,
+            no: res_zero.value
+        })
+
+        const chosen = choice({
+            state: pos_or_zero.state,
+            span: in.span,
+            condition: lt.value,
+            yes: neg_one.value,
+            no: pos_or_zero.value
+        })
+
+        return finish({
+            result: chosen,
+            bindings: bound.bindings,
+            span: in.span
+        })
+    }
+
+    const neg_one = literalInt({
+        state: gt.state,
+        type_id: type_id_i32,
+        value: 1,
+        negative: true,
+        span: in.span
+    })
+
+    const pos_one = literalInt({
+        state: neg_one.state,
+        type_id: type_id_i32,
+        value: 1,
+        negative: false,
+        span: in.span
+    })
+
+    const res_zero = literalInt({
+        state: pos_one.state,
+        type_id: type_id_i32,
+        value: 0,
+        negative: false,
+        span: in.span
+    })
+
+    const pos_or_zero = choice({
+        state: res_zero.state,
+        span: in.span,
+        condition: gt.value,
+        yes: pos_one.value,
+        no: res_zero.value
+    })
+
+    const chosen = choice({
+        state: pos_or_zero.state,
+        span: in.span,
+        condition: lt.value,
+        yes: neg_one.value,
+        no: pos_or_zero.value
+    })
+
+    return finish({
+        result: chosen,
+        bindings: bound.bindings,
+        span: in.span
+    })
+}

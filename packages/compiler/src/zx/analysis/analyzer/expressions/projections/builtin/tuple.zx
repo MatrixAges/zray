@@ -1,0 +1,112 @@
+import integers from "std:integer"
+import { type_id_u64 } from "core/const"
+
+import { pair_only_message, tuple_bounds_message, type_code } from "./const"
+import literalInt from "./literal_int"
+import reject from "./reject"
+import tupleAt from "./tuple_at"
+
+import type { Outcome, Request } from "./model"
+
+export type Input = Request
+
+export type Output = Outcome
+
+export default function (in: Input): Output {
+    const length = integers.widen(in.type_row.second)
+
+    if (in.name.text == "length") {
+        return {
+            handled: true,
+            result: literalInt({
+                state: in.state,
+                type_id: type_id_u64,
+                value: length,
+                negative: false,
+                span: in.span
+            })
+        }
+    }
+
+    if (in.name.text == "value" || in.name.text == "part") {
+        if (length != 2) {
+            return reject({
+                state: in.state,
+                code: type_code,
+                message: pair_only_message,
+                start: in.name.start,
+                end: in.name.end
+            })
+        }
+
+        const pair_index: u64 = in.name.text == "value" ? 0 : 1
+
+        return tupleAt({
+            state: in.state,
+            target: in.target,
+            type_row: in.type_row,
+            index: pair_index,
+            error_span: {
+                start: in.name.start,
+                end: in.name.end
+            },
+            span: in.span
+        })
+    }
+
+    if (in.name.text == "last") {
+        if (length == 0) {
+            return reject({
+                state: in.state,
+                code: type_code,
+                message: tuple_bounds_message,
+                start: in.name.start,
+                end: in.name.end
+            })
+        }
+
+        return tupleAt({
+            state: in.state,
+            target: in.target,
+            type_row: in.type_row,
+            index: length - 1,
+            error_span: {
+                start: in.name.start,
+                end: in.name.end
+            },
+            span: in.span
+        })
+    }
+
+    const ordinal = match in.name.text {
+        "first" => 0,
+        "second" => 1,
+        "third" => 2,
+        "fourth" => 3,
+        "fifth" => 4,
+        "sixth" => 5,
+        _ => 6
+    }
+
+    if (ordinal == 6) {
+        return {
+            handled: false,
+            result: {
+                state: in.state,
+                value: 0
+            }
+        }
+    }
+
+    return tupleAt({
+        state: in.state,
+        target: in.target,
+        type_row: in.type_row,
+        index: ordinal,
+        error_span: {
+            start: in.name.start,
+            end: in.name.end
+        },
+        span: in.span
+    })
+}

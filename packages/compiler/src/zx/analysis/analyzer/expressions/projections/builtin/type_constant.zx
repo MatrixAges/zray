@@ -1,0 +1,152 @@
+import integers from "std:integer"
+import {
+    i32_negative_magnitude,
+    i32_positive_magnitude,
+    i64_negative_magnitude,
+    i64_positive_magnitude,
+    max_u8,
+    max_u16,
+    max_u32,
+    max_u64,
+    type_id_f32,
+    type_id_f64,
+    type_id_i32,
+    type_id_i64,
+    type_id_u8,
+    type_id_u16,
+    type_id_u32,
+    type_id_u64,
+    type_name_f32,
+    type_name_f64,
+    type_name_i32,
+    type_name_i64,
+    type_name_number,
+    type_name_u8,
+    type_name_u16,
+    type_name_u32,
+    type_name_u64
+} from "core/const"
+
+export type Input = {
+    type_name: string,
+    property: string
+}
+
+export type Output = {
+    is_type: bool,
+    found: bool,
+    type_id: u32,
+    value: u64,
+    negative: bool
+}
+
+export default function (in: Input): Output {
+    const empty: Output = {
+        is_type: false,
+        found: false,
+        type_id: 0,
+        value: 0,
+        negative: false
+    }
+
+    const base_type = match in.type_name {
+        type_name_u8 => type_id_u8,
+        type_name_u16 => type_id_u16,
+        type_name_u32 => type_id_u32,
+        type_name_u64 => type_id_u64,
+        type_name_i32 => type_id_i32,
+        type_name_i64 => type_id_i64,
+        type_name_f32 => type_id_f32,
+        type_name_f64 => type_id_f64,
+        type_name_number => type_id_f64,
+        _ => 0
+    }
+
+    if (base_type == 0) {
+        return empty
+    }
+
+    const bits: u64 = match base_type {
+        type_id_u8 => 8,
+        type_id_u16 => 16,
+        type_id_u32 => 32,
+        type_id_i32 => 32,
+        type_id_f32 => 32,
+        _ => 64
+    }
+
+    if (in.property == "bitWidth") {
+        return {
+            is_type: true,
+            found: true,
+            type_id: type_id_u64,
+            value: bits,
+            negative: false
+        }
+    }
+
+    if (in.property == "byteSize") {
+        return {
+            is_type: true,
+            found: true,
+            type_id: type_id_u64,
+            value: bits / 8,
+            negative: false
+        }
+    }
+
+    if (base_type == type_id_f32 || base_type == type_id_f64) {
+        return {
+            ...empty,
+            is_type: true
+        }
+    }
+
+    if (in.property == "min") {
+        return match base_type {
+            type_id_i32 => {
+                is_type: true,
+                found: true,
+                type_id: type_id_i32,
+                value: i32_negative_magnitude,
+                negative: true
+            },
+            type_id_i64 => {
+                is_type: true,
+                found: true,
+                type_id: type_id_i64,
+                value: i64_negative_magnitude,
+                negative: true
+            },
+            _ => {
+                is_type: true,
+                found: true,
+                type_id: base_type,
+                value: 0,
+                negative: false
+            }
+        }
+    }
+
+    if (in.property == "max") {
+        return {
+            is_type: true,
+            found: true,
+            type_id: base_type,
+            value: match base_type {
+                type_id_u8 => integers.widenByte(max_u8),
+                type_id_u16 => integers.widenShort(max_u16),
+                type_id_u32 => integers.widen(max_u32),
+                type_id_u64 => max_u64,
+                type_id_i32 => i32_positive_magnitude,
+                _ => i64_positive_magnitude
+            },
+            negative: false
+        }
+    }
+
+    return {
+        ...empty,
+        is_type: true
+    }
+}

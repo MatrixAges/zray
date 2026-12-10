@@ -1,7 +1,7 @@
 # Self-Hosting & Carbon Rectification Execution Handoff
 
-> **Updated**: 2026-12-10 (after Wave 261 = **P0 `100% [x]` Closure (Mechanism 3 Pilot 3d)**: routed non-escaping loop `ExpressionKind.ListOperation` [`Push`, `Concat`, `Sort`, `Reverse`, `Splice`] & `TransformKind.Filter` / SIMD temporaries to `zx_iteration_allocator` [`ZxArena` + `rewindRetainingCapacity`], enforcing `.cap = 0` [`owned: false`] borrow guards across all scratch collection/transform paths [`PROD_ZIG +1/-1 NET=0`, `evaluate.zig:576`]; `w261-stage1` `smoke_stage1.py` **`10.26s / 238MB / 10.80MB`** [`STAGE1_SMOKE=PASS`]; added 5 `CountingAllocator` & borrow-guard tests -> `packages/test` `ownership-contracts` **`139/139`** + `loop-string-copy` + `map-set` + `rx-state-app` `8/8`, `packages/compiler` `test-rx test`, `packages/cli` `test test-stores`, and `packages/pkgs` all passed)
-> **Promoted Stage0 Generator**: `.zig-cache/verification-tmp/w259-stage3/bin/zxc-bootstrap` (`w259-stage3`, `10.75 MB`, SHA-256 `e134f1d689d614c8c1d7d58fc7d5fbd322a4b71300837331ce87f414c91508d9`, 4-stage `stage2 == stage3 == stage4` fixpoint verified; `w261-stage1` at `.zig-cache/verification-tmp/w261-stage1/bin/zxc-bootstrap`)
+> **Updated**: 2026-12-10 (after Wave 262 = **Ergonomics Wave A1 (`docs/zx_ergonomics_and_builtin_properties_plan.md`)**: reconciled plan with `zx_integer_widening_plan.md` §7; implemented E1 `2-tuple` `.value`/`.part`, E2 `.first`..`.sixth`/`.last`/`.last(n)` with `Scope` single-eval, E3 Phase 1 variadic `pick`/`omit` compat, E4 zero-new-IR builtin properties + type constants [`Enum.count`, `u8`..`f64`], and RX `<If>` `.isNull`/`.isNotNull` narrowing + field inference sync [`PROD_ZIG NET=0`, `SEED_NET=0`]; `w262-stage1` `smoke_stage1.py` **`10.29s / 241MB / 10.83MB`** [`STAGE1_SMOKE=PASS`]; `packages/test` `test-ergonomics` `5/5` + `ownership-contracts` + `loop-string-copy` + `map-set` + `rx-state-app` `8/8`, `packages/compiler` `test-rx test`, `packages/cli` `test test-stores`, and `packages/pkgs` all passed)
+> **Promoted Stage0 Generator**: `.zig-cache/verification-tmp/w259-stage3/bin/zxc-bootstrap` (`w259-stage3`, `10.75 MB`, SHA-256 `e134f1d689d614c8c1d7d58fc7d5fbd322a4b71300837331ce87f414c91508d9`, 4-stage `stage2 == stage3 == stage4` fixpoint verified; `w262-stage1` at `.zig-cache/verification-tmp/w262-stage1/bin/zxc-bootstrap`)
 > **Execution Mode**: `CODEX_DELEGATION=off` (Antigravity native coordinator + bounded verification via `scripts/run_bounded.py`; manually started `/goal` session has no 45–60m / 120m / 4-compaction / 1200-step limits and must NOT call `relay_goal_session.py`).
 
 ## 1. Current Completion State
@@ -48,20 +48,22 @@
     - Checked `[x]` in `SH2-E`: `packages/genz/src/zx/{loop_copy,string_append,map_runtime}.zig`.
     - Checked `[x]` in `SH4-D` & `SH4-E`: `packages/compiler/src/rx/analysis/inference/` is **100% `.zig`-free**.
 
-## 2. Wave 261 Summary & Verified Metrics
+## 2. Wave 262 Summary & Verified Metrics
 
-- **Scope (`PROD_ZIG +1/-1 NET=0`, `MAX_SINGLE=0 <= 50`, `SEED_NET=+0`, `unref=0`)**:
-    - **Placement & Escape Analysis**: `packages/genz/src/analysis/uniqueness/order/{placement_prefilter,placement_candidate,placement_observes}.zx` — enables `TransformKind.Filter` and loop-local `ListOperation` (`Push`/`Concat`/`Sort`/`Reverse`/`Splice`) candidates and classifies loop `ListOperation` target/arg edges as `Use.Borrow` (`region != max_u32`).
-    - **`evaluate.zig:576` & Pipeline Plumbing**: Added `row.value == .list_operation` (`!mode.collection_removed`, covering `LowerTerm.CollectionLayout`) in `packages/genz/src/zx/expressions/evaluate.zig`, threaded `scratch?: bool` through `parallel/execute/run.rx`, `collections/workflow/*`, `growth/{model,arguments}`, `collections/{append,reorder,splice}/*`, and `transform/{collect,execute}/*` + `simd/execute/finish.rx` with `.cap = 0` (`owned: false`) guards on every scratch collection output.
-    - **Tests**: Added 5 `CountingAllocator` (`<= 16 KiB` O(1) reuse) and borrow-guard tests in `packages/test/tests/ownership/returns_test.zig`.
-- **Verified Benchmarks & Regressions (`w261-stage1`, `10.80 MB`, `-Doptimize=ReleaseSmall -Dgenerated-partitions=4`)**:
-    - **`smoke_stage1.py`**: `wall=10.26s, max_rss=238MB, bin=10.80MB` (`infer 4606ms, emit 3733ms, write 279ms`), `STAGE1_SMOKE=PASS`.
-    - **Targeted Suites**: `packages/test` (`ownership-contracts` `139/139` + `loop-string-copy` + `map-set` + `rx-state-app` `8/8`), `packages/compiler` (`zig build test-rx test` `exit 0`), `packages/cli` (`zig build` + `test test-stores`), `packages/pkgs` (`zig build`).
+- **Scope (`PROD_ZIG +0/-0 NET=0`, `MAX_SINGLE=0 <= 50`, `SEED_NET=+0`, `unref=0`)**:
+    - **Reconciliation & E3 Compat**: Updated `docs/zx_ergonomics_and_builtin_properties_plan.md` per `zx_integer_widening_plan.md` §7; enabled 0-arg, variadic string literal (`("a", "b")`), and legacy single-array (`(["a", "b"])`) compatibility for `pick`/`omit` in `selection/keys.zx`, `order/selection.zx`, and `rx/analysis/value_rules/selection.zx`.
+    - **E1, E2, E4 Zero-New-IR Core + `.last(n)` + Type Constants**: Added `packages/compiler/src/zx/analysis/analyzer/expressions/projections/builtin/{const,model,reject,literal_int,literal_float,in_range,type_constant,resolve_type_constant,tuple_at,tuple,optional,sequence_at,sequence_present,sequence,byte,sign,scalar,resolve}.zx` wired from `traversal/projection.zx`, added `.last(n)` (`calls/list/{const,plan,finish,finish_last}.zx`, `traversal/{model,calls/target,calls/map_target,lists/next}.zx`), `Enum.count` (`projections/member.zx`), and scalar type constants (`projections/special.zx`).
+    - **RX Sync**: Added `<If>` `.isNull`/`.isNotNull` null narrowing in `rx/analysis/condition/walk.zx`, `Mod.Enum.count` & type constants in `expr/leaf/field_leaf.zx`, and field inference support in `inference/{fields/{view,project_read,model,site_from_view,workflow,borrowed,builtin,builtin_seq,builtin_scalar,plan,read.rx},graph/{field_opt,field_app.rx},projections/candidate.zx}`.
+    - **Tests**: Added `packages/test/tests/ergonomics/builtin_properties_test.zig` (`test-ergonomics`) covering E1, E2 (with single-evaluation check), E3 compat, E4 core, RX narrowing/inference, and negative guards; updated `packages/compiler/tests/language/types_test.zig:49` for `Tuple.length`.
+- **Verified Benchmarks & Regressions (`w262-stage1`, `10.83 MB`, `-Doptimize=ReleaseSmall -Dgenerated-partitions=4`)**:
+    - **`smoke_stage1.py`**: `wall=10.29s, max_rss=241MB, bin=10.83MB` (`infer 4656ms, emit 3826ms, write 258ms`), `STAGE1_SMOKE=PASS`.
+    - **Tier 1 Matrix**: `packages/test` (`test-ergonomics` `5/5`, `test-ownership-contracts`, `test-loop-string-copy`, `test-map-set`, `test-rx-state-app` `8/8`), `packages/compiler` (`zig build test-rx test`), `packages/cli` (`zig build test test-stores`), `packages/pkgs` (`zig build`) -> all `exit 0`.
 
-## 3. Next Wave Priority (Wave 262)
+## 3. Next Wave Priority (Wave 263)
 
-1. **Transition to §4 Next Stage Queue — `docs/zx_ergonomics_and_builtin_properties_plan.md` Wave A (Zero-New-IR Core Wave)**:
-    - With P0 `100% [x]` closed, read `docs/zx_ergonomics_and_builtin_properties_plan.md` in full and execute **Wave A** (zero-new-IR tuple `.value`/`.part`, `.first`~`.sixth`/`.last`/`.last(n)`, `pick`/`omit` variadic transition compat, core zero-cost properties with flow-sensitive `.isNull`/`.isNotNull` narrowing, and E5 flexible formatting + `tag_input.zx` migration; zero usage in self-hosted sources before new `stage0` promotion in Wave B).
+1. **Ergonomics Wave A2 — E5 Flexible Formatting (`packages/lint/src/layout/` + RX formatting + `tag_input.zx` migration)**:
+    - Complete the remaining Wave A item in `docs/zx_ergonomics_and_builtin_properties_plan.md` §6 & §9: update `packages/lint/src/layout/` and RX formatting rules so single-item and concise `≤3`-item objects/arrays/call argument lists (`≤90` columns without multiline children/comments) stay single-line while `≥4` items format vertically; add dedicated formatting & idempotency tests (including `tag_input.zx`), without bulk-reformatting unrelated repository sources.
+    - Thereafter follow the §4 queue (`zx_integer_widening_plan.md` W1/W2 -> Ergonomics Wave B + Widening W3 merged Tier 2 `stage0` promotion -> Ergonomics Wave C -> Wave D1/D2).
 
 ## 4. 后续排期 / Next Stage Queue
 

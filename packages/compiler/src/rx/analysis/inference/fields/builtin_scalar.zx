@@ -1,0 +1,144 @@
+import {
+    kind_scalar,
+    scalar_bool,
+    scalar_f32,
+    scalar_f64,
+    scalar_i32,
+    scalar_u8
+} from "core/type_table/const"
+
+import {
+    signed_only_message
+} from "../../../../zx/analysis/analyzer/expressions/projections/builtin/const"
+import { Kind } from "../unification/model"
+import { Route } from "./model"
+
+import type { Output as Plan, Receiver } from "./model"
+
+export type Input = Receiver
+
+export type Output = Plan?
+
+export default function (in: Input): Output {
+    if (in.kind != Kind.Known || in.type_kind != kind_scalar) {
+        return null
+    }
+
+    const sid = in.type_argument
+
+    if (sid == scalar_bool) {
+        if (in.name == "not") {
+            return {
+                route: Route.KnownMember,
+                value: scalar_bool
+            }
+        }
+
+        return null
+    }
+
+    if (sid < scalar_u8 || sid > scalar_f64) {
+        return null
+    }
+
+    const is_float = sid == scalar_f32 || sid == scalar_f64
+    const is_signed = sid >= scalar_i32
+
+    const zero_check = match in.name {
+        "isZero" => true,
+        "isNotZero" => true,
+        "isPositive" => true,
+        _ => false
+    }
+
+    if (zero_check) {
+        return {
+            route: Route.KnownMember,
+            value: scalar_bool
+        }
+    }
+
+    const signed_cmp = in.name == "isNegative" ||
+        in.name == "isNonNegative" ||
+        in.name == "isNonPositive"
+
+    if (signed_cmp) {
+        if (!is_signed) {
+            return {
+                route: Route.Reject,
+                value: 0,
+                message: signed_only_message
+            }
+        }
+
+        return {
+            route: Route.KnownMember,
+            value: scalar_bool
+        }
+    }
+
+    const is_parity = !is_float && (in.name == "isEven" || in.name == "isOdd")
+
+    if (is_parity) {
+        return {
+            route: Route.KnownMember,
+            value: scalar_bool
+        }
+    }
+
+    const is_nan = is_float && (in.name == "isNaN" || in.name == "isNotNaN")
+
+    if (is_nan) {
+        return {
+            route: Route.KnownMember,
+            value: scalar_bool
+        }
+    }
+
+    if (in.name == "sign") {
+        if (!is_signed) {
+            return {
+                route: Route.Reject,
+                value: 0,
+                message: signed_only_message
+            }
+        }
+
+        return {
+            route: Route.KnownMember,
+            value: is_float ? in.argument : scalar_i32
+        }
+    }
+
+    if (sid != scalar_u8) {
+        return null
+    }
+
+    if (in.name == "toLower" || in.name == "toUpper") {
+        return {
+            route: Route.KnownMember,
+            value: scalar_u8
+        }
+    }
+
+    const byte_pred = match in.name {
+        "isAscii" => true,
+        "isDigit" => true,
+        "isUpper" => true,
+        "isLower" => true,
+        "isAlpha" => true,
+        "isAlnum" => true,
+        "isHexDigit" => true,
+        "isWhitespace" => true,
+        _ => false
+    }
+
+    if (byte_pred) {
+        return {
+            route: Route.KnownMember,
+            value: scalar_bool
+        }
+    }
+
+    return null
+}

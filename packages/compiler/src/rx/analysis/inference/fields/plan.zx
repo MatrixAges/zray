@@ -1,6 +1,10 @@
 import { scalar_u64 } from "core/type_table/const"
 
+import {
+    optional_only_message
+} from "../../../../zx/analysis/analyzer/expressions/projections/builtin/const"
 import access from "./access"
+import builtin from "./builtin"
 import member from "./member"
 import { Route } from "./model"
 
@@ -28,10 +32,28 @@ export default function (in: Input): Output {
             declared: route == Route.Declared
         })
 
+        const missing_null_check =
+            field.route == Route.MissingMember &&
+            (receiver.name == "isNull" || receiver.name == "isNotNull")
+
+        if (missing_null_check) {
+            return {
+                route: Route.Reject,
+                value: 0,
+                message: optional_only_message
+            }
+        }
+
         return {
             route: field.route,
             value: field.value
         }
+    }
+
+    const fallback = builtin(receiver)
+
+    if (fallback != null) {
+        return fallback
     }
 
     const length = route == Route.Length || route == Route.RequireList

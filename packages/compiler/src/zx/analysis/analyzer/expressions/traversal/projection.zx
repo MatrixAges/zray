@@ -6,6 +6,11 @@ import { NameKind } from "../../source/model"
 import readName from "../../source/name"
 import capture from "../capture"
 import unary from "../operators/unary"
+import {
+    optional_only_message,
+    type_code
+} from "../projections/builtin/const"
+import builtinResolve from "../projections/builtin/resolve"
 import field from "../projections/field"
 import indexable from "../projections/indexable"
 import index from "../projections/subscript"
@@ -99,32 +104,68 @@ export default function (in: Input): Output {
     if (in.action == Action.Field) {
         const node_id = work.frames.singles[work.frames.singles.length - 1]
 
-        const result = field({
-            expressions: work.state.local.expressions,
-            tables: {
-                base: work.state.types.context.base,
-                delta: work.state.types.delta
-            },
-            facts: work.state.local.refinement.facts,
-            diagnostic: work.state.diagnostic,
-            target: work.value,
-            name: readName({
-                source: work.source,
-                kind: NameKind.Expression,
-                index: node_id
-            }),
-            span: work.source.tree.nodes[node_id].span
+        const name = readName({
+            source: work.source,
+            kind: NameKind.Expression,
+            index: node_id
         })
+
+        const span = work.source.tree.nodes[node_id].span
+
+        const builtin = builtinResolve({
+            state: work.state,
+            target: work.value,
+            name,
+            span
+        })
+
+        if (builtin.handled) {
+            return {
+                ...work,
+                state: builtin.result.state,
+                value: builtin.result.value,
+                frames: {
+                    ...work.frames,
+                    singles: work.frames.singles.pop()[0]
+                }
+            }
+        }
+
+        const next_state = builtin.result.state
+
+        const result = field({
+            expressions: next_state.local.expressions,
+            tables: {
+                base: next_state.types.context.base,
+                delta: next_state.types.delta
+            },
+            facts: next_state.local.refinement.facts,
+            diagnostic: next_state.diagnostic,
+            target: work.value,
+            name,
+            span
+        })
+
+        const diagnostic = match {
+            result.diagnostic.message == "unknown object field" &&
+                (name.text == "isNull" || name.text == "isNotNull") => {
+                    code: type_code,
+                    message: optional_only_message,
+                    start: name.start,
+                    end: name.end
+                },
+            _ => result.diagnostic
+        }
 
         return {
             ...work,
             state: {
-                ...work.state,
+                ...next_state,
                 local: {
-                    ...work.state.local,
+                    ...next_state.local,
                     expressions: result.expressions
                 },
-                diagnostic: result.diagnostic
+                diagnostic
             },
             value: result.value,
             frames: {

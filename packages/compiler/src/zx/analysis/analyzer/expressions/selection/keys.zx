@@ -27,12 +27,6 @@ export type Output = {
 export default function (in: Input): Output {
     const node = in.source.tree.nodes[in.node]
 
-    const arguments = items({
-        extra_data: in.source.tree.extra_data,
-        head: node.head,
-        count: node.count
-    })
-
     const names: string[] = []
 
     const diagnostic: Diagnostic = {
@@ -42,10 +36,7 @@ export default function (in: Input): Output {
         end: 0
     }
 
-    if (
-        arguments.length != in.offset + 1 ||
-            in.source.tree.nodes[arguments[in.offset]].kind != ExprKind.List
-    ) {
+    if (node.count < in.offset) {
         return {
             names,
             diagnostic: {
@@ -57,13 +48,20 @@ export default function (in: Input): Output {
         }
     }
 
-    const list = in.source.tree.nodes[arguments[in.offset]]
-
-    const values = items({
+    const raw = items({
         extra_data: in.source.tree.extra_data,
-        head: list.head,
-        count: list.count
+        head: node.head + in.offset,
+        count: node.count - in.offset
     })
+
+    const values = match {
+        raw.length == 1 && in.source.tree.nodes[raw[0]].kind == ExprKind.List => items({
+            extra_data: in.source.tree.extra_data,
+            head: in.source.tree.nodes[raw[0]].head,
+            count: in.source.tree.nodes[raw[0]].count
+        }),
+        _ => raw
+    }
 
     const result = loop({
         names,

@@ -9,6 +9,7 @@ import readName from "../../source/name"
 import readStore from "../../stores/read"
 import payload from "../../types/payload"
 import injected from "../injected/lookup"
+import resolveTypeConstant from "./builtin/resolve_type_constant"
 import enumOwner from "./enum_owner"
 import member from "./member"
 
@@ -201,5 +202,11 @@ export default function (in: Input): Output {
         }
     }
 
-    return unhandled
+    return resolveTypeConstant({
+        state: in.state,
+        constant_values: in.source.constant_values,
+        type_name: root,
+        property: name,
+        span: node.span
+    })
 }

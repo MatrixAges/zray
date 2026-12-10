@@ -36,24 +36,27 @@ export default function (in: Input): Output {
         }
     }
 
-    if (call.type_argument != 0 || call.count != 1) {
+    if (call.type_argument != 0) {
         return {
             issue: Issue.SelectionArity,
             node: in.node
         }
     }
 
-    const argument = integers.widen(tree.extra_data[call.head])
-    const list = tree.nodes[argument]
-
-    if (list.kind != ExprKind.List) {
+    if (call.count == 0) {
         return {
-            issue: Issue.SelectionArray,
-            node: argument
+            issue: Issue.None,
+            node: in.node
         }
     }
 
-    if (list.count == 0) {
+    const first_arg = tree.nodes[integers.widen(tree.extra_data[call.head])]
+    const single_list = call.count == 1 && first_arg.kind == ExprKind.List
+
+    const head = single_list ? first_arg.head : call.head
+    const count = single_list ? first_arg.count : call.count
+
+    if (count == 0) {
         return {
             issue: Issue.None,
             node: in.node
@@ -66,9 +69,9 @@ export default function (in: Input): Output {
         index: 0,
         node: missing
     }, {
-        while: state => state.index < list.count && state.node == null,
+        while: state => state.index < count && state.node == null,
         next: state => {
-            const key = integers.widen(tree.extra_data[list.head + state.index])
+            const key = integers.widen(tree.extra_data[head + state.index])
 
             if (tree.nodes[key].kind != ExprKind.String) {
                 state.node = key

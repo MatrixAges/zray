@@ -1,0 +1,180 @@
+import { type_id_bool, type_id_f64, type_id_string, type_id_u8 } from "core/const"
+import { SequenceKind } from "core/expression_table/append/model"
+import appendSequence from "core/expression_table/append/sequence"
+import appendString from "core/expression_table/append/string"
+import { BinaryOperator } from "core/expression_table/kinds"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import binary from "../../operators/binary"
+import boolean from "../../utilities/building/boolean"
+import none from "../../utilities/building/none"
+import zero from "../../utilities/building/zero"
+import {
+    bool_optional_message,
+    empty_optional_message,
+    numeric_optional_message,
+    type_code
+} from "./const"
+import reject from "./reject"
+
+import type { Outcome, Request } from "./model"
+
+export type Input = Request
+
+export type Output = Outcome
+
+export default function (in: Input): Output {
+    const unhandled: Outcome = {
+        handled: false,
+        result: {
+            state: in.state,
+            value: 0
+        }
+    }
+
+    if (in.name.text == "isNull" || in.name.text == "isNotNull") {
+        const empty = none({
+            state: in.state,
+            span: in.span,
+            type_id: in.type_id
+        })
+
+        return {
+            handled: true,
+            result: binary({
+                state: empty.state,
+                operator: match {
+                    in.name.text == "isNull" => BinaryOperator.Equal,
+                    _ => BinaryOperator.NotEqual
+                },
+                left: in.target,
+                right: empty.value,
+                span: in.span
+            })
+        }
+    }
+
+    const inner_id = in.type_row.first
+
+    if (in.name.text == "orZero") {
+        if (inner_id < type_id_u8 || inner_id > type_id_f64) {
+            return reject({
+                state: in.state,
+                code: type_code,
+                message: numeric_optional_message,
+                start: in.name.start,
+                end: in.name.end
+            })
+        }
+
+        const fallback = zero({
+            state: in.state,
+            span: in.span,
+            type_id: inner_id
+        })
+
+        return {
+            handled: true,
+            result: binary({
+                state: fallback.state,
+                operator: BinaryOperator.Coalesce,
+                left: in.target,
+                right: fallback.value,
+                span: in.span
+            })
+        }
+    }
+
+    if (in.name.text == "orEmpty") {
+        const inner_row = row({
+            tables: {
+                base: in.state.types.context.base,
+                delta: in.state.types.delta
+            },
+            id: inner_id
+        })
+
+        if (inner_id != type_id_string && inner_row.kind != Kind.List) {
+            return reject({
+                state: in.state,
+                code: type_code,
+                message: empty_optional_message,
+                start: in.name.start,
+                end: in.name.end
+            })
+        }
+
+        const fallback = match {
+            inner_id == type_id_string => appendString({
+                table: in.state.local.expressions,
+                metadata: {
+                    type_id: type_id_string,
+                    span_start: in.span.start,
+                    span_end: in.span.end
+                },
+                value: ""
+            }),
+            _ => appendSequence({
+                table: in.state.local.expressions,
+                metadata: {
+                    type_id: inner_id,
+                    span_start: in.span.start,
+                    span_end: in.span.end
+                },
+                kind: SequenceKind.List,
+                values: []
+            })
+        }
+
+        const fallback_state = {
+            ...in.state,
+            local: {
+                ...in.state.local,
+                expressions: fallback.table
+            }
+        }
+
+        return {
+            handled: true,
+            result: binary({
+                state: fallback_state,
+                operator: BinaryOperator.Coalesce,
+                left: in.target,
+                right: fallback.id,
+                span: in.span
+            })
+        }
+    }
+
+    if (in.name.text == "orFalse" || in.name.text == "orTrue") {
+        if (inner_id != type_id_bool) {
+            return reject({
+                state: in.state,
+                code: type_code,
+                message: bool_optional_message,
+                start: in.name.start,
+                end: in.name.end
+            })
+        }
+
+        const fallback = boolean({
+            state: in.state,
+            span: in.span,
+            value: in.name.text == "orTrue"
+        })
+
+        return {
+            handled: true,
+            result: binary({
+                state: fallback.state,
+                operator: BinaryOperator.Coalesce,
+                left: in.target,
+                right: fallback.value,
+                span: in.span
+            })
+        }
+    }
+
+    return unhandled
+}
