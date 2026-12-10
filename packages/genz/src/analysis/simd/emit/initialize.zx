@@ -7,18 +7,16 @@ import type { Placement as Input, State } from "./model"
 export type Output = State
 
 export default function (in: Input): Output {
-    const empty = statements({})
-
     return {
         source: in,
         expressions: expressions({}),
-        main: empty,
-        alloc_body: empty,
+        main: statements({}),
+        alloc_body: statements({}),
         alloc_pos: 0,
-        vector: empty,
-        reduce_body: empty,
-        reduce_guard: empty,
-        tail: empty,
+        vector: statements({}),
+        reduce_body: statements({}),
+        reduce_guard: statements({}),
+        tail: statements({}),
         variables: emptyVariables({}),
         serial: in.serial,
         valid: true,

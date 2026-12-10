@@ -3,6 +3,7 @@ import integers from "std:integer"
 import slotFacts from "../uniqueness/slots/facts"
 import slotLayout from "../uniqueness/slots/layout"
 import collectBody from "./collect_body"
+import returnAliases from "./return_aliases"
 
 import type { AnalyzeInput, Warning } from "./model"
 
@@ -30,6 +31,21 @@ export default function (in: Input): Output {
         counts: facts.counts
     })
 
+    const empty_alias_rows: bool[][] = []
+
+    const ret_aliases = match {
+        in.include_non_loop => returnAliases({
+            slot_counts: facts.counts,
+            slot_layout: layout,
+            functions: in.functions,
+            function_symbols: in.function_symbols
+        }),
+        _ => {
+            any: false,
+            rows: empty_alias_rows
+        }
+    }
+
     const entry_warnings = match {
         in.body_root != null => collectBody({
             types: in.types,
@@ -40,6 +56,8 @@ export default function (in: Input): Output {
             control: in.body_control,
             plan: in.entry_plan,
             written: in.written,
+            has_return_aliases: ret_aliases.any,
+            fn_return_aliases: ret_aliases.rows,
             root_block: in.body_root,
             fn_index: none_fn,
             warnings: empty_warnings,
@@ -66,6 +84,8 @@ export default function (in: Input): Output {
                     control: in.functions.control[state.pos],
                     plan: in.function_plans[state.pos],
                     written: in.written,
+                    has_return_aliases: ret_aliases.any,
+                    fn_return_aliases: ret_aliases.rows,
                     root_block: root,
                     fn_index: integers.narrow(state.pos),
                     warnings: state.warnings,

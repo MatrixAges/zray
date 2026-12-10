@@ -1,0 +1,123 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import stepSlot from "./step_slot"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Layout } from "../uniqueness/slots/model"
+import type { BindingsState } from "./control_bindings"
+
+export type Input = {
+    expressions: Expressions,
+    slot_counts: u32[],
+    slot_layout: Layout,
+    bindings: BindingsState,
+    expr_id: u32,
+    slot: u32
+}
+
+export type Output = {
+    has_root: bool,
+    root_sym: u32,
+    root_slot: u32
+}
+
+/// Resolves `(in.expr_id, in.slot)` in a returned value to its underlying `(symbol, slot)` origin.
+export default function (in: Input): Output {
+    const zero_u32: u32 = 0
+
+    return loop({
+        expr_id: in.expr_id,
+        slot: in.slot,
+        depth: zero_u32,
+        done: false,
+        has_root: false,
+        root_sym: zero_u32,
+        root_slot: zero_u32
+    }, {
+        while: s => !s.done && s.depth < 16,
+        next: s => {
+            const peeled = stepSlot({
+                expressions: in.expressions,
+                slot_counts: in.slot_counts,
+                slot_layout: in.slot_layout,
+                bindings: in.bindings,
+                expr_id: s.expr_id,
+                slot: s.slot
+            })
+
+            if (peeled.stepped) {
+                s.expr_id = peeled.expr_id
+                s.slot = peeled.slot
+                s.depth += 1
+            } else {
+                const id = integers.widen(s.expr_id)
+                const is_ref =
+                    id < in.expressions.kinds.length &&
+                    in.expressions.kinds[id] == ExpressionKind.Reference
+
+                if (!is_ref) {
+                    s.done = true
+                } else {
+                    const sym = in.expressions.lhs[id]
+                    const si = integers.widen(sym)
+
+                    if (
+                        si < in.bindings.has_rhs.length && in.bindings.has_rhs[si]
+                    ) {
+                        const rhs_id = in.bindings.rhs[si]
+                        const rhs_i = integers.widen(rhs_id)
+                        const rk = match {
+                            rhs_i < in.expressions.kinds.length =>
+                                in.expressions.kinds[rhs_i],
+                            _ => ExpressionKind.Unit
+                        }
+
+                        const is_empty_kind =
+                            rk == ExpressionKind.List || rk == ExpressionKind.Map
+                        const empty_coll =
+                            is_empty_kind &&
+                            rhs_i < in.expressions.rhs.length &&
+                            in.expressions.rhs[rhs_i] == 0
+
+                        if (empty_coll) {
+                            s.done = true
+                        } else {
+                            const passthrough = match rk {
+                                ExpressionKind.Reference => true,
+                                ExpressionKind.Field => true,
+                                ExpressionKind.TupleField => true,
+                                ExpressionKind.Object => true,
+                                ExpressionKind.Tuple => true,
+                                ExpressionKind.Scope => true,
+                                ExpressionKind.OptionalValue => true,
+                                ExpressionKind.Some => true,
+                                _ => false
+                            }
+
+                            if (passthrough) {
+                                s.expr_id = rhs_id
+                                s.depth += 1
+                            } else {
+                                s.has_root = true
+                                s.root_sym = sym
+                                s.root_slot = s.slot
+                                s.done = true
+                            }
+                        }
+                    } else {
+                        s.has_root = true
+                        s.root_sym = sym
+                        s.root_slot = s.slot
+                        s.done = true
+                    }
+                }
+            }
+        },
+        return: s => s.pick([
+            "has_root",
+            "root_sym",
+            "root_slot"
+        ])
+    })
+}

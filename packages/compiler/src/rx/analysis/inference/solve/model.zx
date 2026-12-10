@@ -14,6 +14,7 @@ import type { State as ConstructionState } from "../construction/workflow"
 import type { Outcome as AccessOutcome } from "../fields/workflow"
 import type { ObjectOutcome, StepReply as ObjectsReply } from "../object_closure/action"
 import type { Cache } from "../object_closure/cache"
+import type { View as ResolverView } from "../resolve/model"
 import type { State as SelectionState } from "../selection/workflow"
 import type { WatchItem, WatchUpdate, WatchView } from "../watchlist/model"
 import type { SpanSite } from "./span_site"
@@ -190,6 +191,8 @@ export type StepOutcome = {
     register?: RegisterEffect,
     reject?: RejectEffect,
     tables?: Tables,
+    graph?: ResolverView,
+    parents?: u32[],
     resolved_nodes?: ResolvedNode[],
     base_index?: TypeHashIndex
 }

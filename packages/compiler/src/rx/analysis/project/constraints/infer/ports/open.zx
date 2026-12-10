@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import appendNode from "../../../../inference/graph/add_node"
 import { SpanSource } from "../../../../inference/solve/span_site"
 import { Kind } from "../../../../inference/unification/model"
@@ -58,14 +60,50 @@ export default function (in: Input): Output {
         request.void_type
     ])
 
-    const initial_spans = emptyCollectSpans({})
+    const empty_node_spans: Span[] = []
     const empty_declared: DeclaredInit[] = []
     const empty_strings: string[] = []
 
+    const total_nodes = loop({
+        b_idx: 0,
+        total: 0
+    }, {
+        while: s => s.b_idx < batches.length,
+        next: s => {
+            s.total += batches[s.b_idx].offsets.length * 2
+            s.b_idx += 1
+        },
+        return: s => s.total
+    })
+
+    const applied_state = loop({
+        idx: 0,
+        state: initial_graph
+    }, {
+        while: s => s.idx < total_nodes,
+        next: s => {
+            s.state = appendNode([
+                s.state,
+                {
+                    kind: Kind.Unknown,
+                    argument: 0,
+                    members: empty_u32
+                },
+                {
+                    source: SpanSource.Node,
+                    row: s.idx
+                }
+            ]).state
+            s.idx += 1
+        },
+        return: s => s.state
+    })
+
     const applied = loop({
         b_idx: 0,
-        state: initial_graph,
-        spans: initial_spans,
+        o_idx: 0,
+        row_id: 0,
+        node_spans: empty_node_spans,
         inputs: base_ports.inputs,
         outputs: base_ports.outputs,
         fixed: base_ports.fixed,
@@ -76,93 +114,51 @@ export default function (in: Input): Output {
         next: s => {
             const batch = batches[s.b_idx]
 
-            const after_offsets = loop({
-                o_idx: 0,
-                state: s.state,
-                node_spans: s.spans.nodes,
-                inputs: s.inputs,
-                outputs: s.outputs,
-                unused: s.unused
-            }, {
-                while: os => os.o_idx < batch.offsets.length,
-                next: os => {
-                    const mod_row = batch.first + os.o_idx
-                    const off = batch.offsets[os.o_idx]
-                    const span: Span = {
-                        start: off,
-                        end: off
-                    }
-
-                    const add_in = appendNode([
-                        os.state,
-                        {
-                            kind: Kind.Unknown,
-                            argument: 0,
-                            members: empty_u32
-                        },
-                        {
-                            source: SpanSource.Node,
-                            row: os.state.buf.core.parents.length
-                        }
-                    ])
-
-                    const add_out = appendNode([
-                        add_in.state,
-                        {
-                            kind: Kind.Unknown,
-                            argument: 0,
-                            members: empty_u32
-                        },
-                        {
-                            source: SpanSource.Node,
-                            row: add_in.state.buf.core.parents.length
-                        }
-                    ])
-
-                    os.state = add_out.state
-                    os.node_spans = os.node_spans.push(span)[0]
-                    os.node_spans = os.node_spans.push(span)[0]
-                    os.inputs = os.inputs.with(mod_row, add_in.id)
-                    os.outputs = os.outputs.with(mod_row, add_out.id)
-                    os.unused += 1
-                    os.o_idx += 1
-                },
-                return: os => os
-            })
-
-            s.state = after_offsets.state
-            s.spans = {
-                ...s.spans,
-                nodes: after_offsets.node_spans
-            }
-            s.inputs = after_offsets.inputs
-            s.outputs = after_offsets.outputs
-            s.unused = after_offsets.unused
-
-            const decl = batch.declared
-
-            if (decl != null) {
+            if (s.o_idx < batch.offsets.length) {
+                const mod_row = batch.first + s.o_idx
+                const off = batch.offsets[s.o_idx]
                 const span: Span = {
-                    start: decl.offset,
-                    end: decl.offset
+                    start: off,
+                    end: off
                 }
 
-                s.fixed = s.fixed.with(decl.row, true)
-                s.declared = s.declared.push({
-                    row: decl.row,
-                    type_id: decl.input,
-                    is_output: false,
-                    span
-                })[0]
-                s.declared = s.declared.push({
-                    row: decl.row,
-                    type_id: decl.output,
-                    is_output: true,
-                    span
-                })[0]
-            }
+                const in_id: u32 = integers.narrow(s.row_id)
+                const out_id: u32 = integers.narrow(s.row_id + 1)
 
-            s.b_idx += 1
+                s.row_id += 2
+                s.node_spans = s.node_spans.push(span)[0]
+                s.node_spans = s.node_spans.push(span)[0]
+                s.inputs = s.inputs.with(mod_row, in_id)
+                s.outputs = s.outputs.with(mod_row, out_id)
+                s.unused += 1
+                s.o_idx += 1
+            } else {
+                const decl = batch.declared
+
+                if (decl != null) {
+                    const span: Span = {
+                        start: decl.offset,
+                        end: decl.offset
+                    }
+
+                    s.fixed = s.fixed.with(decl.row, true)
+                    s.declared = s.declared.push({
+                        row: decl.row,
+                        type_id: decl.input,
+                        is_output: false,
+                        span
+                    })[0]
+                    s.declared = s.declared.push({
+                        row: decl.row,
+                        type_id: decl.output,
+                        is_output: true,
+                        span
+                    })[0]
+                }
+
+                s.b_idx += 1
+                s.o_idx = 0
+            }
         },
         return: s => s
     })
@@ -187,8 +183,11 @@ export default function (in: Input): Output {
         collect: {
             row: 0,
             shortcut: first_shortcut,
-            state: applied.state,
-            spans: applied.spans,
+            state: applied_state,
+            spans: {
+                ...emptyCollectSpans({}),
+                nodes: applied.node_spans
+            },
             ports,
             case_truths: base_ports.case_truths
         },

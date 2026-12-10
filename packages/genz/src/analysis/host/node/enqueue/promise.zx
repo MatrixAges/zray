@@ -131,7 +131,7 @@ export default function (in: Input): Output {
         right: ok.id
     })
 
-    const guard_scope = open(declared_promise)
+    const guard_scope = open(created.state.ast.statements)
 
     const guard_ret = result({
         state: guard_scope.state,
@@ -194,7 +194,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const catch_scope = open(guarded)
+    const catch_scope = open(rejected.state.ast.statements)
 
     const catch_eval = evaluate({
         state: catch_scope.state,

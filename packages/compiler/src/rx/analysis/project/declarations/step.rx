@@ -16,9 +16,18 @@
 
     <If on={$ctx.find.declaration != null}>
         <Call
+            fn="edges"
+            in={$in.pick([
+                "references",
+                "edge"
+            ])}
+        />
+
+        <Call
             fn="selection_input"
             in={[
-                $in,
+                $in.omit(["namespaces"]),
+                $in.namespaces,
                 $ctx.find.declaration
             ]}
         />
@@ -28,25 +37,29 @@
         <Call
             fn="advance"
             in={[
-                $in,
+                $in.omit(["namespaces"]),
+                $ctx.select.namespaces,
                 $ctx.find.next,
-                $ctx.selection_input.edge,
+                $ctx.edges,
                 $ctx.select
             ]}
         />
 
         <Return value={$ctx.advance} />
+
+        <Else>
+            <Call
+                fn="advance"
+                in={[
+                    $in.omit(["namespaces"]),
+                    $in.namespaces,
+                    $ctx.find.next,
+                    null,
+                    null
+                ]}
+            />
+
+            <Return value={$ctx.advance} />
+        </Else>
     </If>
-
-    <Call
-        fn="advance"
-        in={[
-            $in,
-            $ctx.find.next,
-            null,
-            null
-        ]}
-    />
-
-    <Return value={$ctx.advance} />
 </Module>

@@ -4,14 +4,14 @@ import type { Members } from "../../fields/model"
 import type { Spread } from "../model"
 import type { Cursor } from "./model"
 
-export type Input = [Cursor, bool, Members]
+export type Input = [Spread[], u32, u32, bool, Members]
 
 export type Output = Spread[]
 
 export default function (in: Input): Output {
-    const [cursor, open, source] = in
+    const [spreads, root, result_node, open, source] = in
 
-    const aliases = cursor.root == cursor.request.scan.result
+    const aliases = root == result_node
 
     const members: Members = match {
         aliases => {
@@ -21,9 +21,9 @@ export default function (in: Input): Output {
         _ => source
     }
 
-    return cursor.spreads.push({
+    return spreads.push({
         ...members,
-        root: integers.widen(cursor.root),
+        root: integers.widen(root),
         open,
         aliases
     })[0]

@@ -5,6 +5,7 @@ import standardField from "../../../../ast/context/standard_field"
 import text from "../../../../ast/context/text"
 import assignment from "../../../../ast/statements/builder/assignment"
 import branch from "../../../../ast/statements/builder/branch"
+import initializeStatements from "../../../../ast/statements/builder/initialize"
 import open from "../../../../ast/statements/builder/open"
 import { ExpressionsKind as K } from "../../../../printer/model/expressions"
 import { eql_name, err_duplicate, mem_name } from "./const"
@@ -71,8 +72,9 @@ export default function (in: Input): Output {
 
     const s_dup = branch({
         scope: {
-            ...dup_sc,
-            state: dup_fl.statements
+            state: dup_fl.statements,
+            parent_tags: dup_sc.parent_tags,
+            parent_offsets: dup_sc.parent_offsets
         },
         condition: in.opened.seen_ids[in.index]
     })
@@ -94,7 +96,11 @@ export default function (in: Input): Output {
             ...dup_fl,
             statements: s_mat
         },
-        scope: f_sc,
+        scope: {
+            state: initializeStatements(0),
+            parent_tags: f_sc.parent_tags,
+            parent_offsets: f_sc.parent_offsets
+        },
         cond: cond.id,
         val_id: in.opened.val_ids[in.index],
         type_expr: in.opened.field_type_exprs[in.index]

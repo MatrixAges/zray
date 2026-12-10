@@ -6,7 +6,10 @@ import type { Control } from "core/control_table/model"
 export type BindingsState = {
     is_local: bool[],
     has_rhs: bool[],
-    rhs: u32[]
+    rhs: u32[],
+    is_part: bool[],
+    part_rhs: u32[],
+    part_index: u32[]
 }
 
 export type Input = {
@@ -26,13 +29,19 @@ export default function (in: Input): Output {
     const init = loop({
         is_local: empty_bools,
         has_rhs: empty_bools,
-        rhs: empty_u32
+        rhs: empty_u32,
+        is_part: empty_bools,
+        part_rhs: empty_u32,
+        part_index: empty_u32
     }, {
         while: s => s.is_local.length < in.symbol_count,
         next: s => {
             s.is_local = s.is_local.push(false)[0]
             s.has_rhs = s.has_rhs.push(false)[0]
             s.rhs = s.rhs.push(zero_u32)[0]
+            s.is_part = s.is_part.push(false)[0]
+            s.part_rhs = s.part_rhs.push(zero_u32)[0]
+            s.part_index = s.part_index.push(zero_u32)[0]
         },
         return: s => s
     })
@@ -41,7 +50,10 @@ export default function (in: Input): Output {
         blocks: [in.root_block],
         is_local: init.is_local,
         has_rhs: init.has_rhs,
-        rhs: init.rhs
+        rhs: init.rhs,
+        is_part: init.is_part,
+        part_rhs: init.part_rhs,
+        part_index: init.part_index
     }, {
         while: b => b.blocks.length != 0,
         next: b => {
@@ -61,7 +73,10 @@ export default function (in: Input): Output {
                     blocks: b.blocks,
                     is_local: b.is_local,
                     has_rhs: b.has_rhs,
-                    rhs: b.rhs
+                    rhs: b.rhs,
+                    is_part: b.is_part,
+                    part_rhs: b.part_rhs,
+                    part_index: b.part_index
                 }, {
                     while: s => s.pos < s.end,
                     next: s => {
@@ -84,10 +99,16 @@ export default function (in: Input): Output {
                                 integers.widen(in.control.destructure_first[pl])
                             const de = df +
                                 integers.widen(in.control.destructure_count[pl])
+                            const dv = in.control.destructure_values[pl]
 
-                            s.is_local = loop({
+                            const dest_out = loop({
                                 p: df,
-                                is_local: s.is_local
+                                df,
+                                dv,
+                                is_local: s.is_local,
+                                is_part: s.is_part,
+                                part_rhs: s.part_rhs,
+                                part_index: s.part_index
                             }, {
                                 while: d => d.p < de,
                                 next: d => {
@@ -97,15 +118,24 @@ export default function (in: Input): Output {
                                         ds != null &&
                                             integers.widen(ds) < in.symbol_count
                                     ) {
-                                        d.is_local[integers.widen(
-                                            ds
-                                        )] = true
+                                        const dsi = integers.widen(ds)
+
+                                        d.is_local[dsi] = true
+                                        d.is_part[dsi] = true
+                                        d.part_rhs[dsi] = d.dv
+                                        d.part_index[dsi] =
+                                            integers.narrow(d.p - d.df)
                                     }
 
                                     d.p += 1
                                 },
-                                return: d => d.is_local
+                                return: d => d
                             })
+
+                            s.is_local = dest_out.is_local
+                            s.is_part = dest_out.is_part
+                            s.part_rhs = dest_out.part_rhs
+                            s.part_index = dest_out.part_index
                         } else if (sk == StatementKind.Parallel) {
                             const pf =
                                 integers.widen(in.control.parallel_first[pl])
@@ -172,7 +202,10 @@ export default function (in: Input): Output {
                         blocks: s.blocks,
                         is_local: s.is_local,
                         has_rhs: s.has_rhs,
-                        rhs: s.rhs
+                        rhs: s.rhs,
+                        is_part: s.is_part,
+                        part_rhs: s.part_rhs,
+                        part_index: s.part_index
                     })
                 })
             }
@@ -180,7 +213,10 @@ export default function (in: Input): Output {
         return: b => ({
             is_local: b.is_local,
             has_rhs: b.has_rhs,
-            rhs: b.rhs
+            rhs: b.rhs,
+            is_part: b.is_part,
+            part_rhs: b.part_rhs,
+            part_index: b.part_index
         })
     })
 }

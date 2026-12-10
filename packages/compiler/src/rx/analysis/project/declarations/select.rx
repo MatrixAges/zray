@@ -27,117 +27,131 @@
 
             <Return
                 value={{
-                    namespaces: $in.cursor.namespaces,
+                    namespaces: $ctx.prepare.binding.index,
                     failure: $ctx.store_failure
                 }}
             />
+
+            <Else>
+                <Call
+                    fn="../../store/references/objects"
+                    in={{
+                        stores: $in.cursor.stores,
+                        owner: $in.cursor.targets.owners[$in.edge ?? 0],
+                        scope: $ctx.prepare.binding.name
+                    }}
+                />
+
+                <If on={!$ctx.objects.valid}>
+                    <Return
+                        value={{
+                            namespaces: $ctx.prepare.binding.index,
+                            failure: {
+                                at: $in.hit.first,
+                                message: "Store Object names must be identifiers"
+                            }
+                        }}
+                    />
+
+                    <Else>
+                        <Return
+                            value={{
+                                namespaces: $ctx.prepare.binding.index,
+                                entry: {
+                                    ...$in.hit,
+                                    bindings: $ctx.objects.rows
+                                }
+                            }}
+                        />
+                    </Else>
+                </If>
+            </Else>
         </If>
 
-        <Call
-            fn="../../store/references/objects"
-            in={{
-                stores: $in.cursor.stores,
-                owner: $ctx.store_request.owner,
-                scope: $ctx.prepare.binding.name
-            }}
-        />
+        <Else>
+            <If on={$in.cursor.signatures != null}>
+                <Call
+                    fn="signature_request"
+                    in={[
+                        $in,
+                        $in.cursor.signatures
+                    ]}
+                />
 
-        <If on={!$ctx.objects.valid}>
-            <Return
-                value={{
-                    namespaces: $ctx.prepare.binding.index,
-                    failure: {
-                        at: $in.hit.first,
-                        message: "Store Object names must be identifiers"
-                    }
-                }}
-            />
-        </If>
+                <Call module="../type_imports/select" />
 
-        <Return
-            value={{
-                namespaces: $ctx.prepare.binding.index,
-                entry: {
-                    ...$in.hit,
-                    bindings: $ctx.objects.rows
-                }
-            }}
-        />
+                <If on={$ctx.select.message != null}>
+                    <Return
+                        value={{
+                            namespaces: $in.namespaces,
+                            failure: {
+                                at: $in.hit.first,
+                                message: $ctx.select.message
+                            }
+                        }}
+                    />
+
+                    <Else>
+                        <If
+                            on={$ctx.select.signature != null &&
+                                $in.cursor.exports != null &&
+                                $in.hit.second != null}
+                        >
+                            <Call
+                                fn="import_group"
+                                in={[
+                                    $in.cursor.exports,
+                                    $ctx.select.signature,
+                                    $in.hit.second,
+                                    $in.cursor.tree.layout
+                                ]}
+                            />
+
+                            <Call fn="../type_imports/publish" />
+
+                            <Return
+                                value={{
+                                    namespaces: $in.namespaces,
+                                    entry: {
+                                        ...$in.hit,
+                                        imports: $ctx.publish
+                                    }
+                                }}
+                            />
+
+                            <Else>
+                                <Return
+                                    value={{
+                                        namespaces: $in.namespaces
+                                    }}
+                                />
+                            </Else>
+                        </If>
+                    </Else>
+                </If>
+
+                <Else>
+                    <If on={$in.cursor.kind == Scan.Kind.Arguments}>
+                        <Return
+                            value={{
+                                namespaces: $in.namespaces,
+                                entry: {
+                                    ...$in.hit,
+                                    bindings: null
+                                }
+                            }}
+                        />
+
+                        <Else>
+                            <Return
+                                value={{
+                                    namespaces: $in.namespaces
+                                }}
+                            />
+                        </Else>
+                    </If>
+                </Else>
+            </If>
+        </Else>
     </If>
-
-    <If on={$in.cursor.signatures != null}>
-        <Call
-            fn="signature_request"
-            in={[
-                $in,
-                $in.cursor.signatures
-            ]}
-        />
-
-        <Call module="../type_imports/select" />
-
-        <If on={$ctx.select.message != null}>
-            <Return
-                value={{
-                    namespaces: $in.cursor.namespaces,
-                    failure: {
-                        at: $in.hit.first,
-                        message: $ctx.select.message
-                    }
-                }}
-            />
-        </If>
-
-        <If
-            on={$ctx.select.signature != null &&
-                $in.cursor.exports != null &&
-                $in.hit.second != null}
-        >
-            <Call
-                fn="import_group"
-                in={[
-                    $in.cursor.exports,
-                    $ctx.select.signature,
-                    $in.hit.second,
-                    $in.cursor.tree.layout
-                ]}
-            />
-
-            <Call fn="../type_imports/publish" />
-
-            <Return
-                value={{
-                    namespaces: $in.cursor.namespaces,
-                    entry: {
-                        ...$in.hit,
-                        imports: $ctx.publish
-                    }
-                }}
-            />
-        </If>
-
-        <Return
-            value={{
-                namespaces: $in.cursor.namespaces
-            }}
-        />
-    </If>
-
-    <If on={$in.cursor.kind == Scan.Kind.Arguments}>
-        <Return
-            value={{
-                namespaces: $in.cursor.namespaces,
-                entry: {
-                    ...$in.hit,
-                    bindings: null
-                }
-            }}
-        />
-    </If>
-
-    <Return
-        value={{
-            namespaces: $in.cursor.namespaces
-        }}
-    />
 </Module>

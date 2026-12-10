@@ -1,44 +1,105 @@
 import { SpanSource } from "../projections/site"
 
+import type { Tables, Table as TypeTable } from "core/type_table/model"
 import type { Request as Validation } from "../assignment/validation/model"
 import type { State } from "../graph/model"
 
 export type Input = State
 
-export type Output = Validation
+export type Output = {
+    request: Validation,
+    state: State
+}
 
 export default function (in: Input): Output {
     const { core, meta } = in.buf
     const { tables, base_index } = in.meta.env
     const { assignments } = in.pending
 
+    const empty_table: TypeTable = {
+        kinds: [],
+        first: [],
+        second: [],
+        labels: [],
+        children: [],
+        field_names: [],
+        field_types: [],
+        names: []
+    }
+
+    const empty_tables: Tables = {
+        base: empty_table,
+        delta: empty_table
+    }
+
+    const graph_kinds = copy(tables.base.kinds)
+    const graph_children = copy(tables.base.first)
+    const col_kinds = copy(core.kinds)
+    const col_args = copy(core.arguments)
+    const col_parents = copy(core.parents)
+
     return {
-        resolver: {
-            graph: {
-                kinds: core.kinds,
-                arguments: core.arguments,
-                members: core.members,
-                fields: core.fields,
-                allowed: meta.allowed,
-                fallback: meta.fallback
+        request: {
+            resolver: {
+                graph: {
+                    kinds: core.kinds,
+                    arguments: core.arguments,
+                    members: core.members,
+                    fields: core.fields,
+                    allowed: meta.allowed,
+                    fallback: meta.fallback
+                },
+                parents: core.parents,
+                tables,
+                base_index
             },
-            parents: core.parents,
-            tables,
-            base_index
+            spans: SpanSource.Assignment,
+            columns: {
+                left: assignments.left,
+                right: assignments.right,
+                graph: {
+                    kinds: col_kinds,
+                    arguments: col_args,
+                    types: {
+                        kinds: graph_kinds,
+                        children: graph_children
+                    }
+                },
+                parents: col_parents
+            }
         },
-        spans: SpanSource.Assignment,
-        columns: {
-            left: assignments.left,
-            right: assignments.right,
-            graph: {
-                kinds: core.kinds,
-                arguments: core.arguments,
-                types: {
-                    kinds: tables.base.kinds,
-                    children: tables.base.first
+        state: {
+            ...in,
+            buf: {
+                ...in.buf,
+                core: {
+                    parents: [],
+                    kinds: [],
+                    arguments: [],
+                    members: [],
+                    fields: []
+                },
+                meta: {
+                    ...meta,
+                    allowed: [],
+                    fallback: []
                 }
             },
-            parents: core.parents
+            pending: {
+                ...in.pending,
+                assignments: {
+                    left: [],
+                    right: []
+                }
+            },
+            meta: {
+                ...in.meta,
+                env: {
+                    ...in.meta.env,
+                    tables: empty_tables,
+                    base_index: null
+                }
+            }
         }
     }
 }

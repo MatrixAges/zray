@@ -1,0 +1,88 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import stepSlot from "./step_slot"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Layout } from "../uniqueness/slots/model"
+import type { BindingsState } from "./control_bindings"
+
+export type Input = {
+    expressions: Expressions,
+    slot_counts: u32[],
+    slot_layout: Layout,
+    bindings: BindingsState,
+    fn_return_aliases: bool[][],
+    expr_id: u32,
+    slot_offset: u32
+}
+
+export type Output = bool
+
+/// Returns whether `(in.expr_id, in.slot_offset)` originates from an internally aliased callee return slot.
+export default function (in: Input): Output {
+    const zero_u32: u32 = 0
+
+    return loop({
+        expr_id: in.expr_id,
+        slot: in.slot_offset,
+        depth: zero_u32,
+        done: false,
+        aliased: false
+    }, {
+        while: s => !s.done && s.depth < 16,
+        next: s => {
+            const peeled = stepSlot({
+                expressions: in.expressions,
+                slot_counts: in.slot_counts,
+                slot_layout: in.slot_layout,
+                bindings: in.bindings,
+                expr_id: s.expr_id,
+                slot: s.slot
+            })
+
+            if (peeled.stepped) {
+                s.expr_id = peeled.expr_id
+                s.slot = peeled.slot
+                s.depth += 1
+            } else {
+                const id = integers.widen(s.expr_id)
+
+                if (id >= in.expressions.kinds.length) {
+                    s.done = true
+                } else {
+                    const kind = in.expressions.kinds[id]
+
+                    if (kind == ExpressionKind.Call) {
+                        const lhs = integers.widen(in.expressions.lhs[id])
+                        const callee = integers.widen(in.expressions.extra[lhs])
+
+                        if (callee < in.fn_return_aliases.length) {
+                            const row = in.fn_return_aliases[callee]
+                            const slot_i = integers.widen(s.slot)
+
+                            s.aliased = slot_i < row.length && row[slot_i]
+                        }
+
+                        s.done = true
+                    } else if (kind == ExpressionKind.Reference) {
+                        const sym = integers.widen(in.expressions.lhs[id])
+
+                        if (
+                            sym < in.bindings.has_rhs.length &&
+                                in.bindings.has_rhs[sym]
+                        ) {
+                            s.expr_id = in.bindings.rhs[sym]
+                            s.depth += 1
+                        } else {
+                            s.done = true
+                        }
+                    } else {
+                        s.done = true
+                    }
+                }
+            }
+        },
+        return: s => s.aliased
+    })
+}

@@ -2,11 +2,9 @@ import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import children from "../ir/children"
-import analyzeLoop from "../string_append/analyze_loop"
-import collectSites from "../string_append/collect_sites"
-import aliasWitness from "./alias_witness"
+import appendWarnings from "./append_warnings"
 import inspectExpr from "./inspect_expr"
-import { ConflictReason, WarningKind } from "./model"
+import localBindings from "./local_bindings"
 import seedFrames from "./seed_frames"
 
 import type { Control } from "core/control_table/model"
@@ -14,6 +12,7 @@ import type { Expressions } from "core/expression_table/model"
 import type { Symbols } from "core/symbol_table/model"
 import type { Table as TypeTable } from "core/type_table/model"
 import type { Layout } from "../uniqueness/slots/model"
+import type { BindingsState } from "./control_bindings"
 import type { PlanView, Warning } from "./model"
 
 export type Input = {
@@ -25,6 +24,8 @@ export type Input = {
     control: Control,
     plan: PlanView,
     written: bool[][],
+    has_return_aliases: bool,
+    fn_return_aliases: bool[][],
     root_block: u32,
     fn_index?: u32,
     warnings: Warning[],
@@ -56,6 +57,51 @@ export default function (in: Input): Output {
         root_block: in.root_block
     })
 
+    const empty_u32: u32[] = []
+    const check_ret_alias = in.include_non_loop && in.has_return_aliases
+
+    const needs_ret_alias =
+        check_ret_alias &&
+        loop({
+            pos: 0,
+            hit: false
+        }, {
+            while: st => !st.hit && st.pos < count,
+            next: st => {
+                if (in.expressions.kinds[st.pos] == ExpressionKind.Call) {
+                    const lhs = integers.widen(in.expressions.lhs[st.pos])
+                    const callee = integers.widen(in.expressions.extra[lhs])
+
+                    if (
+                        callee < in.fn_return_aliases.length &&
+                            in.fn_return_aliases[callee].length != 0
+                    ) {
+                        st.hit = true
+                    }
+                }
+
+                st.pos += 1
+            },
+            return: st => st.hit
+        })
+
+    const bindings: BindingsState = match {
+        needs_ret_alias => localBindings({
+            control: in.control,
+            expressions: in.expressions,
+            root_block: in.root_block,
+            symbol_count: in.symbols.names.length
+        }),
+        _ => {
+            is_local: empty_bools,
+            has_rhs: empty_bools,
+            rhs: empty_u32,
+            is_part: empty_bools,
+            part_rhs: empty_u32,
+            part_index: empty_u32
+        }
+    }
+
     return loop({
         stack: seed,
         visited,
@@ -85,6 +131,9 @@ export default function (in: Input): Output {
                             control: in.control,
                             plan: in.plan,
                             written: in.written,
+                            bindings,
+                            has_return_aliases: needs_ret_alias,
+                            fn_return_aliases: in.fn_return_aliases,
                             root_block: in.root_block,
                             loop_expr: frame.loop_expr,
                             loop_body: frame.loop_body,
@@ -99,94 +148,19 @@ export default function (in: Input): Output {
                     }
 
                     if (kind == ExpressionKind.Iteration) {
-                        const fused = analyzeLoop({
-                            types: in.types,
-                            symbols: in.symbols,
-                            expressions: in.expressions,
-                            expr_id: frame.expr
-                        })
-                        const sites = collectSites({
-                            types: in.types,
-                            symbols: in.symbols,
-                            expressions: in.expressions,
-                            iter_id: frame.expr,
-                            fused
-                        })
                         const iter_first = integers.widen(in.expressions.lhs[idx])
                         const iter_initial = in.expressions.extra[iter_first]
                         const iter_cond = in.expressions.extra[iter_first + 4]
                         const iter_body = in.expressions.extra[iter_first + 5]
-                        const empty_str: string? = null
-                        const empty_u64: u64? = null
-                        const zero_u64: u64 = 0
 
-                        state.warnings = loop({
-                            pos: 0,
+                        state.warnings = appendWarnings({
+                            types: in.types,
+                            symbols: in.symbols,
+                            expressions: in.expressions,
+                            iter_expr: frame.expr,
+                            iter_body,
+                            fn_index: in.fn_index,
                             warnings: state.warnings
-                        }, {
-                            while: w => w.pos < sites.length,
-                            next: w => {
-                                const site = sites[w.pos]
-
-                                if (!site.fused) {
-                                    const s_idx = integers.widen(site.expr_id)
-                                    const ok_span =
-                                        s_idx * 2 + 1 < in.expressions.spans.length
-                                    const span_start = match {
-                                        ok_span => in.expressions.spans[s_idx * 2],
-                                        _ => zero_u64
-                                    }
-                                    const span_end = match {
-                                        ok_span => in.expressions.spans[s_idx * 2 + 1],
-                                        _ => zero_u64
-                                    }
-                                    const s_sym_i = integers.widen(site.state_symbol)
-                                    const raw_s = match {
-                                        s_sym_i < in.symbols.names.length =>
-                                            in.symbols.names[s_sym_i],
-                                        _ => ""
-                                    }
-                                    const sym_label = raw_s.length != 0 ? raw_s : "state"
-                                    const witness = aliasWitness({
-                                        symbols: in.symbols,
-                                        expressions: in.expressions,
-                                        scope_expr: iter_body,
-                                        root_symbol: site.state_symbol,
-                                        root_field: site.field_index,
-                                        op_expr_id: site.expr_id
-                                    })
-
-                                    const alias_name: string? = match {
-                                        witness.found => witness.name,
-                                        _ => empty_str
-                                    }
-                                    const alias_span_start: u64? = match {
-                                        witness.found => witness.span_start,
-                                        _ => empty_u64
-                                    }
-
-                                    const str_reason = match {
-                                        witness.found =>
-                                            ConflictReason.AliasBinding,
-                                        _ => ConflictReason.SharedStorage
-                                    }
-
-                                    w.warnings = w.warnings.push({
-                                        kind: WarningKind.StringAppend,
-                                        reason: str_reason,
-                                        in_loop: true,
-                                        target_name: `${sym_label}.${site.field_name}`,
-                                        span_start,
-                                        span_end,
-                                        alias_name,
-                                        alias_span_start,
-                                        function_index: in.fn_index
-                                    })[0]
-                                }
-
-                                w.pos += 1
-                            },
-                            return: w => w.warnings
                         })
 
                         state.stack = state.stack.push({

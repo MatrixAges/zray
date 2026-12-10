@@ -1,0 +1,112 @@
+import integers from "std:integer"
+
+import analyzeLoop from "../string_append/analyze_loop"
+import collectSites from "../string_append/collect_sites"
+import aliasWitness from "./alias_witness"
+import { ConflictReason, WarningKind } from "./model"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { Warning } from "./model"
+
+export type Input = {
+    types: TypeTable,
+    symbols: Symbols,
+    expressions: Expressions,
+    iter_expr: u32,
+    iter_body: u32,
+    fn_index?: u32,
+    warnings: Warning[]
+}
+
+export type Output = Warning[]
+
+/// Appends diagnostics for disqualified string appends inside one `Iteration` node.
+export default function (in: Input): Output {
+    const fused = analyzeLoop({
+        types: in.types,
+        symbols: in.symbols,
+        expressions: in.expressions,
+        expr_id: in.iter_expr
+    })
+
+    const sites = collectSites({
+        types: in.types,
+        symbols: in.symbols,
+        expressions: in.expressions,
+        iter_id: in.iter_expr,
+        fused
+    })
+
+    const empty_str: string? = null
+    const empty_u64: u64? = null
+    const zero_u64: u64 = 0
+
+    return loop({
+        pos: 0,
+        warnings: in.warnings
+    }, {
+        while: w => w.pos < sites.length,
+        next: w => {
+            const site = sites[w.pos]
+
+            if (!site.fused) {
+                const s_idx = integers.widen(site.expr_id)
+                const ok_span = s_idx * 2 + 1 < in.expressions.spans.length
+                const span_start = match {
+                    ok_span => in.expressions.spans[s_idx * 2],
+                    _ => zero_u64
+                }
+                const span_end = match {
+                    ok_span => in.expressions.spans[s_idx * 2 + 1],
+                    _ => zero_u64
+                }
+                const s_sym_i = integers.widen(site.state_symbol)
+                const raw_s = match {
+                    s_sym_i < in.symbols.names.length =>
+                        in.symbols.names[s_sym_i],
+                    _ => ""
+                }
+                const sym_label = raw_s.length != 0 ? raw_s : "state"
+                const witness = aliasWitness({
+                    symbols: in.symbols,
+                    expressions: in.expressions,
+                    scope_expr: in.iter_body,
+                    root_symbol: site.state_symbol,
+                    root_field: site.field_index,
+                    op_expr_id: site.expr_id
+                })
+
+                const alias_name: string? = match {
+                    witness.found => witness.name,
+                    _ => empty_str
+                }
+                const alias_span_start: u64? = match {
+                    witness.found => witness.span_start,
+                    _ => empty_u64
+                }
+
+                const str_reason = match {
+                    witness.found => ConflictReason.AliasBinding,
+                    _ => ConflictReason.SharedStorage
+                }
+
+                w.warnings = w.warnings.push({
+                    kind: WarningKind.StringAppend,
+                    reason: str_reason,
+                    in_loop: true,
+                    target_name: `${sym_label}.${site.field_name}`,
+                    span_start,
+                    span_end,
+                    alias_name,
+                    alias_span_start,
+                    function_index: in.fn_index
+                })[0]
+            }
+
+            w.pos += 1
+        },
+        return: w => w.warnings
+    })
+}

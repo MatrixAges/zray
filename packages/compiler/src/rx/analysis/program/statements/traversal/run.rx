@@ -15,107 +15,115 @@
                 scan: $ctx.enter_loop.scan
             }}
         />
-    </If>
 
-    <Call
-        fn="select_block"
-        in={[
-            $ctx.enter_loop.scan,
-            $in.root
-        ]}
-    />
-
-    <If on={$in.implicit_return && !$ctx.select_block.finished_implicit}>
-        <Call
-            fn="../../control/write/result"
-            in={{
-                writer: $ctx.select_block.control.writer
-            }}
-        />
-
-        <Call
-            fn="apply_statement"
-            in={[
-                $ctx.select_block,
-                $ctx.result,
-                $in.root
-            ]}
-        />
-
-        <Call
-            fn="../../control/write/block_id"
-            in={{
-                layout: $ctx.apply_statement.control.layout,
-                unit: $in.root
-            }}
-        />
-
-        <Call
-            fn="../../control/write/finish_block"
-            in={{
-                control: $ctx.apply_statement.control,
-                block: $ctx.block_id,
-                expected: $in.expected
-            }}
-        />
-
-        <If on={!$ctx.finish_block}>
-            <Return
-                value={{
-                    scan: $ctx.apply_statement,
-                    done: false,
-                    block: 0,
-                    reject: true
-                }}
+        <Else>
+            <Call
+                fn="select_block"
+                in={[
+                    $ctx.enter_loop.scan,
+                    $in.root
+                ]}
             />
-        </If>
 
-        <Return
-            value={{
-                scan: $ctx.apply_statement,
-                done: true,
-                block: $ctx.block_id,
-                reject: false,
-                table: $ctx.apply_statement.table
-            }}
-        />
+            <If on={$in.implicit_return && !$ctx.select_block.finished_implicit}>
+                <Call
+                    fn="../../control/write/result"
+                    in={{
+                        writer: $ctx.select_block.control.writer
+                    }}
+                />
+
+                <Call
+                    fn="apply_statement"
+                    in={[
+                        $ctx.select_block,
+                        $ctx.result,
+                        $in.root
+                    ]}
+                />
+
+                <Call
+                    fn="../../control/write/block_id"
+                    in={{
+                        layout: $ctx.apply_statement.control.layout,
+                        unit: $in.root
+                    }}
+                />
+
+                <Call
+                    fn="../../control/write/finish_block"
+                    in={{
+                        control: $ctx.apply_statement.control,
+                        block: $ctx.block_id,
+                        expected: $in.expected
+                    }}
+                />
+
+                <If on={!$ctx.finish_block}>
+                    <Return
+                        value={{
+                            scan: $ctx.apply_statement,
+                            done: false,
+                            block: 0,
+                            reject: true
+                        }}
+                    />
+
+                    <Else>
+                        <Return
+                            value={{
+                                scan: $ctx.apply_statement,
+                                done: true,
+                                block: $ctx.block_id,
+                                reject: false,
+                                table: $ctx.apply_statement.table
+                            }}
+                        />
+                    </Else>
+                </If>
+
+                <Else>
+                    <Call
+                        fn="../../control/write/block_id"
+                        in={{
+                            layout: $ctx.select_block.control.layout,
+                            unit: $in.root
+                        }}
+                    />
+
+                    <Call
+                        fn="../../control/write/finish_block"
+                        in={{
+                            control: $ctx.select_block.control,
+                            block: $ctx.block_id,
+                            expected: $in.expected
+                        }}
+                    />
+
+                    <If on={!$ctx.finish_block}>
+                        <Return
+                            value={{
+                                scan: $ctx.select_block,
+                                done: false,
+                                block: 0,
+                                reject: true
+                            }}
+                        />
+
+                        <Else>
+                            <Return
+                                value={{
+                                    scan: $ctx.select_block,
+                                    done: true,
+                                    block: $ctx.block_id,
+                                    reject: false,
+                                    table: $ctx.select_block.table
+                                }}
+                            />
+                        </Else>
+                    </If>
+                </Else>
+            </If>
+        </Else>
     </If>
-
-    <Call
-        fn="../../control/write/block_id"
-        in={{
-            layout: $ctx.select_block.control.layout,
-            unit: $in.root
-        }}
-    />
-
-    <Call
-        fn="../../control/write/finish_block"
-        in={{
-            control: $ctx.select_block.control,
-            block: $ctx.block_id,
-            expected: $in.expected
-        }}
-    />
-
-    <If on={!$ctx.finish_block}>
-        <Return
-            value={{
-                scan: $ctx.select_block,
-                done: false,
-                block: 0,
-                reject: true
-            }}
-        />
-    </If>
-
-    <Return
-        value={{
-            scan: $ctx.select_block,
-            done: true,
-            block: $ctx.block_id,
-            reject: false,
-            table: $ctx.select_block.table
-        }}
-    />
 </Module>

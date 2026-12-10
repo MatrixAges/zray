@@ -1,4 +1,5 @@
 import path from "../../../../../ast/context/path"
+import initializeStatements from "../../../../../ast/statements/builder/initialize"
 import open from "../../../../../ast/statements/builder/open"
 import { is_typed_name } from "./const"
 
@@ -33,7 +34,11 @@ export default function (in: Input): Output {
                 }
             }
         },
-        scope,
+        scope: {
+            state: initializeStatements(0),
+            parent_tags: scope.parent_tags,
+            parent_offsets: scope.parent_offsets
+        },
         condition: value.id
     }
 }

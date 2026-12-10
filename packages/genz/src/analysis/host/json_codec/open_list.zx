@@ -4,6 +4,7 @@ import binary from "../../../ast/context/binary"
 import identifier from "../../../ast/context/identifier"
 import integerNode from "../../../ast/context/integer"
 import branch from "../../../ast/statements/builder/branch"
+import initializeStatements from "../../../ast/statements/builder/initialize"
 import open from "../../../ast/statements/builder/open"
 import { ExpressionsBinaryOperator as B } from "../../../printer/model/expressions"
 import integerText from "../../../printer/text/integer"
@@ -76,8 +77,9 @@ export default function (in: Input): Output {
 
     const comma_checked = branch({
         scope: {
-            ...comma_scope,
-            state: comma_written.statements
+            state: comma_written.statements,
+            parent_tags: comma_scope.parent_tags,
+            parent_offsets: comma_scope.parent_offsets
         },
         condition: not_first.id
     })
@@ -87,7 +89,11 @@ export default function (in: Input): Output {
             ...comma_written,
             statements: comma_checked
         },
-        scope,
+        scope: {
+            state: initializeStatements(0),
+            parent_tags: scope.parent_tags,
+            parent_offsets: scope.parent_offsets
+        },
         item_name,
         index_name,
         item_id: item.id

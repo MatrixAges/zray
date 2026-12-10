@@ -8,7 +8,8 @@ import type {
     BaseCounts,
     Reject,
     Session as Resolver,
-    State as ResolveState
+    State as ResolveState,
+    View as ResolverView
 } from "../../resolve/model"
 import type { Edges } from "../model"
 
@@ -42,7 +43,7 @@ export type ResolvedNode = {
 }
 
 export type LoopState = {
-    request: Request,
+    request: Request.Omit("resolver"),
     resolver: Resolver,
     base_counts: BaseCounts,
     index: u64,
@@ -65,6 +66,8 @@ export type AdvanceInput = {
 
 export type StepOutcome = {
     tables?: Tables,
+    graph?: ResolverView,
+    parents?: u32[],
     resolved_nodes: ResolvedNode[],
     base_index?: TypeHashIndex,
     diagnostic?: Diagnostic,

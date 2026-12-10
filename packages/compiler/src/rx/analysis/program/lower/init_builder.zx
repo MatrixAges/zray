@@ -10,7 +10,8 @@ export type Output = {
     builder: BuilderState,
     bindings: u32[],
     capture_statement: u32,
-    capture_constant: u32
+    capture_constant: u32,
+    plan: ControlOutput
 }
 
 export default function (in: Input): Output {
@@ -80,9 +81,30 @@ export default function (in: Input): Output {
                     writable: []
                 }
             },
-            bindings: capture.control.constant_symbols,
+            bindings: copy(capture.control.constant_symbols),
             capture_statement: capture.statement,
-            capture_constant: capture.constant
+            capture_constant: capture.constant,
+            plan: {
+                ...layout,
+                capture: {
+                    ...capture,
+                    symbols: {
+                        names: [],
+                        types: [],
+                        span_start: [],
+                        span_end: [],
+                        ownership: []
+                    },
+                    expressions: {
+                        kinds: [],
+                        types: [],
+                        lhs: [],
+                        rhs: [],
+                        extra: [],
+                        spans: []
+                    }
+                }
+            }
         }
     }
 
@@ -124,6 +146,7 @@ export default function (in: Input): Output {
         },
         bindings,
         capture_statement: 0,
-        capture_constant: 0
+        capture_constant: 0,
+        plan: layout
     }
 }

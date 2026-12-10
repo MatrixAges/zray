@@ -64,6 +64,8 @@ export default function (in: Input): Output {
         spans: empty_spans
     }
 
+    const row_truths = copy(collect.case_truths[row])
+
     const flow: FlowState = {
         row,
         output: ports.outputs[row],
@@ -75,8 +77,8 @@ export default function (in: Input): Output {
         nonnull: empty_strings,
         parallels: empty_parallels,
         selections: empty_u32,
-        case_truths: collect.case_truths[row],
-        opened: mod.opened,
+        case_truths: row_truths,
+        opened: copy(mod.opened),
         walk: {
             frames: empty_frames
         },

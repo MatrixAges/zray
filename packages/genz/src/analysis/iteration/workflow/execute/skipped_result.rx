@@ -17,30 +17,6 @@
 
     <Call module="../../result/finish/execute/run" />
 
-    <If on={$ctx.run.pending != null && $ctx.run.projection != null}>
-        <Call module="project" in={$ctx.run.projection} />
-
-        <Call
-            fn="destination/skipped"
-            in={[
-                $in[1],
-                $ctx.run.pending.plan,
-                $in[2]
-            ]}
-        />
-
-        <Call
-            module="projection_delivery"
-            in={{
-                source: $in[0],
-                result: $ctx.project,
-                destination: $ctx.skipped
-            }}
-        />
-
-        <Return value={$ctx.projection_delivery} />
-    </If>
-
     <If on={$ctx.run.ready != null}>
         <Call
             module="skipped_ready"
@@ -51,7 +27,35 @@
         />
 
         <Return value={$ctx.skipped_ready} />
-    </If>
 
-    <Return value={{}} />
+        <Else>
+            <If on={$ctx.run.pending != null && $ctx.run.projection != null}>
+                <Call
+                    fn="destination/skipped"
+                    in={[
+                        $in[1],
+                        $ctx.run.pending.plan,
+                        $in[2]
+                    ]}
+                />
+
+                <Call module="project" in={$ctx.run.projection} />
+
+                <Call
+                    module="projection_delivery"
+                    in={{
+                        source: $in[0],
+                        result: $ctx.project,
+                        destination: $ctx.skipped
+                    }}
+                />
+
+                <Return value={$ctx.projection_delivery} />
+
+                <Else>
+                    <Return value={{}} />
+                </Else>
+            </If>
+        </Else>
+    </If>
 </Module>

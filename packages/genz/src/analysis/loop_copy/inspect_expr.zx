@@ -3,6 +3,7 @@ import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 
 import aliasWitness from "./alias_witness"
+import callReturnAliased from "./call_return_aliased"
 import classifyExpr from "./classify_expr"
 import inspectCall from "./inspect_call"
 import isTransferred from "./is_transferred"
@@ -16,6 +17,7 @@ import type { Expressions } from "core/expression_table/model"
 import type { Symbols } from "core/symbol_table/model"
 import type { Table as TypeTable } from "core/type_table/model"
 import type { Layout } from "../uniqueness/slots/model"
+import type { BindingsState } from "./control_bindings"
 import type { PlanView, Warning } from "./model"
 
 export type Input = {
@@ -27,6 +29,9 @@ export type Input = {
     control: Control,
     plan: PlanView,
     written: bool[][],
+    bindings: BindingsState,
+    has_return_aliases: bool,
+    fn_return_aliases: bool[][],
     root_block: u32,
     loop_expr?: u32,
     loop_body?: u32,
@@ -56,6 +61,9 @@ export default function (in: Input): Output {
             "control",
             "plan",
             "written",
+            "bindings",
+            "has_return_aliases",
+            "fn_return_aliases",
             "root_block",
             "loop_expr",
             "loop_body",
@@ -87,12 +95,30 @@ export default function (in: Input): Output {
 
     const t_idx = integers.widen(classified.target)
     const zero_offset: u64 = 0
+    const zero_u32: u32 = 0
 
-    const transferred = isTransferred({
+    const base_transferred = isTransferred({
         plan: in.plan,
         target_id: t_idx,
         slot_offset: zero_offset
     })
+
+    const check_ret_alias = in.include_non_loop && in.has_return_aliases
+
+    const aliased_return =
+        check_ret_alias &&
+        base_transferred &&
+        callReturnAliased({
+            expressions: in.expressions,
+            slot_counts: in.slot_counts,
+            slot_layout: in.slot_layout,
+            bindings: in.bindings,
+            fn_return_aliases: in.fn_return_aliases,
+            expr_id: classified.target,
+            slot_offset: zero_u32
+        })
+
+    const transferred = base_transferred && !aliased_return
 
     if (in.include_non_loop) {
         const is_copy =

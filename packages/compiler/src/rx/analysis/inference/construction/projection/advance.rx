@@ -30,118 +30,131 @@
                 }
             }}
         />
+
+        <Else>
+            <Call
+                fn="cursor"
+                in={[
+                    $in.request,
+                    $ctx.scan_sources,
+                    []
+                ]}
+            />
+
+            <Call
+                module="readiness"
+                in={{
+                    cursor: $ctx.cursor,
+                    reply_ready: $in.reply_ready
+                }}
+            />
+
+            <If on={$ctx.readiness.reject_message != null}>
+                <Return
+                    value={{
+                        request: $in.request,
+                        done: false,
+                        running: false,
+                        state: {
+                            row: $ctx.scan_sources.row,
+                            keys: $ctx.scan_sources.keys,
+                            spreads: $in.state.spreads
+                        },
+                        reject_row: $ctx.scan_sources.row,
+                        reject_message: $ctx.readiness.reject_message,
+                        result: {
+                            keys: [],
+                            spreads: []
+                        }
+                    }}
+                />
+
+                <Else>
+                    <If on={!$ctx.readiness.done}>
+                        <Return
+                            value={{
+                                request: $in.request,
+                                done: false,
+                                running: false,
+                                state: {
+                                    row: $ctx.scan_sources.row,
+                                    keys: $ctx.scan_sources.keys,
+                                    spreads: $in.state.spreads
+                                },
+                                update: $ctx.readiness.update,
+                                result: {
+                                    keys: [],
+                                    spreads: []
+                                }
+                            }}
+                        />
+
+                        <Else>
+                            <Call fn="members" in={$ctx.cursor} />
+
+                            <Call
+                                fn="../collect_keys"
+                                in={{
+                                    keys: $ctx.scan_sources.keys,
+                                    additions: $ctx.members.names
+                                }}
+                            />
+
+                            <Call
+                                fn="record"
+                                in={[
+                                    $in.state.spreads,
+                                    $ctx.cursor.root,
+                                    $in.request.scan.result,
+                                    !$ctx.readiness.ready,
+                                    $ctx.members
+                                ]}
+                            />
+
+                            <If
+                                on={$ctx.scan_sources.row + 1 ==
+                                    $in.request.scan.names.length}
+                            >
+                                <Return
+                                    value={{
+                                        request: $in.request,
+                                        done: true,
+                                        running: false,
+                                        state: {
+                                            row: $ctx.scan_sources.row + 1,
+                                            keys: [],
+                                            spreads: []
+                                        },
+                                        result: {
+                                            keys: $ctx.collect_keys,
+                                            spreads: $ctx.record
+                                        }
+                                    }}
+                                />
+
+                                <Else>
+                                    <Return
+                                        value={{
+                                            request: $in.request,
+                                            done: false,
+                                            running: true,
+                                            state: {
+                                                row: $ctx.scan_sources.row + 1,
+                                                keys: $ctx.collect_keys,
+                                                spreads: $ctx.record
+                                            },
+                                            result: {
+                                                keys: [],
+                                                spreads: []
+                                            }
+                                        }}
+                                    />
+                                </Else>
+                            </If>
+                        </Else>
+                    </If>
+                </Else>
+            </If>
+        </Else>
     </If>
-
-    <Call
-        fn="cursor"
-        in={[
-            $in.request,
-            $ctx.scan_sources,
-            $in.state.spreads
-        ]}
-    />
-
-    <Call
-        module="readiness"
-        in={{
-            cursor: $ctx.cursor,
-            reply_ready: $in.reply_ready
-        }}
-    />
-
-    <If on={$ctx.readiness.reject_message != null}>
-        <Return
-            value={{
-                request: $in.request,
-                done: false,
-                running: false,
-                state: {
-                    row: $ctx.scan_sources.row,
-                    keys: $ctx.scan_sources.keys,
-                    spreads: $in.state.spreads
-                },
-                reject_row: $ctx.scan_sources.row,
-                reject_message: $ctx.readiness.reject_message,
-                result: {
-                    keys: [],
-                    spreads: []
-                }
-            }}
-        />
-    </If>
-
-    <If on={!$ctx.readiness.done}>
-        <Return
-            value={{
-                request: $in.request,
-                done: false,
-                running: false,
-                state: {
-                    row: $ctx.scan_sources.row,
-                    keys: $ctx.scan_sources.keys,
-                    spreads: $in.state.spreads
-                },
-                update: $ctx.readiness.update,
-                result: {
-                    keys: [],
-                    spreads: []
-                }
-            }}
-        />
-    </If>
-
-    <Call fn="members" in={$ctx.cursor} />
-
-    <Call
-        fn="record"
-        in={[
-            $ctx.cursor,
-            !$ctx.readiness.ready,
-            $ctx.members
-        ]}
-    />
-
-    <Call
-        fn="../collect_keys"
-        in={{
-            keys: $ctx.scan_sources.keys,
-            additions: $ctx.members.names
-        }}
-    />
-
-    <If on={$ctx.scan_sources.row + 1 == $in.request.scan.names.length}>
-        <Return
-            value={{
-                request: $in.request,
-                done: true,
-                running: false,
-                state: {
-                    row: $ctx.scan_sources.row + 1,
-                    keys: [],
-                    spreads: []
-                },
-                result: {
-                    keys: $ctx.collect_keys,
-                    spreads: $ctx.record
-                }
-            }}
-        />
-    </If>
-
-    <Return
-        value={{
-            request: $in.request,
-            done: false,
-            running: true,
-            state: {
-                row: $ctx.scan_sources.row + 1,
-                keys: $ctx.collect_keys,
-                spreads: $ctx.record
-            },
-            result: {
-                keys: [],
-                spreads: []
-            }
-        }}
-    />
 </Module>

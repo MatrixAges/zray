@@ -1,38 +1,91 @@
-import viewGraph from "../../../../inference/graph/view"
-
+import type { SpanSites } from "../../../../inference/graph/model"
+import type { CollectSpans } from "../../../../inference/graph/span_model"
+import type { BaseCounts } from "../../../../inference/resolve/model"
 import type { StepRequest as SolveRequest } from "../../../../inference/solve/model"
 import type { WatchItem } from "../../../../inference/watchlist/model"
-import type { CollectState } from "../model"
+import type { CollectState, PortsState } from "../model"
 
 export type Input = CollectState
 
-export type Output = SolveRequest
+export type CollectTail = {
+    base_counts: BaseCounts,
+    ports: PortsState,
+    spans: CollectSpans,
+    sites: SpanSites,
+    case_truths: bool?[][]
+}
+
+export type Output = {
+    request: SolveRequest,
+    tail: CollectTail
+}
 
 export default function (in: Input): Output {
     const state = in.state
     const rev = state.meta.rev
+    const sites = state.meta.sites
+
+    const { core, meta, known, assignment_keys, assignment_buckets } = state.buf
+    const { tables, base_index } = state.meta.env
+
+    const base = tables.base
+
+    const base_counts: BaseCounts = {
+        kinds: base.kinds.length,
+        children: base.children.length,
+        field_names: base.field_names.length,
+        field_types: base.field_types.length,
+        names: base.names.length
+    }
 
     const empty_u32: u32[] = []
     const empty_watch: WatchItem[] = []
 
     return {
         request: {
-            revision: rev.revision,
-            void_revision: rev.void_revision,
-            object_revision: rev.object_revision,
-            object_topology: rev.object_topology,
-            has_objects: state.meta.env.has_objects,
-            void_type: state.meta.env.void_type,
-            watch: {
-                items: empty_watch,
-                head: empty_u32,
-                link: empty_u32,
-                events: empty_u32
+            request: {
+                revision: rev.revision,
+                void_revision: rev.void_revision,
+                object_revision: rev.object_revision,
+                object_topology: rev.object_topology,
+                has_objects: state.meta.env.has_objects,
+                void_type: state.meta.env.void_type,
+                watch: {
+                    items: empty_watch,
+                    head: empty_u32,
+                    link: empty_u32,
+                    events: empty_u32
+                },
+                graph: {
+                    nodes: {
+                        parents: core.parents,
+                        kinds: core.kinds,
+                        arguments: core.arguments,
+                        members: core.members,
+                        fields: core.fields,
+                        allowed: meta.allowed,
+                        fallback: meta.fallback,
+                        readiness_keys: meta.readiness_keys,
+                        ranks: meta.ranks,
+                        readiness_producers: meta.readiness_producers
+                    },
+                    tables,
+                    known,
+                    assignment_keys,
+                    assignment_buckets,
+                    base_index
+                },
+                pending: state.pending
             },
-            graph: viewGraph(state),
-            pending: state.pending
+            cursor: null,
+            reply: null
         },
-        cursor: null,
-        reply: null
+        tail: {
+            base_counts,
+            ports: in.ports,
+            spans: in.spans,
+            sites,
+            case_truths: in.case_truths
+        }
     }
 }

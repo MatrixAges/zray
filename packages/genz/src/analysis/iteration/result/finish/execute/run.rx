@@ -17,25 +17,26 @@
         <Return
             value={{
                 pending: {
-                    source: $in,
                     plan: $ctx.plan
                 },
                 projection: $ctx.project_input
             }}
         />
+
+        <Else>
+            <Call
+                module="finish_plan"
+                in={{
+                    source: $in,
+                    plan: $ctx.plan
+                }}
+            />
+
+            <Return
+                value={{
+                    ready: $ctx.finish_plan
+                }}
+            />
+        </Else>
     </If>
-
-    <Call
-        module="finish_plan"
-        in={{
-            source: $in,
-            plan: $ctx.plan
-        }}
-    />
-
-    <Return
-        value={{
-            ready: $ctx.finish_plan
-        }}
-    />
 </Module>

@@ -16,23 +16,25 @@
                 modules: []
             }}
         />
+
+        <Else>
+            <Call fn="open" in={$in} />
+
+            <Loop on={$in.idx < $in.raw.modules.length}>
+                <Call module="step" />
+            </Loop>
+
+            <Return
+                value={{
+                    tables: $in.tables,
+                    base_index: $in.base_index,
+                    scalars: $in.scalars,
+                    void_type: $in.void_type,
+                    ports_request: $in.ports_request,
+                    shortcuts: $in.shortcuts,
+                    modules: $ctx.step.modules
+                }}
+            />
+        </Else>
     </If>
-
-    <Call fn="open" in={$in} />
-
-    <Loop on={$in.idx < $in.raw.modules.length}>
-        <Call module="step" />
-    </Loop>
-
-    <Return
-        value={{
-            tables: $in.tables,
-            base_index: $in.base_index,
-            scalars: $in.scalars,
-            void_type: $in.void_type,
-            ports_request: $in.ports_request,
-            shortcuts: $in.shortcuts,
-            modules: $ctx.step.modules
-        }}
-    />
 </Module>

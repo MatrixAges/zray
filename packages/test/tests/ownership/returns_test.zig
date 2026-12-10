@@ -4461,6 +4461,490 @@ test "shared list passed to push or concat callee stays sound without zx_weaken"
     }
 }
 
+test "cross-call borrowed return conflict is rejected while last-use move, read-before-call, and disjoint field succeed" {
+    const allocator = std.testing.allocator;
+    const io = std.testing.io;
+    const dep_src =
+        \\export type Input = u64[]
+        \\
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in
+        \\}
+    ;
+    const wrap_src =
+        \\export type Pair = {
+        \\    a: u64[],
+        \\    b: u64[]
+        \\}
+        \\
+        \\export type Input = Pair
+        \\
+        \\export type Output = Pair
+        \\
+        \\export default function (in: Input): Output {
+        \\    return {
+        \\        a: in.a,
+        \\        b: []
+        \\    }
+        \\}
+    ;
+    const dep_map_src =
+        \\export type Input = Map<u64, u64>
+        \\
+        \\export type Output = Map<u64, u64>
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in
+        \\}
+    ;
+
+    const reject_dep =
+        \\import dep from "./dep"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const x: u64[] = [
+        \\        1,
+        \\        2
+        \\    ]
+        \\
+        \\    const v = dep(x)
+        \\    const y = v.push(3)[0]
+        \\
+        \\    return y[0] + x[0]
+        \\}
+    ;
+    const reject_wrap_a =
+        \\import wrap from "./wrap"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const x: u64[] = [
+        \\        1,
+        \\        2
+        \\    ]
+        \\
+        \\    const y: u64[] = [
+        \\        3,
+        \\        4
+        \\    ]
+        \\
+        \\    const r = wrap({
+        \\        a: x,
+        \\        b: y
+        \\    })
+        \\
+        \\    const next = r.a.push(5)[0]
+        \\
+        \\    return next.length + x[0]
+        \\}
+    ;
+    const reject_same_literal_alias =
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const x: u64[] = [
+        \\        1,
+        \\        2
+        \\    ]
+        \\
+        \\    const r = {
+        \\        a: x,
+        \\        b: x
+        \\    }
+        \\
+        \\    const next = r.a.push(3)[0]
+        \\
+        \\    return next.length + r.b[0]
+        \\}
+    ;
+    const reject_dep_map =
+        \\import depMap from "./dep_map"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const m0: Map<u64, u64> = Map.empty()
+        \\    const m = m0.set(1, 10)[0]
+        \\    const v = depMap(m)
+        \\    const next = v.set(1, 2)[0]
+        \\
+        \\    return (next.get(1) ?? 0) + (m.get(1) ?? 0)
+        \\}
+    ;
+
+    const allow_dep_last_use =
+        \\import dep from "./dep"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const x: u64[] = [
+        \\        1,
+        \\        2
+        \\    ]
+        \\
+        \\    const v = dep(x)
+        \\    const y = v.push(3)[0]
+        \\
+        \\    return y[0]
+        \\}
+    ;
+    const allow_dep_read_before =
+        \\import dep from "./dep"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const x: u64[] = [
+        \\        1,
+        \\        2
+        \\    ]
+        \\
+        \\    const n = x[0]
+        \\    const v = dep(x)
+        \\    const y = v.push(3)[0]
+        \\
+        \\    return y[0] + n
+        \\}
+    ;
+    const allow_wrap_b =
+        \\import wrap from "./wrap"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const x: u64[] = [
+        \\        1,
+        \\        2
+        \\    ]
+        \\
+        \\    const y: u64[] = [
+        \\        3,
+        \\        4
+        \\    ]
+        \\
+        \\    const r = wrap({
+        \\        a: x,
+        \\        b: y
+        \\    })
+        \\
+        \\    const next = r.b.push(5)[0]
+        \\
+        \\    return next.length + x[0]
+        \\}
+    ;
+
+    var sink: std.Io.Writer.Discarding = .init(&.{});
+
+    const rejected_cases = [_][]const compiler.project.Source{
+        &.{ .{ .path = "main.zx", .source = reject_dep }, .{ .path = "dep.zx", .source = dep_src } },
+        &.{ .{ .path = "main.zx", .source = reject_wrap_a }, .{ .path = "wrap.zx", .source = wrap_src } },
+        &.{.{ .path = "main.zx", .source = reject_same_literal_alias }},
+        &.{ .{ .path = "main.zx", .source = reject_dep_map }, .{ .path = "dep_map.zx", .source = dep_map_src } },
+    };
+
+    for (rejected_cases, 0..) |sources, ci| {
+        const compiled = try compiler.compileProjectVerified(allocator, .{
+            .io = io,
+            .sources = sources,
+            .project = .{ .entry = "main.zx", .root_dir = "/project" },
+            .writer = &sink.writer,
+        });
+
+        defer compiled.deinit(allocator);
+
+        if (compiled == .source) {
+            std.debug.print("cross-call reject case {d} unexpectedly succeeded!\n", .{ci});
+        } else if (compiled.diagnostic.code != .ownership) {
+            std.debug.print("cross-call reject case {d} diagnostic ({s}): {s}\n", .{ ci, @tagName(compiled.diagnostic.code), compiled.diagnostic.message });
+        }
+
+        try std.testing.expect(compiled == .diagnostic);
+        try std.testing.expectEqual(.ownership, compiled.diagnostic.code);
+        try std.testing.expect(std.mem.indexOf(u8, compiled.diagnostic.message, "error[ownership-conflict]") != null);
+    }
+
+    const allowed_cases = [_][]const compiler.project.Source{
+        &.{ .{ .path = "main.zx", .source = allow_dep_last_use }, .{ .path = "dep.zx", .source = dep_src } },
+        &.{ .{ .path = "main.zx", .source = allow_dep_read_before }, .{ .path = "dep.zx", .source = dep_src } },
+        &.{ .{ .path = "main.zx", .source = allow_wrap_b }, .{ .path = "wrap.zx", .source = wrap_src } },
+    };
+
+    for (allowed_cases, 0..) |sources, ci| {
+        const compiled = try compiler.compileProjectVerified(allocator, .{
+            .io = io,
+            .sources = sources,
+            .project = .{ .entry = "main.zx", .root_dir = "/project" },
+            .writer = &sink.writer,
+        });
+
+        defer compiled.deinit(allocator);
+
+        if (compiled == .diagnostic) {
+            std.debug.print("cross-call allow case {d} unexpected diagnostic: {s}: {s}\n", .{ ci, @tagName(compiled.diagnostic.code), compiled.diagnostic.message });
+        }
+
+        try std.testing.expect(compiled == .source);
+    }
+}
+
+test "internally aliased multi-slot return conflicts are rejected with zero false positives" {
+    const allocator = std.testing.allocator;
+    const io = std.testing.io;
+
+    const make_pair_src =
+        \\export type Input = u64
+        \\
+        \\export type Output = {
+        \\    a: u64[],
+        \\    b: u64[]
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const x: u64[] = [
+        \\        in,
+        \\        2
+        \\    ]
+        \\
+        \\    return {
+        \\        a: x,
+        \\        b: x
+        \\    }
+        \\}
+    ;
+    const make_pair_chain_src =
+        \\export type Input = u64
+        \\
+        \\export type Output = {
+        \\    a: u64[],
+        \\    b: u64[]
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const x: u64[] = [
+        \\        in,
+        \\        2
+        \\    ]
+        \\
+        \\    const y = x
+        \\
+        \\    return {
+        \\        a: x,
+        \\        b: y
+        \\    }
+        \\}
+    ;
+    const make_pair_copy_src =
+        \\export type Input = u64
+        \\
+        \\export type Output = {
+        \\    a: u64[],
+        \\    b: u64[]
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const x: u64[] = [
+        \\        in,
+        \\        2
+        \\    ]
+        \\
+        \\    return {
+        \\        a: x,
+        \\        b: copy(x)
+        \\    }
+        \\}
+    ;
+    const list_with_head_src =
+        \\export type Input = u64[]
+        \\
+        \\export type Output = {
+        \\    list: u64[],
+        \\    first: u64
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    return {
+        \\        list: in,
+        \\        first: in[0]
+        \\    }
+        \\}
+    ;
+    const init_src =
+        \\export type Input = void
+        \\
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return [
+        \\        1,
+        \\        2
+        \\    ]
+        \\}
+    ;
+
+    const reject_field_access =
+        \\import makePair from "./make_pair"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const r = makePair(1)
+        \\    const next = r.a.reverse()[0]
+        \\
+        \\    return next[0] + r.b[0]
+        \\}
+    ;
+    const reject_destructured =
+        \\import makePair from "./make_pair"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const { a, b } = makePair(1)
+        \\
+        \\    const next = a.reverse()[0]
+        \\
+        \\    return next[0] + b[0]
+        \\}
+    ;
+    const reject_chain =
+        \\import makePair from "./make_pair_chain"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const r = makePair(1)
+        \\    const next = r.a.reverse()[0]
+        \\
+        \\    return next[0] + r.b[0]
+        \\}
+    ;
+
+    const allow_copy =
+        \\import makePair from "./make_pair_copy"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const r = makePair(1)
+        \\    const next = r.a.reverse()[0]
+        \\
+        \\    return next[0] + r.b[0]
+        \\}
+    ;
+    const allow_list_head =
+        \\import listWithHead from "./list_with_head"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const x: u64[] = [
+        \\        1,
+        \\        2
+        \\    ]
+        \\
+        \\    const r = listWithHead(x)
+        \\    const next = r.list.push(3)[0]
+        \\
+        \\    return next.length + r.first
+        \\}
+    ;
+    const allow_init =
+        \\import initList from "./init_list"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const next = initList().push(3)[0]
+        \\
+        \\    return next.length
+        \\}
+    ;
+
+    var sink: std.Io.Writer.Discarding = .init(&.{});
+
+    const rejected_cases = [_][]const compiler.project.Source{
+        &.{ .{ .path = "main.zx", .source = reject_field_access }, .{ .path = "make_pair.zx", .source = make_pair_src } },
+        &.{ .{ .path = "main.zx", .source = reject_destructured }, .{ .path = "make_pair.zx", .source = make_pair_src } },
+        &.{ .{ .path = "main.zx", .source = reject_chain }, .{ .path = "make_pair_chain.zx", .source = make_pair_chain_src } },
+    };
+
+    for (rejected_cases, 0..) |sources, ci| {
+        const compiled = try compiler.compileProjectVerified(allocator, .{
+            .io = io,
+            .sources = sources,
+            .project = .{ .entry = "main.zx", .root_dir = "/project" },
+            .writer = &sink.writer,
+        });
+
+        defer compiled.deinit(allocator);
+
+        if (compiled == .source) {
+            std.debug.print("aliased-return reject case {d} unexpectedly succeeded!\n", .{ci});
+        } else if (compiled.diagnostic.code != .ownership) {
+            std.debug.print("aliased-return reject case {d} diagnostic ({s}): {s}\n", .{ ci, @tagName(compiled.diagnostic.code), compiled.diagnostic.message });
+        }
+
+        try std.testing.expect(compiled == .diagnostic);
+        try std.testing.expectEqual(.ownership, compiled.diagnostic.code);
+        try std.testing.expect(std.mem.indexOf(u8, compiled.diagnostic.message, "error[ownership-conflict]") != null);
+    }
+
+    const allowed_cases = [_][]const compiler.project.Source{
+        &.{ .{ .path = "main.zx", .source = allow_copy }, .{ .path = "make_pair_copy.zx", .source = make_pair_copy_src } },
+        &.{ .{ .path = "main.zx", .source = allow_list_head }, .{ .path = "list_with_head.zx", .source = list_with_head_src } },
+        &.{ .{ .path = "main.zx", .source = allow_init }, .{ .path = "init_list.zx", .source = init_src } },
+    };
+
+    for (allowed_cases, 0..) |sources, ci| {
+        const compiled = try compiler.compileProjectVerified(allocator, .{
+            .io = io,
+            .sources = sources,
+            .project = .{ .entry = "main.zx", .root_dir = "/project" },
+            .writer = &sink.writer,
+        });
+
+        defer compiled.deinit(allocator);
+
+        if (compiled == .diagnostic) {
+            std.debug.print("aliased-return allow case {d} unexpected diagnostic: {s}: {s}\n", .{ ci, @tagName(compiled.diagnostic.code), compiled.diagnostic.message });
+        }
+
+        try std.testing.expect(compiled == .source);
+    }
+}
+
 comptime {
     _ = @import("loans/root.zig");
     _ = @import("reduce/root.zig");

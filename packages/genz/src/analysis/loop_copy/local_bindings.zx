@@ -29,7 +29,10 @@ export default function (in: Input): Output {
         idx: 0,
         is_local: ctrl.is_local,
         has_rhs: ctrl.has_rhs,
-        rhs: ctrl.rhs
+        rhs: ctrl.rhs,
+        is_part: ctrl.is_part,
+        part_rhs: ctrl.part_rhs,
+        part_index: ctrl.part_index
     }, {
         while: st => st.idx < in.expressions.kinds.length,
         next: st => {
@@ -93,7 +96,10 @@ export default function (in: Input): Output {
         return: st => ({
             is_local: st.is_local,
             has_rhs: st.has_rhs,
-            rhs: st.rhs
+            rhs: st.rhs,
+            is_part: st.is_part,
+            part_rhs: st.part_rhs,
+            part_index: st.part_index
         })
     })
 }

@@ -9,22 +9,37 @@ import type { Result as SolveResult } from "../../../../inference/solve/model"
 import type { SpanSite } from "../../../../inference/solve/span_site"
 import type { StepOutcome as SignaturesOutcome } from "../../../signatures/model"
 import type { CollectState, InferOutcome } from "../model"
+import type { FinishPorts } from "./to_signatures"
+import type { CollectTail } from "./to_solve"
 
 export type Input = {
-    collect: CollectState,
+    collect?: CollectState,
+    tail?: CollectTail,
+    tail_meta?: CollectTail.Omit("ports"),
+    finish_ports?: FinishPorts,
     solve?: SolveResult,
+    node_sites?: SpanSite[],
     signatures?: SignaturesOutcome
 }
 
 export type Output = InferOutcome
 
 export default function (in: Input): Output {
-    const { collect, solve, signatures } = in
+    const {
+        collect,
+        tail,
+        tail_meta,
+        finish_ports,
+        solve,
+        node_sites: override_sites,
+        signatures
+    } = in
 
-    const ports = collect.ports
     const empty_sites: SpanSite[] = []
 
-    if (collect.reject != null) {
+    if (collect != null) {
+        const ports = collect.ports
+
         return {
             binding_ends: ports.binding_ends,
             task_ends: ports.task_ends,
@@ -34,32 +49,70 @@ export default function (in: Input): Output {
         }
     }
 
-    if (solve != null && solve.outcome.action == Action.Reject) {
-        const rej = solve.outcome.reject
+    const has_meta = tail_meta != null && finish_ports != null
+
+    if (tail == null && !has_meta) {
+        return {
+            binding_ends: [],
+            task_ends: [],
+            binding_names: [],
+            case_truths: []
+        }
+    }
+
+    if (tail != null) {
+        const { ports, case_truths, spans, sites } = tail
+
+        if (solve != null && solve.outcome.action == Action.Reject) {
+            const rej = solve.outcome.reject
+
+            return {
+                binding_ends: ports.binding_ends,
+                task_ends: ports.task_ends,
+                binding_names: ports.binding_names,
+                case_truths,
+                reject: match {
+                    rej != null => resolveSpan([
+                        spans,
+                        sites,
+                        rej
+                    ]),
+                    _ => null
+                }
+            }
+        }
 
         return {
             binding_ends: ports.binding_ends,
             task_ends: ports.task_ends,
             binding_names: ports.binding_names,
-            case_truths: collect.case_truths,
-            reject: match {
-                rej != null => resolveSpan([
-                    collect.spans,
-                    collect.state.meta.sites,
-                    rej
-                ]),
-                _ => null
-            }
+            case_truths,
+            base_index: solve != null ? solve.outcome.base_index : null
         }
     }
 
-    const node_sites = match {
+    if (tail_meta == null || finish_ports == null) {
+        return {
+            binding_ends: [],
+            task_ends: [],
+            binding_names: [],
+            case_truths: []
+        }
+    }
+
+    const ports = finish_ports
+
+    const { case_truths, spans, sites } = tail_meta
+
+    const solve_sites = match {
         solve != null && solve.node_sites != null => solve.node_sites,
         _ => empty_sites
     }
 
+    const node_sites: SpanSite[] = override_sites ?? solve_sites
+
     const node_spans: Span[] = allNodeSpans([
-        collect.spans,
+        spans,
         node_sites
     ])
 
@@ -72,7 +125,7 @@ export default function (in: Input): Output {
             binding_ends: ports.binding_ends,
             task_ends: ports.task_ends,
             binding_names: ports.binding_names,
-            case_truths: collect.case_truths,
+            case_truths,
             reject: {
                 start: sp.start,
                 end: sp.end,
@@ -93,7 +146,7 @@ export default function (in: Input): Output {
         binding_ends: ports.binding_ends,
         task_ends: ports.task_ends,
         binding_names: ports.binding_names,
-        case_truths: collect.case_truths,
+        case_truths,
         publication,
         base_index
     }

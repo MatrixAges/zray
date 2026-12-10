@@ -1,0 +1,122 @@
+import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    slot_counts: u32[],
+    results: u32[]
+}
+
+export type Output = u32[]
+
+/// Collects non-trivial multi-slot return leaf expressions, skipping scalar-only object spreads.
+export default function (in: Input): Output {
+    const empty: u32[] = []
+
+    const { expressions, slot_counts } = in
+
+    return loop({
+        stack: in.results,
+        leaves: empty
+    }, {
+        while: c => c.stack.length != 0 && c.leaves.length < 32,
+        next: c => {
+            const popped = c.stack.pop()
+            const cur = popped[1]
+
+            c.stack = popped[0]
+
+            if (cur != null) {
+                const ci = integers.widen(cur)
+
+                if (ci < expressions.kinds.length) {
+                    const k = expressions.kinds[ci]
+                    const off = integers.widen(expressions.lhs[ci])
+
+                    if (k == ExpressionKind.Scope) {
+                        c.stack = c.stack.push(expressions.extra[off])[0]
+                    } else if (k == ExpressionKind.Conditional) {
+                        c.stack = c.stack.push(expressions.extra[off])[0]
+                        c.stack = c.stack.push(expressions.extra[off + 1])[0]
+                    } else if (
+                        k == ExpressionKind.Match ||
+                            k == ExpressionKind.UnionMatch
+                    ) {
+                        const count = integers.widen(expressions.rhs[ci])
+                        const first = match {
+                            k == ExpressionKind.UnionMatch =>
+                                off + 2 + 2 * count,
+                            _ => off + 2 + count
+                        }
+                        const fb = decodeOptional(expressions.extra[off + 1])
+
+                        if (fb != null) {
+                            c.stack = c.stack.push(fb)[0]
+                        }
+
+                        c.stack = loop({
+                            idx: 0,
+                            st: c.stack
+                        }, {
+                            while: a => a.idx < count,
+                            next: a => {
+                                a.st =
+                                    a.st.push(expressions.extra[first + a.idx])[0]
+                                a.idx += 1
+                            },
+                            return: a => a.st
+                        })
+                    } else {
+                        const keep = match k {
+                            ExpressionKind.Tuple => true,
+                            ExpressionKind.Reference => true,
+                            ExpressionKind.Object => match {
+                                decodeOptional(expressions.extra[off]) == null =>
+                                    true,
+                                _ => loop({
+                                    fi: 0,
+                                    count: integers.widen(expressions.rhs[ci]),
+                                    base:
+                                        off + 1 + integers.widen(expressions.rhs[ci]),
+                                    any: false
+                                }, {
+                                    while: f => !f.any && f.fi < f.count,
+                                    next: f => {
+                                        const val = integers.widen(
+                                            expressions.extra[f.base + f.fi]
+                                        )
+
+                                        if (val < expressions.types.length) {
+                                            const vt = integers.widen(
+                                                expressions.types[val]
+                                            )
+
+                                            if (
+                                                vt < slot_counts.length &&
+                                                    slot_counts[vt] != 0
+                                            ) {
+                                                f.any = true
+                                            }
+                                        }
+
+                                        f.fi += 1
+                                    },
+                                    return: f => f.any
+                                })
+                            },
+                            _ => false
+                        }
+
+                        if (keep) {
+                            c.leaves = c.leaves.push(cur)[0]
+                        }
+                    }
+                }
+            }
+        },
+        return: c => c.leaves
+    })
+}

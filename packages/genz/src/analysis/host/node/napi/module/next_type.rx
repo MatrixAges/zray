@@ -6,24 +6,32 @@
     <Call fn="type_member" in={$in} />
 
     <If on={$ctx.type_member != null}>
-        <Call module="member" in={$ctx.type_member} />
+        <Call
+            module="member"
+            in={{
+                ...$ctx.type_member,
+                state: $in.state
+            }}
+        />
 
         <Return
             value={{
                 state: $ctx.member,
                 index: $in.index + 1,
                 running:
-                    $in.index + 1 < $in.state.aliases.length &&
+                    $in.index + 1 < $ctx.member.aliases.length &&
                     $ctx.member.codec.supported
             }}
         />
-    </If>
 
-    <Return
-        value={{
-            ...$in,
-            index: $in.index + 1,
-            running: $in.index + 1 < $in.state.aliases.length
-        }}
-    />
+        <Else>
+            <Return
+                value={{
+                    ...$in,
+                    index: $in.index + 1,
+                    running: $in.index + 1 < $in.state.aliases.length
+                }}
+            />
+        </Else>
+    </If>
 </Module>

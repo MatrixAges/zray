@@ -8,16 +8,22 @@ import {
     UnaryOperator
 } from "core/expression_table/kinds"
 
+import { shallow_edge_bit } from "../../flow/body/const"
 import crosses from "../../order/crosses_concurrent"
-import { Definition } from "../../order/model"
 import aggregate from "../levels/aggregate"
 import projection from "../levels/projection"
 import usage from "../levels/usage"
+import cachedTransfer from "./cached_transfer"
+import callHeldSlots from "./call_held_slots"
+import referenceStep from "./reference_step"
 
 import type { Body } from "../levels/model"
 
 export type Input = {
     body: Body,
+    needed: bool[],
+    limit: u64,
+    transfers: u64[],
     node: u32,
     slot: u32
 }
@@ -28,6 +34,20 @@ export default function qualify(in: Input): Output {
     const body = in.body
     const expressions = body.expressions
     const node = integers.widen(in.node)
+
+    if (node < in.limit && in.needed[node]) {
+        const cached = cachedTransfer({
+            body,
+            node,
+            slot: in.slot,
+            transfers: in.transfers
+        })
+
+        if (cached.hit) {
+            return cached.value
+        }
+    }
+
     const kind = expressions.kinds[node]
     const offset = integers.widen(expressions.lhs[node])
 
@@ -40,65 +60,28 @@ export default function qualify(in: Input): Output {
         })
 
         return qualify({
-            body,
+            ...in,
             node: selected.node,
             slot: selected.slot
         })
     }
 
     if (kind == ExpressionKind.Reference) {
-        const symbol = expressions.lhs[node]
-        const index = integers.widen(symbol)
-        const definition = body.facts.definitions.kind[index]
-
-        const is_condition = definition == Definition.Condition
-        const is_element = definition == Definition.Element
-        const is_unknown = definition == Definition.Unknown
-
-        const unavailable = (
-            - is_condition
-            - or is_element
-            - or is_unknown
-        )
-
-        if (unavailable || crosses({
-            parents: body.facts.repeated.parent,
-            concurrent: body.facts.repeated.concurrent,
-            inner: body.facts.nodes.repeated[node],
-            outer: body.facts.definitions.repeated[index]
-        })) {
-            return false
-        }
-
-        if (!usage({
+        const step = referenceStep({
             body,
-            root: symbol,
-            slot: in.slot,
-            observe: false
-        })) {
-            return false
+            node,
+            symbol: expressions.lhs[node],
+            slot: in.slot
+        })
+
+        if (step.done) {
+            return step.valid
         }
 
-        const target = body.facts.definitions.value[index]
-
-        if (definition == Definition.Part) {
-            const selected = projection({
-                body,
-                slot: in.slot,
-                target,
-                index: body.facts.definitions.index[index]
-            })
-
-            return qualify({
-                body,
-                node: selected.node,
-                slot: selected.slot
-            })
-        }
-
-        return definition != Definition.Value || qualify({
+        return qualify({
             ...in,
-            node: target
+            node: step.next_node,
+            slot: step.next_slot
         })
     }
 
@@ -119,7 +102,7 @@ export default function qualify(in: Input): Output {
         })
 
         return selected != null && qualify({
-            body,
+            ...in,
             node: selected.node,
             slot: selected.slot
         })
@@ -154,21 +137,18 @@ export default function qualify(in: Input): Output {
         })
     }
 
+    if (kind == ExpressionKind.OptionalValue || kind == ExpressionKind.Some) {
+        return qualify({
+            ...in,
+            node: expressions.lhs[node]
+        })
+    }
+
     switch (kind) {
         case ExpressionKind.Scope:
             return qualify({
                 ...in,
                 node: expressions.extra[offset]
-            })
-        case ExpressionKind.OptionalValue:
-            return qualify({
-                ...in,
-                node: expressions.lhs[node]
-            })
-        case ExpressionKind.Some:
-            return qualify({
-                ...in,
-                node: expressions.lhs[node]
             })
         case ExpressionKind.UnionValue:
             const payload_expr = decodeOptional(expressions.rhs[node])
@@ -204,15 +184,55 @@ export default function qualify(in: Input): Output {
         case ExpressionKind.Unary:
             return decodeUnaryOperator(expressions.rhs[node]) ==
                 UnaryOperator.Copy
-        case ExpressionKind.Capture:
-            return false
-        case ExpressionKind.Task:
-            return false
-        case ExpressionKind.AwaitTask:
-            return false
-        case ExpressionKind.Parallel:
-            return false
+        case ExpressionKind.Call:
+            const held = callHeldSlots({
+                body,
+                node,
+                slot: in.slot
+            })
+
+            if (held.mode == 0) {
+                return true
+            }
+
+            const arg = expressions.extra[offset + 1]
+            const use_matrix = held.mode == 1
+
+            return loop({
+                idx: held.start,
+                valid: true
+            }, {
+                while: s => s.valid && s.idx < held.end,
+                next: s => {
+                    if (use_matrix) {
+                        const entry = body.out_held[held.callee][s.idx]
+
+                        if (entry >= shallow_edge_bit) {
+                            s.valid = qualify({
+                                ...in,
+                                node: arg,
+                                slot: entry - shallow_edge_bit
+                            })
+                        }
+                    } else if (body.held[held.callee][s.idx]) {
+                        s.valid = qualify({
+                            ...in,
+                            node: arg,
+                            slot: integers.narrow(s.idx)
+                        })
+                    }
+
+                    s.idx += 1
+                },
+                return: s => s.valid
+            })
         default:
-            return true
+            return !match kind {
+                ExpressionKind.Capture => true,
+                ExpressionKind.Task => true,
+                ExpressionKind.AwaitTask => true,
+                ExpressionKind.Parallel => true,
+                _ => false
+            }
     }
 }

@@ -5,7 +5,7 @@ import memory from "memory"
 import type { Cursor as Input } from "./link_model"
 import type { Input as Admission } from "./model"
 
-export type Output = Admission?
+export type Output = Admission.Omit("index")?
 
 export default function (in: Input): Output {
     if (in.row > integers.widen(max_u32)) {
@@ -13,7 +13,6 @@ export default function (in: Input): Output {
     }
 
     return {
-        index: in.index,
         name: (memory.readTextColumn(in.names, in.row, false) ?? ""),
         row: integers.narrow(in.row),
         analyzed: in.analyzed[in.row]

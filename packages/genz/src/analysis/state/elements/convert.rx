@@ -18,21 +18,25 @@
         <Call
             fn="converted"
             in={[
-                $in,
-                $ctx.append
+                $in.omit(["state"]),
+                $ctx.append,
+                true
             ]}
         />
 
         <Return value={$ctx.converted} />
+
+        <Else>
+            <Call
+                fn="converted"
+                in={[
+                    $in.omit(["state"]),
+                    $in.state,
+                    false
+                ]}
+            />
+
+            <Return value={$ctx.converted} />
+        </Else>
     </If>
-
-    <Call
-        fn="converted"
-        in={[
-            $in,
-            null
-        ]}
-    />
-
-    <Return value={$ctx.converted} />
 </Module>

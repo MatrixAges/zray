@@ -1,0 +1,80 @@
+import integers from "std:integer"
+
+import type { Body } from "../levels/model"
+
+export type Input = {
+    body: Body,
+    node: u64,
+    slot: u32
+}
+
+export type Output = {
+    mode: u8,
+    callee: u64,
+    start: u64,
+    end: u64
+}
+
+/// Returns a zero-allocation range descriptor for the argument input slots of a `Call` node
+/// flowing into output `in.slot`: `mode == 1` scans `body.out_held[callee][start..end]`
+/// (`>= shallow_edge_bit`), `mode == 2` scans `body.held[callee][start..end]`, `mode == 0` means none.
+export default function (in: Input): Output {
+    const { body, node } = in
+
+    const expressions = body.expressions
+    const offset = integers.widen(expressions.lhs[node])
+    const callee = integers.widen(expressions.extra[offset])
+    const out_type = integers.widen(expressions.types[node])
+    const out_count = integers.widen(body.counts[out_type])
+    const slot = integers.widen(in.slot)
+
+    const mode_none: u8 = 0
+    const mode_csr: u8 = 1
+    const mode_held: u8 = 2
+
+    if (callee < body.out_held.length) {
+        const matrix = body.out_held[callee]
+        const hdr_ok = out_count >= 1 && matrix.length >= out_count + 1
+        const base_ok = hdr_ok && integers.widen(matrix[0]) == out_count + 1
+
+        const csr_ok =
+            base_ok && integers.widen(matrix[out_count]) == matrix.length
+
+        if (csr_ok && slot < out_count) {
+            const p_start = integers.widen(matrix[slot])
+            const p_end = integers.widen(matrix[slot + 1])
+
+            if (p_start > p_end || p_end > matrix.length) {
+                return {
+                    mode: mode_none,
+                    callee: 0,
+                    start: 0,
+                    end: 0
+                }
+            }
+
+            return {
+                mode: mode_csr,
+                callee,
+                start: p_start,
+                end: p_end
+            }
+        }
+    }
+
+    if (callee < body.held.length) {
+        return {
+            mode: mode_held,
+            callee,
+            start: 0,
+            end: body.held[callee].length
+        }
+    }
+
+    return {
+        mode: mode_none,
+        callee: 0,
+        start: 0,
+        end: 0
+    }
+}

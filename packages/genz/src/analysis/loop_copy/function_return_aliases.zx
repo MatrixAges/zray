@@ -1,0 +1,181 @@
+import integers from "std:integer"
+import { StatementKind } from "core/control_table/model"
+
+import localBindings from "./local_bindings"
+import returnCandidates from "./return_candidates"
+import slotOrigin from "./slot_origin"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Layout } from "../uniqueness/slots/model"
+import type { Output as SlotOrigin } from "./slot_origin"
+
+export type Input = {
+    slot_counts: u32[],
+    slot_layout: Layout,
+    control: Control,
+    expressions: Expressions,
+    root_block: u32,
+    symbol_count: u64
+}
+
+export type Output = bool[]
+
+/// Returns per-output-slot flags indicating internal aliasing across slots returned by one function.
+export default function (in: Input): Output {
+    const empty_bools: bool[] = []
+    const empty_u32s: u32[] = []
+
+    const { control, expressions } = in
+
+    const scan = loop({
+        si: 0,
+        max_out: 0,
+        results: empty_u32s
+    }, {
+        while: st => st.si < control.statement_kinds.length,
+        next: st => {
+            if (control.statement_kinds[st.si] == StatementKind.Result) {
+                const pl = integers.widen(control.statement_payloads[st.si])
+                const rv = control.results[pl]
+
+                if (rv != null) {
+                    const rvi = integers.widen(rv)
+
+                    if (rvi < expressions.types.length) {
+                        const ot = integers.widen(expressions.types[rvi])
+                        const oc = match {
+                            ot < in.slot_counts.length =>
+                                integers.widen(in.slot_counts[ot]),
+                            _ => 0
+                        }
+
+                        if (oc >= 2) {
+                            st.results = st.results.push(rv)[0]
+
+                            if (oc > st.max_out) {
+                                st.max_out = oc
+                            }
+                        }
+                    }
+                }
+            }
+
+            st.si += 1
+        },
+        return: st => st
+    })
+
+    if (scan.max_out < 2) {
+        return empty_bools
+    }
+
+    const candidates = returnCandidates({
+        expressions,
+        slot_counts: in.slot_counts,
+        results: scan.results
+    })
+
+    if (candidates.length == 0) {
+        return empty_bools
+    }
+
+    const bindings = localBindings({
+        control,
+        expressions,
+        root_block: in.root_block,
+        symbol_count: in.symbol_count
+    })
+
+    const init_aliased = loop({
+        items: empty_bools,
+        rem: scan.max_out
+    }, {
+        while: s => s.rem > 0,
+        next: s => {
+            s.items = s.items.push(false)[0]
+            s.rem -= 1
+        },
+        return: s => s.items
+    })
+
+    const checked = loop({
+        ci: 0,
+        found: false,
+        aliased: init_aliased
+    }, {
+        while: lc => lc.ci < candidates.length,
+        next: lc => {
+            const cand = candidates[lc.ci]
+            const cand_i = integers.widen(cand)
+            const ot = integers.widen(expressions.types[cand_i])
+            const oc = match {
+                ot < in.slot_counts.length =>
+                    integers.widen(in.slot_counts[ot]),
+                _ => 0
+            }
+            const empty_origins: SlotOrigin[] = []
+
+            const origins = loop({
+                s: 0,
+                items: empty_origins
+            }, {
+                while: o => o.s < oc,
+                next: o => {
+                    o.items = o.items.push(slotOrigin({
+                        expressions,
+                        slot_counts: in.slot_counts,
+                        slot_layout: in.slot_layout,
+                        bindings,
+                        expr_id: cand,
+                        slot: integers.narrow(o.s)
+                    }))[0]
+                    o.s += 1
+                },
+                return: o => o.items
+            })
+
+            const pair_res = loop({
+                i: 0,
+                j: 1,
+                found: lc.found,
+                aliased: lc.aliased
+            }, {
+                while: p => p.i + 1 < origins.length,
+                next: p => {
+                    if (p.j >= origins.length) {
+                        p.i += 1
+                        p.j = p.i + 1
+                    } else {
+                        const o1 = origins[p.i]
+                        const o2 = origins[p.j]
+                        const same_root =
+                            o1.has_root &&
+                            o2.has_root &&
+                            o1.root_sym == o2.root_sym
+                        const same = same_root && o1.root_slot == o2.root_slot
+
+                        if (same) {
+                            p.aliased[p.i] = true
+                            p.aliased[p.j] = true
+                            p.found = true
+                        }
+
+                        p.j += 1
+                    }
+                },
+                return: p => p
+            })
+
+            lc.found = pair_res.found
+            lc.aliased = pair_res.aliased
+            lc.ci += 1
+        },
+        return: lc => lc
+    })
+
+    return match {
+        checked.found => checked.aliased,
+        _ => empty_bools
+    }
+}

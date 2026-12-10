@@ -8,30 +8,32 @@
     <If on={!$ctx.initialize.running}>
         <Return
             value={{
-                types: $in.types,
+                types: $ctx.initialize.types,
                 scope: $in.imports,
                 first: $ctx.initialize.first,
                 diagnostic: $ctx.initialize.diagnostic
             }}
         />
+
+        <Else>
+            <Loop on={$in.running}>
+                <Call module="advance" in={$ctx.initialize} />
+            </Loop>
+
+            <Return
+                value={{
+                    types: $ctx.advance.types,
+                    scope: match {
+                        $ctx.advance.names.length != 0 => {
+                            names: $ctx.advance.names,
+                            values: $ctx.advance.values
+                        },
+                        _ => null
+                    },
+                    first: $ctx.advance.first,
+                    diagnostic: $ctx.advance.diagnostic
+                }}
+            />
+        </Else>
     </If>
-
-    <Loop on={$in.running}>
-        <Call module="advance" in={$ctx.initialize} />
-    </Loop>
-
-    <Return
-        value={{
-            types: $ctx.advance.types,
-            scope: match {
-                $ctx.advance.names.length != 0 => {
-                    names: $ctx.advance.names,
-                    values: $ctx.advance.values
-                },
-                _ => null
-            },
-            first: $ctx.advance.first,
-            diagnostic: $ctx.advance.diagnostic
-        }}
-    />
 </Module>

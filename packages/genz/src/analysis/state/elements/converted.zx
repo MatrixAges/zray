@@ -1,12 +1,12 @@
 import type { State } from "../conversion/emit/model"
 import type { Work as Output } from "./model"
 
-export type Input = [Output, State?]
+export type Input = [Output.Omit("state"), State, bool]
 
 export default function (in: Input): Output {
-    const [work, state] = in
+    const [work, state, ok] = in
 
-    if (state != null) {
+    if (ok) {
         return {
             ...work,
             state,
@@ -17,9 +17,9 @@ export default function (in: Input): Output {
     return {
         ...work,
         state: {
-            ...work.state,
+            ...state,
             context: {
-                ...work.state.context,
+                ...state.context,
                 valid: false
             }
         }

@@ -591,6 +591,7 @@ pub const Analysis = struct {
             .input_lengths = zx.columns.pointer(@FieldType(Body, "input_lengths"), &input_lengths),
             .output_lengths = zx.columns.pointer(@FieldType(Body, "output_lengths"), &output_lengths),
             .held = metadata.held,
+            .out_held = metadata.out_held,
             .written = metadata.written,
             .return_only = metadata.return_only,
             .record = false,

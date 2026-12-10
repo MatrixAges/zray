@@ -1,0 +1,53 @@
+import integers from "std:integer"
+
+import { bits_per_word } from "../../flow/body/const"
+
+import type { Body } from "../levels/model"
+
+export type Input = {
+    body: Body,
+    node: u64,
+    slot: u32,
+    transfers: u64[]
+}
+
+export type Output = {
+    hit: bool,
+    value: bool
+}
+
+/// Reads an already-computed transfer bit for `(in.node, in.slot)` from `in.transfers`.
+export default function (in: Input): Output {
+    const first = in.body.facts.usage.slot_first
+    const sym_root = first[in.body.symbols]
+    const base = first[in.body.symbols + in.node]
+    const end = first[in.body.symbols + in.node + 1]
+
+    if (in.slot >= end - base) {
+        return {
+            hit: false,
+            value: false
+        }
+    }
+
+    const bit =
+        integers.widen(base) - integers.widen(sym_root) +
+        integers.widen(in.slot)
+
+    const word = bit / bits_per_word
+
+    if (word >= in.transfers.length) {
+        return {
+            hit: false,
+            value: false
+        }
+    }
+
+    return {
+        hit: true,
+        value: integers.andBits(
+            in.transfers[word],
+            integers.bitMask(bit % bits_per_word)
+        ) != 0
+    }
+}

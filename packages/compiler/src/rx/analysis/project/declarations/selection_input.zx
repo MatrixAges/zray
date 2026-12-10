@@ -1,14 +1,16 @@
 import edges from "./edges"
 
+import type { Index } from "../../store/references/model"
 import type { Found, Selection as Output, Visit } from "./workflow"
 
-export type Input = [Visit, Found]
+export type Input = [Visit.Omit("namespaces"), Index, Found]
 
 export default function (in: Input): Output {
-    const [cursor, hit] = in
+    const [cursor, namespaces, hit] = in
 
     return {
         cursor,
+        namespaces,
         hit,
         edge: edges(cursor.pick([
             "references",

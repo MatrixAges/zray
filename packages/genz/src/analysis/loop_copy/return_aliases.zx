@@ -1,0 +1,59 @@
+import functionReturnAliases from "./function_return_aliases"
+
+import type { Table as FunctionTable } from "core/function_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type { Layout } from "../uniqueness/slots/model"
+
+export type Input = {
+    slot_counts: u32[],
+    slot_layout: Layout,
+    functions: FunctionTable,
+    function_symbols: Symbols[]
+}
+
+export type Output = {
+    any: bool,
+    rows: bool[][]
+}
+
+/// Identifies output collection slots that share an internal alias across slots of the same returned value.
+export default function (in: Input): Output {
+    const empty_rows: bool[][] = []
+    const empty_bools: bool[] = []
+
+    return loop({
+        pos: 0,
+        any: false,
+        rows: empty_rows
+    }, {
+        while: f => f.pos < in.functions.roots.length,
+        next: f => {
+            const root = in.functions.roots[f.pos]
+
+            if (root == null) {
+                f.rows = f.rows.push(empty_bools)[0]
+            } else {
+                const row = functionReturnAliases({
+                    slot_counts: in.slot_counts,
+                    slot_layout: in.slot_layout,
+                    control: in.functions.control[f.pos],
+                    expressions: in.functions.expressions[f.pos],
+                    root_block: root,
+                    symbol_count: in.function_symbols[f.pos].names.length
+                })
+
+                if (row.length != 0) {
+                    f.any = true
+                }
+
+                f.rows = f.rows.push(row)[0]
+            }
+
+            f.pos += 1
+        },
+        return: f => f.pick([
+            "any",
+            "rows"
+        ])
+    })
+}

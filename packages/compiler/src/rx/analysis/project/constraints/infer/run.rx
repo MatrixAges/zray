@@ -29,51 +29,61 @@
         <Call
             fn="collect/finish"
             in={{
-                collect: $ctx.defaults,
-                solve: null,
-                signatures: null
+                collect: $ctx.defaults
             }}
         />
 
         <Return value={$ctx.finish} />
+
+        <Else>
+            <Call fn="collect/to_solve" in={$ctx.defaults} />
+
+            <Call
+                module="../../../inference/solve/run"
+                in={$ctx.to_solve.request}
+            />
+
+            <If on={$ctx.run.outcome.action != Solve.Action.Done}>
+                <Call
+                    fn="collect/finish"
+                    in={{
+                        tail: $ctx.to_solve.tail,
+                        solve: $ctx.run
+                    }}
+                />
+
+                <Return value={$ctx.finish} />
+
+                <Else>
+                    <Call
+                        fn="collect/to_signatures"
+                        in={{
+                            base_counts: $ctx.to_solve.tail.base_counts,
+                            ports: $ctx.to_solve.tail.ports,
+                            solve: $ctx.run
+                        }}
+                    />
+
+                    <Call
+                        module="../../signatures/collect_signatures"
+                        in={$ctx.to_signatures.request}
+                    />
+
+                    <Call
+                        fn="collect/finish"
+                        in={{
+                            tail_meta: $ctx.to_solve.tail.omit([
+                                "ports"
+                            ]),
+                            finish_ports: $ctx.to_signatures.finish_ports,
+                            node_sites: $ctx.to_signatures.node_sites,
+                            signatures: $ctx.collect_signatures
+                        }}
+                    />
+
+                    <Return value={$ctx.finish} />
+                </Else>
+            </If>
+        </Else>
     </If>
-
-    <Call fn="collect/to_solve" in={$ctx.defaults} />
-
-    <Call module="../../../inference/solve/run" />
-
-    <If on={$ctx.run.outcome.action != Solve.Action.Done}>
-        <Call
-            fn="collect/finish"
-            in={{
-                collect: $ctx.defaults,
-                solve: $ctx.run,
-                signatures: null
-            }}
-        />
-
-        <Return value={$ctx.finish} />
-    </If>
-
-    <Call
-        fn="collect/to_signatures"
-        in={{
-            base: $in.tables.base,
-            collect: $ctx.defaults,
-            solve: $ctx.run
-        }}
-    />
-
-    <Call module="../../signatures/collect_signatures" />
-
-    <Call
-        fn="collect/finish"
-        in={{
-            collect: $ctx.defaults,
-            solve: $ctx.run,
-            signatures: $ctx.collect_signatures
-        }}
-    />
-
-    <Return value={$ctx.finish} />
 </Module>

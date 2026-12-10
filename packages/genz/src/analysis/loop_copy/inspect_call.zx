@@ -2,6 +2,7 @@ import integers from "std:integer"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 
+import callReturnAliased from "./call_return_aliased"
 import isTransferred from "./is_transferred"
 import { ConflictReason, WarningKind } from "./model"
 import peelRoot from "./peel_root"
@@ -14,6 +15,7 @@ import type { Expressions } from "core/expression_table/model"
 import type { Symbols } from "core/symbol_table/model"
 import type { Table as TypeTable } from "core/type_table/model"
 import type { Layout } from "../uniqueness/slots/model"
+import type { BindingsState } from "./control_bindings"
 import type { PlanView, Warning } from "./model"
 
 export type Input = {
@@ -25,6 +27,9 @@ export type Input = {
     control: Control,
     plan: PlanView,
     written: bool[][],
+    bindings: BindingsState,
+    has_return_aliases: bool,
+    fn_return_aliases: bool[][],
     root_block: u32,
     loop_expr?: u32,
     loop_body?: u32,
@@ -64,16 +69,31 @@ export default function (in: Input): Output {
     }, {
         while: s => !s.found && s.slot < cal_written.length,
         next: s => {
-            if (
-                cal_written[s.slot] &&
-                    !isTransferred({
-                        plan: in.plan,
-                        target_id: arg_idx,
-                        slot_offset: s.slot
+            if (cal_written[s.slot]) {
+                const xfer = isTransferred({
+                    plan: in.plan,
+                    target_id: arg_idx,
+                    slot_offset: s.slot
+                })
+                const check_ret = xfer && in.has_return_aliases
+                const ret_aliased =
+                    check_ret &&
+                    callReturnAliased({
+                        expressions: in.expressions,
+                        slot_counts: in.slot_counts,
+                        slot_layout: in.slot_layout,
+                        bindings: in.bindings,
+                        fn_return_aliases: in.fn_return_aliases,
+                        expr_id: arg_expr,
+                        slot_offset: integers.narrow(s.slot)
                     })
-            ) {
-                s.found = true
-                s.value = s.slot
+
+                if (!xfer || ret_aliased) {
+                    s.found = true
+                    s.value = s.slot
+                } else {
+                    s.slot += 1
+                }
             } else {
                 s.slot += 1
             }

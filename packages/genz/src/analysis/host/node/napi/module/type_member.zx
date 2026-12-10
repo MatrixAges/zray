@@ -2,7 +2,7 @@ import integers from "std:integer"
 
 import type { Member, Types as Input } from "./model"
 
-export type Output = Member?
+export type Output = Member.Omit("state")?
 
 export default function (in: Input): Output {
     const alias = in.state.aliases[in.index]
@@ -12,7 +12,6 @@ export default function (in: Input): Output {
     }
 
     return {
-        state: in.state,
         id: integers.narrow(in.index),
         alias,
         reading: in.state.reads[in.index],

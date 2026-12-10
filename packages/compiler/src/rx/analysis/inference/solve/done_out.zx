@@ -19,15 +19,24 @@ export default function (in: Input): Output {
         }
     }
 
-    const { core, meta } = in.state.buf
+    const { core: raw_core, meta: raw_meta } = in.state.buf
+
+    const graph = outcome.graph
+    const core_parents = outcome.parents ?? raw_core.parents
+    const core_kinds = graph != null ? graph.kinds : raw_core.kinds
+    const core_arguments = graph != null ? graph.arguments : raw_core.arguments
+    const core_members = graph != null ? graph.members : raw_core.members
+    const core_fields = graph != null ? graph.fields : raw_core.fields
+    const allowed = graph != null ? graph.allowed : raw_meta.allowed
+    const fallback = graph != null ? graph.fallback : raw_meta.fallback
 
     const resolved = outcome.resolved_nodes
 
     const patched = match {
         resolved != null => loop({
             idx: 0,
-            kinds: core.kinds,
-            arguments: core.arguments
+            kinds: core_kinds,
+            arguments: core_arguments
         }, {
             while: s => s.idx < resolved.length,
             next: s => {
@@ -39,25 +48,27 @@ export default function (in: Input): Output {
                 s.idx += 1
             },
             return: s => ({
-                ...core,
                 kinds: s.kinds,
                 arguments: s.arguments
             })
         }),
-        _ => core
+        _ => {
+            kinds: core_kinds,
+            arguments: core_arguments
+        }
     }
 
     const nodes: NodeColumns? = {
-        parents: patched.parents,
+        parents: core_parents,
         kinds: patched.kinds,
         arguments: patched.arguments,
-        members: patched.members,
-        fields: patched.fields,
-        allowed: meta.allowed,
-        fallback: meta.fallback,
-        readiness_keys: meta.readiness_keys,
-        ranks: meta.ranks,
-        readiness_producers: meta.readiness_producers
+        members: core_members,
+        fields: core_fields,
+        allowed,
+        fallback,
+        readiness_keys: raw_meta.readiness_keys,
+        ranks: raw_meta.ranks,
+        readiness_producers: raw_meta.readiness_producers
     }
 
     const node_sites: SpanSite[]? = in.state.meta.sites.node_sites

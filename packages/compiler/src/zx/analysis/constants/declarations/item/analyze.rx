@@ -9,79 +9,84 @@
         <Return
             value={{
                 name: $ctx.prepare.name,
-                types: $in.types,
+                types: {
+                    ...$ctx.prepare.state.types,
+                    context: $in.types.context
+                },
                 value: null,
                 diagnostic: $ctx.prepare.state.diagnostic
             }}
         />
+
+        <Else>
+            <Call
+                fn="../../../analyzer/types/annotation"
+                in={{
+                    state: $ctx.prepare.state,
+                    reference: $ctx.prepare.reference
+                }}
+            />
+
+            <If on={$ctx.annotation.state.diagnostic.message != ""}>
+                <Return
+                    value={{
+                        name: $ctx.prepare.name,
+                        types: {
+                            ...$ctx.annotation.state.types,
+                            context: $in.types.context
+                        },
+                        value: null,
+                        diagnostic: $ctx.annotation.state.diagnostic
+                    }}
+                />
+            </If>
+
+            <Call
+                fn="request"
+                in={{
+                    item: $in.omit(["types"]),
+                    state: $ctx.annotation.state,
+                    expected: $ctx.annotation.id
+                }}
+            />
+
+            <Call fn="../../../analyzer/expressions/traversal/initial" />
+
+            <Call module="../../../analyzer/expressions/traversal/advance" />
+
+            <If on={$ctx.advance.state.diagnostic.message != ""}>
+                <Return
+                    value={{
+                        name: $ctx.prepare.name,
+                        types: {
+                            ...$ctx.advance.state.types,
+                            context: $in.types.context
+                        },
+                        value: null,
+                        diagnostic: $ctx.advance.state.diagnostic
+                    }}
+                />
+            </If>
+
+            <Call
+                module="../../evaluate"
+                in={{
+                    expressions: $ctx.advance.state.local.expressions,
+                    root: $ctx.advance.value
+                }}
+            />
+
+            <Return
+                value={{
+                    name: $ctx.prepare.name,
+                    types: {
+                        ...$ctx.advance.state.types,
+                        context: $in.types.context
+                    },
+                    value: $ctx.evaluate.value,
+                    diagnostic: $ctx.evaluate.diagnostic
+                }}
+            />
+        </Else>
     </If>
-
-    <Call
-        fn="../../../analyzer/types/annotation"
-        in={{
-            state: $ctx.prepare.state,
-            reference: $ctx.prepare.reference
-        }}
-    />
-
-    <If on={$ctx.annotation.state.diagnostic.message != ""}>
-        <Return
-            value={{
-                name: $ctx.prepare.name,
-                types: {
-                    ...$ctx.annotation.state.types,
-                    context: $in.types.context
-                },
-                value: null,
-                diagnostic: $ctx.annotation.state.diagnostic
-            }}
-        />
-    </If>
-
-    <Call
-        fn="request"
-        in={{
-            item: $in,
-            state: $ctx.annotation.state,
-            expected: $ctx.annotation.id
-        }}
-    />
-
-    <Call fn="../../../analyzer/expressions/traversal/initial" />
-
-    <Call module="../../../analyzer/expressions/traversal/advance" />
-
-    <If on={$ctx.advance.state.diagnostic.message != ""}>
-        <Return
-            value={{
-                name: $ctx.prepare.name,
-                types: {
-                    ...$ctx.advance.state.types,
-                    context: $in.types.context
-                },
-                value: null,
-                diagnostic: $ctx.advance.state.diagnostic
-            }}
-        />
-    </If>
-
-    <Call
-        module="../../evaluate"
-        in={{
-            expressions: $ctx.advance.state.local.expressions,
-            root: $ctx.advance.value
-        }}
-    />
-
-    <Return
-        value={{
-            name: $ctx.prepare.name,
-            types: {
-                ...$ctx.advance.state.types,
-                context: $in.types.context
-            },
-            value: $ctx.evaluate.value,
-            diagnostic: $ctx.evaluate.diagnostic
-        }}
-    />
 </Module>

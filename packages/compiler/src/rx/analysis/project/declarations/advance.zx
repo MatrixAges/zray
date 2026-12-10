@@ -1,11 +1,12 @@
 import record from "./record"
 
+import type { Index } from "../../store/references/model"
 import type { Decision, Visit as Output } from "./workflow"
 
-export type Input = [Output, u64, u64?, Decision?]
+export type Input = [Output.Omit("namespaces"), Index, u64, u64?, Decision?]
 
 export default function (in: Input): Output {
-    const [cursor, next, edge, decision] = in
+    const [cursor, namespaces, next, edge, decision] = in
 
     if (decision != null) {
         const { failure, entry } = decision
@@ -13,6 +14,7 @@ export default function (in: Input): Output {
         if (failure != null) {
             return {
                 ...cursor,
+                namespaces,
                 plan: {
                     ...cursor.plan,
                     failure
@@ -36,6 +38,7 @@ export default function (in: Input): Output {
 
     return {
         ...cursor,
+        namespaces,
         next,
         edge: edge == null ? cursor.edge : edge + 1
     }

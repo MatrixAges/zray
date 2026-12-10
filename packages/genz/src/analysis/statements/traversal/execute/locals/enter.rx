@@ -11,9 +11,9 @@
         }}
     />
 
-    <Call fn="open" in={$in} />
-
     <If on={$in.count != 0}>
+        <Call fn="open" in={$in} />
+
         <Call
             module="../../../../value/locals/block"
             in={$ctx.open.request}
@@ -25,12 +25,17 @@
                 checkpoint: $ctx.open.checkpoint
             }}
         />
-    </If>
 
-    <Return
-        value={{
-            symbols: $in.symbols,
-            checkpoint: $ctx.open.checkpoint
-        }}
-    />
+        <Else>
+            <Return
+                value={{
+                    symbols: $in.symbols,
+                    checkpoint: {
+                        state_base: $in.symbols.state_count,
+                        stack_base: $in.symbols.stack_count
+                    }
+                }}
+            />
+        </Else>
+    </If>
 </Module>

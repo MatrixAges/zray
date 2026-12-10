@@ -6,7 +6,13 @@
     <Call fn="request" in={$in} />
 
     <If on={$ctx.request != null}>
-        <Call module="validate" in={$ctx.request} />
+        <Call
+            module="validate"
+            in={{
+                ...$ctx.request,
+                index: $in.index
+            }}
+        />
 
         <Return
             value={{
@@ -16,12 +22,14 @@
                 status: $ctx.validate.status
             }}
         />
-    </If>
 
-    <Return
-        value={{
-            ...$in,
-            status: Link.Status.Full
-        }}
-    />
+        <Else>
+            <Return
+                value={{
+                    ...$in,
+                    status: Link.Status.Full
+                }}
+            />
+        </Else>
+    </If>
 </Module>
