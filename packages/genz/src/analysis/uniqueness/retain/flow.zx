@@ -1,6 +1,5 @@
 import type { MemoWrite, Rows, Saved } from "../flow/solve/model"
 import type { Placement } from "../memo/table/batch/model"
-import type { Role } from "../order/model"
 import type { Effects } from "../sites/model"
 import type { Plan } from "../slots/model"
 
@@ -30,40 +29,36 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const flags: bool[] = []
-    const ids: u32[] = []
-    const roles: Role[] = []
-
     const { tables, slots, effects, publication } = in
 
     return {
         tables: match {
             tables == null => null,
             _ => {
-                held: tables.held.map(row => flags.concat(row)[0])[0],
-                text_held: tables.text_held.map(row => flags.concat(row)[0])[0],
-                written: tables.written.map(row => flags.concat(row)[0])[0],
-                read: tables.read.map(row => flags.concat(row)[0])[0],
-                out_held: tables.out_held.map(row => ids.concat(row)[0])[0]
+                held: tables.held.map(row => copy(row))[0],
+                text_held: tables.text_held.map(row => copy(row))[0],
+                written: tables.written.map(row => copy(row))[0],
+                read: tables.read.map(row => copy(row))[0],
+                out_held: tables.out_held.map(row => copy(row))[0]
             }
         },
         slots: match {
             slots == null => null,
             _ => {
-                counts: ids.concat(slots.counts)[0],
-                texts: flags.concat(slots.texts)[0],
-                offsets: slots.offsets.map(row => ids.concat(row)[0])[0],
-                members: slots.members.map(row => ids.concat(row)[0])[0],
-                unwrapped: ids.concat(slots.unwrapped)[0]
+                counts: copy(slots.counts),
+                texts: copy(slots.texts),
+                offsets: slots.offsets.map(row => copy(row))[0],
+                members: slots.members.map(row => copy(row))[0],
+                unwrapped: copy(slots.unwrapped)
             }
         },
         effects: match {
             effects == null => null,
             _ => {
-                kind: roles.concat(effects.kind)[0],
-                limit: ids.concat(effects.limit)[0],
-                return_only: flags.concat(effects.return_only)[0],
-                borrow_only: flags.concat(effects.borrow_only)[0]
+                kind: copy(effects.kind),
+                limit: copy(effects.limit),
+                return_only: copy(effects.return_only),
+                borrow_only: copy(effects.borrow_only)
             }
         },
         writes: match {
@@ -71,11 +66,11 @@ export default function (in: Input): Output {
             _ => publication.records.map((record, index) => ({
                 key: record.key,
                 rows: {
-                    held: flags.concat(record.rows.held)[0],
-                    text_held: flags.concat(record.rows.text_held)[0],
-                    written: flags.concat(record.rows.written)[0],
-                    read: flags.concat(record.rows.read)[0],
-                    out_held: ids.concat(record.rows.out_held)[0],
+                    held: copy(record.rows.held),
+                    text_held: copy(record.rows.text_held),
+                    written: copy(record.rows.written),
+                    read: copy(record.rows.read),
+                    out_held: copy(record.rows.out_held),
                     used: true
                 },
                 slot: publication.placements[index]

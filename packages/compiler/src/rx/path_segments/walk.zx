@@ -46,9 +46,11 @@ export default function (in: Input): Output {
     })
 
     if (in.collect && spelling != null) {
+        const ordered_text: string[] = []
+
         const ordered = loop({
             index: done.text_parts.length,
-            items: text
+            items: ordered_text
         }, {
             while: state => state.index != 0,
             next: state => {

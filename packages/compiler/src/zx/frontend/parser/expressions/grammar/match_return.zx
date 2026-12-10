@@ -107,13 +107,6 @@ export default function (in: Input): Output {
         const arms = in.state.tree.arms.push(arm)[0]
         const scratch = in.state.control.scratch.push(row)[0]
 
-        const frames = in.state.frames.push({
-            ...in.frame,
-            kind: FrameKind.MatchCondition,
-            count,
-            maximum
-        })[0]
-
         const tree = {
             nodes: in.state.tree.nodes,
             fields: in.state.tree.fields,
@@ -154,11 +147,22 @@ export default function (in: Input): Output {
             }
 
             return fail({
-                state: in.state,
+                state: {
+                    ...in.state,
+                    tree,
+                    control
+                },
                 code: "syntax",
                 message: "match requires a final _ => result branch"
             })
         }
+
+        const frames = in.state.frames.push({
+            ...in.frame,
+            kind: FrameKind.MatchCondition,
+            count,
+            maximum
+        })[0]
 
         return consume({
             state: {

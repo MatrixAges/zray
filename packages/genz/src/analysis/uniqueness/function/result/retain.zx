@@ -22,11 +22,6 @@ export type Input = {
 export type Output = Input
 
 export default function (in: Input): Output {
-    const bytes: u8[] = []
-    const words: u32[] = []
-    const longs: u64[] = []
-    const flags: bool[] = []
-
     const { settlement, marks, reads, normalized, renewed } = in
 
     return {
@@ -34,44 +29,44 @@ export default function (in: Input): Output {
             settlement == null => null,
             _ => {
                 passed: {
-                    callees: words.concat(settlement.passed.callees)[0],
+                    callees: copy(settlement.passed.callees),
                     guarantees: settlement.passed.guarantees.map(
-                        levels => bytes.concat(levels)[0]
+                        levels => copy(levels)
                     )[0]
                 },
-                levels: bytes.concat(settlement.levels)[0]
+                levels: copy(settlement.levels)
             }
         },
         marks: match {
             marks == null => null,
             _ => {
-                output: flags.concat(marks.output)[0],
-                functions: words.concat(marks.functions)[0],
-                slots: words.concat(marks.slots)[0],
-                wants: bytes.concat(marks.wants)[0]
+                output: copy(marks.output),
+                functions: copy(marks.functions),
+                slots: copy(marks.slots),
+                wants: copy(marks.wants)
             }
         },
         reads: match {
             reads == null => null,
             _ => {
-                kinds: bytes.concat(reads.kinds)[0],
-                functions: words.concat(reads.functions)[0],
-                slots: words.concat(reads.slots)[0],
-                values: bytes.concat(reads.values)[0]
+                kinds: copy(reads.kinds),
+                functions: copy(reads.functions),
+                slots: copy(reads.slots),
+                values: copy(reads.values)
             }
         },
         normalized: match {
             normalized == null => null,
             _ => {
-                keys: words.concat(normalized.keys)[0],
-                wants: bytes.concat(normalized.wants)[0]
+                keys: copy(normalized.keys),
+                wants: copy(normalized.wants)
             }
         },
         renewed: match {
             renewed == null => null,
             _ => {
-                keys: longs.concat(renewed.keys)[0],
-                wants: bytes.concat(renewed.wants)[0]
+                keys: copy(renewed.keys),
+                wants: copy(renewed.wants)
             }
         }
     }

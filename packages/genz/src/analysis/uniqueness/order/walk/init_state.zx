@@ -6,7 +6,7 @@ import batch from "./batch"
 import initDefs from "./init_defs"
 import nodes from "./nodes"
 
-import type { Frame, Traversal } from "../model"
+import type { Traversal } from "../model"
 import type { WalkState } from "./model"
 
 export type Input = Traversal
@@ -25,9 +25,6 @@ export default function (in: Input): Output {
 
     const defs = initDefs(source.symbols)
     const zero: u32 = 0
-    const empty_u32: u32[] = []
-    const empty_bool: bool[] = []
-    const empty_frame: Frame[] = []
 
     const root_frame = push({
         action: Action.Block,
@@ -36,11 +33,11 @@ export default function (in: Input): Output {
     })
 
     return {
-        region_parent: empty_u32.push(max_u32)[0],
-        region_fork: empty_u32.push(max_u32)[0],
-        region_arm: empty_u32.push(zero)[0],
-        region_depth: empty_u32.push(zero)[0],
-        region_returns: empty_bool.push(false)[0],
+        region_parent: [max_u32],
+        region_fork: [max_u32],
+        region_arm: [zero],
+        region_depth: [zero],
+        region_returns: [false],
         edge_parent: [],
         edge_child: [],
         edge_role: [],
@@ -60,7 +57,7 @@ export default function (in: Input): Output {
         finish: initial_nodes.finish,
         region: initial_nodes.region,
         repeated: initial_nodes.repeated,
-        stack: empty_frame.push(root_frame)[0],
+        stack: [root_frame],
         clock: zero,
         forks: zero,
         active_region: zero,

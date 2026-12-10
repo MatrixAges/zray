@@ -1,5 +1,3 @@
-import type { Definition } from "../../order/model"
-import type { Usage } from "../../sites/model"
 import type { Output as Facts } from "./model"
 
 export type Input = Facts
@@ -9,46 +7,41 @@ export type Output = Facts
 export default function (in: Input): Output {
     const { definitions, nodes, regions, repeated, usage } = in
 
-    const words: u32[] = []
-    const flags: bool[] = []
-    const kinds: Definition[] = []
-    const usages: Usage[] = []
-
     return {
         definitions: {
-            kind: kinds.concat(definitions.kind)[0],
-            value: words.concat(definitions.value)[0],
-            index: words.concat(definitions.index)[0],
-            repeated: words.concat(definitions.repeated)[0]
+            kind: copy(definitions.kind),
+            value: copy(definitions.value),
+            index: copy(definitions.index),
+            repeated: copy(definitions.repeated)
         },
         nodes: {
-            time: words.concat(nodes.time)[0],
-            finish: words.concat(nodes.finish)[0],
-            region: words.concat(nodes.region)[0],
-            repeated: words.concat(nodes.repeated)[0]
+            time: copy(nodes.time),
+            finish: copy(nodes.finish),
+            region: copy(nodes.region),
+            repeated: copy(nodes.repeated)
         },
         regions: {
-            parent: words.concat(regions.parent)[0],
-            fork: words.concat(regions.fork)[0],
-            arm: words.concat(regions.arm)[0],
-            depth: words.concat(regions.depth)[0],
-            returns: flags.concat(regions.returns)[0]
+            parent: copy(regions.parent),
+            fork: copy(regions.fork),
+            arm: copy(regions.arm),
+            depth: copy(regions.depth),
+            returns: copy(regions.returns)
         },
         repeated: {
-            owner: words.concat(repeated.owner)[0],
-            parent: words.concat(repeated.parent)[0],
-            concurrent: flags.concat(repeated.concurrent)[0]
+            owner: copy(repeated.owner),
+            parent: copy(repeated.parent),
+            concurrent: copy(repeated.concurrent)
         },
         usage: {
-            slot_first: words.concat(usage.slot_first)[0],
-            states: usages.concat(usage.states)[0],
+            slot_first: copy(usage.slot_first),
+            states: copy(usage.states),
             iterations: {
-                offset: words.concat(usage.iterations.offset)[0],
-                length: words.concat(usage.iterations.length)[0],
-                readonly: flags.concat(usage.iterations.readonly)[0]
+                offset: copy(usage.iterations.offset),
+                length: copy(usage.iterations.length),
+                readonly: copy(usage.iterations.readonly)
             }
         },
-        results: words.concat(in.results)[0],
-        operations: words.concat(in.operations)[0]
+        results: copy(in.results),
+        operations: copy(in.operations)
     }
 }
