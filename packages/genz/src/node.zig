@@ -105,6 +105,7 @@ pub const Function = struct {
     exported: bool = false,
     abi_export: bool = false,
     inlined: bool = false,
+    no_inline: bool = false,
     calling_convention: ?ExpressionId = null,
 };
 

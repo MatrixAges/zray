@@ -176,7 +176,7 @@ test "S4-B1: Map<string, u64> CRUD operations (empty, size, has, get, set overwr
 
     defer allocator.free(code);
 
-    try std.testing.expect(std.mem.indexOf(u8, code, "ZxMap(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, code, ".Map(") != null);
 
     const runner_code =
         \\const std = @import("std");
@@ -220,8 +220,8 @@ test "S4-B1: Map COW snapshot immutability and programHasMaps codegen gating" {
 
     defer allocator.free(no_map_code);
 
-    try std.testing.expect(std.mem.indexOf(u8, no_map_code, "ZxMap") == null);
-    try std.testing.expect(std.mem.indexOf(u8, no_map_code, "ZxSet") == null);
+    try std.testing.expect(std.mem.indexOf(u8, no_map_code, "pub fn Map(") == null);
+    try std.testing.expect(std.mem.indexOf(u8, no_map_code, "pub fn Set(") == null);
 
     const cow_zx =
         \\export type Input = { v: u64 }
@@ -448,7 +448,7 @@ test "S4-B1: Set<string> and Set<u64> operations (empty, size, has, add, delete,
 
     defer allocator.free(code);
 
-    try std.testing.expect(std.mem.indexOf(u8, code, "ZxSet(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, code, ".Set(") != null);
 
     const runner_code =
         \\const std = @import("std");

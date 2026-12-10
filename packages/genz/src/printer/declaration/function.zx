@@ -55,8 +55,7 @@ export default function (in: Input): Output {
         !tree.function_abi_export[row] &&
         tree.function_calling_convention[row] == null
 
-    const noinline_helper =
-        unprefixed && bytes.equals(name, bytes.fromText("zxConvert"))
+    const noinline_helper = unprefixed && tree.function_no_inline[row]
 
     const large_entry = regular_call && is_call && is_large
     const module_entry = large_entry || noinline_helper

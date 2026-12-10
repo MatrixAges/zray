@@ -1,6 +1,7 @@
 import integers from "std:integer"
 
 import result from "../../../ast/context/result"
+import { map_type_name, set_type_name } from "../../types/abi/const"
 import addFn from "./ast/add_fn"
 import stmtPos from "./ast/stmt_pos"
 
@@ -44,7 +45,7 @@ export default function (in: Input): Output {
 
     const after_map = addFn({
         state: after_set_body,
-        name: "ZxMap",
+        name: map_type_name,
         params: [
             {
                 name: "K",
@@ -60,12 +61,12 @@ export default function (in: Input): Output {
         return_type: after_set_body.symbols.type_prim,
         body_start: map_body_start,
         body_count: map_body_count,
-        exported: after_set_body.source.exported
+        exported: true
     })
 
     const after_set = addFn({
         state: after_map,
-        name: "ZxSet",
+        name: set_type_name,
         params: [
             {
                 name: "K",
@@ -76,7 +77,7 @@ export default function (in: Input): Output {
         return_type: after_map.symbols.type_prim,
         body_start: set_body_start,
         body_count: set_body_count,
-        exported: after_map.source.exported
+        exported: true
     })
 
     return {

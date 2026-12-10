@@ -37,8 +37,8 @@ export default function (in: Input): Output {
             const string = target == Kind.Scalar && first == scalar_string
             const map_or_set = target == Kind.Map || target == Kind.Set
             const count = match {
-                named && target == Kind.NativeReference => pointer_nodes,
-                named || string || map_or_set => wrapped_nodes,
+                (named && target == Kind.NativeReference) || map_or_set => pointer_nodes,
+                named || string => wrapped_nodes,
                 target == Kind.Task => task_nodes,
                 _ => leaf_nodes
             }
@@ -54,8 +54,9 @@ export default function (in: Input): Output {
                         integers.widen(current.source.base) + current.tags.length
                     )
                 const value = match {
-                    named && target == Kind.NativeReference => start + 2,
-                    named || string || map_or_set => start + 1,
+                    (named && target == Kind.NativeReference) || map_or_set =>
+                        start + 2,
+                    named || string => start + 1,
                     target == Kind.Task => start + 4,
                     _ => start
                 }

@@ -36,13 +36,13 @@ pub fn check(source: []const u8, mode: []const u8) !void {
             else => continue,
         };
 
-        if (std.mem.eql(u8, name, "zxRenew")) {
+        if (std.mem.eql(u8, name, "renew")) {
             copies += 1;
 
             continue;
         }
 
-        if (std.mem.eql(u8, name, "zxReserveExclusive") and call.ast.params.len == 6) {
+        if (std.mem.eql(u8, name, "reserveExclusive") and call.ast.params.len == 6) {
             const retain_capacity = unwrap(tree, call.ast.params[4]);
 
             if (std.mem.eql(u8, tree.tokenSlice(tree.nodeMainToken(retain_capacity)), "false")) copies += 1;
@@ -50,7 +50,7 @@ pub fn check(source: []const u8, mode: []const u8) !void {
             continue;
         }
 
-        if (std.mem.eql(u8, name, "zxAllocate") and call.ast.params.len == 6) {
+        if (std.mem.eql(u8, name, "allocate") and call.ast.params.len == 6) {
             if (!emptyArray(tree, call.ast.params[2])) copies += 1;
 
             continue;

@@ -15,8 +15,8 @@ import {
     ExpressionsBuiltinName
 } from "../../printer/model/expressions"
 import { reserve_exclusive_name } from "../growth/const"
+import runtimeRef from "../runtime/ref"
 import emitPiece from "./emit_piece"
-import namedRef from "./named_ref"
 
 import type { State } from "../../ast/context/model"
 
@@ -153,7 +153,7 @@ export default function (in: Input): Output {
         name: new_len_name.name
     })
 
-    const reserve_ref = namedRef({
+    const reserve_ref = runtimeRef({
         state: new_ident.state,
         shared_types: in.shared_types,
         name: reserve_exclusive_name

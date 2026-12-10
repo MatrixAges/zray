@@ -1,0 +1,39 @@
+import bytes from "std:bytes"
+
+import field from "../../ast/context/field"
+import identifier from "../../ast/context/identifier"
+import { abi_binding } from "../types/abi/const"
+import { namespace_name } from "./const"
+
+import type { Node, State } from "../../ast/context/model"
+
+export type Input = {
+    state: State,
+    shared_types: bool,
+    name: string
+}
+
+export type Output = Node
+
+/// Resolves a member under the `zx` runtime namespace (`zx.<name>` or `zx_abi.zx.<name>`).
+export default function (in: Input): Output {
+    const base = identifier({
+        state: in.state,
+        name: bytes.fromText(in.shared_types ? abi_binding : namespace_name)
+    })
+
+    const container = match {
+        in.shared_types => field({
+            state: base.state,
+            target: base.id,
+            name: bytes.fromText(namespace_name)
+        }),
+        _ => base
+    }
+
+    return field({
+        state: container.state,
+        target: container.id,
+        name: bytes.fromText(in.name)
+    })
+}

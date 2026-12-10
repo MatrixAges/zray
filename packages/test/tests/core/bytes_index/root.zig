@@ -42,7 +42,7 @@ fn runOnce(memory: std.mem.Allocator) !void {
 test "BytesIndex interns, resizes, detects collisions, handles binary UTF-8, and preserves determinism" {
     try runOnce(std.testing.allocator);
 
-    const Slice = abi.ZxSlice(u64);
+    const Slice = abi.zx.Slice(u64);
     const empty: Slice = .{};
     const seed = [_]u64{ 11, 23 };
     const borrowed = Slice.fromSlice(&seed, 0);
@@ -55,9 +55,9 @@ test "BytesIndex interns, resizes, detects collisions, handles binary UTF-8, and
     var backing: [512]u8 = undefined;
     var fixed = std.heap.FixedBufferAllocator.init(&backing);
     const allocator = fixed.allocator();
-    const reserved = try abi.zxReserveExclusive(u64, allocator, borrowed, seed.len, true, 0);
-    const same = try abi.zxReserveExclusive(u64, allocator, reserved, seed.len, true, 0);
-    const grown = try abi.zxReserveExclusive(u64, allocator, same, 9, true, 0);
+    const reserved = try abi.zx.reserveExclusive(u64, allocator, borrowed, seed.len, true, 0);
+    const same = try abi.zx.reserveExclusive(u64, allocator, reserved, seed.len, true, 0);
+    const grown = try abi.zx.reserveExclusive(u64, allocator, same, 9, true, 0);
 
     try std.testing.expectEqual(@as(usize, 8), reserved.cap);
     try std.testing.expectEqual(reserved.ptr, same.ptr);
@@ -69,7 +69,7 @@ test "BytesIndex interns, resizes, detects collisions, handles binary UTF-8, and
     _ = try allocator.alloc(u64, 1);
     var initialized = grown;
     initialized.len = seed.len;
-    const moved = try abi.zxReserveExclusive(u64, allocator, initialized, 13, true, 0);
+    const moved = try abi.zx.reserveExclusive(u64, allocator, initialized, 13, true, 0);
 
     try std.testing.expectEqual(@as(usize, 18), moved.cap);
     try std.testing.expect(moved.ptr != grown.ptr);

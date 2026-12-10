@@ -2,6 +2,7 @@ import bytes from "std:bytes"
 import integers from "std:integer"
 
 import { ExpressionsKind } from "../../../../printer/model/expressions"
+import { namespace_name } from "../../../runtime/const"
 import { abi_binding, map_type_name, set_type_name } from "../const"
 
 import type { Expressions } from "../model"
@@ -32,12 +33,14 @@ export default function (in: Input): Output {
     const tags = table.tags.concat([
         ExpressionsKind.Identifier,
         ExpressionsKind.Field,
+        ExpressionsKind.Field,
         ExpressionsKind.Call
     ])[0]
 
     const offsets = table.offsets.concat([
         integers.narrow(table.identifier.length),
         integers.narrow(table.field_target.length),
+        integers.narrow(table.field_target.length + 1),
         integers.narrow(table.call_callee.length)
     ])[0]
 
@@ -46,9 +49,15 @@ export default function (in: Input): Output {
         tags,
         offsets,
         identifier: table.identifier.push(bytes.fromText(abi_binding))[0],
-        field_target: table.field_target.push(start)[0],
-        field_name: table.field_name.push(bytes.fromText(callee_name))[0],
-        call_callee: table.call_callee.push(start + 1)[0],
+        field_target: table.field_target.concat([
+            start,
+            start + 1
+        ])[0],
+        field_name: table.field_name.concat([
+            bytes.fromText(namespace_name),
+            bytes.fromText(callee_name)
+        ])[0],
+        call_callee: table.call_callee.push(start + 2)[0],
         call_arguments: table.call_arguments.push(arguments)[0]
     }
 }

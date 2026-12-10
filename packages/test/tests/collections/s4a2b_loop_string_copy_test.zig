@@ -127,8 +127,8 @@ test "S4-A2b: exclusive loop string append fuses into ZxSlice(u8) O(N) reserve u
 
     defer allocator.free(code);
 
-    try std.testing.expect(std.mem.indexOf(u8, code, "zxReserveExclusive") != null);
-    try std.testing.expect(std.mem.indexOf(u8, code, "ZxSlice") != null);
+    try std.testing.expect(std.mem.indexOf(u8, code, ".reserveExclusive(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, code, ".Slice(") != null);
 
     const runner_code =
         \\const std = @import("std");
@@ -230,7 +230,7 @@ test "S4-A2b: multi-piece interpolation with int formatting from non-empty initi
 
     defer allocator.free(code);
 
-    try std.testing.expect(std.mem.indexOf(u8, code, "zxReserveExclusive") != null);
+    try std.testing.expect(std.mem.indexOf(u8, code, ".reserveExclusive(") != null);
 
     const runner_code =
         \\const std = @import("std");
@@ -275,7 +275,7 @@ test "S4-A2b: aliased string append disables in-place fusion and emits perf-loop
 
     defer allocator.free(code);
 
-    try std.testing.expect(std.mem.indexOf(u8, code, "zxReserveExclusive") == null);
+    try std.testing.expect(std.mem.indexOf(u8, code, ".reserveExclusive(") == null);
 
     const runner_code =
         \\const std = @import("std");

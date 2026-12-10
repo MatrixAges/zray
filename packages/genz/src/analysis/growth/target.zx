@@ -1,8 +1,4 @@
-import bytes from "std:bytes"
-
-import field from "../../ast/context/field"
-import identifier from "../../ast/context/identifier"
-import { abi_binding } from "../types/abi/const"
+import runtimeRef from "../runtime/ref"
 import {
     Operation,
     reserve_name,
@@ -23,37 +19,17 @@ export type Input = {
 export type Output = Node
 
 export default function (in: Input): Output {
-    const context = in.context
-
-    const name = bytes.fromText(
-        match in.operation {
-            Operation.Reserve => reserve_name,
-            Operation.ReserveExclusive => reserve_exclusive_name,
-            Operation.Copy => allocate_name,
-            Operation.Renew => renew_name,
-            _ => renew_name
-        }
-    )
-
-    if (in.shared) {
-        const owner = identifier({
-            state: context,
-            name: bytes.fromText(abi_binding)
-        })
-
-        const target = field({
-            state: owner.state,
-            target: owner.id,
-            name
-        })
-
-        return target
+    const name = match in.operation {
+        Operation.Reserve => reserve_name,
+        Operation.ReserveExclusive => reserve_exclusive_name,
+        Operation.Copy => allocate_name,
+        Operation.Renew => renew_name,
+        _ => renew_name
     }
 
-    const target = identifier({
-        state: context,
+    return runtimeRef({
+        state: in.context,
+        shared_types: in.shared,
         name
     })
-
-    return target
 }

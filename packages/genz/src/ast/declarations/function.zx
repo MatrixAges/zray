@@ -13,6 +13,7 @@ export type Input = {
     exported: bool,
     abi_export: bool,
     inlined: bool,
+    no_inline?: bool,
     calling_convention?: u32
 }
 
@@ -28,6 +29,7 @@ export type Columns = {
     function_exported: bool[],
     function_abi_export: bool[],
     function_inlined: bool[],
+    function_no_inline: bool[],
     function_calling_convention: u32?[]
 }
 
@@ -51,6 +53,7 @@ export default function (in: Input): Output {
             function_exported: [in.exported],
             function_abi_export: [in.abi_export],
             function_inlined: [in.inlined],
+            function_no_inline: [in.no_inline == true],
             function_calling_convention: [in.calling_convention]
         }
     }

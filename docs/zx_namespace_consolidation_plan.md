@@ -1,26 +1,30 @@
-# `zx` 命名空间收束与同类生成前缀治理执行计划
+# `zx` 命名空间收束与生成产物短命名（`<3字符type>_<8位base36>`）执行计划
 
 > **目标读者**：正在执行 `/goal` 的主控会话  
-> **创建日期**：2026-12-09  
-> **性质**：纯代码生成结构重构计划（不改变语言语义、不新增运行时、不放宽性能/体积红线）  
+> **创建日期**：2026-12-09（已合入生成产物 `<3字符type>_<8位base36>` 短命名规范，与 `zx` 命名空间收束**同一批执行**）
+> **性质**：纯代码生成结构与产物命名重构计划（不改变语言语义、不新增运行时、不放宽性能/体积红线）
 > **排期约束**：严格遵循 `AGENTS.md` 的“功能/重构波与 P0 生命周期/性能优化波分离”原则——作为**独立纯重构波**在当前 P0 Step B 节点收口后执行，**严禁与 P0 `copy(...)` / `zx_weaken` 迁移混在同一波次**。建议在 P0 Step B 完成退役 `zx_weaken_*` 之后启动，避免对即将删除的符号做无用迁移。
 
 ---
 
 ## 1. 问题与目标
 
-当前 `genz` 生成的目标 Zig 源码（包括 `zxc_abi` 共享类型模块、单模块输出、Store 请求/适配器结构体以及模块内辅助声明）将大量编译器内部原语以平铺方式加 `zx` / `Zx` / `zx_` 前缀输出到顶层或结构体表面，例如：
+当前 `genz` / `compiler` 生成的目标 Zig 源码与产物文件名存在两类冗余命名问题：
 
-- `zxc_abi` / 单模块顶层平铺：`ZxSlice`、`ZxMap`、`ZxSet`、`ZxArena`、`zxAllocate`、`zxReserve`、`zxReserveExclusive`、`zxRenew`、`zxConvert`、`zxConvertFields`、`zxConvertValue`、`zxCopy`、`zxCopySlice`、`zxCopyFields`、`zxCopyUnion`、`zxCopyMap`。
-- Store `Request` / `Adapter` 结构体平铺：`zxScratchBacking`、`zxStoreClaim`、`zxResolveStoreSlot`、`zxReadStoreSlot`、`zxObserveStore`、`zxCommitPrepared`、`zxApplyPreparedEdits`。
-- 常量导出引号命名空间：`@"zx.constants"`。
-- 文件内私有辅助声明：`zx_compare_<N>`、`zx_shape_<N>`、`zx_sort_worker_<N>`、`zx_task_worker_<N>`、`zx_task_allocator`、`zx_parallel_allocator`。
+1. **平铺 `zx` / `Zx` 前缀冗余**：
+    - `zxc_abi` / 单模块顶层平铺：`ZxSlice`、`ZxMap`、`ZxSet`、`ZxArena`、`zxAllocate`、`zxReserve`、`zxReserveExclusive`、`zxRenew`、`zxConvert`、`zxConvertFields`、`zxConvertValue`、`zxCopy`、`zxCopySlice`、`zxCopyFields`、`zxCopyUnion`、`zxCopyMap`。
+    - Store `Request` / `Adapter` 结构体平铺：`zxScratchBacking`、`zxStoreClaim`、`zxResolveStoreSlot`、`zxReadStoreSlot`、`zxObserveStore`、`zxCommitPrepared`、`zxApplyPreparedEdits`。
+    - 常量导出引号命名空间：`@"zx.constants"`。
+    - 文件内私有辅助声明：`zx_compare_<N>`、`zx_shape_<N>`、`zx_sort_worker_<N>`、`zx_task_worker_<N>`、`zx_task_allocator`、`zx_parallel_allocator`。
+2. **生成产物文件名与哈希符号过长**：
+    - 如 `zxc_module_<16位hex>.zig`（31 字符）、`zxc_store_initial_<16位hex>.zig`（38 字符）、`public_<16位hex>.zig`（27 字符）、`zx_type_<16位hex>`（24 字符）、`types/abi_<id>_<64位blake3hex>.zig`（76+ 字符）。
 
 **本计划的目标**：
 
 1. 将原本靠平铺前缀防冲突/防 Zig shadowing 的编译器原语，**收束到统一的 `zx` 命名空间（`pub const zx = struct { ... };`）中**，内部成员直接使用简洁语义名（`zx.Slice`、`zx.Map`、`zx.Set`、`zx.Arena`、`zx.copy`、`zx.convert`、`zx.reserve` 等），并将纯内部子函数降级为 `zx` 命名空间内的私有 `fn`。
-2. 对全仓其他类似 `zx*` / `zxc*` 前缀做**明确分级**：划清哪些该收束、哪些适合独立分波收束、哪些因 Zig 语言机制或外部 ABI/分片契约**必须保持原样**，防止过度重构引入风险。
-3. 保证 `type_shards` 分片裁剪、`noinline` 保护、增量缓存指纹、`stage1 == stage2 == stage3` 按位不动点与 `smoke_stage1.py` 性能/RSS/体积红线零回退。
+2. **同一批**将哈希命名的生成产物文件与类型符号统一收敛为 **`<3字符type>_<8位base36>`**（小写 `0-9a-z`，空间 $36^8 \approx 2.82 \times 10^{12}$ / 41.4 bit，兼顾 macOS/Windows 大小写不敏感文件系统、合法 Zig 标识符、纯无状态增量缓存稳定与极短文件名），例如 `mod_k8f2x9q1.zig`、`typ_a3c9f01z`、`val_5d8e2r1k`、`ini_7m2q4b8p.zig`、`pub_4r9t2w6n.zig`、`types/abi_0_9x4k2m1p.zig`。
+3. 对全仓其他类似 `zx*` / `zxc*` 前缀做**明确分级**：划清哪些该收束、哪些适合独立分波收束、哪些因 Zig 语言机制或外部 ABI/分片契约**必须保持原样**，防止过度重构引入风险。
+4. 保证 `type_shards` 分片裁剪、`noinline` 保护、增量缓存指纹、`stage1 == stage2 == stage3` 按位不动点与 `smoke_stage1.py` 性能/RSS/体积红线零回退。
 
 ---
 
@@ -48,6 +52,33 @@
 | `zxCopyMap`          | `packages/genz/src/analysis/growth/const.zx:31`       | `copyMap`               | 私有 `fn`         | `zx` 内部裸名 `copyMap(...)`                                   |
 
 > 注：`zx` 命名空间内部互相调用（例如 `Set` 调 `Map`、`copy` 调 `copySlice`/`copyFields`/`copyUnion`/`copyMap`、`convert` 调 `convertValue`/`convertFields`、`renew` 调 `reserve`/`reserveExclusive`/`allocate`、`copySlice`/`copyMap` 使用 `Slice`/`Map`）全部直接使用同容器裸名，不带任何前缀。
+
+---
+
+### Tier 1B（Phase 1 同一批必做）：生成产物与哈希符号短命名 → `<3字符type>_<8位base36>`
+
+所有基于哈希生成的产物文件名与顶层类型名，在 Phase 1 中**同一批**切换为严格 **3 字符类型前缀 + `_` + 8 位小写 base36（`0-9a-z`）**：
+
+| 产物 / 符号类型  | 当前命名                               | 目标命名（`<3字符type>_<8位base36>`） | 定义位置                                                                | 备注                                                                        |
+| ---------------- | -------------------------------------- | ------------------------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| 生成函数模块文件 | `zxc_module_<16hex>.zig`               | `mod_<8b36>.zig`                      | `packages/genz/src/analysis/names/const.zx:7`（`function_prefix`）      | `inventory/is_function.zx` 自动跟随常量                                     |
+| 生成 ABI 类型    | `zx_type_<16hex>`                      | `typ_<8b36>`                          | `packages/genz/src/analysis/names/const.zx:5`（`type_prefix`）          | **保持平铺在 `zxc_abi` 顶层**，不进 `zx` struct（保护 `type_shards` 分片）  |
+| 生成 State 类型  | `value_<16hex>` / `view_value_<16hex>` | `val_<8b36>` / `viw_<8b36>`           | `packages/genz/src/analysis/types/state/const.zx:1,3` + `name.zx:34-41` | `selected.zx:84-87` 拼接 view 名时若用 `viw_` 替换 `val_` 需避免 `viw_val_` |
+| Store 初值模块   | `zxc_store_initial_<16hex>.zig`        | `ini_<8b36>.zig`                      | `packages/compiler/src/backends/zig/publication/const.zx:3`             | `inventory/split.zx` 自动跟随常量                                           |
+| 公开入口包装文件 | `public_<16hex>.zig`                   | `pub_<8b36>.zig`                      | `packages/compiler/src/backends/zig/publication/const.zx:1`             | 仅改文件名前缀，目录 `public/` 保留                                         |
+| 类型分片文件     | `types/abi_<id>_<64hex>.zig`           | `types/abi_<id>_<8b36>.zig`           | `packages/compiler/src/backends/zig/output/type_shards/digest.zx:9-18`  | 原先直接用 64 位 BLAKE3 hex（76+ 字符），缩短为 8 位 base36（~20 字符）     |
+
+> **刻意排除在 Wave A 之外的 `zxc_partition_<N>.o`（自举防断层提醒）**：
+> `packages/genz/src/analysis/partition/cache/request/const.zx:13` 的 `zxc_partition_` 与 `packages/compiler/build/parser.zig:406,423,558` 及 `packages/cli/build/binary.zig:92` 强耦合（`build.zig` 调 `stage0` 时传 `-femit-bin=%objects%/zxc_partition_%index%.o` 并校验 `object_paths.zx`）。若在 Wave A 直接改名 `zxc_partition_` → `prt_`，会导致 `stage0` 产物名与 `build.zig` 期望名不匹配而阻断 `stage0 -> stage1` 自举。因此 `zxc_partition_<N>.o`（及外部 C 链接符号 `zxc_partition_panic`）**保留原样**，如需改名另开两阶段自举波次。
+
+#### 共享 8 位 Base36 编码规范（纯 ZX，放 `packages/core` 供 `genz` 与 `compiler` 共用）
+
+- **位置**：新建 `packages/core/src/hash/base36.zx`（`compiler` 与 `genz` 均已直接依赖 `core/*`，零新增外部依赖、零 Zig 桥）。
+- **算法（确定性、零偏差、纯值函数）**：
+    - 字符表：`const alphabet = "0123456789abcdefghijklmnopqrstuvwxyz"`（36 个全小写 ASCII 字符：合法 Zig 标识符字符、macOS/Windows 大小写不敏感文件系统安全、URL/Shell 友好）。
+    - `fromBytes(digest: u8[]): string`：取 `digest[0..8]` 按大端拼成 `u64`（确保 `digest.length >= 8`）；做固定 8 轮 `rem = value % 36; value = value / 36`（从高位到低位或固定 LSB-first，全仓复用同一函数保持确定性）。由于 $36^8 = 2,821,109,907,456 \approx 2^{41.36} \ll 2^{64}$，对 SHA-256 / BLAKE3 前 64 位取模 8 次统计均匀、零偏差。
+    - `fromHex(hex: string): string`：解析前 16 个十六进制字符（8 字节）为大端 `u64` 后复用同一 8 轮编码，供已持有 hex 摘要的调用方（`publication/parts.zx`、`store_initializers/workflow/prepare_library.zx`、`type_shards/digest.zx`）直接调用而无需重新哈希。
+- **确定性碰撞防御**：在 `names/functions.zx`（模块名表）与 `names/types.zx`（类型名表）产出后，核查集合无重复短名（若极罕见撞车返回 `valid = false` 显式报错，绝不静默覆盖）。
 
 ---
 
@@ -105,11 +136,11 @@
 
 以下前缀**不得**在本次计划中强行塞入 `zx` 命名空间，原因如下：
 
-1. **`type_shards` 依赖图粒度所需的扁平顶层标识符**：
-    - `zx_type_<hash>`（`packages/genz/src/analysis/names/const.zx:5`）
-    - `zxc_module_<hash>`（`packages/genz/src/analysis/names/const.zx:7`）
+1. **`type_shards` 依赖图粒度所需的扁平顶层结构（不得塞入单个 `struct`，仅在 Tier 1B 缩短前缀/哈希长度）**：
+    - `zx_type_<16hex>` → 缩短为 `typ_<8b36>`（`packages/genz/src/analysis/names/const.zx:5`）
+    - `zxc_module_<16hex>` → 缩短为 `mod_<8b36>`（`packages/genz/src/analysis/names/const.zx:7`）
     - `zxc_shard_private_<name>`（`packages/compiler/src/backends/zig/output/type_shards/const.zx:15`）
-    - **原因**：`type_shards` 按 `zxc_abi` 顶层声明做 64 桶哈希分片与按需依赖闭包（`packages/compiler/src/backends/zig/output/type_shards/buckets.zx`）。若把成百上千个 `zx_type_*` 塞进单个 `struct`，将彻底摧毁分片隔离，导致编译耗时与峰值 RSS 剧烈退化。
+    - **原因**：`type_shards` 按 `zxc_abi` 顶层声明做 64 桶哈希分片与按需依赖闭包（`packages/compiler/src/backends/zig/output/type_shards/buckets.zx`）。可以缩短名字（`typ_<8b36>`），但**严禁**把成百上千个 `typ_*` 塞进单个 `struct`，否则将彻底摧毁分片隔离，导致编译耗时与峰值 RSS 剧烈退化。
 2. **函数体栈上局部变量前缀**：
     - `zx_scratch_allocator` / `zx_scratch_arena` / `zx_scratch_backing` / `zx_iteration_allocator` / `zx_iteration_arena` / `zx_iteration_backing`
     - `zx_claim` / `zx_execution_claim` / `zx_prepared_edit` / `zx_pending` / `zx_execute_result`
@@ -228,16 +259,23 @@
 
 #### 陷阱 6：测试套件断言同步更新清单
 
-以下测试直接断言或调用旧生成符号，Phase 1 需同步更新：
+以下测试直接断言或调用旧生成符号或旧产物文件名，Phase 1（Tier 1 + Tier 1B）需同步更新：
 
-- `packages/test/tests/collections/iterate_buffer/ownership/shape.zig:39,45,53`（`"zxRenew"`, `"zxReserveExclusive"`, `"zxAllocate"` → 注意 AST 节点从裸 `Identifier` 变为 `FieldAccess`，需检查该文件如何提取被调函数名！）
-- `packages/test/tests/collections/s4a2b_loop_string_copy_test.zig:130,131,233,278`（`"zxReserveExclusive"`, `"ZxSlice"` → `"zx.reserveExclusive"`, `"zx.Slice"`）
-- `packages/test/tests/collections/s4b1_map_set_test.zig:179,223,224,451`（`"ZxMap("`, `"ZxMap"`, `"ZxSet"`, `"ZxSet("` → `"zx.Map("`, `"zx.Set("` 等）
-- `packages/test/tests/collections/state_threading/shape_test.zig:52,53`（`"zxReserve("`, `"zxReserveExclusive("` → `"zx.reserve("`, `"zx.reserveExclusive("`）
-- `packages/test/tests/core/bytes_index/compile.zig:66`（`"zxReserve("` → `"zx.reserve("`）
-- `packages/test/tests/core/bytes_index/root.zig:45,58,59,60,72`（`abi.ZxSlice(u64)` → `abi.zx.Slice(u64)`，`abi.zxReserveExclusive(...)` → `abi.zx.reserveExclusive(...)`）
-- `packages/test/tests/language/types/tagged_union/codegen_test.zig:126,127,181,182`（`"ZxSlice(*const "`, `"ZxSlice("` → `"zx.Slice(*const "`, `"zx.Slice("`）
-- `packages/test/tests/ownership/returns_test.zig:2144,2174,2188,2853,2863`（`"ZxArena).init("` → `"zx.Arena).init("`，`"zxCopy("` → `"zx.copy("`）
+- **Tier 1（`zx.*` 命名空间）**：
+    - `packages/test/tests/collections/iterate_buffer/ownership/shape.zig:39,45,53`（`"zxRenew"`, `"zxReserveExclusive"`, `"zxAllocate"` → 注意 AST 节点从裸 `Identifier` 变为 `FieldAccess`，需检查该文件如何提取被调函数名！）
+    - `packages/test/tests/collections/s4a2b_loop_string_copy_test.zig:130,131,233,278`（`"zxReserveExclusive"`, `"ZxSlice"` → `"zx.reserveExclusive"`, `"zx.Slice"`）
+    - `packages/test/tests/collections/s4b1_map_set_test.zig:179,223,224,451`（`"ZxMap("`, `"ZxMap"`, `"ZxSet"`, `"ZxSet("` → `"zx.Map("`, `"zx.Set("` 等）
+    - `packages/test/tests/collections/state_threading/shape_test.zig:52,53`（`"zxReserve("`, `"zxReserveExclusive("` → `"zx.reserve("`, `"zx.reserveExclusive("`）
+    - `packages/test/tests/core/bytes_index/compile.zig:66`（`"zxReserve("` → `"zx.reserve("`）
+    - `packages/test/tests/core/bytes_index/root.zig:45,58,59,60,72`（`abi.ZxSlice(u64)` → `abi.zx.Slice(u64)`，`abi.zxReserveExclusive(...)` → `abi.zx.reserveExclusive(...)`）
+    - `packages/test/tests/language/types/tagged_union/codegen_test.zig:126,127,181,182`（`"ZxSlice(*const "`, `"ZxSlice("` → `"zx.Slice(*const "`, `"zx.Slice("`）
+    - `packages/test/tests/ownership/returns_test.zig:2144,2174,2188,2853,2863`（`"ZxArena).init("` → `"zx.Arena).init("`，`"zxCopy("` → `"zx.copy("`）
+- **Tier 1B（`<3字符type>_<8位base36>` 短命名）**：
+    - `packages/test/tests/language/types/scalar_wrapper/codegen_test.zig:20`（`"const zx_type_"` → `"const typ_"`）
+    - `packages/test/tests/library/bundle_test.zig:34`（`"public_{s}"` + `bytesToHex(digest[0..8])` → `"pub_{s}"` + 8 位 base36）
+    - `packages/test/tests/library_publish/entry_test.ts:74`（`/^public\/public_[0-9a-f]{16}\.zig$/` → `/^public\/pub_[0-9a-z]{8}\.zig$/`）
+    - `packages/genz/src/analysis/host/library/const.zx:55`（注意区分：此处的 `public_prefix = "public_"` 用于库导入绑定编号 `public_0`，与产物文件名无关，可保持不变或按需统一）
+    - 新增单元测试覆盖 `packages/core/src/hash/base36.zx`（`fromBytes` 与 `fromHex` 一致性、固定 8 位 `[0-9a-z]`、全 0 / 全 `0xff` 边界值）以及 `mod_<8b36>.zig` / `typ_<8b36>` / `val_<8b36>` / `ini_<8b36>.zig` / `pub_<8b36>.zig` / `abi_<id>_<8b36>.zig` 输出格式。
 
 #### 陷阱 7：自举交界与分步回滚安全
 
@@ -251,21 +289,29 @@
 
 ## 4. 分波执行路线（先试点验证，再全量收口）
 
-### Wave A（Phase 1：Tier 1 顶层运行时原语收束进 `zx` 命名空间）
+### Wave A（Phase 1：Tier 1 `zx` 命名空间收束 + Tier 1B `<3字符type>_<8位base36>` 短命名，同一批执行）
 
-1. **Step 1（AST `noinline` 与通用 `runtime_ref` 基础设施）**：
+1. **Step 1（基础原语：`noinline`、`runtime_ref` 与 `core/hash/base36`）**：
     - 补齐 `function_noinline`（或 `InlineHint`）消除 `printer/declaration/function.zx:59` 的 `"zxConvert"` 硬编码；
-    - 建立 `runtime/ref.zx` 统一生成 `zx.<member>` / `zx_abi.zx.<member>`。
-2. **Step 2（`types/definitions` 组装 `pub const zx = struct { ... };` + 同步全部定义与引用点）**：
-    - 更新 `growth/const.zx`、`arena_runtime/const.zx`、`types/state/const.zx`、`types/abi/const.zx`；
-    - 更新 3 处预计算 AST 节点数（`list_nodes = 5`、`definitions/construct.zx` `map_or_set = 3`、`abi/span.zx` `map_set_nodes = 4`）；
-    - 消除 `map_runtime/` 与 `string_append/` 中的硬编码 `"ZxSlice"` / `"ZxMap"` / `"ZxSet"`；
-    - 更新 `type_shards/root_scope.zx` 种子表与 `fingerprint/const.zx` 版本号；
-    - 同步更新 §3.3 陷阱 6 所列测试断言，并补 1 个单模块导出/变量防冲突测试。
+    - 建立 `runtime/ref.zx` 统一生成 `zx.<member>` / `zx_abi.zx.<member>`；
+    - 新增 `packages/core/src/hash/base36.zx`（`fromBytes` + `fromHex`，固定 8 位 `[0-9a-z]`）。
+2. **Step 2（`zx` 命名空间 + `<3字符type>_<8位base36>` 短命名切换）**：
+    - **Tier 1（`zx` 命名空间）**：
+        - 在 `types/definitions` 组装 `pub const zx = struct { ... };`，同步更新 `growth/const.zx`、`arena_runtime/const.zx`、`types/state/const.zx`、`types/abi/const.zx`；
+        - 更新 3 处预计算 AST 节点数（`list_nodes = 5`、`definitions/construct.zx` `map_or_set = 3`、`abi/span.zx` `map_set_nodes = 4`）；
+        - 消除 `map_runtime/` 与 `string_append/` 中的硬编码 `"ZxSlice"` / `"ZxMap"` / `"ZxSet"`；
+        - 更新 `type_shards/root_scope.zx` 种子表为 `"zx"`。
+    - **Tier 1B（`<3字符type>_<8位base36>` 短命名）**：
+        - `packages/genz/src/analysis/names/const.zx`：`function_prefix = "mod_"`、`type_prefix = "typ_"`；`functions.zx` 与 `types.zx` 切换为 `base36.fromBytes(key)` 并加重复名核查；
+        - `packages/genz/src/analysis/types/state/const.zx`、`name.zx` 与 `construct/selected.zx`：`state_prefix = "val_"`、`view_prefix = "viw_"`，哈希段切换为 `base36.fromBytes(...)`（注意 `selected.zx:84-87` 直接用 `viw_` 替换 `val_` 产出 `viw_<8b36>`，不拼出 `viw_val_<8b36>`）；
+        - `packages/compiler/src/backends/zig/publication/const.zx`、`parts.zx` 与 `store_initializers/workflow/prepare_library.zx`：`public_prefix = "pub_"`、`store_prefix = "ini_"`，哈希段切换为 `base36.fromHex(...)`；
+        - `packages/compiler/src/backends/zig/output/type_shards/digest.zx`：改用 `base36.fromHex`（或直接对 BLAKE3 raw bytes 调 `base36.fromBytes`）产出 8 位 base36 分片哈希（`types/abi_<id>_<8b36>.zig`）；
+        - 更新 `packages/compiler/src/backends/zig/fingerprint/const.zx` 版本号；
+        - 同步更新 §3.3 陷阱 6 所列全部测试断言（Tier 1 + Tier 1B），并补单模块防冲突测试与 `base36` 单测。
 3. **Step 3（小范围试点验证，严禁直接跑全量）**：
     - 确认 `export ZXC_RESIDENT_GENERATOR=0`，增量构建 `stage1`；
-    - 先跑定向单测：`test-ownership-contracts`、`test-map-set`、`test-loop-string-copy`、TaggedUnion 与 `bytes_index` 测试；
-    - 跑 `scripts/smoke_stage1.py`（检查生成产物中确认存在 `pub const zx = struct`、`pub noinline fn convert(`、且无旧 `ZxSlice`/`ZxMap`/`ZxSet`/`ZxArena`/`zxCopy`/`zxConvert`/`zxReserve` 残留，同时核验 `<= 12s / 1200 MB / 13 MB` 红线且相对基线无明显回退）。
+    - 先跑定向单测：`test-ownership-contracts`、`test-map-set`、`test-loop-string-copy`、TaggedUnion / `scalar_wrapper` / `bytes_index` / `library` `bundle_test` / `library_publish` `entry_test`；
+    - 跑 `scripts/smoke_stage1.py`（检查生成产物中确认存在 `pub const zx = struct`、`pub noinline fn convert(`、文件名为 `mod_<8b36>.zig` / `types/abi_<id>_<8b36>.zig`、无旧平铺 `ZxSlice`/`zxCopy`/`zxc_module_`/`zx_type_` 残留，同时核验 `<= 12s / 1200 MB / 13 MB` 红线且相对基线无明显回退）。
 4. **Step 4（Tier 2 全验封口与晋升）**：
     - `zxc fmt --write && zxc lint`（0 错误，所有新增/改动 `.zx` `<= 240` 行）；
     - `python3 scripts/check_repo_rules.py --files --base HEAD --check-serve`（`REPO_RULES=PASS`）；
@@ -293,9 +339,10 @@
 
 Phase 1 完成时必须全部满足：
 
-1. **零旧平铺运行时符号残留**：
+1. **零旧平铺运行时符号与旧长前缀残留**：
     - 生成的 `types.zig`（`zxc_abi`）与单模块 `.zig` 中不再出现顶层 `ZxSlice`、`ZxMap`、`ZxSet`、`ZxArena`、`zxAllocate`、`zxReserve`、`zxReserveExclusive`、`zxRenew`、`zxConvert`、`zxConvertFields`、`zxConvertValue`、`zxCopy`、`zxCopySlice`、`zxCopyFields`、`zxCopyUnion`、`zxCopyMap`。
-    - 仓库内 `git grep -E '"(Zx(Slice|Map|Set|Arena)|zx(Allocate|Reserve|ReserveExclusive|Renew|Convert|Copy)[A-Za-z]*)"' -- packages/genz/ packages/compiler/` 返回空。
+    - 生成产物文件名与哈希类型符号全部符合 `<3字符type>_<8位base36>` 规范：`mod_<8b36>.zig`、`typ_<8b36>`、`val_<8b36>`、`viw_<8b36>`、`ini_<8b36>.zig`、`pub_<8b36>.zig`、`types/abi_<id>_<8b36>.zig`（无 `zxc_module_*`、`zx_type_*`、`zxc_store_initial_*`、`public_<16hex>` 残留）。
+    - 仓库内 `git grep -E '"(Zx(Slice|Map|Set|Arena)|zx(Allocate|Reserve|ReserveExclusive|Renew|Convert|Copy)[A-Za-z]*|zxc_module_|zx_type_|zxc_store_initial_)"' -- packages/genz/ packages/compiler/` 返回空。
 2. **关键生成属性未丢失**：
     - `zx.convert` 保持 `noinline`（且不再依赖 printer 中的字符串名硬编码）；
     - `zx.reserve` 保持 `inline`；

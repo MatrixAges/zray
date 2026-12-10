@@ -52,6 +52,16 @@ export default function (in: Input): Output {
         _ => renew_name
     }
 
+    const exported = match in.method {
+        Method.ConvertFields => false,
+        Method.ConvertValue => false,
+        Method.CopySlice => false,
+        Method.CopyFields => false,
+        Method.CopyUnion => false,
+        Method.CopyMap => false,
+        _ => true
+    }
+
     const declaration = makeFunction({
         base: integers.narrow(state.declarations.tags.length),
         name: textBytes.fromText(name),
@@ -60,9 +70,10 @@ export default function (in: Input): Output {
         return_type: signature.return_type,
         body_start: body.first,
         body_count: body.count,
-        exported: state.source.exported,
+        exported,
         abi_export: false,
-        inlined: in.method == Method.Reserve
+        inlined: in.method == Method.Reserve,
+        no_inline: in.method == Method.Convert
     })
 
     const appended = makeAppend({

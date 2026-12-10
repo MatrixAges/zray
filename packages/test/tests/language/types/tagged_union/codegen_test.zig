@@ -123,8 +123,8 @@ test "non-visible List(TaggedUnion) emits flat ZxSlice without per-element point
     defer bundle.deinit(std.testing.allocator);
 
     try std.testing.expect(std.mem.indexOf(u8, bundle.types, "union(enum)") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.types, "ZxSlice(*const ") == null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.types, "ZxSlice(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.types, ".Slice(*const ") == null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.types, ".Slice(") != null);
 }
 
 test "ViewType omits zx_origin when StateType retains zx_origin" {
@@ -178,8 +178,8 @@ test "internal List(Object) and List(TaggedUnion) emit flat ZxSlice without per-
 
     defer bundle.deinit(std.testing.allocator);
 
-    try std.testing.expect(std.mem.indexOf(u8, bundle.types, "ZxSlice(*const ") == null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.types, "ZxSlice(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.types, ".Slice(*const ") == null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.types, ".Slice(") != null);
 }
 
 test "large built object with list field emits unboxed value struct without count cap" {

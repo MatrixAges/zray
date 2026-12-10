@@ -1,6 +1,12 @@
 import { Kind } from "core/type_table/model"
 
-import { leaf_nodes, pointer_nodes, task_nodes, wrapped_nodes } from "./const"
+import {
+    leaf_nodes,
+    map_set_nodes,
+    pointer_nodes,
+    task_nodes,
+    wrapped_nodes
+} from "./const"
 
 export type Input = {
     target: Kind,
@@ -13,7 +19,7 @@ export type Output = u64
 export default function (in: Input): Output {
     return match {
         in.named && in.target == Kind.NativeReference => pointer_nodes,
-        in.target == Kind.Map || in.target == Kind.Set => pointer_nodes,
+        in.target == Kind.Map || in.target == Kind.Set => map_set_nodes,
         in.named || in.string => wrapped_nodes,
         in.target == Kind.Task => task_nodes,
         _ => leaf_nodes

@@ -4,6 +4,7 @@ import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import { ExpressionsKind } from "../../../../printer/model/expressions"
+import { namespace_name } from "../../../runtime/const"
 import { slice_type } from "../const"
 
 import type { Selection, Build } from "../model"
@@ -40,16 +41,20 @@ export default function (in: Input): Output {
         tags: state.tags.concat([
             ExpressionsKind.ConstSlice,
             ExpressionsKind.Identifier,
+            ExpressionsKind.Field,
             ExpressionsKind.Call
         ])[0],
         offsets: state.offsets.concat([
             integers.narrow(state.const_slice.length),
             integers.narrow(state.identifier.length),
+            integers.narrow(state.field_target.length),
             integers.narrow(state.call_callee.length)
         ])[0],
         const_slice: state.const_slice.push(element)[0],
-        identifier: state.identifier.push(bytes.fromText(slice_type))[0],
-        call_callee: state.call_callee.push(in.start + 1)[0],
+        identifier: state.identifier.push(bytes.fromText(namespace_name))[0],
+        field_target: state.field_target.push(in.start + 1)[0],
+        field_name: state.field_name.push(bytes.fromText(slice_type))[0],
+        call_callee: state.call_callee.push(in.start + 2)[0],
         call_arguments: state.call_arguments.push([element])[0]
     }
 }

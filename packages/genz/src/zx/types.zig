@@ -191,9 +191,16 @@ const TypeDefinitions = struct {
         self.abi_types = self.types;
         self.abi_layouts = self.layouts;
 
-        if (result.growth) |growth| try appendTypeRows(self, declarations, growth);
-        if (result.maps) |maps| try appendTypeRows(self, declarations, maps);
-        if (result.arena) |arena| try appendTypeRows(self, declarations, arena);
+        if (result.growth != null or result.maps != null or result.arena != null) {
+            var zx_spans = @import("../node/blocks.zig").DeclarationSpans{ .storage = self.builder.nodes, .scratch = abi_scratch.allocator() };
+
+            defer zx_spans.deinit();
+
+            if (result.growth) |growth| try appendRuntimeRows(self, &zx_spans, growth);
+            if (result.maps) |maps| try appendRuntimeRows(self, &zx_spans, maps);
+            if (result.arena) |arena| try appendRuntimeRows(self, &zx_spans, arena);
+            try publishZxNamespace(self, declarations, &zx_spans, exported);
+        }
 
         self.uses_allocator = self.uses_allocator or result.uses_allocator;
     }
@@ -332,6 +339,40 @@ pub fn materializeType(frame: *anyopaque, id: u32, representation: @import("expr
         .Type => try self.typeExpr(type_id),
         .ActiveIterationType => try SharedTypes.iteration(self.iteration_value.?, type_id),
     });
+}
+
+fn appendRuntimeRows(self: *Lower, zx_spans: *@import("../node/blocks.zig").DeclarationSpans, rows: anytype) Lower.Error!void {
+    const start = self.builder.nodes.declaration_rows.tags.items.len;
+
+    appendOwned(self.allocator, self.builder.nodes, @TypeOf(rows), rows) catch |err| return @import("construction/publication.zig").failure(err);
+
+    const first = if (@hasField(@TypeOf(rows), "declaration_start")) rows.declaration_start else 0;
+
+    try zx_spans.append(.{ .start = @intCast(start + first), .len = @intCast(rows.declarations.tags.len - first) });
+}
+
+fn publishZxNamespace(self: *Lower, declarations: ?*@import("../node/blocks.zig").DeclarationSequence.Batch, zx_spans: *@import("../node/blocks.zig").DeclarationSpans, exported: bool) Lower.Error!void {
+    const decls_span = try zx_spans.finish(self.allocator);
+    const exprs = &self.builder.nodes.expressions;
+    const expr_id: u32 = @intCast(exprs.tags.items.len);
+    const ns_off: u32 = @intCast(exprs.payloads.namespace_type.fields.start.values.items.len);
+
+    try exprs.tags.append(self.allocator, .NamespaceType);
+    try exprs.offsets.append(self.allocator, ns_off);
+    try exprs.payloads.namespace_type.fields.start.values.append(self.allocator, decls_span.start);
+    try exprs.payloads.namespace_type.fields.len.values.append(self.allocator, decls_span.len);
+
+    const decls = &self.builder.nodes.declaration_rows;
+    const decl_id: u32 = @intCast(decls.tags.items.len);
+    const c_off: u32 = @intCast(decls.payloads.constant.fields.name.values.items.len);
+
+    try decls.tags.append(self.allocator, .Constant);
+    try decls.offsets.append(self.allocator, c_off);
+    try decls.payloads.constant.fields.name.values.append(self.allocator, "zx");
+    try decls.payloads.constant.fields.type_expr.values.append(self.allocator, null);
+    try decls.payloads.constant.fields.value.values.append(self.allocator, expr_id);
+    try decls.payloads.constant.fields.exported.values.append(self.allocator, exported);
+    if (declarations) |roots| try roots.spans.append(.{ .start = decl_id, .len = 1 });
 }
 
 fn appendTypeRows(self: *Lower, declarations: ?*@import("../node/blocks.zig").DeclarationSequence.Batch, rows: anytype) Lower.Error!void {

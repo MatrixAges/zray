@@ -5,14 +5,13 @@ import binding from "../../../../ast/body/binding"
 import address from "../../../../ast/context/address"
 import call from "../../../../ast/context/call"
 import { operand_prefix } from "../../../../ast/context/const"
-import field from "../../../../ast/context/field"
 import identifier from "../../../../ast/context/identifier"
 import initialize from "../../../../ast/context/initialize"
 import emptyFields from "../../../../ast/fields/empty"
 import fresh from "../../../../ast/fresh"
 import { ExpressionsKind } from "../../../../printer/model/expressions"
 import { convert_name } from "../../../growth/const"
-import { abi_binding } from "../../../types/abi/const"
+import runtimeRef from "../../../runtime/ref"
 import { Operation } from "../model"
 import publishedRows from "./published_rows"
 
@@ -93,25 +92,11 @@ export default function (in: Input): Output {
         _ => in.layouts[0]
     }
 
-    const direct = match {
-        in.shared => identifier({
-            state: arg_ptr.state,
-            name: bytes.fromText(abi_binding)
-        }),
-        _ => identifier({
-            state: arg_ptr.state,
-            name: bytes.fromText(convert_name)
-        })
-    }
-
-    const callee = match {
-        in.shared => field({
-            state: direct.state,
-            target: direct.id,
-            name: bytes.fromText(convert_name)
-        }),
-        _ => direct
-    }
+    const callee = runtimeRef({
+        state: arg_ptr.state,
+        shared_types: in.shared,
+        name: convert_name
+    })
 
     const invoked = call({
         state: callee.state,

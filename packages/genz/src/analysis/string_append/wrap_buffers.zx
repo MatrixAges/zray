@@ -17,7 +17,8 @@ import {
     ExpressionsKind,
     ExpressionsPrimitive
 } from "../../printer/model/expressions"
-import namedRef from "./named_ref"
+import runtimeRef from "../runtime/ref"
+import { slice_type } from "../types/state/const"
 
 import type { Input as Origin, State, Variables } from "../../ast/context/model"
 import type { Columns as Forms } from "../../ast/expressions/forms/model"
@@ -64,10 +65,10 @@ export default function (in: Input): Output {
         value: ExpressionsPrimitive.Bool
     })
 
-    const slice_ctor_ref = namedRef({
+    const slice_ctor_ref = runtimeRef({
         state: bool_prim.state,
         shared_types: in.shared_types,
-        name: "ZxSlice"
+        name: slice_type
     })
 
     const slice_ctor = call({

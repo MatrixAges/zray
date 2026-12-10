@@ -4,7 +4,6 @@ import { requireAllocation } from "memory"
 
 import boolean from "../../../ast/context/boolean"
 import call from "../../../ast/context/call"
-import field from "../../../ast/context/field"
 import identifier from "../../../ast/context/identifier"
 import initialize from "../../../ast/context/initialize"
 import effects from "../../../ast/rows/effects"
@@ -12,7 +11,7 @@ import astOrigin from "../../../ast/rows/origin"
 import publishAstRows from "../../../ast/rows/publish"
 import resultOwner from "../../allocator/result_owner"
 import { copy_name } from "../../growth/const"
-import { abi_binding } from "../../types/abi/const"
+import runtimeRef from "../../runtime/ref"
 
 import type { Unary } from "./operator"
 
@@ -38,25 +37,11 @@ export default function (in: Input): Output {
         value: in.scratch == null
     })
 
-    const direct = match {
-        in.shared => identifier({
-            state: writable_id.state,
-            name: bytes.fromText(abi_binding)
-        }),
-        _ => identifier({
-            state: writable_id.state,
-            name: bytes.fromText(copy_name)
-        })
-    }
-
-    const callee = match {
-        in.shared => field({
-            state: direct.state,
-            target: direct.id,
-            name: bytes.fromText(copy_name)
-        }),
-        _ => direct
-    }
+    const callee = runtimeRef({
+        state: writable_id.state,
+        shared_types: in.shared,
+        name: copy_name
+    })
 
     const invoked = call({
         state: callee.state,

@@ -4,7 +4,8 @@ import identifier from "../../ast/context/identifier"
 import method from "../../ast/context/method"
 import nullValue from "../../ast/context/null_value"
 import fresh from "../../ast/fresh"
-import namedRef from "../string_append/named_ref"
+import runtimeRef from "../runtime/ref"
+import { slice_type } from "../types/state/const"
 
 import type { State, Node } from "../../ast/context/model"
 
@@ -26,10 +27,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const slice_ref = namedRef({
+    const slice_ref = runtimeRef({
         state: in.state,
         shared_types: in.shared_types,
-        name: "ZxSlice"
+        name: slice_type
     })
 
     const slice_ctor = call({

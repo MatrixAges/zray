@@ -2,6 +2,7 @@ import bytes from "std:bytes"
 import integers from "std:integer"
 
 import { ExpressionsKind } from "../../../../printer/model/expressions"
+import { namespace_name } from "../../../runtime/const"
 import { map_type_name, set_type_name } from "../../abi/const"
 
 import type { Build } from "../model"
@@ -28,22 +29,26 @@ export default function (in: Input): Output {
         _ => [key_expr]
     }
 
-    const with_ident = {
-        ...in.state,
-        tags: in.state.tags.push(ExpressionsKind.Identifier)[0],
-        offsets: in.state.offsets.push(
-            integers.narrow(in.state.identifier.length)
-        )[0],
-        identifier: in.state.identifier.push(bytes.fromText(callee_name))[0]
-    }
+    const tags = in.state.tags.concat([
+        ExpressionsKind.Identifier,
+        ExpressionsKind.Field,
+        ExpressionsKind.Call
+    ])[0]
+
+    const offsets = in.state.offsets.concat([
+        integers.narrow(in.state.identifier.length),
+        integers.narrow(in.state.field_target.length),
+        integers.narrow(in.state.call_callee.length)
+    ])[0]
 
     return {
-        ...with_ident,
-        tags: with_ident.tags.push(ExpressionsKind.Call)[0],
-        offsets: with_ident.offsets.push(
-            integers.narrow(with_ident.call_callee.length)
-        )[0],
-        call_callee: with_ident.call_callee.push(in.start)[0],
-        call_arguments: with_ident.call_arguments.push(args)[0]
+        ...in.state,
+        tags,
+        offsets,
+        identifier: in.state.identifier.push(bytes.fromText(namespace_name))[0],
+        field_target: in.state.field_target.push(in.start)[0],
+        field_name: in.state.field_name.push(bytes.fromText(callee_name))[0],
+        call_callee: in.state.call_callee.push(in.start + 1)[0],
+        call_arguments: in.state.call_arguments.push(args)[0]
     }
 }

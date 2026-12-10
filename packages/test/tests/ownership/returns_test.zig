@@ -2141,7 +2141,7 @@ fn checkNonStoreIterationScratch(bundle: *const compiler.zig.ModuleBundle) !void
     errdefer std.debug.print("--- missing iteration scratch in entry ---\n{s}\n", .{bundle.entry.source});
 
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_arena") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "ZxArena).init(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".Arena).init(") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_allocator") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".rewindRetainingCapacity()") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".reset(.retain_capacity)") == null);
@@ -2171,7 +2171,7 @@ fn checkEscapingTemplateAndListSplit(bundle: *const compiler.zig.ModuleBundle) !
     errdefer std.debug.print("--- unexpected template/list escape split in entry ---\n{s}\n", .{bundle.entry.source});
 
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_arena") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "ZxArena).init(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".Arena).init(") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".rewindRetainingCapacity()") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".reset(.retain_capacity)") == null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "concat(zx_iteration_allocator,") != null);
@@ -2185,7 +2185,7 @@ fn checkEscapingAndScratchSplit(bundle: *const compiler.zig.ModuleBundle) !void 
     errdefer std.debug.print("--- unexpected escape placement in entry ---\n{s}\n", .{bundle.entry.source});
 
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_arena") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "ZxArena).init(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".Arena).init(") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".rewindRetainingCapacity()") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".reset(.retain_capacity)") == null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "callValue(allocator,") != null);
@@ -2850,7 +2850,7 @@ fn checkCopyScratch(bundle: *const compiler.zig.ModuleBundle) !void {
 
     errdefer std.debug.print("--- missing copy iteration scratch in entry ---\n{s}\n", .{bundle.entry.source});
 
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zxCopy(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".copy(") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_allocator,") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".rewindRetainingCapacity()") != null);
 }
@@ -2860,7 +2860,7 @@ fn checkEscapingCopySplit(bundle: *const compiler.zig.ModuleBundle) !void {
 
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_arena") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".rewindRetainingCapacity()") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zxCopy(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".copy(") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ", allocator,") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ", zx_iteration_allocator,") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ", true)") != null);
@@ -3563,6 +3563,68 @@ test "ownership conflicts detect aliased mutation inside RX Loop" {
     }
 
     try std.testing.expect(saw_snap);
+}
+
+fn checkZxStructMembers(src: []const u8, expect_pub_zx: bool) !void {
+    const header = if (expect_pub_zx) "pub const zx = struct {" else "const zx = struct {";
+
+    try std.testing.expect(std.mem.indexOf(u8, src, header) != null);
+    try std.testing.expect(std.mem.indexOf(u8, src, "pub fn Slice(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, src, "pub noinline fn convert(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, src, "pub inline fn reserve(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, src, "pub fn copy(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, src, "fn copySlice(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, src, "fn convertFields(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, src, "pub fn copySlice(") == null);
+    try std.testing.expect(std.mem.indexOf(u8, src, "pub fn convertFields(") == null);
+
+    for ([_][]const u8{ "ZxSlice", "ZxMap", "ZxSet", "ZxArena", "zxCopy", "zxConvert", "zxReserve", "zxAllocate", "zxRenew" }) |legacy| {
+        try std.testing.expect(std.mem.indexOf(u8, src, legacy) == null);
+    }
+}
+
+fn checkSingleModuleZxNamespace(bundle: *const compiler.zig.ModuleBundle) !void {
+    try checkZxStructMembers(bundle.types, true);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".copy(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".reserve(") != null);
+}
+
+test "single-module local const zx and field zx coexist with zx runtime namespace" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const zx: u64[] = [1, 2, 3]
+        \\    const snap = copy(zx)
+        \\    const next = zx.push(4)[0]
+        \\    const box = { zx: snap.length + next.length }
+        \\
+        \\    return box.zx + snap[0] + next[3]
+        \\}
+    ;
+
+    var single = try compiler.project.analyze(std.testing.allocator, &.{.{ .path = "main.zx", .source = main_src }}, .{ .entry = "main.zx", .root_dir = "/project" });
+
+    defer single.deinit();
+
+    try std.testing.expect(single.value == .ir);
+
+    const emitted = try compiler.zig.emit(std.testing.allocator, single.value.ir);
+
+    defer std.testing.allocator.free(emitted);
+
+    try checkZxStructMembers(emitted, false);
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, checkSingleModuleZxNamespace,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 12), out);
+        \\}
+    );
 }
 
 comptime {

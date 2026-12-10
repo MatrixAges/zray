@@ -14,7 +14,8 @@ import {
     ExpressionsPrimitive,
     ExpressionsUnaryOperator
 } from "../../printer/model/expressions"
-import namedRef from "./named_ref"
+import runtimeRef from "../runtime/ref"
+import { slice_type } from "../types/state/const"
 
 import type { State } from "../../ast/context/model"
 
@@ -53,10 +54,10 @@ export default function (in: Input): Output {
         value: ExpressionsPrimitive.U8
     })
 
-    const slice_ctor_ref = namedRef({
+    const slice_ctor_ref = runtimeRef({
         state: u8_prim.state,
         shared_types: in.shared_types,
-        name: "ZxSlice"
+        name: slice_type
     })
 
     const slice_ctor = call({
