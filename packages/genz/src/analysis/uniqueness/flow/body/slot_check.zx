@@ -6,6 +6,7 @@ export type Input = {
     out_count: u64,
     current_held: bool[],
     has_prev: bool,
+    any_deep: bool,
     slot_changed: bool,
     text_changed: bool
 }
@@ -34,7 +35,9 @@ export default function (in: Input): Output {
         return: s => s.changed
     })
 
-    const precise = in.edges.length < in.out_count * in.union_count
+    const precise =
+        in.edges.length < in.out_count * in.union_count || in.any_deep
+
     const empty: u32[] = []
 
     const out_held = match {

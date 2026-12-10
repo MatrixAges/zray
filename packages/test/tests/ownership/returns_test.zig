@@ -3780,6 +3780,88 @@ test "same-type buffer passthrough mutation after helper call still reports muta
     try std.testing.expect(saw_a);
 }
 
+test "same-type nested container element borrow does not falsely taint source container as written" {
+    const allocator = std.testing.allocator;
+
+    const helper_src =
+        \\export type Input = { source: u8[][], dst: u8[][] }
+        \\export type Output = u8[][]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.dst.push(in.source[0])[0]
+        \\}
+    ;
+    const main_src =
+        \\import helper from "./helper"
+        \\export type Input = u8[][]
+        \\export type Output = u8
+        \\
+        \\export default function (in: Input): Output {
+        \\    const empty: u8[][] = []
+        \\    const step1 = helper({ source: in, dst: empty })
+        \\    const step2 = step1.push([9])[0]
+        \\
+        \\    return in[0][0] + step2[0][0] + step2[1][0]
+        \\}
+    ;
+
+    const conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "helper.zx", .source = helper_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    try std.testing.expectEqual(@as(usize, 0), conflicts.len);
+}
+
+test "same-type nested container direct passthrough still reports mutating call conflict" {
+    const allocator = std.testing.allocator;
+
+    const helper_src =
+        \\export type Input = { source: u8[][], dst: u8[][] }
+        \\export type Output = u8[][]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.source.push([1])[0]
+        \\}
+    ;
+    const main_src =
+        \\import helper from "./helper"
+        \\export type Input = void
+        \\export type Output = u8
+        \\
+        \\export default function (in: Input): Output {
+        \\    const src: u8[][] = [[2]]
+        \\    const empty: u8[][] = []
+        \\    const res = helper({ source: src, dst: empty })
+        \\    const res2 = res.push([9])[0]
+        \\
+        \\    return src[0][0] + res2[0][0]
+        \\}
+    ;
+
+    const conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "helper.zx", .source = helper_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    var saw_src = false;
+
+    for (conflicts) |c| {
+        try std.testing.expect(!std.mem.eql(u8, c.target_name, "dst"));
+        try std.testing.expect(!std.mem.eql(u8, c.target_name, "empty"));
+
+        if (c.kind == .mutating_call and std.mem.eql(u8, c.target_name, "src")) {
+            saw_src = true;
+        }
+    }
+
+    try std.testing.expect(saw_src);
+}
+
 comptime {
     _ = @import("loans/root.zig");
     _ = @import("reduce/root.zig");

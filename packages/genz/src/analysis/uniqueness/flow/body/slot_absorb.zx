@@ -1,0 +1,104 @@
+import integers from "std:integer"
+
+import { shallow_edge_bit } from "./const"
+
+import type { SlotState } from "./model"
+
+export type Input = SlotState & {
+    out_count: u64,
+    reached_count: u64
+}
+
+export type Output = SlotState
+
+/// Absorbs tagged CSR edges for one output slot and clears shallow scratch flags.
+export default function (in: Input): Output {
+    const {
+        slot,
+        out_count,
+        offsets,
+        edges,
+        union_held,
+        union_count,
+        reached,
+        reached_log,
+        reached_count,
+        roots,
+        pending,
+        visited,
+        visited_log,
+        visited_count,
+        expanded,
+        expanded_log,
+        expanded_count,
+        shallow_reached,
+        shallow_log,
+        any_deep,
+        slot_changed
+    } = in
+
+    const next_offset =
+        integers.narrow(out_count + 1 + edges.length + reached_count)
+
+    const next_offsets = offsets.push(next_offset)[0]
+
+    return loop({
+        reached,
+        reached_log,
+        count: reached_count,
+        union_held,
+        union_count,
+        edges,
+        shallow_reached,
+        any_deep,
+        index: 0
+    }, {
+        while: s => s.index < s.count,
+        next: s => {
+            const slot_u32 = s.reached_log[s.index]
+            const slot_idx = integers.widen(slot_u32)
+
+            s.reached[slot_idx] = false
+
+            if (!s.union_held[slot_idx]) {
+                s.union_held[slot_idx] = true
+                s.union_count += 1
+            }
+
+            const is_shallow = s.shallow_reached[slot_idx]
+
+            if (is_shallow) {
+                s.shallow_reached[slot_idx] = false
+            } else {
+                s.any_deep = true
+            }
+
+            const tagged = is_shallow ? slot_u32 + shallow_edge_bit : slot_u32
+
+            s.edges = s.edges.push(tagged)[0]
+            s.index += 1
+        },
+        return: s => ({
+            slot: slot + 1,
+            offsets: next_offsets,
+            edges: s.edges,
+            union_held: s.union_held,
+            union_count: s.union_count,
+            reached: s.reached,
+            reached_log: s.reached_log,
+            roots,
+            pending,
+            visited,
+            visited_log,
+            visited_count,
+            expanded,
+            expanded_log,
+            expanded_count,
+            shallow_reached: s.shallow_reached,
+            shallow_log,
+            any_deep: s.any_deep,
+            slot_changed,
+            overflow: false
+        })
+    })
+}

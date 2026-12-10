@@ -1,6 +1,7 @@
 import integers from "std:integer"
 
 import listType from "../../slots/list_type"
+import { shallow_edge_bit } from "./const"
 import push from "./push"
 
 import type { State as Output, Step as Input } from "./model"
@@ -31,11 +32,11 @@ export default function (in: Input): Output {
 
     const in_count = values.length
     const out_slot = integers.widen(in.point.slot)
-    const min_csr = out_values.length >= 3
+    const min_csr = out_values.length >= 2
     const row_bound = min_csr ? integers.widen(out_values[0]) : 0
 
     const csr_header_ok =
-        min_csr && row_bound >= 3 && row_bound <= out_values.length
+        min_csr && row_bound >= 2 && row_bound <= out_values.length
 
     const has_csr = csr_header_ok && out_slot + 1 < row_bound
     const row_start = has_csr ? integers.widen(out_values[out_slot]) : 0
@@ -132,12 +133,20 @@ export default function (in: Input): Output {
                 const relevant = has_slice || values[state.slot]
 
                 if (relevant) {
-                    const arg_slot = match {
+                    const raw_entry = match {
                         has_slice => out_values[state.slot],
                         _ => integers.narrow(state.slot)
                     }
+                    const has_shallow_flag = has_slice && raw_entry >= shallow_edge_bit
+                    const is_shallow_edge = !has_slice || has_shallow_flag
+                    const arg_slot = match {
+                        has_shallow_flag => raw_entry - shallow_edge_bit,
+                        _ => raw_entry
+                    }
 
-                    const type_matches = !filter_shallow ||
+                    const shallow_ok = !shallow || is_shallow_edge
+
+                    const type_ok = !filter_shallow ||
                         arg_slot >= arg_slot_count ||
                         listType({
                             layout: body.layout,
@@ -145,6 +154,8 @@ export default function (in: Input): Output {
                             type_id: arg_type,
                             slot: arg_slot
                         }) == out_list_type
+
+                    const type_matches = shallow_ok && type_ok
 
                     if (type_matches) {
                         state.queue = push({

@@ -38,7 +38,7 @@ export default function (in: Input): Output {
     const prev_end =
         prev_ok && integers.widen(in.current.out_held[out_count]) == prev_len
 
-    const has_prev = out_count >= 2 && prev_hdr && prev_end
+    const has_prev = out_count >= 1 && prev_hdr && prev_end
 
     const any_prev_held = loop({
         index: 0,
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
     })
 
     const kept_held = !has_prev && any_prev_held
-    const flat = in_count == 0 || out_count <= 1 || kept_held
+    const flat = in_count == 0 || out_count == 0 || kept_held
 
     if (flat) {
         return slotFlat({
@@ -145,6 +145,8 @@ export default function (in: Input): Output {
     const union_seed = in.current.held.map(flag => false)[0]
     const reached_seed = in.current.held.map(flag => false)[0]
     const reached_log_seed: u32[] = []
+    const shallow_reached_seed = in.current.held.map(flag => false)[0]
+    const shallow_log_seed: u32[] = []
 
     const roots_seed: Point[] = in.body.results.map(node => ({
         node,
@@ -171,6 +173,9 @@ export default function (in: Input): Output {
         expanded: prep.expanded,
         expanded_log: prep.expanded_log,
         expanded_count: prep.expanded_count,
+        shallow_reached: shallow_reached_seed,
+        shallow_log: shallow_log_seed,
+        any_deep: false,
         slot_changed: false,
         overflow: false
     }, {
@@ -195,6 +200,7 @@ export default function (in: Input): Output {
             "edges",
             "union_held",
             "union_count",
+            "any_deep",
             "slot_changed",
             "overflow"
         ])
@@ -220,6 +226,7 @@ export default function (in: Input): Output {
         out_count,
         current_held: in.current.held,
         has_prev,
+        any_deep: slots.any_deep,
         slot_changed: slots.slot_changed,
         text_changed: in.text.changed
     })

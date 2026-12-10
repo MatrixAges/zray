@@ -1,5 +1,6 @@
 import integers from "std:integer"
 
+import { shallow_edge_bit } from "../flow/body/const"
 import { Role } from "../order/model"
 import slotLiveShallow from "./slot_live_shallow"
 
@@ -78,7 +79,7 @@ export default function (in: Input): Output {
     const out_type = integers.widen(expressions.types[call_node])
     const out_count = integers.widen(in.counts[out_type])
 
-    const hdr_ok = out_count >= 2 && matrix.length >= out_count + 1
+    const hdr_ok = out_count >= 1 && matrix.length >= out_count + 1
     const base_ok = hdr_ok && integers.widen(matrix[0]) == out_count + 1
     const csr_ok = base_ok && integers.widen(matrix[out_count]) == matrix.length
 
@@ -159,7 +160,11 @@ export default function (in: Input): Output {
                     state.k_ready = false
                 }
             } else if (state.p < state.p_end) {
-                if (integers.widen(scope.matrix[state.p]) == scope.in_slot) {
+                const entry = scope.matrix[state.p]
+                const raw_slot =
+                    entry >= shallow_edge_bit ? entry - shallow_edge_bit : entry
+
+                if (integers.widen(raw_slot) == scope.in_slot) {
                     state.found = true
                 } else {
                     state.p += 1

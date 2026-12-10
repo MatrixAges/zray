@@ -1,5 +1,9 @@
 import integers from "std:integer"
 
+import { shallow_edge_bit } from "./const"
+import slotAbsorb from "./slot_absorb"
+import slotOverflow from "./slot_overflow"
+import slotShallow from "./slot_shallow"
 import slotWalk from "./slot_walk"
 
 import type { Body, SlotState, Summary } from "./model"
@@ -37,16 +41,17 @@ export default function (in: Input): Output {
         while: s => s.index < prev_end,
         next: s => {
             const entry = in.current.out_held[s.index]
-            const idx = integers.widen(entry)
+            const slot_u32 = entry >= shallow_edge_bit ? entry - shallow_edge_bit : entry
+            const idx = integers.widen(slot_u32)
 
             if (idx < in.in_count && !s.reached[idx]) {
                 s.reached[idx] = true
                 s.reached_log = match {
                     s.reached_count < s.reached_log.length => s.reached_log.with(
                         s.reached_count,
-                        entry
+                        slot_u32
                     ),
-                    _ => s.reached_log.push(entry)[0]
+                    _ => s.reached_log.push(slot_u32)[0]
                 }
                 s.reached_count += 1
             }
@@ -107,25 +112,7 @@ export default function (in: Input): Output {
     })
 
     if (every) {
-        return {
-            slot: in.slot,
-            offsets: in.offsets,
-            edges: in.edges,
-            union_held: in.union_held,
-            union_count: in.union_count,
-            reached,
-            reached_log,
-            roots,
-            pending: queue.pending,
-            visited: queue.visited,
-            visited_log: queue.visited_log,
-            visited_count: queue.visited_count,
-            expanded,
-            expanded_log,
-            expanded_count,
-            slot_changed: in.slot_changed,
-            overflow: true
-        }
+        return slotOverflow(in.slot)
     }
 
     const with_text = loop({
@@ -157,70 +144,22 @@ export default function (in: Input): Output {
     })
 
     if (in.edges.length + with_text.reached_count > in.max_edges) {
-        return {
-            slot: in.slot,
-            offsets: in.offsets,
-            edges: in.edges,
-            union_held: in.union_held,
-            union_count: in.union_count,
-            reached: with_text.reached,
-            reached_log: with_text.reached_log,
-            roots,
-            pending: queue.pending,
-            visited: queue.visited,
-            visited_log: queue.visited_log,
-            visited_count: queue.visited_count,
-            expanded,
-            expanded_log,
-            expanded_count,
-            slot_changed: with_text.slot_changed,
-            overflow: true
-        }
+        return slotOverflow(in.slot)
     }
 
-    const absorbed = loop({
-        reached: with_text.reached,
-        reached_log: with_text.reached_log,
-        count: with_text.reached_count,
-        union_held: in.union_held,
-        union_count: in.union_count,
-        edges: in.edges,
-        index: 0
-    }, {
-        while: s => s.index < s.count,
-        next: s => {
-            const slot_u32 = s.reached_log[s.index]
-            const slot_idx = integers.widen(slot_u32)
-
-            s.reached[slot_idx] = false
-
-            if (!s.union_held[slot_idx]) {
-                s.union_held[slot_idx] = true
-                s.union_count += 1
-            }
-
-            s.edges = s.edges.push(slot_u32)[0]
-            s.index += 1
-        },
-        return: s => s.omit([
-            "index",
-            "count"
-        ])
-    })
-
-    const next_edges = absorbed.edges
-
-    return {
-        slot: in.slot + 1,
-        offsets: in.offsets.push(
-            integers.narrow(in.out_count + 1 + next_edges.length)
-        )[0],
-        edges: next_edges,
-        union_held: absorbed.union_held,
-        union_count: absorbed.union_count,
-        reached: absorbed.reached,
-        reached_log: absorbed.reached_log,
+    const shallow = slotShallow({
+        body: in.body,
+        held: in.held,
+        out_held: in.out_held,
+        function_index: in.function_index,
+        own: in.current.held,
+        own_out: in.current.out_held,
         roots,
+        in_count: in.in_count,
+        shallow_reached: in.shallow_reached,
+        shallow_log: in.shallow_log,
+        prev_start,
+        prev_end,
         pending: queue.pending,
         visited: queue.visited,
         visited_log: queue.visited_log,
@@ -228,7 +167,31 @@ export default function (in: Input): Output {
         expanded,
         expanded_log,
         expanded_count,
-        slot_changed: with_text.slot_changed,
+        active: with_text.reached_count > 0
+    })
+
+    return slotAbsorb({
+        slot: in.slot,
+        out_count: in.out_count,
+        offsets: in.offsets,
+        edges: in.edges,
+        union_held: in.union_held,
+        union_count: in.union_count,
+        reached: with_text.reached,
+        reached_log: with_text.reached_log,
+        reached_count: with_text.reached_count,
+        roots,
+        pending: shallow.queue.pending,
+        visited: shallow.queue.visited,
+        visited_log: shallow.queue.visited_log,
+        visited_count: shallow.queue.visited_count,
+        expanded: shallow.expanded,
+        expanded_log: shallow.expanded_log,
+        expanded_count: shallow.expanded_count,
+        shallow_reached: shallow.reached,
+        shallow_log: shallow.reached_log,
+        any_deep: in.any_deep,
+        slot_changed: with_text.slot_changed || shallow.changed,
         overflow: false
-    }
+    })
 }

@@ -1,0 +1,31 @@
+import type { SlotState } from "./model"
+
+export type Input = u64
+
+export type Output = SlotState
+
+/// Constructs the terminal overflow `SlotState` that triggers `slotFlat` fallback.
+export default function (in: Input): Output {
+    return {
+        slot: in,
+        offsets: [],
+        edges: [],
+        union_held: [],
+        union_count: 0,
+        reached: [],
+        reached_log: [],
+        roots: [],
+        pending: [],
+        visited: [],
+        visited_log: [],
+        visited_count: 0,
+        expanded: [],
+        expanded_log: [],
+        expanded_count: 0,
+        shallow_reached: [],
+        shallow_log: [],
+        any_deep: false,
+        slot_changed: false,
+        overflow: true
+    }
+}

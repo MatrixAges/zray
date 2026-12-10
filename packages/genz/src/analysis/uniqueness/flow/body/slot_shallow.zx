@@ -1,0 +1,112 @@
+import integers from "std:integer"
+
+import { shallow_edge_bit } from "./const"
+import slotWalk from "./slot_walk"
+
+import type { Body, Point, State } from "./model"
+
+export type Input = {
+    body: Body,
+    held: bool[][],
+    out_held: u32[][],
+    function_index: u32,
+    own: bool[],
+    own_out: u32[],
+    roots: Point[],
+    in_count: u64,
+    shallow_reached: bool[],
+    shallow_log: u32[],
+    prev_start: u64,
+    prev_end: u64,
+    pending: Point[],
+    visited: u64[],
+    visited_log: u32[],
+    visited_count: u64,
+    expanded: bool[],
+    expanded_log: u32[],
+    expanded_count: u64,
+    active: bool
+}
+
+export type Output = State
+
+/// Computes shallow (`contents: false`) input-slot aliasing returning `State` to preserve buffer capacities.
+export default function (in: Input): Output {
+    if (!in.active) {
+        return {
+            remaining: in.in_count,
+            queue: {
+                count: 0,
+                pending: in.pending,
+                visited: in.visited,
+                visited_log: in.visited_log,
+                visited_count: in.visited_count
+            },
+            expanded: in.expanded,
+            expanded_log: in.expanded_log,
+            expanded_count: in.expanded_count,
+            reached: in.shallow_reached,
+            reached_log: in.shallow_log,
+            reached_count: 0,
+            changed: false,
+            every: false
+        }
+    }
+
+    const seeded = loop({
+        reached: in.shallow_reached,
+        reached_log: in.shallow_log,
+        reached_count: 0,
+        index: in.prev_start
+    }, {
+        while: s => s.index < in.prev_end,
+        next: s => {
+            const entry = in.own_out[s.index]
+
+            if (entry >= shallow_edge_bit) {
+                const slot_u32 = entry - shallow_edge_bit
+                const idx = integers.widen(slot_u32)
+
+                if (idx < in.in_count && !s.reached[idx]) {
+                    s.reached[idx] = true
+                    s.reached_log = match {
+                        s.reached_count < s.reached_log.length => s.reached_log.with(
+                            s.reached_count,
+                            slot_u32
+                        ),
+                        _ => s.reached_log.push(slot_u32)[0]
+                    }
+                    s.reached_count += 1
+                }
+            }
+
+            s.index += 1
+        },
+        return: s => s.omit(["index"])
+    })
+
+    return slotWalk({
+        context: {
+            body: in.body,
+            held: in.held,
+            out_held: in.out_held,
+            contents: false,
+            function_index: in.function_index,
+            own: in.own,
+            own_out: in.own_out,
+            tracking: false
+        },
+        roots: in.roots,
+        remaining: in.in_count - seeded.reached_count,
+        reached: seeded.reached,
+        reached_log: seeded.reached_log,
+        reached_count: seeded.reached_count,
+        pending: in.pending,
+        visited: in.visited,
+        visited_log: in.visited_log,
+        visited_count: in.visited_count,
+        expanded: in.expanded,
+        expanded_log: in.expanded_log,
+        expanded_count: in.expanded_count
+    })
+}
