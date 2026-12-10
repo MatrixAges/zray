@@ -25,65 +25,72 @@
                     prepared: true
                 }}
             />
+
+            <Else>
+                <If on={$ctx.run.kind == Resolve.StepKind.Record}>
+                    <Call
+                        fn="../../inference/resolve/apply_resolve"
+                        in={{
+                            resolver: $in.resolver,
+                            outcome: $ctx.run.omit([
+                                "state"
+                            ])
+                        }}
+                    />
+
+                    <Return
+                        value={{
+                            ...$in.omit([
+                                "resolver",
+                                "resolve"
+                            ]),
+                            resolver: $ctx.apply_resolve.resolver,
+                            resolve: $ctx.run.state,
+                            prepared: false
+                        }}
+                    />
+
+                    <Else>
+                        <If
+                            on={$ctx.run.kind == Resolve.StepKind.Reject ||
+                                $ctx.run.kind == Resolve.StepKind.RejectType}
+                        >
+                            <Return
+                                value={{
+                                    ...$in.omit([
+                                        "resolve"
+                                    ]),
+                                    done: true,
+                                    resolve: $ctx.run.state,
+                                    prepared: false,
+                                    reject: {
+                                        node: $ctx.run.node,
+                                        type_error:
+                                            $ctx.run.kind == Resolve.StepKind.RejectType,
+                                        code: $ctx.run.code ?? "",
+                                        message: $ctx.run.message ?? ""
+                                    }
+                                }}
+                            />
+
+                            <Else>
+                                <Call
+                                    module="advance"
+                                    in={{
+                                        ...$in.omit([
+                                            "resolve"
+                                        ]),
+                                        resolve: $ctx.run.state
+                                    }}
+                                />
+
+                                <Return value={$ctx.advance} />
+                            </Else>
+                        </If>
+                    </Else>
+                </If>
+            </Else>
         </If>
-
-        <If on={$ctx.run.kind == Resolve.StepKind.Record}>
-            <Call
-                fn="../../inference/resolve/apply_resolve"
-                in={{
-                    resolver: $in.resolver,
-                    outcome: $ctx.run.omit([
-                        "state"
-                    ])
-                }}
-            />
-
-            <Return
-                value={{
-                    ...$in.omit([
-                        "resolver",
-                        "resolve"
-                    ]),
-                    resolver: $ctx.apply_resolve.resolver,
-                    resolve: $ctx.run.state,
-                    prepared: false
-                }}
-            />
-        </If>
-
-        <If
-            on={$ctx.run.kind == Resolve.StepKind.Reject ||
-                $ctx.run.kind == Resolve.StepKind.RejectType}
-        >
-            <Return
-                value={{
-                    ...$in.omit([
-                        "resolve"
-                    ]),
-                    done: true,
-                    resolve: $ctx.run.state,
-                    prepared: false,
-                    reject: {
-                        node: $ctx.run.node,
-                        type_error: $ctx.run.kind == Resolve.StepKind.RejectType,
-                        code: $ctx.run.code ?? "",
-                        message: $ctx.run.message ?? ""
-                    }
-                }}
-            />
-        </If>
-
-        <Call
-            module="advance"
-            in={{
-                ...$in.omit([
-                    "resolve"
-                ]),
-                resolve: $ctx.run.state
-            }}
-        />
-
-        <Return value={$ctx.advance} />
 
         <Else>
             <Call module="advance" in={$in} />

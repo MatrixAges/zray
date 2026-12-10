@@ -1,9 +1,11 @@
 import integers from "std:integer"
 
-import type { Execute as Output } from "../../transfer/execute_model"
+import type { Execute } from "../../transfer/execute_model"
 import type { TransferCursor } from "./model"
 
 export type Input = [TransferCursor, u32, u32]
+
+export type Output = Execute.Omit("history")
 
 export default function (in: Input): Output {
     const [cursor, id, value] = in
@@ -13,7 +15,6 @@ export default function (in: Input): Output {
         writer: cursor.writer,
         type_id: cursor.table.types[integers.widen(id)],
         value,
-        types: cursor.types,
-        history: cursor.history
+        types: cursor.types
     }
 }

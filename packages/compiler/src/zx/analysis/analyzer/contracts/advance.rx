@@ -18,7 +18,18 @@
     <Call
         fn="publish"
         in={{
-            traversal: $in,
+            work: $in.work.omit([
+                "state"
+            ]),
+            state: $in.work.state.omit([
+                "types"
+            ]),
+            types_base: $in.work.state.types.omit([
+                "delta",
+                "delta_index",
+                "nominal_delta"
+            ]),
+            index: $in.index,
             result: $ctx.analyze
         }}
     />

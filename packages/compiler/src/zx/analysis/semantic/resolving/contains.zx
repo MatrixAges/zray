@@ -1,5 +1,6 @@
 export type Input = {
     names: string[],
+    start?: u64,
     name: string
 }
 
@@ -9,7 +10,7 @@ export default function (in: Input): Output {
     return loop({
         names: in.names,
         name: in.name,
-        index: 0,
+        index: in.start ?? 0,
         found: false
     }, {
         while: current => !current.found && current.index < current.names.length,

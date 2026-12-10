@@ -26,18 +26,19 @@ export default function (in: Input): Output {
     const node = work.source.tree.nodes[frame.node]
 
     if (in.action == Action.PipelineInput) {
+        const value_type =
+            work.state.local.expressions.types[integers.widen(work.value)]
+
         const binding = symbol({
             state: work.state,
             name: input_name,
-            type_id: work.state.local.expressions.types[integers.widen(work.value)],
+            type_id: value_type,
             ownership: Ownership.Copy,
             span: node.span
         })
 
         const state = match {
-            work.state.local.expressions.types[integers.widen(
-                work.value
-            )] ==
+            value_type ==
                 scalar_bool => {
                     ...binding.state,
                     local: {

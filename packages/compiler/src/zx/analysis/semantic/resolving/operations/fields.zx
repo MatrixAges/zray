@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import strings from "std:string"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
@@ -21,9 +22,25 @@ export default function (in: Input): Output {
     const table = selected.delta ? in.tables.delta : in.tables.base
     const start = integers.widen(selected.first)
     const count = integers.widen(selected.second)
+    const empty_names: string[] = []
+    const empty_types: u32[] = []
 
-    return {
-        names: table.field_names.slice(start, start + count),
-        types: table.field_types.slice(start, start + count)
-    }
+    return loop({
+        index: start,
+        end: start + count,
+        names: empty_names,
+        types: empty_types
+    }, {
+        while: state => state.index < state.end,
+        next: state => {
+            state.names =
+                state.names.push(strings.copy(table.field_names[state.index]))[0]
+            state.types = state.types.push(table.field_types[state.index])[0]
+            state.index += 1
+        },
+        return: state => ({
+            names: state.names,
+            types: state.types
+        })
+    })
 }

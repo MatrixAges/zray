@@ -97,13 +97,9 @@ export default function (in: Input): Output {
                     index: top.index
                 })
 
-                const seen = item.state.scratch.names.slice(
-                    top.fields,
-                    item.state.scratch.names.length
-                )
-
                 if (contains({
-                    names: seen,
+                    names: item.state.scratch.names,
+                    start: top.fields,
                     name: selected.name.text
                 })) {
                     item.state = fail({

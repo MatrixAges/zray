@@ -1,9 +1,13 @@
+import capacityFor from "core/bytes/index/fixed_capacity"
+import { max_u64 } from "core/const"
+
 import entry from "../entries/candidate"
 import find from "../types/find"
 import empty from "../types/index/empty"
+import extend from "../types/index/extend_hashes"
 import hash from "../types/index/hash"
 import link from "../types/index/link"
-import prepare from "../types/index/prepare"
+import rechain from "../types/index/rechain"
 
 import type { Link, TypeHashIndex } from "../types/index/model"
 import type { Search } from "../types/model"
@@ -24,33 +28,63 @@ export default function (in: Input): Output {
     const ready = previous.hashes.length == count &&
         count < previous.buckets.length / 2
 
-    const index = match {
-        ready => previous,
-        _ => prepare([
-            in.tables.base,
-            previous
-        ])
+    const key = hash(entry(in.candidate))
+
+    if (ready) {
+        const search = find({
+            ...in,
+            base_index: previous,
+            hash: key
+        })
+
+        const insertion: Link? = match {
+            search.found => null,
+            _ => link([
+                previous,
+                key
+            ])
+        }
+
+        return {
+            search,
+            refreshed: null,
+            insertion
+        }
     }
 
-    const key = hash(entry(in.candidate))
+    const hashes = extend([
+        in.tables.base,
+        copy(previous.hashes),
+        previous.hashes.length
+    ])
+
+    const capacity = capacityFor({
+        count: count + 1,
+        limit: max_u64
+    })
+
+    const fresh = rechain([
+        hashes,
+        capacity
+    ])
 
     const search = find({
         ...in,
-        base_index: index,
+        base_index: fresh,
         hash: key
     })
 
     const insertion: Link? = match {
         search.found => null,
         _ => link([
-            index,
+            fresh,
             key
         ])
     }
 
     return {
         search,
-        refreshed: ready ? null : index,
+        refreshed: fresh,
         insertion
     }
 }

@@ -10,86 +10,95 @@
                 pending: $in.result.work
             }}
         />
+
+        <Else>
+            <Call fn="../../../expressions/require_row" in={$in.result.value} />
+            <Call fn="transfer_operand" in={$in.cursor} />
+
+            <If on={$ctx.transfer_operand.cached != null}>
+                <Call
+                    fn="../../../../ast/rows/publish"
+                    in={[
+                        $in.cursor.writer,
+                        {
+                            expression_binding: {
+                                id: $ctx.transfer_operand.id,
+                                value: $ctx.transfer_operand.cached
+                            }
+                        }
+                    ]}
+                />
+
+                <Call
+                    fn="advance_transfer"
+                    in={[
+                        {
+                            ...$in.cursor,
+                            pending: null
+                        },
+                        null
+                    ]}
+                />
+
+                <Return value={$ctx.advance_transfer} />
+
+                <Else>
+                    <Call
+                        fn="transfer_request"
+                        in={[
+                            $in.cursor,
+                            $ctx.transfer_operand.id,
+                            $ctx.require_row
+                        ]}
+                    />
+
+                    <Call
+                        module="../../transfer/execute"
+                        in={{
+                            ...$ctx.transfer_request,
+                            history: $in.cursor.history
+                        }}
+                    />
+
+                    <Call
+                        fn="../../transfer/history/append"
+                        in={{
+                            state: $in.cursor.history,
+                            record: $ctx.execute.record
+                        }}
+                    />
+
+                    <Call
+                        fn="../../../../ast/rows/publish"
+                        in={[
+                            $in.cursor.writer,
+                            {
+                                expression_binding: {
+                                    id: $ctx.transfer_operand.id,
+                                    value: $ctx.execute.root
+                                }
+                            }
+                        ]}
+                    />
+
+                    <Call
+                        fn="advance_transfer"
+                        in={[
+                            {
+                                ...$in.cursor.omit([
+                                    "history",
+                                    "pending"
+                                ]),
+                                history: $ctx.append,
+                                pending: null
+                            },
+                            $ctx.execute.cached
+                        ]}
+                    />
+
+                    <Return value={$ctx.advance_transfer} />
+                </Else>
+            </If>
+        </Else>
     </If>
-
-    <Call fn="../../../expressions/require_row" in={$in.result.value} />
-    <Call fn="transfer_operand" in={$in.cursor} />
-
-    <If on={$ctx.transfer_operand.cached != null}>
-        <Call
-            fn="../../../../ast/rows/publish"
-            in={[
-                $in.cursor.writer,
-                {
-                    expression_binding: {
-                        id: $ctx.transfer_operand.id,
-                        value: $ctx.transfer_operand.cached
-                    }
-                }
-            ]}
-        />
-
-        <Call
-            fn="advance_transfer"
-            in={[
-                {
-                    ...$in.cursor,
-                    pending: null
-                },
-                null
-            ]}
-        />
-
-        <Return value={$ctx.advance_transfer} />
-    </If>
-
-    <Call
-        fn="transfer_request"
-        in={[
-            $in.cursor,
-            $ctx.transfer_operand.id,
-            $ctx.require_row
-        ]}
-    />
-
-    <Call module="../../transfer/execute" />
-
-    <Call
-        fn="../../transfer/history/append"
-        in={{
-            state: $in.cursor.history,
-            record: $ctx.execute.record
-        }}
-    />
-
-    <Call
-        fn="../../../../ast/rows/publish"
-        in={[
-            $in.cursor.writer,
-            {
-                expression_binding: {
-                    id: $ctx.transfer_operand.id,
-                    value: $ctx.execute.root
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="advance_transfer"
-        in={[
-            {
-                ...$in.cursor,
-                pending: null
-            },
-            $ctx.execute.cached
-        ]}
-    />
-
-    <Return
-        value={{
-            ...$ctx.advance_transfer,
-            history: $ctx.append
-        }}
-    />
 </Module>

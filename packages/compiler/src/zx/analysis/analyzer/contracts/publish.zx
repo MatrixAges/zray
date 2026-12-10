@@ -4,8 +4,7 @@ import { ContractKind } from "core/contract_table/model"
 import type { Publication as Input, Traversal as Output } from "./model"
 
 export default function (in: Input): Output {
-    const { traversal, result } = in
-    const { work, index } = traversal
+    const { work, state, types_base, index, result } = in
 
     const item = work.items[index]
 
@@ -29,10 +28,12 @@ export default function (in: Input): Output {
             ...work,
             contracts,
             state: {
-                ...work.state,
+                ...state,
                 types: {
-                    ...work.state.types,
-                    delta: result.types.delta
+                    ...types_base,
+                    delta: result.types.delta,
+                    delta_index: result.types.delta_index,
+                    nominal_delta: result.types.nominal_delta
                 },
                 diagnostic: result.diagnostic
             }

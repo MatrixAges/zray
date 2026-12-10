@@ -18,7 +18,13 @@
     </If>
 
     <If on={$ctx.step.pending_call != null}>
-        <Call fn="tagged/wrap_pending_call" in={$ctx.step.pending_call} />
+        <Call
+            fn="tagged/wrap_pending_call"
+            in={{
+                ...$ctx.step.pending_call,
+                cursor: $ctx.step.cursor
+            }}
+        />
 
         <Return value={$ctx.wrap_pending_call} />
     </If>

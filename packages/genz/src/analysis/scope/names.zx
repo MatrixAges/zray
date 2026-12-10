@@ -18,10 +18,23 @@ export type Output = {
 
 export default function (in: Input): Output {
     const empty: Update[] = []
+    const empty_names: u8[][] = []
+
+    const copied_names = loop({
+        i: 0,
+        out: empty_names
+    }, {
+        while: s => s.i < in.names.length,
+        next: s => {
+            s.out = s.out.push(in.names[s.i])[0]
+            s.i += 1
+        },
+        return: s => s.out
+    })
 
     return loop({
         index: 0,
-        names: in.names,
+        names: copied_names,
         updates: empty,
         restore: empty
     }, {

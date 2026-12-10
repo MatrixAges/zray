@@ -1,9 +1,14 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+import typeKind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
 import admit from "../../../graph/admit"
 import bind from "../../../graph/workflow/bind"
-import prepare from "../../../graph/workflow/prepare"
 import publish from "../../../graph/workflow/publish"
-import typedLookup from "../../../graph/workflow/typed_lookup"
+import numeric from "../../../scalar/numeric"
 
+import type { Lookup } from "../../../graph/model"
 import type { TypeWidth } from "../../../graph/workflow/model"
 import type { State } from "../model"
 
@@ -24,18 +29,26 @@ export type Output = {
 export default function (in: Input): Output {
     const { state, expression, file } = in
 
-    const prep = prepare({
-        expression,
-        file,
-        table: state.table
-    })
+    const count = state.table.count
+    const type_width = in.type_width
 
-    const lookup = typedLookup({
-        lookup: prep.lookup,
-        type_width: in.type_width
-    })
+    const width: u16? = match {
+        type_width == null => 0,
+        _ => match typeKind(type_width.kind) {
+            Kind.Scalar => numeric({
+                scalar: type_width.first
+            }),
+            Kind.Enumeration => numeric({
+                members: integers.widen(type_width.second)
+            }),
+            Kind.TaggedUnion => numeric({
+                members: integers.widen(type_width.second)
+            }),
+            _ => null
+        }
+    }
 
-    if (lookup == null) {
+    if (width == null) {
         return {
             state: {
                 ...state,
@@ -48,11 +61,27 @@ export default function (in: Input): Output {
         }
     }
 
+    const lookup: Lookup = {
+        count,
+        keys: state.table.expressions,
+        key: bytes.fromText(expression),
+        widths: state.table.widths,
+        buckets: {
+            values: state.table.buckets
+        },
+        capacity: state.table.buckets.length,
+        width
+    }
+
     const selected = admit(lookup)
 
     const bound = bind({
-        origin: prep.origin,
-        names: prep.names,
+        origin: {
+            count,
+            file,
+            previous: null
+        },
+        names: state.table.names,
         lookup,
         expression,
         selected
@@ -60,38 +89,42 @@ export default function (in: Input): Output {
 
     const def = bound.definition
 
-    const next_table = match {
-        def != null => publish({
-            table: state.table,
-            definition: def,
-            expression,
-            start: in.start,
-            end: in.end
-        }),
-        _ => state.table
-    }
+    if (def == null) {
+        if (bound.failure != null) {
+            const msg = bound.failure.message ?? "invalid symbolic value shape"
 
-    const next_state = {
-        ...state,
-        table: next_table
-    }
-
-    if (bound.failure != null) {
-        const msg = bound.failure.message ?? "invalid symbolic value shape"
+            return {
+                state: {
+                    ...state,
+                    failed: true,
+                    contract_error: bound.failure.message == null,
+                    message: msg
+                },
+                name: expression
+            }
+        }
 
         return {
-            state: {
-                ...next_state,
-                failed: true,
-                contract_error: bound.failure.message == null,
-                message: msg
-            },
-            name: expression
+            state,
+            name: bound.name ?? expression
         }
     }
 
+    const name = copy(def.name)
+
+    const next_table = publish({
+        table: state.table,
+        definition: def,
+        expression,
+        start: in.start,
+        end: in.end
+    })
+
     return {
-        state: next_state,
-        name: bound.name ?? expression
+        state: {
+            ...state.omit(["table"]),
+            table: next_table
+        },
+        name
     }
 }

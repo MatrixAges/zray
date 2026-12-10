@@ -27,61 +27,66 @@
                 issue: $ctx.diagnostic
             }}
         />
+
+        <Else>
+            <Call
+                module="payload/plan"
+                in={{
+                    ...$in[0].body,
+                    event: $in[1]
+                }}
+            />
+
+            <If on={$ctx.plan.node != null}>
+                <Call fn="place" in={$in} />
+
+                <Call
+                    fn="previous"
+                    in={[
+                        $ctx.place.plan,
+                        $in[1].previous_end
+                    ]}
+                />
+
+                <Return
+                    value={{
+                        cursor: $ctx.place,
+                        pending_call: {
+                            payload: $ctx.plan,
+                            event: $in[1],
+                            node: $ctx.plan.node,
+                            previous: $ctx.previous
+                        }
+                    }}
+                />
+
+                <Else>
+                    <Call fn="place" in={$in} />
+
+                    <Call
+                        fn="append"
+                        in={[
+                            $ctx.place,
+                            $ctx.plan,
+                            true
+                        ]}
+                    />
+
+                    <Call
+                        fn="advance"
+                        in={[
+                            $ctx.append,
+                            $in[1]
+                        ]}
+                    />
+
+                    <Return
+                        value={{
+                            cursor: $ctx.advance
+                        }}
+                    />
+                </Else>
+            </If>
+        </Else>
     </If>
-
-    <Call fn="place" in={$in} />
-
-    <Call
-        module="payload/plan"
-        in={{
-            ...$in[0].body,
-            event: $in[1]
-        }}
-    />
-
-    <If on={$ctx.plan.node != null}>
-        <Call
-            fn="previous"
-            in={[
-                $ctx.place.plan,
-                $in[1].previous_end
-            ]}
-        />
-
-        <Return
-            value={{
-                cursor: $ctx.place,
-                pending_call: {
-                    cursor: $ctx.place,
-                    payload: $ctx.plan,
-                    event: $in[1],
-                    node: $ctx.plan.node,
-                    previous: $ctx.previous
-                }
-            }}
-        />
-    </If>
-
-    <Call
-        fn="append"
-        in={[
-            $ctx.place,
-            $ctx.plan,
-            true
-        ]}
-    />
-
-    <Call
-        fn="advance"
-        in={[
-            $ctx.append,
-            $in[1]
-        ]}
-    />
-
-    <Return
-        value={{
-            cursor: $ctx.advance
-        }}
-    />
 </Module>
