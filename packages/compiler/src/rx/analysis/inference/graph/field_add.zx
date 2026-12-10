@@ -19,7 +19,6 @@ export default function (in: Input): Output {
         site
     ])
 
-    const empty_u32: u32[] = []
     const empty_strings: string[] = []
 
     const added = appendNode([
@@ -27,7 +26,7 @@ export default function (in: Input): Output {
         {
             kind: Kind.Unknown,
             argument: 0,
-            members: empty_u32
+            members: []
         },
         origin
     ])
@@ -39,8 +38,8 @@ export default function (in: Input): Output {
     const old_storage = core.fields[root_idx]
 
     const prev_members: u32[] = match {
-        prev_kind == Kind.Object => core.members[root_idx],
-        _ => empty_u32
+        prev_kind == Kind.Object => copy(core.members[root_idx]),
+        _ => []
     }
 
     const prev_names: string[] = match {

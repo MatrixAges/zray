@@ -17,6 +17,8 @@ export type Output = State
 
 /// Emits `pub fn has(self: @This(), key: K) bool` checking `self.findBucket(key, hashKey(key)) != null`.
 export default function (in: Input): Output {
+    const body_start = stmtPos(in)
+
     const key_id = identifier({
         state: in.context,
         name: bytes.fromText("key")
@@ -56,8 +58,6 @@ export default function (in: Input): Output {
         left: find_call.id,
         right: in.symbols.null_val
     })
-
-    const body_start = stmtPos(in)
 
     const ret_ctx = result({
         state: not_null.state,

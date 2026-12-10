@@ -58,27 +58,37 @@ export default function (in: Input): Output {
         return: current => current.context
     })
 
-    const selected = match {
-        unpacked.statements.tags.length == 0 => discard({
+    if (unpacked.statements.tags.length == 0) {
+        const selected = discard({
             state: unpacked,
             values: in.discard,
             name: bytes.fromText(context_name)
-        }),
-        _ => {
-            state: unpacked,
-            values: in.discard
+        })
+
+        return {
+            ...in,
+            discard: [],
+            context: {
+                ...selected.state,
+                statements: empty({})
+            },
+            prefix: {
+                ...selected.state.statements,
+                discard: selected.values
+            }
         }
     }
 
     return {
         ...in,
+        discard: [],
         context: {
-            ...selected.state,
+            ...unpacked,
             statements: empty({})
         },
         prefix: {
-            ...selected.state.statements,
-            discard: selected.values
+            ...unpacked.statements,
+            discard: in.discard
         }
     }
 }

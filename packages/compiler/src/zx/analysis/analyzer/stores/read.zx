@@ -17,6 +17,7 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
+    const span = in.source.tree.nodes[in.node].span
     const resolved = slot(in)
 
     if (resolved.state.diagnostic.message != "") {
@@ -26,12 +27,12 @@ export default function (in: Input): Output {
         }
     }
 
-    const span = in.source.tree.nodes[in.node].span
-
-    if (!in.state.local.stores.readable[integers.widen(resolved.slot)]) {
+    if (!resolved.state.local.stores.readable[integers.widen(
+        resolved.slot
+    )]) {
         return {
             state: {
-                ...in.state,
+                ...resolved.state,
                 diagnostic: {
                     code: "capability",
                     message: "the Call did not grant read access to this Store handle",
@@ -44,9 +45,9 @@ export default function (in: Input): Output {
     }
 
     const result = append({
-        table: in.state.local.expressions,
+        table: resolved.state.local.expressions,
         metadata: {
-            type_id: in.state.local.stores.types[integers.widen(
+            type_id: resolved.state.local.stores.types[integers.widen(
                 resolved.slot
             )],
             span_start: span.start,
@@ -58,9 +59,9 @@ export default function (in: Input): Output {
 
     return {
         state: {
-            ...in.state,
+            ...resolved.state,
             local: {
-                ...in.state.local,
+                ...resolved.state.local,
                 expressions: result.table
             }
         },

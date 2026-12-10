@@ -29,13 +29,17 @@ export type Output = {
 
 export default function (in: Input): Output {
     const node = in.source.tree.nodes[in.node]
+    const active_len = in.state.local.active.length
+    const scope_floor = in.state.local.scope_floor
+    const lambda_depth = in.state.local.lambda_depth
+    const current_captures = in.state.local.captures.current
     const entered = enter(in.state.local)
 
     const context: Context = {
-        active: in.state.local.active.length,
-        floor: in.state.local.scope_floor,
-        depth: in.state.local.lambda_depth,
-        captures: in.state.local.captures.current,
+        active: active_len,
+        floor: scope_floor,
+        depth: lambda_depth,
+        captures: current_captures,
         capture_frame: entered.frame
     }
 
@@ -43,6 +47,7 @@ export default function (in: Input): Output {
         return {
             state: {
                 ...in.state,
+                local: entered.local,
                 diagnostic: {
                     code: "type_mismatch",
                     message: state_parameter,
@@ -62,6 +67,7 @@ export default function (in: Input): Output {
         return {
             state: {
                 ...in.state,
+                local: entered.local,
                 diagnostic: {
                     code: "type_mismatch",
                     message: update_block,

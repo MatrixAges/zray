@@ -14,9 +14,11 @@ export default function (in: Input): Output {
         layout: in.source.layouts[id]
     })
 
+    const current_value = in.state.values[in.node]
+
     const value = dereference({
         state: storage.context,
-        value: in.state.values[in.node]
+        value: current_value
     })
 
     const assigned = assignment({
@@ -36,7 +38,7 @@ export default function (in: Input): Output {
             offsets: in.state.storage.offsets.concat(storage.storage.offsets)[0]
         },
         values: in.state.values.with(in.node, storage.root),
-        targets: in.state.targets.push(in.state.values[in.node])[0],
+        targets: in.state.targets.push(current_value)[0],
         layout_index: in.state.layout_index + 1
     }
 }

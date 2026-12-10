@@ -99,7 +99,7 @@ export default function (in: Input): Output {
 
     if (imported.found) {
         return {
-            state: in.state,
+            state: capture.state,
             route: Route.Imported,
             index: imported.index
         }
@@ -107,7 +107,7 @@ export default function (in: Input): Output {
 
     if (in.name.text == "copy") {
         return {
-            state: in.state,
+            state: capture.state,
             route: Route.Copy,
             index: 0
         }
@@ -115,7 +115,7 @@ export default function (in: Input): Output {
 
     if (in.name.text == "loop" || in.name.text == "parallel") {
         return {
-            state: in.state,
+            state: capture.state,
             route: in.name.text == "loop" ? Route.Loop : Route.Parallel,
             index: 0
         }
@@ -123,7 +123,7 @@ export default function (in: Input): Output {
 
     return {
         state: {
-            ...in.state,
+            ...capture.state,
             diagnostic: {
                 code: "name",
                 message: "unknown imported function",

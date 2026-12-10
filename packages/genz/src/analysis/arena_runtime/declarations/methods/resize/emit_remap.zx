@@ -26,6 +26,8 @@ export default function (in: Input): Output {
     const s0 = in.state
     const sym = s0.symbols
 
+    const rm_yes = stmtPos(s0)
+
     const resize_fn = identifier({
         state: s0.context,
         name: bytes.fromText("resize")
@@ -43,8 +45,6 @@ export default function (in: Input): Output {
         ],
         fallible: false
     })
-
-    const rm_yes = stmtPos(s0)
 
     const s_rm0: State = {
         ...s0,
