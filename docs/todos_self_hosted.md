@@ -134,6 +134,21 @@ flowchart TD
     - [ ] 确认或补齐多包自举构建中 `@/` = 当前包源码根的语义（如需改解析器，自举源码使用前须新 `stage0` 晋升）
     - [ ] `genz` → `compiler` → `cli` → `lint` 中 ≥3 层相对导入机械改写为 `@/`，生成物逐字节不变
     - [ ] `rules/代码规范.md`、`zxc lint` 规则与 `packages/skills/rx/编码约定.md` 同步
+- [ ] **ZX 生成器 `function*` / `yield`（[方案](zx_generators_plan.md)；G1 前置：P0 生命周期模型收口 + C3 `find`/`indexOf` 落地；G2 前置：`walk` B-1 + G2 评估通过；G1 排在 State 与 Hooks 方案 S0 之前；每阶段独立功能波；新 `stage0` 晋升前自举源码严禁使用）**
+    - [ ] G0：基于编译器语义信息输出候选报告（只为一次遍历而构建的局部数组、增量产出型手写游标/状态机），warning 不阻断，不需要新 `stage0`
+    - [ ] G1：融合式生成器——`function*` / `yield` / `yield*`、内建二等类型 `Seq<T>`、中间操作 `map`/`filter`/`take`/`takeWhile`/`enumerate` 与终止操作 `reduce`/`every`/`some`/`find`/`findIndex`/`collect()`；推式融合内联为现有 Iteration IR（零新 `ExpressionKind`、零分配），提前终止复用 C3 带 `break` 循环；`packages/test/tests/generators/**` 等价性、零分配、提前终止与反例套件（自举源码零使用）
+    - [ ] G1 晋升与迁移：并入合并 Tier 2 晋升新 `stage0`；按 G0 报告单目录试点后逐目录扩面，语义 lint + 结构化改写（严禁正则），指标无回退
+    - [ ] G2 评估：依据 G0 与 G1 迁移后的剩余候选数据，把实施 / 暂缓 / 放弃结论写回方案 §4
+    - [ ] G2（仅评估通过后）：拉取式生成器 `Cursor<T>`（仿射值、`next()` 返回 `[Cursor<T>, T?]`、无栈协程变换复用 `walk` B-1 合成状态基础设施），同步文档
+- [ ] **State 与 Hooks 重设计：Store → State（[方案](zx_state_hooks_plan.md)；前置：P0 生命周期模型收口；排在上述已登记语言能力方案之后、`SH-5.2` 之前；S0–S6 每阶段为独立功能波，与 P0 / ABI / 性能波及其它语言能力方案分离；对应阶段新 `stage0` 晋升前自举源码严禁使用新语法）**
+    - [ ] S0：`*.state.zx` + `createState` / `createSelector` / `createAction` 解析（与 State hooks 一样从 `std:state` 导入）；`useState` / `setState` / `useSelector` / `useDispatch` 降级到现有 Store 后端；RX `<State from as>` 取代 `<Store>`、`$state` 读取、`<Dispatch>`；`packages/test` 正反例 + `watch/driver` 端到端试点，RSS/墙钟无回退
+    - [ ] S1：单一根指针 `RootCell` 取代逐 Object 的 `StoreCell.published`，一个事务可原子写多个 slice（解除 `maximum_store_changes = 1`）、`<Transaction>`（私有根草稿 + 提交时日志重放）；updater 去函数化为写集结构 + `apply`，在提交锁内对最新状态求值并直接分配在 State 区域；绝对值写入自动改写为 updater，改写不了时按 slice 版本号检测冲突；FBIP 只原地写未发布节点；`createAdapter`（基于内建 `Map`）；核实初值整体落在 `.rodata`
+    - [ ] S2：effect 推断与能力线程化（evidence passing，以 `core/src/external_table` 的 `io`/`process` 列为种子）；能力 hooks 一律通过 `import … from` 导入（`std:fs` 的 `useFs`、`std:http` 的 `useHttp` / `useRequest`、`std:process` 的 `useProcess` / `useEnv` / `useSignal`、`std:child_process` 的 `useChildProcess`、`std:time` 的 `useClock` / `useDeadline`、新增模块 `std:random` 的 `useRandom`（`randomBytes`/`randomUuidV4` 从 `std:crypto` 迁入）、新增模块 `std:log` 的 `useLogger`、`std:crypto/blake3` 的 `useBlake3`）；`.d.zx` 的 `export declare hook` / `export declare capability`；能力句柄可作为调用实参对象字段向下传递；RX `<Provider>` + `useContext`；自定义 `use*` hook 内联；Hooks 规则编译期硬错误；`.d.zx` 的 `uses` 声明；先单链路试点（方案 §15.3 S2）
+    - [ ] S2 收口：分两波完成一次性替换——第一波编译器支持 hook/capability 并晋升 `stage0`（std 仅在该引导窗口内双导出），第二波结构化迁移全仓 45 个有副作用 std 函数的调用（导入方约 `fs` 87 / `process` 47 / `child_process` 19 / `http` 8 个文件）并删除裸函数导出后再晋升；对用户不保留过渡期
+    - [ ] S3：`ref` 声明（owned/borrowed、dispose、sync）+ `useRef` / `createRef` + 宿主注入 borrowed ref；退役 `opaque` / `mutable_opaque` 关键字（genz `AstSink` / `Lowering` 仍按 `SH0-A` 迁为纯 ZX，不得转成 `ref`）
+    - [ ] S4：在现有三纪元回收（`promote_T` / `evacuate_T`，Carbon S3-A1 已实现）基础上增强：按 slice 独立记账与疏散、可选暂存区整块收编；位置局部状态 `useState(initial)` / `useReducer` / `useMemo`（身份 = RX `<Call>` 位置 + hook 序号，`{ key, capacity }` 基于内建 `Map` 的 LRU）；10⁶ 次更新 RSS 平台测试不高于现有 promote 路径
+    - [ ] S5：保留现有无锁快照读，`Parallel` 由“一律禁止 setter”改为按 effect 行判定冲突；flat combining 仅在基准有收益时启用；`createListener` / `useEffect`（提交后执行，编译期检测监听环）/ `Emit` 订阅调度；Gateway `useRequest` / `useSignal` / `useDeadline`；线程数超过 `MAX_READER_SLOTS = 128` 时报错；HTTP Gateway 多线程基准
+    - [ ] S6：一次性迁移存量 47 个 `.store.rx`（cli 29 / pkgs 1 / test 17）与全部 `$store` / `setter`，删除旧 Store 语法；同步修订 AGENTS.md 红线、`audit_wave.py` / `check_repo_rules.py` 门禁（`.state.zx` 计入原 `.store.rx` 防退化项）、`rx_design_doc.md`、`zx_design_doc.md`、`rules/RX开发约定.md`、`packages/skills/rx/编码约定.md`，归档 `2026-10-05/Store设计.md`；Tier 2 全量验收一次
 
 ---
 

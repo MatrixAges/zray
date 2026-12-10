@@ -255,3 +255,8 @@ todos_diagnosis.md全部完成后再去做自举todos（todos_self_hosted.md）
 RX 联合分派沿用 Case value，不要支持 as（载荷用主体加变体名收窄访问），与字符/字节串字面量、find/indexOf 一起写成方案文档 docs/zx_union_switch_literals_find_plan.md 并写进排期，由 goal 后续自己安排
 低垂果实：F1 内建 Map/Set 替换手写哈希表、F2 重复文件、F3 无意义转换、G2 原生端序读取写成清理方案 docs/zx_low_hanging_cleanup_plan.md 并写入排期；单元素替换并入（.with 已存在，改为存量推广）；追加并取行号选 A（xs.append(v) 返回 [T[], u32]，并入 C3）；都写入到排期，由 goal 后续自己安排
 第三轮低垂果实都写成方案登记进排期：H1 模块说明符注册表改为前缀约定加例外表、H3 宿主 IntegerOverflow 伪装成 OutOfMemory 清理、H4 存量死代码检测、H5 冗余布尔写法并入 docs/zx_low_hanging_cleanup_plan.md；H2 包根别名 @/ 替代深层相对导入单独成 docs/zx_package_root_imports_plan.md，排在私有函数吸收、walk 迁移、重复文件合并之前，由 goal 后续自己安排
+Store 重新设计并改名为 State：参考 React Redux 单向数据流（对齐 redux 的设计和 api），要求业界前沿实践、最佳性能与最佳表达，推算的部分交给编译器（提供 useState setState 来使用 State 而不是传递 getter），并补齐尚未实现的特性；指针在 zray 中不存在，但提供 ref useRef 对接外部指针；提供类 react use hooks，让 zx fn 通过 hooks 调用 zray 提供的能力，并支持编写自定义 hooks；方案文档 docs/zx_state_hooks_plan.md
+State 重设计定案：API 用 createState（不用 createSlice）、createAdapter（不用 createEntityAdapter）、RX Provider（不用 Provide）；State 定义用 state.zx + createState；副作用库全部使用 use hooks，不是逐步废弃而是全部替换；位置局部状态身份按 RX Call 位置；排期实现（接在已有排期任务之后），并在相关文档添加说明修改、标明待实现
+副作用库的 use hooks 也要通过 import from 导入使用（State 类 hooks 与 API 来自 std:state，能力类 hooks 来自各自 std 模块），不做内置全局名，避免需要记忆大量内置名
+State/Hooks 方案中新增的能力 hooks（useEnv、useLogger、useRandom 及新增模块 std:random、std:log）保留，不要去掉
+ZX 生成器（generator/yield）写成独立方案 docs/zx_generators_plan.md 并排期；不引入 Go 式 go f() + channel，goroutine 伸缩性改由 std.Io 事件驱动后端候选获得

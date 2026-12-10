@@ -30,6 +30,8 @@ Call Input + optional { store setter } → computation → Output
 
 这里的“无状态”是指函数不能拥有自己的常驻变量、缓存或隐藏状态。Store 为 zray 提供显式、受控的全局共享内存状态，由 Module 声明访问范围、编译器生成具体状态代码。它跨调用和请求存活到应用结束，不属于函数自身，也不自动落盘或重启恢复。详见 [Store 设计](2026-10-05/Store设计.md)。
 
+> **待实现（2026-12-10 定案）**：[State 与 Hooks 重设计](zx_state_hooks_plan.md) 将取代本节的 Store 句柄注入：ZX 处理函数和自定义 `use*` hook 通过 `useState` / `setState` / `useSelector` / `useDispatch` 使用 State，通过 `useFs` / `useHttp` / `useProcess` / `useClock` 等能力 hooks 调用有副作用的能力（所有 hooks 与 State API 一律 `import … from` 导入：State 类来自 `std:state`，能力类来自各自 std 模块；有副作用的 std 模块不再导出裸函数），通过 `useContext` 读取 RX `<Provider>` 注入的值，通过 `ref` / `useRef` 对接外部句柄；位置局部状态（`useState(initial)` / `useReducer` / `useMemo`）以 RX `<Call>` 位置为身份，由编译器纳入 State 树管理。effect 行由编译器推断，不调用 hook 的函数由编译器担保为纯函数。在方案 S6 完成前，上述第 2、7 条与本节规则继续有效。
+
 ---
 
 ## 2. 与其他文件的职责边界

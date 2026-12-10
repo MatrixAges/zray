@@ -38,6 +38,9 @@ RX 是配置驱动的应用描述语言。
 3. Store 由 `*.store.rx` 定义，由生成的应用代码在应用生命周期内持有；更新只发布内存值，不自动落盘或重启恢复。
 4. Store 不是业务数据模型、数据库 schema、实体、DTO 或表映射。
 5. 所有 API、RPC、Socket、WebSocket 等对外接口统一由 `*.gateway.rx` 定义并自动合并。
+
+> **待实现（2026-12-10 定案）**：上述 Store 边界将由 [State 与 Hooks 重设计](zx_state_hooks_plan.md) 取代：`*.store.rx` 改为 `*.state.zx` + `createState`，Module 级 `<Store from as>` 改为 `<State from as>` 能力边界，`setter` 授权由编译器推断的读写集合取代，新增 `<Dispatch>`、`<Transaction>`、`<Provider>`。在方案 S6 完成前，本节及 §3.3 的 Store 规则继续有效。
+
 6. `app.rx` 是程序唯一的总体配置入口。
 7. 数据库能力在 `.zx` 中使用，不为数据库操作增加 `.rx` 标签。
 8. 所有外部副作用都必须是 Runtime 可识别、可限制、可观测的显式 effect。

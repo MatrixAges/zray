@@ -92,6 +92,8 @@ zig build test
 
 Store 语义以 [Store 设计](../docs/2026-10-05/Store设计.md)为准：不自动落盘或重启恢复，不把应用级共享状态改成每次调用的局部副本，不保存已释放请求内存的引用。
 
+> **待实现（2026-12-10 定案）**：Store 将重设计为 State，见 [State 与 Hooks 重设计方案](../docs/zx_state_hooks_plan.md)。实现前（方案 S6 一次性迁移完成前）继续按本文现行 Store 规则开发；对应阶段新 `stage0` 晋升前，自举源码严禁使用 `createState`、State hooks、能力 hooks、`<Provider>`、`ref` 等新语法。
+
 普通模块图按 ModuleSource.packages 中当前源码所属包的声明区分包引用与本地 RX；CLI 装载、编译库收集和项目推导必须使用同一 module_reference 分类。不能按文件存在与否切换解析方式，也不能跳过未声明的本地目标或环检查。Route.service 保留普通 RX 路径语义，不继承 Call.module 的包分类。
 
 If.on 必须是花括号布尔表达式；直属步骤为真分支，Else 可选、最多一次且位于末尾，不能独立出现。不增加 Then。布尔二分优先 If，多值匹配使用 Switch；两者共用静态 selection、作用域、收窄及所有权处理。
