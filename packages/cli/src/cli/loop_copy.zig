@@ -62,6 +62,57 @@ pub fn reportForSource(io: std.Io, backing: std.mem.Allocator, path: []const u8,
     try stderr.flush();
 }
 
+const SourceLoc = struct { path: []const u8, source: []const u8 };
+
+fn resolveSource(entry_path: []const u8, entry_source: []const u8, source_list: []const compiler.project.Source, program: zx.ir.Program, fn_index: ?u32) SourceLoc {
+    const idx = fn_index orelse return .{ .path = entry_path, .source = entry_source };
+
+    if (idx < program.functions.files.len) {
+        const target = program.functions.files[idx];
+
+        for (source_list) |src| {
+            if (std.mem.eql(u8, src.path, target)) return .{ .path = target, .source = src.original orelse src.source };
+        }
+
+        return .{ .path = target, .source = "" };
+    }
+
+    return .{ .path = entry_path, .source = entry_source };
+}
+
+fn reportProgram(allocator: std.mem.Allocator, backing: std.mem.Allocator, entry_path: []const u8, entry_source: []const u8, source_list: []const compiler.project.Source, analyzed: compiler.AnalysisResult, emit_loop_copy: bool, check_ownership: bool, stderr: *std.Io.Writer) !bool {
+    if (!emit_loop_copy and !check_ownership) return true;
+
+    const program = analyzed.value.ir;
+    var exported_ids: std.ArrayList(zx.ir.FunctionId) = .empty;
+
+    for (analyzed.public_functions) |item| if (item.id) |fn_id| try exported_ids.append(allocator, fn_id);
+
+    if (emit_loop_copy) {
+        const warnings = try compiler.loop_copy.analyze(allocator, backing, program, exported_ids.items);
+
+        for (warnings) |w| {
+            const loc = resolveSource(entry_path, entry_source, source_list, program, w.function_index);
+
+            try compiler.loop_copy.formatWarning(stderr, loc.path, loc.source, w);
+        }
+    }
+
+    if (check_ownership) {
+        const conflicts = try compiler.loop_copy.analyzeOwnershipConflicts(allocator, backing, program, exported_ids.items);
+
+        for (conflicts) |c| {
+            const loc = resolveSource(entry_path, entry_source, source_list, program, c.function_index);
+
+            try compiler.loop_copy.formatConflict(stderr, loc.path, loc.source, c);
+        }
+
+        return conflicts.len == 0;
+    }
+
+    return true;
+}
+
 fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project_path: ?[]const u8, emit_loop_copy: bool, check_ownership: bool, report_errors: bool, stderr: *std.Io.Writer) !bool {
     var arena = std.heap.ArenaAllocator.init(backing);
 
@@ -101,13 +152,25 @@ fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project
 
     defer libs.deinit();
 
-    const detected = sources.readDetectingRx(io, allocator, entry_read.source, project_opts, &parse_cache, null, &libs) catch |err| {
+    const detected: sources.Detected = if (std.mem.endsWith(u8, path, ".rx")) .{ .sources = &.{}, .has_rx = true } else sources.readDetectingRx(io, allocator, entry_read.source, project_opts, &parse_cache, null, &libs) catch |err| {
         if (report_errors) try stderr.print("{s}: import resolution failed ({s})\n", .{ path, @errorName(err) });
 
         return false;
     };
 
-    if (!detected.has_rx) project_opts.compiled_libraries = libs.libraries.items;
+    if (detected.has_rx) {
+        var prepared = (@import("rx/preparation/project.zig").run(allocator, .{ .io = io, .project = project_opts, .writer = stderr, .parse_cache = &parse_cache }) catch |err| {
+            if (report_errors) try stderr.print("{s}: check failed ({s})\n", .{ path, @errorName(err) });
+
+            return false;
+        }) orelse return false;
+
+        defer prepared.analysis.deinit();
+
+        return try reportProgram(allocator, backing, path, entry_read.source, prepared.sources, prepared.analysis, emit_loop_copy, check_ownership, stderr);
+    }
+
+    project_opts.compiled_libraries = libs.libraries.items;
 
     var analyzed = try compiler.analyzeProjectWithCache(allocator, detected.sources, project_opts, &parse_cache);
 
@@ -123,28 +186,6 @@ fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project
 
             return false;
         },
-        .ir => |program| {
-            if (!emit_loop_copy and !check_ownership) return true;
-
-            var exported_ids: std.ArrayList(zx.ir.FunctionId) = .empty;
-
-            for (analyzed.public_functions) |item| if (item.id) |fn_id| try exported_ids.append(allocator, fn_id);
-
-            if (emit_loop_copy) {
-                const warnings = try compiler.loop_copy.analyze(allocator, backing, program, exported_ids.items);
-
-                for (warnings) |warning| try compiler.loop_copy.formatWarning(stderr, path, entry_read.source, warning);
-            }
-
-            if (check_ownership) {
-                const conflicts = try compiler.loop_copy.analyzeOwnershipConflicts(allocator, backing, program, exported_ids.items);
-
-                for (conflicts) |conflict| try compiler.loop_copy.formatConflict(stderr, path, entry_read.source, conflict);
-
-                return conflicts.len == 0;
-            }
-
-            return true;
-        },
+        .ir => return try reportProgram(allocator, backing, path, entry_read.source, detected.sources, analyzed, emit_loop_copy, check_ownership, stderr),
     }
 }

@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const default_backing = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
 const compiler = @import("compiler");
 const analysis = @import("rx_analysis");
@@ -43,6 +44,49 @@ const Counts = struct {
 
 const ModuleSource = @import("rx").ModuleSource;
 pub const PartitionedModules = @import("resident/modules.zig").Partitioned;
+
+fn auditOwnership(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, exports: anytype, sources: []const compiler.project.Source) !void {
+    const raw_mode = std.c.getenv("ZXC_CHECK_OWNERSHIP") orelse return;
+    const mode = std.mem.span(raw_mode);
+
+    if (mode.len == 0 or std.mem.eql(u8, mode, "0")) return;
+
+    var exported: std.ArrayList(zx.ir.FunctionId) = .empty;
+
+    defer exported.deinit(allocator);
+
+    for (exports) |item| {
+        if (item.function) |id| try exported.append(allocator, id);
+        for (item.members) |member| if (member.id) |id| try exported.append(allocator, id);
+    }
+
+    const conflicts = try compiler.loop_copy.analyzeOwnershipConflicts(allocator, workspace, program, exported.items);
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    var src_map = std.StringHashMap([]const u8).init(allocator);
+
+    defer src_map.deinit();
+
+    for (sources) |src| try src_map.put(src.path, src.original orelse src.source);
+
+    var counts: [5]usize = .{ 0, 0, 0, 0, 0 };
+    var buf: std.Io.Writer.Allocating = .init(allocator);
+
+    defer buf.deinit();
+
+    for (conflicts) |c| {
+        counts[@intFromEnum(c.reason)] += 1;
+
+        const path = if (c.function_index) |i| if (i < program.functions.files.len) program.functions.files[i] else "<entry>" else "<entry>";
+
+        try compiler.loop_copy.formatConflict(&buf.writer, path, src_map.get(path) orelse "", c);
+    }
+
+    std.debug.print("{s}[ownership-audit] total={d} subsequent_ref={d} alias_binding={d} loop_capture={d} borrowed_input={d} shared_storage={d}\n", .{ buf.written(), conflicts.len, counts[0], counts[1], counts[2], counts[3], counts[4] });
+
+    if (std.mem.eql(u8, mode, "strict") and conflicts.len > 0) return error.OwnershipConflict;
+}
 
 /// Generates the tree for `entries` into `output`, unless it is null, and returns its summary line. Parsed modules,
 /// cached sources and the previous analysis come from `resident`, which keeps them for later requests.
@@ -107,6 +151,10 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
     }
 
     const contract = analyzed.value.contract;
+    var audit_program = contract.program;
+    audit_program.types = contract.types;
+
+    try auditOwnership(allocator, analysis_allocator, audit_program, contract.exports, inputs.sources);
 
     var library = compiler.library.Result{
         .arena = analyzed.arena,
