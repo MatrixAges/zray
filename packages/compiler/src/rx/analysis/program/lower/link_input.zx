@@ -1,31 +1,27 @@
 import type { Request as LinkingRequest } from "../linking/workflow"
-import type { BuilderState, InlineProgram } from "./model"
+import type { InlineProgram } from "./model"
 
 export type Input = {
     program: InlineProgram,
-    builder: BuilderState,
-    active: u32[],
+    base: u64,
+    base_extra: u64,
+    base_strings: u64,
     borrow_text: bool,
     copy_tag: u8
 }
 
-export type Output = LinkingRequest
+export type Output = LinkingRequest.Omit("scope")
 
 export default function (in: Input): Output {
-    const { program, builder } = in
+    const { program } = in
 
     return {
         plan: {
-            base: builder.exprs.kinds.length,
+            base: in.base,
             function_count: program.function_count,
             store_count: program.store_count
         },
         control: program.control,
-        scope: {
-            active: in.active,
-            target_names: builder.sym_text.names,
-            target_types: builder.sym_loc.types
-        },
         source: {
             names: {
                 values: program.source.names,
@@ -43,7 +39,7 @@ export default function (in: Input): Output {
             "extra",
             "strings"
         ]),
-        base_extra: builder.tail.extra.length,
-        base_strings: builder.tail.strings.length
+        base_extra: in.base_extra,
+        base_strings: in.base_strings
     }
 }

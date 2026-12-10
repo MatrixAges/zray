@@ -1,11 +1,13 @@
 import bodySource from "./body_source"
 
 import type { Output as FixpointPop } from "./fixpoint_pop"
-import type { Body } from "./model"
+import type { Bodies, VisitBody } from "./model"
 
-export type Input = FixpointPop
+export type Input = FixpointPop.Pick("popped") & {
+    functions: Bodies
+}
 
-export type Output = Body
+export type Output = VisitBody.Pick("index", "source")
 
 export default function (in: Input): Output {
     const popped = in.popped
@@ -13,19 +15,15 @@ export default function (in: Input): Output {
     if (popped != null) {
         return {
             index: popped.index,
-            source: popped.source,
-            environment: in.work.input.environment,
-            rows: in.work.rows
+            source: popped.source
         }
     }
 
     return {
         index: 0,
         source: bodySource({
-            functions: in.work.input.functions,
+            functions: in.functions,
             index: 0
-        }),
-        environment: in.work.input.environment,
-        rows: in.work.rows
+        })
     }
 }

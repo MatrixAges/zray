@@ -2,7 +2,11 @@ import bytes from "std:bytes"
 import integers from "std:integer"
 
 import type { External } from "../native/signature/model"
-import type { Request as Output, RowRequest as Input } from "./model"
+import type { Request, RowRequest } from "./model"
+
+export type Input = RowRequest.Omit("pending")
+
+export type Output = Request.Omit("pending")
 
 export default function (in: Input): Output {
     const { source, index } = in
@@ -35,7 +39,6 @@ export default function (in: Input): Output {
             "empty"
         ]),
         native_ids: in.native_ids,
-        pending: in.pending,
         path,
         key: bytes.fromText(path),
         external,

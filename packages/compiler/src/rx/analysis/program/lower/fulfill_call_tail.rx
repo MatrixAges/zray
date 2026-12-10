@@ -44,16 +44,27 @@
             fn="link_input"
             in={{
                 program: $in.call.loop_predicate,
-                builder: $ctx.push_loop_param.builder,
-                active: [
-                    $ctx.push_loop_param.symbol
-                ],
+                base: $ctx.push_loop_param.builder.exprs.kinds.length,
+                base_extra: $ctx.push_loop_param.builder.tail.extra.length,
+                base_strings: $ctx.push_loop_param.builder.tail.strings.length,
                 borrow_text: false,
                 copy_tag: $in.copy_tag
             }}
         />
 
-        <Call module="../linking/run" />
+        <Call
+            module="../linking/run"
+            in={{
+                ...$ctx.link_input,
+                scope: {
+                    active: [
+                        $ctx.push_loop_param.symbol
+                    ],
+                    target_names: $ctx.push_loop_param.builder.sym_text.names,
+                    target_types: $ctx.push_loop_param.builder.sym_loc.types
+                }
+            }}
+        />
 
         <If
             on={$ctx.run.rejected != null ||
@@ -72,60 +83,64 @@
                     }
                 }}
             />
+
+            <Else>
+                <Call
+                    fn="append_inline"
+                    in={{
+                        builder: $ctx.push_loop_param.builder,
+                        table: $in.call.loop_predicate.expressions.pick([
+                            "kinds",
+                            "types",
+                            "spans"
+                        ]),
+                        linking: $ctx.run,
+                        borrow_text: false
+                    }}
+                />
+
+                <Call
+                    module="fulfill_call_stores"
+                    in={{
+                        saved_bindings: $in.saved_bindings,
+                        call_id: $in.call_id,
+                        call: $in.call,
+                        looped: $in.link.looped,
+                        check_init: $in.link.check_initializers,
+                        getter_constants: $in.getter_constants,
+                        arg_id: $in.arg_id,
+                        loop_cp: $ctx.push_loop_param.symbol,
+                        loop_cond: $ctx.append_inline.expr_id,
+                        builder: $ctx.append_inline.builder,
+                        bindings: $in.bindings,
+                        check_initializers: $in.check_initializers
+                    }}
+                />
+
+                <Return value={$ctx.fulfill_call_stores} />
+            </Else>
         </If>
 
-        <Call
-            fn="append_inline"
-            in={{
-                builder: $ctx.push_loop_param.builder,
-                table: $in.call.loop_predicate.expressions.pick([
-                    "kinds",
-                    "types",
-                    "spans"
-                ]),
-                linking: $ctx.run,
-                borrow_text: false
-            }}
-        />
+        <Else>
+            <Call
+                module="fulfill_call_stores"
+                in={{
+                    saved_bindings: $in.saved_bindings,
+                    call_id: $in.call_id,
+                    call: $in.call,
+                    looped: $in.link.looped,
+                    check_init: $in.link.check_initializers,
+                    getter_constants: $in.getter_constants,
+                    arg_id: $in.arg_id,
+                    loop_cp: null,
+                    loop_cond: null,
+                    builder: $in.builder,
+                    bindings: $in.bindings,
+                    check_initializers: $in.check_initializers
+                }}
+            />
 
-        <Call
-            module="fulfill_call_stores"
-            in={{
-                saved_bindings: $in.saved_bindings,
-                call_id: $in.call_id,
-                call: $in.call,
-                looped: $in.link.looped,
-                check_init: $in.link.check_initializers,
-                getter_constants: $in.getter_constants,
-                arg_id: $in.arg_id,
-                loop_cp: $ctx.push_loop_param.symbol,
-                loop_cond: $ctx.append_inline.expr_id,
-                builder: $ctx.append_inline.builder,
-                bindings: $in.bindings,
-                check_initializers: $in.check_initializers
-            }}
-        />
-
-        <Return value={$ctx.fulfill_call_stores} />
+            <Return value={$ctx.fulfill_call_stores} />
+        </Else>
     </If>
-
-    <Call
-        module="fulfill_call_stores"
-        in={{
-            saved_bindings: $in.saved_bindings,
-            call_id: $in.call_id,
-            call: $in.call,
-            looped: $in.link.looped,
-            check_init: $in.link.check_initializers,
-            getter_constants: $in.getter_constants,
-            arg_id: $in.arg_id,
-            loop_cp: null,
-            loop_cond: null,
-            builder: $in.builder,
-            bindings: $in.bindings,
-            check_initializers: $in.check_initializers
-        }}
-    />
-
-    <Return value={$ctx.fulfill_call_stores} />
 </Module>

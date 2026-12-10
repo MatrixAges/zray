@@ -17,18 +17,20 @@
         <Call
             fn="publish"
             in={{
-                work: $in,
+                work: $ctx.prepare.work,
                 result: $ctx.lower
             }}
         />
 
         <Return value={$ctx.publish} />
-    </If>
 
-    <Return
-        value={{
-            ...$in,
-            state: $ctx.prepare.state
-        }}
-    />
+        <Else>
+            <Return
+                value={{
+                    ...$ctx.prepare.work,
+                    state: $ctx.prepare.state
+                }}
+            />
+        </Else>
+    </If>
 </Module>

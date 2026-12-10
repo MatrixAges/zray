@@ -32,73 +32,102 @@
         <Call
             module="fulfill_call_tail"
             in={{
-                ...$in.omit([
-                    "builder"
-                ]),
+                saved_bindings: $in.saved_bindings,
+                call_id: $in.call_id,
+                call: $in.call,
+                link: $in.link,
+                getter_constants: $in.getter_constants,
+                arg_id: $ctx.append_unit.expr_id,
+                retain_metadata: $in.retain_metadata,
+                copy_tag: $in.copy_tag,
+                borrowed_tag: $in.borrowed_tag,
                 builder: $ctx.append_unit.builder,
-                arg_id: $ctx.append_unit.expr_id
+                bindings: $in.bindings,
+                check_initializers: $in.check_initializers
             }}
         />
 
         <Return value={$ctx.fulfill_call_tail} />
+
+        <Else>
+            <Call
+                fn="link_input"
+                in={{
+                    program: $in.call.argument,
+                    base: $in.builder.exprs.kinds.length,
+                    base_extra: $in.builder.tail.extra.length,
+                    base_strings: $in.builder.tail.strings.length,
+                    borrow_text: $in.retain_metadata,
+                    copy_tag: $in.copy_tag
+                }}
+            />
+
+            <Call
+                module="../linking/run"
+                in={{
+                    ...$ctx.link_input,
+                    scope: {
+                        active: $in.bindings,
+                        target_names: $in.builder.sym_text.names,
+                        target_types: $in.builder.sym_loc.types
+                    }
+                }}
+            />
+
+            <If
+                on={$ctx.run.rejected != null ||
+                    $ctx.run.initial == null ||
+                    $ctx.run.linked == null}
+            >
+                <Return
+                    value={{
+                        builder: $in.builder,
+                        bindings: $in.bindings,
+                        check_initializers: $in.check_initializers,
+                        ctrl: {
+                            reject: true,
+                            paused: false,
+                            mapping: []
+                        }
+                    }}
+                />
+
+                <Else>
+                    <Call
+                        fn="append_inline"
+                        in={{
+                            builder: $in.builder,
+                            table: $in.call.argument.expressions.pick([
+                                "kinds",
+                                "types",
+                                "spans"
+                            ]),
+                            linking: $ctx.run,
+                            borrow_text: $in.retain_metadata
+                        }}
+                    />
+
+                    <Call
+                        module="fulfill_call_tail"
+                        in={{
+                            saved_bindings: $in.saved_bindings,
+                            call_id: $in.call_id,
+                            call: $in.call,
+                            link: $in.link,
+                            getter_constants: $in.getter_constants,
+                            arg_id: $ctx.append_inline.expr_id,
+                            retain_metadata: $in.retain_metadata,
+                            copy_tag: $in.copy_tag,
+                            borrowed_tag: $in.borrowed_tag,
+                            builder: $ctx.append_inline.builder,
+                            bindings: $in.bindings,
+                            check_initializers: $in.check_initializers
+                        }}
+                    />
+
+                    <Return value={$ctx.fulfill_call_tail} />
+                </Else>
+            </If>
+        </Else>
     </If>
-
-    <Call
-        fn="link_input"
-        in={{
-            program: $in.call.argument,
-            builder: $in.builder,
-            active: $in.bindings,
-            borrow_text: $in.retain_metadata,
-            copy_tag: $in.copy_tag
-        }}
-    />
-
-    <Call module="../linking/run" />
-
-    <If
-        on={$ctx.run.rejected != null ||
-            $ctx.run.initial == null ||
-            $ctx.run.linked == null}
-    >
-        <Return
-            value={{
-                builder: $in.builder,
-                bindings: $in.bindings,
-                check_initializers: $in.check_initializers,
-                ctrl: {
-                    reject: true,
-                    paused: false,
-                    mapping: []
-                }
-            }}
-        />
-    </If>
-
-    <Call
-        fn="append_inline"
-        in={{
-            builder: $in.builder,
-            table: $in.call.argument.expressions.pick([
-                "kinds",
-                "types",
-                "spans"
-            ]),
-            linking: $ctx.run,
-            borrow_text: $in.retain_metadata
-        }}
-    />
-
-    <Call
-        module="fulfill_call_tail"
-        in={{
-            ...$in.omit([
-                "builder"
-            ]),
-            builder: $ctx.append_inline.builder,
-            arg_id: $ctx.append_inline.expr_id
-        }}
-    />
-
-    <Return value={$ctx.fulfill_call_tail} />
 </Module>

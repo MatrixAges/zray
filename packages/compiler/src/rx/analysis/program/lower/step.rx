@@ -51,88 +51,95 @@
                 }
             }}
         />
+
+        <Else>
+            <If on={!$ctx.unpack_advance.paused}>
+                <Return
+                    value={{
+                        req: $in.req,
+                        state: {
+                            scan: $ctx.unpack_advance.scan,
+                            builder: $in.state.builder,
+                            bindings: $in.state.bindings,
+                            check_initializers: $in.state.check_initializers,
+                            ctrl: {
+                                reject: false,
+                                paused: false,
+                                mapping: []
+                            }
+                        }
+                    }}
+                />
+
+                <Else>
+                    <If on={$ctx.unpack_advance.write != null}>
+                        <Call
+                            fn="apply_write"
+                            in={{
+                                builder: $in.state.builder,
+                                bindings: $in.state.bindings,
+                                write: $ctx.unpack_advance.write,
+                                mapping: $in.state.ctrl.mapping,
+                                copy_tag: $in.req.copy_tag,
+                                borrowed_tag: $in.req.borrowed_tag
+                            }}
+                        />
+
+                        <Return
+                            value={{
+                                req: $in.req,
+                                state: {
+                                    scan: $ctx.unpack_advance.scan,
+                                    builder: $ctx.apply_write.builder,
+                                    bindings: $ctx.apply_write.bindings,
+                                    check_initializers: $in.state.check_initializers,
+                                    ctrl: {
+                                        reject: false,
+                                        paused: false,
+                                        mapping: []
+                                    }
+                                }
+                            }}
+                        />
+
+                        <Else>
+                            <Call
+                                module="fulfill"
+                                in={{
+                                    req: $in.req,
+                                    scan: $ctx.unpack_advance.scan,
+                                    outcome: $ctx.unpack_advance,
+                                    builder: $in.state.builder,
+                                    bindings: $in.state.bindings,
+                                    check_initializers: $in.state.check_initializers
+                                }}
+                            />
+
+                            <Call
+                                fn="../statements/traversal/resume_scan"
+                                in={[
+                                    $ctx.unpack_advance.scan,
+                                    $ctx.fulfill.ctrl.reply
+                                ]}
+                            />
+
+                            <Return
+                                value={{
+                                    req: $in.req,
+                                    state: {
+                                        scan: $ctx.resume_scan,
+                                        builder: $ctx.fulfill.builder,
+                                        bindings: $ctx.fulfill.bindings,
+                                        check_initializers:
+                                            $ctx.fulfill.check_initializers,
+                                        ctrl: $ctx.fulfill.ctrl
+                                    }
+                                }}
+                            />
+                        </Else>
+                    </If>
+                </Else>
+            </If>
+        </Else>
     </If>
-
-    <If on={!$ctx.unpack_advance.paused}>
-        <Return
-            value={{
-                req: $in.req,
-                state: {
-                    scan: $ctx.unpack_advance.scan,
-                    builder: $in.state.builder,
-                    bindings: $in.state.bindings,
-                    check_initializers: $in.state.check_initializers,
-                    ctrl: {
-                        reject: false,
-                        paused: false,
-                        mapping: []
-                    }
-                }
-            }}
-        />
-    </If>
-
-    <If on={$ctx.unpack_advance.write != null}>
-        <Call
-            fn="apply_write"
-            in={{
-                builder: $in.state.builder,
-                bindings: $in.state.bindings,
-                write: $ctx.unpack_advance.write,
-                mapping: $in.state.ctrl.mapping,
-                copy_tag: $in.req.copy_tag,
-                borrowed_tag: $in.req.borrowed_tag
-            }}
-        />
-
-        <Return
-            value={{
-                req: $in.req,
-                state: {
-                    scan: $ctx.unpack_advance.scan,
-                    builder: $ctx.apply_write.builder,
-                    bindings: $ctx.apply_write.bindings,
-                    check_initializers: $in.state.check_initializers,
-                    ctrl: {
-                        reject: false,
-                        paused: false,
-                        mapping: []
-                    }
-                }
-            }}
-        />
-    </If>
-
-    <Call
-        module="fulfill"
-        in={{
-            req: $in.req,
-            scan: $ctx.unpack_advance.scan,
-            outcome: $ctx.unpack_advance,
-            builder: $in.state.builder,
-            bindings: $in.state.bindings,
-            check_initializers: $in.state.check_initializers
-        }}
-    />
-
-    <Call
-        fn="../statements/traversal/resume_scan"
-        in={[
-            $ctx.unpack_advance.scan,
-            $ctx.fulfill.ctrl.reply
-        ]}
-    />
-
-    <Return
-        value={{
-            req: $in.req,
-            state: {
-                scan: $ctx.resume_scan,
-                builder: $ctx.fulfill.builder,
-                bindings: $ctx.fulfill.bindings,
-                check_initializers: $ctx.fulfill.check_initializers,
-                ctrl: $ctx.fulfill.ctrl
-            }
-        }}
-    />
 </Module>

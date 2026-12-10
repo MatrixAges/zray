@@ -9,12 +9,17 @@
         in={{
             source: $in.source,
             native_ids: $in.native_ids,
-            pending: $in.rows,
             index: $in.row
         }}
     />
 
-    <Call module="../signature/bind" />
+    <Call
+        module="../signature/bind"
+        in={{
+            ...$ctx.batch_request,
+            pending: $in.rows
+        }}
+    />
 
     <Switch on={$ctx.bind.status}>
         <Case value={Signature.Status.Reuse}>

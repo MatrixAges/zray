@@ -30,78 +30,89 @@
         />
 
         <Return value={$ctx.fulfill_value} />
+
+        <Else>
+            <If on={$in.outcome.open_case != null}>
+                <Call
+                    module="fulfill_value"
+                    in={{
+                        program: $in.req.flow.case_values[$in.outcome.open_case],
+                        task_name: null,
+                        define_task: false,
+                        borrow_text: false,
+                        copy_tag: $in.req.copy_tag,
+                        builder: $in.builder,
+                        bindings: $in.bindings,
+                        check_initializers: $in.check_initializers
+                    }}
+                />
+
+                <Return value={$ctx.fulfill_value} />
+
+                <Else>
+                    <If on={$in.outcome.prepare_call != null}>
+                        <Call
+                            fn="prepare_call"
+                            in={$in.req.calls[$in.outcome.prepare_call]}
+                        />
+
+                        <Return
+                            value={{
+                                builder: $in.builder,
+                                bindings: $in.bindings,
+                                check_initializers: $in.check_initializers,
+                                ctrl: {
+                                    reject: false,
+                                    paused: true,
+                                    reply: {
+                                        call_prepared: $ctx.prepare_call
+                                    },
+                                    mapping: []
+                                }
+                            }}
+                        />
+
+                        <Else>
+                            <If on={$in.outcome.link_call != null}>
+                                <Call fn="active_call_id" in={$in.scan} />
+
+                                <Call
+                                    module="fulfill_call"
+                                    in={{
+                                        call_id: $ctx.active_call_id.call_id,
+                                        call: $in.req.calls[$ctx.active_call_id.row],
+                                        link: $in.outcome.link_call,
+                                        constant_count: $in.outcome.constant_count,
+                                        retain_metadata: $in.req.retain_metadata,
+                                        copy_tag: $in.req.copy_tag,
+                                        borrowed_tag: $in.req.borrowed_tag,
+                                        builder: $in.builder,
+                                        bindings: $in.bindings,
+                                        check_initializers: $in.check_initializers
+                                    }}
+                                />
+
+                                <Return value={$ctx.fulfill_call} />
+
+                                <Else>
+                                    <Return
+                                        value={{
+                                            builder: $in.builder,
+                                            bindings: $in.bindings,
+                                            check_initializers: $in.check_initializers,
+                                            ctrl: {
+                                                reject: false,
+                                                paused: false,
+                                                mapping: []
+                                            }
+                                        }}
+                                    />
+                                </Else>
+                            </If>
+                        </Else>
+                    </If>
+                </Else>
+            </If>
+        </Else>
     </If>
-
-    <If on={$in.outcome.open_case != null}>
-        <Call
-            module="fulfill_value"
-            in={{
-                program: $in.req.flow.case_values[$in.outcome.open_case],
-                task_name: null,
-                define_task: false,
-                borrow_text: false,
-                copy_tag: $in.req.copy_tag,
-                builder: $in.builder,
-                bindings: $in.bindings,
-                check_initializers: $in.check_initializers
-            }}
-        />
-
-        <Return value={$ctx.fulfill_value} />
-    </If>
-
-    <If on={$in.outcome.prepare_call != null}>
-        <Call fn="prepare_call" in={$in.req.calls[$in.outcome.prepare_call]} />
-
-        <Return
-            value={{
-                builder: $in.builder,
-                bindings: $in.bindings,
-                check_initializers: $in.check_initializers,
-                ctrl: {
-                    reject: false,
-                    paused: true,
-                    reply: {
-                        call_prepared: $ctx.prepare_call
-                    },
-                    mapping: []
-                }
-            }}
-        />
-    </If>
-
-    <If on={$in.outcome.link_call != null}>
-        <Call fn="active_call_id" in={$in.scan} />
-
-        <Call
-            module="fulfill_call"
-            in={{
-                call_id: $ctx.active_call_id.call_id,
-                call: $in.req.calls[$ctx.active_call_id.row],
-                link: $in.outcome.link_call,
-                constant_count: $in.outcome.constant_count,
-                retain_metadata: $in.req.retain_metadata,
-                copy_tag: $in.req.copy_tag,
-                borrowed_tag: $in.req.borrowed_tag,
-                builder: $in.builder,
-                bindings: $in.bindings,
-                check_initializers: $in.check_initializers
-            }}
-        />
-
-        <Return value={$ctx.fulfill_call} />
-    </If>
-
-    <Return
-        value={{
-            builder: $in.builder,
-            bindings: $in.bindings,
-            check_initializers: $in.check_initializers,
-            ctrl: {
-                reject: false,
-                paused: false,
-                mapping: []
-            }
-        }}
-    />
 </Module>

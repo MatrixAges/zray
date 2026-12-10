@@ -45,7 +45,6 @@
                 mod: $in.mod,
                 input_node:
                     $ctx.flow_effect.collect.ports.inputs[$ctx.flow_effect.flow.row],
-                bindings: $ctx.flow_effect.flow.bindings,
                 state: $ctx.flow_effect.collect.state,
                 spans: $ctx.flow_effect.collect.spans,
                 nonnull: $ctx.flow_effect.flow.nonnull,
@@ -54,7 +53,18 @@
             }}
         />
 
-        <Call module="flow_eval" />
+        <Call
+            module="flow_eval"
+            in={{
+                ...$ctx.build_expr_req.omit([
+                    "env"
+                ]),
+                env: {
+                    ...$ctx.build_expr_req.env,
+                    bindings: $ctx.flow_effect.flow.bindings
+                }
+            }}
+        />
 
         <Call
             module="flow_expr"
@@ -80,14 +90,16 @@
                 req: $in.req
             }}
         />
-    </If>
 
-    <Return
-        value={{
-            collect: $ctx.flow_effect.collect,
-            flow: $ctx.flow_effect.flow,
-            mod: $in.mod,
-            req: $in.req
-        }}
-    />
+        <Else>
+            <Return
+                value={{
+                    collect: $ctx.flow_effect.collect,
+                    flow: $ctx.flow_effect.flow,
+                    mod: $in.mod,
+                    req: $in.req
+                }}
+            />
+        </Else>
+    </If>
 </Module>

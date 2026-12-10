@@ -7,6 +7,7 @@ import type { Prepared } from "../../../model"
 import type { Work as Input } from "../model"
 
 export type Output = {
+    work: Input.Omit("state"),
     state: Prepared,
     options?: Options.Omit("state")
 }
@@ -29,12 +30,14 @@ export default function (in: Input): Output {
 
     if (completed.state.diagnostic.message != "") {
         return {
+            work: work.omit(["state"]),
             state: completed.state,
             options: null
         }
     }
 
     return {
+        work: work.omit(["state"]),
         state: completed.state,
         options: {
             tuple_result: frame.tuple_result,

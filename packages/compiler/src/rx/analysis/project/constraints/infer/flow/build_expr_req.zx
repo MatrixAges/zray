@@ -1,7 +1,7 @@
 import type {
+    ExprEnv,
     ExprRequest,
-    Scalars,
-    ScopeBindings
+    Scalars
 } from "../../../../inference/expr/model"
 import type { State as GraphState } from "../../../../inference/graph/model"
 import type { CollectSpans } from "../../../../inference/graph/span_model"
@@ -10,7 +10,6 @@ import type { ExprPending, ModuleInput } from "../model"
 export type Input = {
     mod: ModuleInput,
     input_node: u32,
-    bindings: ScopeBindings,
     state: GraphState,
     spans: CollectSpans,
     nonnull: string[],
@@ -18,10 +17,12 @@ export type Input = {
     scalars: Scalars
 }
 
-export type Output = ExprRequest
+export type Output = ExprRequest.Omit("env") & {
+    env: ExprEnv.Omit("bindings")
+}
 
 export default function (in: Input): Output {
-    const { mod, input_node, bindings, state, spans, nonnull, req, scalars } = in
+    const { mod, input_node, state, spans, nonnull, req, scalars } = in
 
     return {
         env: {
@@ -29,7 +30,6 @@ export default function (in: Input): Output {
             span_offset: mod.span_offset,
             aliases: mod.aliases,
             input_node,
-            bindings,
             scalars
         },
         state,

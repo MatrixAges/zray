@@ -67,55 +67,59 @@
                     }
                 }}
             />
+
+            <Else>
+                <Call
+                    fn="append_getters"
+                    in={{
+                        builder: $ctx.getter_spec.builder.omit([
+                            "stores"
+                        ]),
+                        bindings: $in.bindings,
+                        bind: $ctx.bind
+                    }}
+                />
+
+                <Call
+                    module="fulfill_call_body"
+                    in={{
+                        saved_bindings: $ctx.append_getters.saved_bindings,
+                        call_id: $in.call_id,
+                        call: $in.call,
+                        link: $in.link,
+                        getter_constants: $ctx.append_getters.getter_constants,
+                        retain_metadata: $in.retain_metadata,
+                        copy_tag: $in.copy_tag,
+                        borrowed_tag: $in.borrowed_tag,
+                        builder: $ctx.append_getters.builder,
+                        bindings: $ctx.append_getters.bindings,
+                        check_initializers: $in.check_initializers
+                    }}
+                />
+
+                <Return value={$ctx.fulfill_call_body} />
+            </Else>
         </If>
 
-        <Call
-            fn="append_getters"
-            in={{
-                builder: $ctx.getter_spec.builder.omit([
-                    "stores"
-                ]),
-                bindings: $in.bindings,
-                bind: $ctx.bind
-            }}
-        />
+        <Else>
+            <Call
+                module="fulfill_call_body"
+                in={{
+                    saved_bindings: $in.bindings.length,
+                    call_id: $in.call_id,
+                    call: $in.call,
+                    link: $in.link,
+                    getter_constants: null,
+                    retain_metadata: $in.retain_metadata,
+                    copy_tag: $in.copy_tag,
+                    borrowed_tag: $in.borrowed_tag,
+                    builder: $in.builder,
+                    bindings: $in.bindings,
+                    check_initializers: $in.check_initializers
+                }}
+            />
 
-        <Call
-            module="fulfill_call_body"
-            in={{
-                saved_bindings: $ctx.append_getters.saved_bindings,
-                call_id: $in.call_id,
-                call: $in.call,
-                link: $in.link,
-                getter_constants: $ctx.append_getters.getter_constants,
-                retain_metadata: $in.retain_metadata,
-                copy_tag: $in.copy_tag,
-                borrowed_tag: $in.borrowed_tag,
-                builder: $ctx.append_getters.builder,
-                bindings: $ctx.append_getters.bindings,
-                check_initializers: $in.check_initializers
-            }}
-        />
-
-        <Return value={$ctx.fulfill_call_body} />
+            <Return value={$ctx.fulfill_call_body} />
+        </Else>
     </If>
-
-    <Call
-        module="fulfill_call_body"
-        in={{
-            saved_bindings: $in.bindings.length,
-            call_id: $in.call_id,
-            call: $in.call,
-            link: $in.link,
-            getter_constants: null,
-            retain_metadata: $in.retain_metadata,
-            copy_tag: $in.copy_tag,
-            borrowed_tag: $in.borrowed_tag,
-            builder: $in.builder,
-            bindings: $in.bindings,
-            check_initializers: $in.check_initializers
-        }}
-    />
-
-    <Return value={$ctx.fulfill_call_body} />
 </Module>
