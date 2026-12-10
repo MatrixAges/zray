@@ -111,19 +111,22 @@ export default function (in: Input): Output {
             })
 
             if (picked.allowed) {
+                const prev_name = state.names[picked.sym_idx]
+                const target_name = state.names[picked.src_idx]
+
                 state.restore = state.restore.push({
                     symbol: picked.symbol,
                     source: picked.source,
-                    name: picked.prev_name,
+                    name: prev_name,
                     borrowed: picked.prev_borrowed
                 })[0]
                 state.updates = state.updates.push({
                     symbol: picked.symbol,
                     source: picked.source,
-                    name: picked.target_name,
+                    name: target_name,
                     borrowed: picked.next_borrowed
                 })[0]
-                state.names[picked.sym_idx] = picked.target_name
+                state.names[picked.sym_idx] = target_name
 
                 if (picked.sym_idx < state.borrowed_symbols.length) {
                     state.borrowed_symbols[picked.sym_idx] = picked.next_borrowed

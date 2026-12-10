@@ -73,10 +73,10 @@ export default function (in: Input): Output {
         context: remaining.context,
         parameters: {
             ...parameters,
-            name: parameters.name.with(0, bytes.fromText(arena_name)),
-            value: parameters.value.with(0, address.id),
-            default_value: parameters.default_value.with(0, null),
-            comptime_parameter: parameters.comptime_parameter.with(0, false)
+            name: copy(parameters.name).with(0, bytes.fromText(arena_name)),
+            value: copy(parameters.value).with(0, address.id),
+            default_value: copy(parameters.default_value).with(0, null),
+            comptime_parameter: copy(parameters.comptime_parameter).with(0, false)
         },
         arguments: remaining.arguments
     }
