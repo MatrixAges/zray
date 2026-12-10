@@ -3862,6 +3862,175 @@ test "same-type nested container direct passthrough still reports mutating call 
     try std.testing.expect(saw_src);
 }
 
+test "temporary wrapper struct consumed by read-only callee before later mutating call does not conflict" {
+    const allocator = std.testing.allocator;
+
+    const wrap_src =
+        \\export type Input = u64[]
+        \\export type Output = { items: u64[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\    return { items: in }
+        \\}
+    ;
+    const inspect_src =
+        \\export type Input = { items: u64[] }
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.items[0] + in.items.length
+        \\}
+    ;
+    const main_src =
+        \\import inspect from "./inspect"
+        \\import wrap from "./wrap"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const xs: u64[] = [10, 20]
+        \\    const req = wrap(xs)
+        \\    const total = inspect(req)
+        \\    const [next, _] = xs.push(9)
+        \\
+        \\    return total + next.length + next[2]
+        \\}
+    ;
+
+    const conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "wrap.zx", .source = wrap_src },
+        .{ .path = "inspect.zx", .source = inspect_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    try std.testing.expectEqual(@as(usize, 0), conflicts.len);
+
+    try runEmittedModulesTest(allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "wrap.zx", .source = wrap_src },
+        .{ .path = "inspect.zx", .source = inspect_src },
+    }, expectNoWeakenInEntry,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 24), out);
+        \\}
+    );
+}
+
+test "temporary wrapper struct read after mutating call still reports ownership conflict" {
+    const allocator = std.testing.allocator;
+
+    const wrap_src =
+        \\export type Input = u64[]
+        \\export type Output = { items: u64[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\    return { items: in }
+        \\}
+    ;
+    const inspect_src =
+        \\export type Input = { items: u64[] }
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.items[0] + in.items.length
+        \\}
+    ;
+    const main_src =
+        \\import inspect from "./inspect"
+        \\import wrap from "./wrap"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const xs: u64[] = [10, 20]
+        \\    const req = wrap(xs)
+        \\    const [next, _] = xs.push(9)
+        \\    const total = inspect(req)
+        \\
+        \\    return total + next.length
+        \\}
+    ;
+
+    const conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "wrap.zx", .source = wrap_src },
+        .{ .path = "inspect.zx", .source = inspect_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    var saw_xs = false;
+
+    for (conflicts) |c| {
+        if (std.mem.eql(u8, c.target_name, "xs")) {
+            saw_xs = true;
+        }
+    }
+
+    try std.testing.expect(saw_xs);
+}
+
+test "temporary wrapper struct held by another callee across mutating call still reports ownership conflict" {
+    const allocator = std.testing.allocator;
+
+    const wrap_src =
+        \\export type Input = u64[]
+        \\export type Output = { items: u64[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\    return { items: in }
+        \\}
+    ;
+    const keep_src =
+        \\export type Input = { items: u64[] }
+        \\export type Output = { saved: u64[], tag: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    return { saved: in.items, tag: 1 }
+        \\}
+    ;
+    const main_src =
+        \\import keep from "./keep"
+        \\import wrap from "./wrap"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const xs: u64[] = [10, 20]
+        \\    const req = wrap(xs)
+        \\    const kept = keep(req)
+        \\    const [next, _] = xs.push(9)
+        \\
+        \\    return kept.saved[0] + next.length
+        \\}
+    ;
+
+    const conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "wrap.zx", .source = wrap_src },
+        .{ .path = "keep.zx", .source = keep_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    var saw_xs = false;
+
+    for (conflicts) |c| {
+        if (std.mem.eql(u8, c.target_name, "xs")) {
+            saw_xs = true;
+        }
+    }
+
+    try std.testing.expect(saw_xs);
+}
+
 comptime {
     _ = @import("loans/root.zig");
     _ = @import("reduce/root.zig");

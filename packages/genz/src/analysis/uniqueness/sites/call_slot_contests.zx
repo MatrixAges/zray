@@ -1,0 +1,192 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+
+import { shallow_edge_bit } from "../flow/body/const"
+import { Role } from "../order/model"
+import before from "./before"
+import exclusive from "./exclusive"
+import slotArgContests from "./slot_arg_contests"
+
+import type { Query } from "./model"
+
+export type Input = {
+    query: Query,
+    site: u64,
+    consumer: u64,
+    slot: u64
+}
+
+export type Output = bool
+
+/// Returns true if temporary call `in.site` holds `in.slot` into any output site that contests `in.consumer`.
+export default function (in: Input): Output {
+    const { query } = in
+
+    const sites = query.plan.sites
+    const parent = sites.parent[in.site]
+
+    if (parent == max_u32) {
+        return true
+    }
+
+    const slot_signed =
+        integers.widenSigned(integers.narrow(in.slot)) + sites.delta[in.site]
+
+    if (slot_signed < 0) {
+        return true
+    }
+
+    const call_node = integers.widen(parent)
+    const in_slot = integers.widen(integers.narrowSigned(slot_signed))
+
+    const { expressions } = query
+
+    const callee =
+        integers.widen(
+            expressions.extra[integers.widen(
+                expressions.lhs[call_node]
+            )]
+        )
+
+    if (callee >= query.held.length || callee >= query.written.length) {
+        return true
+    }
+
+    const held = query.held[callee]
+    const written = query.written[callee]
+    const out_of_range = in_slot >= held.length || in_slot >= written.length
+
+    if (out_of_range || written[in_slot]) {
+        return true
+    }
+
+    if (!held[in_slot]) {
+        return false
+    }
+
+    const ret_only =
+        callee < query.return_only.length && query.return_only[callee]
+
+    if (!ret_only || callee >= query.text_held.length) {
+        return true
+    }
+
+    const text_slots = query.text_held[callee]
+    const is_text_held = in_slot < text_slots.length && text_slots[in_slot]
+
+    if (is_text_held || callee >= query.out_held.length) {
+        return true
+    }
+
+    const matrix = query.out_held[callee]
+    const out_type = integers.widen(expressions.types[call_node])
+    const out_count = integers.widen(query.counts[out_type])
+
+    const hdr_ok = out_count >= 1 && matrix.length >= out_count + 1
+    const base_ok = hdr_ok && integers.widen(matrix[0]) == out_count + 1
+    const csr_ok = base_ok && integers.widen(matrix[out_count]) == matrix.length
+
+    if (!csr_ok) {
+        return true
+    }
+
+    const root = query.symbols + call_node
+    const first = integers.widen(query.plan.first[root])
+    const end = integers.widen(query.plan.first[root + 1])
+
+    const scope = {
+        query,
+        matrix,
+        out_count,
+        in_slot,
+        consumer: in.consumer,
+        end
+    }
+
+    return loop({
+        k: first,
+        o: 0,
+        hi: 0,
+        p: 0,
+        p_end: 0,
+        k_ready: false,
+        o_ready: false,
+        found: false
+    }, {
+        while: state => !state.found && state.k < scope.end,
+        next: state => {
+            if (!state.k_ready) {
+                const is_excl = exclusive({
+                    query: scope.query,
+                    left: scope.consumer,
+                    right: state.k
+                })
+
+                const dead_obs =
+                    !is_excl &&
+                    scope.query.plan.sites.role[state.k] == Role.observe &&
+                    before({
+                        query: scope.query,
+                        observation: state.k,
+                        consumer: scope.consumer
+                    })
+
+                if (is_excl || dead_obs) {
+                    state.k += 1
+                } else {
+                    const raw_hi =
+                        integers.widen(scope.query.plan.sites.hi[state.k])
+
+                    state.o = integers.widen(scope.query.plan.sites.lo[state.k])
+                    state.hi = raw_hi < scope.out_count ? raw_hi : scope.out_count
+                    state.k_ready = true
+                    state.o_ready = false
+                }
+            } else if (!state.o_ready) {
+                if (state.o < state.hi) {
+                    const slot_contests =
+                        scope.query.plan.sites.role[state.k] != Role.argument ||
+                        slotArgContests({
+                            query: scope.query,
+                            site: state.k,
+                            consumer: scope.consumer,
+                            slot: state.o
+                        })
+
+                    if (!slot_contests) {
+                        state.o += 1
+                    } else {
+                        state.p = integers.widen(scope.matrix[state.o])
+                        state.p_end = integers.widen(scope.matrix[state.o + 1])
+
+                        if (
+                            state.p > state.p_end ||
+                                state.p_end > scope.matrix.length
+                        ) {
+                            state.found = true
+                        } else {
+                            state.o_ready = true
+                        }
+                    }
+                } else {
+                    state.k += 1
+                    state.k_ready = false
+                }
+            } else if (state.p < state.p_end) {
+                const entry = scope.matrix[state.p]
+                const raw_slot =
+                    entry >= shallow_edge_bit ? entry - shallow_edge_bit : entry
+
+                if (integers.widen(raw_slot) == scope.in_slot) {
+                    state.found = true
+                } else {
+                    state.p += 1
+                }
+            } else {
+                state.o += 1
+                state.o_ready = false
+            }
+        },
+        return: state => state.found
+    })
+}

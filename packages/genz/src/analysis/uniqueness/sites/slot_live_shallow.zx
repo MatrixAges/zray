@@ -8,9 +8,11 @@ export type Input = {
     held: bool[][],
     written: bool[][],
     read: bool[][],
+    return_only: bool[],
     parent: u32,
     delta: i64,
-    slot: u64
+    slot: u64,
+    include_reads: bool
 }
 
 export type Output = bool
@@ -63,5 +65,20 @@ export default function (in: Input): Output {
         return true
     }
 
-    return h[target] || w[target] || r[target]
+    if (h[target] || w[target]) {
+        return true
+    }
+
+    if (!r[target]) {
+        return false
+    }
+
+    if (in.include_reads) {
+        return true
+    }
+
+    const ret_only =
+        callee < in.return_only.length && in.return_only[callee]
+
+    return !ret_only
 }

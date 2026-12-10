@@ -1,0 +1,91 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+
+import before from "./before"
+
+import type { Query } from "./model"
+
+export type Input = {
+    query: Query,
+    site: u64,
+    consumer: u64,
+    slot: u64
+}
+
+export type Output = bool
+
+/// Returns true if passing output `in.slot` as argument `in.site` can still live or write across `in.consumer`.
+export default function (in: Input): Output {
+    const { query } = in
+
+    const sites = query.plan.sites
+    const parent = sites.parent[in.site]
+
+    if (parent == max_u32) {
+        return true
+    }
+
+    const slot_signed =
+        integers.widenSigned(integers.narrow(in.slot)) + sites.delta[in.site]
+
+    if (slot_signed < 0) {
+        return true
+    }
+
+    const parent_idx = integers.widen(parent)
+
+    if (parent_idx >= query.expressions.lhs.length) {
+        return true
+    }
+
+    const lhs = integers.widen(query.expressions.lhs[parent_idx])
+
+    if (lhs >= query.expressions.extra.length) {
+        return true
+    }
+
+    const callee = integers.widen(query.expressions.extra[lhs])
+
+    const tables_ok = (
+        - callee < query.held.length
+        - and callee < query.written.length
+        - and callee < query.read.length
+    )
+
+    if (!tables_ok) {
+        return true
+    }
+
+    const h = query.held[callee]
+    const w = query.written[callee]
+    const r = query.read[callee]
+    const target = integers.widen(integers.narrowSigned(slot_signed))
+
+    const out_of_range =
+        target >= h.length || target >= w.length || target >= r.length
+
+    if (out_of_range) {
+        return true
+    }
+
+    const unused = !h[target] && !w[target] && !r[target]
+
+    if (unused) {
+        return false
+    }
+
+    const return_only =
+        callee < query.return_only.length && query.return_only[callee]
+
+    const readonly_borrow = return_only && !h[target] && !w[target]
+
+    if (readonly_borrow) {
+        return !before({
+            query,
+            observation: in.site,
+            consumer: in.consumer
+        })
+    }
+
+    return true
+}

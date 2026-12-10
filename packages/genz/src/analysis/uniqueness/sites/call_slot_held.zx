@@ -19,7 +19,8 @@ export type Input = {
     return_only: bool[],
     symbols: u64,
     call_node: u64,
-    in_slot: u64
+    in_slot: u64,
+    include_reads: bool
 }
 
 export type Output = bool
@@ -101,9 +102,11 @@ export default function (in: Input): Output {
         held: in.held,
         written: in.written,
         read: in.read,
+        return_only: in.return_only,
         matrix,
         out_count,
         in_slot: in.in_slot,
+        include_reads: in.include_reads,
         end
     }
 
@@ -120,12 +123,18 @@ export default function (in: Input): Output {
         while: state => !state.found && state.k < scope.end,
         next: state => {
             if (!state.k_ready) {
-                const raw_hi = integers.widen(scope.hi[state.k])
+                if (
+                    !scope.include_reads && scope.role[state.k] == Role.observe
+                ) {
+                    state.k += 1
+                } else {
+                    const raw_hi = integers.widen(scope.hi[state.k])
 
-                state.o = integers.widen(scope.lo[state.k])
-                state.hi = raw_hi < scope.out_count ? raw_hi : scope.out_count
-                state.k_ready = true
-                state.o_ready = false
+                    state.o = integers.widen(scope.lo[state.k])
+                    state.hi = raw_hi < scope.out_count ? raw_hi : scope.out_count
+                    state.k_ready = true
+                    state.o_ready = false
+                }
             } else if (!state.o_ready) {
                 if (state.o < state.hi) {
                     const live_out =
@@ -135,9 +144,11 @@ export default function (in: Input): Output {
                             held: scope.held,
                             written: scope.written,
                             read: scope.read,
+                            return_only: scope.return_only,
                             parent: scope.parent[state.k],
                             delta: scope.delta[state.k],
-                            slot: state.o
+                            slot: state.o,
+                            include_reads: scope.include_reads
                         })
 
                     if (!live_out) {
