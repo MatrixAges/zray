@@ -1,7 +1,7 @@
-import { Continuation } from "../flow_model"
+import extract from "./extract/init"
 import restoreBody from "./restore_body"
 
-import type { InitContinuation, InitStep } from "../flow_model"
+import type { Continuation, InitStep } from "../flow_model"
 import type { BaseInput } from "../model"
 
 export type Input = [BaseInput, Continuation]
@@ -11,10 +11,7 @@ export type Output = InitStep?
 export default function (in: Input): Output {
     const [source, continuation] = in
 
-    const matched: InitContinuation? = match continuation {
-        Continuation.Init(value) => value,
-        _ => null
-    }
+    const matched = extract(continuation)
 
     if (matched == null) {
         return null

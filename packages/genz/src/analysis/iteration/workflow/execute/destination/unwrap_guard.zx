@@ -1,7 +1,8 @@
 import restoreBody from "../continuation/restore_body"
-import { ProjectionDestination } from "../flow_model"
+import extract from "./extract/guard"
 
-import type { GuardFinish, GuardFinishState } from "../flow_model"
+import type { ProjectionDestination } from "../flow_model"
+import type { GuardFinish } from "../flow_model"
 import type { BaseInput } from "../model"
 
 export type Input = [BaseInput, ProjectionDestination]
@@ -11,10 +12,7 @@ export type Output = GuardFinish?
 export default function (in: Input): Output {
     const [source, destination] = in
 
-    const matched: GuardFinishState? = match destination {
-        ProjectionDestination.Guard(value) => value,
-        _ => null
-    }
+    const matched = extract(destination)
 
     if (matched == null) {
         return null

@@ -1,0 +1,17 @@
+import { Continuation, GuardContinuation } from "../../flow_model"
+
+import type { InitialGuardState } from "../../flow_model"
+
+export type Input = Continuation
+
+export type Output = InitialGuardState?
+
+export default function (in: Input): Output {
+    return match in {
+        Continuation.Guard(guard) => match guard {
+            GuardContinuation.Start(value) => value,
+            _ => null
+        },
+        _ => null
+    }
+}

@@ -1,7 +1,8 @@
 import restoreFinish from "../continuation/restore_finish"
-import { ProjectionDestination } from "../flow_model"
+import extract from "./extract/finish"
 
-import type { ProjectionFinish, ProjectionFinishState } from "../flow_model"
+import type { ProjectionDestination } from "../flow_model"
+import type { ProjectionFinish } from "../flow_model"
 import type { BaseInput } from "../model"
 
 export type Input = [BaseInput, ProjectionDestination]
@@ -11,10 +12,7 @@ export type Output = ProjectionFinish?
 export default function (in: Input): Output {
     const [source, destination] = in
 
-    const matched: ProjectionFinishState? = match destination {
-        ProjectionDestination.Finish(value) => value,
-        _ => null
-    }
+    const matched = extract(destination)
 
     if (matched == null) {
         return null

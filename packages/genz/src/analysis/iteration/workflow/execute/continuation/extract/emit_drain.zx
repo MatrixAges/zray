@@ -1,0 +1,17 @@
+import { Continuation, EmitContinuation } from "../../flow_model"
+
+import type { DrainState } from "../../flow_model"
+
+export type Input = Continuation
+
+export type Output = DrainState?
+
+export default function (in: Input): Output {
+    return match in {
+        Continuation.Emit(emit) => match emit {
+            EmitContinuation.Emit(value) => value,
+            _ => null
+        },
+        _ => null
+    }
+}

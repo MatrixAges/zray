@@ -9,7 +9,12 @@
         on={$ctx.enter_loop.paused ||
             $ctx.enter_loop.scan.row < $ctx.enter_loop.scan.events.length}
     >
-        <Return value={$ctx.enter_loop.outcome} />
+        <Return
+            value={{
+                ...$ctx.enter_loop.outcome,
+                scan: $ctx.enter_loop.scan
+            }}
+        />
     </If>
 
     <Call

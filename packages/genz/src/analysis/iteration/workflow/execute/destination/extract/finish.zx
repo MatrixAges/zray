@@ -1,0 +1,14 @@
+import { ProjectionDestination } from "../../flow_model"
+
+import type { ProjectionFinishState } from "../../flow_model"
+
+export type Input = ProjectionDestination
+
+export type Output = ProjectionFinishState?
+
+export default function (in: Input): Output {
+    return match in {
+        ProjectionDestination.Finish(value) => value,
+        _ => null
+    }
+}

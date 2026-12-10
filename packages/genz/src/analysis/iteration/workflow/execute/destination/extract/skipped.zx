@@ -1,0 +1,14 @@
+import { ProjectionDestination } from "../../flow_model"
+
+import type { ProjectionSkippedState } from "../../flow_model"
+
+export type Input = ProjectionDestination
+
+export type Output = ProjectionSkippedState?
+
+export default function (in: Input): Output {
+    return match in {
+        ProjectionDestination.Skipped(value) => value,
+        _ => null
+    }
+}

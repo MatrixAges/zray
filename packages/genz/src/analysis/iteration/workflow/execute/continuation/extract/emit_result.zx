@@ -1,0 +1,17 @@
+import { Continuation, EmitContinuation } from "../../flow_model"
+
+import type { AwaitResultState } from "../../flow_model"
+
+export type Input = Continuation
+
+export type Output = AwaitResultState?
+
+export default function (in: Input): Output {
+    return match in {
+        Continuation.Emit(emit) => match emit {
+            EmitContinuation.Result(value) => value,
+            _ => null
+        },
+        _ => null
+    }
+}

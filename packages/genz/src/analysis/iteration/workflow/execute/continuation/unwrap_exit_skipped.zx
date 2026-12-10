@@ -1,7 +1,7 @@
-import { Continuation, ExitContinuation } from "../flow_model"
+import extract from "./extract/exit_skipped"
 import restoreFinish from "./restore_finish"
 
-import type { FinishResult, FinishResultState } from "../flow_model"
+import type { Continuation, FinishResult } from "../flow_model"
 import type { BaseInput } from "../model"
 
 export type Input = [BaseInput, Continuation]
@@ -11,13 +11,7 @@ export type Output = FinishResult?
 export default function (in: Input): Output {
     const [source, continuation] = in
 
-    const matched: FinishResultState? = match continuation {
-        Continuation.Exit(exit) => match exit {
-            ExitContinuation.Skipped(value) => value,
-            _ => null
-        },
-        _ => null
-    }
+    const matched = extract(continuation)
 
     if (matched == null) {
         return null

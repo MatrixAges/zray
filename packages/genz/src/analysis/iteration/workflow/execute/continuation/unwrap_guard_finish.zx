@@ -1,7 +1,7 @@
-import { Continuation, GuardContinuation } from "../flow_model"
+import extract from "./extract/guard_finish"
 import restoreBody from "./restore_body"
 
-import type { GuardResult, GuardResultState } from "../flow_model"
+import type { Continuation, GuardResult } from "../flow_model"
 import type { BaseInput } from "../model"
 
 export type Input = [BaseInput, Continuation]
@@ -11,13 +11,7 @@ export type Output = GuardResult?
 export default function (in: Input): Output {
     const [source, continuation] = in
 
-    const matched: GuardResultState? = match continuation {
-        Continuation.Guard(guard) => match guard {
-            GuardContinuation.Finish(value) => value,
-            _ => null
-        },
-        _ => null
-    }
+    const matched = extract(continuation)
 
     if (matched == null) {
         return null

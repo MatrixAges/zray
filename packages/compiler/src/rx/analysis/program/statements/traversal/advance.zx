@@ -29,7 +29,6 @@ export default function (in: Input): Output {
             base_functions,
             paused: true,
             outcome: {
-                scan,
                 done: false,
                 block: 0,
                 reject: step.reject,
@@ -40,145 +39,143 @@ export default function (in: Input): Output {
                 open_case: step.open_case
             }
         }
-    } else {
-        const { effect, offset } = step
+    }
 
-        const {
-            scope,
+    const { effect, offset } = step
+
+    const {
+        scope,
+        restore,
+        bindings,
+        binding,
+        statement,
+        member,
+        case_member,
+        emit_call
+    } = effect
+
+    const {
+        control,
+        table,
+        cursors,
+        active,
+        saved,
+        events,
+        call_ids,
+        row,
+        finished_implicit
+    } = scan
+
+    const event = events[row]
+
+    const closing = match event.action {
+        Action.CloseTask => true,
+        Action.EvaluateTask => true,
+        Action.BindTask => true,
+        Action.CloseSelection => true,
+        Action.CloseCase => true,
+        _ => false
+    }
+
+    const next_saved = updateSaved({
+        saved,
+        scope,
+        closing
+    })
+
+    const appended = bindings == null ? 0 : bindings.length
+    const published = binding == null ? 0 : 1
+    const retained = restore ?? (active + appended)
+    const next_row = offset == null ? row + 1 : row
+    const next_offset = offset ?? 0
+    const next_active = retained + published
+
+    const has_binding = restore != null || binding != null || bindings != null
+    const paused = has_binding || emit_call != null
+
+    const write: HostWriteEffect? = match {
+        paused => {
             restore,
-            bindings,
             binding,
+            bindings,
+            emit_call
+        },
+        _ => null
+    }
+
+    const has_control_write =
+        statement != null || member != null || case_member != null
+
+    if (has_control_write) {
+        const applied = applyEffect({
+            table,
+            cursors,
+            layout: control.layout,
+            unit: event.block,
             statement,
             member,
-            case_member,
-            emit_call
-        } = effect
+            case_member
+        })
 
-        const {
+        const next_scan: Scan = {
+            control: {
+                ...control,
+                writer: {
+                    parallel_symbols: applied.table.parallel_symbols,
+                    cells: blockCells([
+                        applied.cursors,
+                        control.layout,
+                        event.block
+                    ])
+                }
+            },
+            table: applied.table,
+            cursors: applied.cursors,
+            active: next_active,
+            saved: next_saved,
+            events,
+            call_ids,
+            selected: event.block,
+            row: next_row,
+            offset: next_offset,
+            finished_implicit
+        }
+
+        return {
+            scan: next_scan,
+            base_functions,
+            paused,
+            outcome: {
+                done: false,
+                block: 0,
+                reject: false,
+                write
+            }
+        }
+    } else {
+        const next_scan: Scan = {
             control,
             table,
             cursors,
-            active,
-            saved,
+            active: next_active,
+            saved: next_saved,
             events,
             call_ids,
-            row,
+            selected: event.block,
+            row: next_row,
+            offset: next_offset,
             finished_implicit
-        } = scan
-
-        const event = events[row]
-
-        const closing = match event.action {
-            Action.CloseTask => true,
-            Action.EvaluateTask => true,
-            Action.BindTask => true,
-            Action.CloseSelection => true,
-            Action.CloseCase => true,
-            _ => false
         }
 
-        const next_saved = updateSaved({
-            saved,
-            scope,
-            closing
-        })
-
-        const appended = bindings == null ? 0 : bindings.length
-        const published = binding == null ? 0 : 1
-        const retained = restore ?? (active + appended)
-        const next_row = offset == null ? row + 1 : row
-        const next_offset = offset ?? 0
-        const next_active = retained + published
-
-        const has_binding = restore != null || binding != null || bindings != null
-        const paused = has_binding || emit_call != null
-
-        const write: HostWriteEffect? = match {
-            paused => {
-                restore,
-                binding,
-                bindings,
-                emit_call
-            },
-            _ => null
-        }
-
-        const has_control_write =
-            statement != null || member != null || case_member != null
-
-        if (has_control_write) {
-            const applied = applyEffect({
-                table,
-                cursors,
-                layout: control.layout,
-                unit: event.block,
-                statement,
-                member,
-                case_member
-            })
-
-            const next_scan: Scan = {
-                control: {
-                    ...control,
-                    writer: {
-                        parallel_symbols: applied.table.parallel_symbols,
-                        cells: blockCells([
-                            applied.cursors,
-                            control.layout,
-                            event.block
-                        ])
-                    }
-                },
-                table: applied.table,
-                cursors: applied.cursors,
-                active: next_active,
-                saved: next_saved,
-                events,
-                call_ids,
-                selected: event.block,
-                row: next_row,
-                offset: next_offset,
-                finished_implicit
-            }
-
-            return {
-                scan: next_scan,
-                base_functions,
-                paused,
-                outcome: {
-                    scan: next_scan,
-                    done: false,
-                    block: 0,
-                    reject: false,
-                    write
-                }
-            }
-        } else {
-            const next_scan: Scan = {
-                control,
-                table,
-                cursors,
-                active: next_active,
-                saved: next_saved,
-                events,
-                call_ids,
-                selected: event.block,
-                row: next_row,
-                offset: next_offset,
-                finished_implicit
-            }
-
-            return {
-                scan: next_scan,
-                base_functions,
-                paused,
-                outcome: {
-                    scan: next_scan,
-                    done: false,
-                    block: 0,
-                    reject: false,
-                    write
-                }
+        return {
+            scan: next_scan,
+            base_functions,
+            paused,
+            outcome: {
+                done: false,
+                block: 0,
+                reject: false,
+                write
             }
         }
     }

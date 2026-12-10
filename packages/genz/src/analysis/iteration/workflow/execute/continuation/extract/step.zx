@@ -1,0 +1,14 @@
+import { Continuation } from "../../flow_model"
+
+import type { StepContinuation } from "../../flow_model"
+
+export type Input = Continuation
+
+export type Output = StepContinuation?
+
+export default function (in: Input): Output {
+    return match in {
+        Continuation.Step(value) => value,
+        _ => null
+    }
+}

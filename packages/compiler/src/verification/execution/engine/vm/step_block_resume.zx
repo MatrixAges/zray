@@ -32,7 +32,7 @@ export default function (in: Input): Output {
             block_returns: vm.block_returns.pop()[0]
         }
 
-        const next_rets = f.returns.push({
+        const next_rets = copy(f.returns).push({
             path: f.text_a,
             value: f.val_a
         })[0]
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
     if (f.stage == 1) {
         const next_env = match f.flag {
             true => setBinding({
-                env: f.env,
+                env: copy(f.env),
                 sym: f.target,
                 val: got.value
             }),
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
 
         const next_env = loop({
             i: 0,
-            env: f.env
+            env: copy(f.env)
         }, {
             while: s => s.i < dcount,
             next: s => {
@@ -136,7 +136,7 @@ export default function (in: Input): Output {
     }
 
     if (f.active.contracts.kinds.length == 0) {
-        const next_rets = f.returns.push({
+        const next_rets = copy(f.returns).push({
             path: g.path,
             value: got.value
         })[0]
