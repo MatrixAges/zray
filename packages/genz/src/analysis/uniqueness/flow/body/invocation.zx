@@ -1,5 +1,6 @@
 import integers from "std:integer"
 
+import listType from "../../slots/list_type"
 import push from "./push"
 
 import type { State as Output, Step as Input } from "./model"
@@ -43,13 +44,20 @@ export default function (in: Input): Output {
     const has_slice =
         has_csr && row_start <= row_end && row_end <= out_values.length
 
-    const skip_expanded = !has_slice && !self && in.state.expanded[payload]
+    const shallow = !in.context.contents
+
+    const skip_expanded = (
+        - !has_slice
+        - and !self
+        - and !shallow
+        - and in.state.expanded[payload]
+    )
 
     if (skip_expanded) {
         return in.state
     }
 
-    const skip_record = has_slice || self
+    const skip_record = has_slice || self || shallow
 
     const expanded = match {
         skip_record => in.state.expanded,
@@ -79,6 +87,34 @@ export default function (in: Input): Output {
             )]
         ) + 1]
 
+    const call_type = expressions.types[payload]
+    const arg_type = expressions.types[integers.widen(argument)]
+    const call_type_idx = integers.widen(call_type)
+    const arg_type_idx = integers.widen(arg_type)
+
+    const types_in_bounds =
+        call_type_idx < body.counts.length && arg_type_idx < body.counts.length
+
+    const arg_slot_count: u32 = match {
+        types_in_bounds => body.counts[arg_type_idx],
+        _ => 0
+    }
+
+    const filter_shallow =
+        shallow &&
+        types_in_bounds &&
+        in.point.slot < body.counts[call_type_idx]
+
+    const out_list_type: u32 = match {
+        filter_shallow => listType({
+            layout: body.layout,
+            kinds: body.type_kinds,
+            type_id: call_type,
+            slot: in.point.slot
+        }),
+        _ => 0
+    }
+
     const first = body.prepared.first
     const loop_end = has_slice ? row_end : in_count
 
@@ -101,14 +137,25 @@ export default function (in: Input): Output {
                         _ => integers.narrow(state.slot)
                     }
 
-                    state.queue = push({
-                        queue: state.queue,
-                        first,
-                        point: {
-                            node: argument,
+                    const type_matches = !filter_shallow ||
+                        arg_slot >= arg_slot_count ||
+                        listType({
+                            layout: body.layout,
+                            kinds: body.type_kinds,
+                            type_id: arg_type,
                             slot: arg_slot
-                        }
-                    })
+                        }) == out_list_type
+
+                    if (type_matches) {
+                        state.queue = push({
+                            queue: state.queue,
+                            first,
+                            point: {
+                                node: argument,
+                                slot: arg_slot
+                            }
+                        })
+                    }
                 }
 
                 state.slot += 1
