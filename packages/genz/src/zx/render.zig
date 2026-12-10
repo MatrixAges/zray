@@ -20,7 +20,7 @@ pub const loop_copy = struct {
         return analyzeWithMode(allocator, workspace, program, exported, true);
     }
     pub fn analyzeOwnershipConflictsConcurrent(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, exported: []const zx.ir.FunctionId) std.mem.Allocator.Error![]Warning {
-        var analysis = try function_analysis.createRememberedConcurrent(workspace, program, exported, null);
+        var analysis = try function_analysis.createAuditConcurrent(workspace, program, exported);
 
         defer analysis.deinit();
 

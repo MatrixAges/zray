@@ -53,10 +53,12 @@ export default function (in: Input): Output {
         ])
     )
 
+    const in_place = in.in_place || fresh
+
     return {
         deferred: deferred && !fresh,
-        in_place: in.in_place || fresh,
-        transfer: in.represented && transfer,
+        in_place,
+        transfer: in_place && in.represented && transfer,
         grow: in.grow && !fresh
     }
 }

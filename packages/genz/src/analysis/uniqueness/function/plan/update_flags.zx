@@ -35,8 +35,8 @@ export default function (in: Input): Output {
 
     if (in.operation == CollectionKind.Push || in.operation == CollectionKind.Concat) {
         return match {
-            in.target.headered => frontier_flag,
-            in.target.deferred => lazy_flag,
+            in.target.headered && in.target.unique => frontier_flag,
+            in.target.deferred && in.target.unique => lazy_flag,
             _ => no_flags
         }
     }

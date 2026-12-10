@@ -4301,6 +4301,166 @@ test "Store-mutating RX helper reading unrelated input list reports zero ownersh
     try std.testing.expectEqual(@as(usize, 0), conflicts.len);
 }
 
+test "aliased struct return stays sound without zx_weaken and direct alias conflict is rejected" {
+    const allocator = std.testing.allocator;
+    const io = std.testing.io;
+
+    const make_pair_src =
+        \\export type Input = u64
+        \\
+        \\export type Output = {
+        \\    a: u64[],
+        \\    b: u64[]
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const x: u64[] = [
+        \\        in,
+        \\        2
+        \\    ]
+        \\
+        \\    return {
+        \\        a: x,
+        \\        b: x
+        \\    }
+        \\}
+    ;
+    const push_main_src =
+        \\import makePair from "./make_pair"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const r = makePair(1)
+        \\    const next = r.a.push(3)[0]
+        \\
+        \\    return next.length * 100 + next[2] * 10 + r.b.length
+        \\}
+    ;
+    const rev_main_src =
+        \\import makePair from "./make_pair"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const r = makePair(1)
+        \\    const next = r.a.reverse()[0]
+        \\
+        \\    return next[0] * 100 + r.b[0] * 10 + r.b[1]
+        \\}
+    ;
+    const direct_alias_src =
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const x: u64[] = [
+        \\        1,
+        \\        2
+        \\    ]
+        \\
+        \\    const alias = x
+        \\    const next = x.push(3)[0]
+        \\
+        \\    return next[0] + alias[0]
+        \\}
+    ;
+
+    var sink: std.Io.Writer.Discarding = .init(&.{});
+
+    const compiled = try compiler.compileProjectVerified(allocator, .{
+        .io = io,
+        .sources = &.{.{ .path = "main.zx", .source = direct_alias_src }},
+        .project = .{ .entry = "main.zx", .root_dir = "/project" },
+        .writer = &sink.writer,
+    });
+
+    defer compiled.deinit(allocator);
+
+    try std.testing.expect(compiled == .diagnostic);
+    try std.testing.expectEqual(.ownership, compiled.diagnostic.code);
+
+    const emitted_sources = [_][]const compiler.project.Source{
+        &.{
+            .{ .path = "main.zx", .source = push_main_src },
+            .{ .path = "make_pair.zx", .source = make_pair_src },
+        },
+        &.{
+            .{ .path = "main.zx", .source = rev_main_src },
+            .{ .path = "make_pair.zx", .source = make_pair_src },
+        },
+    };
+
+    try runEmittedModulesTest(allocator, emitted_sources[0], expectNoWeakenInModulesAndEntry,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 332), out);
+        \\}
+    );
+
+    try runEmittedModulesTest(allocator, emitted_sources[1], expectNoWeakenInModulesAndEntry,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 212), out);
+        \\}
+    );
+}
+
+test "shared list passed to push or concat callee stays sound without zx_weaken" {
+    const allocator = std.testing.allocator;
+
+    const main_src =
+        \\import helper from "./helper"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const xs: u64[] = [
+        \\        1,
+        \\        2,
+        \\        3
+        \\    ]
+        \\    const count = helper(xs)
+        \\
+        \\    return count * 1000 + xs[0] * 100 + xs[1] * 10 + xs[2]
+        \\}
+    ;
+    const cases = [_]struct { helper: []const u8, expected: u64 }{
+        .{ .helper = "    const next = in.push(99)[0]\n\n    return next.length\n", .expected = 4123 },
+        .{ .helper = "    const next = in.concat([99])[0]\n\n    return next.length\n", .expected = 4123 },
+    };
+
+    for (cases) |case| {
+        const helper_src = try source(allocator, "u64[]", "u64", case.helper, false);
+
+        defer allocator.free(helper_src);
+
+        const runner = try std.fmt.allocPrint(allocator,
+            \\const std = @import("std");
+            \\test "runtime output" {{
+            \\    const out = try entry.callValue(std.testing.allocator);
+            \\    try std.testing.expectEqual(@as(u64, {d}), out);
+            \\}}
+        , .{case.expected});
+
+        defer allocator.free(runner);
+
+        try runEmittedModulesTest(allocator, &.{
+            .{ .path = "main.zx", .source = main_src },
+            .{ .path = "helper.zx", .source = helper_src },
+        }, expectNoWeakenInModulesAndEntry, runner);
+    }
+}
+
 comptime {
     _ = @import("loans/root.zig");
     _ = @import("reduce/root.zig");

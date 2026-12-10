@@ -3,42 +3,6 @@
 
     <Args in={Projection.Request} out={Projection.Published} />
 
-    <Call fn="request" in={$in} />
-
-    <Call
-        module="prepare/run"
-        in={$ctx.request.omit([
-            "value",
-            "declaration_base"
-        ])}
-    />
-
-    <If on={$ctx.run != null}>
-        <Call fn="../../../../ast/rows/origin" in={$in.writer} />
-
-        <Call
-            fn="build_input"
-            in={[
-                $ctx.request,
-                $ctx.run,
-                $ctx.origin
-            ]}
-        />
-
-        <Call module="build" />
-
-        <Call
-            fn="publish_ast"
-            in={[
-                $in.writer,
-                $in.value,
-                $ctx.build
-            ]}
-        />
-
-        <Return value={$ctx.publish_ast} />
-    </If>
-
     <Call
         fn="publish_ast"
         in={[

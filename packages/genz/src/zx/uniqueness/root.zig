@@ -95,6 +95,7 @@ pub const Context = struct {
     preloaded: [3]bool = .{ false, false, false },
     replay: *Trace.Replay,
     concurrent: bool,
+    skip_demand: bool = false,
     round_memory: ?std.heap.ArenaAllocator = null,
     workers: ?Workers = null,
     rounds: ?Rounds = null,
@@ -150,15 +151,20 @@ pub const Context = struct {
 /// `exported` functions are also called from outside the program, so nothing is known about their input. A persistent
 /// `memo` carries body analyses over from earlier programs; without one, the records last for this analysis.
 pub fn analyze(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, basis: *const Basis, return_allocations: []const bool, persistent: ?*Memo) std.mem.Allocator.Error!Result {
-    return analyzeWithConcurrency(allocator, workspace, program, exported, basis, return_allocations, persistent, false);
+    return analyzeWithConcurrency(allocator, workspace, program, exported, basis, return_allocations, persistent, false, false);
 }
 
 /// All allocators must be threadsafe, including shared parents and the exclusively borrowed memo.
 pub fn analyzeConcurrent(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, basis: *const Basis, return_allocations: []const bool, persistent: ?*Memo) std.mem.Allocator.Error!Result {
-    return analyzeWithConcurrency(allocator, workspace, program, exported, basis, return_allocations, persistent, true);
+    return analyzeWithConcurrency(allocator, workspace, program, exported, basis, return_allocations, persistent, true, false);
 }
 
-fn analyzeWithConcurrency(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, basis: *const Basis, return_allocations: []const bool, persistent: ?*Memo, comptime concurrent: bool) std.mem.Allocator.Error!Result {
+/// All allocators must be threadsafe. Skips demand/growth-copy rounds for conflict-only audits.
+pub fn analyzeConcurrentSkipDemand(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, basis: *const Basis, return_allocations: []const bool) std.mem.Allocator.Error!Result {
+    return analyzeWithConcurrency(allocator, workspace, program, exported, basis, return_allocations, null, true, true);
+}
+
+fn analyzeWithConcurrency(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, basis: *const Basis, return_allocations: []const bool, persistent: ?*Memo, comptime concurrent: bool, skip_demand: bool) std.mem.Allocator.Error!Result {
     var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
     defer scratch.deinit();
@@ -190,6 +196,7 @@ fn analyzeWithConcurrency(allocator: std.mem.Allocator, workspace: std.mem.Alloc
         },
         .replay = &replay,
         .concurrent = concurrent,
+        .skip_demand = skip_demand,
     };
 
     defer replay.deinit();

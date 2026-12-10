@@ -368,46 +368,65 @@ const Host = struct {
                 host.scope.active = host.step_arenas[host.step_slot].allocator();
                 const batch_arena = &host.batch_arenas[host.step_slot];
                 const batch_alloc = batch_arena.allocator();
-                const batch_out = try round.visitBatch(ctx, effect.kind.?, batch_arena, bodies);
 
-                switch (batch_out) {
-                    .plans => |plans| {
-                        const feedbacks = try batch_alloc.alloc(Feedback, plans.len);
+                if (ctx.skip_demand and effect.kind.? == .Demand) {
+                    const feedbacks = try batch_alloc.alloc(Feedback, bodies.len);
 
-                        for (plans, 0..) |item, idx| {
-                            const stored = try batch_alloc.create(Round.Function.Plan);
-                            stored.* = item.plan;
+                    for (bodies, feedbacks) |body, *fb| {
+                        fb.* = .{
+                            .body = body,
+                            .changed = &.{},
+                            .changed_inputs = &.{},
+                            .changed_outputs = &.{},
+                            .levels = &.{},
+                            .grew = false,
+                            .plan = null,
+                        };
+                    }
 
-                            feedbacks[idx] = .{
-                                .body = item.body,
-                                .changed = &.{},
-                                .changed_inputs = &.{},
-                                .changed_outputs = &.{},
-                                .levels = &.{},
-                                .grew = false,
-                                .plan = std.mem.asBytes(stored),
-                            };
-                        }
+                    next.feedbacks = feedbacks;
+                } else {
+                    const batch_out = try round.visitBatch(ctx, effect.kind.?, batch_arena, bodies);
 
-                        next.feedbacks = feedbacks;
-                    },
-                    .items => |items| {
-                        const feedbacks = try batch_alloc.alloc(Feedback, items.len);
+                    switch (batch_out) {
+                        .plans => |plans| {
+                            const feedbacks = try batch_alloc.alloc(Feedback, plans.len);
 
-                        for (items, 0..) |item, idx| {
-                            feedbacks[idx] = .{
-                                .body = item.body,
-                                .changed = item.changed,
-                                .changed_inputs = item.changed_inputs,
-                                .changed_outputs = item.changed_outputs,
-                                .levels = std.mem.sliceAsBytes(item.levels),
-                                .grew = item.grew,
-                                .plan = null,
-                            };
-                        }
+                            for (plans, 0..) |item, idx| {
+                                const stored = try batch_alloc.create(Round.Function.Plan);
+                                stored.* = item.plan;
 
-                        next.feedbacks = feedbacks;
-                    },
+                                feedbacks[idx] = .{
+                                    .body = item.body,
+                                    .changed = &.{},
+                                    .changed_inputs = &.{},
+                                    .changed_outputs = &.{},
+                                    .levels = &.{},
+                                    .grew = false,
+                                    .plan = std.mem.asBytes(stored),
+                                };
+                            }
+
+                            next.feedbacks = feedbacks;
+                        },
+                        .items => |items| {
+                            const feedbacks = try batch_alloc.alloc(Feedback, items.len);
+
+                            for (items, 0..) |item, idx| {
+                                feedbacks[idx] = .{
+                                    .body = item.body,
+                                    .changed = item.changed,
+                                    .changed_inputs = item.changed_inputs,
+                                    .changed_outputs = item.changed_outputs,
+                                    .levels = std.mem.sliceAsBytes(item.levels),
+                                    .grew = item.grew,
+                                    .plan = null,
+                                };
+                            }
+
+                            next.feedbacks = feedbacks;
+                        },
+                    }
                 }
 
                 next.following = ctx.replay.trace != null;

@@ -86,8 +86,8 @@ flowchart TD
         - [x] 对纯只读且不将引用逃逸到返回值的入参或结构体字段，在函数执行期按 `*const` 临时借用且不发射 `zx_weaken`，返回后调用方保持 `.cap > 0` 独占权（避免大结构体跨调用污染无关兄弟字段）
         - [x] 在 `last-use`（源绑定后续不再使用）场景下对解构、对象展开与 RX `.omit([...])` 自动执行字段级 Move / Detach，消除手工“单 ZX 剥离”胶水与 RX `.omit()` 别名导致的内存暴涨
     - [ ] **机制 2（Step B 终局严格禁中间态）：显式复制语法 `copy(expr)` + 隐式 COW 共享中间态编译期硬报错（OWNS: `packages/compiler/src/{zx/frontend,zx/analysis,rx}`, `packages/genz/src/analysis/`）**
-        - [ ] 引入显式复制语法 `copy(expr)`（标量继续自动按值传递，聚合值需要独立副本时必须显式写 `copy(...)`；跨调用内存级共享统一走 `<Store>`）
-        - [ ] 先清零全仓伪共享并将极少数真实快照点显式标出为 `copy(...)`，随后**将任何隐式 COW 共享中间态升级为编译器硬报错**并彻底退役 `zx_weaken` 与隐式 COW 路径
+        - [x] 引入显式复制语法 `copy(expr)`（标量继续自动按值传递，聚合值需要独立副本时必须显式写 `copy(...)`；跨调用内存级共享统一走 `<Store>`）
+        - [ ] 先清零全仓伪共享并将极少数真实快照点显式标出为 `copy(...)`，随后**将任何隐式 COW 共享中间态升级为编译器硬报错**并彻底退役 `zx_weaken` 与隐式 COW 路径（已完成全仓 6 清单 `total=0`、默认编译硬报错、`zx_weaken` 全面退役归零及固定点 `stage0` 晋升；仅余 `qualify.zx` 跨调用非唯一返回值与同字面量多字段别名 `{ a: x, b: x }` 静态拦截收紧待补齐）
     - [ ] **机制 3：循环迭代级未逃逸临时 `scratch` Arena 自动 `rewind` 回收（OWNS: `packages/genz/src/analysis/{iteration,statements,expressions}`, `packages/core/src/memory/arena.zig`）**
         - [ ] 结合逃逸分析识别未逃逸出单次 `loop` / `<Loop>` 迭代的临时数组、字符串拼接与中间集合（含循环内显式 `copy` 产生的临时值），自动路由至循环局部 `scratch` Arena 并在每轮迭代末尾调用 `rewindRetainingCapacity` 复用内存
     - [x] **机制 4：精准编译期冲突错误诊断（OWNS: `packages/genz/src/analysis/loop_copy`, `packages/compiler/src/`, `packages/cli/src/cli/lint`）**
