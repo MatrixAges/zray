@@ -37,13 +37,15 @@ export default function (in: Input): Output {
                     CollectionKind.SetHas => false,
                     _ => true
                 },
-                ExpressionKind.Transform =>
-                    decodeTransformKind(
-                        expressions.extra[integers.widen(
-                            expressions.lhs[row]
-                        )]
-                    ) ==
-                    TransformKind.Map,
+                ExpressionKind.Transform => match decodeTransformKind(
+                    expressions.extra[integers.widen(
+                        expressions.lhs[row]
+                    )]
+                ) {
+                    TransformKind.Map => true,
+                    TransformKind.Filter => true,
+                    _ => false
+                },
                 ExpressionKind.Template => expressions.rhs[row] != 0,
                 ExpressionKind.List => expressions.rhs[row] != 0,
                 ExpressionKind.Unary =>
@@ -76,7 +78,30 @@ export default function (in: Input): Output {
                         )]
                 )
 
-                if (transform_kind == TransformKind.Map) {
+                if (
+                    transform_kind == TransformKind.Map ||
+                        transform_kind == TransformKind.Filter
+                ) {
+                    state.has_candidate = true
+                }
+            } else if (kind == ExpressionKind.ListOperation) {
+                const op_kind = decodeCollectionKind(
+                    state.expressions
+                        .extra[integers.widen(
+                            state.expressions.lhs[state.row]
+                        )]
+                )
+
+                const eligible = match op_kind {
+                    CollectionKind.Push => true,
+                    CollectionKind.Concat => true,
+                    CollectionKind.Sort => true,
+                    CollectionKind.Reverse => true,
+                    CollectionKind.Splice => true,
+                    _ => false
+                }
+
+                if (eligible) {
                     state.has_candidate = true
                 }
             } else if (kind == ExpressionKind.Template || kind == ExpressionKind.List) {

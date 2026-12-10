@@ -1,8 +1,10 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import {
+    CollectionKind,
     ExpressionKind,
     TransformKind,
     UnaryOperator
@@ -61,12 +63,28 @@ export default function (in: Input): Output {
             pure,
             expressions.extra[integers.widen(expressions.lhs[row])]
         ]),
-        ExpressionKind.Transform =>
-            decodeTransformKind(
+        ExpressionKind.Transform => match decodeTransformKind(
+            expressions.extra[integers.widen(
+                expressions.lhs[row]
+            )]
+        ) {
+            TransformKind.Map => true,
+            TransformKind.Filter => true,
+            _ => false
+        },
+        ExpressionKind.ListOperation =>
+            repetition != max_u32 && match decodeCollectionKind(
                 expressions.extra[integers.widen(
                     expressions.lhs[row]
                 )]
-            ) == TransformKind.Map,
+            ) {
+                CollectionKind.Push => true,
+                CollectionKind.Concat => true,
+                CollectionKind.Sort => true,
+                CollectionKind.Reverse => true,
+                CollectionKind.Splice => true,
+                _ => false
+            },
         ExpressionKind.Template => match {
             repetition == max_u32 => false,
             expressions.rhs[row] > 1 => true,

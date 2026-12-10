@@ -4,15 +4,16 @@ import integer from "../../../ast/context/integer"
 import { ExpressionsBinaryOperator as Op } from "../../../printer/model/expressions"
 
 import type { Node as Output } from "../../../ast/context/model"
-import type { State } from "./model"
 
 export type Input = {
-    source: State,
+    push: bool,
+    added: u32,
+    original: u32,
     value: Output
 }
 
 export default function (in: Input): Output {
-    if (in.source.source.push) {
+    if (in.push) {
         return in.value
     }
 
@@ -24,14 +25,14 @@ export default function (in: Input): Output {
     const empty = binary({
         state: zero.state,
         operator: Op.Equal,
-        left: in.source.added,
+        left: in.added,
         right: zero.id
     })
 
     return conditional({
         state: empty.state,
         condition: empty.id,
-        yes: in.source.source.value,
+        yes: in.original,
         no: in.value.id
     })
 }

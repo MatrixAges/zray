@@ -15,17 +15,19 @@ export default function (in: Input): Output {
 
     const exclusive = Operation.ReserveExclusive
     const reserve = Operation.Reserve
-    const operation = source.selected ? exclusive : reserve
+    const exclusive_mode = source.selected && source.scratch == null
+    const operation = exclusive_mode ? exclusive : reserve
 
     return {
         source: {
             operation,
             element: source.element,
-            value: source.selected ? source.value : source.items,
+            value: exclusive_mode ? source.value : source.items,
             count: in.count,
             minimum: source.minimum ?? zero.id,
             flag: !source.detached,
             shared: source.shared,
+            scratch: source.scratch,
             capture: context.source.capture,
             expression_base: context.source.expression_base,
             statement_base: context.source.statement_base,
@@ -35,6 +37,6 @@ export default function (in: Input): Output {
         body: empty({}),
         arguments: [],
         callee: 0,
-        root: source.selected ? source.value : source.items
+        root: exclusive_mode ? source.value : source.items
     }
 }

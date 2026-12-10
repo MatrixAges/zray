@@ -4945,6 +4945,264 @@ test "internally aliased multi-slot return conflicts are rejected with zero fals
     }
 }
 
+fn checkEscapingPushAndFilterSplit(bundle: *const compiler.zig.ModuleBundle) !void {
+    try checkNonStoreIterationScratch(bundle);
+
+    errdefer std.debug.print("--- unexpected push/filter escape split in entry ---\n{s}\n", .{bundle.entry.source});
+
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_allocator,") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "allocator,") != null);
+}
+
+const counting_allocator_prefix =
+    \\const std = @import("std");
+    \\const CountingAllocator = struct {
+    \\    child: std.mem.Allocator,
+    \\    live_bytes: usize = 0,
+    \\    peak_live_bytes: usize = 0,
+    \\    total_alloc_bytes: usize = 0,
+    \\    fn allocator(self: *CountingAllocator) std.mem.Allocator {
+    \\        return .{ .ptr = self, .vtable = &.{ .alloc = alloc, .resize = resize, .remap = remap, .free = free } };
+    \\    }
+    \\    fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
+    \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+    \\        const ptr = self.child.rawAlloc(len, alignment, ret_addr) orelse return null;
+    \\        self.live_bytes += len;
+    \\        self.total_alloc_bytes += len;
+    \\        if (self.live_bytes > self.peak_live_bytes) self.peak_live_bytes = self.live_bytes;
+    \\        return ptr;
+    \\    }
+    \\    fn resize(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) bool {
+    \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+    \\        if (!self.child.rawResize(buf, alignment, new_len, ret_addr)) return false;
+    \\        if (new_len >= buf.len) {
+    \\            const delta = new_len - buf.len;
+    \\            self.live_bytes += delta;
+    \\            self.total_alloc_bytes += delta;
+    \\            if (self.live_bytes > self.peak_live_bytes) self.peak_live_bytes = self.live_bytes;
+    \\        } else {
+    \\            self.live_bytes -= buf.len - new_len;
+    \\        }
+    \\        return true;
+    \\    }
+    \\    fn remap(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) ?[*]u8 {
+    \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+    \\        const ptr = self.child.rawRemap(buf, alignment, new_len, ret_addr) orelse return null;
+    \\        if (new_len >= buf.len) {
+    \\            const delta = new_len - buf.len;
+    \\            self.live_bytes += delta;
+    \\            self.total_alloc_bytes += delta;
+    \\            if (self.live_bytes > self.peak_live_bytes) self.peak_live_bytes = self.live_bytes;
+    \\        } else {
+    \\            self.live_bytes -= buf.len - new_len;
+    \\        }
+    \\        return ptr;
+    \\    }
+    \\    fn free(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
+    \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+    \\        self.live_bytes -= buf.len;
+    \\        self.child.rawFree(buf, alignment, ret_addr);
+    \\    }
+    \\};
+;
+
+test "non-store loop scratch arena reuses O(1) memory for non-escaping push and concat" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  return loop({ i: 0, total: 0 }, {
+        \\    while: s => s.i < 500,
+        \\    next: s => {
+        \\      const a: u64[] = [1, 2]
+        \\      const p = a.push(s.i)[0]
+        \\      const q = [s.i, 2].push(3)[0]
+        \\      const c = q.concat([4, 5])[0]
+        \\      s.total += p[2] + c[0] + c[4]
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.total
+        \\  })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, checkNonStoreIterationScratch, counting_allocator_prefix ++
+        \\
+        \\test "runtime O(1) push and concat iteration reuse" {
+        \\    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    const out = try entry.callRawValue(counting.allocator());
+        \\    try std.testing.expectEqual(@as(u64, 252000), out);
+        \\    try std.testing.expect(counting.peak_live_bytes <= 16 * 1024);
+        \\    try std.testing.expect(counting.total_alloc_bytes <= 16 * 1024);
+        \\}
+    );
+}
+
+test "non-store loop scratch arena reuses O(1) memory for non-escaping reverse, sort, and splice" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  return loop({ i: 0, total: 0 }, {
+        \\    while: s => s.i < 500,
+        \\    next: s => {
+        \\      const a: u64[] = [s.i + 3, s.i + 1, s.i + 2]
+        \\      const r = a.reverse()[0]
+        \\      const sorted = r.sort()[0]
+        \\      const [sp, rem] = sorted.splice(1, 1, [s.i + 10])
+        \\      s.total += sp[0] + sp[1] + sp[2] + rem[0]
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.total
+        \\  })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, checkNonStoreIterationScratch, counting_allocator_prefix ++
+        \\
+        \\test "runtime O(1) reverse sort splice iteration reuse" {
+        \\    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    const out = try entry.callRawValue(counting.allocator());
+        \\    try std.testing.expectEqual(@as(u64, 507000), out);
+        \\    try std.testing.expect(counting.peak_live_bytes <= 16 * 1024);
+        \\    try std.testing.expect(counting.total_alloc_bytes <= 16 * 1024);
+        \\}
+    );
+}
+
+test "non-store loop scratch arena reuses O(1) memory for non-escaping filter" {
+    const filter_above_src =
+        \\export type Input = {
+        \\  base: u64[],
+        \\  threshold: u64
+        \\}
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\  const [filtered, _] = in.base.filter(x => x > in.threshold)
+        \\  return filtered
+        \\}
+    ;
+    const main_src =
+        \\import filterAbove from "./filter_above"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const base: u64[] = [1, 2, 3, 4]
+        \\  return loop({ base, i: 0, total: 0 }, {
+        \\    while: s => s.i < 500,
+        \\    next: s => {
+        \\      const filtered = filterAbove({ base: s.base, threshold: s.i % 3 })
+        \\      s.total += filtered.length + filtered[0]
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.total
+        \\  })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "filter_above.zx", .source = filter_above_src },
+    }, checkNonStoreIterationScratch, counting_allocator_prefix ++
+        \\
+        \\test "runtime O(1) filter iteration reuse" {
+        \\    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    const out = try entry.callRawValue(counting.allocator());
+        \\    try std.testing.expectEqual(@as(u64, 2500), out);
+        \\    try std.testing.expect(counting.peak_live_bytes <= 16 * 1024);
+        \\    try std.testing.expect(counting.total_alloc_bytes <= 16 * 1024);
+        \\}
+    );
+}
+
+test "scratch loop list operation and filter passed to mutating callee never free arena memory on durable allocator" {
+    const grow_sum_src =
+        \\export type Input = u64[]
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const [grown, _] = in.push(99)
+        \\  return grown[0] + grown.length
+        \\}
+    ;
+    const main_src =
+        \\import growSum from "./grow_sum"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  return loop({ i: 0, total: 0 }, {
+        \\    while: s => s.i < 200,
+        \\    next: s => {
+        \\      const pushed = [s.i, 2].push(3)[0]
+        \\      const rev = [s.i, 5].reverse()[0]
+        \\      const base: u64[] = [1, 2, 3, 4]
+        \\      const filt = base.filter(x => x > 2)[0]
+        \\      s.total += growSum(pushed) + growSum(rev) + growSum(filt)
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.total
+        \\  })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "grow_sum.zx", .source = grow_sum_src },
+    }, checkNonStoreIterationScratch,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 23500), out);
+        \\}
+    );
+}
+
+test "loop scratch arena keeps escaping push and filter in durable allocator" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const empty_list: u64[] = []
+        \\  return loop({ i: 0, total: 0, acc: empty_list, saved: empty_list }, {
+        \\    while: s => s.i < 50,
+        \\    next: s => {
+        \\      const tmp = [s.i, 1].push(2)[0]
+        \\      s.total += tmp[0] + tmp[2]
+        \\      s.acc = s.acc.push(s.i)[0]
+        \\      if (s.i == 10) {
+        \\        const src: u64[] = [s.i, 100, 200]
+        \\        s.saved = src.filter(x => x >= 100)[0]
+        \\      }
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.total + s.acc.length + s.acc[49] + s.saved.length + s.saved[0] + s.saved[1]
+        \\  })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, checkEscapingPushAndFilterSplit,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 1726), out);
+        \\}
+    );
+}
+
 comptime {
     _ = @import("loans/root.zig");
     _ = @import("reduce/root.zig");

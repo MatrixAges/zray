@@ -4,7 +4,7 @@ import bind from "../../../ast/body/bind"
 import call from "../../../ast/context/call"
 import field from "../../../ast/context/field"
 import identifier from "../../../ast/context/identifier"
-import { allocator_name } from "../../construction/const"
+import resultOwner from "../../allocator/result_owner"
 import { allocate_member } from "../const"
 
 import type { State as Input, State as Output } from "./model"
@@ -12,7 +12,7 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const allocator = identifier({
         state: in.context,
-        name: bytes.fromText(allocator_name)
+        name: bytes.fromText(resultOwner(in.source.scratch))
     })
 
     const target = field({

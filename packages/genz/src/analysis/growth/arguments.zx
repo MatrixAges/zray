@@ -5,7 +5,7 @@ import boolean from "../../ast/context/boolean"
 import field from "../../ast/context/field"
 import identifier from "../../ast/context/identifier"
 import integer from "../../ast/context/integer"
-import { allocator_name } from "../construction/const"
+import resultOwner from "../allocator/result_owner"
 import { length_member } from "../intrinsics/index/const"
 import { Operation } from "./const"
 
@@ -16,7 +16,7 @@ export default function (in: Input): Output {
 
     const allocator = identifier({
         state: in.context,
-        name: bytes.fromText(allocator_name)
+        name: bytes.fromText(resultOwner(source.scratch))
     })
 
     const renewing = source.operation == Operation.Renew ||

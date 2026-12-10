@@ -10,6 +10,7 @@ export type Input = {
     ast: Ast,
     result_type: u32,
     result_selected: bool,
+    owned?: bool,
     start: u32,
     count: u32,
     value: u32
@@ -25,7 +26,8 @@ export default function (in: Input): Output {
         writer: ast.writer,
         type_id: in.result_type,
         selected: in.result_selected,
-        value: in.value
+        value: in.value,
+        owned: in.owned
     })
 
     const span = (integers.widen(in.start) * word_radix) + integers.widen(in.count)

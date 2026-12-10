@@ -75,6 +75,18 @@ export default function (in: Input): Output {
             _ => Use.Borrow
         },
         ExpressionKind.ListOperation => match {
+            region != max_u32 && match decodeCollectionKind(
+                table.extra[integers.widen(
+                    table.lhs[row]
+                )]
+            ) {
+                CollectionKind.Push => true,
+                CollectionKind.Concat => true,
+                CollectionKind.Sort => true,
+                CollectionKind.Reverse => true,
+                CollectionKind.Splice => true,
+                _ => false
+            } => Use.Borrow,
             table.extra[integers.widen(table.lhs[row]) + 1] != child => Use.Escape,
             match decodeCollectionKind(
                 table.extra[integers.widen(

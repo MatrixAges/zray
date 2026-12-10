@@ -7,8 +7,9 @@ import identifier from "../../../ast/context/identifier"
 import branch from "../../../ast/statements/branch"
 import empty from "../../../ast/statements/empty"
 import { StatementsKind } from "../../../printer/model/statements"
+import resultOwner from "../../allocator/result_owner"
 import { append_member } from "../../iteration/mutation/const"
-import { allocator_name, transfer_member } from "../../iteration/transfer/const"
+import { transfer_member } from "../../iteration/transfer/const"
 
 import type { Body as Input, Update as Output } from "./model"
 
@@ -28,7 +29,7 @@ export default function (in: Input): Output {
 
     const allocator = identifier({
         state: append.state,
-        name: bytes.fromText(allocator_name)
+        name: bytes.fromText(resultOwner(source.scratch))
     })
 
     const write = call({
