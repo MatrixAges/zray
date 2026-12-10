@@ -1,0 +1,84 @@
+import integers from "std:integer"
+
+import { Operator } from "../../../../frontend/parser/expressions/prepare/model"
+import { ExprKind } from "../../../../frontend/parser/expressions/state/model"
+
+import type { ExprTree } from "../../../../frontend/parser/expressions/state/model"
+
+export type Input = {
+    tree: ExprTree,
+    node: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const pending: u64[] = [in.node]
+
+    return loop({
+        tree: in.tree,
+        pending,
+        untyped: true
+    }, {
+        while: current => current.untyped && current.pending.length > 0,
+        next: current => {
+            const id = current.pending[current.pending.length - 1]
+            current.pending = current.pending.pop()[0]
+
+            const node = current.tree.nodes[id]
+
+            if (node.kind == ExprKind.Number) {
+                current.untyped = true
+            } else if (node.kind == ExprKind.Unary && node.flag) {
+                current.pending = current.pending.push(node.first)[0]
+            } else if (node.kind == ExprKind.Binary) {
+                const arithmetic = match node.operator {
+                    Operator.Add => true,
+                    Operator.Subtract => true,
+                    Operator.Multiply => true,
+                    Operator.Divide => true,
+                    Operator.Remainder => true,
+                    _ => false
+                }
+
+                if (arithmetic) {
+                    current.pending =
+                        current.pending.push(node.first)[0].push(node.second)[0]
+                } else {
+                    current.untyped = false
+                }
+            } else if (node.kind == ExprKind.Conditional) {
+                current.pending =
+                    current.pending.push(node.second)[0].push(node.third)[0]
+            } else if (node.kind == ExprKind.Match) {
+                const arms = loop({
+                    tree: current.tree,
+                    head: node.head,
+                    count: node.count,
+                    index: 0,
+                    pending: current.pending.push(node.second)[0]
+                }, {
+                    while: inner => inner.index < inner.count,
+                    next: inner => {
+                        const arm = inner.tree
+                            .arms[
+                                integers.widen(
+                                    inner.tree
+                                        .extra_data[inner.head + inner.index]
+                                )
+                            ]
+
+                        inner.pending = inner.pending.push(arm.result)[0]
+                        inner.index += 1
+                    },
+                    return: inner => inner.pending
+                })
+
+                current.pending = arms
+            } else {
+                current.untyped = false
+            }
+        },
+        return: current => current.untyped
+    })
+}

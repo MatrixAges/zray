@@ -1,7 +1,7 @@
 # Self-Hosting & Carbon Rectification Execution Handoff
 
-> **Updated**: 2026-12-10 (after Wave 264 = **Integer Widening W1 (`docs/zx_integer_widening_plan.md` Phase 1 coercion widening)**: added single truth source `core/type_table/widens` (`source_packages.zig`), `UnaryOperator.Widen` + IR payload/rule validation (`ir_version 39->40`, fingerprint `v101->v102`), coercion `Widen` before `Some`, constant folding, verification VM, hardware `Extend`, and structured genz `@as(T, x)` AST lowering (`widen_result.zx`) [`PROD_ZIG +5/-3 NET=+2`, `SEED_NET=0`, `unref=0`]; `w264-stage1` `smoke_stage1.py` **`10.55s / 292MB / 10.83MB`** [`STAGE1_SMOKE=PASS`]; `packages/test` `test-integer-widening` + `test-ergonomics` + `ownership-contracts` + `loop-string-copy` + `map-set` + `rx-state-app`, `packages/compiler` `test-rx test`, `packages/cli` `test test-stores`, and `packages/pkgs` all passed)
-> **Promoted Stage0 Generator**: `.zig-cache/verification-tmp/w259-stage3/bin/zxc-bootstrap` (`w259-stage3`, `10.75 MB`, SHA-256 `e134f1d689d614c8c1d7d58fc7d5fbd322a4b71300837331ce87f414c91508d9`, 4-stage `stage2 == stage3 == stage4` fixpoint verified; `w264-stage1` at `.zig-cache/verification-tmp/w264-stage1/bin/zxc-bootstrap`)
+> **Updated**: 2026-12-10 (after Wave 265 = **Integer Widening W2 (`docs/zx_integer_widening_plan.md` Phase 2 symmetric binary peer widening + narrowing diagnostics)**: added `integer_mismatch.zx` actionable narrowing/signedness hints across `coerce.zx` & `operators/binary.zx`, `untyped_number.zx` literal-tree preservation + peer mode in `operators/right.zx` / `traversal/binary.zx`, chained LHS fix in `hints/binary.zx`, and symmetric `UnaryOperator.Widen` insertion in `operators/binary.zx` [`PROD_ZIG +0/-0 NET=+0`, `SEED_NET=0`, `unref=0`]; `w265-stage1` `smoke_stage1.py` **`10.43s / 292MB / 10.81MB`** [`STAGE1_SMOKE=PASS`]; `packages/test` `test-integer-widening` + `test-ergonomics` + `ownership-contracts` + `loop-string-copy` + `map-set` + `rx-state-app`, `packages/compiler` `test-rx test`, `packages/cli` `test test-stores`, and `packages/pkgs` all passed)
+> **Promoted Stage0 Generator**: `.zig-cache/verification-tmp/w259-stage3/bin/zxc-bootstrap` (`w259-stage3`, `10.75 MB`, SHA-256 `e134f1d689d614c8c1d7d58fc7d5fbd322a4b71300837331ce87f414c91508d9`, 4-stage `stage2 == stage3 == stage4` fixpoint verified; `w265-stage1` at `.zig-cache/verification-tmp/w265-stage1/bin/zxc-bootstrap`)
 > **Execution Mode**: `CODEX_DELEGATION=off` (Antigravity native coordinator + bounded verification via `scripts/run_bounded.py`; manually started `/goal` session has no 45–60m / 120m / 4-compaction / 1200-step limits and must NOT call `relay_goal_session.py`).
 
 ## 1. Current Completion State
@@ -48,21 +48,20 @@
     - Checked `[x]` in `SH2-E`: `packages/genz/src/zx/{loop_copy,string_append,map_runtime}.zig`.
     - Checked `[x]` in `SH4-D` & `SH4-E`: `packages/compiler/src/rx/analysis/inference/` is **100% `.zig`-free**.
 
-## 2. Wave 264 Summary & Verified Metrics
+## 2. Wave 265 Summary & Verified Metrics
 
-- **Scope (`PROD_ZIG +5/-3 NET=+2`, `MAX_SINGLE=+1 <= 50`, `SEED_NET=+0`, `unref=0`)**:
-    - **Core Lattice & IR (`core`, `source_packages.zig`)**: Added `packages/core/src/type_table/widens.zx` (single truth source), `UnaryOperator.Widen` across `function_descriptors.d.zx` / `encode/decode` / `model.zig` (`rhs < 4` in `payloads.zx`) / `ir.zig`, and bumped `ir_version` (`39 -> 40`) & Zig fingerprint domain (`v101 -> v102`).
-    - **Compiler & Genz Lowering**: Inserted `UnaryOperator.Widen` before `Some` in `coerce.zx`, validated `Widen` operands in `rules/operators.zx`, wired constant folding (`constants/{next/operation,scalar/unary}.zx`), verification VM (`expression/unary.zx`, `engine/ops/unary.zx`), hardware `UnaryKind.Extend` (`lower/{expr,unary}.zx`), and structured `@as(T, x)` AST emission (`widen_result.zx` / `unary_result.zx`).
-    - **Tests**: Added `packages/test/tests/ergonomics/integer_widening_test.zig` (`test-integer-widening`) covering the full widening lattice, all §3.2 coercion positions, inlined calls, `std:*` arguments, constant folding, and negative type mismatch guards.
-- **Verified Benchmarks & Regressions (`w264-stage1`, `10.83 MB`, `-Doptimize=ReleaseSmall -Dgenerated-partitions=4`)**:
-    - **`smoke_stage1.py`**: `wall=10.55s, max_rss=292MB, bin=10.83MB` (`infer 4708ms, emit 3869ms, write 279ms`), `STAGE1_SMOKE=PASS`.
+- **Scope (`PROD_ZIG +0/-0 NET=+0`, `MAX_SINGLE=+0 <= 50`, `SEED_NET=+0`, `unref=0`)**:
+    - **Diagnostics & Peer Widening (`compiler/src/zx/analysis/analyzer/expressions/`)**: Added `integer_mismatch.zx` actionable narrowing/signedness messages (`coerce.zx` + `operators/binary.zx`), `untyped_number.zx` iterative literal-tree guard + nullable peer expectation (`operators/right.zx`, `traversal/binary.zx`), `hints/binary.zx` integer LHS `expected` bypass (`left >= 2 && left <= 7 ? null : left`) for chained arithmetic, and symmetric `UnaryOperator.Widen` insertion in `operators/binary.zx`.
+    - **Tests**: Extended `packages/test/tests/ergonomics/integer_widening_test.zig` (both operand orders, `id32 < xs.length`, chained `u8 + u16 + u32 + u64`, literal-preservation regressions, `@as` verification, and actionable narrowing/peer diagnostics) and aligned 3 obsolete pre-widening assertions in `packages/compiler/tests/language/operators/invalid_test.zig` + 3 mixed-signedness rejection cases.
+- **Verified Benchmarks & Regressions (`w265-stage1`, `10.81 MB`, `-Doptimize=ReleaseSmall -Dgenerated-partitions=4`)**:
+    - **`smoke_stage1.py`**: `wall=10.43s, max_rss=292MB, bin=10.81MB` (`infer 4717ms, emit 3848ms, write 245ms`), `STAGE1_SMOKE=PASS`.
     - **Tier 1 Matrix**: `packages/test` (`test-integer-widening`, `test-ergonomics`, `test-ownership-contracts`, `test-loop-string-copy`, `test-map-set`, `test-rx-state-app`), `packages/compiler` (`zig build test-rx test`), `packages/cli` (`zig build test test-stores`), `packages/pkgs` (`zig build`) -> all `exit 0`.
 
-## 3. Next Wave Priority (Wave 265)
+## 3. Next Wave Priority (Next Stage Queue)
 
-1. **`docs/zx_integer_widening_plan.md` W2 — Phase 2 Symmetric Binary Peer Widening + Narrowing Diagnostics (§3.3, §3.5, §4.4)**:
-    - Extend `operators/right.zx` and `operators/binary.zx` so integer binary arithmetic (`+ - * / %`) and comparisons (`== != < <= > >=`) widen the narrower operand to the lossless join via `widens.zx` while preserving untyped integer literal inference (`id32 + 1` stays `u32`), plus actionable narrowing diagnostics in `coerce.zx` (keeping `stage0` compatibility in self-hosted sources).
-    - Thereafter follow the §4 queue (`Ergonomics Wave B + Widening W3` merged Tier 2 `stage0` promotion -> `Ergonomics Wave C` -> `Wave D1/D2 + Widening W4/W5`).
+1. **`docs/zx_ergonomics_and_builtin_properties_plan.md` Wave B — Unified Builtin Unary Primitive for Remaining Zero-Cost Properties** (Tier 1 feature wave):
+    - Implement unified builtin unary IR + lowering for `.tryU32`/bit ops/float math/string `.bytes`/`.trimmed`/`.isBlank`/enum `.ordinal`/`.name` etc. (checking `docs/zx_integer_widening_plan.md` §7 so deprecated `.toU64`/`.toI64` / `IntWiden*` entries are removed/updated cleanly before implementation, and keeping `stage0` compatibility in self-hosted sources).
+    - Thereafter check whether `zx_union_switch_literals_find_plan.md` (`C1`–`C3`) / `zx_private_helpers_and_walk_plan.md` (`A-1`, `B-1`) / `zx_generators_plan.md` (`G1`) can share the upcoming **merged Tier 2 `stage0` promotion milestone** (`Ergonomics Wave B + Widening W3`), or execute `Ergonomics Wave B + Widening W3` first per §4.
 
 ## 4. 后续排期 / Next Stage Queue
 

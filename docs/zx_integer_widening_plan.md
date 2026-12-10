@@ -282,7 +282,7 @@ flowchart LR
 ## 9. 完成判据（Definition of Done）
 
 - [x] W1：Phase 1 coercion 拓宽 + `Unary(Widen)` + `@as` 生成落地，`integer-widening` 正反例全绿，`smoke_stage1.py` 默认红线通过。
-- [ ] W2：Phase 2 二元统一落地，字面量回归例通过。
+- [x] W2：Phase 2 二元统一落地，字面量回归例通过。
 - [ ] W3：Tier 2 三阶段逐比特不动点通过，新 `stage0` 晋升。
 - [ ] W4：`redundant-widen` 语义 lint 上线，非自举包冗余调用清零。
 - [ ] W5：自举包冗余调用清零；`std:integer` 的 `widen` / `widenShort` / `widenByte` / `widenSigned` 物理删除；lint 升为默认硬门禁；`packages/skills/rx/编码约定.md` 已更新。

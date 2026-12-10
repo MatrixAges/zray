@@ -71,6 +71,40 @@ fn expectTypeMismatch(allocator: std.mem.Allocator, source: []const u8) !void {
     }
 }
 
+fn expectTypeMismatchMessage(
+    allocator: std.mem.Allocator,
+    source: []const u8,
+    expected_substr: []const u8,
+) !void {
+    var result = try compiler.analyzeProject(
+        allocator,
+        &.{.{ .path = "main.zx", .source = source }},
+        .{ .entry = "main.zx" },
+    );
+
+    defer result.deinit();
+
+    switch (result.value) {
+        .ir => {
+            std.debug.print("expected type_mismatch containing '{s}', but compiled cleanly:\n{s}\n", .{ expected_substr, source });
+
+            return error.TestExpectedTypeMismatch;
+        },
+        .diagnostic => |issue| {
+            try std.testing.expectEqual(.type_mismatch, issue.code);
+
+            if (std.mem.indexOf(u8, issue.message, expected_substr) == null) {
+                std.debug.print(
+                    "diagnostic mismatch: expected '{s}', got '{s}'\n",
+                    .{ expected_substr, issue.message },
+                );
+
+                return error.TestUnexpectedDiagnostic;
+            }
+        },
+    }
+}
+
 test "widening: full lossless integer widening lattice in bindings and returns" {
     const allocator = std.testing.allocator;
 
@@ -291,4 +325,337 @@ test "widening: rejects narrowing, lossy conversions, floats, compound arrays, a
     for (rejected_cases) |src| {
         try expectTypeMismatch(allocator, src);
     }
+}
+
+test "widening: symmetric binary arithmetic and comparisons in both operand orders" {
+    const allocator = std.testing.allocator;
+
+    const const_src =
+        "export const k32: u32 = 12\n\n" ++
+        "export const k64: u64 = 30\n\n" ++
+        "export const ks32: i32 = -5\n\n" ++
+        "export const ks64: i64 = 10\n";
+
+    const helper_src =
+        "export type Input = u64\n\n" ++
+        "export type Output = u64\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    return in\n" ++
+        "}\n";
+
+    const main_src =
+        "import { k32, k64, ks32, ks64 } from \"./constants\"\n" ++
+        "import helperU64 from \"./helper\"\n\n" ++
+        "export type Input = {\n" ++
+        "    b: u8,\n" ++
+        "    s: u16,\n" ++
+        "    u: u32,\n" ++
+        "    i: i32,\n" ++
+        "    wu: u64,\n" ++
+        "    wi: i64,\n" ++
+        "    xs: u64[],\n" ++
+        "    flag: bool\n" ++
+        "}\n\n" ++
+        "export type Output = {\n" ++
+        "    u8_u16: u16,\n" ++
+        "    u16_u8: u16,\n" ++
+        "    u8_u32: u32,\n" ++
+        "    u32_u8: u32,\n" ++
+        "    u8_u64: u64,\n" ++
+        "    u64_u8: u64,\n" ++
+        "    u8_i32: i32,\n" ++
+        "    i32_u8: i32,\n" ++
+        "    u8_i64: i64,\n" ++
+        "    i64_u8: i64,\n" ++
+        "    u16_u32: u32,\n" ++
+        "    u32_u16: u32,\n" ++
+        "    u16_u64: u64,\n" ++
+        "    u64_u16: u64,\n" ++
+        "    u16_i32: i32,\n" ++
+        "    i32_u16: i32,\n" ++
+        "    u16_i64: i64,\n" ++
+        "    i64_u16: i64,\n" ++
+        "    u32_u64: u64,\n" ++
+        "    u64_u32: u64,\n" ++
+        "    u32_i64: i64,\n" ++
+        "    i64_u32: i64,\n" ++
+        "    i32_i64: i64,\n" ++
+        "    i64_i32: i64,\n" ++
+        "    chained: u64,\n" ++
+        "    ternary_rhs: u64,\n" ++
+        "    expr_rhs: u64,\n" ++
+        "    match_rhs: u64,\n" ++
+        "    call_rhs: u64,\n" ++
+        "    lit_outer: u64,\n" ++
+        "    folded_u: u64,\n" ++
+        "    folded_i: i64,\n" ++
+        "    post_widen: u64,\n" ++
+        "    cmp_lt: bool,\n" ++
+        "    cmp_len: bool,\n" ++
+        "    cmp_eq: bool,\n" ++
+        "    cmp_signed: bool\n" ++
+        "}\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    const u8_u16 = in.b + in.s\n" ++
+        "    const u16_u8 = in.s + in.b\n" ++
+        "    const u8_u32 = in.b - in.u\n" ++
+        "    const u32_u8 = in.u - in.b\n" ++
+        "    const u8_u64 = in.b * in.wu\n" ++
+        "    const u64_u8 = in.wu * in.b\n" ++
+        "    const u8_i32 = in.b + in.i\n" ++
+        "    const i32_u8 = in.i + in.b\n" ++
+        "    const u8_i64 = in.b + in.wi\n" ++
+        "    const i64_u8 = in.wi + in.b\n" ++
+        "    const u16_u32 = in.s + in.u\n" ++
+        "    const u32_u16 = in.u + in.s\n" ++
+        "    const u16_u64 = in.s / 1 + in.wu\n" ++
+        "    const u64_u16 = in.wu + in.s\n" ++
+        "    const u16_i32 = in.s + in.i\n" ++
+        "    const i32_u16 = in.i + in.s\n" ++
+        "    const u16_i64 = in.s + in.wi\n" ++
+        "    const i64_u16 = in.wi + in.s\n" ++
+        "    const u32_u64 = in.u + in.wu\n" ++
+        "    const u64_u32 = in.wu + in.u\n" ++
+        "    const u32_i64 = in.u + in.wi\n" ++
+        "    const i64_u32 = in.wi + in.u\n" ++
+        "    const i32_i64 = in.i + in.wi\n" ++
+        "    const i64_i32 = in.wi + in.i\n" ++
+        "    const chained = in.b + in.s + in.u + in.wu\n" ++
+        "    const ternary_rhs = in.u + (in.flag ? in.wu : in.wu)\n" ++
+        "    const expr_rhs = in.u + (1 + in.wu)\n\n" ++
+        "    const match_rhs = in.u + (match {\n" ++
+        "        in.flag => in.wu,\n" ++
+        "        _ => in.wu\n" ++
+        "    })\n\n" ++
+        "    const call_rhs = in.u + helperU64(in.u)\n" ++
+        "    const lit_outer = 1 + (in.u + in.wu)\n" ++
+        "    const folded_u = k32 + k64\n" ++
+        "    const folded_i = ks32 + ks64\n" ++
+        "    const post_widen: u64 = in.u + 1\n" ++
+        "    const cmp_lt = in.u < in.wu && in.wu > in.u\n" ++
+        "    const cmp_len = in.u < in.xs.length && in.xs.length > in.u\n" ++
+        "    const cmp_eq = in.b == in.s && in.u != in.wi\n" ++
+        "    const cmp_signed = in.i <= in.wi && in.wi >= in.i\n\n" ++
+        "    return {\n" ++
+        "        u8_u16,\n" ++
+        "        u16_u8,\n" ++
+        "        u8_u32,\n" ++
+        "        u32_u8,\n" ++
+        "        u8_u64,\n" ++
+        "        u64_u8,\n" ++
+        "        u8_i32,\n" ++
+        "        i32_u8,\n" ++
+        "        u8_i64,\n" ++
+        "        i64_u8,\n" ++
+        "        u16_u32,\n" ++
+        "        u32_u16,\n" ++
+        "        u16_u64,\n" ++
+        "        u64_u16,\n" ++
+        "        u16_i32,\n" ++
+        "        i32_u16,\n" ++
+        "        u16_i64,\n" ++
+        "        i64_u16,\n" ++
+        "        u32_u64,\n" ++
+        "        u64_u32,\n" ++
+        "        u32_i64,\n" ++
+        "        i64_u32,\n" ++
+        "        i32_i64,\n" ++
+        "        i64_i32,\n" ++
+        "        chained,\n" ++
+        "        ternary_rhs,\n" ++
+        "        expr_rhs,\n" ++
+        "        match_rhs,\n" ++
+        "        call_rhs,\n" ++
+        "        lit_outer,\n" ++
+        "        folded_u,\n" ++
+        "        folded_i,\n" ++
+        "        post_widen,\n" ++
+        "        cmp_lt,\n" ++
+        "        cmp_len,\n" ++
+        "        cmp_eq,\n" ++
+        "        cmp_signed\n" ++
+        "    }\n" ++
+        "}\n";
+
+    const zig = try compileProjectAndValidate(allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+        .{ .path = "helper.zx", .source = helper_src },
+        .{ .path = "constants.zx", .source = const_src },
+    });
+
+    defer allocator.free(zig);
+
+    try std.testing.expect(std.mem.indexOf(u8, zig, "@as(u16,") != null);
+    try std.testing.expect(std.mem.indexOf(u8, zig, "@as(u32,") != null);
+    try std.testing.expect(std.mem.indexOf(u8, zig, "@as(u64,") != null);
+    try std.testing.expect(std.mem.indexOf(u8, zig, "@as(i32,") != null);
+    try std.testing.expect(std.mem.indexOf(u8, zig, "@as(i64,") != null);
+}
+
+test "widening: preserves narrower type for untyped literal binary operands" {
+    const allocator = std.testing.allocator;
+
+    const source =
+        "export type Input = {\n" ++
+        "    b: u8,\n" ++
+        "    s: u16,\n" ++
+        "    u: u32,\n" ++
+        "    i: i32,\n" ++
+        "    flag: bool\n" ++
+        "}\n\n" ++
+        "export type Output = {\n" ++
+        "    a: u8,\n" ++
+        "    b: u16,\n" ++
+        "    c: u32,\n" ++
+        "    d: u32,\n" ++
+        "    e: i32,\n" ++
+        "    f: u32,\n" ++
+        "    g: u32,\n" ++
+        "    h: u32\n" ++
+        "}\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    const a: u8 = in.b + 1\n" ++
+        "    const b: u16 = in.s + 1\n" ++
+        "    const c: u32 = in.u + 1\n" ++
+        "    const d: u32 = 1 + in.u\n" ++
+        "    const e: i32 = in.i + (-1)\n" ++
+        "    const f: u32 = in.u + (1 + 2)\n" ++
+        "    const g: u32 = in.u + (in.flag ? 1 : 2)\n\n" ++
+        "    const h: u32 = in.u + (match {\n" ++
+        "        in.flag => 1,\n" ++
+        "        _ => 2\n" ++
+        "    })\n\n" ++
+        "    return {\n" ++
+        "        a,\n" ++
+        "        b,\n" ++
+        "        c,\n" ++
+        "        d,\n" ++
+        "        e,\n" ++
+        "        f,\n" ++
+        "        g,\n" ++
+        "        h\n" ++
+        "    }\n" ++
+        "}\n";
+
+    const zig = try compileSingleAndValidate(allocator, source);
+
+    defer allocator.free(zig);
+
+    try std.testing.expect(std.mem.indexOf(u8, zig, "@as(u64,") == null);
+    try std.testing.expect(std.mem.indexOf(u8, zig, "@as(i64,") == null);
+}
+
+test "widening: reports actionable integer narrowing diagnostics and rejects incompatible binary peers" {
+    const allocator = std.testing.allocator;
+
+    const message_cases = [_]struct {
+        src: []const u8,
+        substr: []const u8,
+    }{
+        .{
+            .src = "export type Input = u64\n\nexport type Output = u32\n\nexport default function (in: Input): Output {\n    return in\n}\n",
+            .substr = "u64 cannot be implicitly narrowed to u32; use integers.narrow(...)",
+        },
+        .{
+            .src = "export type Input = u64\n\nexport type Output = u16\n\nexport default function (in: Input): Output {\n    return in\n}\n",
+            .substr = "u64 cannot be implicitly narrowed to u16; use integers.narrowShort(...)",
+        },
+        .{
+            .src = "export type Input = u64\n\nexport type Output = u8\n\nexport default function (in: Input): Output {\n    return in\n}\n",
+            .substr = "u64 cannot be implicitly narrowed to u8; use integers.narrowByte(...)",
+        },
+        .{
+            .src = "export type Input = i64\n\nexport type Output = u32\n\nexport default function (in: Input): Output {\n    return in\n}\n",
+            .substr = "i64 cannot be implicitly narrowed to u32; use integers.narrowSigned(...)",
+        },
+        .{
+            .src = "export type Input = i64\n\nexport type Output = i32\n\nexport default function (in: Input): Output {\n    return in\n}\n",
+            .substr = "i64 cannot be implicitly narrowed to i32; use an explicit narrowing conversion",
+        },
+        .{
+            .src = "export type Input = u64\n\nexport type Output = u32?\n\nexport default function (in: Input): Output {\n    return in\n}\n",
+            .substr = "u64 cannot be implicitly narrowed to u32; use integers.narrow(...)",
+        },
+        .{
+            .src = "export type Input = u32\n\nexport type Output = i32\n\nexport default function (in: Input): Output {\n    return in\n}\n",
+            .substr = "u32 cannot be implicitly converted to i32; signed and unsigned integer types require an explicit conversion",
+        },
+        .{
+            .src = "export type Input = i32\n\nexport type Output = u64\n\nexport default function (in: Input): Output {\n    return in\n}\n",
+            .substr = "i32 cannot be implicitly converted to u64; signed and unsigned integer types require an explicit conversion",
+        },
+        .{
+            .src = "export type Input = {\n    u: u32,\n    i: i32\n}\n\nexport type Output = i32\n\nexport default function (in: Input): Output {\n    return in.u + in.i\n}\n",
+            .substr = "signed and unsigned integer types require an explicit conversion",
+        },
+        .{
+            .src = "export type Input = {\n    i: i32,\n    w: u64\n}\n\nexport type Output = u64\n\nexport default function (in: Input): Output {\n    return in.i + in.w\n}\n",
+            .substr = "signed and unsigned integer types require an explicit conversion",
+        },
+        .{
+            .src = "export type Input = {\n    u: u64,\n    i: i64\n}\n\nexport type Output = i64\n\nexport default function (in: Input): Output {\n    return in.u + in.i\n}\n",
+            .substr = "signed and unsigned integer types require an explicit conversion",
+        },
+        .{
+            .src = "export type Input = {\n    u: u32,\n    i: i32\n}\n\nexport type Output = bool\n\nexport default function (in: Input): Output {\n    return in.u < in.i\n}\n",
+            .substr = "signed and unsigned integer types require an explicit conversion",
+        },
+        .{
+            .src = "export type Input = {\n    u: u64,\n    i: i64\n}\n\nexport type Output = bool\n\nexport default function (in: Input): Output {\n    return in.u == in.i\n}\n",
+            .substr = "signed and unsigned integer types require an explicit conversion",
+        },
+    };
+
+    for (message_cases) |case| {
+        try expectTypeMismatchMessage(allocator, case.src, case.substr);
+    }
+
+    const non_integer_cases = [_][]const u8{
+        "export type Input = u32\n\nexport type Output = u32\n\nexport default function (in: Input): Output {\n    return in + \"abc\"\n}\n",
+        "export type Input = u32\n\nexport type Output = bool\n\nexport default function (in: Input): Output {\n    return in == true\n}\n",
+        "export type Input = u32\n\nexport type Output = bool\n\nexport default function (in: Input): Output {\n    return in == null\n}\n",
+        "export type Input = {\n    u: u32,\n    opt?: u32\n}\n\nexport type Output = bool\n\nexport default function (in: Input): Output {\n    return in.u == in.opt\n}\n",
+    };
+
+    for (non_integer_cases) |src| {
+        try expectTypeMismatch(allocator, src);
+    }
+}
+
+test "widening: lowers signed and unsigned peer arithmetic and length comparisons with correct @as casts" {
+    const allocator = std.testing.allocator;
+
+    const source =
+        "export type Input = {\n" ++
+        "    s: i32,\n" ++
+        "    wide_i: i64,\n" ++
+        "    u: u32,\n" ++
+        "    xs: u64[]\n" ++
+        "}\n\n" ++
+        "export type Output = {\n" ++
+        "    signed_sum: i64,\n" ++
+        "    zero_ext_sum: i64,\n" ++
+        "    in_bounds: bool\n" ++
+        "}\n\n" ++
+        "export default function (in: Input): Output {\n" ++
+        "    return {\n" ++
+        "        signed_sum: in.s + in.wide_i,\n" ++
+        "        zero_ext_sum: in.u + in.wide_i,\n" ++
+        "        in_bounds: in.u < in.xs.length\n" ++
+        "    }\n" ++
+        "}\n";
+
+    const zig = try compileSingleAndValidate(allocator, source);
+
+    defer allocator.free(zig);
+
+    if (std.mem.indexOf(u8, zig, "@as(i64,") == null or std.mem.indexOf(u8, zig, "@as(u64,") == null) {
+        std.debug.print("unexpected emitted zig for signed/unsigned lowering:\n{s}\n", .{zig});
+
+        return error.TestExpectedEqual;
+    }
+
+    try std.testing.expect(std.mem.indexOf(u8, zig, "signed_sum") != null);
+    try std.testing.expect(std.mem.indexOf(u8, zig, "zero_ext_sum") != null);
+    try std.testing.expect(std.mem.indexOf(u8, zig, "in_bounds") != null);
 }

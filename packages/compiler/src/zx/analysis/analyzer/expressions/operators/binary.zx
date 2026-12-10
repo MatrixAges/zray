@@ -1,9 +1,16 @@
 import integers from "std:integer"
 import append from "core/expression_table/append/binary"
-import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+import appendUnary from "core/expression_table/append/unary"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
+import widens from "core/type_table/widens"
 
+import integerMismatch from "../integer_mismatch"
 import classify from "./classify"
 import comparable from "./comparable"
 
@@ -22,8 +29,55 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const expressions = in.state.local.expressions
-    const operand = expressions.types[integers.widen(in.left)]
+    const left_index = integers.widen(in.left)
+    const right_index = integers.widen(in.right)
+    const left_type = in.state.local.expressions.types[left_index]
+    const right_type = in.state.local.expressions.types[right_index]
+    const left_start = in.state.local.expressions.spans[left_index * 2]
+    const left_end = in.state.local.expressions.spans[left_index * 2 + 1]
+    const right_start = in.state.local.expressions.spans[right_index * 2]
+    const right_end = in.state.local.expressions.spans[right_index * 2 + 1]
+    const left_kind = in.state.local.expressions.kinds[left_index]
+    const right_kind = in.state.local.expressions.kinds[right_index]
+
+    const flags = classify(in.operator)
+    const not_coalesce = in.operator != BinaryOperator.Coalesce
+    const mismatch = not_coalesce && !flags.logical && left_type != right_type
+
+    const widen_left = mismatch && widens({
+        from: left_type,
+        to: right_type
+    })
+
+    const widen_right =
+        mismatch && !widen_left && widens({
+            from: right_type,
+            to: left_type
+        })
+
+    const incompatible = mismatch && !widen_left && !widen_right
+
+    if (incompatible) {
+        const detail = integerMismatch({
+            actual: right_type,
+            expected: left_type
+        })
+
+        return {
+            state: {
+                ...in.state,
+                diagnostic: {
+                    code: "type_mismatch",
+                    message: detail ?? "expression type does not match its context",
+                    start: in.span.start,
+                    end: in.span.end
+                }
+            },
+            value: 0
+        }
+    }
+
+    const operand = widen_left ? right_type : left_type
 
     const tables = {
         base: in.state.types.context.base,
@@ -35,7 +89,6 @@ export default function (in: Input): Output {
         id: operand
     })
 
-    const flags = classify(in.operator)
     const numeric = operand >= 2 && operand <= 9
 
     const optional_aggregate =
@@ -46,8 +99,8 @@ export default function (in: Input): Output {
 
     const condition = match {
         !optional_aggregate => false,
-        expressions.kinds[integers.widen(in.left)] == ExpressionKind.None => false,
-        _ => expressions.kinds[integers.widen(in.right)] != ExpressionKind.None
+        left_kind == ExpressionKind.None => false,
+        _ => right_kind != ExpressionKind.None
     }
 
     if (condition) {
@@ -77,16 +130,14 @@ export default function (in: Input): Output {
     const supported_equality = scalar_equality || aggregate_equality
     const equality = flags.equality && supported_equality
 
-    const not_coalesce = in.operator != BinaryOperator.Coalesce
-
-    const condition_2 = (
+    const unsupported = (
         - not_coalesce
         - and !flags.logical
         - and !numeric
         - and !equality
     )
 
-    if (condition_2) {
+    if (unsupported) {
         return {
             state: {
                 ...in.state,
@@ -107,8 +158,51 @@ export default function (in: Input): Output {
         _ => operand,
     }
 
+    const widen_need = widen_left || widen_right
+
+    if (widen_need) {
+        const widen_type = widen_left ? right_type : left_type
+        const widen_operand = widen_left ? in.left : in.right
+        const widen_start = widen_left ? left_start : right_start
+        const widen_end = widen_left ? left_end : right_end
+
+        const widened = appendUnary({
+            table: in.state.local.expressions,
+            metadata: {
+                type_id: widen_type,
+                span_start: widen_start,
+                span_end: widen_end
+            },
+            operator: UnaryOperator.Widen,
+            operand: widen_operand
+        })
+
+        const result = append({
+            table: widened.table,
+            metadata: {
+                type_id: type_id,
+                span_start: in.span.start,
+                span_end: in.span.end
+            },
+            operator: in.operator,
+            left: widen_left ? widened.id : in.left,
+            right: widen_right ? widened.id : in.right
+        })
+
+        return {
+            state: {
+                ...in.state,
+                local: {
+                    ...in.state.local,
+                    expressions: result.table
+                }
+            },
+            value: result.id
+        }
+    }
+
     const result = append({
-        table: expressions,
+        table: in.state.local.expressions,
         metadata: {
             type_id: type_id,
             span_start: in.span.start,

@@ -1,0 +1,58 @@
+import widens from "core/type_table/widens"
+
+export type Input = {
+    actual: u32,
+    expected: u32
+}
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const actual_out = in.actual < 2 || in.actual > 7
+    const expected_out = in.expected < 2 || in.expected > 7
+    const invalid = actual_out || expected_out || in.actual == in.expected
+
+    if (invalid) {
+        return null
+    }
+
+    const from = match in.actual {
+        2 => "u8",
+        3 => "u16",
+        4 => "u32",
+        5 => "u64",
+        6 => "i32",
+        _ => "i64"
+    }
+
+    const to = match in.expected {
+        2 => "u8",
+        3 => "u16",
+        4 => "u32",
+        5 => "u64",
+        6 => "i32",
+        _ => "i64"
+    }
+
+    if (widens({
+        from: in.expected,
+        to: in.actual
+    })) {
+        const narrow_u32 = in.actual == 5 && in.expected == 4
+        const narrow_u16 = in.expected == 3 && in.actual <= 5
+        const narrow_u8 = in.expected == 2 && in.actual <= 5
+        const narrow_signed = in.actual == 7 && in.expected == 4
+
+        const hint = match {
+            narrow_u32 => "use integers.narrow(...)",
+            narrow_u16 => "use integers.narrowShort(...)",
+            narrow_u8 => "use integers.narrowByte(...)",
+            narrow_signed => "use integers.narrowSigned(...)",
+            _ => "use an explicit narrowing conversion"
+        }
+
+        return `${from} cannot be implicitly narrowed to ${to}; ${hint}`
+    }
+
+    return `${from} cannot be implicitly converted to ${to}; signed and unsigned integer types require an explicit conversion`
+}

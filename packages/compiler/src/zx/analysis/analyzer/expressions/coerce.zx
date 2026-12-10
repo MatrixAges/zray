@@ -7,6 +7,8 @@ import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 import widens from "core/type_table/widens"
 
+import integerMismatch from "./integer_mismatch"
+
 import type { Span } from "../../../frontend/lexer/token_model"
 import type { Prepared } from "../model"
 import type { Result } from "./model"
@@ -65,12 +67,17 @@ export default function (in: Input): Output {
     })
 
     if (path.failed) {
+        const detail = integerMismatch({
+            actual: path.actual,
+            expected: path.expected
+        })
+
         return {
             state: {
                 ...in.state,
                 diagnostic: {
                     code: "type_mismatch",
-                    message: "expression type does not match its context",
+                    message: detail ?? "expression type does not match its context",
                     start: in.span.start,
                     end: in.span.end
                 }

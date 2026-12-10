@@ -5,20 +5,24 @@ import row from "core/type_table/row"
 
 import assume from "../../../../ir/canonical/refinement/assume"
 import classify from "./classify"
+import untypedNumber from "./untyped_number"
 
 import type { Span } from "../../../../frontend/lexer/token_model"
+import type { ExprTree } from "../../../../frontend/parser/expressions/state/model"
 import type { Prepared } from "../../model"
 
 export type Input = {
     state: Prepared,
+    tree: ExprTree,
     operator: BinaryOperator,
     left: u32,
+    right: u64,
     span: Span
 }
 
 export type Output = {
     state: Prepared,
-    expected: u32,
+    expected?: u32,
     left: u32
 }
 
@@ -68,8 +72,10 @@ export default function (in: Input): Output {
         }
     }
 
+    const flags = classify(in.operator)
+
     const refinement = match {
-        classify(in.operator).logical => assume({
+        flags.logical => assume({
             state: in.state.local.refinement,
             expressions: in.state.local.expressions,
             condition: integers.widen(in.left),
@@ -77,6 +83,15 @@ export default function (in: Input): Output {
         }),
         _ => in.state.local.refinement
     }
+
+    const integer_left = type_id >= 2 && type_id <= 7
+
+    const peer = !flags.logical && integer_left && !untypedNumber({
+        tree: in.tree,
+        node: in.right
+    })
+
+    const expected: u32? = peer ? null : type_id
 
     return {
         state: {
@@ -86,7 +101,7 @@ export default function (in: Input): Output {
                 refinement: refinement
             }
         },
-        expected: type_id,
+        expected,
         left
     }
 }
