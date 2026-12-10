@@ -3,7 +3,13 @@
 
     <Args in={Snapshot.ScanRow} out={Snapshot.ScanRow} />
 
-    <Call fn="scan_input" in={$in} />
+    <Call
+        fn="scan_input"
+        in={$in.pick([
+            "rows",
+            "index"
+        ])}
+    />
 
     <If on={$in.reuse_versions}>
         <If on={$ctx.scan_input.verified != null}>

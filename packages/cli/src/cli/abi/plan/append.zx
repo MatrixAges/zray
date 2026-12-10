@@ -9,9 +9,11 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
+    const { state, alias } = in
+
     const result = loop({
-        state: in.state,
-        alias: in.alias,
+        state,
+        alias,
         index: 0,
         found: false
     }, {
@@ -46,7 +48,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        aliases: in.state.aliases.push(in.alias)[0],
-        conflicts: in.state.conflicts.push(false)[0]
+        aliases: result.state.aliases.push(result.alias)[0],
+        conflicts: result.state.conflicts.push(false)[0]
     }
 }

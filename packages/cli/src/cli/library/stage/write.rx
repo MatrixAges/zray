@@ -60,33 +60,44 @@
             <If on={$ctx.write.pending != null}>
                 <Return
                     value={{
-                        ...$in,
+                        ...$in.omit([
+                            "cursor"
+                        ]),
                         phase: Stage.Phase.Bundle,
                         cursor: $ctx.write
                     }}
                 />
+
+                <Else>
+                    <Call module="../publication/layout/plan" in={$in.layout} />
+
+                    <If on={!$ctx.plan.valid}>
+                        <Return
+                            value={{
+                                ...$in.omit([
+                                    "cursor"
+                                ]),
+                                phase: Stage.Phase.Done,
+                                cursor: $ctx.write,
+                                failure: Stage.Failure.ConflictingModuleName
+                            }}
+                        />
+
+                        <Else>
+                            <Return
+                                value={{
+                                    ...$in.omit([
+                                        "cursor"
+                                    ]),
+                                    phase: Stage.Phase.Artifact,
+                                    cursor: $ctx.write,
+                                    plan: $ctx.plan
+                                }}
+                            />
+                        </Else>
+                    </If>
+                </Else>
             </If>
-
-            <Call module="../publication/layout/plan" in={$in.layout} />
-
-            <If on={!$ctx.plan.valid}>
-                <Return
-                    value={{
-                        ...$in,
-                        phase: Stage.Phase.Done,
-                        failure: Stage.Failure.ConflictingModuleName
-                    }}
-                />
-            </If>
-
-            <Return
-                value={{
-                    ...$in,
-                    phase: Stage.Phase.Artifact,
-                    cursor: $ctx.write,
-                    plan: $ctx.plan
-                }}
-            />
         </Case>
 
         <Case value={Stage.Phase.Artifact}>

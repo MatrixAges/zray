@@ -12,9 +12,13 @@ export type Output = CallBucket[]
 export default function (in: Input): Output {
     const { owner, calls } = in
 
+    if (calls.length == 0) {
+        return in.buckets
+    }
+
     return loop({
         index: 0,
-        buckets: in.buckets
+        buckets: copy(in.buckets)
     }, {
         while: state => state.index < calls.length,
         next: state => {

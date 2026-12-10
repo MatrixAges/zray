@@ -16,7 +16,10 @@ export default function (in: Input): Output {
 
     const limit = in.limit ?? dependency_depth_limit
 
-    const marks = initial_marks ?? bytes.repeat(in.count, workspace_root)
+    const marks = match {
+        initial_marks != null => copy(initial_marks),
+        _ => bytes.repeat(in.count, workspace_root)
+    }
 
     const initial_heights: u8[] = match {
         ranked => bytes.repeat(in.count, 0),

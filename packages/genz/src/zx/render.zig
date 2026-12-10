@@ -19,11 +19,25 @@ pub const loop_copy = struct {
     pub fn analyzeOwnershipConflicts(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, exported: []const zx.ir.FunctionId) std.mem.Allocator.Error![]Warning {
         return analyzeWithMode(allocator, workspace, program, exported, true);
     }
+    pub fn analyzeOwnershipConflictsConcurrent(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, exported: []const zx.ir.FunctionId) std.mem.Allocator.Error![]Warning {
+        var analysis = try function_analysis.createRememberedConcurrent(workspace, program, exported, null);
+
+        defer analysis.deinit();
+
+        return analyzeFromAnalysis(allocator, workspace, program, analysis.value, true);
+    }
+
+    pub fn analyzeOwnershipConflictsFromAnalysis(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, analyzed: function_analysis) std.mem.Allocator.Error![]Warning {
+        return analyzeFromAnalysis(allocator, workspace, program, analyzed, true);
+    }
     fn analyzeWithMode(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, exported: []const zx.ir.FunctionId, include_non_loop: bool) std.mem.Allocator.Error![]Warning {
         var analysis = try function_analysis.createRemembered(workspace, program, exported, null);
 
         defer analysis.deinit();
 
+        return analyzeFromAnalysis(allocator, workspace, program, analysis.value, include_non_loop);
+    }
+    fn analyzeFromAnalysis(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, analyzed: function_analysis, include_non_loop: bool) std.mem.Allocator.Error![]Warning {
         var sa = std.heap.ArenaAllocator.init(workspace);
 
         defer sa.deinit();
@@ -39,13 +53,13 @@ pub const loop_copy = struct {
 
         for (program.functions.symbols, 0..) |*sym, i| fn_syms[i] = zx.columns.borrow(@TypeOf(fn_syms[i]), sym);
 
-        const fn_plans = try sa.allocator().alloc(std.meta.Elem(@FieldType(In, "function_plans")), analysis.value.uniqueness.functions.len);
-        for (analysis.value.uniqueness.functions, 0..) |p, i| fn_plans[i] = .{ .flags = std.mem.sliceAsBytes(p.flags), .slot_first = p.slot_first, .transfers = p.transfers };
+        const fn_plans = try sa.allocator().alloc(std.meta.Elem(@FieldType(In, "function_plans")), analyzed.uniqueness.functions.len);
+        for (analyzed.uniqueness.functions, 0..) |p, i| fn_plans[i] = .{ .flags = std.mem.sliceAsBytes(p.flags), .slot_first = p.slot_first, .transfers = p.transfers };
 
-        const ep = analysis.value.uniqueness.entry;
+        const ep = analyzed.uniqueness.entry;
         const entry_plan: zx.facade.DerefField(In, "entry_plan") = .{ .flags = std.mem.sliceAsBytes(ep.flags), .slot_first = ep.slot_first, .transfers = ep.transfers };
         const types = zx.ir.TypeTable.borrow(zx.facade.DerefField(In, "types"), program.types);
-        const req: In = .{ .types = zx.facade.ref(@FieldType(In, "types"), &types), .body_symbols = zx.columns.pointer(@FieldType(In, "body_symbols"), &program.symbols), .body_expressions = zx.columns.pointer(@FieldType(In, "body_expressions"), &program.expressions), .body_control = zx.columns.pointer(@FieldType(In, "body_control"), program.body.control), .body_root = if (program.body.root) |r| @backingInt(r) else null, .entry_plan = zx.facade.ref(@FieldType(In, "entry_plan"), &entry_plan), .functions = zx.facade.ref(@FieldType(In, "functions"), &fns), .function_symbols = fn_syms, .function_plans = fn_plans, .written = analysis.value.basis.flow.written, .include_non_loop = include_non_loop };
+        const req: In = .{ .types = zx.facade.ref(@FieldType(In, "types"), &types), .body_symbols = zx.columns.pointer(@FieldType(In, "body_symbols"), &program.symbols), .body_expressions = zx.columns.pointer(@FieldType(In, "body_expressions"), &program.expressions), .body_control = zx.columns.pointer(@FieldType(In, "body_control"), program.body.control), .body_root = if (program.body.root) |r| @backingInt(r) else null, .entry_plan = zx.facade.ref(@FieldType(In, "entry_plan"), &entry_plan), .functions = zx.facade.ref(@FieldType(In, "functions"), &fns), .function_symbols = fn_syms, .function_plans = fn_plans, .written = analyzed.basis.flow.written, .include_non_loop = include_non_loop };
         const raw = exports.loop_copy_analyze(sa.allocator(), zx.facade.ref(Param, &req)) catch |err| return @import("construction/publication.zig").failure(err);
         const out = try allocator.alloc(Warning, raw.len);
         var built: usize = 0;

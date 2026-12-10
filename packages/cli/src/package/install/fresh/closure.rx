@@ -42,7 +42,7 @@
             in={{
                 build: $store.lock.build,
                 members: $in.members,
-                paths: $in.paths
+                paths: $ctx.edges.paths
             }}
             setter={[$store.lock.build]}
         />
@@ -55,7 +55,9 @@
 
         <Return
             value={{
-                ...$in,
+                ...$in.omit([
+                    "paths"
+                ]),
                 progress: null,
                 owner: 0,
                 consumed: 0,
@@ -65,31 +67,39 @@
                 status: Installation.Status.Installed
             }}
         />
-    </If>
 
-    <If on={$ctx.edges.progress != null}>
-        <Return
-            value={{
-                ...$in,
-                running: false,
-                status: $ctx.edges.status,
-                count: $ctx.edges.count,
-                paths: $ctx.edges.paths,
-                progress: $ctx.edges.progress
-            }}
-        />
-    </If>
+        <Else>
+            <If on={$ctx.edges.progress != null}>
+                <Return
+                    value={{
+                        ...$in.omit([
+                            "paths"
+                        ]),
+                        running: false,
+                        status: $ctx.edges.status,
+                        count: $ctx.edges.count,
+                        paths: $ctx.edges.paths,
+                        progress: $ctx.edges.progress
+                    }}
+                />
 
-    <Return
-        value={{
-            ...$in,
-            progress: null,
-            owner: $in.owner + 1,
-            running: $ctx.edges.status == Installation.Status.Installed,
-            status: $ctx.edges.status,
-            consumed: $in.consumed + $ctx.edges.consumed,
-            count: $ctx.edges.count,
-            paths: $ctx.edges.paths
-        }}
-    />
+                <Else>
+                    <Return
+                        value={{
+                            ...$in.omit([
+                                "paths"
+                            ]),
+                            progress: null,
+                            owner: $in.owner + 1,
+                            running: $ctx.edges.status == Installation.Status.Installed,
+                            status: $ctx.edges.status,
+                            consumed: $in.consumed + $ctx.edges.consumed,
+                            count: $ctx.edges.count,
+                            paths: $ctx.edges.paths
+                        }}
+                    />
+                </Else>
+            </If>
+        </Else>
+    </If>
 </Module>

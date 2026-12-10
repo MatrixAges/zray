@@ -4031,6 +4031,276 @@ test "temporary wrapper struct held by another callee across mutating call still
     try std.testing.expect(saw_xs);
 }
 
+test "compileProjectVerified and compileProjectModulesVerified reject implicit COW conflicts by default" {
+    const allocator = std.testing.allocator;
+    const io = std.testing.io;
+    const push_conflict_src =
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const xs: u64[] = [
+        \\        1,
+        \\        2
+        \\    ]
+        \\
+        \\    const ys = xs.push(3)[0]
+        \\
+        \\    return xs[0] + ys[0]
+        \\}
+    ;
+    const helper_mut_src =
+        \\export type Input = u64[]
+        \\
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.push(1)[0]
+        \\}
+    ;
+    const call_conflict_src =
+        \\import pushOne from "./push_one"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const xs: u64[] = [
+        \\        1,
+        \\        2
+        \\    ]
+        \\
+        \\    const ys = pushOne(xs)
+        \\
+        \\    return xs[0] + ys[0]
+        \\}
+    ;
+    const loop_capture_src =
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const xs: u64[] = [
+        \\        1,
+        \\        2
+        \\    ]
+        \\
+        \\    return loop({
+        \\        i: 0,
+        \\        sum: 0
+        \\    }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            const pushed = xs.push(s.i)[0]
+        \\
+        \\            s.sum += pushed.length
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.sum
+        \\    })
+        \\}
+    ;
+
+    var sink: std.Io.Writer.Discarding = .init(&.{});
+
+    const cases = [_][]const compiler.project.Source{
+        &.{.{ .path = "main.zx", .source = push_conflict_src }},
+        &.{
+            .{ .path = "main.zx", .source = call_conflict_src },
+            .{ .path = "push_one.zx", .source = helper_mut_src },
+        },
+        &.{.{ .path = "main.zx", .source = loop_capture_src }},
+    };
+
+    for (cases, 0..) |sources, ci| {
+        const compiled = try compiler.compileProjectVerified(allocator, .{
+            .io = io,
+            .sources = sources,
+            .project = .{ .entry = "main.zx", .root_dir = "/project" },
+            .writer = &sink.writer,
+        });
+
+        defer compiled.deinit(allocator);
+
+        if (compiled == .source) {
+            std.debug.print("case {d} compileProjectVerified unexpectedly succeeded!\n", .{ci});
+        } else if (compiled.diagnostic.code != .ownership) {
+            std.debug.print("case {d} compileProjectVerified unexpected diagnostic: {s}: {s}\n", .{ ci, @tagName(compiled.diagnostic.code), compiled.diagnostic.message });
+        }
+
+        try std.testing.expect(compiled == .diagnostic);
+        try std.testing.expectEqual(.ownership, compiled.diagnostic.code);
+        try std.testing.expect(std.mem.indexOf(u8, compiled.diagnostic.message, "error[ownership-conflict]") != null);
+
+        var mod_res = try compiler.compileProjectModulesVerified(allocator, .{
+            .io = io,
+            .sources = sources,
+            .project = .{ .entry = "main.zx", .root_dir = "/project" },
+            .writer = &sink.writer,
+        });
+
+        defer mod_res.deinit();
+
+        if (mod_res == .bundle) {
+            std.debug.print("case {d} compileProjectModulesVerified unexpectedly succeeded!\n", .{ci});
+        } else if (mod_res.diagnostic.code != .ownership) {
+            std.debug.print("case {d} compileProjectModulesVerified unexpected diagnostic: {s}: {s}\n", .{ ci, @tagName(mod_res.diagnostic.code), mod_res.diagnostic.message });
+        }
+
+        try std.testing.expect(mod_res == .diagnostic);
+        try std.testing.expectEqual(.ownership, mod_res.diagnostic.code);
+        try std.testing.expect(std.mem.indexOf(u8, mod_res.diagnostic.message, "error[ownership-conflict]") != null);
+    }
+}
+
+test "explicit copy and exclusive consumption succeed under default compileProjectVerified" {
+    const allocator = std.testing.allocator;
+    const io = std.testing.io;
+
+    const explicit_copy_src =
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const xs: u64[] = [
+        \\        1,
+        \\        2
+        \\    ]
+        \\
+        \\    const ys = copy(xs).push(3)[0]
+        \\
+        \\    return xs.length + ys.length
+        \\}
+    ;
+    const exclusive_src =
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const xs: u64[] = [
+        \\        1,
+        \\        2
+        \\    ]
+        \\
+        \\    const ys = xs.push(3)[0]
+        \\
+        \\    return ys.length
+        \\}
+    ;
+
+    var sink: std.Io.Writer.Discarding = .init(&.{});
+
+    for ([_][]const u8{ explicit_copy_src, exclusive_src }) |src| {
+        const compiled = try compiler.compileProjectVerified(allocator, .{
+            .io = io,
+            .sources = &.{.{ .path = "main.zx", .source = src }},
+            .project = .{ .entry = "main.zx", .root_dir = "/project" },
+            .writer = &sink.writer,
+        });
+
+        defer compiled.deinit(allocator);
+
+        if (compiled == .diagnostic) std.debug.print("unexpected compiled diagnostic: {s}: {s}\n", .{ @tagName(compiled.diagnostic.code), compiled.diagnostic.message });
+        try std.testing.expect(compiled == .source);
+    }
+}
+
+test "Store-mutating RX helper reading unrelated input list reports zero ownership conflicts" {
+    const allocator = std.testing.allocator;
+    const rx = @import("rx");
+    const rx_analysis = @import("rx_analysis");
+    const store_rx =
+        \\<Store name="acc" version={1}>
+        \\    <Object name="state">
+        \\        <Field name="entries" type={u64[]} value={[]} />
+        \\    </Object>
+        \\</Store>
+    ;
+    const record_src =
+        \\export type Req = {
+        \\    count: u64,
+        \\    items: u64[]
+        \\}
+        \\
+        \\export type Input = {
+        \\    entries: u64[],
+        \\    delta: u64
+        \\}
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input, {
+        \\    $store
+        \\}): Output {
+        \\    $store.acc.state = {
+        \\        entries: in.entries.push(in.delta)[0]
+        \\    }
+        \\
+        \\    return in.delta
+        \\}
+    ;
+    const step_rx =
+        \\<Module>
+        \\    <Type from="record" as="Rec" />
+        \\    <Args in={Rec.Req} out={u64} />
+        \\    <Store from="state" as="acc" />
+        \\    <Call fn="record" in={{ entries: $store.acc.state.entries, delta: $in.items.length }} setter={[$store.acc.state]} />
+        \\    <Return value={$ctx.record} />
+        \\</Module>
+    ;
+    const main_rx =
+        \\<Module>
+        \\    <Type from="record" as="Rec" />
+        \\    <Args in={Rec.Req} out={u64} />
+        \\    <Call module="step" in={$in} />
+        \\    <Return value={$ctx.step + $in.items.length} />
+        \\</Module>
+    ;
+
+    var parsed_store = try rx.parseXml(allocator, store_rx);
+
+    defer parsed_store.deinit();
+
+    var parsed_step = try rx.parseXml(allocator, step_rx);
+
+    defer parsed_step.deinit();
+
+    var parsed_main = try rx.parseXml(allocator, main_rx);
+
+    defer parsed_main.deinit();
+
+    var inferred = try rx_analysis.project.infer(allocator, .{
+        .entry = "main.rx",
+        .modules = &.{
+            .{ .path = "main.rx", .node = parsed_main.value.node },
+            .{ .path = "step.rx", .node = parsed_step.value.node },
+        },
+        .stores = &.{.{ .path = "state.store.rx", .node = parsed_store.value.node }},
+        .sources = &.{.{ .path = "record.zx", .source = record_src }},
+    });
+
+    defer inferred.deinit();
+
+    if (inferred.value == .diagnostic) {
+        std.debug.print("store infer diagnostic: {s}: {s}\n", .{ inferred.value.diagnostic.path, inferred.value.diagnostic.message });
+    }
+
+    try std.testing.expect(inferred.value == .contract);
+
+    var audit_program = inferred.value.contract.program;
+    audit_program.types = inferred.value.contract.types;
+    const conflicts = try compiler.loop_copy.analyzeOwnershipConflicts(allocator, allocator, audit_program, &.{});
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    try std.testing.expectEqual(@as(usize, 0), conflicts.len);
+}
+
 comptime {
     _ = @import("loans/root.zig");
     _ = @import("reduce/root.zig");

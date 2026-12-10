@@ -17,6 +17,7 @@ pub const Options = struct {
     type_output: ?*std.Io.Writer = null,
     /// Requires a threadsafe allocator and threadsafe parents for parallel source analysis.
     concurrent_analysis: bool = false,
+    check_ownership: bool = true,
 };
 
 pub fn compile(allocator: std.mem.Allocator, options: Options) !compiler.Result {
@@ -31,7 +32,7 @@ pub fn compile(allocator: std.mem.Allocator, options: Options) !compiler.Result 
 
 pub fn emit(allocator: std.mem.Allocator, options: Options, analyzed: *const compiler.AnalysisResult) !compiler.Result {
     if (analyzed.value == .diagnostic) return .{ .diagnostic = try analyzed.value.diagnostic.clone(allocator) };
-    if (try checkProgram(allocator, options, analyzed.value.ir)) |issue| return .{ .diagnostic = try issue.clone(allocator) };
+    if (try checkProgram(allocator, options, analyzed.value.ir)) |issue| return .{ .diagnostic = try takeDiagnostic(allocator, issue) };
 
     return render(allocator, options, analyzed.value.ir);
 }
@@ -143,7 +144,7 @@ pub fn emitLibrary(allocator: std.mem.Allocator, options: Options, library: *con
 
         scoped.project.entry = program.file_name;
 
-        if (try checkProgram(allocator, scoped, program)) |issue| return .{ .diagnostic = try issue.clone(allocator) };
+        if (try checkProgram(allocator, scoped, program)) |issue| return .{ .diagnostic = try takeDiagnostic(allocator, issue) };
     }
 
     return .{ .bundle = try @import("backends/zig/library.zig").createCached(allocator, library, options.generation_cache) };
@@ -165,23 +166,43 @@ fn analyze(allocator: std.mem.Allocator, options: Options) !compiler.AnalysisRes
     errdefer analyzed.deinit();
 
     if (analyzed.value == .diagnostic) return analyzed;
+
     // Every project analysis branch validates its final IR before returning it.
-    if (try checkRequirements(allocator, options, analyzed.value.ir)) |issue| analyzed.value = .{ .diagnostic = issue };
+    if (try checkRequirements(allocator, options, analyzed.value.ir)) |issue| {
+        defer issue.deinit();
+
+        var arena_issue = try issue.clone(analyzed.arena.allocator());
+
+        arena_issue.message_allocator = null;
+        analyzed.value = .{ .diagnostic = arena_issue };
+    }
 
     return analyzed;
 }
 
 pub fn emitModules(allocator: std.mem.Allocator, options: Options, analyzed: *const compiler.AnalysisResult) !ModuleResult {
     if (analyzed.value == .diagnostic) return .{ .diagnostic = try analyzed.value.diagnostic.clone(allocator) };
-    if (try checkProgram(allocator, options, analyzed.value.ir)) |issue| return .{ .diagnostic = try issue.clone(allocator) };
+    if (try checkProgram(allocator, options, analyzed.value.ir)) |issue| return .{ .diagnostic = try takeDiagnostic(allocator, issue) };
 
     return .{ .bundle = try @import("backends/zig/modules.zig").createCached(allocator, analyzed, options.generation_cache) };
+}
+
+fn takeDiagnostic(allocator: std.mem.Allocator, issue: compiler.Diagnostic) !compiler.Diagnostic {
+    defer issue.deinit();
+
+    return issue.clone(allocator);
 }
 
 fn checkProgram(allocator: std.mem.Allocator, options: Options, program: compiler.ir.Program) !?compiler.Diagnostic {
     if (try compiler.validateIr(allocator, program)) |issue| return issue;
 
     return checkRequirements(allocator, options, program);
+}
+
+fn findSource(sources: []const compiler.project.Source, path: []const u8) ?usize {
+    for (sources, 0..) |src, si| if (std.mem.eql(u8, src.path, path)) return si;
+
+    return null;
 }
 
 fn checkRequirements(allocator: std.mem.Allocator, options: Options, program: compiler.ir.Program) !?compiler.Diagnostic {
@@ -193,5 +214,32 @@ fn checkRequirements(allocator: std.mem.Allocator, options: Options, program: co
         if (!try compiler.verification.check(options.io, options.verification_allocator orelse allocator, program, options.sources, options.project.entry, .{ .solver = options.solver }, options.writer)) return .{ .code = .contract, .span = .{ .start = 0, .end = 0 }, .message = "program verification did not succeed; code was not generated" };
     }
 
-    return null;
+    if (!options.check_ownership) return null;
+
+    const conflicts = try compiler.loop_copy.analyzeOwnershipConflicts(allocator, options.verification_allocator orelse allocator, program, &.{});
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    if (conflicts.len == 0) return null;
+
+    var first_buf: std.Io.Writer.Allocating = .init(allocator);
+
+    defer first_buf.deinit();
+
+    var first_src: ?usize = null;
+
+    for (conflicts, 0..) |c, idx| {
+        const path = if (c.function_index) |fi| if (fi < program.functions.files.len) program.functions.files[fi] else options.project.entry else options.project.entry;
+        const si = findSource(options.sources, path);
+        const text = if (si) |i| options.sources[i].original orelse options.sources[i].source else "";
+
+        if (idx == 0) first_src = si;
+
+        try compiler.loop_copy.formatConflict(if (idx == 0) &first_buf.writer else options.writer, path, text, c);
+    }
+
+    const raw = std.mem.trimEnd(u8, first_buf.written(), "\r\n");
+    const msg = if (std.mem.indexOf(u8, raw, "error[ownership-conflict]:")) |pos| raw[pos..] else raw;
+
+    return .{ .code = .ownership, .span = .{ .start = @intCast(conflicts[0].span_start), .end = @intCast(conflicts[0].span_end) }, .source_index = first_src, .message = try allocator.dupe(u8, msg), .message_allocator = allocator };
 }

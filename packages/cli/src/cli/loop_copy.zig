@@ -33,7 +33,7 @@ pub fn runCheck(io: std.Io, backing: std.mem.Allocator, options: Options, stderr
 
     var all_ok = true;
 
-    for (files) |file_path| { if (!try inspectFile(io, backing, file_path, options.project, options.warn_loop_copy, options.check_ownership, true, stderr)) all_ok = false; }
+    for (files) |file_path| { if (!try inspectFile(io, backing, file_path, options.project, options.warn_loop_copy, true, true, stderr)) all_ok = false; }
     try stderr.flush();
 
     return all_ok;

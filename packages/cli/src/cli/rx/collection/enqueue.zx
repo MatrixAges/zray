@@ -30,18 +30,29 @@ export default function (in: Input, {
                 index: state.work.required,
                 key
             }) == null) {
-                const index = required ? state.work.required : state.work.seen
-                const claimed = claim({
-                    index,
-                    key,
-                    value: 0
-                })
+                if (required) {
+                    const claimed = claim({
+                        index: state.work.required,
+                        key,
+                        value: 0
+                    })
 
-                if (claimed.previous == null) {
-                    state.work = {
-                        paths: state.work.paths.push(entry)[0],
-                        seen: required ? state.work.seen : claimed.index,
-                        required: required ? claimed.index : state.work.required
+                    state.work.required = claimed.index
+
+                    if (claimed.previous == null) {
+                        state.work.paths = state.work.paths.push(entry)[0]
+                    }
+                } else {
+                    const claimed = claim({
+                        index: state.work.seen,
+                        key,
+                        value: 0
+                    })
+
+                    state.work.seen = claimed.index
+
+                    if (claimed.previous == null) {
+                        state.work.paths = state.work.paths.push(entry)[0]
                     }
                 }
             }

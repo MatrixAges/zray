@@ -198,12 +198,14 @@ export default function (in: Input): Output {
         return invocation(in)
     }
 
+    const is_written_walk = !in.context.tracking && !in.context.contents
+
     const condition_4 = (
         match kind {
             ExpressionKind.Task => true,
             ExpressionKind.AwaitTask => true,
             ExpressionKind.Parallel => true,
-            ExpressionKind.StoreGet => true,
+            ExpressionKind.StoreGet => !is_written_walk,
             _ => false
         }
     )
