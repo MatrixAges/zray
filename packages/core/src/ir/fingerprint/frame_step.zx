@@ -55,11 +55,11 @@ export default function (in: Input): Output {
 
                     return {
                         marker: value == null ? 0 : 1,
-                        word: value == null ? null : integers.widen(value),
+                        word: value == null ? null : value,
                         resume,
                         child: {
                             kind: FrameKind.Block,
-                            index: integers.widen(control.case_bodies[index]),
+                            index: control.case_bodies[index],
                             end: 0
                         }
                     }
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
 
                     return {
                         marker: symbol == null ? 0 : 1,
-                        word: symbol == null ? value : integers.widen(symbol),
+                        word: symbol == null ? value : symbol,
                         following: symbol == null ? null : value,
                         resume
                     }
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
 
                     return {
                         marker: symbol == null ? 0 : 1,
-                        word: symbol == null ? null : integers.widen(symbol),
+                        word: symbol == null ? null : symbol,
                         resume
                     }
                 default:

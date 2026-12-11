@@ -27,16 +27,12 @@ export default function (in: Input): Output {
     if (kind == StatementKind.Parallel) {
         const first =
             integers.widen(
-                in.source.parallel_first[integers.widen(
-                    payload
-                )]
+                in.source.parallel_first[payload]
             )
 
         const count =
             integers.widen(
-                in.source.parallel_count[integers.widen(
-                    payload
-                )]
+                in.source.parallel_count[payload]
             )
 
         return parallel({
@@ -49,20 +45,16 @@ export default function (in: Input): Output {
     if (kind == StatementKind.Destructure) {
         const first =
             integers.widen(
-                in.source.destructure_first[integers.widen(
-                    payload
-                )]
+                in.source.destructure_first[payload]
             )
 
         const return_input = integers.widen(
-            in.source.destructure_count[integers.widen(
-                payload
-            )]
+            in.source.destructure_count[payload]
         )
 
         return destructure({
             table: in.target,
-            value: in.source.destructure_values[integers.widen(payload)],
+            value: in.source.destructure_values[payload],
             symbols: in.source.destructure_symbols.slice(
                 first,
                 first + return_input
@@ -73,24 +65,18 @@ export default function (in: Input): Output {
     if (kind == StatementKind.Switch) {
         const first =
             integers.widen(
-                in.source.selection_first[integers.widen(
-                    payload
-                )]
+                in.source.selection_first[payload]
             )
 
         const count =
             integers.widen(
-                in.source.selection_count[integers.widen(
-                    payload
-                )]
+                in.source.selection_count[payload]
             )
 
         return selection({
             table: in.target,
-            subject: in.source.selection_subjects[integers.widen(payload)],
-            exhaustive: in.source.selection_exhaustive[integers.widen(
-                payload
-            )],
+            subject: in.source.selection_subjects[payload],
+            exhaustive: in.source.selection_exhaustive[payload],
             values: in.source.case_values.slice(first, first + count),
             bodies: in.source.case_bodies.slice(first, first + count)
         })
@@ -99,27 +85,27 @@ export default function (in: Input): Output {
     return match kind {
         StatementKind.Evaluate => evaluate({
             table: in.target,
-            value: in.source.evaluations[integers.widen(payload)]
+            value: in.source.evaluations[payload]
         }),
         StatementKind.Constant => constant({
             table: in.target,
-            symbol: in.source.constant_symbols[integers.widen(payload)],
-            value: in.source.constant_values[integers.widen(payload)]
+            symbol: in.source.constant_symbols[payload],
+            value: in.source.constant_values[payload]
         }),
         StatementKind.Branch => branch({
             table: in.target,
-            condition: in.source.branch_conditions[integers.widen(payload)],
-            yes: in.source.branch_yes[integers.widen(payload)],
-            no: in.source.branch_no[integers.widen(payload)]
+            condition: in.source.branch_conditions[payload],
+            yes: in.source.branch_yes[payload],
+            no: in.source.branch_no[payload]
         }),
         StatementKind.StoreSet => setter({
             table: in.target,
-            slot: in.source.setter_slots[integers.widen(payload)],
-            value: in.source.setter_values[integers.widen(payload)]
+            slot: in.source.setter_slots[payload],
+            value: in.source.setter_values[payload]
         }),
         _ => result({
             table: in.target,
-            value: in.source.results[integers.widen(payload)]
+            value: in.source.results[payload]
         }),
     }
 }

@@ -34,7 +34,7 @@ export default function (in: Input): Output {
             frames: frames.push({
                 operation: Operation.Expression,
                 source: in.frame.source,
-                index: integers.widen(control.setter_values[payload]),
+                index: control.setter_values[payload],
                 count: 0
             })[0]
         }
@@ -53,9 +53,7 @@ export default function (in: Input): Output {
             current.frames = current.frames.push({
                 operation: Operation.Expression,
                 source: in.frame.source,
-                index: integers.widen(
-                    control.parallel_values[first + current.index]
-                ),
+                index: control.parallel_values[first + current.index],
                 count: 0
             })[0]
         },

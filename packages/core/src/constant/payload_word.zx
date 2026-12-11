@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import { scalar_boolean, scalar_enumeration } from "./const"
 
@@ -14,8 +13,8 @@ export default function (in: Input): Output {
     const { payload, kind } = in
 
     return match kind {
-        scalar_boolean => integers.widenByte(payload[0]),
-        scalar_enumeration => integers.widen(bytes.readU32Native(payload, 0)),
+        scalar_boolean => payload[0],
+        scalar_enumeration => bytes.readU32Native(payload, 0),
         _ => bytes.readU64Native(payload, 0)
     }
 }

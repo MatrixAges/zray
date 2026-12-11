@@ -33,20 +33,12 @@ export default function (in: Input): Output {
         StatementKind.Result => true,
         StatementKind.Branch =>
             source
-            .returns[integers.widen(
-                control.branch_yes[integers.widen(
-                    payload
-                )]
-            )] &&
+            .returns[control.branch_yes[payload]] &&
             source
-            .returns[integers.widen(
-                control.branch_no[integers.widen(
-                    payload
-                )]
-            )],
+            .returns[control.branch_no[payload]],
         StatementKind.Switch => selectionReturns({
             control,
-            selection: integers.widen(payload),
+            selection: payload,
             returns: source.returns
         }),
         _ => false
@@ -62,42 +54,26 @@ export default function (in: Input): Output {
     }
 
     if (kind == StatementKind.Branch) {
-        const yes = control.branch_yes[integers.widen(payload)]
-        const no = control.branch_no[integers.widen(payload)]
+        const yes = control.branch_yes[payload]
+        const no = control.branch_no[payload]
 
         const pending = frames.push({
             operation: Operation.Block,
             source: in.frame.source,
-            index: integers.widen(control.block_first[integers.widen(
-                no
-            )]),
-            count: integers.widen(
-                control.block_count[integers.widen(
-                    no
-                )]
-            )
+            index: control.block_first[no],
+            count: control.block_count[no]
         })[0]
             .push({
                 operation: Operation.Block,
                 source: in.frame.source,
-                index: integers.widen(control.block_first[integers.widen(
-                    yes
-                )]),
-                count: integers.widen(
-                    control.block_count[integers.widen(
-                        yes
-                    )]
-                )
+                index: control.block_first[yes],
+                count: control.block_count[yes]
             })[0]
             .push({
                 operation: Operation.Expression,
                 source: in.frame.source,
                 index:
-                    integers.widen(
-                        control.branch_conditions[integers.widen(
-                            payload
-                        )]
-                    ),
+                    control.branch_conditions[payload],
                 count: 0
             })[0]
 
@@ -113,15 +89,11 @@ export default function (in: Input): Output {
             source: in.frame.source,
             first:
                 integers.widen(
-                    control.selection_first[integers.widen(
-                        payload
-                    )]
+                    control.selection_first[payload]
                 ),
             index:
                 integers.widen(
-                    control.selection_count[integers.widen(
-                        payload
-                    )]
+                    control.selection_count[payload]
                 ),
             frames
         }, {
@@ -137,24 +109,16 @@ export default function (in: Input): Output {
                     operation: Operation.Block,
                     source: current.source,
                     index:
-                        integers.widen(
-                            current.control.block_first[integers.widen(
-                                body
-                            )]
-                        ),
+                        current.control.block_first[body],
                     count:
-                        integers.widen(
-                            current.control.block_count[integers.widen(
-                                body
-                            )]
-                        )
+                        current.control.block_count[body]
                 })[0]
 
                 if (value != null) {
                     current.frames = current.frames.push({
                         operation: Operation.Expression,
                         source: current.source,
-                        index: integers.widen(value),
+                        index: value,
                         count: 0
                     })[0]
                 }
@@ -168,26 +132,18 @@ export default function (in: Input): Output {
                 operation: Operation.Expression,
                 source: in.frame.source,
                 index:
-                    integers.widen(
-                        control.selection_subjects[integers.widen(
-                            payload
-                        )]
-                    ),
+                    control.selection_subjects[payload],
                 count: 0
             })[0]
         }
     }
 
     const value: u32? = match kind {
-        StatementKind.Evaluate => control.evaluations[integers.widen(payload)],
-        StatementKind.Constant => control.constant_values[integers.widen(
-            payload
-        )],
+        StatementKind.Evaluate => control.evaluations[payload],
+        StatementKind.Constant => control.constant_values[payload],
         StatementKind.Destructure =>
-            control.destructure_values[integers.widen(
-                payload
-            )],
-        _ => control.results[integers.widen(payload)],
+            control.destructure_values[payload],
+        _ => control.results[payload],
     }
 
     if (value == null) {
@@ -199,7 +155,7 @@ export default function (in: Input): Output {
 
     if (
         kind == StatementKind.Destructure &&
-            source.expressions.kinds[integers.widen(value)] == ExpressionKind.Capture
+            source.expressions.kinds[value] == ExpressionKind.Capture
     ) {
         return {
             ...in.state,
@@ -212,7 +168,7 @@ export default function (in: Input): Output {
         frames: frames.push({
             operation: Operation.Expression,
             source: in.frame.source,
-            index: integers.widen(value),
+            index: value,
             count: 0
         })[0]
     }

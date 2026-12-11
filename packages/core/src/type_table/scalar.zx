@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import kind from "./kind"
 import { Kind } from "./model"
 
@@ -18,13 +16,13 @@ export default function (in: Input): Output {
         id: in.type_id
     }, {
         while: current =>
-            kind(current.kinds[integers.widen(current.id)]) == Kind.Optional,
+            kind(current.kinds[current.id]) == Kind.Optional,
         next: current => {
-            current.id = current.first[integers.widen(current.id)]
+            current.id = current.first[current.id]
         }
     })
 
-    return match kind(in.kinds[integers.widen(result.id)]) {
+    return match kind(in.kinds[result.id]) {
         Kind.Scalar => true,
         Kind.Enumeration => true,
         Kind.ErrorSet => true,

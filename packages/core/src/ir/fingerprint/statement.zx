@@ -18,12 +18,12 @@ export default function (in: Input): Output {
     switch (kind) {
         case StatementKind.Evaluate:
             return {
-                word: integers.widen(control.evaluations[payload])
+                word: control.evaluations[payload]
             }
         case StatementKind.Constant:
             return {
-                word: integers.widen(control.constant_symbols[payload]),
-                following: integers.widen(control.constant_values[payload])
+                word: control.constant_symbols[payload],
+                following: control.constant_values[payload]
             }
         case StatementKind.Parallel:
             const index = integers.widen(control.parallel_first[payload])
@@ -69,15 +69,15 @@ export default function (in: Input): Output {
             }
         case StatementKind.Branch:
             return {
-                word: integers.widen(control.branch_conditions[payload]),
+                word: control.branch_conditions[payload],
                 child: {
                     kind: FrameKind.Block,
-                    index: integers.widen(control.branch_yes[payload]),
+                    index: control.branch_yes[payload],
                     end: 0
                 },
                 deferred: {
                     kind: FrameKind.Block,
-                    index: integers.widen(control.branch_no[payload]),
+                    index: control.branch_no[payload],
                     end: 0
                 }
             }
@@ -95,7 +95,7 @@ export default function (in: Input): Output {
             }
 
             return {
-                word: integers.widen(control.selection_subjects[payload]),
+                word: control.selection_subjects[payload],
                 following: length,
                 child,
                 deferred: {
@@ -106,15 +106,15 @@ export default function (in: Input): Output {
             }
         case StatementKind.StoreSet:
             return {
-                word: integers.widen(control.setter_slots[payload]),
-                following: integers.widen(control.setter_values[payload])
+                word: control.setter_slots[payload],
+                following: control.setter_values[payload]
             }
         default:
             const value = control.results[payload]
 
             return {
                 marker: value == null ? 0 : 1,
-                word: value == null ? null : integers.widen(value)
+                word: value == null ? null : value
             }
     }
 }

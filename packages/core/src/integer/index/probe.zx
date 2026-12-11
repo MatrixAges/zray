@@ -12,7 +12,7 @@ export type Output = u64
 
 export default function (in: Input): Output {
     return loop({
-        slot: integers.hash(integers.widen(in.key)) % in.buckets.length,
+        slot: integers.hash(in.key) % in.buckets.length,
         found: false
     }, {
         while: state => !state.found,
@@ -21,7 +21,7 @@ export default function (in: Input): Output {
 
             if (entry == max_u32) {
                 state.found = true
-            } else if (in.keys[integers.widen(entry)] == in.key) {
+            } else if (in.keys[entry] == in.key) {
                 state.found = true
             } else {
                 state.slot = (state.slot + 1) % in.buckets.length

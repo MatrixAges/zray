@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { StatementKind } from "../../../zx/frontend/parser/body/model"
 import policy from "../../condition/check"
 import { Mode } from "../../condition/check"
@@ -100,9 +98,7 @@ export default function (in: Input): Output {
 
                 const item =
                     rows
-                    .cases[integers.widen(
-                        rows.extra_data[start + state.remaining]
-                    )]
+                    .cases[rows.extra_data[start + state.remaining]]
 
                 state.work = state.work.push({
                     ...expression,
@@ -161,9 +157,7 @@ export default function (in: Input): Output {
                 state.work = state.work.push({
                     ...expression,
                     kind: Kind.Pattern,
-                    row: integers.widen(
-                        rows.extra_data[start + state.remaining]
-                    )
+                    row: rows.extra_data[start + state.remaining]
                 })[0]
             },
             return: state => state.work

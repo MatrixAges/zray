@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { ExpressionKind } from "../../expression_table/kinds"
 import { Operation } from "../model"
 import mark from "../seen/mark"
@@ -49,12 +47,8 @@ export default function (in: Input): Output {
             state.frames.push({
                 operation: Operation.Function,
                 source: 0,
-                index: integers.widen(
-                    expressions
-                        .extra[integers.widen(
-                            expressions.lhs[in.frame.index]
-                        )]
-                ),
+                index: expressions
+                    .extra[expressions.lhs[in.frame.index]],
                 count: 0
             })[0],
         _ => state.frames

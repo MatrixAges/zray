@@ -121,6 +121,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "rx", .module = rx },
             .{ .name = "rx_analysis", .module = rx_analysis },
             .{ .name = "zx", .module = core },
+            .{ .name = "lint", .module = lint },
         },
     }) });
 

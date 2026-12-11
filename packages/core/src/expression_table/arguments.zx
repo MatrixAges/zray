@@ -6,7 +6,13 @@ import { ExpressionKind } from "./kinds"
 
 import type { Expressions } from "memory/columns"
 
-export type Columns = Expressions.Pick("kinds", "types", "lhs", "rhs", "extra")
+export type Columns = Expressions.Pick(
+    "kinds",
+    "types",
+    "lhs",
+    "rhs",
+    "extra"
+)
 
 export type Input = {
     expressions: Columns,
@@ -40,7 +46,7 @@ export default function (in: Input): Output {
         ExpressionKind.Tuple => borrowU32Range(
             expressions.extra,
             first,
-            integers.widen(expressions.rhs[index])
+            expressions.rhs[index]
         ),
         _ => []
     }

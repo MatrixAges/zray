@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import row from "../../type_table/row"
 import add from "../add"
 
@@ -30,11 +28,11 @@ export default function (in: Input): Output {
         names: in.names,
         index: 0
     }, {
-        while: current => current.index < integers.widen(errors.second),
+        while: current => current.index < errors.second,
         next: current => {
             current.names = add({
                 names: current.names,
-                name: table.names[integers.widen(errors.first) + current.index]
+                name: table.names[errors.first + current.index]
             })
 
             current.index += 1
