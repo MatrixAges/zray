@@ -6,6 +6,7 @@ const Request = @typeInfo(@TypeOf(facade.executeState)).@"fn".param_types[1].?;
 const Response = @typeInfo(@typeInfo(@TypeOf(facade.executeState)).@"fn".return_type.?).error_union.payload;
 const State = @FieldType(Response, "state");
 const Self = @This();
+const Error = @import("lower.zig").Error;
 
 state: State = zx.columns.zeroInit(State, .{}),
 borrowed: ?*Self = null,
@@ -31,7 +32,7 @@ pub fn inherit(self: *Self) Self {
     return .{ .borrowed = self.owner() };
 }
 
-pub fn put(self: *Self, allocator: std.mem.Allocator, key: ir.SymbolId, _: void) std.mem.Allocator.Error!void {
+pub fn put(self: *Self, allocator: std.mem.Allocator, key: ir.SymbolId, _: void) Error!void {
     _ = try self.run(allocator, .MembersAdd, "members_add", .{ .key = @backingInt(key) });
 }
 
@@ -44,7 +45,7 @@ pub fn remove(self: *Self, key: ir.SymbolId) bool {
 }
 
 /// Reserve the complete batch before writing live keys and buckets.
-pub fn addMany(self: *Self, allocator: std.mem.Allocator, keys: []const ir.SymbolId) std.mem.Allocator.Error!void {
+pub fn addMany(self: *Self, allocator: std.mem.Allocator, keys: []const ir.SymbolId) Error!void {
     _ = try self.run(allocator, .MembersAddMany, "members_add_many", .{ .keys = @import("../node/view.zig").slice([]const u32, keys) });
 }
 
@@ -62,7 +63,7 @@ pub fn current(self: *Self) *State {
     return &self.owner().state;
 }
 
-fn run(self: *Self, allocator: std.mem.Allocator, comptime op: @FieldType(Request, "op"), comptime field: []const u8, payload: anytype) std.mem.Allocator.Error!Response {
+fn run(self: *Self, allocator: std.mem.Allocator, comptime op: @FieldType(Request, "op"), comptime field: []const u8, payload: anytype) Error!Response {
     const target = self.owner();
     target.allocator = allocator;
 
@@ -117,7 +118,7 @@ pub fn installStorage(state_members: *Self, stack_members: *Self, value: anytype
     stack_members.current().* = fromSlices(value.stack_count, toSlice(u32, value.stack_keys), toSlice(u32, value.stack_buckets));
 }
 
-fn execute(allocator: std.mem.Allocator, state: State, comptime op: @FieldType(Request, "op"), comptime field: []const u8, payload: anytype) std.mem.Allocator.Error!Response {
+fn execute(allocator: std.mem.Allocator, state: State, comptime op: @FieldType(Request, "op"), comptime field: []const u8, payload: anytype) Error!Response {
     const Payload = @typeInfo(@FieldType(Request, field)).optional.child;
     var request = zx.columns.zeroInit(Request, .{ .op = op, .state = zx.columns.view(@FieldType(Request, "state"), state) });
 

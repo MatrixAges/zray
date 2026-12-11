@@ -18,11 +18,11 @@ pub const FunctionUnit = struct {
 
 pub const abi_view = AbiView;
 pub const typeNames = @import("types.zig").ExportNames.build;
-pub const Error = std.mem.Allocator.Error || error{ InvalidNames, InvalidFunction };
+pub const Error = std.mem.Allocator.Error || error{ InvalidNames, InvalidFunction, InternalOverflow };
 pub const PublicMember = struct { name: []const u8, function: ir.FunctionId };
 pub const TypeScratch = @import("types.zig").TypeScratch;
 
-pub fn renderDeclarationSlices(allocator: std.mem.Allocator, workspace: std.mem.Allocator, nodes: *const @import("../node/storage.zig"), rows: []const u32) std.mem.Allocator.Error![]const []const u8 {
+pub fn renderDeclarationSlices(allocator: std.mem.Allocator, workspace: std.mem.Allocator, nodes: *const @import("../node/storage.zig"), rows: []const u32) @import("../render.zig").Error![]const []const u8 {
     return @import("../render.zig").renderDeclarationSlices(allocator, workspace, nodes, rows);
 }
 
@@ -263,7 +263,7 @@ const AbiView = struct {
     const AbiInput = zx.facade.DerefOne(abi_generator.Input);
     pub const Alias = zx.facade.DerefOne(std.meta.Elem(@FieldType(AbiInput, "aliases")));
 
-    pub fn render(allocator: std.mem.Allocator, type_names: []const []const u8, aliases: []const Alias, imported: bool) std.mem.Allocator.Error![]u8 {
+    pub fn render(allocator: std.mem.Allocator, type_names: []const []const u8, aliases: []const Alias, imported: bool) @import("../render.zig").Error![]u8 {
         var arena = std.heap.ArenaAllocator.init(allocator);
 
         defer arena.deinit();
@@ -272,7 +272,8 @@ const AbiView = struct {
         const input: AbiInput = .{ .names = type_names, .aliases = aliases, .imported = imported };
 
         const output = abi_generator.executeCanonical(temporary, input) catch |err| switch (err) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
             else => unreachable,
         };
 

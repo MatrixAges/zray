@@ -8,7 +8,8 @@ pub fn lex(allocator: std.mem.Allocator, source: []const u8, reporter: *zx.Repor
     defer arena.deinit();
 
     const result = generated.executeCanonical(arena.allocator(), source) catch |err| switch (err) {
-        error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
         else => return reporter.fail(.contract, .{ .start = 0, .end = 0 }, try std.fmt.allocPrint(allocator, "internal compiler error: generated lexer failed with {s}", .{@errorName(err)})),
     };
 

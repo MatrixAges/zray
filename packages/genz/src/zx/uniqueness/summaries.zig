@@ -57,7 +57,7 @@ pub const Storage = struct {
         persistent: bool,
         trace_exports: ?[]const ir.FunctionId,
     };
-    pub fn prepare(temporary: std.mem.Allocator, request: Request) std.mem.Allocator.Error!struct { calls: Calls, summaries: Self, keys: @FieldType(Prepared, "keys") } {
+    pub fn prepare(temporary: std.mem.Allocator, request: Request) @import("root.zig").Error!struct { calls: Calls, summaries: Self, keys: @FieldType(Prepared, "keys") } {
         const program = request.program;
         const basis = request.basis;
 

@@ -1,25 +1,25 @@
 const std = @import("std");
 const zx = @import("zx");
 const Printing = @import("../render.zig");
-
+const HostError = Printing.Error;
 pub const Output = struct { types: zx.ir.TypeTable, input: zx.ir.TypeId, id: zx.ir.TypeId };
 
-pub fn gateway(allocator: std.mem.Allocator) std.mem.Allocator.Error![]u8 {
+pub fn gateway(allocator: std.mem.Allocator) HostError![]u8 {
     const entry = zx.facade.OperationWith(@import("generated_genz_emit_facade"), "GatewayHost", "gateway_host", .{ .wrap_out = true });
     const input: entry.Input = .{};
 
     return Printing.generatedChunks(allocator, allocator, entry, input, null);
 }
 
-pub fn cli(allocator: std.mem.Allocator, stateful: bool, output: Output) std.mem.Allocator.Error![]u8 {
+pub fn cli(allocator: std.mem.Allocator, stateful: bool, output: Output) HostError![]u8 {
     return renderProgram(allocator, zx.facade.OperationWith(@import("generated_genz_emit_facade"), "CliHost", "cli_host", .{ .wrap_out = true }), stateful, output);
 }
 
-pub fn wasm(allocator: std.mem.Allocator, stateful: bool, output: Output) std.mem.Allocator.Error![]u8 {
+pub fn wasm(allocator: std.mem.Allocator, stateful: bool, output: Output) HostError![]u8 {
     return renderProgram(allocator, zx.facade.OperationWith(@import("generated_genz_emit_facade"), "WasmHost", "wasm_host", .{ .wrap_out = true }), stateful, output);
 }
 
-fn renderProgram(allocator: std.mem.Allocator, comptime entry: type, stateful: bool, output: Output) std.mem.Allocator.Error![]u8 {
+fn renderProgram(allocator: std.mem.Allocator, comptime entry: type, stateful: bool, output: Output) HostError![]u8 {
     const Input = entry.Input;
 
     const input: Input = .{
@@ -32,7 +32,7 @@ fn renderProgram(allocator: std.mem.Allocator, comptime entry: type, stateful: b
     return Printing.generatedChunks(allocator, allocator, entry, input, null);
 }
 
-pub fn reexports(allocator: std.mem.Allocator, module: []const u8, member: []const u8, names: []const []const u8) std.mem.Allocator.Error![]u8 {
+pub fn reexports(allocator: std.mem.Allocator, module: []const u8, member: []const u8, names: []const []const u8) HostError![]u8 {
     const input: Binding = .{
         .reexports = .{ .module = module, .member = member, .names = names },
         .bootstrap = null,
@@ -42,7 +42,7 @@ pub fn reexports(allocator: std.mem.Allocator, module: []const u8, member: []con
     return Printing.generatedChunks(allocator, allocator, bindings, input, null);
 }
 
-pub fn result(allocator: std.mem.Allocator, emit: bool) std.mem.Allocator.Error![]u8 {
+pub fn result(allocator: std.mem.Allocator, emit: bool) HostError![]u8 {
     const input: Binding = .{ .reexports = null, .bootstrap = null, .emit = emit };
 
     return Printing.generatedChunks(allocator, allocator, bindings, input, null);
@@ -64,9 +64,10 @@ pub const library = struct {
         libraries: []const []const u8,
         library_paths: []const []const u8,
     };
-    pub const Error = std.mem.Allocator.Error || error{UnknownModuleDependency};
 
-    pub fn render(allocator: std.mem.Allocator, options: Options) Error![]u8 {
+    pub const Error = Printing.Error || error{UnknownModuleDependency};
+
+    pub fn render(allocator: std.mem.Allocator, options: Options) HostError![]u8 {
         var arena = std.heap.ArenaAllocator.init(allocator);
 
         defer arena.deinit();
@@ -95,7 +96,7 @@ pub const catalog = struct {
         specifier: []const u8,
         text: ?[]const u8 = null,
     };
-    pub fn render(allocator: std.mem.Allocator, modules: []const Module) std.mem.Allocator.Error![]u8 {
+    pub fn render(allocator: std.mem.Allocator, modules: []const Module) HostError![]u8 {
         var arena = std.heap.ArenaAllocator.init(allocator);
 
         defer arena.deinit();
@@ -117,7 +118,7 @@ pub const resources = struct {
         zig_directory: []const u8,
         zig_format: enum { zip, xz },
     };
-    pub fn render(allocator: std.mem.Allocator, options: Options) std.mem.Allocator.Error![]u8 {
+    pub fn render(allocator: std.mem.Allocator, options: Options) HostError![]u8 {
         const entry = zx.facade.OperationWith(@import("generated_host_facade"), "HostResources", "host_resources", .{ .wrap_out = true });
         const input = zx.columns.view(entry.Input, options);
 
@@ -133,9 +134,9 @@ pub const node = struct {
     pub const enqueue = source(.Enqueue);
     pub const task = source(.Task);
 
-    fn source(comptime part: @FieldType(Script, "part")) fn (std.mem.Allocator, bool) std.mem.Allocator.Error![]u8 {
+    fn source(comptime part: @FieldType(Script, "part")) fn (std.mem.Allocator, bool) HostError![]u8 {
         return struct {
-            fn render(allocator: std.mem.Allocator, stateful: bool) std.mem.Allocator.Error![]u8 {
+            fn render(allocator: std.mem.Allocator, stateful: bool) HostError![]u8 {
                 const input: Script = .{ .part = part, .stateful = stateful };
 
                 return Printing.generatedChunks(allocator, allocator, scripts, input, null);
@@ -143,7 +144,7 @@ pub const node = struct {
         }.render;
     }
     pub const napi = struct {
-        pub const Error = std.mem.Allocator.Error || error{UnsupportedNodeType};
+        pub const Error = Printing.Error || error{UnsupportedNodeType};
 
         pub fn render(allocator: std.mem.Allocator, types: zx.ir.TypeTable, input_id: zx.ir.TypeId, output_id: zx.ir.TypeId) Error![]u8 {
             const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "NodeNapi", "node_napi");

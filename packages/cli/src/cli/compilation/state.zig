@@ -171,7 +171,7 @@ pub fn run(context: Context) !Status {
                 state.loaded = loaded;
                 request.project_diagnostic = loaded.diagnostic;
             } else |err| {
-                if (err == error.OutOfMemory or err == error.Canceled) return err;
+                if (err == error.OutOfMemory or err == error.InternalOverflow or err == error.Canceled) return err;
 
                 request.project_error = @errorName(err);
             },
@@ -179,7 +179,7 @@ pub fn run(context: Context) !Status {
                 request.source = step.source;
 
                 request.dependencies = readDependencies(allocator, &state, step.source.?, settings.cache) catch |err| dependency: {
-                    if (err == error.OutOfMemory) return err;
+                    if (err == error.OutOfMemory or err == error.InternalOverflow) return err;
 
                     request.dependency_path = state.libraries.?.failure_path;
                     request.dependency_error = @errorName(err);
@@ -261,7 +261,7 @@ fn loadProject(self: *State) !Loaded {
 }
 
 fn reportOperationFailure(context: Context, operation: []const u8, err: anyerror, flush: bool) !Status {
-    if (err == error.OutOfMemory or err == error.Canceled) return err;
+    if (err == error.OutOfMemory or err == error.InternalOverflow or err == error.Canceled) return err;
 
     try context.writeOperationFailure(context.options.input, operation, err);
     if (flush) try context.stderr.flush();
@@ -523,8 +523,9 @@ fn borrowDirtyFlags(entries: []const *compiler.project.SemanticCache.entry_store
     return flags;
 }
 
-fn cacheIoError(err: anyerror) std.mem.Allocator.Error![]const u8 {
+fn cacheIoError(err: anyerror) (std.mem.Allocator.Error || error{InternalOverflow})![]const u8 {
     if (err == error.OutOfMemory) return error.OutOfMemory;
+    if (err == error.InternalOverflow) return error.InternalOverflow;
 
     return @errorName(err);
 }
@@ -534,7 +535,7 @@ fn loadSemanticSource(allocator: std.mem.Allocator, state: *State, identity: [32
     const cache = state.semanticCache();
     var result: layouts.SemanticCacheRead = .{ .native_keys = &.{}, .write_bytes = null, .access = null, .error_name = null };
 
-    if (bytes) |raw| result.access = if (SemanticCache.entry_store.load(cache.allocator, &cache.entries, raw, identity, key)) .Loaded else |err| if (err == error.OutOfMemory) return error.OutOfMemory else .Discarded;
+    if (bytes) |raw| result.access = if (SemanticCache.entry_store.load(cache.allocator, &cache.entries, raw, identity, key)) .Loaded else |err| if (err == error.OutOfMemory or err == error.InternalOverflow) return err else .Discarded;
 
     const parsed = cache.parse_cache.getModule(state.sources[@intCast(index)].source, key) catch |err| {
         result.error_name = try cacheIoError(err);
@@ -601,7 +602,7 @@ fn walkCache(arena: *std.heap.ArenaAllocator, state: *State, host: *rules.@"walk
 
         input.response = switch (effect.operation) {
             .Source => try loadSemanticSource(allocator, state, identity.*, effect.index.?, effect.key.?, effect.bytes),
-            .Native => .{ .native_keys = null, .write_bytes = null, .error_name = null, .access = if (SemanticCache.entry_store.load(cache.allocator, &cache.native.items, effect.bytes.?, identity.*, effect.key.?)) .Loaded else |err| if (err == error.OutOfMemory) return error.OutOfMemory else .Discarded },
+            .Native => .{ .native_keys = null, .write_bytes = null, .error_name = null, .access = if (SemanticCache.entry_store.load(cache.allocator, &cache.native.items, effect.bytes.?, identity.*, effect.key.?)) .Loaded else |err| if (err == error.OutOfMemory or err == error.InternalOverflow) return err else .Discarded },
             .Save => encode: {
                 const entry = (if (effect.is_native.?) &cache.native.items else &cache.entries).values.items[@intCast(effect.index.?)];
 

@@ -17,7 +17,7 @@ pub const Entry = struct {
         tasks: []const bool,
         state_queries: @FieldType(@import("state_value/analysis.zig"), "queries"),
     };
-    pub fn analyze(workspace: std.mem.Allocator, program: ir.Program, functions: Functions) std.mem.Allocator.Error!Flags {
+    pub fn analyze(workspace: std.mem.Allocator, program: ir.Program, functions: Functions) Uniqueness.Error!Flags {
         const generated = zx.facade.Operation(@import("generated_execution_genz_facade"), "AnalysisReentry", "analysis_reentry");
         const Input = zx.facade.DerefOne(generated.Input);
         var scratch = std.heap.ArenaAllocator.init(workspace);
@@ -69,7 +69,7 @@ grows: []const bool = &.{},
 uniqueness: Uniqueness.Result,
 basis: *const Uniqueness.Basis,
 /// Replaces the entry plan for a body sharing the types and functions of the original analysis.
-pub fn reentry(self: *Self, allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program) std.mem.Allocator.Error!void {
+pub fn reentry(self: *Self, allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program) Uniqueness.Error!void {
     self.entry_flags = try Entry.analyze(workspace, program, .{ .local = self.value.local, .pure = self.value.pure, .io = self.io, .process = self.process, .tasks = self.tasks, .state_queries = self.value.state.queries });
     self.uniqueness.entry = try Uniqueness.analyzeEntry(allocator, workspace, program, self.basis);
 }
@@ -84,26 +84,26 @@ pub const Owned = struct {
     }
 };
 
-pub fn create(backing: std.mem.Allocator, program: ir.Program) std.mem.Allocator.Error!Owned {
+pub fn create(backing: std.mem.Allocator, program: ir.Program) Uniqueness.Error!Owned {
     return createRemembered(backing, program, &.{}, null);
 }
 
 /// Facts that also reuse and extend the body analyses `memo` remembers from earlier programs.
-pub fn createRemembered(backing: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, memo: ?*Uniqueness.Memo) std.mem.Allocator.Error!Owned {
+pub fn createRemembered(backing: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, memo: ?*Uniqueness.Memo) Uniqueness.Error!Owned {
     return createWithConcurrency(backing, program, exported, memo, false, false);
 }
 
 /// `backing` and every allocator behind `memo` must be threadsafe; this call exclusively borrows `memo`.
-pub fn createRememberedConcurrent(backing: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, memo: ?*Uniqueness.Memo) std.mem.Allocator.Error!Owned {
+pub fn createRememberedConcurrent(backing: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, memo: ?*Uniqueness.Memo) Uniqueness.Error!Owned {
     return createWithConcurrency(backing, program, exported, memo, true, false);
 }
 
 /// `backing` must be threadsafe. Skips demand/growth-copy rounds for conflict-only audits.
-pub fn createAuditConcurrent(backing: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId) std.mem.Allocator.Error!Owned {
+pub fn createAuditConcurrent(backing: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId) Uniqueness.Error!Owned {
     return createWithConcurrency(backing, program, exported, null, true, true);
 }
 
-fn createWithConcurrency(backing: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, memo: ?*Uniqueness.Memo, comptime concurrent: bool, comptime skip_demand: bool) std.mem.Allocator.Error!Owned {
+fn createWithConcurrency(backing: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, memo: ?*Uniqueness.Memo, comptime concurrent: bool, comptime skip_demand: bool) Uniqueness.Error!Owned {
     var arena = std.heap.ArenaAllocator.init(backing);
 
     errdefer arena.deinit();
@@ -115,12 +115,12 @@ fn createWithConcurrency(backing: std.mem.Allocator, program: ir.Program, export
     return .{ .arena = arena, .value = value };
 }
 
-pub fn analyze(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, basis: *const Uniqueness.Basis, memo: ?*Uniqueness.Memo) std.mem.Allocator.Error!Self {
+pub fn analyze(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, basis: *const Uniqueness.Basis, memo: ?*Uniqueness.Memo) Uniqueness.Error!Self {
     return analyzeFrom(allocator, workspace, program, exported, .{ .ready = basis }, memo, false, false);
 }
 
 /// All allocators must be threadsafe, including shared parents and those behind the exclusively borrowed `memo`.
-pub fn analyzeConcurrent(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, basis: *const Uniqueness.Basis, memo: ?*Uniqueness.Memo) std.mem.Allocator.Error!Self {
+pub fn analyzeConcurrent(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, basis: *const Uniqueness.Basis, memo: ?*Uniqueness.Memo) Uniqueness.Error!Self {
     return analyzeFrom(allocator, workspace, program, exported, .{ .ready = basis }, memo, true, false);
 }
 
@@ -136,7 +136,7 @@ pub const Source = union(enum) {
     }
 };
 
-fn analyzeFrom(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, source: Source, memo: ?*Uniqueness.Memo, comptime concurrent: bool, comptime skip_demand: bool) std.mem.Allocator.Error!Self {
+fn analyzeFrom(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, source: Source, memo: ?*Uniqueness.Memo, comptime concurrent: bool, comptime skip_demand: bool) Uniqueness.Error!Self {
     var building = BasisBuild{ .allocator = allocator, .workspace = workspace, .program = &program, .source = source, .memo = memo };
     const plan = schedule(source, concurrent);
     const thread = if (plan.basis == .Concurrent) std.Thread.spawn(.{}, BasisBuild.run, .{&building}) catch null else null;
@@ -185,7 +185,7 @@ pub const BasisBuild = struct {
     program: *const ir.Program,
     source: Source,
     memo: ?*Uniqueness.Memo,
-    result: std.mem.Allocator.Error!void = {},
+    result: Uniqueness.Error!void = {},
     pub fn run(self: *BasisBuild) void {
         self.result = switch (self.source) {
             .ready => {},
@@ -193,7 +193,7 @@ pub const BasisBuild = struct {
         };
     }
 
-    fn init(self: *BasisBuild, basis: *Uniqueness.Basis) std.mem.Allocator.Error!void {
+    fn init(self: *BasisBuild, basis: *Uniqueness.Basis) Uniqueness.Error!void {
         basis.* = try Uniqueness.Basis.create(self.allocator, self.workspace, self.program.*, self.memo);
     }
 };

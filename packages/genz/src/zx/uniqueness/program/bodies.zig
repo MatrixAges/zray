@@ -6,7 +6,7 @@ const GrowthRows = @import("../memo.zig").GrowthRows;
 const Slots = @import("../slots.zig");
 const Summaries = @import("../summaries.zig");
 const Digest = @import("../trace.zig").Digest;
-const Error = std.mem.Allocator.Error;
+const Error = @import("../root.zig").Error;
 const Self = @This();
 
 program: *const ir.Program,
@@ -117,14 +117,16 @@ pub const Prepared = struct {
             .intake = null,
             .visit = null,
         }) catch |err| switch (err) {
-            error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow => return error.InternalOverflow,
             else => unreachable,
         }).prepare.?;
 
         const ptr = try owner.create(Facts);
 
         ptr.* = retain_fn(owner, &first) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
             else => std.debug.panic("prepare retention failed: {s}", .{@errorName(err)}),
         };
 

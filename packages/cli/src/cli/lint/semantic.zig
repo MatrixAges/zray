@@ -33,7 +33,7 @@ pub fn run(context: Compile.Context) !Compile.Status {
     scoped.allocator = arena.allocator();
 
     return execute(scoped, &arena) catch |err| {
-        if (err == error.OutOfMemory or err == error.Canceled) return err;
+        if (err == error.OutOfMemory or err == error.InternalOverflow or err == error.Canceled) return err;
 
         try scoped.writeOperationFailure(context.options.input, "semantic lint", err);
 
@@ -190,7 +190,7 @@ fn collectStore(resources: *Resources, context: Compile.Context, root: []const u
 
 pub fn runWorkspace(context: Compile.Context) !Compile.Status {
     return executeWorkspace(context) catch |err| {
-        if (err == error.OutOfMemory or err == error.Canceled) return err;
+        if (err == error.OutOfMemory or err == error.InternalOverflow or err == error.Canceled) return err;
 
         try context.writeOperationFailure(context.options.input, "workspace lint", err);
 
@@ -211,7 +211,7 @@ fn executeWorkspace(context: Compile.Context) !Compile.Status {
     var host = try Inputs.StoreHost(resolve, initial).init(allocator, null);
 
     const prepared = resolve.executeIn(allocator, .{ .path = context.options.input, .limit = std.math.maxInt(usize) }, &host, context.io) catch |err| {
-        if (err == error.OutOfMemory) return err;
+        if (err == error.OutOfMemory or err == error.InternalOverflow) return err;
 
         try context.writeOperationFailure(context.options.input, null, err);
 

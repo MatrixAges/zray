@@ -120,6 +120,30 @@ class StaticFileRuleTests(unittest.TestCase):
             errs = rules.check_deprecated_zig_reflection(root, ["packages/dsl/src/sample.zig"])
             self.assertEqual(len(errs), 1)
 
+    def test_overflow_to_oom_mapping_rejected(self) -> None:
+        self.assertEqual(
+            len(
+                rules.check_overflow_to_oom_diff(
+                    "+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,\n"
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            len(rules.check_overflow_to_oom_diff("+        error.Overflow => error.OutOfMemory,\n")),
+            1,
+        )
+        self.assertEqual(
+            rules.check_overflow_to_oom_diff(
+                "+        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,\n"
+            ),
+            [],
+        )
+        self.assertEqual(
+            rules.check_overflow_to_oom_diff("-        error.Overflow => return error.OutOfMemory,\n"),
+            [],
+        )
+
     def test_store_contract_mixing_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)

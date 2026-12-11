@@ -97,7 +97,7 @@ pub fn deinit(self: *Self) void {
     self.* = undefined;
 }
 
-pub fn get(self: *Self, name: []const u8, key: [32]u8) std.mem.Allocator.Error!?[]const u8 {
+pub fn get(self: *Self, name: []const u8, key: [32]u8) HostError!?[]const u8 {
     var fetched = try self.fetch(name, key, .cache);
 
     defer self.releaseFetched(fetched);
@@ -154,8 +154,10 @@ fn sourceAllocator(self: *const Self, owner: Owner) std.mem.Allocator {
     };
 }
 
+pub const HostError = std.mem.Allocator.Error || error{InternalOverflow};
+
 /// Takes ownership of a validated disk buffer after successful publication. The caller releases unconsumed results.
-pub fn record(self: *Self, name: []const u8, key: [32]u8, fetched: *Fetched) std.mem.Allocator.Error!?[]const u8 {
+pub fn record(self: *Self, name: []const u8, key: [32]u8, fetched: *Fetched) HostError!?[]const u8 {
     switch (fetched.kind) {
         .held => {
             self.reused += 1;
@@ -188,7 +190,7 @@ pub fn record(self: *Self, name: []const u8, key: [32]u8, fetched: *Fetched) std
     }
 }
 
-pub fn put(self: *Self, name: []const u8, key: [32]u8, source: []const u8) std.mem.Allocator.Error!void {
+pub fn put(self: *Self, name: []const u8, key: [32]u8, source: []const u8) HostError!void {
     const owned = try self.allocator.dupe(u8, source);
 
     errdefer self.allocator.free(owned);
@@ -204,11 +206,11 @@ pub fn allocSlab(self: *Self, size: usize) std.mem.Allocator.Error![]u8 {
 }
 
 /// Reuses an index position inspected before publication and valid until the next mutation.
-pub fn putSharedAt(self: *Self, found: Index.Position, name: []const u8, key: [32]u8, source: []u8) std.mem.Allocator.Error!void {
+pub fn putSharedAt(self: *Self, found: Index.Position, name: []const u8, key: [32]u8, source: []u8) HostError!void {
     try self.storeAt(found, name, .{ .key = key, .source = source, .owner = .shared }, true);
 }
 
-pub fn putSlabAt(self: *Self, found: Index.Position, name: []const u8, key: [32]u8, source: []u8) std.mem.Allocator.Error!void {
+pub fn putSlabAt(self: *Self, found: Index.Position, name: []const u8, key: [32]u8, source: []u8) HostError!void {
     try self.storeAt(found, name, .{ .key = key, .source = source, .owner = .slab }, true);
 }
 
@@ -383,11 +385,11 @@ pub fn keepMemo(self: *Self) std.mem.Allocator.Error!?*Memo {
 }
 
 /// Writes the memo this cache keeps to storage, so later generations in other processes reuse it.
-pub fn flushMemo(self: *Self) std.mem.Allocator.Error!void {
+pub fn flushMemo(self: *Self) HostError!void {
     if (self.memo) |*memo| try saveMemoFor(self, self.allocator, memo, self.manifest_key);
 }
 
-fn storeAt(self: *Self, found: Index.Position, name: []const u8, value: Entry, enqueue: bool) std.mem.Allocator.Error!void {
+fn storeAt(self: *Self, found: Index.Position, name: []const u8, value: Entry, enqueue: bool) HostError!void {
     const previous = if (found.row) |row| self.entries.values.items[row] else null;
     const rule = zx.facade.Operation(@import("generated_compiler_facade"), "StoreGenerationCacheRecord", "store_generation_cache_record");
     const Input = rule.ValueInput;
@@ -404,7 +406,8 @@ fn storeAt(self: *Self, found: Index.Position, name: []const u8, value: Entry, e
         .persistent = self.storage != null,
         .needs_write = enqueue,
     }) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -590,7 +593,8 @@ const Storage = struct {
                 .key = &key,
                 .source = source,
             }) catch |err| switch (@as(anyerror, err)) {
-                error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+                error.OutOfMemory => return error.OutOfMemory,
+                error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
                 else => unreachable,
             }) orelse return false;
 

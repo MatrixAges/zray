@@ -61,7 +61,18 @@ pub inline fn snapshot(comptime Origin: type, self: *const Lower) Origin {
     };
 }
 
-pub fn publishAstRows(writer: AstNative.AstWriter, publication: AstNative.AstPublication) Lower.Error![]const u8 {
+pub fn onlyOom(comptime name: []const u8, err: Lower.Error) std.mem.Allocator.Error {
+    return switch (err) {
+        error.OutOfMemory => error.OutOfMemory,
+        error.InternalOverflow => std.debug.panic("internal integer overflow (compiler bug) in execution hook {s}", .{name}),
+    };
+}
+
+pub fn publishAstRows(writer: AstNative.AstWriter, publication: AstNative.AstPublication) std.mem.Allocator.Error![]const u8 {
+    return publishAstRowsImpl(writer, publication) catch |err| return onlyOom("publishAstRows", err);
+}
+
+fn publishAstRowsImpl(writer: AstNative.AstWriter, publication: AstNative.AstPublication) Lower.Error![]const u8 {
     const self = borrow(writer.sink);
     var name: []const u8 = &.{};
 
@@ -247,7 +258,8 @@ pub fn unpackSpan(span: u64) node.Block {
 
 pub fn failure(err: anyerror) Lower.Error {
     return switch (err) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+        error.OutOfMemory => error.OutOfMemory,
+        error.IntegerOverflow, error.Overflow => error.InternalOverflow,
         error.InvalidAst => @panic("invalid AST fragment publication"),
         else => unreachable,
     };
@@ -269,7 +281,7 @@ pub fn borrowExpressionColumns(comptime Target: type, self: *const Lower) Target
     };
 }
 
-pub fn readAstProjectionRows(allocator: std.mem.Allocator, writer: AstNative.AstWriter) Lower.Error!AstNative.AstProjectionRows {
+pub fn readAstProjectionRows(allocator: std.mem.Allocator, writer: AstNative.AstWriter) std.mem.Allocator.Error!AstNative.AstProjectionRows {
     _ = allocator;
 
     const nodes = borrow(writer.sink).builder.nodes;
@@ -292,7 +304,7 @@ pub fn readAstProjectionRows(allocator: std.mem.Allocator, writer: AstNative.Ast
     };
 }
 
-pub fn readAstAddressRows(allocator: std.mem.Allocator, writer: AstNative.AstWriter) Lower.Error!AstNative.AstAddressRows {
+pub fn readAstAddressRows(allocator: std.mem.Allocator, writer: AstNative.AstWriter) std.mem.Allocator.Error!AstNative.AstAddressRows {
     _ = allocator;
 
     const rows = &borrow(writer.sink).builder.nodes.expressions;

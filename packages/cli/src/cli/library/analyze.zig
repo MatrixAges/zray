@@ -72,7 +72,7 @@ pub const Result = struct {
         const sources = memory.borrowListColumn([]const u8, "sources", "path", modules);
 
         const layout = rules.library_sources.executeIn(temporary, .{ .sources = zx.columns.columns(@FieldType(rules.library_sources.Input, "sources"), sources), .count = modules.len }) catch |err| switch (@as(anyerror, err)) {
-            error.Overflow => return error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
             else => return err,
         };
 

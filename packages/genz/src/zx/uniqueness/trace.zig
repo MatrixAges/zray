@@ -51,7 +51,7 @@ pub const Replay = struct {
     callees: []const []const u32 = &.{},
     /// Follows `previous` when it ran for the same program shape with every body calling the same functions, so the
     /// worklist meets the bodies in the same order as long as their results agree.
-    pub fn init(allocator: std.mem.Allocator, backing: std.mem.Allocator, previous: ?*const Self, key: Digest, identities: []const Digest, callees: []const []const u32) std.mem.Allocator.Error!Replay {
+    pub fn init(allocator: std.mem.Allocator, backing: std.mem.Allocator, previous: ?*const Self, key: Digest, identities: []const Digest, callees: []const []const u32) @import("root.zig").Error!Replay {
         const creating = @import("generated_genz_exports").uniqueness_replay_create;
         const CreateInput = zx.facade.DerefOne(@typeInfo(@TypeOf(creating)).@"fn".param_types[1].?);
         const Prev = zx.facade.DerefOptionalField(CreateInput, "previous");
@@ -70,7 +70,8 @@ pub const Replay = struct {
             .identities = std.mem.sliceAsBytes(identities),
             .callees = callees,
         }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
             else => unreachable,
         };
 
@@ -103,7 +104,7 @@ pub const Replay = struct {
         }
     }
     /// Records the state consumed by this visit, along with its result.
-    pub fn met(self: *Replay, comptime kind: Kind, index: usize, value: Memo.Result(kind), state: []const u8) std.mem.Allocator.Error!void {
+    pub fn met(self: *Replay, comptime kind: Kind, index: usize, value: Memo.Result(kind), state: []const u8) @import("root.zig").Error!void {
         const recording = &self.recording.?;
         const history = if (self.trace) |previous| @field(previous, @tagName(kind)) else null;
         var following = self.trace != null;
@@ -127,7 +128,8 @@ pub const Replay = struct {
             };
 
             const result = zx.columns.invoke(Recording.writing, self.allocator, &input) catch |err| switch (@as(anyerror, err)) {
-                error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+                error.OutOfMemory => return error.OutOfMemory,
+                error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
                 else => unreachable,
             };
 
@@ -153,7 +155,7 @@ pub const Replay = struct {
         if (!following) self.trace = null;
     }
     /// The trace of this analysis, for the next one.
-    pub fn finish(self: *Replay) std.mem.Allocator.Error!Self {
+    pub fn finish(self: *Replay) @import("root.zig").Error!Self {
         const arena = &self.recording.?;
         const allocator = arena.allocator();
         var result: Self = undefined;
@@ -278,7 +280,7 @@ const Publication = struct {
     const Identities = zx.facade.DerefField(Input, "identities");
     const Graph = zx.facade.DerefField(Input, "graph");
 
-    pub fn capture(allocator: std.mem.Allocator, replay: *const Self.Replay, trace: *Self) std.mem.Allocator.Error!void {
+    pub fn capture(allocator: std.mem.Allocator, replay: *const Self.Replay, trace: *Self) @import("root.zig").Error!void {
         const kinds = @typeInfo(Self.Kind).@"enum".field_names;
 
         const ids_val: Identities = .{
@@ -298,7 +300,8 @@ const Publication = struct {
         };
 
         const built = zx.columns.invoke(build, allocator, &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
             else => unreachable,
         };
 

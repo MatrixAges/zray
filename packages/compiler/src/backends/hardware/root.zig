@@ -52,15 +52,17 @@ fn Generated(comptime Graph: type) type {
     };
 }
 
-pub fn generate(allocator: std.mem.Allocator, program: zx.ir.Program) std.mem.Allocator.Error!Result {
+const HostError = std.mem.Allocator.Error || error{InternalOverflow};
+
+pub fn generate(allocator: std.mem.Allocator, program: zx.ir.Program) HostError!Result {
     return generateGraph(ir.Module, allocator, program);
 }
 
-pub fn generateCircuit(allocator: std.mem.Allocator, program: zx.ir.Program) std.mem.Allocator.Error!CircuitResult {
+pub fn generateCircuit(allocator: std.mem.Allocator, program: zx.ir.Program) HostError!CircuitResult {
     return generateGraph(Circuit, allocator, program);
 }
 
-fn generateGraph(comptime Graph: type, allocator: std.mem.Allocator, program: zx.ir.Program) std.mem.Allocator.Error!Generated(Graph) {
+fn generateGraph(comptime Graph: type, allocator: std.mem.Allocator, program: zx.ir.Program) HostError!Generated(Graph) {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();
@@ -93,7 +95,8 @@ fn generateGraph(comptime Graph: type, allocator: std.mem.Allocator, program: zx
         .type_only = program.type_only,
         .has_stores = program.stores.count() != 0,
     }) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -112,11 +115,12 @@ fn diagnostic(message: []const u8) zx.Diagnostic {
     return .{ .code = .unsupported, .span = .{ .start = 0, .end = 0 }, .message = message };
 }
 
-fn publish(comptime Graph: type, allocator: std.mem.Allocator, graph: anytype) std.mem.Allocator.Error!Graph {
+fn publish(comptime Graph: type, allocator: std.mem.Allocator, graph: anytype) HostError!Graph {
     const publication = zx.facade.Operation(@import("generated_execution_compiler_facade"), "PublishHardwareGraph", "publish_hardware_graph");
 
     const published = publication.executeCanonical(allocator, graph) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
         else => unreachable,
     };
 

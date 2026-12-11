@@ -5,7 +5,7 @@ const failure = @import("construction/publication.zig").failure;
 const Names = @import("modules.zig").Names;
 const generated = zx.facade.Operation(@import("generated_genz_analysis_facade"), "StableNames", "stable_names");
 const Input = zx.facade.DerefOne(generated.Input);
-pub const Error = std.mem.Allocator.Error || error{ MissingNominalOrigin, InvalidNominalOrigin };
+pub const Error = @import("lower.zig").Error || error{ MissingNominalOrigin, InvalidNominalOrigin };
 pub const Capabilities = struct { io: []const bool, process: []const bool };
 
 pub fn create(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, origins: anytype) Error!Names {

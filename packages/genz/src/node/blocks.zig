@@ -25,10 +25,10 @@ fn Spans(comptime Span: type, comptime field: []const u8) type {
 
             self.last = 0;
         }
-        pub fn append(self: *Self, span: Span) std.mem.Allocator.Error!void {
+        pub fn append(self: *Self, span: Span) Error!void {
             return self.merge(@bitCast(Pair{ .count = span.len, .start = span.start }));
         }
-        fn merge(self: *Self, last: u64) std.mem.Allocator.Error!void {
+        fn merge(self: *Self, last: u64) Error!void {
             const merge_fn = @import("generated_genz_exports").node_span_merge;
 
             const input: zx.facade.DerefOne(@typeInfo(@TypeOf(merge_fn)).@"fn".param_types[1].?) = .{
@@ -49,10 +49,10 @@ fn Spans(comptime Span: type, comptime field: []const u8) type {
 
             self.last = result.last;
         }
-        pub fn finish(self: *Self, allocator: std.mem.Allocator) std.mem.Allocator.Error!Span {
+        pub fn finish(self: *Self, allocator: std.mem.Allocator) Error!Span {
             return self.collectSpan(allocator, true);
         }
-        fn collectSpan(self: *Self, allocator: std.mem.Allocator, comptime at_tail: bool) std.mem.Allocator.Error!Span {
+        fn collectSpan(self: *Self, allocator: std.mem.Allocator, comptime at_tail: bool) Error!Span {
             const rows = &@field(self.storage, field);
 
             return build(Span, allocator, self.scratch, rows, &.{}, &.{}, self.parts.items, self.last, at_tail, null);
@@ -60,7 +60,9 @@ fn Spans(comptime Span: type, comptime field: []const u8) type {
     };
 }
 
-pub fn appendSpans(allocator: std.mem.Allocator, storage: *Storage, request: anytype) std.mem.Allocator.Error!void {
+pub const Error = std.mem.Allocator.Error || error{InternalOverflow};
+
+pub fn appendSpans(allocator: std.mem.Allocator, storage: *Storage, request: anytype) Error!void {
     const count: u64 = request.count;
 
     if (request.declarations) {
@@ -70,7 +72,7 @@ pub fn appendSpans(allocator: std.mem.Allocator, storage: *Storage, request: any
     }
 }
 
-fn build(comptime Span: type, allocator: std.mem.Allocator, scratch: std.mem.Allocator, rows: anytype, starts: []const u32, counts: []const u32, parts: []const u64, last: u64, at_tail: bool, append_count: ?u64) std.mem.Allocator.Error!Span {
+fn build(comptime Span: type, allocator: std.mem.Allocator, scratch: std.mem.Allocator, rows: anytype, starts: []const u32, counts: []const u32, parts: []const u64, last: u64, at_tail: bool, append_count: ?u64) Error!Span {
     const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "NodeBlockCollect", "node_block_collect");
     var arena = std.heap.ArenaAllocator.init(scratch);
 
@@ -92,7 +94,8 @@ fn build(comptime Span: type, allocator: std.mem.Allocator, scratch: std.mem.All
     };
 
     const result = zx.columns.invoke(entry.executeValue, fallback.allocator(), &input) catch |err| switch (err) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
         else => unreachable,
     };
 

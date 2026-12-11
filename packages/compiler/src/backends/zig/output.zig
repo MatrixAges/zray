@@ -73,7 +73,7 @@ pub const tree = struct {
         dep_starts: []const u64,
         dep_counts: []const u64,
     };
-    pub fn extractRawSource(owned: std.mem.Allocator, ast_bundle: *const @import("genz").zx.modules.AstBundle) std.mem.Allocator.Error!RawSource {
+    pub fn extractRawSource(owned: std.mem.Allocator, ast_bundle: *const @import("genz").zx.modules.AstBundle) (std.mem.Allocator.Error || error{InternalOverflow})!RawSource {
         var names: []const []const u8 = undefined;
         var exported: []const bool = undefined;
         var dep_targets: []const u64 = undefined;
@@ -226,7 +226,7 @@ const Mirror = struct {
 
     fn generationFailure(err: anyerror) anyerror {
         return switch (err) {
-            error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow => error.InternalOverflow,
             else => err,
         };
     }

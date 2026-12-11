@@ -10,11 +10,11 @@ comptime {
 }
 
 pub const Reachability = struct { needed: []const bool, count: usize };
-
+const Error = @import("lower.zig").Error;
 const graph_op = zx.facade.Operation(@import("generated_genz_analysis_facade"), "ReferenceGraph", "reference_graph");
 const Req = zx.facade.DerefOne(graph_op.Input);
 
-pub fn plan(allocator: std.mem.Allocator, workspace: std.mem.Allocator, functions: ir.FunctionTable, roots: []const *const ir.Program, members: []const ir.FunctionId) std.mem.Allocator.Error!Reachability {
+pub fn plan(allocator: std.mem.Allocator, workspace: std.mem.Allocator, functions: ir.FunctionTable, roots: []const *const ir.Program, members: []const ir.FunctionId) Error!Reachability {
     const Input = zx.facade.DerefOptionalField(Req, "graph");
     const Functions = zx.facade.DerefField(Input, "functions");
     const Roots = zx.facade.DerefField(Input, "roots");
@@ -56,7 +56,7 @@ pub fn plan(allocator: std.mem.Allocator, workspace: std.mem.Allocator, function
     return .{ .needed = try allocator.dupe(bool, result.needed), .count = @intCast(result.count) };
 }
 
-pub fn imports(allocator: std.mem.Allocator, workspace: std.mem.Allocator, expressions: ir.ExpressionTable, contracts: ir.ContractTable, names: []const []const u8, members: []const ir.FunctionId) std.mem.Allocator.Error![]const []const u8 {
+pub fn imports(allocator: std.mem.Allocator, workspace: std.mem.Allocator, expressions: ir.ExpressionTable, contracts: ir.ContractTable, names: []const []const u8, members: []const ir.FunctionId) Error![]const []const u8 {
     const generated = zx.facade.Operation(@import("generated_genz_analysis_facade"), "ReferenceImports", "reference_imports");
     const Input = zx.facade.DerefOne(generated.Input);
     var scratch = std.heap.ArenaAllocator.init(workspace);
@@ -69,7 +69,7 @@ pub fn imports(allocator: std.mem.Allocator, workspace: std.mem.Allocator, expre
     return allocator.dupe([]const u8, output);
 }
 
-pub fn thread(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, roots: []const *const ir.Program, names: []const []const u8, needed: []const bool, value_functions: []const bool) std.mem.Allocator.Error![]const bool {
+pub fn thread(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, roots: []const *const ir.Program, names: []const []const u8, needed: []const bool, value_functions: []const bool) Error![]const bool {
     const Input = zx.facade.DerefOptionalField(Req, "thread");
     var scratch = std.heap.ArenaAllocator.init(workspace);
 

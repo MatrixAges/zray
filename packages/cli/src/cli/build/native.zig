@@ -153,7 +153,7 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
     const result = while (true) {
         const step = application_entry.executeIn(execution, invocation, &store_host, context.io) catch |err| {
             if (invocation.phase == .Prepare) switch (@as(anyerror, err)) {
-                error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+                error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
                 else => {},
             };
 
@@ -305,7 +305,7 @@ fn reportTranslationFailure(io: std.Io, diagnostic: DiagnosticParts) !void {
     try stderr.interface.flush();
 }
 
-fn reportNodeRenderFailure(context: *const Compile.Context, err: error{ OutOfMemory, UnsupportedNodeType }) !Compile.Status {
+fn reportNodeRenderFailure(context: *const Compile.Context, err: error{ OutOfMemory, InternalOverflow, UnsupportedNodeType }) !Compile.Status {
     if (err != error.UnsupportedNodeType) return err;
     try context.stderr.print("{s}: {t}: Node.js bindings do not support a type in the application input or output\n", .{ context.options.input, err });
 

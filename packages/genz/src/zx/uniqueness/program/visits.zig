@@ -8,7 +8,7 @@ const Worker = @import("../root.zig").Worker;
 const Function = @import("../function.zig");
 const Memo = @import("../memo.zig");
 const Trace = @import("../trace.zig");
-const Error = std.mem.Allocator.Error;
+const Error = @import("../root.zig").Error;
 const result_retain = @import("generated_genz_exports").uniqueness_result_retain;
 const RetainInput = zx.facade.DerefOne(@typeInfo(@TypeOf(result_retain)).@"fn".param_types[1].?);
 
@@ -302,7 +302,8 @@ const Reuse = struct {
 
     fn run(allocator: std.mem.Allocator, input: Input) Error!@typeInfo(entry.ValueOutput).optional.child {
         return (entry.executeCanonical(allocator, input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
             else => std.debug.panic("ownership visit reuse failed: {s}", .{@errorName(err)}),
         }).?;
     }
@@ -415,7 +416,8 @@ fn retainVisit(comptime kind: Memo.Kind, owner: std.mem.Allocator, retain_settle
         .normalized = if (copy_norm) zx.facade.ref(@FieldType(RetainInput, "normalized"), &ret_norm) else null,
         .renewed = if (copy_ren) zx.facade.ref(@FieldType(RetainInput, "renewed"), &ret_ren) else null,
     }) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
         else => std.debug.panic("ownership record retention failed: {s}", .{@errorName(err)}),
     };
 
@@ -468,7 +470,8 @@ pub const Analysis = struct {
 
     fn invoke(allocator: std.mem.Allocator, input: BodyInput) Error!generated.ValueOutput {
         return generated.executeCanonical(allocator, input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
             else => std.debug.panic("ownership body visit failed: {s}", .{@errorName(err)}),
         };
     }

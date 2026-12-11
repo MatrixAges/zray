@@ -345,7 +345,7 @@ fn loadFunctionProject(state: *State, input: *Input) !void {
     }
 
     self.loaded = project.load(state.io, self.allocator, self.path, state.config_path) catch |err| {
-        if (err == error.OutOfMemory) return err;
+        if (err == error.OutOfMemory or err == error.InternalOverflow) return err;
 
         input.config_path = state.config_path;
         input.function_error = @errorName(err);
@@ -362,7 +362,7 @@ fn loadFunctionSources(state: *State, input: *Input) !void {
     const snapshot = &state.snapshot.?;
 
     self.detected = project_sources.readDetectingRxCached(state.io, self.allocator, self.source, self.loaded.project, &snapshot.parse_cache, null, &snapshot.libraries, &snapshot.texts) catch |err| {
-        if (err == error.OutOfMemory) return err;
+        if (err == error.OutOfMemory or err == error.InternalOverflow) return err;
 
         input.function_error = @errorName(err);
 

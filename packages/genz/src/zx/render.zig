@@ -6,6 +6,7 @@ pub const state_value = @import("state_value/root.zig");
 pub const references = @import("references.zig");
 pub const names = @import("names.zig");
 pub const function_analysis = @import("function_analysis.zig");
+const Error = Lower.Error;
 
 pub const loop_copy = struct {
     pub const Kind = enum { list_push, list_append, list_concat, list_pop, list_splice, list_update, list_filter, list_map, list_sort, list_reverse, map_set, map_delete, set_add, set_delete, string_append, mutating_call };
@@ -13,13 +14,13 @@ pub const loop_copy = struct {
     pub const Warning = struct { kind: Kind, reason: Reason = .shared_storage, in_loop: bool = true, target_name: []const u8, span_start: u64, span_end: u64, alias_name: ?[]const u8 = null, alias_span_start: ?u64 = null, function_index: ?u32 = null };
     const exports = @import("generated_genz_exports");
 
-    pub fn analyze(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, exported: []const zx.ir.FunctionId) std.mem.Allocator.Error![]Warning {
+    pub fn analyze(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, exported: []const zx.ir.FunctionId) Error![]Warning {
         return analyzeWithMode(allocator, workspace, program, exported, false);
     }
-    pub fn analyzeOwnershipConflicts(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, exported: []const zx.ir.FunctionId) std.mem.Allocator.Error![]Warning {
+    pub fn analyzeOwnershipConflicts(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, exported: []const zx.ir.FunctionId) Error![]Warning {
         return analyzeWithMode(allocator, workspace, program, exported, true);
     }
-    pub fn analyzeOwnershipConflictsConcurrent(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, exported: []const zx.ir.FunctionId) std.mem.Allocator.Error![]Warning {
+    pub fn analyzeOwnershipConflictsConcurrent(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, exported: []const zx.ir.FunctionId) Error![]Warning {
         var analysis = try function_analysis.createAuditConcurrent(workspace, program, exported);
 
         defer analysis.deinit();
@@ -27,17 +28,17 @@ pub const loop_copy = struct {
         return analyzeFromAnalysis(allocator, workspace, program, analysis.value, true);
     }
 
-    pub fn analyzeOwnershipConflictsFromAnalysis(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, analyzed: function_analysis) std.mem.Allocator.Error![]Warning {
+    pub fn analyzeOwnershipConflictsFromAnalysis(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, analyzed: function_analysis) Error![]Warning {
         return analyzeFromAnalysis(allocator, workspace, program, analyzed, true);
     }
-    fn analyzeWithMode(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, exported: []const zx.ir.FunctionId, include_non_loop: bool) std.mem.Allocator.Error![]Warning {
+    fn analyzeWithMode(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, exported: []const zx.ir.FunctionId, include_non_loop: bool) Error![]Warning {
         var analysis = try function_analysis.createRemembered(workspace, program, exported, null);
 
         defer analysis.deinit();
 
         return analyzeFromAnalysis(allocator, workspace, program, analysis.value, include_non_loop);
     }
-    fn analyzeFromAnalysis(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, analyzed: function_analysis, include_non_loop: bool) std.mem.Allocator.Error![]Warning {
+    fn analyzeFromAnalysis(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, analyzed: function_analysis, include_non_loop: bool) Error![]Warning {
         var sa = std.heap.ArenaAllocator.init(workspace);
 
         defer sa.deinit();
@@ -101,12 +102,12 @@ pub const loop_copy = struct {
 
 pub const constant_namespace = "zx.constants";
 
-pub fn prepare(allocator: std.mem.Allocator, program: zx.ir.Program) std.mem.Allocator.Error!zx.ir.Program {
+pub fn prepare(allocator: std.mem.Allocator, program: zx.ir.Program) Error!zx.ir.Program {
     return prepareWithWorkspace(allocator, allocator, program);
 }
 
 /// Unchanged columns borrow the input program. Replacements belong to the output allocator.
-pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program) std.mem.Allocator.Error!zx.ir.Program {
+pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program) Error!zx.ir.Program {
     const ir = zx.ir;
     const plan = zx.facade.Operation(@import("generated_genz_analysis_facade"), "InlinePrepare", "inline_prepare");
     const publish = zx.facade.Operation(@import("generated_genz_analysis_facade"), "InlinePublish", "inline_publish");
@@ -130,7 +131,7 @@ pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.All
     const worker_count: usize = @min(num_windows, zx.parallel.width(), 12);
 
     const Run = struct {
-        fn stepWindow(scratch: *zx.Arena, out_alloc: std.mem.Allocator, src: *const @TypeOf(source), iplan: @TypeOf(inline_plan), total: u64, first: u64) std.mem.Allocator.Error!?BatchOutput {
+        fn stepWindow(scratch: *zx.Arena, out_alloc: std.mem.Allocator, src: *const @TypeOf(source), iplan: @TypeOf(inline_plan), total: u64, first: u64) Error!?BatchOutput {
             defer scratch.reset(256 << 10);
 
             const win: Window = .{ .first = first, .end = @min(first + 16, total + 1) };
@@ -141,7 +142,7 @@ pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.All
 
             return publish.executeCanonical(out_alloc, zx.facade.val(batch)) catch |err| return failure(err);
         }
-        fn collect(out_alloc: std.mem.Allocator, list_alloc: std.mem.Allocator, batch: anytype, list: *std.ArrayList(Rebuilt), entry_out: *@FieldType(BatchOutput, "entry"), comptime copy_first: bool) std.mem.Allocator.Error!void {
+        fn collect(out_alloc: std.mem.Allocator, list_alloc: std.mem.Allocator, batch: anytype, list: *std.ArrayList(Rebuilt), entry_out: *@FieldType(BatchOutput, "entry"), comptime copy_first: bool) Error!void {
             const kept = if (copy_first) publish.executeCanonical(out_alloc, zx.facade.val(batch)) catch |err| return failure(err) else batch;
 
             try list.appendSlice(list_alloc, kept.functions);
@@ -179,15 +180,15 @@ pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.All
             worker_scratches: []zx.Arena,
             worker_kept: []zx.Arena,
             next: std.atomic.Value(usize) = .init(0),
-            failed: std.atomic.Value(bool) = .init(false),
+            failed: std.atomic.Value(u8) = .init(0),
             fn run(self: *@This(), participant: usize) void {
-                while (!self.failed.load(.acquire)) {
+                while (self.failed.load(.acquire) == 0) {
                     const local_w = self.next.fetchAdd(1, .monotonic);
 
                     if (local_w >= self.num_windows) break;
 
-                    self.window_results[local_w] = Run.stepWindow(&self.worker_scratches[participant], self.worker_kept[participant].allocator(), self.source, self.inline_plan, self.count, @as(u64, self.chunk_start + local_w) * 16) catch {
-                        self.failed.store(true, .release);
+                    self.window_results[local_w] = Run.stepWindow(&self.worker_scratches[participant], self.worker_kept[participant].allocator(), self.source, self.inline_plan, self.count, @as(u64, self.chunk_start + local_w) * 16) catch |err| {
+                        self.failed.store(if (err == error.InternalOverflow) 2 else 1, .release);
 
                         return;
                     };
@@ -216,7 +217,11 @@ pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.All
 
             zx.parallel.spread(InlineJob, &job, InlineJob.run, @min(chunk_len, worker_count));
 
-            if (job.failed.load(.acquire)) return error.OutOfMemory;
+            switch (job.failed.load(.acquire)) {
+                0 => {},
+                2 => return error.InternalOverflow,
+                else => return error.OutOfMemory,
+            }
 
             for (window_results[0..chunk_len]) |maybe_batch| {
                 const batch = maybe_batch orelse continue;
@@ -283,25 +288,25 @@ pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.All
     return result;
 }
 
-pub fn emit(allocator: std.mem.Allocator, program: zx.ir.Program) std.mem.Allocator.Error![]u8 {
+pub fn emit(allocator: std.mem.Allocator, program: zx.ir.Program) Error![]u8 {
     return (try render(allocator, program, false, false)).source;
 }
 
 /// `allocator` and its parents must be threadsafe.
-pub fn emitConcurrent(allocator: std.mem.Allocator, program: zx.ir.Program) std.mem.Allocator.Error![]u8 {
+pub fn emitConcurrent(allocator: std.mem.Allocator, program: zx.ir.Program) Error![]u8 {
     return (try render(allocator, program, true, false)).source;
 }
 
-pub fn bundle(allocator: std.mem.Allocator, program: zx.ir.Program) std.mem.Allocator.Error!Bundle {
+pub fn bundle(allocator: std.mem.Allocator, program: zx.ir.Program) Error!Bundle {
     return render(allocator, program, false, true);
 }
 
 /// `allocator` and its parents must be threadsafe.
-pub fn bundleConcurrent(allocator: std.mem.Allocator, program: zx.ir.Program) std.mem.Allocator.Error!Bundle {
+pub fn bundleConcurrent(allocator: std.mem.Allocator, program: zx.ir.Program) Error!Bundle {
     return render(allocator, program, true, true);
 }
 
-fn render(allocator: std.mem.Allocator, program: zx.ir.Program, comptime concurrent: bool, comptime with_types: bool) std.mem.Allocator.Error!Bundle {
+fn render(allocator: std.mem.Allocator, program: zx.ir.Program, comptime concurrent: bool, comptime with_types: bool) Error!Bundle {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
@@ -327,11 +332,11 @@ pub const Bundle = struct {
 };
 
 /// Workspace backs short-lived analysis storage that is released before the lowering arena.
-pub fn initialize(temporary: std.mem.Allocator, workspace: std.mem.Allocator, source: zx.ir.Program) std.mem.Allocator.Error!Lower {
+pub fn initialize(temporary: std.mem.Allocator, workspace: std.mem.Allocator, source: zx.ir.Program) Error!Lower {
     return initializePreparedWithConcurrency(temporary, workspace, try prepareWithWorkspace(temporary, workspace, source), false);
 }
 
-fn initializePreparedWithConcurrency(temporary: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, comptime concurrent: bool) std.mem.Allocator.Error!Lower {
+fn initializePreparedWithConcurrency(temporary: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, comptime concurrent: bool) Error!Lower {
     const basis = try temporary.create(Analysis.Uniqueness.Basis);
     basis.* = try .create(temporary, workspace, program, null);
 
@@ -346,7 +351,7 @@ fn initializePreparedWithConcurrency(temporary: std.mem.Allocator, workspace: st
 const TypeScratch = @import("types.zig").TypeScratch;
 const Analysis = @import("function_analysis.zig");
 
-pub fn initializeAnalyzed(temporary: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, facts: Analysis, scratch: ?*TypeScratch, body: bool) std.mem.Allocator.Error!Lower {
+pub fn initializeAnalyzed(temporary: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, facts: Analysis, scratch: ?*TypeScratch, body: bool) Error!Lower {
     const options = @as(u2, @intFromBool(scratch != null)) << 1 | @intFromBool(body);
 
     return switch (options) {
@@ -354,7 +359,7 @@ pub fn initializeAnalyzed(temporary: std.mem.Allocator, workspace: std.mem.Alloc
     };
 }
 
-fn initializeWorkspace(temporary: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, facts: Analysis, scratch: ?*TypeScratch, comptime reusable: bool, comptime body: bool) std.mem.Allocator.Error!Lower {
+fn initializeWorkspace(temporary: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, facts: Analysis, scratch: ?*TypeScratch, comptime reusable: bool, comptime body: bool) Error!Lower {
     @import("execution_hooks.zig").ensureRegistered();
 
     const count = program.types.count();

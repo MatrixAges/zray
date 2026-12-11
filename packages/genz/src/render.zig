@@ -2,16 +2,17 @@ const std = @import("std");
 const zx = @import("zx");
 const Range = @import("node/stored.zig").Declarations;
 const Storage = @import("node/storage.zig");
+pub const Error = std.mem.Allocator.Error || error{InternalOverflow};
 
-pub fn renderStored(allocator: std.mem.Allocator, nodes: *@import("node/storage.zig"), selected: Range) std.mem.Allocator.Error![]u8 {
+pub fn renderStored(allocator: std.mem.Allocator, nodes: *@import("node/storage.zig"), selected: Range) Error![]u8 {
     return Generated.renderStored(allocator, nodes.allocator, nodes, &.{selected}, false);
 }
 
-pub fn renderStoredScoped(allocator: std.mem.Allocator, workspace: std.mem.Allocator, nodes: *@import("node/storage.zig"), ranges: []const Range) std.mem.Allocator.Error![]u8 {
+pub fn renderStoredScoped(allocator: std.mem.Allocator, workspace: std.mem.Allocator, nodes: *@import("node/storage.zig"), ranges: []const Range) Error![]u8 {
     return Generated.renderStored(allocator, workspace, nodes, ranges, true);
 }
 
-pub fn renderDeclarationSlices(allocator: std.mem.Allocator, workspace: std.mem.Allocator, nodes: *const Storage, rows: []const u32) std.mem.Allocator.Error![]const []const u8 {
+pub fn renderDeclarationSlices(allocator: std.mem.Allocator, workspace: std.mem.Allocator, nodes: *const Storage, rows: []const u32) Error![]const []const u8 {
     return Generated.renderDeclarationSlices(allocator, workspace, nodes, rows);
 }
 
@@ -31,7 +32,8 @@ pub fn copyGeneratedChunks(allocator: std.mem.Allocator, scratch: std.mem.Alloca
         entry.executeValue(scratch, input)
     else
         zx.columns.invoke(entry.executeValue, scratch, &input)) catch |err| switch (err) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -45,10 +47,10 @@ pub fn copyGeneratedChunks(allocator: std.mem.Allocator, scratch: std.mem.Alloca
 }
 
 fn SourceError(comptime rejected: anytype) type {
-    return std.mem.Allocator.Error || if (@TypeOf(rejected) == @TypeOf(null)) error{} else @TypeOf(rejected);
+    return Error || if (@TypeOf(rejected) == @TypeOf(null)) error{} else @TypeOf(rejected);
 }
 
-pub fn chunkBytes(allocator: std.mem.Allocator, chunks: []const []const u8) std.mem.Allocator.Error![]u8 {
+pub fn chunkBytes(allocator: std.mem.Allocator, chunks: []const []const u8) Error![]u8 {
     if (chunks.len == 1) return allocator.dupe(u8, chunks[0]);
 
     var size: u64 = 0;
@@ -58,7 +60,7 @@ pub fn chunkBytes(allocator: std.mem.Allocator, chunks: []const []const u8) std.
     return measuredBytes(allocator, chunks, size);
 }
 
-pub fn measuredBytes(allocator: std.mem.Allocator, chunks: []const []const u8, size: u64) std.mem.Allocator.Error![]u8 {
+pub fn measuredBytes(allocator: std.mem.Allocator, chunks: []const []const u8, size: u64) Error![]u8 {
     const count = std.math.cast(usize, size) orelse return error.OutOfMemory;
     const output = try allocator.alloc(u8, count);
     var cursor: usize = 0;
@@ -82,7 +84,7 @@ pub const Generated = struct {
     const view = @import("node/view.zig");
     const Shape = enum { range, scoped };
 
-    pub fn render(allocator: std.mem.Allocator, workspace: std.mem.Allocator, comptime Module: type, module: anytype) std.mem.Allocator.Error![]u8 {
+    pub fn render(allocator: std.mem.Allocator, workspace: std.mem.Allocator, comptime Module: type, module: anytype) Error![]u8 {
         var output: zx.memory.ByteWriter = .{ .allocator = allocator };
 
         defer output.deinit();
@@ -92,7 +94,7 @@ pub const Generated = struct {
         return output.finish();
     }
     /// Source AST payloads stay borrowed until the unified printer has finished.
-    pub fn write(output: *zx.memory.ByteWriter, workspace: std.mem.Allocator, comptime Module: type, module: anytype) std.mem.Allocator.Error!void {
+    pub fn write(output: *zx.memory.ByteWriter, workspace: std.mem.Allocator, comptime Module: type, module: anytype) Error!void {
         const expression_views = if (@hasField(Module, "context")) legacy: {
             const Context = zx.facade.DerefField(Module, "context");
 
@@ -138,7 +140,7 @@ pub const Generated = struct {
 
         try appendSpan(output.allocator, &output.buffer, &arena, &ast, .{ .start = first, .len = length });
     }
-    pub fn renderStored(allocator: std.mem.Allocator, workspace: std.mem.Allocator, nodes: *Storage, ranges: []const Range, comptime scoped: bool) std.mem.Allocator.Error![]u8 {
+    pub fn renderStored(allocator: std.mem.Allocator, workspace: std.mem.Allocator, nodes: *Storage, ranges: []const Range, comptime scoped: bool) Error![]u8 {
         return if (scoped)
             renderStoredRows(allocator, workspace, nodes, .scoped, ranges)
         else
@@ -158,13 +160,13 @@ pub const Generated = struct {
             return .{ .expressions = zx.facade.ref(@FieldType(schema.Ast, "expressions"), &self.expressions), .statements = zx.facade.ref(@FieldType(schema.Ast, "statements"), &self.statements), .declarations = zx.facade.ref(@FieldType(schema.Ast, "declarations"), &self.declarations), .fields = zx.facade.ref(@FieldType(schema.Ast, "fields"), &self.fields), .arms = zx.facade.ref(@FieldType(schema.Ast, "arms"), &self.arms) };
         }
     };
-    fn chunksForSpan(allocator: std.mem.Allocator, ast: *const schema.Ast, first: u32, count: u32) std.mem.Allocator.Error!@typeInfo(Batch).optional.child {
+    fn chunksForSpan(allocator: std.mem.Allocator, ast: *const schema.Ast, first: u32, count: u32) Error!@typeInfo(Batch).optional.child {
         const span_value: zx.facade.DerefOptionalField(Selection, "span") = .{ .first = first, .count = count };
         const ast_item = zx.facade.ref(AstElem, ast);
 
         return (try selectedChunks(allocator, &.{ .ast = &.{ast_item}, .span = zx.facade.ref(@FieldType(Selection, "span"), &span_value), .ranges = null, .indices = null })) orelse return error.OutOfMemory;
     }
-    pub fn renderDeclarationSlices(allocator: std.mem.Allocator, workspace: std.mem.Allocator, nodes: *const Storage, rows: []const u32) std.mem.Allocator.Error![]const []const u8 {
+    pub fn renderDeclarationSlices(allocator: std.mem.Allocator, workspace: std.mem.Allocator, nodes: *const Storage, rows: []const u32) Error![]const []const u8 {
         const Span = struct { start: usize, len: usize };
         const borrowed = BorrowedAst.init(nodes);
         const ast = borrowed.bind();
@@ -213,7 +215,7 @@ pub const Generated = struct {
             .range => Range,
             .scoped => []const Range,
         },
-    ) std.mem.Allocator.Error![]u8 {
+    ) Error![]u8 {
         const borrowed = BorrowedAst.init(nodes);
         const ast = borrowed.bind();
         var arena = zx.Arena.init(workspace);
@@ -236,7 +238,7 @@ pub const Generated = struct {
 
         return measuredBytes(allocator, batch.chunks, batch.size);
     }
-    fn appendSpan(allocator: std.mem.Allocator, output: *std.ArrayList(u8), arena: *zx.Arena, ast: *const Ast, range: Range) std.mem.Allocator.Error!void {
+    fn appendSpan(allocator: std.mem.Allocator, output: *std.ArrayList(u8), arena: *zx.Arena, ast: *const Ast, range: Range) Error!void {
         var offset: u32 = 0;
 
         while (offset < range.len) {
@@ -257,12 +259,14 @@ pub const Generated = struct {
             offset += step;
         }
     }
-    fn selectedChunks(allocator: std.mem.Allocator, input: *const Selection) std.mem.Allocator.Error!Batch {
+    fn selectedChunks(allocator: std.mem.Allocator, input: *const Selection) Error!Batch {
         return zx.columns.invoke(selection.executeValue, allocator, input) catch |err| return failure(err);
     }
-    fn failure(err: anyerror) std.mem.Allocator.Error {
+
+    fn failure(err: anyerror) Error {
         return switch (err) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+            error.OutOfMemory => error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => error.InternalOverflow,
             else => unreachable,
         };
     }

@@ -27,17 +27,29 @@ pub fn main(init: std.process.Init) !void {
     const check = @import("cli/rx/load.zig");
 
     const success = switch (request.action) {
-        .Compilation => try compile(init, args[1..], stdout, stderr),
+        .Compilation => compile(init, args[1..], stdout, stderr) catch |err| switch (@as(anyerror, err)) {
+            error.InternalOverflow => try reportInternalOverflow(stderr, "compilation"),
+            else => return err,
+        },
         .Help => help: {
             try usage(stdout);
 
             break :help true;
         },
-        .RxEntry => try check.entry(init.io, allocator, init.gpa, request.path.?, request.project, stderr),
-        .RxSources => try check.sources(init.io, allocator, args[2..], stderr),
+        .RxEntry => check.entry(init.io, allocator, init.gpa, request.path.?, request.project, stderr) catch |err| switch (@as(anyerror, err)) {
+            error.InternalOverflow => try reportInternalOverflow(stderr, "check-rx --entry"),
+            else => return err,
+        },
+        .RxSources => check.sources(init.io, allocator, args[2..], stderr) catch |err| switch (@as(anyerror, err)) {
+            error.InternalOverflow => try reportInternalOverflow(stderr, "check-rx"),
+            else => return err,
+        },
         .RxEntryUsage => try invalid(stderr, "check-rx --entry requires one RX file and optional --project pkg.yaml\n"),
         .RxSourcesUsage => try invalid(stderr, "check-rx requires the complete set of ordinary RX module paths\n"),
-        else => try packageCommand(init, request, args[2..], stdout, stderr),
+        else => packageCommand(init, request, args[2..], stdout, stderr) catch |err| switch (@as(anyerror, err)) {
+            error.InternalOverflow => try reportInternalOverflow(stderr, "package command"),
+            else => return err,
+        },
     };
 
     if (!success) {
@@ -92,7 +104,7 @@ fn packageCommand(init: std.process.Init, request: anytype, args: []const []cons
     };
 
     const report = entry.executeIn(allocator, command, &stores, init.io) catch |err| {
-        if (err == error.OutOfMemory) return err;
+        if (err == error.OutOfMemory or err == error.InternalOverflow) return err;
 
         const Failure = rules.package_command_failure.Input;
         var phase: @FieldType(Failure, "workspace_phase") = .Idle;
@@ -185,6 +197,12 @@ fn compile(init: std.process.Init, args: []const []const u8, stdout: *std.Io.Wri
     }
 
     return true;
+}
+
+fn reportInternalOverflow(writer: *std.Io.Writer, phase: []const u8) !bool {
+    try writer.print("error: internal integer overflow (compiler bug) during {s}\n", .{phase});
+
+    return false;
 }
 
 fn invalid(writer: *std.Io.Writer, message: []const u8) !bool {

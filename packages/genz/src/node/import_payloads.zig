@@ -4,7 +4,7 @@ const node = @import("../node.zig");
 const stored = @import("stored.zig");
 const transfer = zx.memory.column_transfer;
 const payloads = @This();
-pub const Error = std.mem.Allocator.Error || error{InvalidAst};
+pub const Error = std.mem.Allocator.Error || error{ InvalidAst, InternalOverflow };
 pub const scratch_backing = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
 const Layout = enum { dense, selected };
 const payload_entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "NodePayloadImport", "node_payload_import");
@@ -301,7 +301,8 @@ pub fn status(check: anytype) Error!void {
 
 pub fn failure(err: anyerror) Error {
     return switch (err) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+        error.OutOfMemory => error.OutOfMemory,
+        error.IntegerOverflow, error.Overflow => error.InternalOverflow,
         error.IndexOutOfBounds => error.InvalidAst,
         else => unreachable,
     };

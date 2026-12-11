@@ -20,11 +20,12 @@ pub fn listType(self: *const Self, type_id: ir.TypeId, slot: u32) ir.TypeId {
     return @fromBackingInt(value);
 }
 
-pub fn path(self: *const Self, allocator: std.mem.Allocator, type_id: ir.TypeId, slot: u32) std.mem.Allocator.Error![]const u32 {
+pub fn path(self: *const Self, allocator: std.mem.Allocator, type_id: ir.TypeId, slot: u32) @import("root.zig").Error![]const u32 {
     const slot_path = @import("generated_genz_exports").uniqueness_slot_path;
 
     return query(slot_path, allocator, self, type_id, slot) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+        error.OutOfMemory => error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow => error.InternalOverflow,
         else => unreachable,
     };
 }

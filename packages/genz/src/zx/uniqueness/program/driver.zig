@@ -20,7 +20,7 @@ const Feedback = std.meta.Elem(zx.facade.DerefOptionalField(Reply, "feedbacks"))
 const RevisionsView = zx.facade.DerefField(Reply, "settled_revs");
 const Dispatch = zx.facade.DerefField(ProgramInput, "dispatch");
 const Buffers = zx.facade.DerefField(Reply, "queue");
-const Error = std.mem.Allocator.Error;
+const Error = @import("../root.zig").Error;
 const Self = @This();
 
 pub const Preparation = struct {
@@ -155,7 +155,8 @@ pub fn run(ctx: *Context, preparation: Preparation) Error!Result {
 
 fn stepProgram(allocator: std.mem.Allocator, input: ProgramRun) Error!program.ValueOutput {
     return program.executeCanonical(allocator, input) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+        error.OutOfMemory => error.OutOfMemory,
+        error.IntegerOverflow, error.Overflow => error.InternalOverflow,
         else => unreachable,
     };
 }

@@ -209,7 +209,7 @@ const TypeDefinitions = struct {
 pub const ExportNames = struct {
     const Analysis = @import("state_value/analysis.zig");
 
-    pub fn build(owned: std.mem.Allocator, _: std.mem.Allocator, program: ir.Program, base_names: []const []const u8, state_plan: Analysis) std.mem.Allocator.Error![]const []const u8 {
+    pub fn build(owned: std.mem.Allocator, _: std.mem.Allocator, program: ir.Program, base_names: []const []const u8, state_plan: Analysis) @import("lower.zig").Error![]const []const u8 {
         const generated = zx.facade.Operation(@import("generated_genz_analysis_facade"), "AbiTypeNames", "abi_type_names");
         const Input = zx.facade.DerefOne(generated.Input);
 
@@ -221,7 +221,8 @@ pub const ExportNames = struct {
         };
 
         return generated.executeCanonical(owned, input) catch |err| switch (err) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
             else => unreachable,
         };
     }
@@ -248,7 +249,7 @@ pub const TypeScratch = struct {
     pub fn init(allocator: std.mem.Allocator) Self {
         return .{ .allocator = allocator, .expr_scratch = .init(allocator) };
     }
-    pub fn prepare(self: *Self, count: usize) std.mem.Allocator.Error!Columns {
+    pub fn prepare(self: *Self, count: usize) @import("lower.zig").Error!Columns {
         std.debug.assert(self.dirty == 0);
 
         var storage: [1024]u8 = undefined;
@@ -322,7 +323,11 @@ pub const TypeScratch = struct {
     }
 };
 
-pub fn materializeType(frame: *anyopaque, id: u32, representation: @import("expressions/evaluate.zig").Api.StoredType) Lower.Error!u32 {
+pub fn materializeType(frame: *anyopaque, id: u32, representation: @import("expressions/evaluate.zig").Api.StoredType) std.mem.Allocator.Error!u32 {
+    return materializeTypeImpl(frame, id, representation) catch |err| return @import("construction/publication.zig").onlyOom("materializeType", err);
+}
+
+fn materializeTypeImpl(frame: *anyopaque, id: u32, representation: @import("expressions/evaluate.zig").Api.StoredType) Lower.Error!u32 {
     const self = Lower.borrowFrame(frame);
     const type_id: ir.TypeId = @fromBackingInt(id);
 

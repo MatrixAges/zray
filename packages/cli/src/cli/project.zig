@@ -72,7 +72,7 @@ pub fn loadWithInputs(io: std.Io, allocator: std.mem.Allocator, entry: []const u
 
     const resolution = while (true) {
         const step = scope_loader.executeIn(execution, request, &scopes, io) catch |err| switch (err) {
-            error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
             else => return err,
         };
 

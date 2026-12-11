@@ -1,7 +1,6 @@
 # zray 终局自举迁移任务清单（`todos_self_hosted.md`）
 
 > **上位规范**：[自举完成标准](../rules/自举完成标准.md) · [工程执行与自举迁移方法](../WAY.md) · [分包自举计划总览](自举执行计划/README.md) · [越界写法治理清单](自举执行计划/越界写法治理清单.md)
-> **启动前提**：原则上在 [todos_diagnosis.md](todos_diagnosis.md) 整改主干完成（尤其是 Stage 2 平铺值布局 + Stage 4 `Map<K,V>`/`Set<K>`/递归类型/`slice` 就绪）后全面启动；其中不依赖新特性的 `SH-Phase 1` 小包试点与 `SH-Phase 0` 清零可按需穿插。
 > **使用说明**：本清单仅记录终局自举的整体任务、前置依赖、保留边界与任务状态（`[ ]` / `[x]`），不记录波次编号、执行流水账或验收日志（执行档案见 [自举执行计划](自举执行计划/README.md)）；发现任务不合理或边界调整时直接修改对应条目，完成后勾选 `[x]`。
 > **终局薄宿主边界实证结论**：经对 `cli`（5.7kL）、`genz` 非 `uniqueness` 子目录（6.1kL）、`zx/modules` + `zx/ir`（8.5kL）、`rx/analysis/project/{mixed,history,constraints,source_graph}`（3.1kL）、`backends/zig` + `library` + `hardware`（3.9kL）及 `zx/frontend` + `zx/analysis`（2.8kL）合计 ~30,000L 现存生产 `.zig` 的实证盘点，上述域中 **97%+ 纯业务逻辑已全部自举至 RX/ZX**，余留代码主要为 FFI 列借用、`ArenaAllocator`/线程调度/`comptime` 类型反射及 OS/I/O 薄宿主接口。后续推进应聚焦架构级 `<Store>`/宿主收口、可整文件物理删除的高内聚切口及端到端 `zray -> bin` 100x 冷耗时与峰值 RSS 优化（门禁实证门槛 `PROD_ZIG_NET <= -150` + `DELETED_PROD_ZIG >= 2`）。
 
@@ -37,7 +36,7 @@
 
 ```mermaid
 flowchart TD
-    D["前置: todos_diagnosis.md 核心完成 (Stage 2 + Stage 4 原语)"] --> SH0["SH-0: genz 存量越界清零"]
+    SH0["SH-0: genz 存量越界清零"]
     SH0 --> SH1["SH-1 (3轨完全并行): pkgs + lint + dsl 整包清零"]
     SH0 --> SH21["SH-2.1: genz node/expressions/state_value"]
     SH1 --> SH41["SH-4.1: compiler/rx 顶层 + syntax_adapter 统一"]
@@ -58,30 +57,30 @@ flowchart TD
     SH53 --> SH6
 ```
 
-| 阶段     | 分组     | 涉及包/目录                                                                               |  预计待消 Zig | 前置条件                             | 可并行轨数   | 状态  |
-| :------- | :------- | :---------------------------------------------------------------------------------------- | ------------: | :----------------------------------- | :----------- | :---- |
-| **SH-0** | `SH-0`   | `genz` 越界清零                                                                           |      边界收口 | `todos_diagnosis` Stage 2/4 核心完成 | 1 轨         | `[ ]` |
-| **SH-1** | `SH-1`   | `pkgs` + `lint` + `dsl` + `syntax_adapter`                                                |       ~2,500L | `SH-0`（小包可提前试点）             | **3 轨并行** | `[ ]` |
-| **SH-2** | `SH-2.1` | `genz/{node,src,zx/{expressions,functions,state_value,...}}`                              |       ~4,500L | `SH-0`                               | **3 轨并行** | `[ ]` |
-| **SH-2** | `SH-2.2` | `genz/zx/uniqueness` + `genz/zx` 核心 + `module/frame`                                    |       ~6,700L | `SH-2.1`                             | **3 轨并行** | `[ ]` |
-| **SH-2** | `SH-2.3` | `genz/{gateway,host,zx/tasks/worker}`                                                     |         ~530L | `SH-2.2`                             | 1–2 轨       | `[ ]` |
-| **SH-3** | `SH-3.1` | `compiler/zx/{frontend,analysis,ir}` + `verification` + `hardware` + `library` + `inputs` |       ~8,300L | `SH-2.3`                             | **3 轨并行** | `[ ]` |
-| **SH-3** | `SH-3.2` | `compiler/zx/modules/{parse_cache,semantic_cache,project/load}`                           |       ~5,000L | `SH-3.1`                             | **3 轨并行** | `[ ]` |
-| **SH-3** | `SH-3.3` | `compiler/zx/modules/{project/execution,delivery,project.zig}`                            |       ~4,800L | `SH-3.2`                             | 2 轨并行     | `[ ]` |
-| **SH-4** | `SH-4.1` | `compiler/rx` 顶层 + `flow_compile` + `project/{prepare,flow}`                            |       ~4,050L | `SH-1` (`dsl`) + `SH-2`              | 2–3 轨并行   | `[ ]` |
-| **SH-4** | `SH-4.2` | `compiler/rx/analysis/inference`                                                          |       ~6,500L | `SH-4.1`                             | 2–3 轨并行   | `[ ]` |
-| **SH-4** | `SH-4.3` | `compiler/rx/analysis/project/{constraints,mixed}` 其余                                   |       ~6,700L | `SH-4.2`                             | 2 轨并行     | `[ ]` |
-| **SH-4** | `SH-4.4` | `compiler/backends/zig/{modules,library,cache,output}`                                    |       ~2,916L | `SH-2.3` + `SH-3.3`                  | 2 轨并行     | `[ ]` |
-| **SH-5** | `SH-5.1` | `core` 10 张 IR 表 + 37 个 `memory/*.d.zx` 清零                                           |       ~5,500L | `SH-2 + SH-3 + SH-4`                 | **3 轨并行** | `[ ]` |
-| **SH-5** | `SH-5.2` | `cli/{rx,watch,compilation,build/native}`                                                 |       ~3,868L | `SH-3.1`（可并行 `SH-4`）            | **3 轨并行** | `[ ]` |
-| **SH-5** | `SH-5.3` | `cli/{library,lint,package,backend,publication,main}`                                     |       ~2,800L | `SH-5.2`                             | **3 轨并行** | `[ ]` |
-| **SH-6** | `SH-6`   | `build/` 精简 + 依赖闭包审计 + 终局三阶段不动点                                           | ~3,000L+ 归档 | `SH-5.1` + `SH-5.3`                  | 串行收口     | `[ ]` |
+| 阶段     | 分组     | 涉及包/目录                                                                               |  预计待消 Zig | 前置条件                  | 可并行轨数   | 状态  |
+| :------- | :------- | :---------------------------------------------------------------------------------------- | ------------: | :------------------------ | :----------- | :---- |
+| **SH-0** | `SH-0`   | `genz` 越界清零                                                                           |      边界收口 | 无                        | 1 轨         | `[ ]` |
+| **SH-1** | `SH-1`   | `pkgs` + `lint` + `dsl` + `syntax_adapter`                                                |       ~2,500L | `SH-0`（小包可提前试点）  | **3 轨并行** | `[ ]` |
+| **SH-2** | `SH-2.1` | `genz/{node,src,zx/{expressions,functions,state_value,...}}`                              |       ~4,500L | `SH-0`                    | **3 轨并行** | `[ ]` |
+| **SH-2** | `SH-2.2` | `genz/zx/uniqueness` + `genz/zx` 核心 + `module/frame`                                    |       ~6,700L | `SH-2.1`                  | **3 轨并行** | `[ ]` |
+| **SH-2** | `SH-2.3` | `genz/{gateway,host,zx/tasks/worker}`                                                     |         ~530L | `SH-2.2`                  | 1–2 轨       | `[ ]` |
+| **SH-3** | `SH-3.1` | `compiler/zx/{frontend,analysis,ir}` + `verification` + `hardware` + `library` + `inputs` |       ~8,300L | `SH-2.3`                  | **3 轨并行** | `[ ]` |
+| **SH-3** | `SH-3.2` | `compiler/zx/modules/{parse_cache,semantic_cache,project/load}`                           |       ~5,000L | `SH-3.1`                  | **3 轨并行** | `[ ]` |
+| **SH-3** | `SH-3.3` | `compiler/zx/modules/{project/execution,delivery,project.zig}`                            |       ~4,800L | `SH-3.2`                  | 2 轨并行     | `[ ]` |
+| **SH-4** | `SH-4.1` | `compiler/rx` 顶层 + `flow_compile` + `project/{prepare,flow}`                            |       ~4,050L | `SH-1` (`dsl`) + `SH-2`   | 2–3 轨并行   | `[ ]` |
+| **SH-4** | `SH-4.2` | `compiler/rx/analysis/inference`                                                          |       ~6,500L | `SH-4.1`                  | 2–3 轨并行   | `[ ]` |
+| **SH-4** | `SH-4.3` | `compiler/rx/analysis/project/{constraints,mixed}` 其余                                   |       ~6,700L | `SH-4.2`                  | 2 轨并行     | `[ ]` |
+| **SH-4** | `SH-4.4` | `compiler/backends/zig/{modules,library,cache,output}`                                    |       ~2,916L | `SH-2.3` + `SH-3.3`       | 2 轨并行     | `[ ]` |
+| **SH-5** | `SH-5.1` | `core` 10 张 IR 表 + 37 个 `memory/*.d.zx` 清零                                           |       ~5,500L | `SH-2 + SH-3 + SH-4`      | **3 轨并行** | `[ ]` |
+| **SH-5** | `SH-5.2` | `cli/{rx,watch,compilation,build/native}`                                                 |       ~3,868L | `SH-3.1`（可并行 `SH-4`） | **3 轨并行** | `[ ]` |
+| **SH-5** | `SH-5.3` | `cli/{library,lint,package,backend,publication,main}`                                     |       ~2,800L | `SH-5.2`                  | **3 轨并行** | `[ ]` |
+| **SH-6** | `SH-6`   | `build/` 精简 + 依赖闭包审计 + 终局三阶段不动点                                           | ~3,000L+ 归档 | `SH-5.1` + `SH-5.3`       | 串行收口     | `[ ]` |
 
 ---
 
 ## P0 优先专项：严格无标注生命周期模型（默认借用 + 显式 `copy` + 中间态编译报错 + `<Store>` 共享）
 
-- [x] **严格无标注生命周期与防崩机制落地（前置：`todos_diagnosis.md` `[x]`；分 Step A → Step B 先小切片试点实测再扩面，保持零 `'a` 标注、零运行时 GC 原则，与独立删 Zig 自举波次分离推进）**
+- [x] **严格无标注生命周期与防崩机制落地（分 Step A → Step B 先小切片试点实测再扩面，保持零 `'a` 标注、零运行时 GC 原则，与独立删 Zig 自举波次分离推进）**
     - [x] **机制 1（Step A 消除伪共享前置）：函数执行期只读临时借用不弱化 + `last-use` 字段自动剥离与移动（OWNS: `packages/genz/src/analysis/{uniqueness,state/ownership,access,expressions}`, `packages/compiler/src/rx/`）**
         - [x] 对纯只读且不将引用逃逸到返回值的入参或结构体字段，在函数执行期按 `*const` 临时借用且不发射 `zx_weaken`，返回后调用方保持 `.cap > 0` 独占权（避免大结构体跨调用污染无关兄弟字段）
         - [x] 在 `last-use`（源绑定后续不再使用）场景下对解构、对象展开与 RX `.omit([...])` 自动执行字段级 Move / Detach，消除手工“单 ZX 剥离”胶水与 RX `.omit()` 别名导致的内存暴涨
@@ -187,8 +186,8 @@ flowchart TD
 ## SH-Phase 0：准入核验与存量越界逃生口清零
 
 - [ ] **SH-Phase 0 完成**
-    - [ ] **准备与 `genz` 存量越界清零（前置：[todos_diagnosis.md](todos_diagnosis.md) 核心能力落地）**
-        - 执行条件：核实 `todos_diagnosis` 中 Stage 2（平铺布局）与 Stage 4（`Map`/`Set`/`slice`）已合入并刷新引导器；其中 `evaluate/transform.d.zx`（`Lowering`）与 `ast/rows/expressions.d.zx`（`AstSink`）贯穿 `genz/src/analysis/` 以桥接 `genz/src/zx/*.zig` 与 `genz/src/node/*.zig`，其彻底移除依赖 `SH-2` 完成 `genz/src/zx/` 与 `genz/src/node/` 收口而非独立前置完成。
+    - [ ] **准备与 `genz` 存量越界清零**
+        - 执行条件：其中 `evaluate/transform.d.zx`（`Lowering`）与 `ast/rows/expressions.d.zx`（`AstSink`）贯穿 `genz/src/analysis/` 以桥接 `genz/src/zx/*.zig` 与 `genz/src/node/*.zig`，其彻底移除依赖 `SH-2` 完成 `genz/src/zx/` 与 `genz/src/node/` 收口而非独立前置完成。
         - [ ] **轨道 `SH0-A`：清除 `genz` 仅剩 2 处 `mutable_opaque` 与 4 处非平台 `.d.zx` 回调（OWNS: `packages/genz/src`）**
             - [ ] 迁出 `packages/genz/src/analysis/expressions/evaluate/transform.d.zx` 中的 `mutable_opaque`（1 处）至纯 ZX 值转换
             - [ ] 迁出 `packages/genz/src/ast/rows/expressions.d.zx`（`mutable_opaque` 1 处）及 `ast/rows/{write,write_values}.d.zx`、`evaluate/collections.d.zx` 的 4 个 `.d.zx` 原生声明至纯 ZX 表构建
@@ -287,7 +286,7 @@ flowchart TD
 
 - [ ] **SH-Phase 4 完成**
     - [ ] **`SH-4.1`：RX 顶层管线、`prepare` 与 `flow` 编译自举（并行组：3 轨并行，前置：`SH1-C` `[x]` + `SH-2.3` `[x]`）**
-        - 执行条件：依托 `SH1-C` 统一后的纯 ZX XML 解析与 `todos_diagnosis` §3.6 单次属性缓存，剥离 `rx` 顶层与 `prepare`/`flow` 巨型 `.zig`。
+        - 执行条件：依托 `SH1-C` 统一后的纯 ZX XML 解析与已落地的单次属性缓存，剥离 `rx` 顶层与 `prepare`/`flow` 巨型 `.zig`。
         - [ ] **轨道 `SH4-A`：`compiler/src/rx/` 顶层与 `syntax_adapter` 清零（1,600L+，OWNS: `packages/compiler/src/rx` 顶层排除 `analysis`）**
             - [ ] 将 `rx/modules.zig`（499L）、`rx/root.zig`（421L）、`rx/schema.zig` 迁入 RX/ZX 并 `git rm` 原 `.zig`（`rx/checks.zig` 275L 已整文件物理删除，薄边界收拢至 `rx/{schema,steps}.zig`）
         - [ ] **轨道 `SH4-B`：`rx/analysis/project/prepare.zig`（1,010L）与 `flow.zig`（719L）自举清零（OWNS: `packages/compiler/src/rx/analysis/project/{prepare*,flow*}`）**
@@ -325,7 +324,7 @@ flowchart TD
     - [ ] **`SH-5.1`：`core` IR 表与状态模型全面自举 + 37 个 `memory/*.d.zx` 清零（并行组：3 轨并行，前置：`SH-2 + SH-3 + SH-4` `[x]`）**
         - 执行条件：此时 `genz` 与 `compiler` 已完全消费 ZX 原生值模型，可安全撤除 `core` 中 10 张手写 IR Zig 表与 37 个临时 `.d.zx` 内存视图桥。
         - [ ] **轨道 `SH5-A`：`core` 核心 IR 表迁入纯 ZX（`expression_table` / `control_table` / `function_table` / `type_table`，~2,277L，OWNS: `packages/core/src/{expression_table,control_table,function_table,type_table}`）**
-            - [ ] 利用 `todos_diagnosis` Stage 2 平铺连续 `T[]` 与原地更新语义，将四张主表直接建模为纯 ZX 不可变/独占列结构体（0 手写 Zig 表操作）
+            - [ ] 利用平铺连续 `T[]` 与原地更新语义，将四张主表直接建模为纯 ZX 不可变/独占列结构体（0 手写 Zig 表操作）
         - [ ] **轨道 `SH5-B`：`core` 侧表与错误效应推导迁入纯 ZX（`error_effects`/`native_module`/`signature`/`symbol`/`contract`/`store`，~962L，OWNS: `packages/core/src/{error_effects*,native_module_table,signature_table,symbol_table,contract_table,store_table}`）**
             - [x] 优先淘汰 `core/src/error_effects*.zig`（532L / 3f，经 `core_facade` `.zx` 桶直接导出已自举 `core/error_effects/analyze.zx`，在 `core/src/root.zig` 暴露惰性 `pub fn errorEffects` 供集成测试调用且不破坏 `standalone` 编译）；并迁移 `rx/analysis/inference/objects.zig` 至索引化 `SyntaxObjectSelection` 物理删除 `compiler/src/zx/frontend/object_selection.zig`（120L），清除 `rx/analysis/expression.zig` 死 AST `ValuePolicy.validateValue`
             - [ ] 待 `SH-2`–`SH-4` 清零后再切 `native_module`/`signature`/`symbol`/`contract`/`store` 等侧表至纯 ZX 契约类型并 `git rm` 上述 `.zig` 文件

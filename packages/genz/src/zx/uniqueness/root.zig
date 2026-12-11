@@ -1,6 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
-const Error = std.mem.Allocator.Error;
+pub const Error = @import("../lower.zig").Error;
 const ir = @import("zx").ir;
 const Function = @import("function.zig");
 const Trace = @import("trace.zig");
@@ -150,21 +150,21 @@ pub const Context = struct {
 
 /// `exported` functions are also called from outside the program, so nothing is known about their input. A persistent
 /// `memo` carries body analyses over from earlier programs; without one, the records last for this analysis.
-pub fn analyze(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, basis: *const Basis, return_allocations: []const bool, persistent: ?*Memo) std.mem.Allocator.Error!Result {
+pub fn analyze(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, basis: *const Basis, return_allocations: []const bool, persistent: ?*Memo) Error!Result {
     return analyzeWithConcurrency(allocator, workspace, program, exported, basis, return_allocations, persistent, false, false);
 }
 
 /// All allocators must be threadsafe, including shared parents and the exclusively borrowed memo.
-pub fn analyzeConcurrent(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, basis: *const Basis, return_allocations: []const bool, persistent: ?*Memo) std.mem.Allocator.Error!Result {
+pub fn analyzeConcurrent(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, basis: *const Basis, return_allocations: []const bool, persistent: ?*Memo) Error!Result {
     return analyzeWithConcurrency(allocator, workspace, program, exported, basis, return_allocations, persistent, true, false);
 }
 
 /// All allocators must be threadsafe. Skips demand/growth-copy rounds for conflict-only audits.
-pub fn analyzeConcurrentSkipDemand(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, basis: *const Basis, return_allocations: []const bool) std.mem.Allocator.Error!Result {
+pub fn analyzeConcurrentSkipDemand(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, basis: *const Basis, return_allocations: []const bool) Error!Result {
     return analyzeWithConcurrency(allocator, workspace, program, exported, basis, return_allocations, null, true, true);
 }
 
-fn analyzeWithConcurrency(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, basis: *const Basis, return_allocations: []const bool, persistent: ?*Memo, comptime concurrent: bool, skip_demand: bool) std.mem.Allocator.Error!Result {
+fn analyzeWithConcurrency(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, basis: *const Basis, return_allocations: []const bool, persistent: ?*Memo, comptime concurrent: bool, skip_demand: bool) Error!Result {
     var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
     defer scratch.deinit();
@@ -211,7 +211,7 @@ fn analyzeWithConcurrency(allocator: std.mem.Allocator, workspace: std.mem.Alloc
 
 /// The plan of an entry body analyzed on its own, as a host entry into functions planned for another program: no
 /// callee summary is known, so only the body's own appends and growth copies count.
-pub fn analyzeEntry(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, basis: *const Basis) std.mem.Allocator.Error!Plan {
+pub fn analyzeEntry(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, basis: *const Basis) Error!Plan {
     if (program.type_only) return .{ .flags = &.{} };
 
     const slots = basis.slots;

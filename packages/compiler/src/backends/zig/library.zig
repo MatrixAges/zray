@@ -15,6 +15,7 @@ const modules = @import("modules.zig");
 const name_generator = @import("genz").zx.names;
 const references = @import("genz").zx.references;
 const Cache = @import("cache.zig");
+pub const HostError = std.mem.Allocator.Error || error{InternalOverflow};
 pub const Error = modules.Error || modules.state.Error || error{ InvalidLibrary, InvalidModule };
 
 pub const IoRequirement = enum(u8) {
@@ -218,7 +219,8 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
             .function_names = identities.functions,
             .units = .{ .ids = zx.columns.pointer(@FieldType(UnitView, "ids"), &unit_ids), .regular = zx.columns.pointer(@FieldType(UnitView, "regular"), &unit_regular), .count = units.len },
         }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
             else => unreachable,
         };
 
@@ -242,7 +244,8 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
             .exported = extracted.exported,
             .root_decl_names = planned.root_decl_names,
         }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
             else => unreachable,
         };
     } else null;
@@ -275,7 +278,7 @@ pub const PublicationPlan = struct {
     manifest_digest: [32]u8,
 };
 
-fn planPublication(workspace: std.mem.Allocator, library: *const model.Result, function_count: usize, type_only: bool) std.mem.Allocator.Error!PublicationPlan {
+fn planPublication(workspace: std.mem.Allocator, library: *const model.Result, function_count: usize, type_only: bool) HostError!PublicationPlan {
     const exports = library.exports;
     const rule = zx.facade.Operation(@import("generated_compiler_facade"), "LibraryPublication", "library_publication");
     const Input = rule.ValueInput;
@@ -308,7 +311,8 @@ fn planPublication(workspace: std.mem.Allocator, library: *const model.Result, f
             .function_files = library.program.functions.files,
         },
     }) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -323,13 +327,14 @@ fn planPublication(workspace: std.mem.Allocator, library: *const model.Result, f
     };
 }
 
-fn functionFileNames(allocator: std.mem.Allocator, names: []const []const u8) std.mem.Allocator.Error![]const []const u8 {
+fn functionFileNames(allocator: std.mem.Allocator, names: []const []const u8) HostError![]const []const u8 {
     if (names.len == 0) return &.{};
 
     const publish = zx.facade.Operation(@import("generated_compiler_facade"), "LibraryFunctionFileNames", "library_function_file_names");
 
     return publish.executeIn(allocator, names) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
         else => unreachable,
     };
 }
@@ -359,7 +364,8 @@ fn publishEntries(owned: std.mem.Allocator, workspace: std.mem.Allocator, librar
         .functions = functions,
         .file_imports = file_imports,
     }) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -479,7 +485,8 @@ pub const InitializerPublication = struct {
             .bodies = bodies,
             .store_mode = @fromBackingInt(@backingInt(batch.program.store_mode)),
         }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
             else => unreachable,
         };
 
@@ -523,7 +530,7 @@ pub const Gateway = struct {
     const File = modules.File;
     pub const Options = struct { routes: []const Route, listen: []const u8, max_header_bytes: u32, max_body_bytes: u32 };
     pub const Route = generating.gateway.Route;
-    const RouteError = std.mem.Allocator.Error || error{MissingGatewayService};
+    const RouteError = HostError || error{MissingGatewayService};
 
     /// Gateway analysis and library linking both publish services in input order.
     pub fn bindRoutes(allocator: std.mem.Allocator, definition: anytype, exports: []const Export) RouteError![]const Route {
@@ -561,7 +568,8 @@ pub const Gateway = struct {
             .services = .{ .routes = zx.columns.pointer(@FieldType(Services, "routes"), &route_names), .first_routes = definition.service_routes, .exports = zx.columns.pointer(@FieldType(Services, "exports"), &export_names), .export_count = exports.len },
             .routes = data,
         }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
             else => unreachable,
         }) orelse return error.MissingGatewayService;
 
@@ -675,9 +683,11 @@ pub const Gateway = struct {
 
         return render(owned, input);
     }
-    fn render(owned: std.mem.Allocator, input: *const Request) std.mem.Allocator.Error!rule.ValueOutput {
+
+    fn render(owned: std.mem.Allocator, input: *const Request) HostError!rule.ValueOutput {
         return rule.executeCanonical(owned, input.*) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
             else => @panic("invalid Gateway entry AST"),
         };
     }
@@ -791,7 +801,8 @@ pub const store_initializers = struct {
 
     fn failure(err: anyerror) store_initializers.Error {
         return switch (err) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+            error.OutOfMemory => error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => error.InternalOverflow,
             error.InvalidInitializer, error.InvalidAnalysis, error.ConflictingFunction, error.InvalidNames, error.InvalidFunction, error.MissingNominalOrigin, error.InvalidNominalOrigin => @errorCast(err),
             else => unreachable,
         };

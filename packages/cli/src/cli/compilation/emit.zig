@@ -143,7 +143,7 @@ pub fn resolveCompilationToolchain(self: *State) !?[]const u8 {
     const context = &self.context;
 
     self.paths = @import("toolchain_cache").resolve(context.io, context.allocator, context.environment) catch |err| {
-        if (err == error.OutOfMemory or err == error.Canceled) return err;
+        if (err == error.OutOfMemory or err == error.InternalOverflow or err == error.Canceled) return err;
 
         return @errorName(err);
     };

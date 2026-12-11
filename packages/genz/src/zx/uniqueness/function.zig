@@ -34,7 +34,7 @@ pub const Plan = struct {
             .slot_first = self.slot_first,
         });
     }
-    pub fn copy(self: Plan, allocator: std.mem.Allocator) std.mem.Allocator.Error!Plan {
+    pub fn copy(self: Plan, allocator: std.mem.Allocator) @import("root.zig").Error!Plan {
         const entry = zx.facade.OperationWith(@import("generated_genz_analysis_facade"), "UniquenessVisitReuse", "uniqueness_visit_reuse", .{ .wrap_out = true });
         const Input = zx.facade.DerefOne(entry.Input);
         const PlanIn = zx.facade.DerefOptionalField(Input, "plan");
@@ -46,7 +46,8 @@ pub const Plan = struct {
             .demand = null,
             .plan = zx.facade.ref(@FieldType(Input, "plan"), &plan_val),
         }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
             else => std.debug.panic("ownership record retention failed: {s}", .{@errorName(err)}),
         }).?;
 

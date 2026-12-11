@@ -4,7 +4,7 @@ const node = @import("../node.zig");
 const Builder = @import("../builder.zig");
 const ir = zx.ir;
 const Self = @This();
-pub const Error = std.mem.Allocator.Error;
+pub const Error = std.mem.Allocator.Error || error{InternalOverflow};
 
 allocator: std.mem.Allocator,
 workspace: std.mem.Allocator,

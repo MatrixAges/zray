@@ -8,7 +8,11 @@ const Lower = @import("../lower.zig");
 const Ast = @import("execution_abi").layouts.@"zig:ast_rows";
 const AstNative = @import("execution_abi").native.@"zig:ast_rows";
 
-pub fn convertStateValue(allocator: std.mem.Allocator, frame: AstNative.AstWriter, type_id: ?u32, value_id: u32, mode: Ast.StateValueMode, bind: bool, ownership: ?AstNative.OwnershipRequest) Lower.Error!AstNative.StateConversion {
+pub fn convertStateValue(allocator: std.mem.Allocator, frame: AstNative.AstWriter, type_id: ?u32, value_id: u32, mode: Ast.StateValueMode, bind: bool, ownership: ?AstNative.OwnershipRequest) std.mem.Allocator.Error!AstNative.StateConversion {
+    return convertStateValueImpl(allocator, frame, type_id, value_id, mode, bind, ownership) catch |err| return publication.onlyOom("convertStateValue", err);
+}
+
+fn convertStateValueImpl(allocator: std.mem.Allocator, frame: AstNative.AstWriter, type_id: ?u32, value_id: u32, mode: Ast.StateValueMode, bind: bool, ownership: ?AstNative.OwnershipRequest) Lower.Error!AstNative.StateConversion {
     const self = Lower.borrowFrame(frame.sink);
     const expression: node.ExpressionId = @fromBackingInt(value_id);
     const target: ir.TypeId = @fromBackingInt(type_id orelse self.program.expressions.types[ownership.?.origin.?]);

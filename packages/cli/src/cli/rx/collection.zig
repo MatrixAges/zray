@@ -235,7 +235,7 @@ pub const State = struct {
         self.checked = null;
     }
     pub fn fileUnavailable(_: *State, err: anyerror) !FileRead {
-        if (err == error.OutOfMemory or err == error.Canceled) return err;
+        if (err == error.OutOfMemory or err == error.InternalOverflow or err == error.Canceled) return err;
 
         return .{
             .problem = @errorName(err),
@@ -351,7 +351,7 @@ fn resolveReference(self: *State, owner: []const u8, event: collection_layouts.R
         .{ .source = self.temporary.allocator(), .compiled = self.allocator },
         owner, event.path, if (file) .File else .Package, self.project, self.import_scope, known, &reporter, .{ .start = offset, .end = offset },
     ) catch |err| {
-        if (err == error.OutOfMemory) return err;
+        if (err == error.OutOfMemory or err == error.InternalOverflow) return err;
 
         return .{ .path = null, .executable = null, .diagnostic = reporter.diagnostic.?.message, .compiled = false };
     };

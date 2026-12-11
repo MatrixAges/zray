@@ -180,7 +180,8 @@ pub fn functionFilesFrom(owned: std.mem.Allocator, batch: *const Batch, units: [
             .unit_count = units.len,
         },
     }) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -198,11 +199,11 @@ pub fn functionFilesFrom(owned: std.mem.Allocator, batch: *const Batch, units: [
     return output;
 }
 
-pub fn typeNamesAnalyzed(owned: std.mem.Allocator, workspace: std.mem.Allocator, program: @import("zx").ir.Program, identities: generating.Names, state_plan: @import("genz").zx.state_value.Analysis) std.mem.Allocator.Error![]const []const u8 {
+pub fn typeNamesAnalyzed(owned: std.mem.Allocator, workspace: std.mem.Allocator, program: @import("zx").ir.Program, identities: generating.Names, state_plan: @import("genz").zx.state_value.Analysis) (std.mem.Allocator.Error || error{InternalOverflow})![]const []const u8 {
     return generating.typeNames(owned, workspace, program, identities.types, state_plan);
 }
 
-pub fn nativeModules(owned: std.mem.Allocator, program: @import("zx").ir.Program) std.mem.Allocator.Error!@import("zx").ir.NativeModuleTable {
+pub fn nativeModules(owned: std.mem.Allocator, program: @import("zx").ir.Program) (std.mem.Allocator.Error || error{InternalOverflow})!@import("zx").ir.NativeModuleTable {
     const modules = program.native_modules;
 
     if (modules.count() == 0) return .{};
@@ -211,14 +212,15 @@ pub fn nativeModules(owned: std.mem.Allocator, program: @import("zx").ir.Program
     const source: write.ValueInput = .{ .identities = modules.identities, .import_names = modules.import_names, .specifiers = modules.specifiers };
 
     const result = zx.columns.invoke(write.executeCanonical, owned, &source) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
         else => unreachable,
     };
 
     return zx.columns.view(zx.ir.NativeModuleTable, result);
 }
 
-pub fn publishFunctionUnits(allocator: std.mem.Allocator, graph: references.Reachability, regular: []const u8, values: []const bool) std.mem.Allocator.Error![]generating.FunctionUnit {
+pub fn publishFunctionUnits(allocator: std.mem.Allocator, graph: references.Reachability, regular: []const u8, values: []const bool) (std.mem.Allocator.Error || error{InternalOverflow})![]generating.FunctionUnit {
     var buffer: [2048]u8 align(@alignOf(u64)) = undefined;
     var backing = std.heap.BufferFirstAllocator.init(&buffer, allocator);
     var scratch = std.heap.ArenaAllocator.init(backing.allocator());
@@ -229,7 +231,8 @@ pub fn publishFunctionUnits(allocator: std.mem.Allocator, graph: references.Reac
     const input: plan.ValueInput = .{ .count = graph.count, .needed = graph.needed, .regular = regular, .values = values };
 
     const planned = zx.columns.invoke(plan.executeCanonical, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -246,7 +249,7 @@ pub const Batch = struct {
     borrow_cached: bool = false,
     public_members: []const generating.PublicMember = &.{},
     thread_needed: []const bool = &.{},
-    pub fn create(backing: std.mem.Allocator, program: ir.Program, identities: generating.Names, cache: ?*Cache) std.mem.Allocator.Error!Batch {
+    pub fn create(backing: std.mem.Allocator, program: ir.Program, identities: generating.Names, cache: ?*Cache) (std.mem.Allocator.Error || error{InternalOverflow})!Batch {
         return fromAnalysis(backing, program, identities, cache, try generating.Analysis.create(backing, program));
     }
     /// A batch over facts already computed for `program`, which it takes ownership of.
@@ -602,7 +605,7 @@ pub const Sources = struct {
         cache: *Cache,
         lookups: []Batch.Lookup,
         fetched: []Cache.Fetched,
-        fn record(self: *const CacheWork, first: usize, end: usize) std.mem.Allocator.Error!void {
+        fn record(self: *const CacheWork, first: usize, end: usize) (std.mem.Allocator.Error || error{InternalOverflow})!void {
             for (self.lookups[first..end], self.fetched[first..end]) |found, *fetched| _ = try self.cache.record(found.name, found.key, fetched);
         }
     };
@@ -632,7 +635,7 @@ pub const Sources = struct {
 
             try spread(Search, &search, self.arenas[0..@min(self.arenas.len, count)]);
         }
-        fn record(self: *const Frame, plan: anytype) std.mem.Allocator.Error!void {
+        fn record(self: *const Frame, plan: anytype) (std.mem.Allocator.Error || error{InternalOverflow})!void {
             const cached = &self.cached.?;
             const end: usize = @intCast(plan.end);
             const stored = plan.stored orelse return cached.record(0, end);
@@ -675,7 +678,7 @@ pub const Sources = struct {
 
             for (packed_result.sources) |source| self.sources[@intCast(source.position)] = data[@intCast(source.start)..@intCast(source.end)];
         }
-        fn commit(self: *const Frame, positions: []const u64) std.mem.Allocator.Error!void {
+        fn commit(self: *const Frame, positions: []const u64) (std.mem.Allocator.Error || error{InternalOverflow})!void {
             const cached = &self.cached.?;
             const cache = cached.cache;
             const borrow = self.jobs.batch.borrow_cached;
@@ -788,7 +791,8 @@ pub const Sources = struct {
 
     fn generationError(err: anyerror) generating.Error {
         return switch (err) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+            error.OutOfMemory => error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow => error.InternalOverflow,
             error.InvalidNames => error.InvalidNames,
             error.InvalidFunction => error.InvalidFunction,
             else => unreachable,
@@ -829,7 +833,8 @@ pub const Sources = struct {
             .names = batch.names.functions,
             .values = batch.analysis.value.value.values,
         }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
             else => unreachable,
         };
 
@@ -861,7 +866,8 @@ pub const Sources = struct {
                 .unit_group = planned.unit_group,
                 .unit_values = planned.unit_values,
             }) catch |err| switch (@as(anyerror, err)) {
-                error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+                error.OutOfMemory => return error.OutOfMemory,
+                error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
                 else => unreachable,
             };
 
@@ -954,7 +960,7 @@ pub const state = struct {
         return (try bindWith(bindings, program, shared, requirements, application, independent, null)).?;
     }
 
-    fn bindWith(bindings: *Bindings, program: *const zx.ir.Program, shared: generating.Names, requirements: ?Requirements, application: ?[]const u8, independent: bool, availability: ?*const Availability) state.Error!?File {
+    fn bindWith(bindings: *Bindings, program: *const zx.ir.Program, shared: generating.Names, requirements: ?Requirements, application: ?[]const u8, independent: bool, availability: ?*const Availability) (state.Error || error{InternalOverflow})!?File {
         const Input = entry.ValueInput;
         const Request = @typeInfo(@FieldType(Input, "bindings")).optional.child;
         const stores = zx.columns.borrow(@FieldType(Request, "stores"), &program.stores);
@@ -1020,9 +1026,11 @@ pub const state = struct {
 
         return .{ .name = owned_name, .source = source, .imports = owned_imports };
     }
-    fn failure(err: anyerror) std.mem.Allocator.Error {
+
+    fn failure(err: anyerror) (std.mem.Allocator.Error || error{InternalOverflow}) {
         return switch (err) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+            error.OutOfMemory => error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => error.InternalOverflow,
             else => unreachable,
         };
     }
@@ -1077,7 +1085,7 @@ pub const Backend = struct {
 
         return modules.createCached(allocator, analysis, cache);
     }
-    pub fn emit(allocator: std.mem.Allocator, program: zx.ir.Program) (std.mem.Allocator.Error || error{ InvalidIr, UnverifiedContracts, NativeRequiresBundle })![]u8 {
+    pub fn emit(allocator: std.mem.Allocator, program: zx.ir.Program) (std.mem.Allocator.Error || error{ InvalidIr, UnverifiedContracts, NativeRequiresBundle, InternalOverflow })![]u8 {
         try validate(allocator, program);
 
         if (program.native_modules.count() != 0) return error.NativeRequiresBundle;
@@ -1087,7 +1095,7 @@ pub const Backend = struct {
 
     pub const Bundle = @import("genz").zx.Bundle;
 
-    pub fn emitBundle(allocator: std.mem.Allocator, program: zx.ir.Program) (std.mem.Allocator.Error || error{ InvalidIr, UnverifiedContracts })!Backend.Bundle {
+    pub fn emitBundle(allocator: std.mem.Allocator, program: zx.ir.Program) (std.mem.Allocator.Error || error{ InvalidIr, UnverifiedContracts, InternalOverflow })!Backend.Bundle {
         try validate(allocator, program);
 
         return @import("genz").zx.bundle(allocator, program);

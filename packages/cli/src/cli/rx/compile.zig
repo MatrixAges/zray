@@ -48,7 +48,7 @@ pub const State = struct {
         }));
     }
     fn reportFailure(self: *State, err: anyerror) !bool {
-        if (err == error.OutOfMemory or err == error.Canceled) return err;
+        if (err == error.OutOfMemory or err == error.InternalOverflow or err == error.Canceled) return err;
         try self.context.writeOperationFailure(self.context.options.input, null, err);
 
         return false;
@@ -165,7 +165,7 @@ fn execute(self: *State, allocator: std.mem.Allocator) !Outcome {
             .ReportCache => try generation.reportGeneration(&self.cache.?, context),
             .Toolchain => {
                 self.paths = toolchain.resolve(context.io, context.allocator, context.environment) catch |err| {
-                    if (err == error.OutOfMemory or err == error.Canceled) return err;
+                    if (err == error.OutOfMemory or err == error.InternalOverflow or err == error.Canceled) return err;
 
                     input.toolchain_failure = @errorName(err);
 
@@ -184,7 +184,7 @@ fn loadRxApplication(self: *State) !ApplicationLoad {
     const context = self.context;
 
     self.loaded = project.loadWithInputs(context.io, context.allocator, context.options.input, context.options.project, self.inputs()) catch |err| {
-        if (err == error.OutOfMemory or err == error.Canceled) return err;
+        if (err == error.OutOfMemory or err == error.InternalOverflow or err == error.Canceled) return err;
 
         return .{ .entry = null, .root = "", .diagnostic = null, .error_name = @errorName(err), .has_library = null };
     };

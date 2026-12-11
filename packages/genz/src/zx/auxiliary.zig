@@ -7,6 +7,7 @@ const Request = @typeInfo(@TypeOf(facade.executeState)).@"fn".param_types[1].?;
 const Response = @typeInfo(@typeInfo(@TypeOf(facade.executeState)).@"fn".return_type.?).error_union.payload;
 const State = @FieldType(Request, "state");
 const Self = @This();
+const Error = @import("lower.zig").Error;
 
 state: State,
 pub fn init() Self {
@@ -20,7 +21,7 @@ pub fn count(self: *const Self) usize {
     return listSlice(self.state.tags).len;
 }
 
-pub fn appendConstants(self: *Self, allocator: std.mem.Allocator, source: anytype, comptime borrow_text: bool) std.mem.Allocator.Error![]const []const u8 {
+pub fn appendConstants(self: *Self, allocator: std.mem.Allocator, source: anytype, comptime borrow_text: bool) Error![]const []const u8 {
     const first = listSlice(self.state.constant_name).len;
 
     if (source.offsets.len == 0) return listSlice(self.state.constant_name)[first..];
@@ -30,13 +31,13 @@ pub fn appendConstants(self: *Self, allocator: std.mem.Allocator, source: anytyp
     return listSlice(self.state.constant_name)[first..];
 }
 
-pub fn replaceConstant(self: *Self, allocator: std.mem.Allocator, index: usize, source: anytype) std.mem.Allocator.Error![]const u8 {
+pub fn replaceConstant(self: *Self, allocator: std.mem.Allocator, index: usize, source: anytype) Error![]const u8 {
     const result = try self.apply(allocator, "AuxiliaryReplace", "auxiliary_replace", .{ .source = source, .index = index });
 
     return zx.columns.view([]const u8, result.name);
 }
 
-pub fn appendFunction(self: *Self, allocator: std.mem.Allocator, source: anytype, parameter_base: u32) std.mem.Allocator.Error!void {
+pub fn appendFunction(self: *Self, allocator: std.mem.Allocator, source: anytype, parameter_base: u32) Error!void {
     _ = try self.apply(allocator, "AuxiliaryFunction", "auxiliary_function", .{ .value = source, .parameter_base = parameter_base });
 }
 
@@ -44,7 +45,7 @@ pub fn functionNames(self: *const Self) []const []const u8 {
     return listSlice(self.state.function_name);
 }
 
-pub fn store(self: *const Self, allocator: std.mem.Allocator, nodes: *@import("../node/storage.zig")) std.mem.Allocator.Error!stored.Declarations {
+pub fn store(self: *const Self, allocator: std.mem.Allocator, nodes: *@import("../node/storage.zig")) Error!stored.Declarations {
     const View = @FieldType(facade.Output, "state");
     var columns: View = undefined;
 
@@ -56,7 +57,7 @@ pub fn store(self: *const Self, allocator: std.mem.Allocator, nodes: *@import(".
     return .{ .start = start, .len = @intCast(self.count()) };
 }
 
-fn apply(self: *Self, allocator: std.mem.Allocator, comptime tag: []const u8, comptime field: []const u8, factors: anytype) std.mem.Allocator.Error!@typeInfo(@FieldType(Response, field)).optional.child {
+fn apply(self: *Self, allocator: std.mem.Allocator, comptime tag: []const u8, comptime field: []const u8, factors: anytype) Error!@typeInfo(@FieldType(Response, field)).optional.child {
     const Argument = @typeInfo(@FieldType(Request, field)).optional.child;
     const column = if (@hasField(Argument, "source")) "source" else "value";
     const Field = @FieldType(Argument, column);

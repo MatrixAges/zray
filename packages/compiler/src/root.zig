@@ -106,6 +106,7 @@ pub fn compileWithContext(allocator: std.mem.Allocator, source: []const u8, file
         .diagnostic => |issue| .{ .diagnostic = try issue.clone(allocator) },
         .ir => |program| .{ .source = zig.emit(allocator, program) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
+            error.InternalOverflow => return .{ .diagnostic = .{ .code = .contract, .span = .{ .start = 0, .end = 0 }, .message = "internal compiler error: integer overflow during code generation" } },
             error.InvalidIr => return .{ .diagnostic = .{ .code = .contract, .span = .{ .start = 0, .end = 0 }, .message = "internal compiler error: generated invalid IR" } },
             error.NativeRequiresBundle => return .{ .diagnostic = .{ .code = .module, .span = .{ .start = 0, .end = 0 }, .message = "native modules require shared type output; use analyzeProject with zig.emitBundle" } },
             error.UnverifiedContracts => return .{ .diagnostic = .{ .code = .contract, .span = .{ .start = 0, .end = 0 }, .message = "formal contract verification is required before code generation" } },
@@ -257,6 +258,7 @@ pub fn compileProject(allocator: std.mem.Allocator, sources: []const project.Sou
         .diagnostic => |issue| .{ .diagnostic = try issue.clone(allocator) },
         .ir => |program| .{ .source = zig.emit(allocator, program) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
+            error.InternalOverflow => return .{ .diagnostic = .{ .code = .contract, .span = .{ .start = 0, .end = 0 }, .message = "internal compiler error: integer overflow during code generation" } },
             error.InvalidIr => return .{ .diagnostic = .{ .code = .contract, .span = .{ .start = 0, .end = 0 }, .message = "invalid project IR" } },
             error.NativeRequiresBundle => return .{ .diagnostic = .{ .code = .module, .span = .{ .start = 0, .end = 0 }, .message = "native modules require shared type output; use analyzeProject with zig.emitBundle" } },
             error.UnverifiedContracts => return .{ .diagnostic = .{ .code = .contract, .span = .{ .start = 0, .end = 0 }, .message = "formal contract verification is required before code generation" } },

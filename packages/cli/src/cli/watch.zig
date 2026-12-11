@@ -68,7 +68,7 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, options: Options, environme
                 if (observation.failure) |tag| {
                     const err = @import("watch_inputs").observation.read.failure(tag);
 
-                    if (err == error.OutOfMemory or err == error.Canceled) return err;
+                    if (err == error.OutOfMemory or err == error.InternalOverflow or err == error.Canceled) return err;
 
                     response.message = @errorName(err);
                 }

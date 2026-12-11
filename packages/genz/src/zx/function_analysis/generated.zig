@@ -12,6 +12,7 @@ const Boundaries = zx.facade.DerefField(Input, "boundaries");
 const Analysis = @import("../function_analysis.zig");
 const Summary = @FieldType(Analysis, "value");
 const State = @FieldType(Summary, "state");
+const Error = @import("../lower.zig").Error;
 
 pub const ProgramView = struct {
     const Functions = zx.facade.DerefField(Program, "functions");
@@ -39,7 +40,7 @@ pub const ProgramView = struct {
     }
 };
 
-pub fn analyze(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId) std.mem.Allocator.Error!Analysis {
+pub fn analyze(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId) Error!Analysis {
     _ = workspace;
 
     const retained = try runFacts(allocator, std.heap.page_allocator, &program, exported, @import("generated_genz_exports").function_facts_retain);
@@ -62,7 +63,7 @@ pub fn analyze(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progr
     };
 }
 
-pub fn summarize(allocator: std.mem.Allocator, program: ir.Program) std.mem.Allocator.Error!Summary {
+pub fn summarize(allocator: std.mem.Allocator, program: ir.Program) Error!Summary {
     const backing = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
 
     return toSummary(try runFacts(allocator, backing, &program, &.{}, @import("generated_genz_exports").function_facts_summarize));
@@ -74,7 +75,7 @@ fn toSummary(retained: anytype) Summary {
     return .{ .pure = retained.value.pure, .local = retained.value.local, .values = retained.value.values, .state = columns.view(State, state) };
 }
 
-fn runFacts(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: *const ir.Program, exported: []const ir.FunctionId, comptime func: anytype) std.mem.Allocator.Error!@typeInfo(@typeInfo(@TypeOf(func)).@"fn".return_type.?).error_union.payload {
+fn runFacts(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: *const ir.Program, exported: []const ir.FunctionId, comptime func: anytype) Error!@typeInfo(@typeInfo(@TypeOf(func)).@"fn".return_type.?).error_union.payload {
     var scratch = std.heap.ArenaAllocator.init(backing);
 
     defer scratch.deinit();
@@ -84,7 +85,7 @@ fn runFacts(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: *
     return zx.columns.invoke(func, allocator, &collected) catch |err| return failure(err);
 }
 
-fn collect(temporary: std.mem.Allocator, program: *const ir.Program, exported: []const ir.FunctionId) std.mem.Allocator.Error!generated.Output {
+fn collect(temporary: std.mem.Allocator, program: *const ir.Program, exported: []const ir.FunctionId) Error!generated.Output {
     var program_view: ProgramView = .{};
     const view = program_view.bind(program);
     const ErrorFunctions = zx.facade.DerefField(Input, "error_functions");
