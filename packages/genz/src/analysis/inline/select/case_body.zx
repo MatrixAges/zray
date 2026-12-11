@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     const exhaustive = control.selection_exhaustive
 
     const condition = (
-        - in.frame.k == 0
+        - in.frame.k.isZero
         - and exhaustive[payload]
         - and last
     )
@@ -33,13 +33,13 @@ export default function (in: Input): Output {
 
         return {
             ...state,
-            stack: state.stack.pop()[0],
+            stack: state.stack.pop().value,
             frames: state.frames.push({
                 ...in.frame,
                 op: InlineOp.SwitchCase,
                 k: body + 1,
                 n: index + 1
-            })[0]
+            }).value
         }
     }
 
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
         control
         .case_values[control.selection_first[payload] + index]
 
-    const target: u64 = value == null ? 0 : value
+    const target: u64 = value.isNull ? 0 : value
 
     return {
         ...state,
@@ -61,6 +61,6 @@ export default function (in: Input): Output {
                 mapping: in.frame.mapping,
                 id: target
             })
-        ])[0]
+        ]).value
     }
 }

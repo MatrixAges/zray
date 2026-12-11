@@ -40,7 +40,7 @@ export default function (in: Input): Output {
     const next_offset =
         integers.narrow(out_count + 1 + edges.length + reached_count)
 
-    const next_offsets = offsets.push(next_offset)[0]
+    const next_offsets = offsets.push(next_offset).value
 
     return loop({
         reached,
@@ -75,7 +75,7 @@ export default function (in: Input): Output {
 
             const tagged = is_shallow ? slot_u32 + shallow_edge_bit : slot_u32
 
-            s.edges = s.edges.push(tagged)[0]
+            s.edges = s.edges.push(tagged).value
             s.index += 1
         },
         return: s => ({

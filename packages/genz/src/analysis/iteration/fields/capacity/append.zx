@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         position: 0,
         found
     }, {
-        while: current => current.found == null && current.position < current.count,
+        while: current => current.found.isNull && current.position < current.count,
         next: current => {
             const slot = current.first + current.position
             const value: u64 = current.expressions.extra[slot + count]
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
                 const operation_index: u64 = operation
 
                 if (
-                    current.expressions.rhs[value] == 0 &&
+                    current.expressions.rhs[value].isZero &&
                         current.expressions.kinds[operation_index] ==
                         ExpressionKind.ListOperation
                 ) {
@@ -77,14 +77,14 @@ export default function (in: Input): Output {
                         _ => false
                     }
 
-                    if (pushed && initial != null) {
+                    if (pushed && initial.isNotNull) {
                         const initial_index: u64 = initial
 
                         if (
                             expressions.kinds[initial_index] == ExpressionKind.List
                         ) {
                             if (
-                                expressions.rhs[initial_index] == 0
+                                expressions.rhs[initial_index].isZero
                             ) {
                                 current.found = {
                                     operation,

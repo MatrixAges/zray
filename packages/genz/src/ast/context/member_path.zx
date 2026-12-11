@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import field from "./field"
 
 import type { State, Node as Output } from "./model"
@@ -23,7 +21,7 @@ export default function (in: Input): Output {
             current.node = field({
                 state: current.node.state,
                 target: current.node.id,
-                name: bytes.fromText(in.path[current.index])
+                name: in.path[current.index].bytes
             })
             current.index += 1
         },

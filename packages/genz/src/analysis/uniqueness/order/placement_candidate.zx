@@ -46,7 +46,7 @@ export default function (in: Input): Output {
 
     const repetition = repeated[row]
 
-    if (in.store_count == 0) {
+    if (in.store_count.isZero) {
         const skip_site = repetition == max_u32 || in.escapes || storage_free
 
         if (skip_site) {
@@ -93,7 +93,7 @@ export default function (in: Input): Output {
         },
         ExpressionKind.List => match {
             repetition == max_u32 => false,
-            expressions.rhs[row] == 0 => false,
+            expressions.rhs[row].isZero => false,
             _ => !staticCandidate({
                 type_id,
                 types,

@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import boolean from "@/ast/context/boolean"
@@ -174,7 +173,7 @@ export default function (in: Input): Output {
         next: current => {
             const members = append({
                 table: current.state.members,
-                name: bytes.fromText(names[current.index]),
+                name: names[current.index].bytes,
                 value: types[current.index],
                 default_value: defaults[current.index],
                 comptime_parameter: false
@@ -185,12 +184,12 @@ export default function (in: Input): Output {
                 members,
                 declarations: {
                     ...current.state.declarations,
-                    tags: current.state.declarations.tags.push(D.Field)[0],
+                    tags: current.state.declarations.tags.push(D.Field).value,
                     offsets: current.state.declarations.offsets.push(
                         integers.narrow(
                             current.index
                         )
-                    )[0]
+                    ).value
                 }
             }
             current.index += 1

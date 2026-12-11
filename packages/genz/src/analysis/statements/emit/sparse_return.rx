@@ -12,7 +12,7 @@
         out={Emit.ResultOutcome}
     />
 
-    <If on={$in.pending != null && $in.pending.write != null && $in.value != null}>
+    <If on={$in.pending.isNotNull && $in.pending.write.isNotNull && $in.value.isNotNull}>
         <Call
             fn="apply_store_write"
             in={[
@@ -72,7 +72,10 @@
         />
     </If>
 
-    <If on={$in.pending != null && $in.pending.operands != null && $in.value != null}>
+    <If
+        on={$in.pending.isNotNull && $in.pending.operands.isNotNull &&
+            $in.value.isNotNull}
+    >
         <Call
             fn="sparse_operand_result"
             in={[

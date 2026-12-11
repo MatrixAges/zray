@@ -33,8 +33,8 @@ export default function (in: Input): Output {
     const state = header({
         state: {
             ...child,
-            tags: child.tags.concat(child.root_tags)[0],
-            offsets: child.offsets.concat(child.root_offsets)[0],
+            tags: child.tags.concat(child.root_tags).value,
+            offsets: child.offsets.concat(child.root_offsets).value,
             root_tags: in.scope.parent_tags,
             root_offsets: in.scope.parent_offsets
         },
@@ -46,10 +46,10 @@ export default function (in: Input): Output {
         state,
         columns: {
             while_loop_condition:
-                in.columns.while_loop_condition.push(in.condition)[0],
-            while_loop_body_start: in.columns.while_loop_body_start.push(first)[0],
-            while_loop_body_len: in.columns.while_loop_body_len.push(count)[0],
-            while_loop_capture: in.columns.while_loop_capture.push(in.capture)[0]
+                in.columns.while_loop_condition.push(in.condition).value,
+            while_loop_body_start: in.columns.while_loop_body_start.push(first).value,
+            while_loop_body_len: in.columns.while_loop_body_len.push(count).value,
+            while_loop_capture: in.columns.while_loop_capture.push(in.capture).value
         }
     }
 }

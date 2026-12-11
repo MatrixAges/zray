@@ -17,9 +17,9 @@ export default function (in: Input): Output {
     const unvisited: u8 = 0
     const empty_order: u64[] = []
     const empty_stack: u64[] = []
-    const color = in.functions.roots.map(root => unvisited)[0]
-    const scan_pos = in.functions.roots.map(root => zero)[0]
-    const cyclic = in.functions.roots.map(root => false)[0]
+    const color = in.functions.roots.map(root => unvisited).value
+    const scan_pos = in.functions.roots.map(root => zero).value
+    const cyclic = in.functions.roots.map(root => false).value
 
     return loop({
         functions: in.functions,
@@ -31,12 +31,12 @@ export default function (in: Input): Output {
         order: empty_order,
         root: zero
     }, {
-        while: state => state.root < state.count || state.stack.length != 0,
+        while: state => state.root < state.count || state.stack.isNotEmpty,
         next: state => {
-            if (state.stack.length == 0) {
-                if (state.color[state.root] == 0) {
+            if (state.stack.isEmpty) {
+                if (state.color[state.root].isZero) {
                     state.color[state.root] = 1
-                    state.stack = state.stack.push(state.root)[0]
+                    state.stack = state.stack.push(state.root).value
                 }
 
                 state.root += 1
@@ -72,15 +72,15 @@ export default function (in: Input): Output {
                         if (mark == 1) {
                             state.cyclic[unit] = true
                             state.cyclic[callee] = true
-                        } else if (mark == 0) {
+                        } else if (mark.isZero) {
                             state.color[callee] = 1
-                            state.stack = state.stack.push(callee)[0]
+                            state.stack = state.stack.push(callee).value
                         }
                     }
                 } else {
-                    state.stack = state.stack.pop()[0]
+                    state.stack = state.stack.pop().value
                     state.color[unit] = 2
-                    state.order = state.order.push(unit)[0]
+                    state.order = state.order.push(unit).value
                 }
             }
         },

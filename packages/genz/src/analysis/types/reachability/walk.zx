@@ -45,14 +45,14 @@ export default function (in: Input): Output {
         end: 0,
         found: false
     }, {
-        while: state => !state.found && (state.depth != 0 || state.next < state.end),
+        while: state => !state.found && (state.depth.isNotZero || state.next < state.end),
         next: state => {
             if (state.next < state.end) {
                 const child = state.items[state.next]
 
                 state.next += 1
 
-                if (target != null && child == target) {
+                if (target.isNotNull && child == target) {
                     state.found = true
                 } else {
                     const index = slot([
@@ -76,7 +76,7 @@ export default function (in: Input): Output {
                         }
 
                         if (state.depth == state.stack.length) {
-                            state.stack = state.stack.push(child)[0]
+                            state.stack = state.stack.push(child).value
                         } else {
                             state.stack[state.depth] = child
                         }
@@ -93,7 +93,7 @@ export default function (in: Input): Output {
                 const form = kind(in.types.kinds[row])
                 const product = aggregate(form)
 
-                if (product && in.other.length != 0) {
+                if (product && in.other.isNotEmpty) {
                     state.found =
                         in.other[slot([
                             in.other,
@@ -101,7 +101,7 @@ export default function (in: Input): Output {
                         ])] == id
                 }
 
-                const product_children = product && in.types.second[row] != 0
+                const product_children = product && in.types.second[row].isNotZero
                 const has_children = (
                     - unary(form)
                     - or form == Kind.Map

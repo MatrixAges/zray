@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
 import primitive from "@/ast/context/primitive"
@@ -25,13 +23,13 @@ export default function (in: Input): Output {
 
     const application = identifier({
         state: state.context,
-        name: bytes.fromText(application_name)
+        name: application_name.bytes
     })
 
     const changes_type = field({
         state: application.state,
         target: application.id,
-        name: bytes.fromText(pending_name)
+        name: pending_name.bytes
     })
 
     const return_type = fallible({
@@ -48,8 +46,8 @@ export default function (in: Input): Output {
     })
 
     const names = [
-        bytes.fromText(self_name),
-        bytes.fromText(changes_name)
+        self_name.bytes,
+        changes_name.bytes
     ]
 
     const types = [
@@ -62,13 +60,13 @@ export default function (in: Input): Output {
             ...return_type.state,
             context: any.state
         },
-        name: bytes.fromText(sparse ? prepared_method : commit_name),
+        name: (sparse ? prepared_method : commit_name).bytes,
         names: match {
-            sparse => names.push(bytes.fromText(prepared_name))[0],
+            sparse => names.push(prepared_name.bytes).value,
             _ => names
         },
         types: match {
-            sparse => types.push(any.id)[0],
+            sparse => types.push(any.id).value,
             _ => types
         },
         return_type: return_type.id

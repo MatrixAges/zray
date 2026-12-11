@@ -10,9 +10,8 @@ export type Input = {
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    const spaces = bytes.fromText(
-        "                                                                "
-    )
+    const spaces =
+        "                                                                ".bytes
 
     const capacity = spaces.length
 
@@ -20,12 +19,12 @@ export default function (in: Input): Output {
         output: in.output,
         remaining: in.depth * indentation.length
     }, {
-        while: state => state.remaining != 0,
+        while: state => state.remaining.isNotZero,
         next: state => {
             const remaining = state.remaining
             const count = remaining < capacity ? remaining : capacity
 
-            state.output = state.output.concat(bytes.slice(spaces, 0, count))[0]
+            state.output = state.output.concat(bytes.slice(spaces, 0, count)).value
             state.remaining -= count
         },
         return: state => state.output

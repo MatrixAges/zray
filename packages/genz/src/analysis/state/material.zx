@@ -33,7 +33,7 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    if (direct_children != null) {
+    if (direct_children.isNotNull) {
         return loop({
             types: in.types,
             keys: in.keys,
@@ -50,12 +50,10 @@ export default function (in: Input): Output {
                 if (needed > current.keys.length) {
                     current.has_forward = true
                     current.bytes = current.bytes
-                        .push(current.types.kinds[child_id])[0]
+                        .push(current.types.kinds[child_id]).value
                         .concat(
-                            bytes.fromText(
-                                current.types.labels[child_id]
-                            )
-                        )[0]
+                            current.types.labels[child_id].bytes
+                        ).value
                 } else {
                     current.bytes = key({
                         keys: current.keys,
@@ -104,12 +102,10 @@ export default function (in: Input): Output {
             if (needed > current.keys.length) {
                 current.has_forward = true
                 current.bytes = current.bytes
-                    .push(current.types.kinds[child_id])[0]
+                    .push(current.types.kinds[child_id]).value
                     .concat(
-                        bytes.fromText(
-                            current.types.labels[child_id]
-                        )
-                    )[0]
+                        current.types.labels[child_id].bytes
+                    ).value
             } else {
                 current.bytes = key({
                     keys: current.keys,

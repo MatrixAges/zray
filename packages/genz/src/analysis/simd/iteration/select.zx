@@ -25,7 +25,7 @@ export default function (in: Input): Output {
     const expressions = in.expressions
     const subject: u64 = in.subject
 
-    if (consumer == null || expressions.kinds[subject] != ExpressionKind.Iteration) {
+    if (consumer.isNull || expressions.kinds[subject] != ExpressionKind.Iteration) {
         return rejected
     }
 
@@ -35,7 +35,7 @@ export default function (in: Input): Output {
     const output_position: u64 = output
 
     if (
-        expressions.rhs[subject] != 0 ||
+        expressions.rhs[subject].isNotZero ||
             kind(in.types.kinds[output_position]) != Kind.List
     ) {
         return rejected
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
 
     const condition: u64 = expressions.extra[iteration_first + 4]
 
-    if (result_index == null) {
+    if (result_index.isNull) {
         return rejected
     }
 
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
         .extra[comparison + 1]
 
     if (
-        index_index == null ||
+        index_index.isNull ||
             expressions.kinds[bound_id] != ExpressionKind.Length
     ) {
         return rejected
@@ -98,7 +98,7 @@ export default function (in: Input): Output {
     })
 
     const condition_4 = (
-        - source_index == null
+        - source_index.isNull
         - or index_index == source_index
         - or index_index == result_index
         - or source_index == result_index
@@ -149,9 +149,9 @@ export default function (in: Input): Output {
     })
 
     const condition_5 = (
-        - source == null
-        - or start == null
-        - or empty == null
+        - source.isNull
+        - or start.isNull
+        - or empty.isNull
     )
 
     if (condition_5) {
@@ -181,7 +181,7 @@ export default function (in: Input): Output {
 
     if (
         expressions.kinds[empty_id] != ExpressionKind.List ||
-            expressions.rhs[empty_id] != 0
+            expressions.rhs[empty_id].isNotZero
     ) {
         return rejected
     }
@@ -193,7 +193,7 @@ export default function (in: Input): Output {
         iteration
     })
 
-    if (appended == null) {
+    if (appended.isNull) {
         return rejected
     }
 

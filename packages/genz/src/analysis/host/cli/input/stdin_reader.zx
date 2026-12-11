@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import address from "@/ast/context/address"
 import call from "@/ast/context/call"
 import fixedArray from "@/ast/context/fixed_array"
@@ -50,7 +48,7 @@ export default function (in: Input): Output {
 
     const declared_buf = binding({
         state: in.state.statements,
-        name: bytes.fromText(stdin_buffer_name),
+        name: stdin_buffer_name.bytes,
         type_expr: buf_type.id,
         value: undef.id,
         mutable: true
@@ -59,7 +57,7 @@ export default function (in: Input): Output {
     const stdin_lit = text({
         state: undef.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText(stdin_name)
+        value: stdin_name.bytes
     })
 
     const stdin_handle = call({
@@ -109,7 +107,7 @@ export default function (in: Input): Output {
         context: reader_init.state,
         statements: binding({
             state: declared_buf,
-            name: bytes.fromText(stdin_reader_name),
+            name: stdin_reader_name.bytes,
             value: reader_init.id,
             mutable: true
         })

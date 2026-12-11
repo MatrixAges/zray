@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import assignment from "../../ast/context/assignment"
 import binary from "../../ast/context/binary"
 import binding from "../../ast/context/binding"
@@ -79,12 +77,12 @@ export default function (in: Input): Output {
             const p_len = field({
                 state: p_ident.state,
                 target: p_ident.id,
-                name: bytes.fromText("len")
+                name: "len".bytes
             })
 
             s.state = p_len.state
-            s.idents = s.idents.push(p_ident.id)[0]
-            s.lens = s.lens.push(p_len.id)[0]
+            s.idents = s.idents.push(p_ident.id).value
+            s.lens = s.lens.push(p_len.id).value
             s.pos += 1
         }
     })
@@ -100,7 +98,7 @@ export default function (in: Input): Output {
             serial: old_len_name.serial
         },
         target: in.buf_ident,
-        name: bytes.fromText("len")
+        name: "len".bytes
     })
 
     const old_bound = binding({
@@ -161,7 +159,7 @@ export default function (in: Input): Output {
 
     const alloc_ident = identifier({
         state: reserve_ref.state,
-        name: bytes.fromText("allocator")
+        name: "allocator".bytes
     })
 
     const grown = call({
@@ -187,7 +185,7 @@ export default function (in: Input): Output {
     const buf_ptr = field({
         state: assign_buf,
         target: in.buf_ident,
-        name: bytes.fromText("ptr")
+        name: "ptr".bytes
     })
 
     return loop({

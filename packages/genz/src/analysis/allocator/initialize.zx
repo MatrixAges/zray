@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import initialize from "../../ast/context/initialize"
@@ -26,7 +25,7 @@ export default function (in: Input): Output {
             context: initialize(in.bases),
             fields: emptyFields({})
         },
-        name: bytes.fromText(child_name),
+        name: child_name.bytes,
         path: [
             memory_name,
             allocator_type_name
@@ -36,7 +35,7 @@ export default function (in: Input): Output {
     const io = match {
         in.with_io => parameter({
             state: child,
-            name: bytes.fromText(io_name),
+            name: io_name.bytes,
             path: [io_type_name]
         }),
         _ => child
@@ -53,12 +52,12 @@ export default function (in: Input): Output {
     const initial = text({
         state: mutex.state,
         kind: ExpressionsKind.EnumLiteral,
-        value: bytes.fromText(init_name)
+        value: init_name.bytes
     })
 
     const fields = append({
         table: io.fields,
-        name: bytes.fromText(mutex_name),
+        name: mutex_name.bytes,
         value: mutex.id,
         default_value: initial.id,
         comptime_parameter: false

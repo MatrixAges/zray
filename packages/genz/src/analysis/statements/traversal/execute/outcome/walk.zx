@@ -10,7 +10,7 @@ export type Output = Outcome?
 export default function (in: Input): Output {
     const pause = in.pause
 
-    if (pause == null) {
+    if (pause.isNull) {
         return null
     }
 
@@ -19,10 +19,10 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    if (rows != null) {
+    if (rows.isNotNull) {
         const work = unwrapWork(rows.step)
 
-        if (work == null) {
+        if (work.isNull) {
             return null
         }
 
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
         SchedulePause.Rows(_) => null
     }
 
-    if (walk_pause == null) {
+    if (walk_pause.isNull) {
         return null
     }
 

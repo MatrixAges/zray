@@ -33,7 +33,7 @@ export default function (in: Input): Output {
     )
 
     const spans: u64[] = [binding.span]
-    const parts = spans.concat(rendered.parts)[0].push(rendered.last)[0]
+    const parts = spans.concat(rendered.parts).value.push(rendered.last).value
 
     if (rendered.root == binding.root) {
         return {
@@ -50,6 +50,6 @@ export default function (in: Input): Output {
 
     return {
         value: rebound.root,
-        spans: parts.push(rebound.span)[0]
+        spans: parts.push(rebound.span).value
     }
 }

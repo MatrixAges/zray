@@ -8,13 +8,13 @@ export type Input = u8[][]?
 export type Output = ChunkBatch?
 
 export default function (in: Input): Output {
-    if (in == null) {
+    if (in.isNull) {
         return null
     }
 
     const chunks = in
 
-    if (chunks.length == 1) {
+    if (chunks.isSingle) {
         return {
             chunks,
             size: chunks[0].length

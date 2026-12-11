@@ -10,8 +10,8 @@ export type Output = u32?
 
 export default function (in: Input): Output {
     return match {
-        in.iteration_owner == null => in.child_node,
-        in.expressions.rhs[in.iteration_owner] != 0 =>
+        in.iteration_owner.isNull => in.child_node,
+        in.expressions.rhs[in.iteration_owner].isNotZero =>
             null,
         _ =>
             in.expressions

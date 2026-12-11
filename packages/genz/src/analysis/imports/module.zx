@@ -19,17 +19,17 @@ export type Input = {
 export type Output = State
 
 export default function (in: Input): Output {
-    const key = bytes.fromText(in.state.source.modules[in.position])
+    const key = in.state.source.modules[in.position].bytes
 
     const existing = get({
         index: in.state.index,
         key
     })
 
-    if (existing != null) {
+    if (existing.isNotNull) {
         return {
             ...in.state,
-            aliases: in.state.aliases.push(existing)[0]
+            aliases: in.state.aliases.push(existing).value
         }
     }
 
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
     )
 
     const name = integer({
-        output: bytes.fromText(native_prefix),
+        output: copy(native_prefix.bytes),
         value: in.position
     })
 
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
             type_expr: null,
             value: value.id,
             exported: false
-        })[0],
-        aliases: in.state.aliases.push(alias)[0]
+        }).value,
+        aliases: in.state.aliases.push(alias).value
     }
 }

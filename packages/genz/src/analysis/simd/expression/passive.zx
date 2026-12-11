@@ -15,10 +15,10 @@ export default function (in: Input): Output {
         roots,
         valid: true
     }, {
-        while: current => current.valid && current.roots.length > 0,
+        while: current => current.valid && current.roots.isNotEmpty,
         next: current => {
             const subject = current.roots[current.roots.length - 1]
-            current.roots = current.roots.pop()[0]
+            current.roots = current.roots.pop().value
 
             const id = resolve({
                 ...current.source,
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
             if (tag == ExpressionKind.Field || tag == ExpressionKind.TupleField) {
                 current.roots = current.roots.push(
                     expressions.lhs[index]
-                )[0]
+                ).value
             } else if (tag == ExpressionKind.Tuple) {
                 const first: u64 = expressions.lhs[index]
                 const count: u64 = expressions.rhs[index]
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
                         first,
                         count
                     )
-                )[0]
+                ).value
             } else {
                 current.valid = match tag {
                     ExpressionKind.Reference => true,

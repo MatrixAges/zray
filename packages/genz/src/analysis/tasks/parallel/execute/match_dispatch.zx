@@ -11,7 +11,7 @@ export type Input = {
 export default function (in: Input): Output {
     const { cursor, arms } = in
 
-    if (arms.expression != null) {
+    if (arms.expression.isNotNull) {
         return {
             uses_context: false,
             uses_io: false,
@@ -21,7 +21,7 @@ export default function (in: Input): Output {
 
     const work = arms.work
 
-    if (work == null) {
+    if (work.isNull) {
         return {
             uses_context: false,
             uses_io: false

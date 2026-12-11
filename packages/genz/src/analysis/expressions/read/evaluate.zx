@@ -20,11 +20,11 @@ export default function (in: Input): Output {
         })
     }
 
-    if (cursor.index_target != null && value != null) {
+    if (cursor.index_target.isNotNull && value.isNotNull) {
         return list({
             source,
             value: cursor.index_target,
-            raw: cursor.raw ?? false,
+            raw: cursor.raw.orFalse,
             position: value
         })
     }
@@ -33,11 +33,11 @@ export default function (in: Input): Output {
     const list_read = action == ReadAction.Index || action == ReadAction.Length
 
     const projection_needed = projecting || list_read
-    const allow_raw = value == null && !source.iteration && projection_needed
+    const allow_raw = value.isNull && !source.iteration && projection_needed
 
     const planned = match {
-        cursor.path != null => cursor.path.source,
-        allow_raw && projection != null => rawProjection({
+        cursor.path.isNotNull => cursor.path.source,
+        allow_raw && projection.isNotNull => rawProjection({
             ...source.pick("frame", "writer", "operand"),
             projection,
             type_id: source.target_type,
@@ -46,14 +46,14 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    if (planned != null) {
+    if (planned.isNotNull) {
         const current = path({
             source: planned,
             cursor: cursor.path,
             value
         })
 
-        if (current.request != null) {
+        if (current.request.isNotNull) {
             return {
                 work: {
                     cursor: {
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (value != null) {
+    if (value.isNotNull) {
         return complete({
             source,
             value,
@@ -81,7 +81,7 @@ export default function (in: Input): Output {
     }
 
     const request: Operand = match {
-        projecting && !source.iteration && projection != null => {
+        projecting && !source.iteration && projection.isNotNull => {
             ...anchor({
                 anchors: projection.anchors,
                 operand

@@ -22,11 +22,11 @@ export default function (in: Input): Output {
                     const change = changes[cursor.row]
                     const index = change.index
 
-                    if (index != null) {
-                        cursor.ids = cursor.ids.push(index)[0]
+                    if (index.isNotNull) {
+                        cursor.ids = cursor.ids.push(index).value
                     }
 
-                    cursor.ids = cursor.ids.push(change.replacement)[0]
+                    cursor.ids = cursor.ids.push(change.replacement).value
                     cursor.row += 1
                 },
                 return: cursor => cursor.ids
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        ids: result == null ? ids : ids.push(result)[0],
+        ids: result.isNull ? ids : ids.push(result).value,
         values: []
     }
 }

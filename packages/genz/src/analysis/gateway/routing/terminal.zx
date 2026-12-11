@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import field from "@/ast/context/field"
 import integer from "@/ast/context/integer"
@@ -36,14 +34,14 @@ export default function (in: Input): Output {
     }
 
     const matched = match {
-        route.method == null => wildcard(initial),
+        route.method.isNull => wildcard(initial),
         _ => allowed(methods(initial))
     }
 
     const path_len = field({
         state: matched.state.context,
         target: in.state.symbols.path,
-        name: bytes.fromText(length_name)
+        name: length_name.bytes
     })
 
     const target_len = integer({

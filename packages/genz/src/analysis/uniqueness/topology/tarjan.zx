@@ -8,7 +8,7 @@ export default function (in: Input): Output {
     const empty_nodes: u32[] = []
     const scc_starts: u32[] = [zero_u32]
 
-    if (in.active.length == 0) {
+    if (in.active.isEmpty) {
         return {
             scc_of: [],
             in_scc: [],
@@ -18,14 +18,14 @@ export default function (in: Input): Output {
         }
     }
 
-    const index_of: u32[] = in.active.map(item => max_u32)[0]
-    const low: u32[] = in.active.map(item => zero_u32)[0]
-    const on_stack: bool[] = in.active.map(item => false)[0]
-    const scc_of: u32[] = in.active.map(item => max_u32)[0]
-    const in_scc: bool[] = in.active.map(item => false)[0]
-    const dfs_node: u32[] = in.active.map(item => zero_u32)[0]
-    const dfs_edge: u32[] = in.active.map(item => zero_u32)[0]
-    const tarjan: u32[] = in.active.map(item => zero_u32)[0]
+    const index_of: u32[] = in.active.map(item => max_u32).value
+    const low: u32[] = in.active.map(item => zero_u32).value
+    const on_stack: bool[] = in.active.map(item => false).value
+    const scc_of: u32[] = in.active.map(item => max_u32).value
+    const in_scc: bool[] = in.active.map(item => false).value
+    const dfs_node: u32[] = in.active.map(item => zero_u32).value
+    const dfs_edge: u32[] = in.active.map(item => zero_u32).value
+    const tarjan: u32[] = in.active.map(item => zero_u32).value
     const scope = in
 
     const result = loop({
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
     }, {
         while: st => st.popping ||
             st.root < scope.active.length ||
-            st.dfs_len > 0,
+            st.dfs_len.isPositive,
         next: st => {
             if (st.popping) {
                 const next_t = st.tarjan_len - 1
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
                 st.tarjan_len = next_t
                 st.on_stack[w] = false
                 st.scc_of[w] = st.scc_count
-                st.scc_nodes = st.scc_nodes.push(w_u32)[0]
+                st.scc_nodes = st.scc_nodes.push(w_u32).value
 
                 if (st.pop_cycle) {
                     st.in_scc[w] = true
@@ -68,12 +68,14 @@ export default function (in: Input): Output {
 
                 if (w == st.pop_root) {
                     st.scc_starts = st.scc_starts.push(
-                        integers.narrow(st.scc_nodes.length)
-                    )[0]
+                        integers.narrow(
+                            st.scc_nodes.length
+                        )
+                    ).value
                     st.scc_count += 1
                     st.popping = false
                 }
-            } else if (st.dfs_len == 0) {
+            } else if (st.dfs_len.isZero) {
                 const r = st.root
 
                 st.root += 1
@@ -123,7 +125,7 @@ export default function (in: Input): Output {
 
                     st.dfs_len = top
 
-                    if (top > 0) {
+                    if (top.isPositive) {
                         const parent: u64 = st.dfs_node[top - 1]
 
                         if (u_low < st.low[parent]) {

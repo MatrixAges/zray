@@ -27,7 +27,7 @@ export default function (in: Input): Output {
 
         const opening: Frame[] = [
             match {
-                value == null => {
+                value.isNull => {
                     ...frame,
                     token: Token.Else
                 },
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
         ]
 
         const captured = match {
-            arms.capture[row] == null => opening,
+            arms.capture[row].isNull => opening,
             _ => opening.concat([
                 {
                     ...frame,
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
                     ...frame,
                     token: Token.CaptureClose
                 }
-            ])[0]
+            ]).value
         }
 
         return captured.concat([
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
                 ...frame,
                 token: Token.CommaSpace
             }
-        ])[0]
+        ]).value
     }
 
     const fields = in.ast[0].fields
@@ -129,7 +129,7 @@ export default function (in: Input): Output {
             action: Action.Expression,
             id: fields.value[row]
         }
-    ])[0]
+    ]).value
 
     if (parameter) {
         return typed
@@ -138,7 +138,7 @@ export default function (in: Input): Output {
     const initial = fields.default_value[row]
 
     const initialized = match {
-        initial == null => typed,
+        initial.isNull => typed,
         _ => typed.concat([
             {
                 ...frame,
@@ -149,11 +149,11 @@ export default function (in: Input): Output {
                 action: Action.Expression,
                 id: initial
             }
-        ])[0]
+        ]).value
     }
 
     return initialized.push({
         ...frame,
         token: Token.FieldEnd
-    })[0]
+    }).value
 }

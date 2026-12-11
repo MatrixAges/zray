@@ -16,11 +16,11 @@ export default function (in: Input): Output {
     const target = kind(in.types.kinds[in.index])
     const first: u64 = in.types.first[in.index]
     const second: u64 = in.types.second[in.index]
-    const header = frame(bytes.fromText(tag(target)))
+    const header = frame(tag(target).bytes)
 
     if (target == Kind.Object) {
         return bytes.join(
-            bytes.fromText(""),
+            "".bytes,
             [
                 header,
                 fields(in)
@@ -30,10 +30,10 @@ export default function (in: Input): Output {
 
     if (target == Kind.TaggedUnion) {
         return bytes.join(
-            bytes.fromText(""),
+            "".bytes,
             [
                 header,
-                frame(bytes.fromText(in.types.labels[in.index])),
+                frame(in.types.labels[in.index].bytes),
                 fields(in)
             ]
         )
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
 
     if (target == Kind.Tuple) {
         return bytes.join(
-            bytes.fromText(""),
+            "".bytes,
             [
                 header,
                 ids({
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
 
     if (target == Kind.Task || target == Kind.Map) {
         return bytes.join(
-            bytes.fromText(""),
+            "".bytes,
             [
                 header,
                 bytes.encodeU64sLe([
@@ -69,10 +69,10 @@ export default function (in: Input): Output {
 
     if (target == Kind.NativeReference) {
         return bytes.join(
-            bytes.fromText(""),
+            "".bytes,
             [
                 header,
-                frame(bytes.fromText(in.types.labels[in.index])),
+                frame(in.types.labels[in.index].bytes),
                 bytes.encodeU64Le(first)
             ]
         )
@@ -80,10 +80,10 @@ export default function (in: Input): Output {
 
     if (target == Kind.Enumeration) {
         return bytes.join(
-            bytes.fromText(""),
+            "".bytes,
             [
                 header,
-                frame(bytes.fromText(in.types.labels[in.index])),
+                frame(in.types.labels[in.index].bytes),
                 names({
                     values: in.types.names,
                     first,
@@ -95,7 +95,7 @@ export default function (in: Input): Output {
 
     if (target == Kind.ErrorSet) {
         return bytes.join(
-            bytes.fromText(""),
+            "".bytes,
             [
                 header,
                 names({
@@ -108,7 +108,7 @@ export default function (in: Input): Output {
     }
 
     return bytes.join(
-        bytes.fromText(""),
+        "".bytes,
         [
             header,
             bytes.encodeU64Le(first)

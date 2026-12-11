@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import boolean from "@/ast/context/boolean"
 import call from "@/ast/context/call"
 import errdefer from "@/ast/context/errdefer"
@@ -41,7 +39,7 @@ export default function (in: Input): Output {
     const target = field({
         state: ready,
         target: in.values.allocator,
-        name: bytes.fromText(free_member)
+        name: free_member.bytes
     })
 
     const free = call({

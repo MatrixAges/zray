@@ -25,7 +25,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (first == base || count == 0) {
+    if (first == base || count.isZero) {
         return origin
     }
 
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
             first,
             base
         ]))
-    })[0]
+    }).value
 
     return {
         ...origin,
@@ -58,13 +58,13 @@ export default function (in: Input): Output {
                     id,
                     first,
                     base
-                ]))[0],
+                ])).value,
             conditional_no:
                 forms.conditional_no.map(id => translate([
                     id,
                     first,
                     base
-                ]))[0]
+                ])).value
         }
     }
 }

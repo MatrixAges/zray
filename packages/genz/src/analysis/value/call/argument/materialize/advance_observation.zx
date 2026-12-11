@@ -7,11 +7,11 @@ export default function (in: Input): Output {
     const converted = operand.cached.parts
 
     const parts = match {
-        converted.length == 0 => operand.parts,
-        _ => operand.parts.concat(converted)[0]
+        converted.isEmpty => operand.parts,
+        _ => operand.parts.concat(converted).value
     }
 
-    const added = parts.push(operand.cached.last)[0]
+    const added = parts.push(operand.cached.last).value
     const index = cursor.index + 1
 
     return {
@@ -19,9 +19,9 @@ export default function (in: Input): Output {
         index,
         running: index < cursor.source.evaluation.length,
         observed: {
-            evaluated: observed.evaluated.push(operand.root)[0],
-            counts: observed.counts.push(operand.prior)[0],
-            parts: observed.parts.concat(added)[0]
+            evaluated: observed.evaluated.push(operand.root).value,
+            counts: observed.counts.push(operand.prior).value,
+            parts: observed.parts.concat(added).value
         }
     }
 }

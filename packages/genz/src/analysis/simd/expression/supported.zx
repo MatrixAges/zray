@@ -13,10 +13,10 @@ export default function (in: Input): Output {
         roots,
         valid: true
     }, {
-        while: current => current.valid && current.roots.length > 0,
+        while: current => current.valid && current.roots.isNotEmpty,
         next: current => {
             const subject = current.roots[current.roots.length - 1]
-            current.roots = current.roots.pop()[0]
+            current.roots = current.roots.pop().value
 
             const item = classify({
                 ...current.source,
@@ -26,13 +26,13 @@ export default function (in: Input): Output {
             if (item.operation == Operation.Invalid) {
                 current.valid = false
             } else if (item.operation == Operation.Negate) {
-                current.roots = current.roots.push(item.left)[0]
+                current.roots = current.roots.push(item.left).value
             } else if (
                 item.operation != Operation.Element &&
                     item.operation != Operation.Literal
             ) {
                 current.roots =
-                    current.roots.push(item.right)[0].push(item.left)[0]
+                    current.roots.push(item.right).value.push(item.left).value
             }
         },
         return: state => state.valid

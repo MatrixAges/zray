@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import identifier from "@/ast/context/identifier"
@@ -14,15 +13,15 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const allocator = identifier({
         state: in.context,
-        name: bytes.fromText(allocator_name)
+        name: allocator_name.bytes
     })
 
     const initial = appendValues({
         table: in.fields,
         names: [
-            bytes.fromText(allocator_name),
-            bytes.fromText(environment_name),
-            bytes.fromText(failure_name)
+            allocator_name.bytes,
+            environment_name.bytes,
+            failure_name.bytes
         ],
         values: [
             allocator.id,
@@ -49,7 +48,7 @@ export default function (in: Input): Output {
         while: current => current.index < names.length,
         next: current => {
             if (used[current.index]) {
-                const name = bytes.fromText(names[current.index])
+                const name = names[current.index].bytes
                 const value = identifier({
                     state: current.context,
                     name

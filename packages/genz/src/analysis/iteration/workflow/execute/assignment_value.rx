@@ -4,7 +4,7 @@
 
     <Args in={Loop.AssignmentValue} out={Loop.FieldResult} />
 
-    <If on={$in.assignment == Step.Assignment.Projected && $in.fields != null}>
+    <If on={$in.assignment == Step.Assignment.Projected && $in.fields.isNotNull}>
         <Call
             module="bind_field_value"
             in={{
@@ -42,7 +42,7 @@
             ]}
         />
 
-        <If on={$ctx.projectStateOwnership.binding == 0}>
+        <If on={$ctx.projectStateOwnership.binding.isZero}>
             <Return
                 value={{
                     value: $ctx.projectStateOwnership.root,

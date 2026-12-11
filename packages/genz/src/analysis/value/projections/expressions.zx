@@ -13,9 +13,9 @@ export default function (in: Input): Output {
 
     const loop_initial = {
         state: {
-            projected: in.names.map(name => true)[0],
-            observed: in.expressions.kinds.map(kind => false)[0],
-            bindings: in.names.map(name => max_u32)[0],
+            projected: in.names.map(name => true).value,
+            observed: in.expressions.kinds.map(kind => false).value,
+            bindings: in.names.map(name => max_u32).value,
             pending
         },
         index: 0
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
                             .extra[readonly_expressions.lhs[current.index]]
                     )
 
-                if (subject != null) {
+                if (subject.isNotNull) {
                     current.state = observe({
                         state: current.state,
                         id: subject
@@ -94,7 +94,7 @@ export default function (in: Input): Output {
                         const value = readonly_expressions.extra[row.position + count]
 
                         row.state = match {
-                            symbol == null => observe({
+                            symbol.isNull => observe({
                                 state: row.state,
                                 id: value
                             }),
@@ -133,7 +133,7 @@ export default function (in: Input): Output {
                                 index: row.index
                             })
 
-                            if (value == null) {
+                            if (value.isNull) {
                                 row.done = true
                             } else {
                                 row.state = observe({

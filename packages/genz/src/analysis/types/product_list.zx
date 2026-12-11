@@ -17,12 +17,12 @@ export default function (in: Input): Output {
         stack,
         found: false
     }, {
-        while: current => !current.found && current.stack.length != 0,
+        while: current => !current.found && current.stack.isNotEmpty,
         next: current => {
             const index: u64 = current.stack[current.stack.length - 1]
             const kind = current.types.kinds[index]
 
-            current.stack = current.stack.pop()[0]
+            current.stack = current.stack.pop().value
 
             if (kind == 3) {
                 current.found = represented({
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
                                         members.types.field_types[members.position],
                                     _ => members.types.children[members.position]
                                 }
-                            )[0]
+                            ).value
                         members.position += 1
                     },
                     return: state => state.stack

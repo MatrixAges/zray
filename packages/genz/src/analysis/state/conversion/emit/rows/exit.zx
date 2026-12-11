@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import { length_member } from "@/analysis/growth/const"
@@ -36,7 +35,7 @@ export default function (in: Input): Output {
         filled
     } = frame
 
-    const copied = in.source.plan.count[in.node] != 0
+    const copied = in.source.plan.count[in.node].isNotZero
 
     const converted = match {
         copied => in.state
@@ -72,8 +71,8 @@ export default function (in: Input): Output {
 
     const statements = {
         ...assigned.context.statements,
-        tags: assigned.context.statements.tags.concat(assigned.body.tags)[0],
-        offsets: assigned.context.statements.offsets.concat(assigned.body.offsets)[0]
+        tags: assigned.context.statements.tags.concat(assigned.body.tags).value,
+        offsets: assigned.context.statements.offsets.concat(assigned.body.offsets).value
     }
 
     const loop = forLoop({
@@ -136,7 +135,7 @@ export default function (in: Input): Output {
     const length = field({
         state: absent.context,
         target: input,
-        name: bytes.fromText(length_member)
+        name: length_member.bytes
     })
 
     const zero = integer({

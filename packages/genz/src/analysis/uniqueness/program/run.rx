@@ -4,7 +4,7 @@
 
     <Args in={Driver.Run} out={Driver.ResultStep} />
 
-    <If on={$in.progress != null}>
+    <If on={$in.progress.isNotNull}>
         <Call
             module="driver/resume"
             in={{
@@ -16,7 +16,7 @@
         <Return value={$ctx.resume} />
     </If>
 
-    <If on={$in.source.following && $in.source.shortcut != null}>
+    <If on={$in.source.following && $in.source.shortcut.isNotNull}>
         <Call
             module="../replay/shortcut/scan/run"
             in={{

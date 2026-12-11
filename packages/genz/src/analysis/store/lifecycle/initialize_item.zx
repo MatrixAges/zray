@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import address from "@/ast/context/address"
 import call from "@/ast/context/call"
 import field from "@/ast/context/field"
@@ -34,7 +32,7 @@ export default function (in: Input): Output {
         state: in.work.context,
         target: in.self,
         name: name({
-            prefix: bytes.fromText(value_prefix),
+            prefix: value_prefix.bytes,
             index
         })
     })
@@ -42,7 +40,7 @@ export default function (in: Input): Output {
     const module = identifier({
         state: target.state,
         name: name({
-            prefix: bytes.fromText(initial_prefix),
+            prefix: initial_prefix.bytes,
             index
         })
     })
@@ -50,13 +48,13 @@ export default function (in: Input): Output {
     const execute = field({
         state: module.state,
         target: module.id,
-        name: bytes.fromText(execute_name)
+        name: execute_name.bytes
     })
 
     const arena = field({
         state: execute.state,
         target: in.self,
-        name: bytes.fromText(arena_name)
+        name: arena_name.bytes
     })
 
     const argument = unit(arena.state)
@@ -81,7 +79,7 @@ export default function (in: Input): Output {
         state: value.state,
         target: in.self,
         name: name({
-            prefix: bytes.fromText(store_prefix),
+            prefix: store_prefix.bytes,
             index
         })
     })
@@ -108,12 +106,12 @@ export default function (in: Input): Output {
     const out_type = field({
         state: pointer.state,
         target: module.id,
-        name: bytes.fromText(output_name)
+        name: output_name.bytes
     })
 
     const init_slot_fn = identifier({
         state: out_type.state,
-        name: bytes.fromText("initSlot")
+        name: "initSlot".bytes
     })
 
     const init_slot_call = call({
@@ -131,7 +129,7 @@ export default function (in: Input): Output {
         state: init_slot_call.state,
         target: in.self,
         name: name({
-            prefix: bytes.fromText(published_prefix),
+            prefix: published_prefix.bytes,
             index
         })
     })

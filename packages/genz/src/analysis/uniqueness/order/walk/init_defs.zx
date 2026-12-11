@@ -25,11 +25,11 @@ export default function (in: Input): Output {
         while: state => state.pos < state.count,
         next: state => {
             state.kind = state.kind.push(
-                state.pos == 0 ? Definition.Input : Definition.Unknown
-            )[0]
-            state.value = state.value.push(max_u32)[0]
-            state.index = state.index.push(max_u32)[0]
-            state.repeated = state.repeated.push(max_u32)[0]
+                state.pos.isZero ? Definition.Input : Definition.Unknown
+            ).value
+            state.value = state.value.push(max_u32).value
+            state.index = state.index.push(max_u32).value
+            state.repeated = state.repeated.push(max_u32).value
             state.pos += 1
         },
         return: state => ({

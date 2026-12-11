@@ -30,7 +30,7 @@ export default function (in: Input): Output {
         pure: in.pure,
         order: graph.order,
         cyclic: graph.cyclic,
-        costs: in.pure.map(value => 0)[0],
+        costs: in.pure.map(value => 0).value,
         available: false,
         step: 0
     }, {
@@ -40,9 +40,9 @@ export default function (in: Input): Output {
             const { functions } = current
             const input_type = functions.input_types[index]
             const input: u64 = input_type
-            const same_kinds = functions.contracts[index].kinds.length == 0
-            const local = functions.externals[index] == null
-            const no_stores = functions.stores[index].paths.length == 0
+            const same_kinds = functions.contracts[index].kinds.isEmpty
+            const local = functions.externals[index].isNull
+            const no_stores = functions.stores[index].paths.isEmpty
 
             const eligible = (
                 - current.pure[index]
@@ -63,8 +63,8 @@ export default function (in: Input): Output {
                 })
 
             const empty =
-                current.types.kinds[input] == 0 &&
-                current.types.first[input] == 0
+                current.types.kinds[input].isZero &&
+                current.types.first[input].isZero
 
             const candidate = (
                 - eligible
@@ -107,8 +107,8 @@ export default function (in: Input): Output {
                                 .extra[items.table.lhs[items.position]]
 
                             if (
-                                current.costs[child] == 0 &&
-                                    functions.externals[child] == null
+                                current.costs[child].isZero &&
+                                    functions.externals[child].isNull
                             ) {
                                 items.calls_opaque = true
                             }

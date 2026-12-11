@@ -123,7 +123,7 @@ export default function (in: Input): Output {
                 } else if (kind == ExpressionKind.UnionValue) {
                     const payload = decodeOptional(rhs)
 
-                    if (payload != null) {
+                    if (payload.isNotNull) {
                         state.roots = readsPush({
                             roots: state.roots,
                             first: prepared_first,
@@ -189,7 +189,7 @@ export default function (in: Input): Output {
                         if (kind == ExpressionKind.Match) {
                             const subj = decodeOptional(expressions.extra[pos])
 
-                            if (subj != null) {
+                            if (subj.isNotNull) {
                                 state.roots = readsPush({
                                     roots: state.roots,
                                     first: prepared_first,

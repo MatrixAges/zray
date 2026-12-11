@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import type { Table } from "core/type_table/model"
 import type { Field } from "@/ast/fields/model"
 import type { Record } from "./model"
@@ -19,7 +17,7 @@ export default function (in: Input): Output {
     const child: u64 = in.source.field_types[field]
 
     return {
-        name: bytes.fromText(in.source.field_names[field]),
+        name: in.source.field_names[field].bytes,
         value: in.record.view ? in.views[child] : in.values[child],
         comptime_parameter: false
     }

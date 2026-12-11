@@ -7,13 +7,13 @@
         fn="validate"
         in={[
             $in.end,
-            $in.append_count ?? 0,
+            $in.append_count.orZero,
             $in.starts.length,
             $in.counts.length
         ]}
     />
 
-    <If on={$in.append_count != null}>
+    <If on={$in.append_count.isNotNull}>
         <Call
             fn="publish"
             in={$in.omit("end", "at_tail", "append_count")}

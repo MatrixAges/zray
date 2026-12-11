@@ -15,20 +15,20 @@ export default function (in: Input): Output {
 
     const expanded = loop({
         marks: in.marks,
-        marked: table.kinds.map(kind => false)[0]
+        marked: table.kinds.map(kind => false).value
     }, {
-        while: current => current.marks.length != 0,
+        while: current => current.marks.isNotEmpty,
         next: current => {
             const id: u64 = current.marks[current.marks.length - 1]
 
-            current.marks = current.marks.pop()[0]
+            current.marks = current.marks.pop().value
 
             if (!current.marked[id]) {
                 current.marked[id] = true
                 current.marks = current.marks.concat(children({
                     table,
                     id
-                }))[0]
+                })).value
             }
         },
         return: state => state.marked

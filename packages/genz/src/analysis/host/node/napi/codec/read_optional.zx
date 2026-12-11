@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import invoke from "@/analysis/host/tree/invoke"
 import binary from "@/ast/context/binary"
 import call from "@/ast/context/call"
@@ -58,7 +56,7 @@ export default function (in: Input): Output {
 
     const declared = binding({
         state: in.tree.ast.statements,
-        name: bytes.fromText(value_kind_name),
+        name: value_kind_name.bytes,
         value: kind.id,
         mutable: false
     })
@@ -71,13 +69,13 @@ export default function (in: Input): Output {
     const null_kind = text({
         state: value_kind.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText(null_tag)
+        value: null_tag.bytes
     })
 
     const undefined_kind = text({
         state: null_kind.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText(undefined_tag)
+        value: undefined_tag.bytes
     })
 
     const is_null = binary({

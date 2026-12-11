@@ -3,7 +3,7 @@
 
     <Args in={Program.Input} out={Program.Output} />
 
-    <If on={$in.resume != null}>
+    <If on={$in.resume.isNotNull}>
         <Call
             module="function_resume"
             in={{
@@ -18,7 +18,7 @@
     <Call
         fn="@/analysis/functions/signature/module/select"
         in={{
-            external: $in.native_module != null,
+            external: $in.native_module.isNotNull,
             value_function: $in.value_function,
             pointer_variant: $in.pointer_variant
         }}

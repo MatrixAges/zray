@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import field from "@/ast/context/field"
 import integer from "@/ast/context/integer"
 import slice from "@/ast/context/slice"
@@ -30,7 +28,7 @@ export default function (in: Input): Output {
     const ptr = field({
         state: in.state.context,
         target: in.source.value,
-        name: bytes.fromText(ptr_field)
+        name: ptr_field.bytes
     })
 
     const cap = match {
@@ -41,7 +39,7 @@ export default function (in: Input): Output {
         _ => field({
             state: ptr.state,
             target: in.source.value,
-            name: bytes.fromText(cap_field)
+            name: cap_field.bytes
         })
     }
 

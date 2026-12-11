@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import builtin from "@/ast/context/builtin"
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
@@ -23,13 +21,13 @@ export default function (in: Input): Output {
         return in
     }
 
-    const slot_name = bytes.fromText("location")
-    const value_name = bytes.fromText("observed")
+    const slot_name = "location".bytes
+    const value_name = "observed".bytes
 
     const claim = field({
         state: in.context,
         target: in.self,
-        name: bytes.fromText(claim_field)
+        name: claim_field.bytes
     })
 
     const slot = identifier({
@@ -74,9 +72,9 @@ export default function (in: Input): Output {
                 value: value.id
             })
         },
-        name: bytes.fromText(observe_method),
+        name: observe_method.bytes,
         names: [
-            bytes.fromText(self_name),
+            self_name.bytes,
             slot_name,
             value_name
         ],

@@ -10,7 +10,7 @@ export default function (in: Input): Output {
 
     const frame = state.depth - 1
 
-    if (state.next[frame] == 0) {
+    if (state.next[frame].isZero) {
         return enter(in)
     }
 
@@ -20,7 +20,7 @@ export default function (in: Input): Output {
         index: state.next[frame] - 1
     })
 
-    if (selected == null) {
+    if (selected.isNull) {
         return {
             ...state,
             depth: state.depth - 1

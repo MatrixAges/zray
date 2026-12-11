@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import conditional from "@/ast/context/conditional"
 import text from "@/ast/context/text"
@@ -33,7 +31,7 @@ export default function (in: Input): Output {
     const closing = text({
         state: checked.context,
         kind: K.ErrorValue,
-        value: bytes.fromText(closing_name)
+        value: closing_name.bytes
     })
 
     const is_closing = binary({
@@ -59,7 +57,7 @@ export default function (in: Input): Output {
     const oversize = text({
         state: is_closing.state,
         kind: K.ErrorValue,
-        value: bytes.fromText(oversize_name)
+        value: oversize_name.bytes
     })
 
     const is_oversize = binary({
@@ -72,13 +70,13 @@ export default function (in: Input): Output {
     const large = text({
         state: is_oversize.state,
         kind: K.String,
-        value: bytes.fromText(large_status)
+        value: large_status.bytes
     })
 
     const invalid = text({
         state: large.state,
         kind: K.String,
-        value: bytes.fromText(invalid_status)
+        value: invalid_status.bytes
     })
 
     const status = conditional({

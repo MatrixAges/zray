@@ -4,8 +4,8 @@
 
     <Args in={Run.ScalarReceipt} out={Run.Outcome} />
 
-    <If on={$in.cursor.bound != null}>
-        <If on={$in.cursor.callback != null}>
+    <If on={$in.cursor.bound.isNotNull}>
+        <If on={$in.cursor.callback.isNotNull}>
             <Call
                 module="scalar_finish"
                 in={{
@@ -20,7 +20,7 @@
             <Return value={$ctx.scalar_finish} />
         </If>
 
-        <If on={$in.source.initial != null}>
+        <If on={$in.source.initial.isNotNull}>
             <Call
                 fn="work/scalar"
                 in={{

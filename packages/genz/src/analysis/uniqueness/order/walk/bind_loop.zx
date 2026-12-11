@@ -35,8 +35,8 @@ export default function (in: Input): Output {
 
     const reduce = kind == TransformKind.Reduce
     const target: u64 = table.extra[parameter_first + cursor]
-    const carried = reduce && cursor == 0
-    const captured = context != null && cursor == 2
+    const carried = reduce && cursor.isZero
+    const captured = context.isNotNull && cursor == 2
 
     const next_frame: Frame? = match {
         cursor + 1 < parameter_count => push({

@@ -20,7 +20,7 @@ export default function (in: Input): Output {
     const borrowed = in.borrowed
     const routes: Route[] = []
 
-    if (borrowed == null) {
+    if (borrowed.isNull) {
         return {
             plain,
             routes
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
             const field: u64 = in.indices[state.index]
             const route = borrowed[field] ? Route.Borrowed : plain
 
-            state.routes = state.routes.push(route)[0]
+            state.routes = state.routes.push(route).value
             state.index += 1
         },
         return: state => ({

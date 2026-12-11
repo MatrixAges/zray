@@ -18,12 +18,12 @@ export default function (in: Input): Output {
     const target = kind(in.body.type_kinds[owner])
 
     if (target == Kind.List || target == Kind.Set) {
-        return in.body.counts[in.body.type_first[owner]] != 0
+        return in.body.counts[in.body.type_first[owner]].isNotZero
     }
 
     if (target == Kind.Map) {
-        return in.body.counts[in.body.type_first[owner]] != 0 ||
-            in.body.counts[in.body.type_second[owner]] != 0
+        return in.body.counts[in.body.type_first[owner]].isNotZero ||
+            in.body.counts[in.body.type_second[owner]].isNotZero
     }
 
     return false

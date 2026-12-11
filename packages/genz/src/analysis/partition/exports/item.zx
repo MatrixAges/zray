@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import call from "@/ast/expressions/builder/call"
 import field from "@/ast/expressions/builder/field"
 import named from "@/ast/expressions/builder/named"
@@ -20,20 +18,20 @@ export default function (in: Input): Output {
     const imported = field({
         state: in.state.expressions,
         target: in.state.functions,
-        name: bytes.fromText(function_name)
+        name: function_name.bytes
     })
 
     const target = field({
         state: imported.state,
         target: imported.id,
-        name: bytes.fromText(variant)
+        name: variant.bytes
     })
 
     const symbol = `${function_name}${symbol_separator}${variant}`
 
     const text = named({
         state: target.state,
-        name: bytes.fromText(symbol),
+        name: symbol.bytes,
         text: true
     })
 
@@ -59,7 +57,7 @@ export default function (in: Input): Output {
         expressions: value.state,
         tags: statement.tags,
         offsets: statement.offsets,
-        values: in.state.values.push(value.id)[0],
+        values: in.state.values.push(value.id).value,
         valid: in.state.valid && statement.valid
     }
 }

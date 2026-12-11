@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import identifier from "@/ast/context/identifier"
 import initialize from "@/ast/context/initialize"
 import pointer from "@/ast/context/pointer"
@@ -25,7 +23,7 @@ export type Input = {
 export default function (in: Input): Output {
     const self = identifier({
         state: initialize(in.source.bases),
-        name: bytes.fromText(self_name)
+        name: self_name.bytes
     })
 
     const arena = standardField({
@@ -38,7 +36,7 @@ export default function (in: Input): Output {
 
     const parent = identifier({
         state: arena.state,
-        name: bytes.fromText(self_type_name)
+        name: self_type_name.bytes
     })
 
     const parent_pointer = pointer({
@@ -48,7 +46,7 @@ export default function (in: Input): Output {
 
     const request = identifier({
         state: parent_pointer.state,
-        name: bytes.fromText(request_type_name)
+        name: request_type_name.bytes
     })
 
     const request_pointer = pointer({

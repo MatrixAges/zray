@@ -27,7 +27,7 @@ export default function (in: Input): Output {
                     body: expressions.extra[lhs + 5],
                     parameter: expressions.extra[lhs + 2],
                     condition: expressions.extra[lhs + 1]
-                })[0]
+                }).value
             } else if (
                 expressions.kinds[node] == ExpressionKind.Transform &&
                     decodeTransformKind(
@@ -37,14 +37,14 @@ export default function (in: Input): Output {
                 const lhs: u64 = expressions.lhs[node]
                 const initial = decodeOptional(expressions.extra[lhs + 3])
 
-                if (initial != null) {
+                if (initial.isNotNull) {
                     state.values = state.values.push({
                         owner,
                         initial,
                         body: expressions.extra[lhs + 2],
                         parameter: expressions.extra[lhs + 4],
                         condition: null
-                    })[0]
+                    }).value
                 }
             }
 

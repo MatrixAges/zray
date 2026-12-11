@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import builtin from "@/ast/context/builtin"
 import conditional from "@/ast/context/conditional"
@@ -51,57 +49,57 @@ export default function (in: Input): Output {
 
     const tail_id = identifier({
         state: s0.context,
-        name: bytes.fromText("tail")
+        name: "tail".bytes
     })
 
     const prev_id = identifier({
         state: tail_id.state,
-        name: bytes.fromText("prev_size")
+        name: "prev_size".bytes
     })
 
     const needed_id = identifier({
         state: prev_id.state,
-        name: bytes.fromText("needed")
+        name: "needed".bytes
     })
 
     const grown_id = identifier({
         state: needed_id.state,
-        name: bytes.fromText("grown")
+        name: "grown".bytes
     })
 
     const size_id = identifier({
         state: grown_id.state,
-        name: bytes.fromText("size")
+        name: "size".bytes
     })
 
     const total_id = identifier({
         state: size_id.state,
-        name: bytes.fromText("total")
+        name: "total".bytes
     })
 
     const maybe_id = identifier({
         state: total_id.state,
-        name: bytes.fromText("maybe_mem")
+        name: "maybe_mem".bytes
     })
 
     const mem_id = identifier({
         state: maybe_id.state,
-        name: bytes.fromText("mem")
+        name: "mem".bytes
     })
 
     const chunk_id = identifier({
         state: mem_id.state,
-        name: bytes.fromText("chunk")
+        name: "chunk".bytes
     })
 
     const aligned_id = identifier({
         state: chunk_id.state,
-        name: bytes.fromText("aligned_addr")
+        name: "aligned_addr".bytes
     })
 
     const offset_id = identifier({
         state: aligned_id.state,
-        name: bytes.fromText("offset")
+        name: "offset".bytes
     })
 
     const tail_ne_null = binary({
@@ -119,7 +117,7 @@ export default function (in: Input): Output {
     const tail_size = field({
         state: unwrap_tail.state,
         target: unwrap_tail.id,
-        name: bytes.fromText("size")
+        name: "size".bytes
     })
 
     const prev_expr = conditional({
@@ -190,7 +188,7 @@ export default function (in: Input): Output {
     const self_child = field({
         state: align16.state.context,
         target: sym.self_id,
-        name: bytes.fromText("child")
+        name: "child".bytes
     })
 
     const raw_alloc = methodCall({

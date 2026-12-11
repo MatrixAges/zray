@@ -41,14 +41,16 @@ export default function (in: Input): Output {
             ...in.table,
             tags: result.tags,
             offsets: result.offsets,
-            for_loop_iterable: in.table.for_loop_iterable.push(in.iterable)[0],
-            for_loop_capture: in.table.for_loop_capture.push(in.capture)[0],
-            for_loop_body_start: in.table.for_loop_body_start.push(in.start)[0],
-            for_loop_body_len: in.table.for_loop_body_len.push(in.count)[0],
+            for_loop_iterable: in.table.for_loop_iterable.push(in.iterable).value,
+            for_loop_capture: in.table.for_loop_capture.push(in.capture).value,
+            for_loop_body_start: in.table.for_loop_body_start.push(in.start).value,
+            for_loop_body_len: in.table.for_loop_body_len.push(in.count).value,
             for_loop_capture_reference:
-                in.table.for_loop_capture_reference.push(in.capture_reference ?? false)[0],
+                in.table.for_loop_capture_reference.push(
+                    in.capture_reference.orFalse
+                ).value,
             for_loop_index_capture:
-                in.table.for_loop_index_capture.push(in.index)[0]
+                in.table.for_loop_index_capture.push(in.index).value
         }
     }
 }

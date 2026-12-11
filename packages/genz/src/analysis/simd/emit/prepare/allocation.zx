@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import { cap_field } from "@/analysis/types/state/const"
 import bind from "@/ast/bind"
 import binary from "@/ast/expressions/binary"
@@ -26,11 +24,11 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    if (in.source.reduce != null) {
+    if (in.source.reduce.isNotNull) {
         return in
     }
 
-    if (in.source.in_place ?? false) {
+    if (in.source.in_place.orFalse) {
         const reused = builtin({
             table: in.expressions,
             base: in.source.expression_base,
@@ -38,7 +36,7 @@ export default function (in: Input): Output {
             arguments: [in.values.source]
         })
 
-        if (!(in.source.selected_in_place ?? false)) {
+        if (!(in.source.selected_in_place.orFalse)) {
             const bound = bind({
                 expressions: reused.table,
                 statements: in.main,
@@ -90,7 +88,7 @@ export default function (in: Input): Output {
             table: res_id.table,
             base: in.source.expression_base,
             target: in.values.raw_source,
-            name: bytes.fromText(cap_field)
+            name: cap_field.bytes
         })
 
         const zero = integer({
@@ -134,10 +132,10 @@ export default function (in: Input): Output {
             alloc_body: fallback.table,
             alloc_pos: decl.tags.length,
             variables: {
-                variable_name: in.variables.variable_name.push(res_name.name)[0],
-                variable_type_expr: in.variables.variable_type_expr.push(null)[0],
-                variable_value: in.variables.variable_value.push(reused.id)[0],
-                variable_exported: in.variables.variable_exported.push(false)[0]
+                variable_name: in.variables.variable_name.push(res_name.name).value,
+                variable_type_expr: in.variables.variable_type_expr.push(null).value,
+                variable_value: in.variables.variable_value.push(reused.id).value,
+                variable_exported: in.variables.variable_exported.push(false).value
             },
             serial: res_name.serial,
             valid: (

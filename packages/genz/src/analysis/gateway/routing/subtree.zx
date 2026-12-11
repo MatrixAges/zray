@@ -28,7 +28,7 @@ export default function buildSubtree(in: Input): Output {
     }, {
         while: current => current.pos < next_off,
         next: current => {
-            current.out = current.out.push(in.entries[0].path[current.pos])[0]
+            current.out = current.out.push(in.entries[0].path[current.pos]).value
             current.pos += 1
         },
         return: current => current.out
@@ -59,7 +59,7 @@ export default function buildSubtree(in: Input): Output {
                     match_idx: no_match
                 }, {
                     while: inner =>
-                        inner.match_idx == null && inner.pos < current.keys.length,
+                        inner.match_idx.isNull && inner.pos < current.keys.length,
                     next: inner => {
                         if (current.keys[inner.pos] == key) {
                             inner.match_idx = inner.pos
@@ -70,13 +70,13 @@ export default function buildSubtree(in: Input): Output {
                     return: inner => inner.match_idx
                 })
 
-                if (found != null) {
-                    const updated = current.buckets[found].push(entry)[0]
+                if (found.isNotNull) {
+                    const updated = current.buckets[found].push(entry).value
 
                     current.buckets = current.buckets.with(found, updated)
                 } else {
-                    current.keys = current.keys.push(key)[0]
-                    current.buckets = current.buckets.push([entry])[0]
+                    current.keys = current.keys.push(key).value
+                    current.buckets = current.buckets.push([entry]).value
                 }
             }
 
@@ -101,7 +101,7 @@ export default function buildSubtree(in: Input): Output {
             })
 
             current.trie = sub.trie
-            current.child_ids = current.child_ids.push(sub.node)[0]
+            current.child_ids = current.child_ids.push(sub.node).value
             current.index += 1
         },
         return: current => current
@@ -111,9 +111,9 @@ export default function buildSubtree(in: Input): Output {
 
     return {
         trie: {
-            prefix: built_children.trie.prefix.push(prefix)[0],
-            terminal: built_children.trie.terminal.push(split.terminal)[0],
-            children: built_children.trie.children.push(built_children.child_ids)[0],
+            prefix: built_children.trie.prefix.push(prefix).value,
+            terminal: built_children.trie.terminal.push(split.terminal).value,
+            children: built_children.trie.children.push(built_children.child_ids).value,
             root: node
         },
         node

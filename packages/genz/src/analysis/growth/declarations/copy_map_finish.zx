@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import binary from "@/ast/context/binary"
@@ -48,13 +47,13 @@ export default function (in: Input): Output {
     const src_ctrl = field({
         state: in.state.context,
         target: in.src,
-        name: bytes.fromText("ctrl")
+        name: "ctrl".bytes
     })
 
     const src_slots = field({
         state: src_ctrl.state,
         target: in.src,
-        name: bytes.fromText("slots")
+        name: "slots".bytes
     })
 
     const ctrl_slice = slice({
@@ -110,19 +109,19 @@ export default function (in: Input): Output {
     const entries_ptr = field({
         state: try_slots.state,
         target: in.entries_id,
-        name: bytes.fromText("ptr")
+        name: "ptr".bytes
     })
 
     const ctrl_ptr = field({
         state: entries_ptr.state,
         target: in.ctrl_id,
-        name: bytes.fromText("ptr")
+        name: "ptr".bytes
     })
 
     const slots_ptr = field({
         state: ctrl_ptr.state,
         target: in.slots_id,
-        name: bytes.fromText("ptr")
+        name: "ptr".bytes
     })
 
     const cap_expr = conditional({
@@ -138,14 +137,14 @@ export default function (in: Input): Output {
 
     const f_ek = append({
         table: in.state.fields,
-        name: bytes.fromText("key"),
+        name: "key".bytes,
         value: in.try_key,
         comptime_parameter: false
     })
 
     const f_ev = append({
         table: f_ek,
-        name: bytes.fromText("val"),
+        name: "val".bytes,
         value: in.try_val,
         comptime_parameter: false
     })
@@ -161,42 +160,42 @@ export default function (in: Input): Output {
 
     const f1 = append({
         table: f_ev,
-        name: bytes.fromText("entries"),
+        name: "entries".bytes,
         value: entries_ptr.id,
         comptime_parameter: false
     })
 
     const f2 = append({
         table: f1,
-        name: bytes.fromText("len"),
+        name: "len".bytes,
         value: in.src_len,
         comptime_parameter: false
     })
 
     const f3 = append({
         table: f2,
-        name: bytes.fromText("cap"),
+        name: "cap".bytes,
         value: cap_expr.id,
         comptime_parameter: false
     })
 
     const f4 = append({
         table: f3,
-        name: bytes.fromText("ctrl"),
+        name: "ctrl".bytes,
         value: ctrl_ptr.id,
         comptime_parameter: false
     })
 
     const f5 = append({
         table: f4,
-        name: bytes.fromText("slots"),
+        name: "slots".bytes,
         value: slots_ptr.id,
         comptime_parameter: false
     })
 
     const f6 = append({
         table: f5,
-        name: bytes.fromText("bucket_mask"),
+        name: "bucket_mask".bytes,
         value: in.src_mask,
         comptime_parameter: false
     })

@@ -10,7 +10,7 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const errors = in.source.errors
 
-    if (errors == null) {
+    if (errors.isNull) {
         const value = primitive({
             state: in.context,
             value: ExpressionsPrimitive.Anyerror
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
         },
         extra: {
             ...in.extra,
-            error_set: in.extra.error_set.push(errors)[0]
+            error_set: in.extra.error_set.push(errors).value
         },
         failure_type: value.id
     }

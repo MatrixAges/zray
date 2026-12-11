@@ -49,7 +49,7 @@ export default function (in: Input): Output {
                     key_type: eval.expressions.types[key_ir],
                     val_expr: lowered[s.index * 2 + 1],
                     val_type: eval.expressions.types[val_ir]
-                })[0]
+                }).value
                 s.index += 1
             },
             return: s => s.items
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
             origin,
             state_active: eval.store.active,
             types: eval.types,
-            map_type_expr: in.map_type_expr ?? 0,
+            map_type_expr: in.map_type_expr.orZero,
             entries
         })
 
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
                 },
                 effects: effects([
                     out.serial,
-                    count > 0
+                    count.isPositive
                 ])
             }
         ])
@@ -115,9 +115,9 @@ export default function (in: Input): Output {
         store_backed: eval.update.store_backed,
         slot_first: eval.update.first,
         transfers: eval.update.transfers,
-        key_expr: count > 0 ? lowered[1] : null,
+        key_expr: count.isPositive ? lowered[1] : null,
         key_type: match {
-            count > 0 =>
+            count.isPositive =>
                 eval.expressions
                 .types[eval.expressions.extra[first + 2]],
             _ => null

@@ -18,7 +18,7 @@ export type Output = {
 export default function (in: Input): Output {
     return loop({
         ...in,
-        candidate: bytes.fromText(origin_field),
+        candidate: origin_field.bytes,
         suffix: 0,
         found: false
     }, {
@@ -33,9 +33,7 @@ export default function (in: Input): Output {
                 while: fields => !fields.found && fields.index < fields.end,
                 next: fields => {
                     fields.found = bytes.equals(
-                        bytes.fromText(
-                            fields.source[fields.index]
-                        ),
+                        fields.source[fields.index].bytes,
                         fields.candidate
                     )
                     fields.index += 1
@@ -48,7 +46,7 @@ export default function (in: Input): Output {
             if (present) {
                 current.suffix += 1
                 current.candidate = integer({
-                    output: bytes.fromText(origin_suffix),
+                    output: copy(origin_suffix.bytes),
                     value: current.suffix
                 })
             }
@@ -56,7 +54,7 @@ export default function (in: Input): Output {
         while: current => !current.found,
         return: state => {
             name: state.candidate,
-            owned: state.suffix != 0
+            owned: state.suffix.isNotZero
         }
     })
 }

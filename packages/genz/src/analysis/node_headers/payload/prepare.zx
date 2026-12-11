@@ -20,7 +20,7 @@ export default function (in: Input): Output {
             const count: u64 = counts[state.index]
 
             const base = match {
-                count != 0 => integers.narrow(reserve({
+                count.isNotZero => integers.narrow(reserve({
                     groups,
                     index: state.index,
                     count
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
                 _ => zero
             }
 
-            state.bases = state.bases.push(base)[0]
+            state.bases = state.bases.push(base).value
             state.index += 1
         },
         return: state => state.bases

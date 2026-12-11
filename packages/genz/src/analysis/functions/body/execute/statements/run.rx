@@ -3,7 +3,7 @@
 
     <Args in={Phase.Resume} out={Phase.Outcome} />
 
-    <If on={$in.source.statements != null && $in.reply.stmt_sync != null}>
+    <If on={$in.source.statements.isNotNull && $in.reply.stmt_sync.isNotNull}>
         <Call
             fn="request"
             in={{
@@ -21,7 +21,7 @@
 
         <Call fn="outcome" />
 
-        <If on={$ctx.outcome.done != null}>
+        <If on={$ctx.outcome.done.isNotNull}>
             <Call
                 module="../contracts"
                 in={{

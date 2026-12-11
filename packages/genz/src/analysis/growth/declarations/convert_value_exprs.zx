@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import address from "@/ast/context/address"
 import call from "@/ast/context/call"
 import identifier from "@/ast/context/identifier"
@@ -43,7 +41,7 @@ export default function (in: Input): Output {
 
     const cap_v = identifier({
         state: st.context,
-        name: bytes.fromText("v")
+        name: "v".bytes
     })
 
     const cap_v_addr = address({
@@ -53,7 +51,7 @@ export default function (in: Input): Output {
 
     const conv_fn = identifier({
         state: cap_v_addr.state,
-        name: bytes.fromText(convert_value_name)
+        name: convert_value_name.bytes
     })
 
     const call_ptr = call({
@@ -90,7 +88,7 @@ export default function (in: Input): Output {
 
     const out_id = identifier({
         state: from_slice.state,
-        name: bytes.fromText(out_name)
+        name: out_name.bytes
     })
 
     const out_addr = address({
@@ -100,7 +98,7 @@ export default function (in: Input): Output {
 
     const fields_fn = identifier({
         state: out_addr.state,
-        name: bytes.fromText(convert_fields_name)
+        name: convert_fields_name.bytes
     })
 
     const call_fields = call({

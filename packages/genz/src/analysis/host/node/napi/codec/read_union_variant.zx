@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import invoke from "@/analysis/host/tree/invoke"
@@ -46,7 +45,7 @@ export default function (in: Input): Output {
     const member = text({
         state: name_value.state,
         kind: K.String,
-        value: bytes.fromText(in.variant_name)
+        value: in.variant_name.bytes
     })
 
     const equal = invoke({
@@ -88,7 +87,7 @@ export default function (in: Input): Output {
 
     const declared = binding({
         state: scope.state,
-        name: bytes.fromText(result_name),
+        name: result_name.bytes,
         type_expr: layout_type.id,
         value: initial.id,
         mutable: true
@@ -114,7 +113,7 @@ export default function (in: Input): Output {
 
     const union_field = field({
         table: payload.tree.ast.fields,
-        name: bytes.fromText(in.variant_name),
+        name: in.variant_name.bytes,
         value: payload.id,
         comptime_parameter: false
     })

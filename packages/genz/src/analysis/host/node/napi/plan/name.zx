@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import integer from "@/printer/text/integer"
 
 import { type_prefix } from "./const"
@@ -10,7 +8,7 @@ export type Output = u8[]
 
 export default function (in: Input): Output {
     return integer({
-        output: bytes.fromText(type_prefix),
+        output: copy(type_prefix.bytes),
         value: in
     })
 }

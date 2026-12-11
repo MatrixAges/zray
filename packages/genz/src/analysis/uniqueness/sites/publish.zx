@@ -14,7 +14,7 @@ export type Input = Output.Pick("edge_count", "slot_first") & {
 export default function (in: Input): Output {
     const { sites } = in.trace
 
-    if (sites.length == 0) {
+    if (sites.isEmpty) {
         return {
             edge_count: in.edge_count,
             first: in.trace.first,
@@ -35,11 +35,11 @@ export default function (in: Input): Output {
         }
     }
 
-    const parent = sites.map(site => site.parent)[0]
-    const edge = sites.map(site => site.edge)[0]
+    const parent = sites.map(site => site.parent).value
+    const edge = sites.map(site => site.edge).value
 
     const patched = match {
-        in.marks.length == 0 => {
+        in.marks.isEmpty => {
             parent,
             edge,
             role: in.roles
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
         _ => loop({
             parent,
             edge,
-            role: in.roles.map(role => role)[0],
+            role: in.roles.map(role => role).value,
             index: 0
         }, {
             while: state => state.index < in.marks.length,
@@ -73,13 +73,13 @@ export default function (in: Input): Output {
         first: in.trace.first,
         slot_first: in.slot_first,
         sites: {
-            lo: sites.map(site => site.lo)[0],
-            hi: sites.map(site => site.hi)[0],
-            delta: sites.map(site => site.delta)[0],
-            top: sites.map(site => site.top)[0],
-            region: sites.map(site => site.region)[0],
-            arm_first: sites.map(site => site.arm_first)[0],
-            arms: sites.map(site => site.arms)[0],
+            lo: sites.map(site => site.lo).value,
+            hi: sites.map(site => site.hi).value,
+            delta: sites.map(site => site.delta).value,
+            top: sites.map(site => site.top).value,
+            region: sites.map(site => site.region).value,
+            arm_first: sites.map(site => site.arm_first).value,
+            arms: sites.map(site => site.arms).value,
             arm_regions: in.trace.arm_regions,
             edge: patched.edge,
             parent: patched.parent,

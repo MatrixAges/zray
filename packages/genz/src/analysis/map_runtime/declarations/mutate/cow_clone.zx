@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binding from "@/ast/context/binding"
 import builtin from "@/ast/context/builtin"
 import call from "@/ast/context/call"
@@ -127,19 +125,19 @@ export default function (in: Input): Output {
 
     const s1 = binding({
         state: copy_slots.state,
-        name: bytes.fromText(in.entries_name),
+        name: in.entries_name.bytes,
         value: try_entries.id
     })
 
     const s2 = binding({
         state: s1,
-        name: bytes.fromText(in.ctrl_name),
+        name: in.ctrl_name.bytes,
         value: try_ctrl.id
     })
 
     const s3 = binding({
         state: s2,
-        name: bytes.fromText(in.slots_name),
+        name: in.slots_name.bytes,
         value: try_slots.id
     })
 

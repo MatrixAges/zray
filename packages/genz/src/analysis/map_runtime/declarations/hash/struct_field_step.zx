@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import builtin from "@/ast/context/builtin"
 import comptime from "@/ast/context/comptime"
@@ -28,12 +26,12 @@ export type Output = {
 export default function (in: Input): Output {
     const t_id = identifier({
         state: in.context,
-        name: bytes.fromText("T")
+        name: "T".bytes
     })
 
     const idx_id = identifier({
         state: t_id.state,
-        name: bytes.fromText("idx")
+        name: "idx".bytes
     })
 
     const ti = builtin({
@@ -45,19 +43,19 @@ export default function (in: Input): Output {
     const ti_struct = field({
         state: ti.state,
         target: ti.id,
-        name: bytes.fromText("struct")
+        name: "struct".bytes
     })
 
     const struct_fields = field({
         state: ti_struct.state,
         target: ti_struct.id,
-        name: bytes.fromText("field_names")
+        name: "field_names".bytes
     })
 
     const fields_len = field({
         state: struct_fields.state,
         target: struct_fields.id,
-        name: bytes.fromText("len")
+        name: "len".bytes
     })
 
     const cond_cmp = binary({

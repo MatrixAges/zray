@@ -9,7 +9,8 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
-    const items: u32[] = in.owners.map(owner => 0)[0]
+    const zero: u32 = 0
+    const items: u32[] = in.owners.map(owner => zero).value
     const supplied = in.items
 
     return loop({
@@ -17,7 +18,7 @@ export default function (in: Input): Output {
         items,
         index: in.owners.length
     }, {
-        while: state => state.index != 0,
+        while: state => state.index.isNotZero,
         next: state => {
             state.index -= 1
 
@@ -27,7 +28,7 @@ export default function (in: Input): Output {
 
             const position: u64 = state.first[owner]
 
-            if (supplied == null) {
+            if (supplied.isNull) {
                 state.items[position] = integers.narrow(state.index)
             } else {
                 state.items[position] = supplied[state.index]

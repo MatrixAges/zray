@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     const count: u64 = in.count
     const empty: u64[] = []
 
-    if (count == 0) {
+    if (count.isZero) {
         return 0
     }
 
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < count,
         next: state => {
-            state.values = state.values.push(0)[0]
+            state.values = state.values.push(0).value
             state.row += 1
         },
         return: state => state.values
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
 
             state.parts = state.parts.with(write.row, span)
 
-            if (previous != null) {
+            if (previous.isNotNull) {
                 state.parts = state.parts.with(previous, 0)
             }
 

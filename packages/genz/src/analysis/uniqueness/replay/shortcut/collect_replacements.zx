@@ -3,9 +3,9 @@ import type { Collected as Input, Replacements as Batch } from "./model"
 export type Output = Batch[]
 
 export default function (in: Input): Output {
-    if (in.batch.rows.length == 0) {
+    if (in.batch.rows.isEmpty) {
         return in.batches
     }
 
-    return in.batches.push(in.batch)[0]
+    return in.batches.push(in.batch).value
 }

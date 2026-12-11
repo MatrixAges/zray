@@ -41,7 +41,7 @@ export default function (in: Input): Output {
     const value = table.extra[position + count]
 
     const define_frame: Frame? = match {
-        symbol == null => null,
+        symbol.isNull => null,
         _ => push({
             action: Action.Define,
             first: symbol,
@@ -60,8 +60,8 @@ export default function (in: Input): Output {
             action: Action.Operand,
             first,
             second: value,
-            third: symbol ?? 0,
-            role: symbol == null ? Role.use : Role.bind
+            third: symbol.orZero,
+            role: symbol.isNull ? Role.use : Role.bind
         })
     })
 }

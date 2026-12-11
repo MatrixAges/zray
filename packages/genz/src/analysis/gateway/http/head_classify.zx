@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import { ascii_space, ascii_tab } from "core/ascii/const"
 
 import binary from "@/ast/context/binary"
@@ -36,7 +35,7 @@ export default function (in: Input): Output {
     const separator = text({
         state: missing.state.context,
         kind: K.String,
-        value: bytes.fromText(crlf)
+        value: crlf.bytes
     })
 
     const index_of = standard({
@@ -104,7 +103,7 @@ export default function (in: Input): Output {
     const punctuation = text({
         state: valid_name.state,
         kind: K.String,
-        value: bytes.fromText(header_punctuation)
+        value: header_punctuation.bytes
     })
 
     const included = call({

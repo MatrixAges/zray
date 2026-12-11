@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import builtin from "@/ast/context/builtin"
@@ -40,7 +39,7 @@ export default function (in: Input): Output {
     const imported = constant({
         state: in.declarations,
         value: {
-            name: bytes.fromText(std_name),
+            name: std_name.bytes,
             type_expr: null,
             value: standard.id,
             exported: false
@@ -67,7 +66,7 @@ export default function (in: Input): Output {
 
     const fields = append({
         table: in.ast.fields,
-        name: bytes.fromText(builder_name),
+        name: builder_name.bytes,
         value: parameter.id,
         default_value: null,
         comptime_parameter: false
@@ -77,7 +76,7 @@ export default function (in: Input): Output {
 
     const definition = defineFunction({
         base: 0,
-        name: bytes.fromText(build_name),
+        name: build_name.bytes,
         parameters_start: integers.narrow(in.ast.fields.name.length),
         parameters_count: 1,
         return_type: result.id,

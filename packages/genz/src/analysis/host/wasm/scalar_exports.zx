@@ -187,11 +187,11 @@ export default function (in: Input): Output {
         comptime_scope_start:
             result_exported.declarations.comptime_scope_start.push(
                 exports_scope_body.first
-            )[0],
+            ).value,
         comptime_scope_len:
             result_exported.declarations.comptime_scope_len.push(
                 exports_scope_body.count
-            )[0]
+            ).value
     }
 
     const exports_scope_declarations = {
@@ -199,13 +199,13 @@ export default function (in: Input): Output {
         tags:
             result_exported.tree.ast.declarations.tags.push(
                 DeclarationsKind.ComptimeScope
-            )[0],
+            ).value,
         offsets:
             result_exported.tree.ast.declarations.offsets.push(
                 integers.narrow(
                     result_exported.declarations.comptime_scope_start.length
                 )
-            )[0]
+            ).value
     }
 
     return {

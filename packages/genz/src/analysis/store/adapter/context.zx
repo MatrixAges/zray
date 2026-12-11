@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import builtin from "@/ast/context/builtin"
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
@@ -16,7 +14,7 @@ export default function (in: Input): Output {
 
     const context = identifier({
         state: in.context,
-        name: bytes.fromText(context_name)
+        name: context_name.bytes
     })
 
     const parent = builtin({
@@ -25,7 +23,7 @@ export default function (in: Input): Output {
         arguments: [context.id]
     })
 
-    const names: u8[][] = [bytes.fromText(parent_name)]
+    const names: u8[][] = [parent_name.bytes]
     const types: u32[] = [parent.id]
     const values: u32[] = [context.id]
 
@@ -69,9 +67,9 @@ export default function (in: Input): Output {
                     index
                 ])
 
-                current.names = current.names.push(name)[0]
-                current.types = current.types.push(type_node.id)[0]
-                current.values = current.values.push(pointer.id)[0]
+                current.names = current.names.push(name).value
+                current.types = current.types.push(type_node.id).value
+                current.values = current.values.push(pointer.id).value
             }
 
             current.index += 1

@@ -135,22 +135,22 @@ export default function (in: Input): Output {
     const referenced = match {
         borrowed => {
             ...constructed,
-            tags: constructed.tags.push(ExpressionsKind.ConstPointer)[0],
+            tags: constructed.tags.push(ExpressionsKind.ConstPointer).value,
             offsets: constructed.offsets.push(
                 integers.narrow(
                     constructed.const_pointer.length
                 )
-            )[0],
-            const_pointer: constructed.const_pointer.push(value)[0]
+            ).value,
+            const_pointer: constructed.const_pointer.push(value).value
         },
         _ => constructed
     }
 
     return {
         ...referenced,
-        values: referenced.values.push(borrowed ? reference : value)[0],
-        layouts: referenced.layouts.push(layout)[0],
-        views: referenced.views.push(view)[0],
+        values: referenced.values.push(borrowed ? reference : value).value,
+        layouts: referenced.layouts.push(layout).value,
+        views: referenced.views.push(view).value,
         index: referenced.index + 1
     }
 }

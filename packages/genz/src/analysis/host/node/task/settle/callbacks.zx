@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import address from "@/ast/context/address"
 import binary from "@/ast/context/binary"
 import nullValue from "@/ast/context/null_value"
@@ -116,7 +114,7 @@ export default function (in: Input): Output {
         next: current => {
             current.statements = binding({
                 state: current.statements,
-                name: bytes.fromText(names[current.index]),
+                name: names[current.index].bytes,
                 type_expr: value_type_node.id,
                 value: nil.id,
                 mutable: true

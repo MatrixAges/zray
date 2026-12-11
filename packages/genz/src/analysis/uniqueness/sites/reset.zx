@@ -21,14 +21,14 @@ export default function (in: Input): Output {
         node_pops: in.node_pops,
         touched: in.touched
     }, {
-        while: s => s.touched.length != 0,
+        while: s => s.touched.isNotEmpty,
         next: s => {
             const popped = s.touched.pop()
 
             s.touched = popped[0]
             const node = popped[1]
 
-            if (node != null) {
+            if (node.isNotNull) {
                 const u_idx: u64 = node
 
                 s.node_heads[u_idx] = max_u32
@@ -51,9 +51,9 @@ function drainU32 (list: u32[]): u32[] {
     return loop({
         items: list
     }, {
-        while: s => s.items.length != 0,
+        while: s => s.items.isNotEmpty,
         next: s => {
-            s.items = s.items.pop()[0]
+            s.items = s.items.pop().value
         },
         return: s => s.items
     })
@@ -63,9 +63,9 @@ function drainFrames (list: Frame[]): Frame[] {
     return loop({
         items: list
     }, {
-        while: s => s.items.length != 0,
+        while: s => s.items.isNotEmpty,
         next: s => {
-            s.items = s.items.pop()[0]
+            s.items = s.items.pop().value
         },
         return: s => s.items
     })

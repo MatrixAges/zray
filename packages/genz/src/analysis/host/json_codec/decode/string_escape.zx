@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import boolean from "@/ast/context/boolean"
 import call from "@/ast/context/call"
@@ -126,7 +124,7 @@ export default function (in: Input): Output {
     const empty_lit = text({
         state: list_t.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText(empty_name)
+        value: empty_name.bytes
     })
 
     const buf_id = identifier({
@@ -144,7 +142,7 @@ export default function (in: Input): Output {
     const app_slice_fn = field({
         state: prefix_slice.state,
         target: buf_id.id,
-        name: bytes.fromText(append_slice_name)
+        name: append_slice_name.bytes
     })
 
     const app_pre_raw = call({
@@ -181,7 +179,7 @@ export default function (in: Input): Output {
     const len = field({
         state: app_pre.state,
         target: st0.source.src,
-        name: bytes.fromText(len_name)
+        name: len_name.bytes
     })
 
     const zero = integer({
@@ -475,7 +473,7 @@ export default function (in: Input): Output {
     const app_fn = field({
         state: matched_simple.context,
         target: buf_id.id,
-        name: bytes.fromText(append_name)
+        name: append_name.bytes
     })
 
     const app_eb_raw = call({
@@ -657,7 +655,7 @@ export default function (in: Input): Output {
         },
         columns: ctrl_fl.loops,
         iterable: iter.id,
-        capture: bytes.fromText(discard_name)
+        capture: discard_name.bytes
     })
 
     const body = close(looped.state)
@@ -689,7 +687,7 @@ export default function (in: Input): Output {
             valid: app_ch.state.valid && blk.valid
         },
         target: buf_id.id,
-        name: bytes.fromText(items_name)
+        name: items_name.bytes
     })
 
     const val_fn = standardField({

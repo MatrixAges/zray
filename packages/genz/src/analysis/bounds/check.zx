@@ -76,7 +76,7 @@ export default function (in: Input): Output {
         decodeU64({
             lo: expressions.lhs[idx],
             hi: expressions.rhs[idx]
-        }) == 0
+        }).isZero
 
     const len_minus_one = resolveLenMinusOne(expressions, aliases, idx)
 
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
         index: facts.length,
         proven: false
     }, {
-        while: s => !s.proven && s.index > 0,
+        while: s => !s.proven && s.index.isPositive,
         next: s => {
             s.index -= 1
             const fact = s.facts[s.index]

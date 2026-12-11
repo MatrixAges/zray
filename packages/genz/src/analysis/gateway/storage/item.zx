@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
 import importPath from "@/ast/context/import_path"
@@ -16,7 +14,7 @@ import type { Item as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const name = integer({
-        output: bytes.fromText(initial_prefix),
+        output: copy(initial_prefix.bytes),
         value: in.index
     })
 
@@ -34,7 +32,7 @@ export default function (in: Input): Output {
     const output = field({
         state: target.state,
         target: target.id,
-        name: bytes.fromText(output_type_name)
+        name: output_type_name.bytes
     })
 
     const optional = optionalType({
@@ -67,9 +65,9 @@ export default function (in: Input): Output {
             type_expr: null,
             exported: false
         }),
-        field_names: in.state.field_names.push(slotName(in.index))[0],
-        field_values: in.state.field_values.push(optional.id)[0],
-        field_defaults: in.state.field_defaults.push(context.id)[0],
-        field_comptime: in.state.field_comptime.push(false)[0]
+        field_names: in.state.field_names.push(slotName(in.index)).value,
+        field_values: in.state.field_values.push(optional.id).value,
+        field_defaults: in.state.field_defaults.push(context.id).value,
+        field_comptime: in.state.field_comptime.push(false).value
     }
 }

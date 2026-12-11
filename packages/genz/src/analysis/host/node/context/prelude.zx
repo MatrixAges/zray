@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import builtin from "@/ast/context/builtin"
 import imported from "@/ast/context/import_path"
 import primitive from "@/ast/context/primitive"
@@ -69,7 +67,7 @@ export default function (in: Input): Output {
             const declared = constant({
                 state: current.state.declarations,
                 value: {
-                    name: bytes.fromText(names[current.index]),
+                    name: names[current.index].bytes,
                     value: value.id,
                     exported: false
                 }

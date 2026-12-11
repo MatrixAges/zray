@@ -28,10 +28,10 @@ export default function (in: Input): Output {
         valid: true,
         uses_element: false
     }, {
-        while: current => current.valid && current.frames.length > 0,
+        while: current => current.valid && current.frames.isNotEmpty,
         next: current => {
             const frame = current.frames[current.frames.length - 1]
-            current.frames = current.frames.pop()[0]
+            current.frames = current.frames.pop().value
 
             if (frame.operation == Operation.Invalid) {
                 const item = classify({
@@ -45,36 +45,36 @@ export default function (in: Input): Output {
                     item.operation == Operation.Element ||
                         item.operation == Operation.Literal
                 ) {
-                    current.results = current.results.push(current.nodes.length)[0]
+                    current.results = current.results.push(current.nodes.length).value
                     current.nodes = current.nodes.push({
                         operation: item.operation,
                         source: item.source,
                         left: 0,
                         right: 0
-                    })[0]
+                    }).value
                     current.uses_element = current.uses_element ||
                         item.operation == Operation.Element
                 } else {
                     current.frames = current.frames.push({
                         operation: item.operation,
                         source: item.source
-                    })[0]
+                    }).value
 
                     if (item.operation != Operation.Negate) {
                         current.frames = current.frames.push({
                             operation: Operation.Invalid,
                             source: item.right
-                        })[0]
+                        }).value
                     }
 
                     current.frames = current.frames.push({
                         operation: Operation.Invalid,
                         source: item.left
-                    })[0]
+                    }).value
                 }
             } else {
                 const right = current.results[current.results.length - 1]
-                current.results = current.results.pop()[0]
+                current.results = current.results.pop().value
                 const unary = frame.operation == Operation.Negate
                 const left = match {
                     unary => right,
@@ -82,16 +82,16 @@ export default function (in: Input): Output {
                 }
 
                 if (!unary) {
-                    current.results = current.results.pop()[0]
+                    current.results = current.results.pop().value
                 }
 
-                current.results = current.results.push(current.nodes.length)[0]
+                current.results = current.results.push(current.nodes.length).value
                 current.nodes = current.nodes.push({
                     operation: frame.operation,
                     source: frame.source,
                     left,
                     right
-                })[0]
+                }).value
             }
         }
     })

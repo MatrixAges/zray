@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import { init_name } from "@/analysis/functions/prelude/const"
 import field from "@/ast/context/field"
 import method from "@/ast/context/method"
@@ -15,13 +13,13 @@ export default function (in: Input): Output {
     const arena = field({
         state: in.context,
         target: in.self,
-        name: bytes.fromText(arena_name)
+        name: arena_name.bytes
     })
 
     const child = field({
         state: arena.state,
         target: arena.id,
-        name: bytes.fromText(child_allocator_name)
+        name: child_allocator_name.bytes
     })
 
     const initialized = method({
@@ -32,8 +30,8 @@ export default function (in: Input): Output {
     })
 
     const names = [
-        bytes.fromText(parent_name),
-        bytes.fromText(arena_name)
+        parent_name.bytes,
+        arena_name.bytes
     ]
 
     return {

@@ -17,7 +17,7 @@ export type Input = {
 export default function (in: Input): Output {
     const { inputs, outputs, marks } = in
 
-    if (marks.wants.length == 0) {
+    if (marks.wants.isEmpty) {
         return {
             changed: [],
             changed_inputs: [],
@@ -62,26 +62,26 @@ export default function (in: Input): Output {
                 joining: true
             })
 
-            if (updated != null) {
+            if (updated.isNotNull) {
                 state.pending.updates = state.pending.updates.push({
                     row,
                     slot,
                     output,
                     value: updated
-                })[0]
-                state.changed = state.changed.push(row)[0]
+                }).value
+                state.changed = state.changed.push(row).value
 
                 if (output) {
-                    state.changed_outputs = state.changed_outputs.push(row)[0]
+                    state.changed_outputs = state.changed_outputs.push(row).value
                 } else {
-                    state.changed_inputs = state.changed_inputs.push(row)[0]
+                    state.changed_inputs = state.changed_inputs.push(row).value
                 }
 
                 const grown = grow(state.pending)
 
-                if (grown != null) {
+                if (grown.isNotNull) {
                     state.pending.buckets = grown
-                } else if (state.pending.buckets.length != 0) {
+                } else if (state.pending.buckets.isNotEmpty) {
                     state.pending.buckets[previous.bucket] =
                         integers.narrow(state.pending.updates.length)
                 }

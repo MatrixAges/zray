@@ -82,7 +82,7 @@ export default function (in: Input): Output {
             })
 
             if (!seen) {
-                s.deltas = s.deltas.push(d)[0]
+                s.deltas = s.deltas.push(d).value
             }
 
             s.idx += 1
@@ -115,7 +115,7 @@ export default function (in: Input): Output {
                 while: g => g.idx < g.frames.length,
                 next: g => {
                     if (g.frames[g.idx].delta == g.delta) {
-                        g.out = g.out.push(g.frames[g.idx])[0]
+                        g.out = g.out.push(g.frames[g.idx]).value
                     }
 
                     g.idx += 1
@@ -139,7 +139,7 @@ export default function (in: Input): Output {
             }, {
                 while: cp => cp.idx < cp.src.length,
                 next: cp => {
-                    cp.dst = cp.dst.push(cp.src[cp.idx])[0]
+                    cp.dst = cp.dst.push(cp.src[cp.idx]).value
                     cp.idx += 1
                 },
                 return: cp => cp.dst

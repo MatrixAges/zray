@@ -25,7 +25,7 @@ export type Input = {
 export type Output = bool[]
 
 export default function (in: Input): Output {
-    if (in.root == null) {
+    if (in.root.isNull) {
         return []
     }
 
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
 
     return loop({
         returns: terminates(control),
-        proven: expressions.kinds.map(kind => false)[0],
+        proven: expressions.kinds.map(kind => false).value,
         facts,
         aliases,
         frames: [{
@@ -71,15 +71,15 @@ export default function (in: Input): Output {
         delta,
         delta_pos: 0
     }, {
-        while: s => s.delta_pos < s.delta.length || s.frames.length != 0,
+        while: s => s.delta_pos < s.delta.length || s.frames.isNotEmpty,
         next: s => {
             if (s.delta_pos < s.delta.length) {
-                s.frames = s.frames.push(s.delta[s.delta_pos])[0]
+                s.frames = s.frames.push(s.delta[s.delta_pos]).value
                 s.delta_pos += 1
             } else {
                 const top = s.frames[s.frames.length - 1]
 
-                s.frames = s.frames.pop()[0]
+                s.frames = s.frames.pop().value
 
                 if (top.kind == FrameKind.BlockStmt && top.a < top.b) {
                     if (top.a + 1 < top.b) {
@@ -88,7 +88,7 @@ export default function (in: Input): Output {
                             kind: FrameKind.BlockStmt,
                             a: top.a + 1,
                             b: top.b
-                        })[0]
+                        }).value
                     }
 
                     const info = simpleStmt({
@@ -114,14 +114,14 @@ export default function (in: Input): Output {
                             kind: FrameKind.RecordAlias,
                             a: info.alias_sym,
                             b: info.expr_id
-                        })[0]
+                        }).value
                     }
 
                     if (info.has_expr) {
                         s.frames = s.frames.push({
                             ...zero,
                             a: info.expr_id
-                        })[0]
+                        }).value
                     }
                 } else if (top.kind == FrameKind.Expr) {
                     const ex = simpleExpr({
@@ -144,11 +144,11 @@ export default function (in: Input): Output {
                         s.frames = s.frames.push({
                             ...zero,
                             a: ex.first
-                        })[0]
+                        }).value
                         s.frames = s.frames.push({
                             ...zero,
                             a: ex.second
-                        })[0]
+                        }).value
                     } else if (ex.special) {
                         const branched = stepExpr({
                             expressions,
@@ -157,7 +157,7 @@ export default function (in: Input): Output {
                             id: top.a
                         })
 
-                        if (branched != null) {
+                        if (branched.isNotNull) {
                             s.delta = branched
                             s.delta_pos = 0
                         }
@@ -167,11 +167,11 @@ export default function (in: Input): Output {
                             kind: FrameKind.ChildStep,
                             a: top.a,
                             b: 1
-                        })[0]
+                        }).value
                         s.frames = s.frames.push({
                             ...zero,
                             a: ex.first
-                        })[0]
+                        }).value
                     }
                 } else if (top.kind == FrameKind.ChildStep) {
                     const next_child = child({
@@ -180,17 +180,17 @@ export default function (in: Input): Output {
                         index: top.b
                     })
 
-                    if (next_child != null) {
+                    if (next_child.isNotNull) {
                         const cid: u64 = next_child
 
                         s.frames = s.frames.push({
                             ...top,
                             b: top.b + 1
-                        })[0]
+                        }).value
                         s.frames = s.frames.push({
                             ...zero,
                             a: cid
-                        })[0]
+                        }).value
                     }
                 } else if (top.kind == FrameKind.RecordAlias) {
                     const target = resolveKey({
@@ -203,7 +203,7 @@ export default function (in: Input): Output {
                         s.aliases = s.aliases.push({
                             symbol: integers.narrow(top.a),
                             target
-                        })[0]
+                        }).value
                     }
                 } else if (top.kind == FrameKind.AddCondFacts) {
                     s.facts = pushFacts({
@@ -213,11 +213,11 @@ export default function (in: Input): Output {
                         frame: top
                     })
                 } else if (s.facts.length > top.a) {
-                    s.facts = s.facts.pop()[0]
-                    s.frames = s.frames.push(top)[0]
+                    s.facts = s.facts.pop().value
+                    s.frames = s.frames.push(top).value
                 } else if (s.aliases.length > top.b) {
-                    s.aliases = s.aliases.pop()[0]
-                    s.frames = s.frames.push(top)[0]
+                    s.aliases = s.aliases.pop().value
+                    s.frames = s.frames.push(top).value
                 }
             }
         },

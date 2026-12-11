@@ -11,7 +11,7 @@
         }}
     />
 
-    <If on={$ctx.match_input != null}>
+    <If on={$ctx.match_input.isNotNull}>
         <Call
             fn="object_input"
             in={[
@@ -22,7 +22,7 @@
 
         <Call module="../match/candidate" in={$ctx.match_input} />
 
-        <If on={$ctx.candidate != null}>
+        <If on={$ctx.candidate.isNotNull}>
             <Call
                 fn="in_place_candidate"
                 in={{

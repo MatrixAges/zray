@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import builtin from "@/ast/context/builtin"
 import call from "@/ast/context/call"
@@ -24,7 +22,7 @@ import type { Read as Input, Read as Output } from "./model"
 
 export default function (in: Input): Output {
     const symbols = in.state.symbols
-    const capture = bytes.fromText(size_name)
+    const capture = size_name.bytes
 
     const size = identifier({
         state: in.state.context,
@@ -39,7 +37,7 @@ export default function (in: Input): Output {
 
     const progressive = identifier({
         state: count.state,
-        name: bytes.fromText(read_progressive_name)
+        name: read_progressive_name.bytes
     })
 
     const fixed = call({
@@ -63,7 +61,7 @@ export default function (in: Input): Output {
     const limited = text({
         state: limit.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText(limited_name)
+        value: limited_name.bytes
     })
 
     const bounded = call({

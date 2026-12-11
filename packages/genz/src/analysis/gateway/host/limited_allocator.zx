@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import address from "@/ast/context/address"
@@ -34,21 +33,21 @@ export default function (in: Input): Output {
 
     const f1 = append({
         table: in.fields,
-        name: bytes.fromText(child_name),
+        name: child_name.bytes,
         value: in.types.allocator,
         comptime_parameter: false
     })
 
     const f2 = append({
         table: f1,
-        name: bytes.fromText(limit_name),
+        name: limit_name.bytes,
         value: in.types.usize_type,
         comptime_parameter: false
     })
 
     const f3 = append({
         table: f2,
-        name: bytes.fromText(used_name),
+        name: used_name.bytes,
         value: in.types.usize_type,
         comptime_parameter: false
     })
@@ -63,7 +62,7 @@ export default function (in: Input): Output {
     const struct_decl = constant({
         state: in.declarations,
         value: {
-            name: bytes.fromText(limited_allocator_name),
+            name: limited_allocator_name.bytes,
             value: struct_node.id,
             exported: false
         }
@@ -84,8 +83,8 @@ export default function (in: Input): Output {
         declarations: struct_decl.state,
         extra: {
             ...in.extra,
-            struct_type_start: in.extra.struct_type_start.push(first_field)[0],
-            struct_type_len: in.extra.struct_type_len.push(3)[0]
+            struct_type_start: in.extra.struct_type_start.push(first_field).value,
+            struct_type_len: in.extra.struct_type_len.push(3).value
         },
         valid: in.valid && struct_decl.valid
     }
@@ -124,21 +123,21 @@ export default function (in: Input): Output {
 
     const i1 = append({
         table: limit_sym.state.fields,
-        name: bytes.fromText(child_name),
+        name: child_name.bytes,
         value: child_sym.id,
         comptime_parameter: false
     })
 
     const i2 = append({
         table: i1,
-        name: bytes.fromText(limit_name),
+        name: limit_name.bytes,
         value: limit_sym.id,
         comptime_parameter: false
     })
 
     const i3 = append({
         table: i2,
-        name: bytes.fromText(used_name),
+        name: used_name.bytes,
         value: zero.id,
         comptime_parameter: false
     })
@@ -193,14 +192,14 @@ export default function (in: Input): Output {
 
     const a1 = append({
         table: vtable_sym.state.fields,
-        name: bytes.fromText(ptr_name),
+        name: ptr_name.bytes,
         value: self_sym.id,
         comptime_parameter: false
     })
 
     const a2 = append({
         table: a1,
-        name: bytes.fromText(vtable_name),
+        name: vtable_name.bytes,
         value: vtable_ref.id,
         comptime_parameter: false
     })

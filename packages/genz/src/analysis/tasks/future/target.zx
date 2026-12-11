@@ -13,7 +13,7 @@ export type Output = Node
 export default function (in: Input): Output {
     const value = in.value
 
-    if (value != null) {
+    if (value.isNotNull) {
         return {
             state: in.state,
             id: value
@@ -22,7 +22,7 @@ export default function (in: Input): Output {
 
     const name = in.name
 
-    if (name == null) {
+    if (name.isNull) {
         return {
             state: {
                 ...in.state,

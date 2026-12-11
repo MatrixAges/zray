@@ -21,13 +21,13 @@ export default function (in: Input): Output {
 
     const root = in.value
 
-    const empty = in.source.total_count == 0 ||
-        (in.source.total_count == 1 && in.source.cases.body_start.length == 0)
+    const empty = in.source.total_count.isZero ||
+        (in.source.total_count == 1 && in.source.cases.body_start.isEmpty)
 
-    const discard = root != null || empty
+    const discard = root.isNotNull || empty
 
     const saved: u32 = match {
-        root != null => root,
+        root.isNotNull => root,
         _ => in.source.reference
     }
 
@@ -53,8 +53,8 @@ export default function (in: Input): Output {
                 discard => [saved],
                 _ => []
             },
-            tags: outer.tags.concat(in.outer.tags)[0],
-            offsets: outer.offsets.concat(in.outer.offsets)[0]
+            tags: outer.tags.concat(in.outer.tags).value,
+            offsets: outer.offsets.concat(in.outer.offsets).value
         },
         children,
         tail: in.tail,

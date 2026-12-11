@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import path from "@/ast/context/path"
 import tryValue from "@/ast/context/try_value"
 import block from "@/ast/expressions/block"
@@ -70,7 +68,7 @@ export default function (in: Input): Output {
 
     const bound = binding({
         state: outer.state,
-        name: bytes.fromText(source_name),
+        name: source_name.bytes,
         value: resolved.id,
         mutable: false
     })
@@ -78,7 +76,7 @@ export default function (in: Input): Output {
     const exited = breakValue({
         state: bound,
         columns: decoded.breaks,
-        label: bytes.fromText(input_name),
+        label: input_name.bytes,
         value: parsed.id
     })
 
@@ -87,7 +85,7 @@ export default function (in: Input): Output {
     const value = block({
         table: parsed.state.expressions,
         base: 0,
-        label: bytes.fromText(input_name),
+        label: input_name.bytes,
         start: body.first,
         count: body.count
     })

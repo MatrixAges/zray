@@ -5,8 +5,8 @@
     <Args in={Loop.Renewals} out={Deferred.Output} />
 
     <If
-        on={$in.renewal_source != null &&
-            $in.renewal_source.records.keys.length != 0}
+        on={$in.renewal_source.isNotNull &&
+            $in.renewal_source.records.keys.isNotEmpty}
     >
         <Call
             module="../../deferred/check"

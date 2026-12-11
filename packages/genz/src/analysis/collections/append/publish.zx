@@ -15,7 +15,7 @@ import type { State as Input, Output } from "./model"
 export default function (in: Input): Output {
     const { source, context, body, outer, fields, added, root, reserved } = in
 
-    const use_scratch = source.selected && source.scratch != null
+    const use_scratch = source.selected && source.scratch.isNotNull
 
     const wrapped = match {
         use_scratch => construct({

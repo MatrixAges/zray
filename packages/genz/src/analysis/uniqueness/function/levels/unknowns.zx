@@ -11,9 +11,9 @@ export default function (in: Input): Output {
         values: empty,
         remaining: in
     }, {
-        while: state => state.remaining > 0,
+        while: state => state.remaining.isPositive,
         next: state => {
-            state.values = state.values.push(Knowledge.Unknown)[0]
+            state.values = state.values.push(Knowledge.Unknown).value
             state.remaining -= 1
         },
         return: state => state.values

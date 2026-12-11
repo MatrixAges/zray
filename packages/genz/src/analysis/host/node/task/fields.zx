@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import fixedArray from "@/ast/context/fixed_array"
@@ -197,7 +196,7 @@ export default function (in: Input): Output {
     const unexecuted = text({
         state: missing.state,
         kind: K.ErrorValue,
-        value: bytes.fromText(work_not_executed)
+        value: work_not_executed.bytes
     })
 
     const nil = nullValue(unexecuted.state)
@@ -267,19 +266,19 @@ export default function (in: Input): Output {
         next: current => {
             current.ast.members = append({
                 table: current.ast.members,
-                name: bytes.fromText(names[current.index]),
+                name: names[current.index].bytes,
                 value: types[current.index],
                 default_value: defaults[current.index],
                 comptime_parameter: false
             })
             current.ast.declarations.tags =
-                current.ast.declarations.tags.push(D.Field)[0]
+                current.ast.declarations.tags.push(D.Field).value
             current.ast.declarations.offsets =
                 current.ast.declarations.offsets.push(
                     integers.narrow(
                         current.index
                     )
-                )[0]
+                ).value
             current.index += 1
         },
         return: current => current.ast

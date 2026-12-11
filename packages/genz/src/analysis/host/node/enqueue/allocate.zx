@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import address from "@/ast/context/address"
@@ -58,7 +57,7 @@ export default function (in: Input): Output {
 
     const declared = binding({
         state: in.tree.ast.statements,
-        name: bytes.fromText(task_capture),
+        name: task_capture.bytes,
         value: created.id,
         mutable: false
     })
@@ -80,7 +79,7 @@ export default function (in: Input): Output {
 
     const fields = field({
         table: in.tree.ast.fields,
-        name: bytes.fromText(context_name),
+        name: context_name.bytes,
         value: context.id,
         comptime_parameter: false
     })
@@ -98,7 +97,7 @@ export default function (in: Input): Output {
 
     const members = field({
         table: fields,
-        name: bytes.fromText(deferred_name),
+        name: deferred_name.bytes,
         value: deferred.id,
         comptime_parameter: false
     })

@@ -24,14 +24,14 @@ export default function worthwhile(in: Input): Output {
             ...in,
             id: in.types.first[id]
         }),
-        Kind.Object => in.selected[id] && in.types.second[id] != 0 && scalarWrapper({
+        Kind.Object => in.selected[id] && in.types.second[id].isNotZero && scalarWrapper({
             types: in.types,
             id: in.id
-        }) == null,
-        Kind.Tuple => in.selected[id] && in.types.second[id] != 0 && scalarWrapper({
+        }).isNull,
+        Kind.Tuple => in.selected[id] && in.types.second[id].isNotZero && scalarWrapper({
             types: in.types,
             id: in.id
-        }) == null,
+        }).isNull,
         _ => false
     }
 }

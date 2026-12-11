@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import identifier from "@/ast/context/identifier"
 import integer from "@/ast/context/integer"
@@ -13,7 +11,7 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const count = identifier({
         state: in.context,
-        name: bytes.fromText(count_name)
+        name: count_name.bytes
     })
 
     const maximum = integer({
@@ -32,7 +30,7 @@ export default function (in: Input): Output {
         context: condition.state,
         statements: in.statements,
         condition: condition.id,
-        error: bytes.fromText(multiple_error)
+        error: multiple_error.bytes
     })
 
     return {

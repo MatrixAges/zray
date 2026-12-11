@@ -5,7 +5,7 @@
 
     <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
 
-    <If on={$in.growth != null}>
+    <If on={$in.growth.isNotNull}>
         <Call
             fn="model.header"
             in={{
@@ -43,7 +43,7 @@
         />
     </If>
 
-    <If on={$in.transform != null}>
+    <If on={$in.transform.isNotNull}>
         <Call
             module="transform/run"
             in={{
@@ -55,7 +55,7 @@
         <Return value={$ctx.run} />
     </If>
 
-    <If on={$in.string_append != null && $in.resume == null}>
+    <If on={$in.string_append.isNotNull && $in.resume.isNull}>
         <Call
             module="string_append/run"
             in={{
@@ -71,11 +71,11 @@
         <Return value={$ctx.run} />
     </If>
 
-    <If on={$in.loop_mode != null}>
-        <If on={$in.resume != null && $in.resume.state.pending != null}>
+    <If on={$in.loop_mode.isNotNull}>
+        <If on={$in.resume.isNotNull && $in.resume.state.pending.isNotNull}>
             <Call fn="pending/unwrap_loop" in={$in.resume.state.pending} />
 
-            <If on={$ctx.unwrap_loop != null}>
+            <If on={$ctx.unwrap_loop.isNotNull}>
                 <Call
                     module="loop/run"
                     in={{
@@ -101,17 +101,17 @@
         <Return value={$ctx.run} />
     </If>
 
-    <If on={$in.task_start != null}>
+    <If on={$in.task_start.isNotNull}>
         <Call module="task_run" in={$in} />
 
         <Return value={$ctx.task_run} />
     </If>
 
-    <If on={$in.materialize != null}>
-        <If on={$in.resume != null && $in.resume.state.pending != null}>
+    <If on={$in.materialize.isNotNull}>
+        <If on={$in.resume.isNotNull && $in.resume.state.pending.isNotNull}>
             <Call fn="pending/get_mat" in={$in.resume.state.pending} />
 
-            <If on={$ctx.get_mat != null}>
+            <If on={$ctx.get_mat.isNotNull}>
                 <Call
                     module="call/mat"
                     in={{
@@ -137,11 +137,11 @@
         <Return value={$ctx.mat} />
     </If>
 
-    <If on={$in.call != null}>
-        <If on={$in.resume != null && $in.resume.state.pending != null}>
+    <If on={$in.call.isNotNull}>
+        <If on={$in.resume.isNotNull && $in.resume.state.pending.isNotNull}>
             <Call fn="pending/get_call" in={$in.resume.state.pending} />
 
-            <If on={$ctx.get_call != null}>
+            <If on={$ctx.get_call.isNotNull}>
                 <Call
                     module="call/run"
                     in={{
@@ -171,20 +171,20 @@
         </If>
     </If>
 
-    <If on={$in.resume != null && $in.resume.state.pending != null}>
+    <If on={$in.resume.isNotNull && $in.resume.state.pending.isNotNull}>
         <Call fn="pending/unwrap_scope" in={$in.resume.state.pending} />
 
-        <If on={$ctx.unwrap_scope != null}>
+        <If on={$ctx.unwrap_scope.isNotNull}>
             <Call module="scope/run" in={$in} />
 
             <Return value={$ctx.run} />
         </If>
     </If>
 
-    <If on={$in.value_mode != null}>
+    <If on={$in.value_mode.isNotNull}>
         <Call fn="value_run" in={$in} />
 
-        <If on={$ctx.value_run.term != null && $in.call != null}>
+        <If on={$ctx.value_run.term.isNotNull && $in.call.isNotNull}>
             <If on={$ctx.value_run.term.operation == Parallel.LowerTerm.ValueCall}>
                 <Call
                     module="call/run"
@@ -218,20 +218,20 @@
         <Return value={$ctx.value_run} />
     </If>
 
-    <If on={$in.scope != null}>
+    <If on={$in.scope.isNotNull}>
         <Call module="scope/run" in={$in} />
 
         <Return value={$ctx.run} />
     </If>
 
-    <If on={$in.match_layout != null}>
+    <If on={$in.match_layout.isNotNull}>
         <Call module="match_run" in={$in} />
 
         <Return value={$ctx.match_run} />
     </If>
 
-    <If on={$in.resume != null}>
-        <If on={$in.resume.state.pending != null}>
+    <If on={$in.resume.isNotNull}>
+        <If on={$in.resume.state.pending.isNotNull}>
             <Call fn="pending/kind" in={$in.resume.state.pending} />
 
             <Switch on={$ctx.kind}>
@@ -242,21 +242,20 @@
                 </Case>
 
                 <Case value={Pending.PendingKind.TaggedUnion}>
-                    <If on={$in.resume.receipt.expression != null}>
+                    <If on={$in.resume.receipt.expression.isNotNull}>
                         <Call
                             fn="pending/unwrap_tagged_union"
                             in={$in.resume.state.pending}
                         />
 
-                        <If on={$ctx.unwrap_tagged_union != null}>
+                        <If on={$ctx.unwrap_tagged_union.isNotNull}>
                             <Call
                                 fn="@/analysis/expressions/tagged_union/resume"
                                 in={{
                                     cursor: $ctx.unwrap_tagged_union,
                                     value: $in.resume.receipt.expression,
                                     capture_unused:
-                                        $in.resume.receipt.capture_unused ??
-                                        false
+                                        $in.resume.receipt.capture_unused.orFalse
                                 }}
                             />
 
@@ -266,13 +265,13 @@
                 </Case>
 
                 <Case value={Pending.PendingKind.Collection}>
-                    <If on={$in.resume.receipt.expression != null}>
+                    <If on={$in.resume.receipt.expression.isNotNull}>
                         <Call
                             fn="pending/unwrap_collection"
                             in={$in.resume.state.pending}
                         />
 
-                        <If on={$ctx.unwrap_collection != null}>
+                        <If on={$ctx.unwrap_collection.isNotNull}>
                             <Call
                                 module="@/analysis/collections/workflow/resume"
                                 in={{
@@ -295,13 +294,13 @@
                 </Case>
 
                 <Case value={Pending.PendingKind.Read}>
-                    <If on={$in.resume.receipt.expression != null}>
+                    <If on={$in.resume.receipt.expression.isNotNull}>
                         <Call
                             fn="pending/unwrap_read"
                             in={$in.resume.state.pending}
                         />
 
-                        <If on={$ctx.unwrap_read != null}>
+                        <If on={$ctx.unwrap_read.isNotNull}>
                             <Call
                                 module="@/analysis/expressions/read/resume"
                                 in={{
@@ -321,13 +320,13 @@
                 </Case>
 
                 <Case value={Pending.PendingKind.Update}>
-                    <If on={$in.resume.receipt.expression != null}>
+                    <If on={$in.resume.receipt.expression.isNotNull}>
                         <Call
                             fn="pending/unwrap_update"
                             in={$in.resume.state.pending}
                         />
 
-                        <If on={$ctx.unwrap_update != null}>
+                        <If on={$ctx.unwrap_update.isNotNull}>
                             <Call
                                 module="@/analysis/collections/update/evaluate"
                                 in={{
@@ -344,13 +343,13 @@
                 </Case>
 
                 <Case value={Pending.PendingKind.Sequence}>
-                    <If on={$in.resume.receipt.expression != null}>
+                    <If on={$in.resume.receipt.expression.isNotNull}>
                         <Call
                             fn="pending/unwrap_sequence"
                             in={$in.resume.state.pending}
                         />
 
-                        <If on={$ctx.unwrap_sequence != null}>
+                        <If on={$ctx.unwrap_sequence.isNotNull}>
                             <Call
                                 module="@/analysis/expressions/aggregate/execute/sequence_resume"
                                 in={{
@@ -369,13 +368,13 @@
                 </Case>
 
                 <Case value={Pending.PendingKind.Conditional}>
-                    <If on={$in.resume.receipt.expression != null}>
+                    <If on={$in.resume.receipt.expression.isNotNull}>
                         <Call
                             fn="pending/unwrap_conditional"
                             in={$in.resume.state.pending}
                         />
 
-                        <If on={$ctx.unwrap_conditional != null}>
+                        <If on={$ctx.unwrap_conditional.isNotNull}>
                             <Call
                                 module="@/analysis/expressions/evaluate/conditional_run"
                                 in={{
@@ -390,13 +389,13 @@
                 </Case>
 
                 <Case value={Pending.PendingKind.Operands}>
-                    <If on={$in.resume.receipt.expression != null}>
+                    <If on={$in.resume.receipt.expression.isNotNull}>
                         <Call
                             fn="pending/unwrap_operands"
                             in={$in.resume.state.pending}
                         />
 
-                        <If on={$ctx.unwrap_operands != null}>
+                        <If on={$ctx.unwrap_operands.isNotNull}>
                             <Call
                                 module="@/analysis/expressions/evaluate/operator_result"
                                 in={{
@@ -411,13 +410,13 @@
                 </Case>
 
                 <Case value={Pending.PendingKind.Capture}>
-                    <If on={$in.resume.receipt.expression != null}>
+                    <If on={$in.resume.receipt.expression.isNotNull}>
                         <Call
                             fn="pending/unwrap_capture"
                             in={$in.resume.state.pending}
                         />
 
-                        <If on={$ctx.unwrap_capture != null}>
+                        <If on={$ctx.unwrap_capture.isNotNull}>
                             <Call
                                 fn="@/analysis/capture/publish"
                                 in={{
@@ -438,13 +437,13 @@
                 </Case>
 
                 <Case value={Pending.PendingKind.Parallel}>
-                    <If on={$in.resume.receipt.task != null}>
+                    <If on={$in.resume.receipt.task.isNotNull}>
                         <Call
                             fn="pending/unwrap_parallel"
                             in={$in.resume.state.pending}
                         />
 
-                        <If on={$ctx.unwrap_parallel != null}>
+                        <If on={$ctx.unwrap_parallel.isNotNull}>
                             <Call
                                 module="resume"
                                 in={{
@@ -461,7 +460,7 @@
                 <Case value={Pending.PendingKind.Transform}>
                     <Call fn="transform/direct" in={$in} />
 
-                    <If on={$ctx.direct != null}>
+                    <If on={$ctx.direct.isNotNull}>
                         <Call
                             module="transform/run"
                             in={{
@@ -475,13 +474,13 @@
                 </Case>
 
                 <Case value={Pending.PendingKind.StringAppend}>
-                    <If on={$in.resume.receipt.expression != null}>
+                    <If on={$in.resume.receipt.expression.isNotNull}>
                         <Call
                             fn="pending/unwrap_string_append"
                             in={$in.resume.state.pending}
                         />
 
-                        <If on={$ctx.unwrap_string_append != null}>
+                        <If on={$ctx.unwrap_string_append.isNotNull}>
                             <Call
                                 module="string_append/run"
                                 in={{
@@ -497,10 +496,10 @@
                 </Case>
 
                 <Case value={Pending.PendingKind.Map}>
-                    <If on={$in.resume.receipt.expression != null}>
+                    <If on={$in.resume.receipt.expression.isNotNull}>
                         <Call fn="pending/unwrap_map" in={$in.resume.state.pending} />
 
-                        <If on={$ctx.unwrap_map != null}>
+                        <If on={$ctx.unwrap_map.isNotNull}>
                             <Call
                                 module="map/run"
                                 in={{
@@ -521,7 +520,7 @@
                         in={$in.resume.state.pending}
                     />
 
-                    <If on={$ctx.unwrap_future != null}>
+                    <If on={$ctx.unwrap_future.isNotNull}>
                         <Call
                             module="@/analysis/expressions/evaluate/resume_future"
                             in={{
@@ -542,7 +541,7 @@
             </Switch>
         </If>
 
-        <If on={$in.resume.receipt.task != null}>
+        <If on={$in.resume.receipt.task.isNotNull}>
             <Return
                 value={{
                     expression: $in.resume.receipt.task.expression,
@@ -564,7 +563,7 @@
     <If on={$ctx.header.kind == Parallel.ExpressionKind.Transform}>
         <Call fn="transform/direct" in={$in} />
 
-        <If on={$ctx.direct != null}>
+        <If on={$ctx.direct.isNotNull}>
             <Call
                 module="transform/run"
                 in={{
@@ -606,7 +605,7 @@
             }}
         />
 
-        <If on={$ctx.check != null}>
+        <If on={$ctx.check.isNotNull}>
             <Call
                 module="map/run"
                 in={{
@@ -884,7 +883,7 @@
             }}
         />
 
-        <If on={$ctx.endianness_run != null}>
+        <If on={$ctx.endianness_run.isNotNull}>
             <Return
                 value={{
                     expression: $ctx.endianness_run,
@@ -941,7 +940,7 @@
             }}
         />
 
-        <If on={$ctx.operator.binary != null}>
+        <If on={$ctx.operator.binary.isNotNull}>
             <Call fn="pending/make_operands" in={$ctx.operator} />
 
             <Return
@@ -959,7 +958,7 @@
             />
         </If>
 
-        <If on={$ctx.operator.unary != null}>
+        <If on={$ctx.operator.unary.isNotNull}>
             <Call fn="pending/make_operands" in={$ctx.operator} />
 
             <Return
@@ -1017,8 +1016,8 @@
     </If>
 
     <If
-        on={$in.collection_layout != null ||
-            ($in.collection_removed ?? false) ||
+        on={$in.collection_layout.isNotNull ||
+            ($in.collection_removed.orFalse) ||
             $ctx.header.kind == Parallel.ExpressionKind.ListOperation}
     >
         <Call
@@ -1046,7 +1045,7 @@
                 loop_fields: $in.collection_loop,
                 store_backed: $in.update.store_backed,
                 shared: $in.update.shared,
-                removed_only: $in.collection_removed ?? false,
+                removed_only: $in.collection_removed.orFalse,
                 scratch: $in.scratch,
                 named: $in.named,
                 layout: $in.collection_layout
@@ -1084,7 +1083,7 @@
                 names: $in.references.names,
                 id: $in.id,
                 state_active: $in.store.active,
-                layout: $in.union_layout ?? false
+                layout: $in.union_layout.orFalse
             }}
         />
 
@@ -1140,7 +1139,7 @@
         }}
     />
 
-    <If on={$ctx.regular.read != null}>
+    <If on={$ctx.regular.read.isNotNull}>
         <Call fn="@/analysis/expressions/read/prepare" in={$ctx.regular.read} />
 
         <Call fn="@/analysis/expressions/read/dispatch" />
@@ -1149,8 +1148,8 @@
     </If>
 
     <If
-        on={$ctx.regular.term != null &&
-            $in.call != null &&
+        on={$ctx.regular.term.isNotNull &&
+            $in.call.isNotNull &&
             $ctx.regular.term.operation == Parallel.LowerTerm.Call}
     >
         <Call

@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import resultOwner from "@/analysis/allocator/result_owner"
 import arguments from "@/analysis/invocation/arguments"
 import call from "@/ast/context/call"
@@ -10,7 +8,7 @@ import type { Work as Input, Work as Output } from "./model"
 export default function (in: Input): Output {
     const plan = in.source.plan
 
-    if (plan == null) {
+    if (plan.isNull) {
         return {
             ...in,
             context: {
@@ -23,9 +21,7 @@ export default function (in: Input): Output {
     const allocator = identifier({
         state: in.context,
         name:
-            bytes.fromText(
-                resultOwner(in.source.scratch)
-            )
+            resultOwner(in.source.scratch).bytes
     })
 
     const result = call({

@@ -20,10 +20,10 @@ export default function (in: Input): Output {
             const part = in.parts[state.index]
             const count = part % word_radix
 
-            if (count != 0) {
+            if (count.isNotZero) {
                 const start = part / word_radix
 
-                if (state.count == 0) {
+                if (state.count.isZero) {
                     state.start = start
                 } else if (start != state.start + state.count) {
                     state.contiguous = false
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (range.count == 0) {
+    if (range.count.isZero) {
         return {
             start: in.at_tail ? in.end : 0,
             count: 0,

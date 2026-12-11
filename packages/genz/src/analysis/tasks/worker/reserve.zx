@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import constants from "@/ast/declarations/constants"
 import empty from "@/ast/expressions/empty"
 import header from "@/ast/expressions/header"
@@ -23,7 +21,7 @@ export default function (in: Input): Output {
     const [index, expression_base] = in
 
     const name = integer({
-        output: bytes.fromText(worker_prefix),
+        output: copy(worker_prefix.bytes),
         value: index
     })
 

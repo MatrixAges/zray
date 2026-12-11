@@ -6,7 +6,7 @@
 
     <Call module="../../emit/run" in={$in[1]} />
 
-    <If on={$ctx.run.work != null}>
+    <If on={$ctx.run.work.isNotNull}>
         <Call fn="scope_step/make_work" in={$ctx.run.work} />
 
         <Return
@@ -37,9 +37,9 @@
             $ctx.run.emitted,
             {
                 uses_context:
-                    $in[1].uses_context || ($ctx.run.uses_context ?? false),
+                    $in[1].uses_context || ($ctx.run.uses_context.orFalse),
                 uses_parallel: $in[1].parallel,
-                uses_io: $ctx.run.uses_io ?? false
+                uses_io: $ctx.run.uses_io.orFalse
             }
         ]}
     />

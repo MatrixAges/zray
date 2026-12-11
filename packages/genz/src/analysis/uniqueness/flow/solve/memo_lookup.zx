@@ -22,7 +22,7 @@ export type Output = {
 export default function (in: Input): Output {
     const memo = in.memo
 
-    if (memo == null) {
+    if (memo.isNull) {
         return {
             key: []
         }
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
     const offset = index * sha256_digest_width
 
     const parts: u8[][] = [
-        bytes.fromText(identity_domain),
+        identity_domain.bytes,
         memo.types,
         memory.borrowU8Range(
             memo.contents,
@@ -71,34 +71,36 @@ export default function (in: Input): Output {
                 })
 
                 state.parts = state.parts
-                    .push(held_size)[0]
-                    .push(flags(held))[0]
+                    .push(held_size).value
+                    .push(flags(
+                        held
+                    )).value
                     .push(
                         text_size
-                    )[0]
+                    ).value
                     .push(
                         flags(
                             text
                         )
-                    )[0]
+                    ).value
                     .push(
                         flags(
                             in.rows.written[callee]
                         )
-                    )[0]
+                    ).value
                     .push(
                         flags(
                             in.rows.read[callee]
                         )
-                    )[0]
+                    ).value
                     .push(
                         out_size
-                    )[0]
+                    ).value
                     .push(
                         bytes.encodeU32sLe(
                             out_held
                         )
-                    )[0]
+                    ).value
             }
 
             state.cursor += 1
@@ -115,7 +117,7 @@ export default function (in: Input): Output {
     })
 
     const cached: Summary? = match {
-        row != null => memo.rows[row].omit("used"),
+        row.isNotNull => memo.rows[row].omit("used"),
         _ => null
     }
 

@@ -4,8 +4,8 @@
 
     <Args in={Argument.Resolution} out={Argument.Outcome} />
 
-    <If on={$in.pending != null}>
-        <If on={$in.pending.existing != null}>
+    <If on={$in.pending.isNotNull}>
+        <If on={$in.pending.existing.isNotNull}>
             <Call
                 fn="existing"
                 in={{
@@ -21,7 +21,7 @@
             />
         </If>
 
-        <If on={$in.pending.fields != null}>
+        <If on={$in.pending.fields.isNotNull}>
             <Call
                 module="field_result"
                 in={{
@@ -33,7 +33,7 @@
             <Return value={$ctx.field_result} />
         </If>
 
-        <If on={$in.pending.object != null}>
+        <If on={$in.pending.object.isNotNull}>
             <Call
                 module="observe_next"
                 in={[
@@ -47,7 +47,7 @@
             <Return value={$ctx.observe} />
         </If>
 
-        <If on={$in.pending.tuple != null}>
+        <If on={$in.pending.tuple.isNotNull}>
             <Call
                 module="tuple_item"
                 in={[
@@ -61,7 +61,7 @@
             <Return value={$ctx.prepare_tuple} />
         </If>
 
-        <If on={$in.pending.operand != null}>
+        <If on={$in.pending.operand.isNotNull}>
             <Call
                 fn="join_call"
                 in={[
@@ -77,7 +77,7 @@
             />
         </If>
 
-        <If on={$in.pending.call != null}>
+        <If on={$in.pending.call.isNotNull}>
             <Return
                 value={{
                     work: {

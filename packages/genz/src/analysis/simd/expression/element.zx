@@ -12,14 +12,14 @@ export default function (in: Input): Output {
     const subject: u64 = in.subject
     const element = in.context.element
 
-    if (element != null) {
+    if (element.isNotNull) {
         return expressions.kinds[subject] == ExpressionKind.Reference &&
             expressions.lhs[subject] == element
     }
 
     const iteration = in.context.iteration
 
-    if (iteration == null || expressions.kinds[subject] != ExpressionKind.Index) {
+    if (iteration.isNull || expressions.kinds[subject] != ExpressionKind.Index) {
         return false
     }
 

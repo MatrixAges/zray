@@ -7,9 +7,9 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    const local = in.source.uses_scratch % 2 == 1
+    const local = in.source.uses_scratch.isOdd
     const iteration = in.source.uses_scratch >= 2
-    const has_store = in.source.store_count > 0
+    const has_store = in.source.store_count.isPositive
 
     const selected = match {
         local => build({

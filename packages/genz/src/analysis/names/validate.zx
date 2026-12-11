@@ -44,7 +44,7 @@ export default function (in: Input): Output {
             current.valid = code <= external_origin &&
                 (
                     code == external_origin ||
-                        current.origins.members[current.index] == ""
+                        current.origins.members[current.index].isEmpty
                 )
             current.index += 1
         }
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
 
     const result = loop({
         source: in,
-        positions: in.types.kinds.map(item => absent)[0],
+        positions: in.types.kinds.map(item => absent).value,
         index: 0,
         valid: true
     }, {
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
 
             if (
                 target >= current.positions.length ||
-                    current.positions[target] != null
+                    current.positions[target].isNotNull
             ) {
                 current.valid = false
             } else {

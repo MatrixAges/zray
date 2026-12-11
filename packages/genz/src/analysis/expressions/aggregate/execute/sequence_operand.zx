@@ -13,7 +13,7 @@ export default function (in: Input): Output {
         return {
             ...cursor,
             index: index + 1,
-            values: values.push(value)[0]
+            values: values.push(value).value
         }
     }
 
@@ -25,7 +25,7 @@ export default function (in: Input): Output {
         value
     })
 
-    const parts = spans.push(bound.span)[0]
+    const parts = spans.push(bound.span).value
 
     const pointer = source.state_active && !source.selected &&
         source.kind == ExpressionKind.Tuple
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
         return {
             ...cursor,
             index: index + 1,
-            values: values.push(bound.root)[0],
+            values: values.push(bound.root).value,
             spans: parts
         }
     }
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
     return {
         ...cursor,
         index: index + 1,
-        values: values.push(converted.root)[0],
-        spans: parts.concat(converted.parts)[0].push(converted.last)[0]
+        values: values.push(converted.root).value,
+        spans: parts.concat(converted.parts).value.push(converted.last).value
     }
 }

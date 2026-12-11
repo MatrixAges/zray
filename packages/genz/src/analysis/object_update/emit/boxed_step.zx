@@ -14,17 +14,17 @@ export default function (in: Input): Output {
     const { positions } = change
 
     const position: u64? = match {
-        positions.length == 0 => null,
+        positions.isEmpty => null,
         _ => positions[progress.row]
     }
 
     const field = match {
-        position == null => change.field_index,
+        position.isNull => change.field_index,
         _ => source.field_indices[position]
     }
 
     const expression = match {
-        position == null => change.field_value,
+        position.isNull => change.field_value,
         _ => source.fields[position]
     }
 
@@ -37,6 +37,6 @@ export default function (in: Input): Output {
     return {
         row: progress.row + 1,
         values: progress.values.with(field, result.value),
-        spans: progress.spans.concat(result.spans)[0]
+        spans: progress.spans.concat(result.spans).value
     }
 }

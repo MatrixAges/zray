@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import constant from "@/ast/declarations/builder/constant"
 import field from "@/ast/expressions/builder/field"
 import named from "@/ast/expressions/builder/named"
@@ -19,13 +17,13 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const bridge = named({
         state: in.expressions,
-        name: bytes.fromText(bridge_name),
+        name: bridge_name.bytes,
         text: false
     })
 
     const functions = named({
         state: bridge.state,
-        name: bytes.fromText(functions_name),
+        name: functions_name.bytes,
         text: false
     })
 
@@ -35,25 +33,25 @@ export default function (in: Input): Output {
             expressions: functions.state,
             functions: functions.id
         },
-        name: bytes.fromText(bridge_name),
-        file: bytes.fromText(bridge_module)
+        name: bridge_name.bytes,
+        file: bridge_module.bytes
     })
 
     const with_functions = imported({
         state: with_bridge,
-        name: bytes.fromText(functions_name),
-        file: bytes.fromText(functions_module)
+        name: functions_name.bytes,
+        file: functions_module.bytes
     })
 
     const panic = field({
         state: with_functions.expressions,
         target: bridge.id,
-        name: bytes.fromText(panic_member)
+        name: panic_member.bytes
     })
 
     const declarations = constant({
         state: with_functions.declarations,
-        name: bytes.fromText(panic_name),
+        name: panic_name.bytes,
         value: panic.id,
         type_expr: null,
         exported: true
@@ -62,7 +60,7 @@ export default function (in: Input): Output {
     const exporter = field({
         state: panic.state,
         target: bridge.id,
-        name: bytes.fromText(export_method)
+        name: export_method.bytes
     })
 
     return {

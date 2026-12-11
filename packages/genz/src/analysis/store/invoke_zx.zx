@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import call from "../../ast/context/call"
 import field from "../../ast/context/field"
 import { namespace_name } from "../runtime/const"
@@ -24,19 +22,19 @@ export default function (in: Input): Output {
     const ns = field({
         state: base.state,
         target: base.id,
-        name: bytes.fromText(namespace_name)
+        name: namespace_name.bytes
     })
 
     const callee = field({
         state: ns.state,
         target: ns.id,
-        name: bytes.fromText(in.method)
+        name: in.method.bytes
     })
 
     return call({
         state: callee.state,
         callee: callee.id,
-        arguments: [in.target].concat(in.arguments)[0],
+        arguments: [in.target].concat(in.arguments).value,
         fallible: in.fallible
     })
 }

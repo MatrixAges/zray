@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import builtin from "@/ast/context/builtin"
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
@@ -32,13 +30,13 @@ import type { Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const state = identifier({
         state: initialize(in.bases),
-        name: bytes.fromText(state_name)
+        name: state_name.bytes
     })
 
     const request_type = field({
         state: state.state,
         target: state.id,
-        name: bytes.fromText(request_type_name)
+        name: request_type_name.bytes
     })
 
     const request_pointer = pointer({
@@ -54,17 +52,17 @@ export default function (in: Input): Output {
 
     const request = identifier({
         state: this_type.state,
-        name: bytes.fromText(request_name)
+        name: request_name.bytes
     })
 
     const changes = identifier({
         state: request.state,
-        name: bytes.fromText(changes_name)
+        name: changes_name.bytes
     })
 
     const self = identifier({
         state: changes.state,
-        name: bytes.fromText(self_name)
+        name: self_name.bytes
     })
 
     const none = nullValue(self.state)
@@ -77,19 +75,19 @@ export default function (in: Input): Output {
     const error = text({
         state: unit.state,
         kind: K.ErrorValue,
-        value: bytes.fromText(not_writable_name)
+        value: not_writable_name.bytes
     })
 
     const members = appendField({
         table: emptyFields({}),
-        name: bytes.fromText(request_name),
+        name: request_name.bytes,
         value: request_pointer.id,
         comptime_parameter: false
     })
 
     const initial = appendField({
         table: emptyFields({}),
-        name: bytes.fromText(request_name),
+        name: request_name.bytes,
         value: request.id,
         comptime_parameter: false
     })

@@ -36,7 +36,9 @@
         <Return value={$ctx.contracts} />
     </If>
 
-    <If on={$in.state.stage == Phase.Stage.PredicateOpen && $in.reply.predicate != null}>
+    <If
+        on={$in.state.stage == Phase.Stage.PredicateOpen && $in.reply.predicate.isNotNull}
+    >
         <Call
             module="../../precondition/execute/lower"
             in={{
@@ -73,7 +75,7 @@
         <Return value={$ctx.contracts} />
     </If>
 
-    <If on={$in.state.stage == Phase.Stage.Prelude && $in.reply.prelude != null}>
+    <If on={$in.state.stage == Phase.Stage.Prelude && $in.reply.prelude.isNotNull}>
         <Call
             module="prelude"
             in={[

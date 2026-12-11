@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import append from "@/ast/fields/append"
 
 import field from "./field"
@@ -22,7 +20,7 @@ export default function (in: Input): Output {
         while: current => current.index < count,
         next: current => {
             const name =
-                bytes.fromText(source.types.field_names[first + current.index])
+                source.types.field_names[first + current.index].bytes
 
             const edit = current.next_edit < source.changed.length &&
                 source.changed[current.next_edit] == current.index

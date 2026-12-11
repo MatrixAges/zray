@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 export type Input = {
     names: string[],
     start: u32,
@@ -22,9 +20,7 @@ export default function (in: Input): Output {
         while: current => current.index < current.end,
         next: current => {
             current.names =
-                current.names.push(bytes.fromText(
-                    current.source[current.index]
-                ))[0]
+                current.names.push(current.source[current.index].bytes).value
             current.index += 1
         },
         return: state => state.names

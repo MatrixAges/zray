@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import address from "@/ast/context/address"
 import identifier from "@/ast/context/identifier"
 import member from "@/ast/context/member_path"
@@ -44,12 +42,12 @@ export default function (in: Input): Output {
 
     const writer = identifier({
         state: created.state,
-        name: bytes.fromText(response_writer_name)
+        name: response_writer_name.bytes
     })
 
     const declared = binding({
         state: in.statements,
-        name: bytes.fromText(response_writer_name),
+        name: response_writer_name.bytes,
         value: created.id,
         mutable: true
     })
@@ -85,7 +83,7 @@ export default function (in: Input): Output {
             ...in,
             context: destination.state,
             statements: scope.state,
-            deferred: in.deferred.push(cleanup.id)[0]
+            deferred: in.deferred.push(cleanup.id).value
         },
         parent_tags: scope.parent_tags,
         parent_offsets: scope.parent_offsets,

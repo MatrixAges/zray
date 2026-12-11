@@ -41,7 +41,7 @@ export default function (in: Input): Output {
             } else if (kind == ExpressionKind.Field && s.depth < 2) {
                 const field_id = s.expressions.rhs[row]
 
-                if (s.depth == 0) {
+                if (s.depth.isZero) {
                     s.f0 = field_id
                 } else {
                     s.f1 = s.f0
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
         found: false,
         target: empty
     }, {
-        while: s => !s.found && s.index > 0,
+        while: s => !s.found && s.index.isPositive,
         next: s => {
             s.index -= 1
 
@@ -91,7 +91,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (!base.valid || walked.depth == 0) {
+    if (!base.valid || walked.depth.isZero) {
         return base
     }
 
@@ -101,7 +101,7 @@ export default function (in: Input): Output {
         return empty
     }
 
-    if (base.field_depth == 0) {
+    if (base.field_depth.isZero) {
         return {
             valid: true,
             symbol: base.symbol,

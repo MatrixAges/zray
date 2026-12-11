@@ -77,7 +77,7 @@ export default function (in: Input): Output {
                     })
 
                     const slot = match {
-                        current.source.names == null => 0,
+                        current.source.names.isNull => 0,
                         _ => position({
                             names: current.names,
                             name: current.source.names[index]
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
                     }
 
                     if (
-                        current.source.names == null || !current.claimed[slot]
+                        current.source.names.isNull || !current.claimed[slot]
                     ) {
                         const declaration = appendDeclaration({
                             table: current.declarations,
@@ -99,94 +99,96 @@ export default function (in: Input): Output {
                         current.declarations = declaration.table
                         current.valid = current.valid && declaration.valid
 
-                        if (current.source.names != null) {
+                        if (current.source.names.isNotNull) {
                             current.claimed[slot] = true
                         }
                     }
 
                     current = {
                         ...current,
-                        tags: current.tags.push(ExpressionsKind.Identifier)[0],
+                        tags: current.tags.push(ExpressionsKind.Identifier).value,
                         offsets: current.offsets.push(
                             integers.narrow(
                                 current.identifier.length
                             )
-                        )[0],
-                        identifier: current.identifier.push(name)[0]
+                        ).value,
+                        identifier: current.identifier.push(name).value
                     }
 
-                    if (target == Kind.NativeReference && first != 0) {
+                    if (target == Kind.NativeReference && first.isNotZero) {
                         current = {
                             ...current,
-                            tags: current.tags.push(ExpressionsKind.Pointer)[0],
+                            tags: current.tags.push(ExpressionsKind.Pointer).value,
                             offsets: current.offsets.push(
                                 integers.narrow(
                                     current.pointer.length
                                 )
-                            )[0],
-                            pointer: current.pointer.push(start + 1)[0]
+                            ).value,
+                            pointer: current.pointer.push(start + 1).value
                         }
                     } else if (target == Kind.NativeReference) {
                         current = {
                             ...current,
-                            tags: current.tags.push(ExpressionsKind.ConstPointer)[0],
+                            tags: current.tags.push(ExpressionsKind.ConstPointer).value,
                             offsets: current.offsets.push(
                                 integers.narrow(
                                     current.const_pointer.length
                                 )
-                            )[0],
-                            const_pointer: current.const_pointer.push(start + 1)[0]
+                            ).value,
+                            const_pointer: current.const_pointer.push(
+                                start + 1
+                            ).value
                         }
                     }
                 } else if (target == Kind.Scalar) {
                     current = {
                         ...current,
-                        tags: current.tags.push(ExpressionsKind.Primitive)[0],
+                        tags: current.tags.push(ExpressionsKind.Primitive).value,
                         offsets: current.offsets.push(
                             integers.narrow(
                                 current.primitive.length
                             )
-                        )[0],
-                        primitive: current.primitive.push(scalar(first))[0]
+                        ).value,
+                        primitive: current.primitive.push(scalar(first)).value
                     }
 
                     if (string) {
                         current = {
                             ...current,
-                            tags: current.tags.push(ExpressionsKind.ConstSlice)[0],
+                            tags: current.tags.push(ExpressionsKind.ConstSlice).value,
                             offsets: current.offsets.push(
                                 integers.narrow(
                                     current.const_slice.length
                                 )
-                            )[0],
-                            const_slice: current.const_slice.push(start)[0]
+                            ).value,
+                            const_slice: current.const_slice.push(start).value
                         }
                     }
                 } else if (target == Kind.Optional) {
                     current = {
                         ...current,
-                        tags: current.tags.push(ExpressionsKind.OptionalType)[0],
+                        tags: current.tags.push(ExpressionsKind.OptionalType).value,
                         offsets: current.offsets.push(
                             integers.narrow(
                                 current.optional_type.length
                             )
-                        )[0],
+                        ).value,
                         optional_type: current.optional_type.push(
                             current.values[first]
-                        )[0]
+                        ).value
                     }
                 } else if (target == Kind.List) {
                     current = {
                         ...current,
-                        tags: current.tags.push(ExpressionsKind.ConstSlice)[0],
+                        tags: current.tags.push(ExpressionsKind.ConstSlice).value,
                         offsets: current.offsets.push(
                             integers.narrow(
                                 current.const_slice.length
                             )
-                        )[0],
+                        ).value,
                         const_slice: current.const_slice.push(
                             current.values[first]
-                        )[0]
+                        ).value
                     }
                 } else if (target == Kind.Map || target == Kind.Set) {
                     current = mapSet({
@@ -199,17 +201,17 @@ export default function (in: Input): Output {
                 } else if (target == Kind.ErrorSet) {
                     current = {
                         ...current,
-                        tags: current.tags.push(ExpressionsKind.ErrorSet)[0],
+                        tags: current.tags.push(ExpressionsKind.ErrorSet).value,
                         offsets: current.offsets.push(
                             integers.narrow(
                                 current.error_set.length
                             )
-                        )[0],
+                        ).value,
                         error_set: current.error_set.push(members({
                             names: current.source.types.names,
                             start: first,
                             count: second
-                        }))[0]
+                        })).value
                     }
                 } else {
                     current = task({
@@ -222,8 +224,8 @@ export default function (in: Input): Output {
 
                 current = {
                     ...current,
-                    values: current.values.push(value)[0],
-                    layouts: current.layouts.push(layout)[0],
+                    values: current.values.push(value).value,
+                    layouts: current.layouts.push(layout).value,
                     has_lists: current.has_lists || target == Kind.List,
                     index: current.index + 1
                 }

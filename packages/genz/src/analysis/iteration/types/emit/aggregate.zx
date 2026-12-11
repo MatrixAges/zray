@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import appendField from "@/ast/fields/append"
 import { ExpressionsKind } from "@/printer/model/expressions"
 
@@ -37,9 +35,7 @@ export default function (in: Input): Output {
             state.values = appendField({
                 table: state.values,
                 name:
-                    bytes.fromText(
-                        in.source.types.field_names[names + state.index]
-                    ),
+                    in.source.types.field_names[names + state.index].bytes,
                 value: values[state.index],
                 default_value: null,
                 comptime_parameter: false

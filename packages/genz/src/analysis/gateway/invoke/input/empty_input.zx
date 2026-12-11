@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import field from "@/ast/context/field"
 import unit from "@/ast/context/unit"
@@ -23,7 +21,7 @@ export default function (in: Input): Output {
     const length = field({
         state: in.context,
         target: in.symbols.body,
-        name: bytes.fromText(length_name)
+        name: length_name.bytes
     })
 
     const condition = binary({
@@ -60,7 +58,7 @@ export default function (in: Input): Output {
     const exited = breakValue({
         state: checked,
         columns: in.breaks,
-        label: bytes.fromText(input_name),
+        label: input_name.bytes,
         value: value.id
     })
 
@@ -69,7 +67,7 @@ export default function (in: Input): Output {
     const body = block({
         table: value.state.expressions,
         base: in.source.bases.expression_base,
-        label: bytes.fromText(input_name),
+        label: input_name.bytes,
         start: closed.first,
         count: closed.count
     })

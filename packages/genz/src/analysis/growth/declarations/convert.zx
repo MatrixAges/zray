@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import call from "@/ast/context/call"
 import identifier from "@/ast/context/identifier"
 import result from "@/ast/statements/builder/result"
@@ -14,17 +12,17 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const dst = identifier({
         state: in.context,
-        name: bytes.fromText(dst_name)
+        name: dst_name.bytes
     })
 
     const src = identifier({
         state: dst.state,
-        name: bytes.fromText(src_name)
+        name: src_name.bytes
     })
 
     const helper = identifier({
         state: src.state,
-        name: bytes.fromText(convert_value_name)
+        name: convert_value_name.bytes
     })
 
     const converted = call({

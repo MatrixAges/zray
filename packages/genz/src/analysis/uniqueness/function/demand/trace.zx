@@ -16,7 +16,7 @@ export default function trace(in: Input): Output {
     const prepared = prepare(in)
     const active = prepared.request
 
-    if (active == null) {
+    if (active.isNull) {
         return prepared.working
     }
 
@@ -33,7 +33,8 @@ export default function trace(in: Input): Output {
     const is_collection =
         type_kind == Kind.List || type_kind == Kind.Map || type_kind == Kind.Set
 
-    const leaf: u32? = (request.slot == 0 && is_collection) ? request.node : request.outer
+    const root_collection = request.slot.isZero && is_collection
+    const leaf: u32? = root_collection ? request.node : request.outer
 
     const nested = {
         ...active,
@@ -83,7 +84,7 @@ export default function trace(in: Input): Output {
         const child = carried.request
 
         return match {
-            child == null => carried.working,
+            child.isNull => carried.working,
             _ => trace({
                 source: in.source,
                 working: carried.working,
@@ -113,7 +114,7 @@ export default function trace(in: Input): Output {
                     slot: active.slot
                 })
 
-                if (selected != null) {
+                if (selected.isNotNull) {
                     state.working = trace({
                         source: in.source,
                         working: state.working,
@@ -138,7 +139,7 @@ export default function trace(in: Input): Output {
             _ => decodeOptional(rhs)
         }
 
-        if (value == null) {
+        if (value.isNull) {
             return working
         }
 
@@ -199,7 +200,7 @@ export default function trace(in: Input): Output {
             _ => null
         }
 
-        if (fallback == null) {
+        if (fallback.isNull) {
             return arms
         }
 
@@ -223,7 +224,7 @@ export default function trace(in: Input): Output {
     const child = final.request
 
     return match {
-        child == null => final.working,
+        child.isNull => final.working,
         _ => trace({
             source: in.source,
             working: final.working,

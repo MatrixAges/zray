@@ -4,7 +4,7 @@
 
     <Args in={Signature.Request} out={Signature.Output} />
 
-    <If on={$in.resume != null}>
+    <If on={$in.resume.isNotNull}>
         <Call module="signature/resume" in={$in.resume} />
 
         <Return value={$ctx.resume} />
@@ -21,7 +21,7 @@
         )}
     />
 
-    <If on={$ctx.run != null}>
+    <If on={$ctx.run.isNotNull}>
         <Call module="standard" in={$in.writer} />
 
         <Call

@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import binding from "@/ast/context/binding"
@@ -28,7 +27,7 @@ export default function (in: Input): Output {
     const cold = text({
         state: in.context,
         kind: ExpressionsKind.EnumLiteral,
-        value: bytes.fromText(cold_hint)
+        value: cold_hint.bytes
     })
 
     const hint = builtin({
@@ -50,7 +49,7 @@ export default function (in: Input): Output {
 
     const capture = hinted.source.capture
 
-    if (capture == null) {
+    if (capture.isNull) {
         return {
             context: result({
                 state: failure.state,

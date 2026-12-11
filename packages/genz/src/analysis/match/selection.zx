@@ -12,7 +12,7 @@ export default function (in: Input): Output {
         fallback: in.fallback
     })
 
-    if (in.count == 0) {
+    if (in.count.isZero) {
         return {
             ...initial,
             valid: false
@@ -38,9 +38,9 @@ export default function (in: Input): Output {
                 _ => in.values[position + 1]
             }
 
-            state.value = state.value.push(value)[0]
-            state.capture = state.capture.push(null)[0]
-            state.result = state.result.push(result)[0]
+            state.value = state.value.push(value).value
+            state.capture = state.capture.push(null).value
+            state.result = state.result.push(result).value
             state.index += 1
         }
     })

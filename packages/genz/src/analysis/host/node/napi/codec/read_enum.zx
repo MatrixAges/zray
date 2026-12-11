@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import invoke from "@/analysis/host/tree/invoke"
 import binary from "@/ast/context/binary"
 import identifier from "@/ast/context/identifier"
@@ -88,7 +86,7 @@ export default function (in: Input): Output {
     const invalid = text({
         state: lookup.state.ast.context,
         kind: K.ErrorValue,
-        value: bytes.fromText(invalid_enum)
+        value: invalid_enum.bytes
     })
 
     const value_result = binary({

@@ -23,11 +23,11 @@ export default function (in: Input): Output {
             const path = paths[position]
             const owner = partition(path)
 
-            if (owner != null && owner < count) {
+            if (owner.isNotNull && owner < count) {
                 state.members = state.members.push({
                     partition: owner,
                     row: integers.narrow(position)
-                })[0]
+                }).value
             } else if (path == types_file) {
                 state.types = hashes[position]
             } else if (path == signatures_file) {

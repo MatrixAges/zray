@@ -33,7 +33,7 @@ export default function (in: Input): Output {
         state_active: in.state_active,
         selected: in.selected,
         layout_only: in.layout_only,
-        updated: updated != null,
+        updated: updated.isNotNull,
         indices: in.field_indices,
         borrowed: in.borrowed
     })
@@ -55,15 +55,15 @@ export default function (in: Input): Output {
     })
 
     const unbox = (
-        - updated == null
+        - updated.isNull
         - and in.state_active
         - and in.unboxed
         - and !layout.project
-        - and fields.values.length == 1
+        - and fields.values.isSingle
     )
 
     const result = match {
-        updated != null => updated.root,
+        updated.isNotNull => updated.root,
         unbox => fields.values[0],
         _ => objectLiteral({
             writer,
@@ -93,8 +93,8 @@ export default function (in: Input): Output {
     const first: StatementSpan[] = [observed.span]
 
     const parts = match {
-        updated != null => first.concat(updated.parts)[0].push(updated.last)[0],
-        _ => first.concat(fields.spans)[0]
+        updated.isNotNull => first.concat(updated.parts).value.push(updated.last).value,
+        _ => first.concat(fields.spans).value
     }
 
     const span = collectAstSpans([

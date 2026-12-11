@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import { map_type_name } from "@/analysis/types/abi/const"
@@ -66,18 +65,18 @@ export default function (in: Input): Output {
 
     const key_id = identifier({
         state: ret_fallible.state.context,
-        name: bytes.fromText("key")
+        name: "key".bytes
     })
 
     const excl_id = identifier({
         state: key_id.state,
-        name: bytes.fromText("exclusive")
+        name: "exclusive".bytes
     })
 
     const self_inner = field({
         state: excl_id.state,
         target: symbols.self_id,
-        name: bytes.fromText("inner")
+        name: "inner".bytes
     })
 
     const base_state: State = {

@@ -57,19 +57,19 @@ export default function (in: Input): Output {
     const costs: u64[] = []
     const root = bodyRoot(address)
 
-    const root_id: u64 = root == null ? 0 : root
+    const root_id: u64 = root.isNull ? 0 : root
 
     const tail = frame({
         op: InlineOp.BlockStart,
         mapping: 0,
-        id: root == null ? 0 : root_id + 1
+        id: root.isNull ? 0 : root_id + 1
     })
 
     const scheduled = loop({
-        frames: frames.push(tail)[0],
+        frames: frames.push(tail).value,
         remaining: expressions.kinds.length
     }, {
-        while: current => current.remaining != 0,
+        while: current => current.remaining.isNotZero,
         next: current => {
             current.remaining -= 1
             current.frames = current.frames
@@ -79,14 +79,14 @@ export default function (in: Input): Output {
                         mapping: 0,
                         id: 0
                     })
-                )[0]
+                ).value
                 .push(
                     frame({
                         op: InlineOp.Map,
                         mapping: 0,
                         id: current.remaining
                     })
-                )[0]
+                ).value
         },
         return: state => state.frames
     })
@@ -108,7 +108,7 @@ export default function (in: Input): Output {
         depth: 0,
         failed: false,
         mappings,
-        ids: expressions.kinds.map(kind => 0)[0],
+        ids: expressions.kinds.map(kind => 0).value,
         frames: scheduled,
         stack,
         pool

@@ -37,7 +37,7 @@ export default function (in: Input): Output {
     const empty_updates: Alias[] = []
     const empty_restore: Alias[] = []
 
-    if (source.matching == null || count == 0) {
+    if (source.matching.isNull || count.isZero) {
         return {
             borrowed: [],
             alias_sources: [],
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
             const sym = decodeOptional(symbols[pos])
             const kind = kinds[values[pos]]
 
-            if (sym != null && kind == ExpressionKind.Reference) {
+            if (sym.isNotNull && kind == ExpressionKind.Reference) {
                 state.found = true
             }
 
@@ -84,7 +84,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < source.names.length,
         next: state => {
-            state.items = state.items.push(source.names[state.index])[0]
+            state.items = state.items.push(source.names[state.index]).value
             state.index += 1
         },
         return: state => state.items
@@ -118,30 +118,30 @@ export default function (in: Input): Output {
                     source: picked.source,
                     name: prev_name,
                     borrowed: picked.prev_borrowed
-                })[0]
+                }).value
                 state.updates = state.updates.push({
                     symbol: picked.symbol,
                     source: picked.source,
                     name: target_name,
                     borrowed: picked.next_borrowed
-                })[0]
+                }).value
                 state.names[picked.sym_idx] = target_name
 
                 if (picked.sym_idx < state.borrowed_symbols.length) {
                     state.borrowed_symbols[picked.sym_idx] = picked.next_borrowed
                 }
 
-                state.borrowed = state.borrowed.push(true)[0]
-                state.alias_sources = state.alias_sources.push(picked.source)[0]
+                state.borrowed = state.borrowed.push(true).value
+                state.alias_sources = state.alias_sources.push(picked.source).value
             } else {
-                state.borrowed = state.borrowed.push(false)[0]
-                state.alias_sources = state.alias_sources.push(null)[0]
+                state.borrowed = state.borrowed.push(false).value
+                state.alias_sources = state.alias_sources.push(null).value
             }
 
             state.index += 1
         },
         return: state => {
-            const has_updates = state.updates.length != 0
+            const has_updates = state.updates.isNotEmpty
 
             return {
                 borrowed: match {
@@ -153,7 +153,7 @@ export default function (in: Input): Output {
                     _ => []
                 },
                 updates: state.updates,
-                restore: state.restore.reverse()[0]
+                restore: state.restore.reverse().value
             }
         }
     })

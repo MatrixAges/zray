@@ -24,7 +24,7 @@ export default function (in: Input): Output {
     if (lookup({
         ...source.cache.omit("values"),
         key: target
-    }) != null) {
+    }).isNotNull) {
         return null
     }
 
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
         row: first,
         result
     }, {
-        while: state => state.result == null && state.row < end,
+        while: state => state.result.isNull && state.row < end,
         next: state => {
             if (table.extra[state.row] == index) {
                 state.result = table.extra[state.row + count]

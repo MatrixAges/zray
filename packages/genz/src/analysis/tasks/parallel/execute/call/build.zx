@@ -42,7 +42,7 @@ export default function (in: Input): Output {
     }
 
     const expr_id: u32? = match {
-        call.operation == null && call.local == null => in.target_id ?? eval.id,
+        call.operation.isNull && call.local.isNull => in.target_id ?? eval.id,
         _ => null
     }
 
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
     }
 
     const resume: CallResume? = match {
-        in.plan != null && in.receipt != null => {
+        in.plan.isNotNull && in.receipt.isNotNull => {
             plan: in.plan,
             receipt: in.receipt
         },

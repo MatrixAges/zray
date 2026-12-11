@@ -17,13 +17,13 @@ export default function (in: Input): Output {
         stack,
         valid: true
     }, {
-        while: current => current.valid && current.stack.length != 0,
+        while: current => current.valid && current.stack.isNotEmpty,
         next: current => {
             const id = current.stack[current.stack.length - 1]
             const index: u64 = id
             const kind = current.types.kinds[index]
 
-            current.stack = current.stack.pop()[0]
+            current.stack = current.stack.pop().value
 
             if (kind == 2 || kind == 3) {
                 current.valid = product({
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
                                         members.types.field_types[members.position],
                                     _ => members.types.children[members.position]
                                 }
-                            )[0]
+                            ).value
                         members.position += 1
                     },
                     return: state => state.stack

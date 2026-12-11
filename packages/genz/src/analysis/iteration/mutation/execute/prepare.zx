@@ -25,7 +25,7 @@ export default function (in: Input): Output {
         _ => extraSecond(expressions, row)
     }
 
-    if (value == null) {
+    if (value.isNull) {
         return {
             request: {
                 cursor,
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
         _ => Mode.Pop
     }
 
-    if (cursor.target == null && mode != Mode.Pop) {
+    if (cursor.target.isNull && mode != Mode.Pop) {
         const child = match mode {
             Mode.Update => expressions.extra[expressions.lhs[row]],
             _ => expressions.extra[(
@@ -86,7 +86,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (mode == Mode.Update && cursor.index == null) {
+    if (mode == Mode.Update && cursor.index.isNull) {
         return {
             request: {
                 cursor: {
@@ -129,7 +129,7 @@ export default function (in: Input): Output {
             target: cursor.target ?? bound,
             index: cursor.index ?? blank,
             value: mode == Mode.Pop ? blank : bound,
-            detached: source.store_backed.length != 0 &&
+            detached: source.store_backed.isNotEmpty &&
                 source.store_backed[target_id],
             list_layout,
             result_layout,

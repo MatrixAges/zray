@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import call from "@/ast/context/call"
 import standard from "@/ast/context/standard_field"
 import text from "@/ast/context/text"
@@ -36,7 +34,7 @@ export default function (in: Input): Output {
     const expected = text({
         state: path.state,
         kind: K.String,
-        value: bytes.fromText(continue_value)
+        value: continue_value.bytes
     })
 
     const matches = call({
@@ -84,7 +82,7 @@ export default function (in: Input): Output {
                     state: assigned
                 },
                 condition: in.expect,
-                capture: bytes.fromText(expect_name)
+                capture: expect_name.bytes
             })
         }
     }

@@ -15,7 +15,7 @@ export default function (in: Input): Output {
         while: state => state.row < in.callees.length,
         next: state => {
             state.end += in.callees[state.row].length
-            state.starts = state.starts.push(state.end)[0]
+            state.starts = state.starts.push(state.end).value
             state.row += 1
         },
         return: state => state.starts

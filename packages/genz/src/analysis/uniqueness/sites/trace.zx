@@ -81,10 +81,10 @@ export default function (in: Input): Output {
         fork_region_count: in.fork_region_count,
         node_heads: in.node_heads.with(start, zero_u32),
         node_pops: in.node_pops,
-        heap: in.heap.push(in.node)[0],
-        pending_frames: in.pending_frames.push(initial_frame)[0],
-        pending_next: in.pending_next.push(max_u32)[0],
-        touched: in.touched.push(in.node)[0],
+        heap: in.heap.push(in.node).value,
+        pending_frames: in.pending_frames.push(initial_frame).value,
+        pending_next: in.pending_next.push(max_u32).value,
+        touched: in.touched.push(in.node).value,
         work_arms: in.work_arms,
         queue_ready: false,
         queue_target: zero_u32,
@@ -104,7 +104,7 @@ export default function (in: Input): Output {
             const q = c.queue_ready || c.bind_end > c.bind_first
             const e = c.edge_cursor < c.edge_end || c.batch_idx < c.batch.length
 
-            return q || e || c.heap.length != 0
+            return q || e || c.heap.isNotEmpty
         },
         next: c => {
             if (c.queue_ready) {
@@ -115,13 +115,13 @@ export default function (in: Input): Output {
                     const entry_idx = integers.narrow(c.pending_frames.length)
                     const old_head = c.node_heads[t_idx]
 
-                    c.pending_frames = c.pending_frames.push(c.queue_frame)[0]
-                    c.pending_next = c.pending_next.push(old_head)[0]
+                    c.pending_frames = c.pending_frames.push(c.queue_frame).value
+                    c.pending_next = c.pending_next.push(old_head).value
                     c.node_heads[t_idx] = entry_idx
 
                     if (old_head == max_u32) {
-                        if (c.node_pops[t_idx] == 0) {
-                            c.touched = c.touched.push(c.queue_target)[0]
+                        if (c.node_pops[t_idx].isZero) {
+                            c.touched = c.touched.push(c.queue_target).value
                         }
 
                         c.heap = heapPush({

@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import text from "@/ast/context/text"
 import open from "@/ast/statements/builder/open"
 import { ExpressionsKind } from "@/printer/model/expressions"
@@ -25,7 +23,7 @@ export default function (in: Input): Output {
     const both = text({
         state: in.context,
         kind: ExpressionsKind.EnumLiteral,
-        value: bytes.fromText(both_name)
+        value: both_name.bytes
     })
 
     const shutdown = call({

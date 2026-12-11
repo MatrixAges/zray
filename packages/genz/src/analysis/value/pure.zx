@@ -27,12 +27,12 @@ export default function (in: Input): Output {
             const functions = current.program.functions
 
             const supported = match {
-                functions.externals[index] != null => boundary({
+                functions.externals[index].isNotNull => boundary({
                     program: current.program,
                     position: index,
                     borrowed: false
                 }),
-                _ => functions.stores[index].paths.length == 0 &&
+                _ => functions.stores[index].paths.isEmpty &&
                     !parallel({
                         control: functions.control[index],
                         root: functions.roots[index]
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
                     })
             }
 
-            current.pure = current.pure.push(supported)[0]
+            current.pure = current.pure.push(supported).value
             current.index += 1
         },
         return: current => current.pure

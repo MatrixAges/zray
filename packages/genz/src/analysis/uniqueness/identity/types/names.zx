@@ -21,15 +21,13 @@ export default function (in: Input): Output {
             next: state => {
                 state.parts = state.parts.push(
                     frame(
-                        bytes.fromText(
-                            in.values[in.first + state.index]
-                        )
+                        in.values[in.first + state.index].bytes
                     )
-                )[0]
+                ).value
                 state.index += 1
             }
         }
     )
 
-    return bytes.join(bytes.fromText(""), parts)
+    return bytes.join("".bytes, parts)
 }

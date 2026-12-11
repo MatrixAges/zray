@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import address from "@/ast/context/address"
@@ -27,13 +26,13 @@ export default function (in: Input): Output {
     const hdr_name = text({
         state: in.context,
         kind: K.String,
-        value: bytes.fromText(content_type_name)
+        value: content_type_name.bytes
     })
 
     const hdr_val = text({
         state: hdr_name.state,
         kind: K.String,
-        value: bytes.fromText(json_media_type)
+        value: json_media_type.bytes
     })
 
     const hdr_first =
@@ -41,14 +40,14 @@ export default function (in: Input): Output {
 
     const f_name = append({
         table: in.fields,
-        name: bytes.fromText(header_name),
+        name: header_name.bytes,
         value: hdr_name.id,
         comptime_parameter: false
     })
 
     const f_val = append({
         table: f_name,
-        name: bytes.fromText(header_value_name),
+        name: header_value_name.bytes,
         value: hdr_val.id,
         comptime_parameter: false
     })
@@ -72,7 +71,7 @@ export default function (in: Input): Output {
     const ok_lit = text({
         state: headers_ref.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText(ok_name)
+        value: ok_name.bytes
     })
 
     const req_ka = member({
@@ -89,21 +88,21 @@ export default function (in: Input): Output {
 
     const o1 = append({
         table: f_val,
-        name: bytes.fromText(status_name),
+        name: status_name.bytes,
         value: ok_lit.id,
         comptime_parameter: false
     })
 
     const o2 = append({
         table: o1,
-        name: bytes.fromText(keep_alive_name),
+        name: keep_alive_name.bytes,
         value: req_ka.id,
         comptime_parameter: false
     })
 
     const o3 = append({
         table: o2,
-        name: bytes.fromText(extra_headers_name),
+        name: extra_headers_name.bytes,
         value: headers_ref.id,
         comptime_parameter: false
     })
@@ -119,7 +118,7 @@ export default function (in: Input): Output {
 
     const fields = append({
         table: o3,
-        name: bytes.fromText(respond_options_name),
+        name: respond_options_name.bytes,
         value: respond_opts.id,
         comptime_parameter: false
     })

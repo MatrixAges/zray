@@ -26,11 +26,11 @@ export default function (in: Input): Output {
             const row = state.row
             const id = in.types[row]
             const base = match {
-                row == 0 && mode != Mode.Leaves => in.root,
+                row.isZero && mode != Mode.Leaves => in.root,
                 mode == Mode.Input => iterationType([
                     frame,
                     id,
-                    active_children != null
+                    active_children.isNotNull
                 ]),
                 mode == Mode.Leaves => lowerType([
                     frame,
@@ -56,13 +56,13 @@ export default function (in: Input): Output {
                 _ => base
             }
 
-            state.layouts = state.layouts.push(layout)[0]
+            state.layouts = state.layouts.push(layout).value
 
             if (with_operands) {
                 const value = match mode {
                     Mode.Input => match in.operations[row] {
                         Operation.Buffer => match {
-                            active_children != null => host.materializeType(
+                            active_children.isNotNull => host.materializeType(
                                 frame,
                                 active_children[id],
                                 StoredType.ActiveIterationType
@@ -91,7 +91,7 @@ export default function (in: Input): Output {
                     }
                 }
 
-                state.operands = state.operands.push(value)[0]
+                state.operands = state.operands.push(value).value
             }
 
             state.row += 1

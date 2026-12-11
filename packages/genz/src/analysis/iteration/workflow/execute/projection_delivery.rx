@@ -10,7 +10,7 @@
         <Case value={Result.DispatchKind.Work}>
             <Call fn="../../result/apply/unwrap_work" in={$in.result} />
 
-            <If on={$ctx.unwrap_work != null}>
+            <If on={$ctx.unwrap_work.isNotNull}>
                 <Call
                     fn="await_projection_outcome"
                     in={[
@@ -26,7 +26,7 @@
         <Case value={Result.DispatchKind.Applied}>
             <Call fn="../../result/apply/unwrap_applied" in={$in.result} />
 
-            <If on={$ctx.unwrap_applied != null}>
+            <If on={$ctx.unwrap_applied.isNotNull}>
                 <Call fn="destination/kind" in={$in.destination} />
 
                 <Switch on={$ctx.kind}>
@@ -39,7 +39,7 @@
                             ]}
                         />
 
-                        <If on={$ctx.unwrap_guard != null}>
+                        <If on={$ctx.unwrap_guard.isNotNull}>
                             <Call
                                 module="guard_projected"
                                 in={[
@@ -61,7 +61,7 @@
                             ]}
                         />
 
-                        <If on={$ctx.unwrap_finish != null}>
+                        <If on={$ctx.unwrap_finish.isNotNull}>
                             <Call fn="../../transfer/history/empty" in={{}} />
 
                             <Call
@@ -104,7 +104,7 @@
                             ]}
                         />
 
-                        <If on={$ctx.unwrap_skipped != null}>
+                        <If on={$ctx.unwrap_skipped.isNotNull}>
                             <Call
                                 fn="result_input"
                                 in={[

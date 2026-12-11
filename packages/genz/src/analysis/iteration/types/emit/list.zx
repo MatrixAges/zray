@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import call from "@/ast/expressions/call"
 import field from "@/ast/expressions/field"
 import identifier from "@/ast/expressions/identifier"
@@ -26,14 +24,14 @@ export default function (in: Input): Output {
     const root = identifier({
         table: in.expressions,
         base: in.source.expression_base,
-        name: bytes.fromText(standard_name)
+        name: standard_name.bytes
     })
 
     const member = field({
         table: root.table,
         base: in.source.expression_base,
         target: root.id,
-        name: bytes.fromText(array_list)
+        name: array_list.bytes
     })
 
     const owner = call({
@@ -85,7 +83,7 @@ export default function (in: Input): Output {
 
     const owner_fields = appendField({
         table: owned.state.fields,
-        name: bytes.fromText(owner_field),
+        name: owner_field.bytes,
         value: pointer.id,
         default_value: null,
         comptime_parameter: false
@@ -93,7 +91,7 @@ export default function (in: Input): Output {
 
     const item_fields = appendField({
         table: owner_fields,
-        name: bytes.fromText(items_field),
+        name: items_field.bytes,
         value: items.id,
         default_value: null,
         comptime_parameter: false
@@ -101,7 +99,7 @@ export default function (in: Input): Output {
 
     const fields = appendField({
         table: item_fields,
-        name: bytes.fromText(owned_field),
+        name: owned_field.bytes,
         value: owned.id,
         default_value: null,
         comptime_parameter: false

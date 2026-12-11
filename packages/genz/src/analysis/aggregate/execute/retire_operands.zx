@@ -46,7 +46,7 @@ export default function (in: Input): Output {
                 state.tags = next.tags
                 state.offsets = next.offsets
                 state.valid = next.valid
-                state.discard = state.discard.push(references[index])[0]
+                state.discard = state.discard.push(references[index]).value
             }
 
             state.index += 1
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
         return: state => state.omit("index")
     })
 
-    if (retired.tags.length == 0) {
+    if (retired.tags.isEmpty) {
         return {
             valid: retired.valid,
             rows: null

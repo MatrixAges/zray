@@ -9,7 +9,7 @@ import type { Work as Input, Work as Output } from "./model"
 
 export default function (in: Input): Output {
     return loop(in, {
-        while: state => state.pending.length != 0,
+        while: state => state.pending.isNotEmpty,
         next: state => {
             const id = state.pending[state.pending.length - 1]
             const marked = insert({
@@ -17,7 +17,7 @@ export default function (in: Input): Output {
                 key: id
             })
 
-            state.pending = state.pending.pop()[0]
+            state.pending = state.pending.pop().value
             state.seen = marked.index
 
             if (!marked.found) {

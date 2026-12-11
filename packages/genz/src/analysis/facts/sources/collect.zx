@@ -56,7 +56,7 @@ export default function (in: Input): Output {
         while: state => state.index < in.functions.input_types.length,
         next: state => {
             const proven = match {
-                in.functions.externals[state.index] == null => prove({
+                in.functions.externals[state.index].isNull => prove({
                     expressions: in.functions.expressions[state.index],
                     control: in.functions.control[state.index],
                     root: in.functions.roots[state.index]
@@ -72,10 +72,10 @@ export default function (in: Input): Output {
 
             const row = finish(walk(started))
 
-            state.bits = state.bits.push(row.bits)[0]
-            state.names = state.names.push(row.names)[0]
-            state.unknown = state.unknown.push(row.unknown)[0]
-            state.callees = state.callees.push(row.callees)[0]
+            state.bits = state.bits.push(row.bits).value
+            state.names = state.names.push(row.names).value
+            state.unknown = state.unknown.push(row.unknown).value
+            state.callees = state.callees.push(row.callees).value
             state.index += 1
         },
         return: state => {

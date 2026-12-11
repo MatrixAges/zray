@@ -5,7 +5,7 @@ export type Input = u64
 export type Output = u64[]
 
 export default function (in: Input): Output {
-    if (in == 0) {
+    if (in.isZero) {
         return []
     }
 
@@ -16,9 +16,9 @@ export default function (in: Input): Output {
         values: empty,
         remaining: (in + bits_per_word - 1) / bits_per_word
     }, {
-        while: state => state.remaining != 0,
+        while: state => state.remaining.isNotZero,
         next: state => {
-            state.values = state.values.push(zero)[0]
+            state.values = state.values.push(zero).value
             state.remaining -= 1
         },
         return: state => state.values

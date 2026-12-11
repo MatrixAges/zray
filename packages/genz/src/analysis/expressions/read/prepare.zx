@@ -12,7 +12,7 @@ export default function (in: Input): Output {
     const row: u64 = in.row
     const type_id = expressions.types[row]
     const bounds = in.proven_bounds
-    const in_range = bounds != null && row < bounds.length
+    const in_range = bounds.isNotNull && row < bounds.length
     const proven = in_range && bounds[row]
 
     const operand = action == ReadAction.Empty ? 0 : expressions.lhs[row]

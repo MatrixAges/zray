@@ -10,7 +10,7 @@
         <Case value={Facade.Op.AbiDefinitions}>
             <Call fn="analysis_tagged/types/unwrap_abi_definitions" in={$in} />
 
-            <If on={$ctx.unwrap_abi_definitions != null}>
+            <If on={$ctx.unwrap_abi_definitions.isNotNull}>
                 <Call
                     module="../types/definitions/build"
                     in={$ctx.unwrap_abi_definitions}
@@ -25,7 +25,7 @@
         <Case value={Facade.Op.AbiTypeNames}>
             <Call fn="analysis_tagged/types/unwrap_abi_type_names" in={$in} />
 
-            <If on={$ctx.unwrap_abi_type_names != null}>
+            <If on={$ctx.unwrap_abi_type_names.isNotNull}>
                 <Call
                     module="../abi/names/build"
                     in={$ctx.unwrap_abi_type_names}
@@ -40,7 +40,7 @@
         <Case value={Facade.Op.AbiView}>
             <Call fn="analysis_tagged/types/unwrap_abi_view" in={$in} />
 
-            <If on={$ctx.unwrap_abi_view != null}>
+            <If on={$ctx.unwrap_abi_view.isNotNull}>
                 <Call module="../abi/view/build" in={$ctx.unwrap_abi_view} />
 
                 <Call fn="analysis_tagged/types/wrap_abi_view" />

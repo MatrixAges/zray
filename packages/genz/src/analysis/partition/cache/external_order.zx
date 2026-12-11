@@ -20,11 +20,11 @@ export default function (in: Input): Output {
         (left, right) => match {
             left.path == right.path => sort_equal,
             bytes.lessThan(
-                bytes.fromText(left.path),
-                bytes.fromText(right.path)
+                left.path.bytes,
+                right.path.bytes
             ) =>
                 sort_less,
             _ => sort_greater
         }
-    )[0]
+    ).value
 }

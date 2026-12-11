@@ -14,7 +14,7 @@
             }}
         />
 
-        <If on={$ctx.thread_plan != null && $in.receipt == null}>
+        <If on={$ctx.thread_plan.isNotNull && $in.receipt.isNull}>
             <Return
                 value={{
                     work: {
@@ -29,8 +29,8 @@
             in={{
                 context: $in.statement.context,
                 object:
-                    $ctx.thread_plan != null && $ctx.thread_plan.thread_return == true,
-                value: $in.receipt == null ? null : $in.receipt.expression
+                    $ctx.thread_plan.isNotNull && $ctx.thread_plan.thread_return == true,
+                value: $in.receipt.isNull ? null : $in.receipt.expression
             }}
         />
 
@@ -43,7 +43,7 @@
 
     <Call fn="sparse_source" in={$in.statement} />
 
-    <If on={$ctx.sparse_source != null}>
+    <If on={$ctx.sparse_source.isNotNull}>
         <Call
             module="sparse_return"
             in={{
@@ -52,14 +52,14 @@
                 result: $ctx.result_source.source,
                 fallthrough: false,
                 pending: $in.sparse,
-                value: $in.receipt == null ? null : $in.receipt.expression
+                value: $in.receipt.isNull ? null : $in.receipt.expression
             }}
         />
 
         <Return value={$ctx.sparse_return} />
     </If>
 
-    <If on={$in.receipt == null && $ctx.result_source.candidate != null}>
+    <If on={$in.receipt.isNull && $ctx.result_source.candidate.isNotNull}>
         <Return
             value={{
                 work: {
@@ -74,8 +74,8 @@
         />
     </If>
 
-    <If on={$in.receipt != null}>
-        <If on={$in.receipt.consumer != null}>
+    <If on={$in.receipt.isNotNull}>
+        <If on={$in.receipt.consumer.isNotNull}>
             <Call
                 fn="lower_result"
                 in={{
@@ -93,7 +93,7 @@
             />
         </If>
 
-        <If on={$in.receipt.expression != null}>
+        <If on={$in.receipt.expression.isNotNull}>
             <Call
                 fn="lower_result"
                 in={{
@@ -112,7 +112,7 @@
         </If>
     </If>
 
-    <If on={$ctx.result_source.source != null}>
+    <If on={$ctx.result_source.source.isNotNull}>
         <Return
             value={{
                 work: {

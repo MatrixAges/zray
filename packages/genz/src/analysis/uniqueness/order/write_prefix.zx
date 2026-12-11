@@ -31,7 +31,7 @@ export default function (in: Input): Output {
             ) {
                 const callee: u64 = expressions.extra[expressions.lhs[row]]
 
-                if (expressions.rhs[row] != 0 || externals[callee] != null) {
+                if (expressions.rhs[row].isNotZero || externals[callee].isNotNull) {
                     const value: u64 = done
 
                     if (!state.has_blocking || value > state.max_finish) {
@@ -56,8 +56,8 @@ export default function (in: Input): Output {
 
     const limit = summary.max_finish + 1
     const zero: u32 = 0
-    const initial_counts: u32[] = bytes.repeat(limit + 1, 0).map(byte => zero)[0]
-    const initial_max_time: u32[] = bytes.repeat(limit, 0).map(byte => zero)[0]
+    const initial_counts: u32[] = bytes.repeat(limit + 1, 0).map(byte => zero).value
+    const initial_max_time: u32[] = bytes.repeat(limit, 0).map(byte => zero).value
 
     const populated = loop({
         row: 0,
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
             ) {
                 const callee: u64 = expressions.extra[expressions.lhs[row]]
 
-                if (expressions.rhs[row] != 0 || externals[callee] != null) {
+                if (expressions.rhs[row].isNotZero || externals[callee].isNotNull) {
                     const bucket: u64 = done
 
                     state.counts[bucket + 1] += 1

@@ -34,7 +34,7 @@ export default function (in: Input): Output {
     )
 
     if (sequence_kind) {
-        if (table.rhs[payload] == 0) {
+        if (table.rhs[payload].isZero) {
             return batch({})
         }
 
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
         const eval_count = table.extra[table.lhs[payload]]
 
         const fields: Frame? = match {
-            field_count == 0 => null,
+            field_count.isZero => null,
             _ => push({
                 action: Action.Range,
                 first: in.id,
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
         }
 
         const evaluations: Frame? = match {
-            eval_count == 0 => null,
+            eval_count.isZero => null,
             _ => push({
                 action: Action.Range,
                 first: in.id,
@@ -111,7 +111,7 @@ export default function (in: Input): Output {
         }
 
         const arguments: Frame? = match {
-            table.rhs[payload] == 0 => null,
+            table.rhs[payload].isZero => null,
             _ => push({
                 action: Action.Range,
                 first: in.id,

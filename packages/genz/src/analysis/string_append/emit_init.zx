@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import assignment from "../../ast/context/assignment"
 import boolean from "../../ast/context/boolean"
 import call from "../../ast/context/call"
@@ -69,13 +67,13 @@ export default function (in: Input): Output {
 
     const state_ident = identifier({
         state: slice_ctor.state,
-        name: bytes.fromText(in.state_name)
+        name: in.state_name.bytes
     })
 
     const state_field = field({
         state: state_ident.state,
         target: state_ident.id,
-        name: bytes.fromText(in.field_name)
+        name: in.field_name.bytes
     })
 
     const zero = integer({

@@ -21,20 +21,20 @@ export default function (in: Input): Output {
     const value = request.layouts[index]
     const selected = request.consumer
 
-    const scalar_result = selected != null && scalar({
+    const scalar_result = selected.isNotNull && scalar({
         kinds: request.types.kinds,
         first: request.types.first,
         type_id: request.expressions.types[selected.result]
     })
 
-    const projected = selected != null && projection([
+    const projected = selected.isNotNull && projection([
         request.expressions,
         selected.symbol,
         selected.result
     ])
 
     const buffer_candidate = row < request.flags.length &&
-        (request.flags[row] / buffered_flag) % flag_radix != 0
+        ((request.flags[row] / buffered_flag) % flag_radix).isNotZero
 
     return {
         ...request.omit(
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
         facts: {
             mode: request.mode,
             state_active: request.state_active,
-            consumer: selected != null,
+            consumer: selected.isNotNull,
             projected_output,
             flat: layoutQuery({
                 value,

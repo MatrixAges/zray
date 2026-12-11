@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import assignment from "@/ast/context/assignment"
 import binary from "@/ast/context/binary"
 import expressionStatement from "@/ast/context/expression_statement"
@@ -35,13 +33,13 @@ export default function (in: Input): Output {
 
     const arr_idx = identifier({
         state: in.state.context,
-        name: bytes.fromText("arr_i")
+        name: "arr_i".bytes
     })
 
     const arr_len = field({
         state: arr_idx.state,
         target: in.key_id,
-        name: bytes.fromText("len")
+        name: "len".bytes
     })
 
     const arr_elem = subscript({
@@ -114,7 +112,7 @@ export default function (in: Input): Output {
 
     const ay1 = variable({
         state: s_arr_yes_pre.context,
-        name: bytes.fromText("arr_i"),
+        name: "arr_i".bytes,
         type_expr: syms.usize_prim,
         value: syms.zero
     })

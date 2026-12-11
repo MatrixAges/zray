@@ -25,7 +25,7 @@ export type Output = Dispatch
 export default function (in: Input): Output {
     const { cursor, value, capture_unused } = in
 
-    if (cursor.value != null) {
+    if (cursor.value.isNotNull) {
         return {
             expression: emitValue({
                 cursor: cursor.value,
@@ -38,14 +38,14 @@ export default function (in: Input): Output {
 
     const active = cursor.match_cursor
 
-    if (active == null) {
+    if (active.isNull) {
         return {
             uses_context: false,
             uses_io: false
         }
     }
 
-    if (active.subject == null) {
+    if (active.subject.isNull) {
         const subject = value
 
         const next_cursor: MatchCursor = {
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
             subject
         }
 
-        if (active.results.length > 0) {
+        if (active.results.isNotEmpty) {
             return {
                 pending: PendingState.TaggedUnion({
                     match_cursor: next_cursor
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (active.fallback != null) {
+        if (active.fallback.isNotNull) {
             return {
                 pending: PendingState.TaggedUnion({
                     match_cursor: next_cursor
@@ -103,12 +103,12 @@ export default function (in: Input): Output {
         const symbol = active.symbols[active.arm_index]
 
         const capture: u8[]? = match {
-            symbol == null => null,
+            symbol.isNull => null,
             _ => active.names[symbol]
         }
 
         const wrapped: u32 = match {
-            capture != null && capture_unused => emitDiscard({
+            capture.isNotNull && capture_unused => emitDiscard({
                 frame: active.frame,
                 writer: active.writer,
                 name: capture,
@@ -138,9 +138,9 @@ export default function (in: Input): Output {
         ])
 
         const next_index = active.arm_index + 1
-        const next_values = active.arm_values.push(enum_id)[0]
-        const next_captures = active.arm_captures.push(capture)[0]
-        const next_results = active.arm_results.push(wrapped)[0]
+        const next_values = active.arm_values.push(enum_id).value
+        const next_captures = active.arm_captures.push(capture).value
+        const next_results = active.arm_results.push(wrapped).value
 
         const next_cursor: MatchCursor = {
             ...active,
@@ -167,7 +167,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (active.fallback != null) {
+        if (active.fallback.isNotNull) {
             return {
                 pending: PendingState.TaggedUnion({
                     match_cursor: next_cursor
@@ -200,9 +200,9 @@ export default function (in: Input): Output {
         expression: emitSelection({
             writer: active.writer,
             subject: active.subject,
-            values: active.arm_values.push(null)[0],
-            captures: active.arm_captures.push(null)[0],
-            results: active.arm_results.push(value)[0]
+            values: active.arm_values.push(null).value,
+            captures: active.arm_captures.push(null).value,
+            results: active.arm_results.push(value).value
         }),
         uses_context: false,
         uses_io: false

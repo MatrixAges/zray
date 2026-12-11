@@ -40,13 +40,13 @@ export default function (in: Input): Output {
                 value: state.value
             })
 
-            if (edit == null) {
+            if (edit.isNull) {
                 state.running = false
             } else {
                 state.changes = state.changes.push({
                     replacement: edit.value,
                     index: edit.index
-                })[0]
+                }).value
                 state.value = edit.target
             }
         }
@@ -59,16 +59,16 @@ export default function (in: Input): Output {
         field: in.field
     })
 
-    if (source == null || inputPath({
+    if (source.isNull || inputPath({
         table,
         value: source
-    }) == null) {
+    }).isNull) {
         return null
     }
 
     const list: u64 = table.types[chain.value]
 
-    if (types.kinds[list] != kind_list || chain.changes.length == 0) {
+    if (types.kinds[list] != kind_list || chain.changes.isEmpty) {
         return null
     }
 

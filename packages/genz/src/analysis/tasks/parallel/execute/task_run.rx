@@ -3,11 +3,11 @@
 
     <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
 
-    <If on={$in.task_start != null}>
-        <If on={$in.resume != null && $in.resume.state.pending != null}>
+    <If on={$in.task_start.isNotNull}>
+        <If on={$in.resume.isNotNull && $in.resume.state.pending.isNotNull}>
             <Call fn="pending/get_task" in={$in.resume.state.pending} />
 
-            <If on={$ctx.get_task != null}>
+            <If on={$ctx.get_task.isNotNull}>
                 <Call
                     fn="task_in"
                     in={{

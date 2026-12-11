@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import binary from "@/ast/context/binary"
@@ -100,55 +99,55 @@ export default function (in: Input): Output {
     const selected_label_0 = text({
         state: float_supported.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText(void_tag)
+        value: void_tag.bytes
     })
 
     const selected_arm_0 = {
-        value: in.arms.value.push(selected_label_0.id)[0],
-        capture: in.arms.capture.push(null)[0],
-        result: in.arms.result.push(yes.id)[0]
+        value: in.arms.value.push(selected_label_0.id).value,
+        capture: in.arms.capture.push(null).value,
+        result: in.arms.result.push(yes.id).value
     }
 
     const selected_label_1 = text({
         state: selected_label_0.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText(bool_tag)
+        value: bool_tag.bytes
     })
 
     const selected_arm_1 = {
-        value: selected_arm_0.value.push(selected_label_1.id)[0],
-        capture: selected_arm_0.capture.push(null)[0],
-        result: selected_arm_0.result.push(yes.id)[0]
+        value: selected_arm_0.value.push(selected_label_1.id).value,
+        capture: selected_arm_0.capture.push(null).value,
+        result: selected_arm_0.result.push(yes.id).value
     }
 
     const selected_label_2 = text({
         state: selected_label_1.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText(int_tag)
+        value: int_tag.bytes
     })
 
     const selected_arm_2 = {
-        value: selected_arm_1.value.push(selected_label_2.id)[0],
-        capture: selected_arm_1.capture.push(bytes.fromText(value_name))[0],
-        result: selected_arm_1.result.push(int_supported.id)[0]
+        value: selected_arm_1.value.push(selected_label_2.id).value,
+        capture: selected_arm_1.capture.push(value_name.bytes).value,
+        result: selected_arm_1.result.push(int_supported.id).value
     }
 
     const selected_label_3 = text({
         state: selected_label_2.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText(float_tag)
+        value: float_tag.bytes
     })
 
     const selected_arm_3 = {
-        value: selected_arm_2.value.push(selected_label_3.id)[0],
-        capture: selected_arm_2.capture.push(bytes.fromText(value_name))[0],
-        result: selected_arm_2.result.push(float_supported.id)[0]
+        value: selected_arm_2.value.push(selected_label_3.id).value,
+        capture: selected_arm_2.capture.push(value_name.bytes).value,
+        result: selected_arm_2.result.push(float_supported.id).value
     }
 
     const selected_arm_4 = {
-        value: selected_arm_3.value.push(null)[0],
-        capture: selected_arm_3.capture.push(null)[0],
-        result: selected_arm_3.result.push(no.id)[0]
+        value: selected_arm_3.value.push(null).value,
+        capture: selected_arm_3.capture.push(null).value,
+        result: selected_arm_3.result.push(no.id).value
     }
 
     const selected_info = builtin({

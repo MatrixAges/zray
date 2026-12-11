@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import assignment from "@/ast/context/assignment"
 import block from "@/ast/context/block"
 import call from "@/ast/context/call"
@@ -16,19 +14,19 @@ export default function (in: Input): Output {
     const items = field({
         state: in.context,
         target: in.values.owner,
-        name: bytes.fromText(items_field)
+        name: items_field.bytes
     })
 
     const owner_length = field({
         state: items.state,
         target: items.id,
-        name: bytes.fromText(length_member)
+        name: length_member.bytes
     })
 
     const length = field({
         state: owner_length.state,
         target: in.values.items,
-        name: bytes.fromText(length_member)
+        name: length_member.bytes
     })
 
     const synced = assignment({
@@ -40,7 +38,7 @@ export default function (in: Input): Output {
     const target = field({
         state: synced,
         target: in.values.owner,
-        name: bytes.fromText(transfer_member)
+        name: transfer_member.bytes
     })
 
     const transferred = call({

@@ -11,12 +11,12 @@ export default function (in: Input): Output {
     return {
         ...cursor,
         bindings: {
-            names: bindings.names.push(operand.name)[0],
-            values: bindings.values.push(operand.value)[0],
-            references: bindings.references.push(operand.reference)[0]
+            names: bindings.names.push(operand.name).value,
+            values: bindings.values.push(operand.value).value,
+            references: bindings.references.push(operand.reference).value
         },
         prior: match {
-            cursor.observe => cursor.prior.push(prior)[0],
+            cursor.observe => cursor.prior.push(prior).value,
             _ => cursor.prior
         },
         row: cursor.row + 1,

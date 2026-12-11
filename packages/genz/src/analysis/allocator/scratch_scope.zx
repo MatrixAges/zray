@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "../../ast/context/binary"
 import binding from "../../ast/context/binding"
 import conditional from "../../ast/context/conditional"
@@ -36,7 +34,12 @@ export type Input = {
     shared_types: bool
 }
 
-export type Output = Input.Omit("bind_allocator", "iteration", "has_store", "shared_types")
+export type Output = Input.Omit(
+    "bind_allocator",
+    "iteration",
+    "has_store",
+    "shared_types"
+)
 
 export default function (in: Input): Output {
     const arena_name = in.iteration ? iteration_arena_name : scratch_arena_name
@@ -46,7 +49,7 @@ export default function (in: Input): Output {
     if (!in.has_store) {
         const durable = identifier({
             state: in.state,
-            name: bytes.fromText(allocator_name)
+            name: allocator_name.bytes
         })
 
         const arena_type = arenaType({
@@ -63,13 +66,13 @@ export default function (in: Input): Output {
 
         const declared = variable({
             state: init.state,
-            name: bytes.fromText(arena_name),
+            name: arena_name.bytes,
             value: init.id
         })
 
         const arena = identifier({
             state: declared,
-            name: bytes.fromText(arena_name)
+            name: arena_name.bytes
         })
 
         const release = method({
@@ -101,7 +104,7 @@ export default function (in: Input): Output {
         return {
             state: binding({
                 state: scratch.state,
-                name: bytes.fromText(result_name),
+                name: result_name.bytes,
                 value: scratch.id
             }),
             types: in.types
@@ -110,7 +113,7 @@ export default function (in: Input): Output {
 
     const owner = identifier({
         state: in.state,
-        name: bytes.fromText(context_name)
+        name: context_name.bytes
     })
 
     const backing = capability({
@@ -125,19 +128,19 @@ export default function (in: Input): Output {
 
     const bound = binding({
         state: type_node.state,
-        name: bytes.fromText(view_name),
+        name: view_name.bytes,
         type_expr: type_node.id,
         value: backing.id
     })
 
     const child = identifier({
         state: bound,
-        name: bytes.fromText(view_name)
+        name: view_name.bytes
     })
 
     const store_durable = identifier({
         state: child.state,
-        name: bytes.fromText(allocator_name)
+        name: allocator_name.bytes
     })
 
     const selected = binary({
@@ -161,13 +164,13 @@ export default function (in: Input): Output {
 
     const declared = variable({
         state: init.state,
-        name: bytes.fromText(arena_name),
+        name: arena_name.bytes,
         value: init.id
     })
 
     const arena = identifier({
         state: declared,
-        name: bytes.fromText(arena_name)
+        name: arena_name.bytes
     })
 
     const release = method({
@@ -215,7 +218,7 @@ export default function (in: Input): Output {
     return {
         state: binding({
             state: usable.state,
-            name: bytes.fromText(result_name),
+            name: result_name.bytes,
             value: usable.id
         }),
         types: type_node.types

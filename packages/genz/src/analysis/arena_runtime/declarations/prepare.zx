@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import builtin from "@/ast/context/builtin"
@@ -80,7 +79,7 @@ export default function (in: Input): Output {
 
     const chunk_id = identifier({
         state: null_val.state,
-        name: bytes.fromText("Chunk")
+        name: "Chunk".bytes
     })
 
     const chunk_ptr = pointer({
@@ -90,7 +89,7 @@ export default function (in: Input): Output {
 
     const self_id = identifier({
         state: chunk_ptr.state,
-        name: bytes.fromText("self")
+        name: "self".bytes
     })
 
     const this_type = builtin({

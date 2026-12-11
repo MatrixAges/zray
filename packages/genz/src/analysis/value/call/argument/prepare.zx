@@ -8,8 +8,8 @@ export default function (in: Input): Output {
     const layout = in.layout
 
     const start = match {
-        layout != null => base + 2,
-        in.object != null => base + 1,
+        layout.isNotNull => base + 2,
+        in.object.isNotNull => base + 1,
         _ => base
     }
 
@@ -21,13 +21,13 @@ export default function (in: Input): Output {
     }
 
     const value = match {
-        layout != null && valid => integers.narrow(base + 1),
-        in.object != null => in.expression_base,
+        layout.isNotNull && valid => integers.narrow(base + 1),
+        in.object.isNotNull => in.expression_base,
         _ => in.value
     }
 
     const cast_arguments = match {
-        layout != null && valid => [
+        layout.isNotNull && valid => [
             layout,
             in.expression_base
         ],

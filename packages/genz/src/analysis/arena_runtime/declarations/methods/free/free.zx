@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import assignment from "@/ast/context/assignment"
 import binary from "@/ast/context/binary"
 import binding from "@/ast/context/binding"
@@ -103,27 +101,27 @@ export default function (in: Input): Output {
 
     const f0 = binding({
         state: s_u.context,
-        name: bytes.fromText("chunk"),
+        name: "chunk".bytes,
         value: e.unwrap_cur
     })
 
     const f1 = binding({
         state: f0,
-        name: bytes.fromText("header"),
+        name: "header".bytes,
         type_expr: sym.usize_prim,
         value: e.header_expr
     })
 
     const f2 = binding({
         state: f1,
-        name: bytes.fromText("raw"),
+        name: "raw".bytes,
         type_expr: sym.u8_many_ptr,
         value: e.cast_raw
     })
 
     const f3 = binding({
         state: f2,
-        name: bytes.fromText("base_addr"),
+        name: "base_addr".bytes,
         type_expr: sym.usize_prim,
         value: e.base_expr
     })
@@ -158,7 +156,7 @@ export default function (in: Input): Output {
 
     const b_self = binding({
         state: s_d1.context,
-        name: bytes.fromText("self"),
+        name: "self".bytes,
         type_expr: sym.this_ptr,
         value: e.ptr_cast_self
     })

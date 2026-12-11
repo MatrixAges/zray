@@ -19,7 +19,7 @@ export default function (in: Input): Output {
     const zero: u32 = 0
     const count: u64 = in.tarjan.scc_count
 
-    if (count == 0) {
+    if (count.isZero) {
         return {
             bu_depth: [],
             td_depth: [],
@@ -36,13 +36,13 @@ export default function (in: Input): Output {
     }, {
         while: s => s.i < count,
         next: s => {
-            s.out = s.out.push(zero)[0]
+            s.out = s.out.push(zero).value
             s.i += 1
         },
         return: s => s.out
     })
 
-    const td_init: u32[] = zeros.map(val => zero)[0]
+    const td_init: u32[] = zeros.map(val => zero).value
     const scope = in
 
     const bu = loop({
@@ -118,7 +118,7 @@ export default function (in: Input): Output {
         depth: td_init,
         max_d: zero
     }, {
-        while: s => s.rem > 0,
+        while: s => s.rem.isPositive,
         next: s => {
             const sid = s.rem - 1
 
@@ -137,7 +137,7 @@ export default function (in: Input): Output {
                 } else {
                     s.rem = sid
 
-                    if (sid > 0) {
+                    if (sid.isPositive) {
                         const k: u64 = scope.tarjan.scc_starts[sid - 1]
 
                         s.k = k

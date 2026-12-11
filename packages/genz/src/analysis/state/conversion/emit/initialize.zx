@@ -1,7 +1,8 @@
 import initialize from "@/ast/context/initialize"
 import emptyFields from "@/ast/fields/empty"
 
-import type { Input, State as Output } from "./model"
+import type { Body } from "@/ast/body/model"
+import type { Frame, Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     return {
@@ -27,25 +28,31 @@ export default function (in: Input): Output {
             offsets: []
         },
         fields: emptyFields({}),
-        nodes: in.plan.types.map(type_id => ({
-            input: 0,
-            original: null,
-            absent_origin: false,
-            result: 0,
-            child: 0,
-            empty: 0,
-            target: 0,
-            capture: [],
-            index: [],
-            outer: {
-                tags: [],
-                offsets: []
-            },
-            filled: {
+        nodes: in.plan.types.map(type_id => {
+            const outer: Body = {
                 tags: [],
                 offsets: []
             }
-        }))[0],
+            const filled: Body = {
+                tags: [],
+                offsets: []
+            }
+            const frame: Frame = {
+                input: 0,
+                original: null,
+                absent_origin: false,
+                result: 0,
+                child: 0,
+                empty: 0,
+                target: 0,
+                capture: [],
+                index: [],
+                outer,
+                filled
+            }
+
+            return frame
+        }).value,
         index: 0,
         uses_allocator: false
     }

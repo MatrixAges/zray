@@ -27,7 +27,7 @@ export default function (in: Input): Output {
             ...frame,
             phase: Phase.Named,
             action: Action.SaveCase,
-            offset: label ?? 0,
+            offset: label.orZero,
             length: integers.narrow(frame.named),
             child: null
         }
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
     if (frame.phase == Phase.Defaults) {
         const cursor = loop(frame.case_cursor, {
             while: cursor =>
-                cursor < frame.case_end && rows.case_values[cursor] != null,
+                cursor < frame.case_end && rows.case_values[cursor].isNotNull,
             next: cursor => {
                 cursor += 1
             },
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (frame.named == 0) {
+    if (frame.named.isZero) {
         return {
             ...frame,
             phase: Phase.Statements,
@@ -82,7 +82,7 @@ export default function (in: Input): Output {
     }
 
     const end = loop(frame.case_cursor, {
-        while: cursor => rows.case_values[cursor - 1] == null,
+        while: cursor => rows.case_values[cursor - 1].isNull,
         next: cursor => {
             cursor -= 1
         },
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
         case_cursor: cursor,
         named,
         action: Action.Case,
-        offset: label ?? 0,
+        offset: label.orZero,
         length: integers.narrow(named),
         child: rows.case_bodies[cursor]
     }

@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import assignment from "@/ast/context/assignment"
 import binding from "@/ast/context/binding"
 import result from "@/ast/context/result"
@@ -49,7 +47,7 @@ export default function (in: Input): Output {
 
     const s1 = binding({
         state: alloc.state.context,
-        name: bytes.fromText("h"),
+        name: "h".bytes,
         value: plan.hash_call
     })
 
@@ -63,19 +61,19 @@ export default function (in: Input): Output {
         yes_count: in.hit_count,
         no_start: 0,
         no_count: 0,
-        capture: bytes.fromText("bucket")
+        capture: "bucket".bytes
     })
 
     const s3 = binding({
         state: s2.context,
-        name: bytes.fromText("new_len"),
+        name: "new_len".bytes,
         type_expr: symbols.u32_prim,
         value: plan.add_len
     })
 
     const s4 = variable({
         state: s3,
-        name: bytes.fromText("bcount"),
+        name: "bcount".bytes,
         type_expr: symbols.u32_prim,
         value: plan.init_bcount
     })
@@ -92,14 +90,14 @@ export default function (in: Input): Output {
 
     const s6 = binding({
         state: s5.context,
-        name: bytes.fromText("new_mask"),
+        name: "new_mask".bytes,
         type_expr: symbols.u32_prim,
         value: plan.sub_mask
     })
 
     const s7 = binding({
         state: s6,
-        name: bytes.fromText("need_rehash"),
+        name: "need_rehash".bytes,
         value: plan.need_rehash_expr
     })
 
@@ -117,7 +115,7 @@ export default function (in: Input): Output {
 
     const s9 = variable({
         state: s8.context,
-        name: bytes.fromText("new_cap"),
+        name: "new_cap".bytes,
         type_expr: symbols.u32_prim,
         value: alloc.init_cap
     })
@@ -136,7 +134,7 @@ export default function (in: Input): Output {
 
     const s11 = binding({
         state: s10.context,
-        name: bytes.fromText("new_entries"),
+        name: "new_entries".bytes,
         value: alloc.alloc_e
     })
 
@@ -160,13 +158,13 @@ export default function (in: Input): Output {
 
     const s14 = binding({
         state: s13,
-        name: bytes.fromText("new_ctrl"),
+        name: "new_ctrl".bytes,
         value: alloc.alloc_c
     })
 
     const s15 = binding({
         state: s14,
-        name: bytes.fromText("new_slots"),
+        name: "new_slots".bytes,
         value: alloc.alloc_s
     })
 

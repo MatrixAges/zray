@@ -110,7 +110,7 @@ export default function (in: Input): Output {
                         _ => null
                     }
                     const cached = match {
-                        arg_dest == null => Knowledge.Unknown,
+                        arg_dest.isNull => Knowledge.Unknown,
                         _ => current.known[arg_dest]
                     }
 
@@ -124,7 +124,7 @@ export default function (in: Input): Output {
                             environment: {
                                 // Recursive calls can change the input guarantee read later in this visit.
                                 context: match {
-                                    current.pending.updates.length == 0 =>
+                                    current.pending.updates.isEmpty =>
                                         row_scope.context,
                                     _ => {
                                         ...row_scope.context,
@@ -146,7 +146,7 @@ export default function (in: Input): Output {
 
                     current.known = result.known
                     current.reads = result.reads
-                    current.levels = current.levels.push(encode(result.value))[0]
+                    current.levels = current.levels.push(encode(result.value)).value
 
                     if (!row_scope.deferred) {
                         current.pending = publish({
@@ -165,8 +165,8 @@ export default function (in: Input): Output {
             state.known = row.known
             state.reads = row.reads
             state.pending = row.pending
-            state.passed.callees = state.passed.callees.push(callee)[0]
-            state.passed.guarantees = state.passed.guarantees.push(row.levels)[0]
+            state.passed.callees = state.passed.callees.push(callee).value
+            state.passed.guarantees = state.passed.guarantees.push(row.levels).value
 
             state.index += 1
         },
@@ -177,7 +177,7 @@ export default function (in: Input): Output {
                 "passed",
                 "pending"
             ),
-            changed: state.pending.updates.map(update => update.row)[0],
+            changed: state.pending.updates.map(update => update.row).value,
             updates: state.pending.updates
         })
     })

@@ -8,7 +8,7 @@ export type Output = u32[]
 
 export default function (in: Input): Output {
     const start_pos = in.heap.length
-    const pushed = in.heap.push(in.node)[0]
+    const pushed = in.heap.push(in.node).value
     const node_key = in.finish[in.node]
 
     return loop({
@@ -17,9 +17,9 @@ export default function (in: Input): Output {
         pos: start_pos,
         node: in.node,
         node_key,
-        done: start_pos == 0
+        done: start_pos.isZero
     }, {
-        while: state => !state.done && state.pos > 0,
+        while: state => !state.done && state.pos.isPositive,
         next: state => {
             const parent = (state.pos - 1) / 2
             const parent_node = state.heap[parent]

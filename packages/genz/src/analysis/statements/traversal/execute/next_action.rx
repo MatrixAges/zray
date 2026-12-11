@@ -7,7 +7,7 @@
     <If on={$in.plan.actions[$in.index] == Schedule.Action.Execute}>
         <Call fn="schedule_pause/unwrap_rows" in={$in.pause} />
 
-        <If on={$ctx.unwrap_rows != null}>
+        <If on={$ctx.unwrap_rows.isNotNull}>
             <Call
                 module="execute_rows"
                 in={[
@@ -82,7 +82,7 @@
 
     <Call module="step" />
 
-    <If on={$ctx.step.work != null}>
+    <If on={$ctx.step.work.isNotNull}>
         <Call fn="schedule_pause/make_work" in={$ctx.step.work} />
 
         <Return
@@ -132,7 +132,7 @@
         ]}
     />
 
-    <If on={$ctx.step.binding != null}>
+    <If on={$ctx.step.binding.isNotNull}>
         <Call fn="schedule_pause/make_binding" in={$ctx.step.binding} />
 
         <Return

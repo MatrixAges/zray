@@ -10,7 +10,7 @@ export default function (in: Input): Output {
     return {
         ...cursor,
         remaining: position,
-        spans: span == 0 ? cursor.spans : cursor.spans.with(position, span),
-        running: position != 0
+        spans: span.isZero ? cursor.spans : cursor.spans.with(position, span),
+        running: position.isNotZero
     }
 }

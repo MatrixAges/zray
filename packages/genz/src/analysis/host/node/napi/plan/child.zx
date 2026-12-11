@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import builtin from "@/ast/context/builtin"
 import conditional from "@/ast/context/conditional"
@@ -32,13 +30,13 @@ export default function (in: Input): Output {
     const branch = field({
         state: info.state,
         target: info.id,
-        name: bytes.fromText(in.optional ? optional_field : pointer_field)
+        name: (in.optional ? optional_field : pointer_field).bytes
     })
 
     const child = field({
         state: branch.state,
         target: branch.id,
-        name: bytes.fromText(child_field)
+        name: child_field.bytes
     })
 
     if (in.optional) {
@@ -51,7 +49,7 @@ export default function (in: Input): Output {
     const pointer_tag = text({
         state: child.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText(pointer_field)
+        value: pointer_field.bytes
     })
 
     const is_pointer = binary({

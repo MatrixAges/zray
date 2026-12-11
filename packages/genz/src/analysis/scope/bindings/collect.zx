@@ -38,7 +38,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < count,
         next: state => {
-            state.items = state.items.push(0)[0]
+            state.items = state.items.push(0).value
             state.index += 1
         },
         return: state => state.items
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
         remaining: count,
         spans: initial_spans,
         aliased_used: empty_used,
-        running: count != 0,
+        running: count.isNotZero,
         value,
         reused: null
     }

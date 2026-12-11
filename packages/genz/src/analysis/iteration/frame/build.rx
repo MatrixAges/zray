@@ -3,10 +3,10 @@
 
     <Args in={Loop.Input} out={Loop.Output} />
 
-    <If on={$in.after_step || $in.prefix_count > 0 || $in.guarded_initial}>
+    <If on={$in.after_step || $in.prefix_count.isPositive || $in.guarded_initial}>
         <Call fn="guard" in={$in} />
 
-        <If on={!$in.after_step && $in.prefix_count > 0}>
+        <If on={!$in.after_step && $in.prefix_count.isPositive}>
             <Call
                 fn="entry"
                 in={$in}

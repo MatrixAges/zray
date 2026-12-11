@@ -5,7 +5,7 @@
 
     <Call fn="statement_input" in={$in} />
 
-    <If on={$in.pending != null}>
+    <If on={$in.pending.isNotNull}>
         <Call fn="scope_step/unwrap_receipt" in={$in.step} />
 
         <Call
@@ -33,9 +33,9 @@
             $in,
             {
                 statement: $ctx.statement_input,
-                prefix: $ctx.prefix ?? 0,
+                prefix: $ctx.prefix.orZero,
                 parallel: $ctx.is_parallel,
-                uses_context: $ctx.prefix != null
+                uses_context: $ctx.prefix.isNotNull
             }
         ]}
     />

@@ -28,7 +28,7 @@ export default function (in: Input): Output {
     }
 
     const demanded = !in.request.raw &&
-        (in.context.normalized.count != 0 || in.context.renewed.count != 0)
+        (in.context.normalized.count.isNotZero || in.context.renewed.count.isNotZero)
 
     const value = match {
         demanded => materialize({
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
         _ => raw
     }
 
-    if (in.destination == null) {
+    if (in.destination.isNull) {
         return {
             known: in.known,
             reads: in.reads,

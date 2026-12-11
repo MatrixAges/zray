@@ -23,7 +23,7 @@ export default function (in: Input): Output {
 
     const fn_count = input_types.length
 
-    if (fn_count == 0) {
+    if (fn_count.isZero) {
         return []
     }
 
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
     const thread_init = loop(empty_bools, {
         while: items => items.length < fn_count,
         next: items => {
-            items = items.push(false)[0]
+            items = items.push(false).value
         }
     })
 
@@ -73,8 +73,8 @@ export default function (in: Input): Output {
                                     payload: sc.id
                                 })
 
-                                sc.valid = step != null
-                                if (step != null) {
+                                sc.valid = step.isNotNull
+                                if (step.isNotNull) {
                                     sc.id = step
                                 }
                             }
@@ -102,7 +102,11 @@ export default function (in: Input): Output {
 
                             if (mark_thread) {
                                 expr.thread[callee] = true
-                                expr.ids = expr.ids.push(integers.narrow(callee))[0]
+                                expr.ids = expr.ids.push(
+                                    integers.narrow(
+                                        callee
+                                    )
+                                ).value
                             }
                         }
                     }
@@ -119,7 +123,7 @@ export default function (in: Input): Output {
 
     const true_ids = scanned.ids
 
-    if (names.length != fn_count || true_ids.length == 0) {
+    if (names.length != fn_count || true_ids.isEmpty) {
         return scanned.thread
     }
 
@@ -134,7 +138,7 @@ export default function (in: Input): Output {
             const name = names[true_ids[st.index]]
 
             if (!st.names_set.has(name)) {
-                st.names_set = st.names_set.add(name)[0]
+                st.names_set = st.names_set.add(name).value
             }
 
             st.index += 1

@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import errorUnion from "@/analysis/host/tree/error_union"
@@ -136,7 +135,7 @@ export default function (in: Input): Output {
         next: current => {
             current.fields = field({
                 table: current.fields,
-                name: bytes.fromText(names[current.index]),
+                name: names[current.index].bytes,
                 value: types[current.index],
                 comptime_parameter: false
             })

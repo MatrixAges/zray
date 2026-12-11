@@ -67,7 +67,7 @@ export default function (in: Input): Output {
             }
             const stores = entry ? program.stores : program.functions.stores[index]
             const expressions = bodyExpressions(address)
-            const eligible = stores.paths.length == 0 &&
+            const eligible = stores.paths.isEmpty &&
                 expressions.kinds.some(kind => kind == ExpressionKind.Call)
 
             if (eligible) {
@@ -108,7 +108,9 @@ export default function (in: Input): Output {
                         if (entry) {
                             current.entry = replacement
                         } else {
-                            current.functions = current.functions.push(replacement)[0]
+                            current.functions = current.functions.push(
+                                replacement
+                            ).value
                         }
                     }
                 }

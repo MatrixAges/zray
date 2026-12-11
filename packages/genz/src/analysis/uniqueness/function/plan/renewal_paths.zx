@@ -6,7 +6,12 @@ import path from "../../slots/path"
 import type { Renewals } from "../../renewals/model"
 import type { Finish } from "./model"
 
-export type Input = Finish.Pick("body", "type_kinds", "keys", "writable")
+export type Input = Finish.Pick(
+    "body",
+    "type_kinds",
+    "keys",
+    "writable"
+)
 
 export type Output = Renewals
 
@@ -36,14 +41,14 @@ export default function (in: Input): Output {
             // Only the group and the header requirement are needed after resolving the path.
             state.keys = state.keys.push(
                 (key / slot_stride) * slot_stride + (writable ? 1 : 0)
-            )[0]
+            ).value
 
             state.paths = state.paths.push(path({
                 layout: body.layout,
                 kinds: in.type_kinds,
                 type_id: body.expressions.types[owner],
                 slot: integers.narrow(key % slot_stride)
-            }))[0]
+            })).value
             state.index += 1
         },
         return: state => ({

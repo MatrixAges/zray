@@ -87,11 +87,11 @@ export default function (in: Input): Output {
         next: current => {
             const node = identifier({
                 state: current.context,
-                name: bytes.fromText(identifier_names[current.index])
+                name: identifier_names[current.index].bytes
             })
 
             current.context = node.state
-            current.values = current.values.push(node.id)[0]
+            current.values = current.values.push(node.id).value
             current.index += 1
         }
     })

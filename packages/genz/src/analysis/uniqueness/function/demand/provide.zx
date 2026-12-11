@@ -15,7 +15,7 @@ import type { Trace as Input, Working as Output } from "./model"
 export default function (in: Input): Output {
     const request = in.request
 
-    if (request.outer != null) {
+    if (request.outer.isNotNull) {
         return normalize({
             working: in.working,
             leaf: request.outer,

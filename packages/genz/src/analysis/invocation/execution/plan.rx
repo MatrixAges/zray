@@ -28,7 +28,7 @@
         }}
     />
 
-    <If on={$ctx.select.regular != null}>
+    <If on={$ctx.select.regular.isNotNull}>
         <If
             on={$ctx.select.regular.route == Regular.Route.Regular ||
                 $ctx.select.regular.route == Regular.Route.RegularRepresented}
@@ -70,7 +70,7 @@
                         "operand_self_input"
                     ),
                     legacy: true,
-                    adapted: $ctx.select.regular.adapt != null,
+                    adapted: $ctx.select.regular.adapt.isNotNull,
                     tuple: $ctx.select.regular.tuple,
                     clip: false
                 }}
@@ -137,7 +137,7 @@
                 "operand_self_input"
             ),
             legacy: $ctx.build.legacy,
-            adapted: $ctx.build.adapt != null,
+            adapted: $ctx.build.adapt.isNotNull,
             tuple: false,
             clip: $ctx.build.clip && $ctx.policy.clip_needed
         }}

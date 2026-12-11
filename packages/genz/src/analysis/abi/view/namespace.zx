@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 import { max_u32 } from "core/const"
 
@@ -39,24 +38,24 @@ export default function (in: Input): Output {
     const target = match {
         in.state.source.imported => {
             ...expressions,
-            tags: expressions.tags.push(ExpressionsKind.Field)[0],
+            tags: expressions.tags.push(ExpressionsKind.Field).value,
             offsets: expressions.offsets.push(
                 integers.narrow(
                     expressions.field_target.length
                 )
-            )[0],
-            field_target: expressions.field_target.push(0)[0],
-            field_name: expressions.field_name.push(bytes.fromText(scoped))[0]
+            ).value,
+            field_target: expressions.field_target.push(0).value,
+            field_name: expressions.field_name.push(scoped.bytes).value
         },
         _ => {
             ...expressions,
-            tags: expressions.tags.push(ExpressionsKind.Identifier)[0],
+            tags: expressions.tags.push(ExpressionsKind.Identifier).value,
             offsets: expressions.offsets.push(
                 integers.narrow(
                     expressions.identifier.length
                 )
-            )[0],
-            identifier: expressions.identifier.push(bytes.fromText(scoped))[0]
+            ).value,
+            identifier: expressions.identifier.push(scoped.bytes).value
         }
     }
 
@@ -76,26 +75,24 @@ export default function (in: Input): Output {
             } else {
                 current.expressions = {
                     ...current.expressions,
-                    tags: current.expressions.tags.push(ExpressionsKind.Field)[0],
+                    tags: current.expressions.tags.push(ExpressionsKind.Field).value,
                     offsets: current.expressions.offsets.push(
                         integers.narrow(
                             current.expressions.field_target.length
                         )
-                    )[0],
+                    ).value,
                     field_target:
-                        current.expressions.field_target.push(current.target)[0],
+                        current.expressions.field_target.push(current.target).value,
                     field_name: current.expressions.field_name.push(
-                        bytes.fromText(
-                            alias.identity
-                        )
-                    )[0]
+                        alias.identity.bytes
+                    ).value
                 }
                 current.members = current.members.push({
-                    name: bytes.fromText(alias.name),
+                    name: alias.name.bytes,
                     type_expr: null,
                     value: integers.narrow(id),
                     exported: true
-                })[0]
+                }).value
                 current.index += 1
             }
         }
@@ -121,11 +118,11 @@ export default function (in: Input): Output {
         },
         members: members.members,
         roots: members.roots.push({
-            name: bytes.fromText(name),
+            name: name.bytes,
             type_expr: null,
             value: value.id,
             exported: true
-        })[0],
+        }).value,
         valid: members.valid && value.valid
     }
 }

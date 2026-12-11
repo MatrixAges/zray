@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import call from "@/ast/context/call"
 import field from "@/ast/context/field"
@@ -42,7 +40,7 @@ export default function (in: Input): Output {
     const dupe_fn = field({
         state: st.context,
         target: alloc_id,
-        name: bytes.fromText("dupe")
+        name: "dupe".bytes
     })
 
     const call_dupe = call({
@@ -63,7 +61,7 @@ export default function (in: Input): Output {
     const alloc_fn = field({
         state: try_dupe.state,
         target: alloc_id,
-        name: bytes.fromText("alloc")
+        name: "alloc".bytes
     })
 
     const call_alloc = call({
@@ -102,7 +100,7 @@ export default function (in: Input): Output {
 
     const copy_fn = identifier({
         state: src_elem.state,
-        name: bytes.fromText(copy_name)
+        name: copy_name.bytes
     })
 
     const call_copy = call({

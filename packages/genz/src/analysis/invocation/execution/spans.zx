@@ -5,11 +5,11 @@ export type Input = [Output, StatementValue, Output]
 export default function (in: Input): Output {
     const [argument, call, value] = in
 
-    const emitted = argument.parts.push(argument.last)[0].push(call.span)[0]
+    const emitted = argument.parts.push(argument.last).value.push(call.span).value
 
     return {
         root: value.root,
-        parts: emitted.concat(value.parts)[0],
+        parts: emitted.concat(value.parts).value,
         last: value.last
     }
 }

@@ -3,7 +3,7 @@
 
     <Args in={Update.UpdateResult} out={Update.Output} />
 
-    <If on={$in.step.work != null}>
+    <If on={$in.step.work.isNotNull}>
         <Return
             value={{
                 work: {
@@ -18,7 +18,7 @@
         />
     </If>
 
-    <If on={$in.step.ready != null}>
+    <If on={$in.step.ready.isNotNull}>
         <Task name="updated_object" out={$ctx.object}>
             <Call
                 fn="../../expressions/aggregate/execute/object"

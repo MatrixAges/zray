@@ -69,15 +69,15 @@ export default function (in: Input): Output {
                             flag + element_layout_flag,
                         _ => flag
                     }
-                )[0],
+                ).value,
                 index: current.index,
                 chosen
             })
             const digest = crypto.sha256(built.bytes)
 
             current.has_forward = current.has_forward || built.has_forward
-            current.keys = current.keys.concat(digest)[0]
-            current.selected = current.selected.push(chosen)[0]
+            current.keys = current.keys.concat(digest).value
+            current.selected = current.selected.push(chosen).value
             current.index += 1
         }
     })
@@ -108,7 +108,7 @@ export default function (in: Input): Output {
                             in.element_storage[index] => flag + element_layout_flag,
                             _ => flag
                         }
-                    )[0],
+                    ).value,
                     index,
                     chosen
                 })

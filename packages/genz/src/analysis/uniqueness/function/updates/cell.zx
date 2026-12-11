@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     const either = integers.orBits(before, incoming)
 
     if (in.joining) {
-        const headered = integers.andBits(either, code_headered) != 0
+        const headered = integers.andBits(either, code_headered).isNotZero
         const mask = headered ? code_all : packed_mask
 
         const next = integers.andBits(either, mask)
@@ -35,8 +35,9 @@ export default function (in: Input): Output {
     const retained = integers.andBits(both, code_unique)
 
     const next = match {
-        integers.andBits(both, code_headered) != 0 => retained + code_headered,
-        integers.andBits(either, code_headered_deferred) != 0 => retained + code_deferred,
+        integers.andBits(both, code_headered).isNotZero => retained + code_headered,
+        integers.andBits(either, code_headered_deferred).isNotZero =>
+            retained + code_deferred,
         _ => retained
     }
 

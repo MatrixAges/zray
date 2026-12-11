@@ -17,8 +17,9 @@ export default function (in: Input): Output {
         return null
     }
 
-    const capacity = buckets.length == 0 ? index_threshold * 2 : buckets.length * 2
-    const empty: u32[] = bytes.repeat(capacity, 0).map(byte => 0)[0]
+    const capacity = buckets.isEmpty ? index_threshold * 2 : buckets.length * 2
+    const zero: u32 = 0
+    const empty: u32[] = bytes.repeat(capacity, 0).map(byte => zero).value
 
     return loop({
         buckets: empty,

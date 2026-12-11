@@ -30,11 +30,11 @@ export default function (in: Input): Output {
         pos: start_pos,
         symbol: initial_symbol
     }, {
-        while: state => state.symbol == null && state.pos < state.count,
+        while: state => state.symbol.isNull && state.pos < state.count,
         next: state => {
             const sym = state.control.destructure_symbols[state.first + state.pos]
 
-            if (sym != null) {
+            if (sym.isNotNull) {
                 state.symbol = sym
             } else {
                 state.pos += 1
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
 
     const symbol = found.symbol
 
-    if (symbol == null) {
+    if (symbol.isNull) {
         return {
             has_def: false,
             symbol: 0,

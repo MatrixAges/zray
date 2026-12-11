@@ -31,7 +31,7 @@ export default function (in: Input): Output {
     const work = {
         ...in,
         queue,
-        running: next_count > 0
+        running: next_count.isPositive
     }
 
     const held = in.rows.held[slot]
@@ -101,7 +101,7 @@ export default function (in: Input): Output {
             return: state => state.ok
         })
 
-    const saturated = read_ok && out_held.length == 0
+    const saturated = read_ok && out_held.isEmpty
 
     if (saturated) {
         return {

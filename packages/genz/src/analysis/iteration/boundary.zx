@@ -12,7 +12,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    if (in.boundary == null) {
+    if (in.boundary.isNull) {
         return {
             valid: true,
             allowed: in.allowed
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
         boundary: boundary.type_id,
         input,
         index
-    }))[0]
+    })).value
 
     return {
         valid: true,

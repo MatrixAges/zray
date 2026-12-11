@@ -47,7 +47,7 @@ export default function (in: Input): Output {
 
     if (transform_kind == TransformKind.Map) {
         if (
-            decodeOptional(expressions.extra[first + 3]) != null ||
+            decodeOptional(expressions.extra[first + 3]).isNotNull ||
                 scalar != in.types.first[output]
         ) {
             return rejected
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
 
     const initial = decodeOptional(expressions.extra[first + 3])
 
-    if (initial == null) {
+    if (initial.isNull) {
         return rejected
     }
 

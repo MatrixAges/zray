@@ -15,7 +15,7 @@ export type Output = Node
 export default function (in: Input): Output {
     const context = in.state.context
 
-    if (in.state.body.tags.length == 0) {
+    if (in.state.body.tags.isEmpty) {
         return {
             id: in.value,
             state: context
@@ -35,8 +35,10 @@ export default function (in: Input): Output {
             serial: label.serial,
             statements: {
                 ...context.statements,
-                tags: context.statements.tags.concat(in.state.body.tags)[0],
-                offsets: context.statements.offsets.concat(in.state.body.offsets)[0]
+                tags: context.statements.tags.concat(in.state.body.tags).value,
+                offsets: context.statements.offsets.concat(
+                    in.state.body.offsets
+                ).value
             }
         },
         label: label.name,

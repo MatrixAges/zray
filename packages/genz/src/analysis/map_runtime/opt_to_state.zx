@@ -20,7 +20,7 @@ export type Output = Node
 
 /// Converts an optional ABI slice returned by `ZxMap` back into an optional `ZxSlice(T)` when in state mode.
 export default function (in: Input): Output {
-    if (in.elem_type_expr == null) {
+    if (in.elem_type_expr.isNull) {
         return {
             state: in.state,
             id: in.opt_expr

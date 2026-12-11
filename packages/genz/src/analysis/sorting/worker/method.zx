@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import primitive from "@/ast/context/primitive"
 import result from "@/ast/context/result"
 import declaration from "@/ast/declarations/function"
@@ -48,7 +46,7 @@ export default function (in: Input): Output {
 
     const context = appendField({
         table: in.fields,
-        name: bytes.fromText(context_name),
+        name: context_name.bytes,
         value: context_type.id,
         default_value: null,
         comptime_parameter: false
@@ -56,7 +54,7 @@ export default function (in: Input): Output {
 
     const left = appendField({
         table: context,
-        name: bytes.fromText(left_element_name),
+        name: left_element_name.bytes,
         value: in.source.child,
         default_value: null,
         comptime_parameter: false
@@ -64,7 +62,7 @@ export default function (in: Input): Output {
 
     const fields = appendField({
         table: left,
-        name: bytes.fromText(right_element_name),
+        name: right_element_name.bytes,
         value: in.source.child,
         default_value: null,
         comptime_parameter: false
@@ -82,7 +80,7 @@ export default function (in: Input): Output {
 
     const function_value = declaration({
         base: in.source.declaration_base,
-        name: bytes.fromText(compare_name),
+        name: compare_name.bytes,
         parameters_start: in.source.bases.field_base,
         parameters_count: 3,
         return_type: returns.id,

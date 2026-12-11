@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import call from "@/ast/context/call"
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
@@ -24,7 +22,7 @@ export default function (in: Input): Output {
     const callee = field({
         state: owner.state,
         target: owner.id,
-        name: bytes.fromText(allocator_name)
+        name: allocator_name.bytes
     })
 
     return call({

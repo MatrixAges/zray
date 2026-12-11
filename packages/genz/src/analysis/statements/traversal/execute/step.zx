@@ -31,7 +31,7 @@ export default function (in: Input): Output {
 
         const cond = in.operand
 
-        if (cond == null) {
+        if (cond.isNull) {
             return {
                 ok: true,
                 child,
@@ -100,7 +100,7 @@ export default function (in: Input): Output {
             state: saveScopeWrites([
                 state,
                 scope,
-                state.scope_writes[scope].push(write)[0]
+                state.scope_writes[scope].push(write).value
             ])
         }
     }

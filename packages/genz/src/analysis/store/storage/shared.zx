@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import boolean from "@/ast/context/boolean"
 import emptyObject from "@/ast/context/empty_object"
 import fixedArray from "@/ast/context/fixed_array"
@@ -56,7 +54,7 @@ export default function (in: Input): Output {
 
     const decl_can_release = constant({
         state: in.declarations,
-        name: bytes.fromText(reclaimable_name),
+        name: reclaimable_name.bytes,
         value: permission.id,
         type_expr: null,
         exported: true
@@ -81,7 +79,7 @@ export default function (in: Input): Output {
             context: arena_ptr.state,
             declarations: field({
                 state: decl_can_release,
-                name: bytes.fromText(arena_name),
+                name: arena_name.bytes,
                 value: arena_ptr.id,
                 default_value: null,
                 comptime_parameter: false
@@ -184,19 +182,19 @@ export default function (in: Input): Output {
 
     const lock_type = identifier({
         state: initial_epoch.state,
-        name: bytes.fromText(commit_lock_name)
+        name: commit_lock_name.bytes
     })
 
     const lock_default = emptyObject(lock_type.state)
 
     const max_slots_ref = identifier({
         state: lock_default.state,
-        name: bytes.fromText(max_reader_slots_name)
+        name: max_reader_slots_name.bytes
     })
 
     const reader_slot_ref = identifier({
         state: max_slots_ref.state,
-        name: bytes.fromText(reader_slot_name)
+        name: reader_slot_name.bytes
     })
 
     const reader_slots_type = fixedArray({
@@ -207,7 +205,7 @@ export default function (in: Input): Output {
 
     const d0 = constant({
         state: decl_can_release,
-        name: bytes.fromText(max_reader_slots_name),
+        name: max_reader_slots_name.bytes,
         value: max_slots_lit.id,
         type_expr: usize_type.id,
         exported: true
@@ -215,7 +213,7 @@ export default function (in: Input): Output {
 
     const d1 = constant({
         state: d0,
-        name: bytes.fromText(unpinned_name),
+        name: unpinned_name.bytes,
         value: unpinned_val.id,
         type_expr: usize_type.id,
         exported: true
@@ -223,7 +221,7 @@ export default function (in: Input): Output {
 
     const d2 = field({
         state: d1,
-        name: bytes.fromText(release_disabled_name),
+        name: release_disabled_name.bytes,
         value: bool_type.id,
         default_value: false_lit.id,
         comptime_parameter: false
@@ -231,7 +229,7 @@ export default function (in: Input): Output {
 
     const d3 = field({
         state: d2,
-        name: bytes.fromText(arena_name),
+        name: arena_name.bytes,
         value: arena_ptr.id,
         default_value: null,
         comptime_parameter: false
@@ -239,7 +237,7 @@ export default function (in: Input): Output {
 
     const d4 = field({
         state: d3,
-        name: bytes.fromText(regions_name),
+        name: regions_name.bytes,
         value: regions_type.id,
         default_value: undef.id,
         comptime_parameter: false
@@ -247,7 +245,7 @@ export default function (in: Input): Output {
 
     const d5 = field({
         state: d4,
-        name: bytes.fromText(regions_initialized_name),
+        name: regions_initialized_name.bytes,
         value: bool_type.id,
         default_value: false_lit.id,
         comptime_parameter: false
@@ -255,7 +253,7 @@ export default function (in: Input): Output {
 
     const d6 = field({
         state: d5,
-        name: bytes.fromText(active_name),
+        name: active_name.bytes,
         value: usize_type.id,
         default_value: zero_lit.id,
         comptime_parameter: false
@@ -263,7 +261,7 @@ export default function (in: Input): Output {
 
     const d7 = field({
         state: d6,
-        name: bytes.fromText(live_bytes_name),
+        name: live_bytes_name.bytes,
         value: usize_type.id,
         default_value: zero_lit.id,
         comptime_parameter: false
@@ -271,7 +269,7 @@ export default function (in: Input): Output {
 
     const d8 = field({
         state: d7,
-        name: bytes.fromText(dead_bytes_name),
+        name: dead_bytes_name.bytes,
         value: usize_type.id,
         default_value: zero_lit.id,
         comptime_parameter: false
@@ -279,7 +277,7 @@ export default function (in: Input): Output {
 
     const d9 = field({
         state: d8,
-        name: bytes.fromText(pending_reset_epoch_name),
+        name: pending_reset_epoch_name.bytes,
         value: optional_u64.id,
         default_value: nil.id,
         comptime_parameter: false
@@ -287,7 +285,7 @@ export default function (in: Input): Output {
 
     const d10 = field({
         state: d9,
-        name: bytes.fromText(global_epoch_name),
+        name: global_epoch_name.bytes,
         value: atomic_u64.id,
         default_value: initial_epoch.id,
         comptime_parameter: false
@@ -295,7 +293,7 @@ export default function (in: Input): Output {
 
     const d11 = field({
         state: d10,
-        name: bytes.fromText(commit_lock_field_name),
+        name: commit_lock_field_name.bytes,
         value: lock_type.id,
         default_value: lock_default.id,
         comptime_parameter: false
@@ -303,7 +301,7 @@ export default function (in: Input): Output {
 
     const d12 = field({
         state: d11,
-        name: bytes.fromText(reader_slots_name),
+        name: reader_slots_name.bytes,
         value: reader_slots_type.id,
         default_value: undef.id,
         comptime_parameter: false

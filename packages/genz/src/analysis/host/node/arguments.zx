@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import address from "@/ast/context/address"
 import fixedArray from "@/ast/context/fixed_array"
 import integer from "@/ast/context/integer"
@@ -49,7 +47,7 @@ export default function (in: Input): Output {
 
     const arguments = binding({
         state: in.tree.ast.statements,
-        name: bytes.fromText(arguments_name),
+        name: arguments_name.bytes,
         type_expr: array_type.id,
         value: missing.id,
         mutable: true
@@ -70,7 +68,7 @@ export default function (in: Input): Output {
 
     const counted = binding({
         state: arguments,
-        name: bytes.fromText(count_name),
+        name: count_name.bytes,
         type_expr: size.id,
         value: length.id,
         mutable: true
@@ -85,7 +83,7 @@ export default function (in: Input): Output {
 
     const stored = binding({
         state: counted,
-        name: bytes.fromText(data_name),
+        name: data_name.bytes,
         type_expr: data.id,
         value: nil.id,
         mutable: true

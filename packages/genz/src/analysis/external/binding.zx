@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import builtin from "../../ast/context/builtin"
 import call from "../../ast/context/call"
 import conditional from "../../ast/context/conditional"
@@ -19,7 +17,7 @@ export type Input = {
 export type Output = Node
 
 export default function (in: Input): Output {
-    const marker = bytes.fromText(binding_marker)
+    const marker = binding_marker.bytes
 
     const name = text({
         state: in.state,
@@ -51,7 +49,7 @@ export default function (in: Input): Output {
     const resolver = field({
         state: direct.state,
         target: in.module,
-        name: bytes.fromText(resolver_field)
+        name: resolver_field.bytes
     })
 
     const member = text({

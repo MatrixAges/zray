@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import binary from "@/ast/context/binary"
@@ -27,25 +26,25 @@ export default function (in: Input): Output {
 
     const list = identifier({
         state: in.context,
-        name: bytes.fromText(list_name)
+        name: list_name.bytes
     })
 
     const ptr = field({
         state: list.state,
         target: list.id,
-        name: bytes.fromText(ptr_field)
+        name: ptr_field.bytes
     })
 
     const len = field({
         state: ptr.state,
         target: list.id,
-        name: bytes.fromText(len_field)
+        name: len_field.bytes
     })
 
     const list_cap = field({
         state: len.state,
         target: list.id,
-        name: bytes.fromText(cap_field)
+        name: cap_field.bytes
     })
 
     const retained = conditional({
@@ -55,7 +54,7 @@ export default function (in: Input): Output {
         no: symbols.zero
     })
 
-    const cap_name = bytes.fromText("current_cap")
+    const cap_name = "current_cap".bytes
 
     const retaining = binding({
         state: in.statements,
@@ -139,7 +138,7 @@ export default function (in: Input): Output {
         needed: needed.id
     })
 
-    const new_cap_name = bytes.fromText("new_cap")
+    const new_cap_name = "new_cap".bytes
 
     const growing = binding({
         state: grown.state.statements,

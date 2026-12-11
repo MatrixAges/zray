@@ -63,7 +63,7 @@ export default function (in: Input): Output {
         next: state => {
             const raw_val = state.exprs.extra[state.val_base + state.pos]
 
-            state.arg_values = state.arg_values.push(raw_val)[0]
+            state.arg_values = state.arg_values.push(raw_val).value
 
             if (state.used[state.pos]) {
                 const val: u64 = raw_val
@@ -78,9 +78,9 @@ export default function (in: Input): Output {
                 })
 
                 state.symbols = made.table
-                state.field_symbols = state.field_symbols.push(made.id)[0]
+                state.field_symbols = state.field_symbols.push(made.id).value
             } else {
-                state.field_symbols = state.field_symbols.push(null)[0]
+                state.field_symbols = state.field_symbols.push(null).value
             }
 
             state.pos += 1
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
         next: state => {
             const sym = state.field_symbols[state.slots[state.pos]]
 
-            if (sym != null) {
+            if (sym.isNotNull) {
                 const id = state.matches[state.pos]
                 state.expressions = {
                     ...state.expressions,
@@ -137,7 +137,7 @@ export default function (in: Input): Output {
         result: integers.narrow(in.returned),
         pos: arg_count
     }, {
-        while: current => current.pos != 0,
+        while: current => current.pos.isNotZero,
         next: current => {
             current.pos -= 1
 

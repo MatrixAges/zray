@@ -22,15 +22,15 @@ export default function (in: Input): Output {
 
             return unknown[component] ? null : known
         }
-    )[0]
+    ).value
 
     const errors = error_groups.map(
         group => {
             const missing: string[]? = null
 
-            return group == null ? missing : groups[group]
+            return group.isNull ? missing : groups[group]
         }
-    )[0]
+    ).value
 
     const return_allocations = returnAllocations({
         errors,

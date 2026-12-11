@@ -25,7 +25,7 @@ export default function (in: Input): Output {
         remaining: linear_probe_limit,
         result: pending
     }, {
-        while: state => state.remaining != 0 && state.result == null,
+        while: state => state.remaining.isNotZero && state.result.isNull,
         next: state => {
             const row: u64 = state.parent
             const form = kind(in.types.kinds[row])
@@ -53,14 +53,14 @@ export default function (in: Input): Output {
             } else {
                 state.remaining = 0
 
-                if (count == 0) {
+                if (count.isZero) {
                     state.result = false
                 }
             }
         }
     })
 
-    if (prefix.result != null) {
+    if (prefix.result.isNotNull) {
         return prefix.result
     }
 

@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import call from "@/ast/context/call"
@@ -31,13 +30,13 @@ export default function (in: Input): Output {
     const request = field({
         state: in.context,
         target: in.symbols.self,
-        name: bytes.fromText(request_name)
+        name: request_name.bytes
     })
 
     const member = field({
         state: request.state,
         target: request.id,
-        name: bytes.fromText(commit_name)
+        name: commit_name.bytes
     })
 
     const changes = object({
@@ -111,7 +110,7 @@ export default function (in: Input): Output {
     const service = identifier({
         state: self_type.state,
         name: integer({
-            output: bytes.fromText(service_prefix),
+            output: copy(service_prefix.bytes),
             value: in.source.service_index
         })
     })
@@ -119,7 +118,7 @@ export default function (in: Input): Output {
     const pending_type = field({
         state: service.state,
         target: service.id,
-        name: bytes.fromText(pending_name)
+        name: pending_name.bytes
     })
 
     const fallible = construct({

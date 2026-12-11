@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import identifier from "../../ast/context/identifier"
 import standard from "../../ast/context/standard"
 import text from "../../ast/context/text"
@@ -21,13 +19,13 @@ export type Output = Node
 export default function (in: Input): Output {
     const allocator = identifier({
         state: in.state,
-        name: bytes.fromText(resultOwner(in.scratch))
+        name: resultOwner(in.scratch).bytes
     })
 
     const format = text({
         state: allocator.state,
         kind: ExpressionsKind.String,
-        value: bytes.fromText(float_format)
+        value: float_format.bytes
     })
 
     const arguments = tuple({

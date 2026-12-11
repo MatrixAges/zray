@@ -5,20 +5,23 @@ import empty from "@/ast/statements/empty"
 import type { Input, State as Output, Frame } from "./model"
 
 export default function (in: Input): Output {
+    const zero: u32 = 0
+    const empty_u8: u8[] = []
+
     const nodes: Frame[] = in.plan.types.map(type_id => ({
-        input: 0,
-        result: 0,
-        condition: 0,
-        child_value: 0,
-        owner: 0,
-        allocator: 0,
-        address: 0,
-        bound: 0,
-        bound_name: [],
-        capture: [],
-        capacity: 0,
-        loop_first: 0
-    }))[0]
+        input: zero,
+        result: zero,
+        condition: zero,
+        child_value: zero,
+        owner: zero,
+        allocator: zero,
+        address: zero,
+        bound: zero,
+        bound_name: empty_u8,
+        capture: empty_u8,
+        capacity: zero,
+        loop_first: zero
+    })).value
 
     return {
         context: initialize(in.pick(

@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import assignment from "@/ast/context/assignment"
 import expression from "@/ast/context/expression_statement"
 import field from "@/ast/context/field"
@@ -13,19 +11,19 @@ export default function (in: Input): Output {
     const owner_items = field({
         state: in.context,
         target: in.owner,
-        name: bytes.fromText(items_field)
+        name: items_field.bytes
     })
 
     const owner_length = field({
         state: owner_items.state,
         target: owner_items.id,
-        name: bytes.fromText(length_member)
+        name: length_member.bytes
     })
 
     const length = field({
         state: owner_length.state,
         target: in.items,
-        name: bytes.fromText(length_member)
+        name: length_member.bytes
     })
 
     const synced = assignment({

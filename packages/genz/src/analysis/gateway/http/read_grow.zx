@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import conditional from "@/ast/context/conditional"
 import identifier from "@/ast/context/identifier"
@@ -57,14 +55,14 @@ export default function (in: Input): Output {
 
     const grown_decl = binding({
         state: grow_scope.state,
-        name: bytes.fromText(grown_name),
+        name: grown_name.bytes,
         value: grown_expr.id,
         mutable: false
     })
 
     const grown_sym = identifier({
         state: grown_expr.state,
-        name: bytes.fromText(grown_name)
+        name: grown_name.bytes
     })
 
     const lt_target = binary({
@@ -97,14 +95,14 @@ export default function (in: Input): Output {
 
     const next_cap_decl = binding({
         state: grown_decl,
-        name: bytes.fromText(next_cap_name),
+        name: next_cap_name.bytes,
         value: next_cap_expr.id,
         mutable: false
     })
 
     const next_cap_sym = identifier({
         state: next_cap_expr.state,
-        name: bytes.fromText(next_cap_name)
+        name: next_cap_name.bytes
     })
 
     const remap_call = method({
@@ -119,7 +117,7 @@ export default function (in: Input): Output {
 
     const remapped_sym = identifier({
         state: remap_call.state,
-        name: bytes.fromText(remapped_name)
+        name: remapped_name.bytes
     })
 
     const yes_scope = open(next_cap_decl)
@@ -150,7 +148,7 @@ export default function (in: Input): Output {
         condition: remap_call.id,
         yes_first: yes_closed.first,
         yes_count: yes_closed.count,
-        capture: bytes.fromText(remapped_name)
+        capture: remapped_name.bytes
     })
 
     const cap_updated = assignment({

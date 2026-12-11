@@ -27,11 +27,11 @@ export default function (in: Input): Output {
     const extra = match in.kind {
         ExpressionsKind.MutableSlice => {
             ...state.extra,
-            mutable_slice: state.extra.mutable_slice.push(in.value)[0]
+            mutable_slice: state.extra.mutable_slice.push(in.value).value
         },
         _ => {
             ...state.extra,
-            many_pointer: state.extra.many_pointer.push(in.value)[0]
+            many_pointer: state.extra.many_pointer.push(in.value).value
         }
     }
 

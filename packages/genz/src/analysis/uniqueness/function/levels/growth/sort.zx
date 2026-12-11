@@ -26,7 +26,7 @@ export default function (in: Input): Output {
     }
 
     return loop({
-        items: in.map(row => row)[0],
+        items: in.map(row => row).value,
         index: 1
     }, {
         while: state => state.index < state.items.length,
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
                 cursor: state.index
             }, {
                 while: inner =>
-                    inner.cursor > 0 &&
+                    inner.cursor.isPositive &&
                     inner.items[inner.cursor - 1].key > entry.key,
                 next: inner => {
                     inner.items[inner.cursor] = inner.items[inner.cursor - 1]

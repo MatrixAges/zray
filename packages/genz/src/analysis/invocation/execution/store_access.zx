@@ -8,7 +8,7 @@ export type Input = Request.Pick("frame", "writer", "pointer") & {
 export type Output = StoreAdapter?
 
 export default function (in: Input): Output {
-    if (in.pointer != null || in.store.mapping.length == 0) {
+    if (in.pointer.isNotNull || in.store.mapping.isEmpty) {
         return null
     }
 

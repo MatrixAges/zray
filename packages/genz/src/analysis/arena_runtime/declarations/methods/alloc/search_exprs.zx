@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import builtin from "@/ast/context/builtin"
 import field from "@/ast/context/field"
@@ -45,42 +43,42 @@ export default function (in: Input): Output {
 
     const cur_id = identifier({
         state: s0.context,
-        name: bytes.fromText("cur")
+        name: "cur".bytes
     })
 
     const tail_id = identifier({
         state: cur_id.state,
-        name: bytes.fromText("tail")
+        name: "tail".bytes
     })
 
     const end_id = identifier({
         state: tail_id.state,
-        name: bytes.fromText("end")
+        name: "end".bytes
     })
 
     const chunk_id = identifier({
         state: end_id.state,
-        name: bytes.fromText("chunk")
+        name: "chunk".bytes
     })
 
     const raw_id = identifier({
         state: chunk_id.state,
-        name: bytes.fromText("raw")
+        name: "raw".bytes
     })
 
     const aligned_id = identifier({
         state: raw_id.state,
-        name: bytes.fromText("aligned_addr")
+        name: "aligned_addr".bytes
     })
 
     const offset_id = identifier({
         state: aligned_id.state,
-        name: bytes.fromText("offset")
+        name: "offset".bytes
     })
 
     const cap_id = identifier({
         state: offset_id.state,
-        name: bytes.fromText("cap")
+        name: "cap".bytes
     })
 
     const cur_ne_null = binary({
@@ -142,7 +140,7 @@ export default function (in: Input): Output {
     const chunk_size = field({
         state: off_expr.state,
         target: chunk_id.id,
-        name: bytes.fromText("size")
+        name: "size".bytes
     })
 
     const cap_expr = binary({

@@ -14,7 +14,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    if (in.mask == 0) {
+    if (in.mask.isZero) {
         return {
             known: in.known,
             slot_deps: in.slot_deps
@@ -28,7 +28,10 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < current.values.length,
         next: current => {
-            if (integers.andBits(current.deps[current.index], in.mask) != 0) {
+            if (integers.andBits(
+                current.deps[current.index],
+                in.mask
+            ).isNotZero) {
                 current.values[current.index] = Knowledge.Unknown
                 current.deps[current.index] = 0
             }

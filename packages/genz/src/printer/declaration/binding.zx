@@ -38,12 +38,12 @@ export default function (in: Input): Output {
             token: in.mutable ? Token.VarPrefix : Token.ConstPrefix
         },
         in.name
-    ])[0]
+    ]).value
 
     const annotation = in.type_expr
 
     const typed = match {
-        annotation == null => binding,
+        annotation.isNull => binding,
         _ => binding.concat([
             {
                 ...frame,
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
                 action: Action.Expression,
                 id: annotation
             }
-        ])[0]
+        ]).value
     }
 
     return typed.concat([
@@ -71,5 +71,5 @@ export default function (in: Input): Output {
             ...frame,
             token: Token.StatementEnd
         }
-    ])[0]
+    ]).value
 }

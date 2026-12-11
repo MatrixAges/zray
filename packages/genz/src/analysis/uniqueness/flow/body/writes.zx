@@ -35,7 +35,7 @@ export default function (in: Input): Output {
                     state.roots = state.roots.push({
                         node: expressions.rhs[index],
                         slot: buffer_slot
-                    })[0]
+                    }).value
                 } else if (kind == ExpressionKind.ListOperation) {
                     const writes =
                         match decodeCollectionKind(
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
                         state.roots = state.roots.push({
                             node: expressions.extra[lhs + 1],
                             slot: buffer_slot
-                        })[0]
+                        }).value
                     }
                 } else if (kind == ExpressionKind.Transform) {
                     const writes_transform =
@@ -82,7 +82,7 @@ export default function (in: Input): Output {
                         state.roots = state.roots.push({
                             node: expressions.extra[lhs + 1],
                             slot: buffer_slot
-                        })[0]
+                        }).value
                     }
                 } else if (kind == ExpressionKind.Call) {
                     const lhs: u64 = expressions.lhs[index]
@@ -107,7 +107,7 @@ export default function (in: Input): Output {
                                 slot.roots = slot.roots.push({
                                     node: loop_scope.argument,
                                     slot: integers.narrow(slot.slot)
-                                })[0]
+                                }).value
                             }
 
                             slot.slot += 1

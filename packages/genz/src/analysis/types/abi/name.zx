@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import integer from "@/printer/text/integer"
 
 import { type_prefix } from "../../names/const"
@@ -12,12 +10,12 @@ export type Input = {
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    if (in.names != null) {
-        return bytes.fromText(in.names[in.index])
+    if (in.names.isNotNull) {
+        return in.names[in.index].bytes
     }
 
     return integer({
-        output: bytes.fromText(type_prefix),
+        output: copy(type_prefix.bytes),
         value: in.index
     })
 }

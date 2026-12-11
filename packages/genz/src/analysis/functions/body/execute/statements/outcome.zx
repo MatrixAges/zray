@@ -30,7 +30,7 @@ export default function (in: Input): Output {
     return match in {
         StmtOutcome.Result(done) => {
             done: {
-                span: done.result.span ?? 0,
+                span: done.result.span.orZero,
                 effects: {
                     uses_context: done.result.uses_context,
                     uses_parallel: done.result.uses_parallel,

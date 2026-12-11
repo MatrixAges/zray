@@ -42,13 +42,13 @@ export default function (in: Input): Output {
         next: current => {
             const value = current.source[current.index]
 
-            current.tags = current.tags.push(DeclarationsKind.Constant)[0]
+            current.tags = current.tags.push(DeclarationsKind.Constant).value
             current.offsets =
-                current.offsets.push(integers.narrow(current.index))[0]
-            current.names = current.names.push(value.name)[0]
-            current.types = current.types.push(value.type_expr)[0]
-            current.values = current.values.push(value.value)[0]
-            current.exported = current.exported.push(value.exported)[0]
+                current.offsets.push(integers.narrow(current.index)).value
+            current.names = current.names.push(value.name).value
+            current.types = current.types.push(value.type_expr).value
+            current.values = current.values.push(value.value).value
+            current.exported = current.exported.push(value.exported).value
             current.index += 1
         }
     })

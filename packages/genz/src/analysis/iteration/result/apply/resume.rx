@@ -8,7 +8,7 @@
     <If on={$ctx.stage_kind == Application.StageKind.Final}>
         <Call fn="unwrap_final" in={$in.pending.stage} />
 
-        <If on={$ctx.unwrap_final != null}>
+        <If on={$ctx.unwrap_final.isNotNull}>
             <Call
                 fn="@/ast/rows/publish"
                 in={[
@@ -31,7 +31,7 @@
         </If>
     </If>
 
-    <If on={$in.pending.progress != null}>
+    <If on={$in.pending.progress.isNotNull}>
         <Call
             module="project_resume"
             in={{
@@ -44,7 +44,7 @@
             <Case value={Application.StageKind.Direct}>
                 <Call fn="unwrap_direct" in={$in.pending.stage} />
 
-                <If on={$ctx.unwrap_direct != null}>
+                <If on={$ctx.unwrap_direct.isNotNull}>
                     <Call
                         fn="direct_result"
                         in={[
@@ -60,7 +60,7 @@
             <Case value={Application.StageKind.Reads}>
                 <Call fn="unwrap_reads" in={$in.pending.stage} />
 
-                <If on={$ctx.unwrap_reads != null}>
+                <If on={$ctx.unwrap_reads.isNotNull}>
                     <Call
                         module="finish_read"
                         in={{
@@ -78,7 +78,7 @@
             <Case value={Application.StageKind.Transfers}>
                 <Call fn="unwrap_transfers" in={$in.pending.stage} />
 
-                <If on={$ctx.unwrap_transfers != null}>
+                <If on={$ctx.unwrap_transfers.isNotNull}>
                     <Call
                         module="finish_transfer"
                         in={{

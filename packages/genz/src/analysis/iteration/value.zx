@@ -73,7 +73,7 @@ export default function (in: Input): Output {
             return false
         }
 
-        return initial == null || safe[initial]
+        return initial.isNull || safe[initial]
     }
 
     if (kind == ExpressionKind.Scope) {
@@ -119,7 +119,7 @@ export default function (in: Input): Output {
 
         const ok_subject = safe[in.table.extra[offset]]
 
-        const ok_fallback = fallback == null || safe[fallback]
+        const ok_fallback = fallback.isNull || safe[fallback]
 
         return ok_subject && ok_fallback && loop({
             table: in.table,
@@ -141,7 +141,7 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.UnionValue) {
         const value = decodeOptional(in.table.rhs[in.index])
 
-        return value == null || safe[value]
+        return value.isNull || safe[value]
     }
 
     return match kind {

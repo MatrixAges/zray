@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import { context_name } from "../../store/const"
 import transaction from "../../store/transaction/policy"
 import { input_name, io_name, process_name } from "../signature/const"
@@ -13,11 +11,10 @@ export default function (in: Input): Output {
         in.source.store_count
     ])
 
-    const context_unused = (
-        - in.source.store_count > 0
-        - and !transactional
-        - and !in.source.uses_context
-    )
+    const context_unused =
+        in.source.store_count.isPositive &&
+        !transactional &&
+        !in.source.uses_context
 
     const needed = [
         context_unused,
@@ -42,7 +39,7 @@ export default function (in: Input): Output {
             if (needed[current.index]) {
                 current.state = discard({
                     state: current.state,
-                    name: bytes.fromText(names[current.index])
+                    name: names[current.index].bytes
                 })
             }
 

@@ -33,11 +33,11 @@ export default function (in: Input): Output {
         stack: [in.cond],
         facts: empty
     }, {
-        while: s => s.stack.length != 0,
+        while: s => s.stack.isNotEmpty,
         next: s => {
             const cur: u64 = s.stack[s.stack.length - 1]
 
-            s.stack = s.stack.pop()[0]
+            s.stack = s.stack.pop().value
 
             if (s.expressions.kinds[cur] == ExpressionKind.Binary) {
                 const op = decodeBinaryOperator(s.expressions.rhs[cur])
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
                 const rhs = s.expressions.extra[first + 1]
 
                 if (op == s.join_op) {
-                    s.stack = s.stack.push(rhs)[0].push(lhs)[0]
+                    s.stack = s.stack.push(rhs).value.push(lhs).value
                 } else {
                     const lr: u64 = lhs
                     const rr: u64 = rhs
@@ -101,14 +101,14 @@ export default function (in: Input): Output {
                         decodeU64({
                             lo: s.expressions.lhs[rr],
                             hi: s.expressions.rhs[rr]
-                        }) == 0
+                        }).isZero
 
                     const l_zero =
                         lk == ExpressionKind.Integer &&
                         decodeU64({
                             lo: s.expressions.lhs[lr],
                             hi: s.expressions.rhs[lr]
-                        }) == 0
+                        }).isZero
 
                     const is_gt_zero_right = (
                         - gt_zero_right
@@ -140,7 +140,7 @@ export default function (in: Input): Output {
                                 kind: FactKind.UpperBound,
                                 idx: ik,
                                 arr: ak
-                            })[0]
+                            }).value
                         }
                     } else if (is_swapped) {
                         const ik = resolveKey({
@@ -160,7 +160,7 @@ export default function (in: Input): Output {
                                 kind: FactKind.UpperBound,
                                 idx: ik,
                                 arr: ak
-                            })[0]
+                            }).value
                         }
                     } else if (is_gt_zero_right) {
                         const ak = resolveKey({
@@ -174,7 +174,7 @@ export default function (in: Input): Output {
                                 kind: FactKind.NonEmpty,
                                 idx: ak,
                                 arr: ak
-                            })[0]
+                            }).value
                         }
                     } else if (is_gt_zero_left) {
                         const ak = resolveKey({
@@ -188,7 +188,7 @@ export default function (in: Input): Output {
                                 kind: FactKind.NonEmpty,
                                 idx: ak,
                                 arr: ak
-                            })[0]
+                            }).value
                         }
                     }
                 }

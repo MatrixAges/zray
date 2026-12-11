@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import conditional from "../../ast/context/conditional"
 import text from "../../ast/context/text"
 import { ExpressionsKind } from "../../printer/model/expressions"
@@ -18,13 +16,13 @@ export default function (in: Input): Output {
     const yes = text({
         state: in.state,
         kind: ExpressionsKind.String,
-        value: bytes.fromText(true_text)
+        value: true_text.bytes
     })
 
     const no = text({
         state: yes.state,
         kind: ExpressionsKind.String,
-        value: bytes.fromText(false_text)
+        value: false_text.bytes
     })
 
     return conditional({

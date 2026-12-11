@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import integer from "@/printer/text/integer"
 
 import { service_prefix } from "./const"
@@ -17,7 +15,7 @@ export default function (in: Input): Output {
             current.state = importModule({
                 state: current.state,
                 name: integer({
-                    output: bytes.fromText(service_prefix),
+                    output: copy(service_prefix.bytes),
                     value: current.index
                 }),
                 module_name: in.source.service_modules[current.index],

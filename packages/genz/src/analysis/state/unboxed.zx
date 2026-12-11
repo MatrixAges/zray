@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     const initial = loop(empty, {
         while: items => items.length < types.kinds.length,
         next: items => {
-            items = items.push(false)[0]
+            items = items.push(false).value
         }
     })
 
@@ -119,9 +119,9 @@ export default function (in: Input): Output {
             const value = eligible && scalarWrapper({
                 types: state.types,
                 id: integers.narrow(index)
-            }) != null
+            }).isNotNull
 
-            state.unboxed = state.unboxed.push(value)[0]
+            state.unboxed = state.unboxed.push(value).value
             state.index += 1
         },
         return: state => state.unboxed

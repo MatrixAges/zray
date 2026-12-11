@@ -19,7 +19,7 @@ export default function (in: Input): Output {
                 _ => false
             }
 
-            if (symbol != null) {
+            if (symbol.isNotNull) {
                 if (present) {
                     const picked = select({
                         source: in.source,
@@ -40,15 +40,15 @@ export default function (in: Input): Output {
 
                         if (picked.in_place) {
                             state.in_place_used = true
-                        } else if (picked.position != null) {
+                        } else if (picked.position.isNotNull) {
                             state.variables =
                                 state.variables.with(picked.position, true)
                         }
 
-                        state.alias_symbols = state.alias_symbols.push(symbol)[0]
+                        state.alias_symbols = state.alias_symbols.push(symbol).value
                         state.alias_sources = state.alias_sources.push(
                             candidates.previous[row]
-                        )[0]
+                        ).value
                     }
                 }
 

@@ -9,7 +9,7 @@ import type { PublishAst as Input, Published as Output } from "./execute_model"
 export default function (in: Input): Output {
     const [request, output] = in
 
-    if (output == null) {
+    if (output.isNull) {
         return {
             root: 0,
             start: 0,
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Owned
             },
             field: match {
-                fields == null => null,
+                fields.isNull => null,
                 _ => {
                     source: fields,
                     borrow_text: true

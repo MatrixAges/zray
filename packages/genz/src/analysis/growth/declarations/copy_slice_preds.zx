@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import address from "@/ast/context/address"
 import binary from "@/ast/context/binary"
 import builtin from "@/ast/context/builtin"
@@ -39,28 +37,28 @@ export default function (in: Input): Output {
 
     const src = identifier({
         state: in.context,
-        name: bytes.fromText(src_name)
+        name: src_name.bytes
     })
 
     const writable = identifier({
         state: src.state,
-        name: bytes.fromText(writable_name)
+        name: writable_name.bytes
     })
 
     const idx = identifier({
         state: writable.state,
-        name: bytes.fromText(idx_name)
+        name: idx_name.bytes
     })
 
     const buf_id = identifier({
         state: idx.state,
-        name: bytes.fromText("buf")
+        name: "buf".bytes
     })
 
     const src_len = field({
         state: buf_id.state,
         target: src.id,
-        name: bytes.fromText("len")
+        name: "len".bytes
     })
 
     const is_empty = binary({
@@ -86,25 +84,25 @@ export default function (in: Input): Output {
     const lit_int = text({
         state: ti.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText("int")
+        value: "int".bytes
     })
 
     const lit_float = text({
         state: lit_int.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText("float")
+        value: "float".bytes
     })
 
     const lit_bool = text({
         state: lit_float.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText("bool")
+        value: "bool".bytes
     })
 
     const lit_enum = text({
         state: lit_bool.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText("enum")
+        value: "enum".bytes
     })
 
     const is_int = binary({

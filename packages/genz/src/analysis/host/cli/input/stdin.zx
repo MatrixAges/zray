@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import integer from "@/ast/context/integer"
 import invoke from "@/ast/context/invoke"
@@ -40,7 +38,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const label = bytes.fromText(source_block_name)
+    const label = source_block_name.bytes
     const mode = stdinMode(in)
 
     const ready = stdinReader({
@@ -56,7 +54,7 @@ export default function (in: Input): Output {
     const unlimited = text({
         state: allocator_ref.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText(unlimited_name)
+        value: unlimited_name.bytes
     })
 
     const read_all = invoke({
@@ -75,7 +73,7 @@ export default function (in: Input): Output {
 
     const st4 = binding({
         state: ready.statements,
-        name: bytes.fromText(stdin_bytes_name),
+        name: stdin_bytes_name.bytes,
         value: read_all.id,
         mutable: false
     })

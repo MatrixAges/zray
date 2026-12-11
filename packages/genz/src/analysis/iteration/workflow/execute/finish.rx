@@ -19,7 +19,7 @@
 
     <Call module="../../result/finish/execute/run" />
 
-    <If on={$ctx.run.pending != null && $ctx.run.projection != null}>
+    <If on={$ctx.run.pending.isNotNull && $ctx.run.projection.isNotNull}>
         <Call module="project" in={$ctx.run.projection} />
 
         <Call
@@ -43,7 +43,7 @@
         <Return value={$ctx.projection_delivery} />
     </If>
 
-    <If on={$ctx.run.ready != null}>
+    <If on={$ctx.run.ready.isNotNull}>
         <Call
             module="finish_ready"
             in={[

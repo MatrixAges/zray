@@ -61,7 +61,7 @@ export default function (in: Input): Output {
                 slot: state.column,
                 output,
                 value: integers.narrowByte(encoded % modulus)
-            })[0]
+            }).value
 
             if (state.column + 1 < length) {
                 state.updates = state.updates.push({
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
                     value: integers.narrowByte(
                         encoded / level_pair_radix % modulus
                     )
-                })[0]
+                }).value
             }
 
             state.column += 2

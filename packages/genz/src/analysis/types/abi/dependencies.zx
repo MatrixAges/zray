@@ -24,7 +24,7 @@ export default function (in: Input): Output {
         order,
         stack
     }, {
-        while: current => current.stack.length != 0,
+        while: current => current.stack.isNotEmpty,
         next: current => {
             const top_idx = current.stack.length - 1
             const top = current.stack[top_idx]
@@ -46,10 +46,10 @@ export default function (in: Input): Output {
             })
 
             if (already_ordered) {
-                current.stack = current.stack.pop()[0]
+                current.stack = current.stack.pop().value
             } else if (top.expanded) {
-                current.stack = current.stack.pop()[0]
-                current.order = current.order.push(top.id)[0]
+                current.stack = current.stack.pop().value
+                current.order = current.order.push(top.id).value
             } else {
                 const target = kind(current.source.types.kinds[index])
 
@@ -66,19 +66,19 @@ export default function (in: Input): Output {
                     current.stack = current.stack.push({
                         id: current.source.types.first[index],
                         expanded: false
-                    })[0]
+                    }).value
                 } else if (target == Kind.Map) {
                     current.stack[top_idx].expanded = true
                     current.stack = current.stack.push({
                         id: current.source.types.second[index],
                         expanded: false
-                    })[0].push({
+                    }).value.push({
                         id: current.source.types.first[index],
                         expanded: false
-                    })[0]
+                    }).value
                 } else {
-                    current.stack = current.stack.pop()[0]
-                    current.order = current.order.push(top.id)[0]
+                    current.stack = current.stack.pop().value
+                    current.order = current.order.push(top.id).value
                 }
             }
         }

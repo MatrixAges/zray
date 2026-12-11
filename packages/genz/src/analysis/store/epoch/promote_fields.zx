@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import builtin from "@/ast/context/builtin"
 import call from "@/ast/context/call"
@@ -73,7 +71,7 @@ export default function (in: Input): Output {
 
     const map_t = identifier({
         state: arena_t.state,
-        name: bytes.fromText(ptr_forward_map_name)
+        name: ptr_forward_map_name.bytes
     })
 
     const map_ptr = pointer({
@@ -83,7 +81,7 @@ export default function (in: Input): Output {
 
     const stats_t = identifier({
         state: map_ptr.state,
-        name: bytes.fromText(promote_stats_name)
+        name: promote_stats_name.bytes
     })
 
     const stats_ptr = pointer({
@@ -93,7 +91,7 @@ export default function (in: Input): Output {
 
     const t_id = identifier({
         state: stats_ptr.state,
-        name: bytes.fromText("T")
+        name: "T".bytes
     })
 
     const t_ptr = pointer({
@@ -121,47 +119,47 @@ export default function (in: Input): Output {
 
     const idx_id = identifier({
         state: s_t_ret.state.context,
-        name: bytes.fromText("index")
+        name: "index".bytes
     })
 
     const dst_id = identifier({
         state: idx_id.state,
-        name: bytes.fromText("dst")
+        name: "dst".bytes
     })
 
     const src_id = identifier({
         state: dst_id.state,
-        name: bytes.fromText("src_arena")
+        name: "src_arena".bytes
     })
 
     const map_id = identifier({
         state: src_id.state,
-        name: bytes.fromText("map")
+        name: "map".bytes
     })
 
     const map_alloc_id = identifier({
         state: map_id.state,
-        name: bytes.fromText("map_alloc")
+        name: "map_alloc".bytes
     })
 
     const out_id = identifier({
         state: map_alloc_id.state,
-        name: bytes.fromText("out")
+        name: "out".bytes
     })
 
     const val_id = identifier({
         state: out_id.state,
-        name: bytes.fromText("value")
+        name: "value".bytes
     })
 
     const stats_id = identifier({
         state: val_id.state,
-        name: bytes.fromText("stats")
+        name: "stats".bytes
     })
 
     const claim_id = identifier({
         state: stats_id.state,
-        name: bytes.fromText("claim")
+        name: "claim".bytes
     })
 
     const zero = integer({
@@ -183,7 +181,7 @@ export default function (in: Input): Output {
     const ti_struct = field({
         state: ti.state,
         target: ti.id,
-        name: bytes.fromText("struct")
+        name: "struct".bytes
     })
 
     const ct_info_struct = comptime({
@@ -194,7 +192,7 @@ export default function (in: Input): Output {
     const ti_union = field({
         state: ct_info_struct.state,
         target: ti.id,
-        name: bytes.fromText("union")
+        name: "union".bytes
     })
 
     const ct_info_union = comptime({
@@ -204,25 +202,25 @@ export default function (in: Input): Output {
 
     const info_id = identifier({
         state: ct_info_union.state,
-        name: bytes.fromText("info")
+        name: "info".bytes
     })
 
     const info_names = field({
         state: info_id.state,
         target: info_id.id,
-        name: bytes.fromText("field_names")
+        name: "field_names".bytes
     })
 
     const info_types = field({
         state: info_names.state,
         target: info_id.id,
-        name: bytes.fromText("field_types")
+        name: "field_types".bytes
     })
 
     const info_len = field({
         state: info_types.state,
         target: info_names.id,
-        name: bytes.fromText("len")
+        name: "len".bytes
     })
 
     const lt_len = binary({
@@ -261,12 +259,12 @@ export default function (in: Input): Output {
 
     const f_name = identifier({
         state: ct_f_type.state,
-        name: bytes.fromText("f_name")
+        name: "f_name".bytes
     })
 
     const f_type = identifier({
         state: f_name.state,
-        name: bytes.fromText("f_type")
+        name: "f_type".bytes
     })
 
     const out_deref = dereference({
@@ -294,7 +292,7 @@ export default function (in: Input): Output {
 
     const promote_fn = identifier({
         state: val_field.state,
-        name: bytes.fromText("promote")
+        name: "promote".bytes
     })
 
     const promoted_field = checked(call({
@@ -322,7 +320,7 @@ export default function (in: Input): Output {
 
     const psf_fn = identifier({
         state: next_idx.state,
-        name: bytes.fromText("promoteStructFields")
+        name: "promoteStructFields".bytes
     })
 
     const rec_psf = checked(call({
@@ -346,7 +344,7 @@ export default function (in: Input): Output {
     // 1. promoteStructFields
     const psf_s0 = binding({
         state: s_t_ret.state.statements,
-        name: bytes.fromText("info"),
+        name: "info".bytes,
         type_expr: null,
         value: ct_info_struct.id,
         mutable: false
@@ -356,7 +354,7 @@ export default function (in: Input): Output {
 
     const psf_b1a = binding({
         state: psf_scope.state,
-        name: bytes.fromText("f_name"),
+        name: "f_name".bytes,
         type_expr: null,
         value: ct_f_name.id,
         mutable: false
@@ -364,7 +362,7 @@ export default function (in: Input): Output {
 
     const psf_b1 = binding({
         state: psf_b1a,
-        name: bytes.fromText("f_type"),
+        name: "f_type".bytes,
         type_expr: null,
         value: ct_f_type.id,
         mutable: false
@@ -396,18 +394,18 @@ export default function (in: Input): Output {
             context: rec_psf.state,
             statements: psf_done
         },
-        name: bytes.fromText("promoteStructFields"),
+        name: "promoteStructFields".bytes,
         names: [
-            bytes.fromText("T"),
-            bytes.fromText("index"),
-            bytes.fromText("dst"),
-            bytes.fromText("src_arena"),
-            bytes.fromText("map"),
-            bytes.fromText("map_alloc"),
-            bytes.fromText("out"),
-            bytes.fromText("value"),
-            bytes.fromText("stats"),
-            bytes.fromText("claim")
+            "T".bytes,
+            "index".bytes,
+            "dst".bytes,
+            "src_arena".bytes,
+            "map".bytes,
+            "map_alloc".bytes,
+            "out".bytes,
+            "value".bytes,
+            "stats".bytes,
+            "claim".bytes
         ],
         types: [
             type_t.id,
@@ -504,7 +502,7 @@ export default function (in: Input): Output {
 
     const puf_fn = identifier({
         state: out_val_field.state,
-        name: bytes.fromText("promoteUnionField")
+        name: "promoteUnionField".bytes
     })
 
     const rec_puf = call({
@@ -528,7 +526,7 @@ export default function (in: Input): Output {
 
     const puf_s0 = binding({
         state: state1.statements,
-        name: bytes.fromText("info"),
+        name: "info".bytes,
         type_expr: null,
         value: ct_info_union.id,
         mutable: false
@@ -538,7 +536,7 @@ export default function (in: Input): Output {
 
     const puf_b1a = binding({
         state: puf_outer.state,
-        name: bytes.fromText("f_name"),
+        name: "f_name".bytes,
         type_expr: null,
         value: ct_f_name.id,
         mutable: false
@@ -546,7 +544,7 @@ export default function (in: Input): Output {
 
     const puf_b1 = binding({
         state: puf_b1a,
-        name: bytes.fromText("f_type"),
+        name: "f_type".bytes,
         type_expr: null,
         value: ct_f_type.id,
         mutable: false
@@ -568,7 +566,7 @@ export default function (in: Input): Output {
 
     const puf_t1 = binding({
         state: puf_zst_done,
-        name: bytes.fromText("out"),
+        name: "out".bytes,
         type_expr: t_id.id,
         value: val_id.id,
         mutable: true
@@ -618,17 +616,17 @@ export default function (in: Input): Output {
             context: unreach.state,
             statements: puf_done
         },
-        name: bytes.fromText("promoteUnionField"),
+        name: "promoteUnionField".bytes,
         names: [
-            bytes.fromText("T"),
-            bytes.fromText("index"),
-            bytes.fromText("dst"),
-            bytes.fromText("src_arena"),
-            bytes.fromText("map"),
-            bytes.fromText("map_alloc"),
-            bytes.fromText("value"),
-            bytes.fromText("stats"),
-            bytes.fromText("claim")
+            "T".bytes,
+            "index".bytes,
+            "dst".bytes,
+            "src_arena".bytes,
+            "map".bytes,
+            "map_alloc".bytes,
+            "value".bytes,
+            "stats".bytes,
+            "claim".bytes
         ],
         types: [
             type_t.id,

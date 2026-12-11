@@ -3,7 +3,7 @@
 
     <Args in={Collect.Cursor} out={Collect.Cursor} />
 
-    <If on={$in.binding != null}>
+    <If on={$in.binding.isNotNull}>
         <Call
             module="execute_binding"
             in={{
@@ -45,8 +45,8 @@
             }}
         />
 
-        <If on={$ctx.select_reuse != null}>
-            <If on={$in.receipt != null && $in.receipt.expression != null}>
+        <If on={$ctx.select_reuse.isNotNull}>
+            <If on={$in.receipt.isNotNull && $in.receipt.expression.isNotNull}>
                 <Call
                     module="reuse"
                     in={{
@@ -99,7 +99,7 @@
             ]}
         />
 
-        <If on={$in.receipt != null && $in.receipt.task != null}>
+        <If on={$in.receipt.isNotNull && $in.receipt.task.isNotNull}>
             <Call
                 fn="advance"
                 in={[

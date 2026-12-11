@@ -70,7 +70,7 @@ export default function (in: Input): Output {
         const fallback = decodeOptional(table.extra[lhs + 1])
 
         const base: Frame? = match {
-            fallback == null => null,
+            fallback.isNull => null,
             _ => push({
                 action: Action.ValueArm,
                 first: in.index,
@@ -81,7 +81,7 @@ export default function (in: Input): Output {
         }
 
         const arms: Frame? = match {
-            count == 0 => null,
+            count.isZero => null,
             _ => push({
                 action: Action.Arms,
                 first: in.index,
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
 
     if (in.action == Action.Switch) {
         const arms: Frame? = match {
-            control.selection_count[index] == 0 => null,
+            control.selection_count[index].isZero => null,
             _ => push({
                 action: Action.Arms,
                 first: in.index,
@@ -118,7 +118,7 @@ export default function (in: Input): Output {
     const lhs: u64 = table.lhs[index]
 
     const arms: Frame? = match {
-        count == 0 => null,
+        count.isZero => null,
         _ => push({
             action: Action.Arms,
             first: in.index,

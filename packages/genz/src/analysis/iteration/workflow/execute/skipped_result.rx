@@ -17,7 +17,7 @@
 
     <Call module="../../result/finish/execute/run" />
 
-    <If on={$ctx.run.ready != null}>
+    <If on={$ctx.run.ready.isNotNull}>
         <Call
             module="skipped_ready"
             in={[
@@ -29,7 +29,7 @@
         <Return value={$ctx.skipped_ready} />
 
         <Else>
-            <If on={$ctx.run.pending != null && $ctx.run.projection != null}>
+            <If on={$ctx.run.pending.isNotNull && $ctx.run.projection.isNotNull}>
                 <Call
                     fn="destination/skipped"
                     in={[

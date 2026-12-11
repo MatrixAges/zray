@@ -14,11 +14,11 @@ export type Output = OperandProgress?
 export default function (in: Input): Output {
     const { exchange, receipt } = in
 
-    if (exchange.cursor == null) {
+    if (exchange.cursor.isNull) {
         return null
     }
 
-    if (exchange.prepared != null) {
+    if (exchange.prepared.isNotNull) {
         return {
             cursor: exchange.cursor,
             prepared: exchange.prepared,

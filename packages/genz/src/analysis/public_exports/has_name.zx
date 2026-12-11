@@ -17,7 +17,7 @@ export default function (in: Input): Output {
     }, {
         while: state => !state.found && state.index < in.count,
         next: state => {
-            const value = memory.readTextColumn(in.column, state.index, false) ?? ""
+            const value = memory.readTextColumn(in.column, state.index, false).orEmpty
 
             if (value == in.target) {
                 state.found = true

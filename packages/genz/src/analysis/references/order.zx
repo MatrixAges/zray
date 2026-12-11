@@ -6,18 +6,18 @@ export default function (in: Input): Output {
     const empty: string[] = []
 
     return loop({
-        names: in.sort()[0],
+        names: in.sort().value,
         values: empty,
         index: 0
     }, {
         while: current => current.index < current.names.length,
         next: current => {
             if (
-                current.index == 0 ||
+                current.index.isZero ||
                     current.names[current.index] != current.names[current.index - 1]
             ) {
                 current.values =
-                    current.values.push(current.names[current.index])[0]
+                    current.values.push(current.names[current.index]).value
             }
 
             current.index += 1

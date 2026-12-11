@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binding from "@/ast/context/binding"
 
 import branchStmt from "../../ast/branch_stmt"
@@ -37,7 +35,7 @@ export default function (in: Input): Output {
 
     const s_ctx0 = binding({
         state: s_dis.context,
-        name: bytes.fromText("self"),
+        name: "self".bytes,
         type_expr: sym.this_ptr,
         value: b.ptr_cast_self
     })
@@ -59,27 +57,27 @@ export default function (in: Input): Output {
 
     const r0 = binding({
         state: s_after_cur.context,
-        name: bytes.fromText("chunk"),
+        name: "chunk".bytes,
         value: b.unwrap_cur
     })
 
     const r1 = binding({
         state: r0,
-        name: bytes.fromText("header"),
+        name: "header".bytes,
         type_expr: sym.usize_prim,
         value: b.header_expr
     })
 
     const r2 = binding({
         state: r1,
-        name: bytes.fromText("raw"),
+        name: "raw".bytes,
         type_expr: sym.u8_many_ptr,
         value: b.cast_raw
     })
 
     const r3 = binding({
         state: r2,
-        name: bytes.fromText("base_addr"),
+        name: "base_addr".bytes,
         type_expr: sym.usize_prim,
         value: b.base_expr
     })
@@ -101,7 +99,7 @@ export default function (in: Input): Output {
 
     const st_ctx = binding({
         state: s_after_nl.context,
-        name: bytes.fromText("start"),
+        name: "start".bytes,
         type_expr: sym.usize_prim,
         value: c.start_expr
     })

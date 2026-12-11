@@ -4,10 +4,21 @@ import type { AstWriter } from "ast_rows"
 import type { Output as Predicate } from "../../predicates/model"
 import type { Input as Output } from "../publication/model"
 
-export type Input = [AstWriter, Predicate, u64, u64]
+export type Input = [
+    AstWriter,
+    Predicate,
+    u64,
+    u64
+]
 
 export default function (in: Input): Output {
-    const [writer, predicate, element, outer] = in
+    const [
+        writer,
+        predicate,
+        element,
+        outer
+    ] = in
+
     const { expressions, forms, stop, decision, main, valid } = predicate
 
     return {

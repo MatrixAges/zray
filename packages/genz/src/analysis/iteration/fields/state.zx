@@ -61,7 +61,7 @@ export default function (in: Input): Output {
         const rhs_count: u64 = in.input.expressions.rhs[in.index]
         const fallback = decodeOptional(in.input.expressions.extra[lhs_base + 1])
 
-        const base = fallback == null || in.states[fallback]
+        const base = fallback.isNull || in.states[fallback]
 
         return base && all({
             safe: in.states,

@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import { StatementsKind } from "@/printer/model/statements"
 
 import emit from "../../binding/emit"
@@ -19,7 +17,7 @@ export default function (in: Input): Output {
         fields: state.fields,
         statements: emit({
             kind,
-            name: bytes.fromText(pending_name),
+            name: pending_name.bytes,
             type_expr: object.type_expr,
             value: object.value
         }),

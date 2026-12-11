@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import type { Input as EntryInput } from "@/analysis/entry/model"
 import type { Flags as EntryFlags } from "@/analysis/entry/model"
 import type { Input as ErrorInput } from "@/analysis/functions/errors/query"
@@ -72,7 +70,7 @@ export default function (in: Input): Output {
             expressions,
             control,
             root,
-            stores: stores.paths.length != 0,
+            stores: stores.paths.isNotEmpty,
             expression: 0,
             program: true
         },
@@ -91,6 +89,6 @@ export default function (in: Input): Output {
         regular: row.regular,
         value: row.value,
         thread: row.thread,
-        name: bytes.fromText("signature")
+        name: "signature".bytes
     }
 }

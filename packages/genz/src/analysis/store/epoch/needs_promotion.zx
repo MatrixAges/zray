@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import boolean from "@/ast/context/boolean"
 import builtin from "@/ast/context/builtin"
@@ -58,33 +56,33 @@ export default function (in: Input): Output {
 
     const t_id = identifier({
         state: type_slice_t.state,
-        name: bytes.fromText("T")
+        name: "T".bytes
     })
 
     const ft_id = identifier({
         state: t_id.state,
-        name: bytes.fromText("field_types")
+        name: "field_types".bytes
     })
 
     const idx_id = identifier({
         state: ft_id.state,
-        name: bytes.fromText("index")
+        name: "index".bytes
     })
 
     const np_id = identifier({
         state: idx_id.state,
-        name: bytes.fromText("needsPromotion")
+        name: "needsPromotion".bytes
     })
 
     const npf_id = identifier({
         state: np_id.state,
-        name: bytes.fromText("needsPromotionFields")
+        name: "needsPromotionFields".bytes
     })
 
     const ft_len = field({
         state: npf_id.state,
         target: ft_id.id,
-        name: bytes.fromText("len")
+        name: "len".bytes
     })
 
     const lt_len = binary({
@@ -189,10 +187,10 @@ export default function (in: Input): Output {
             context: call_next.state,
             statements: npf_done
         },
-        name: bytes.fromText("needsPromotionFields"),
+        name: "needsPromotionFields".bytes,
         names: [
-            bytes.fromText("field_types"),
-            bytes.fromText("index")
+            "field_types".bytes,
+            "index".bytes
         ],
         types: [
             type_slice_t.id,
@@ -229,31 +227,31 @@ export default function (in: Input): Output {
     const lit_ptr = text({
         state: zero.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText("pointer")
+        value: "pointer".bytes
     })
 
     const lit_opt = text({
         state: lit_ptr.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText("optional")
+        value: "optional".bytes
     })
 
     const lit_arr = text({
         state: lit_opt.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText("array")
+        value: "array".bytes
     })
 
     const lit_str = text({
         state: lit_arr.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText("struct")
+        value: "struct".bytes
     })
 
     const lit_uni = text({
         state: lit_str.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText("union")
+        value: "union".bytes
     })
 
     const eq_ptr = binary({
@@ -283,13 +281,13 @@ export default function (in: Input): Output {
     const ti_opt = field({
         state: ct_opt.state,
         target: ti.id,
-        name: bytes.fromText("optional")
+        name: "optional".bytes
     })
 
     const opt_child = field({
         state: ti_opt.state,
         target: ti_opt.id,
-        name: bytes.fromText("child")
+        name: "child".bytes
     })
 
     const np_opt = call({
@@ -314,13 +312,13 @@ export default function (in: Input): Output {
     const ti_arr = field({
         state: ct_arr.state,
         target: ti.id,
-        name: bytes.fromText("array")
+        name: "array".bytes
     })
 
     const arr_child = field({
         state: ti_arr.state,
         target: ti_arr.id,
-        name: bytes.fromText("child")
+        name: "child".bytes
     })
 
     const np_arr = call({
@@ -357,13 +355,13 @@ export default function (in: Input): Output {
     const ti_str = field({
         state: ct_uni.state,
         target: ti.id,
-        name: bytes.fromText("struct")
+        name: "struct".bytes
     })
 
     const ti_str_ft = field({
         state: ti_str.state,
         target: ti_str.id,
-        name: bytes.fromText("field_types")
+        name: "field_types".bytes
     })
 
     const np_str_fields = call({
@@ -379,13 +377,13 @@ export default function (in: Input): Output {
     const ti_uni = field({
         state: np_str_fields.state,
         target: ti.id,
-        name: bytes.fromText("union")
+        name: "union".bytes
     })
 
     const ti_uni_ft = field({
         state: ti_uni.state,
         target: ti_uni.id,
-        name: bytes.fromText("field_types")
+        name: "field_types".bytes
     })
 
     const np_uni_fields = call({
@@ -474,8 +472,8 @@ export default function (in: Input): Output {
             context: np_uni_fields.state,
             statements: np_done
         },
-        name: bytes.fromText("needsPromotion"),
-        names: [bytes.fromText("T")],
+        name: "needsPromotion".bytes,
+        names: ["T".bytes],
         types: [type_t.id],
         comptime_flags: [true],
         return_type: bool_t.id,

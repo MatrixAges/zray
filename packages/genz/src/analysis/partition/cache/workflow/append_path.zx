@@ -11,15 +11,15 @@ export type Output = string
 export default function (in: Input): Output {
     const { parent, child } = in
 
-    if (parent == "") {
+    if (parent.isEmpty) {
         return child
     }
 
-    if (child == "") {
+    if (child.isEmpty) {
         return parent
     }
 
-    const raw = bytes.fromText(parent)
+    const raw = parent.bytes
     const last = raw.length - 1
     const windows = os.platform() == "win32"
 

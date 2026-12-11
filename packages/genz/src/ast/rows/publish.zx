@@ -19,15 +19,15 @@ export default function (in: Input): Output {
         {
             ...publication.omit("expression", "statement", "body"),
             expression: match {
-                expression != null => prepareExpressions(expression),
+                expression.isNotNull => prepareExpressions(expression),
                 _ => null
             },
             statement: match {
-                statement != null => prepareStatements(statement),
+                statement.isNotNull => prepareStatements(statement),
                 _ => null
             },
             body: match {
-                body != null => prepareStatements(body),
+                body.isNotNull => prepareStatements(body),
                 _ => null
             }
         }

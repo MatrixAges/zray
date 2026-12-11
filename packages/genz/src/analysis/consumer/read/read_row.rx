@@ -5,7 +5,7 @@
 
     <Call fn="step" in={$in} />
 
-    <If on={$ctx.step.child != null}>
+    <If on={$ctx.step.child.isNotNull}>
         <Return
             value={{
                 ...$in,
@@ -16,7 +16,7 @@
         />
     </If>
 
-    <If on={$ctx.step.value != null}>
+    <If on={$ctx.step.value.isNotNull}>
         <Call
             module="publish_row"
             in={{

@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     const expand_tuple = source.expand_tuple
 
     if (expand_tuple && tuple) {
-        if (lookup(source.cache) == null) {
+        if (lookup(source.cache).isNull) {
             return Argument.ExternalTuple
         }
     }
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
             source.local_functions[source.function]
 
         if (pure_or_local) {
-            if (lookup(source.cache) == null) {
+            if (lookup(source.cache).isNull) {
                 return Argument.ScalarBorrow
             }
         }

@@ -20,7 +20,7 @@ export default function (in: Input): Output {
     const previous = revisions.visited[in.body]
 
     if (
-        previous == 0 ||
+        previous.isZero ||
             containsIndex({
                 items: in.pending_reset,
                 target: in.body
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (previous == revisions.epoch && in.pending_called.length == 0) {
+    if (previous == revisions.epoch && in.pending_called.isEmpty) {
         return true
     }
 

@@ -42,7 +42,7 @@ export default function emptyWalk(in: Input): Output {
     const next_depth = in.depth + 1
 
     if (kind == ExpressionKind.List || kind == ExpressionKind.Map) {
-        return expressions.rhs[node] == 0
+        return expressions.rhs[node].isZero
     }
 
     if (kind == ExpressionKind.None || kind == ExpressionKind.Unit) {
@@ -68,7 +68,7 @@ export default function emptyWalk(in: Input): Output {
     if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
         const selected = aggregate({ body, node: in.node, slot: in.slot })
 
-        return selected != null &&
+        return selected.isNotNull &&
             emptyWalk({
                 ...in,
                 node: selected.node,
@@ -92,7 +92,7 @@ export default function emptyWalk(in: Input): Output {
     if (kind == ExpressionKind.UnionValue) {
         const payload = decodeOptional(expressions.rhs[node])
 
-        return payload == null ||
+        return payload.isNull ||
             emptyWalk({ ...in, node: payload, depth: next_depth })
     }
 
@@ -122,7 +122,7 @@ export default function emptyWalk(in: Input): Output {
         const fallback = decodeOptional(expressions.extra[lhs + 1])
 
         if (
-            fallback != null &&
+            fallback.isNotNull &&
                 !emptyWalk({ ...in, node: fallback, depth: next_depth })
         ) {
             return false
@@ -225,8 +225,8 @@ export default function emptyWalk(in: Input): Output {
 
     const next_state = {
         ...in,
-        c0_sym: in.c_count == 0 ? sym : in.c0_sym,
-        c0_slot: in.c_count == 0 ? in.slot : in.c0_slot,
+        c0_sym: in.c_count.isZero ? sym : in.c0_sym,
+        c0_slot: in.c_count.isZero ? in.slot : in.c0_slot,
         c1_sym: in.c_count == 1 ? sym : in.c1_sym,
         c1_slot: in.c_count == 1 ? in.slot : in.c1_slot,
         c_count: in.c_count + 1,

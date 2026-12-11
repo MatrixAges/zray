@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import imported from "@/ast/context/import_path"
 import constant from "@/ast/declarations/table/constant"
 
@@ -37,7 +35,7 @@ export default function (in: Input): Output {
             const declaration = constant({
                 state: current.state.declarations,
                 value: {
-                    name: bytes.fromText(names[current.index]),
+                    name: names[current.index].bytes,
                     value: value.id,
                     exported: false
                 }

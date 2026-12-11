@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import assignment from "@/ast/context/assignment"
 import builtin from "@/ast/context/builtin"
 import field from "@/ast/context/field"
@@ -39,22 +37,22 @@ export default function (in: Input): Output {
 
     const slot_id = identifier({
         state: in.state.context,
-        name: bytes.fromText("slot")
+        name: "slot".bytes
     })
 
     const ideal_id = identifier({
         state: slot_id.state,
-        name: bytes.fromText("ideal")
+        name: "ideal".bytes
     })
 
     const dcur_id = identifier({
         state: ideal_id.state,
-        name: bytes.fromText("dist_cur")
+        name: "dist_cur".bytes
     })
 
     const dhole_id = identifier({
         state: dcur_id.state,
-        name: bytes.fromText("dist_hole")
+        name: "dist_hole".bytes
     })
 
     const ctrl_hole = subscript({
@@ -113,7 +111,7 @@ export default function (in: Input): Output {
     const entry_key = field({
         state: entry_slot.state,
         target: entry_slot.id,
-        name: bytes.fromText("key")
+        name: "key".bytes
     })
 
     const key_hash = callId({

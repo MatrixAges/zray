@@ -29,7 +29,7 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.ListUpdate) {
-        return (flags / buffered_flag) % flag_radix != 0
+        return ((flags / buffered_flag) % flag_radix).isNotZero
     }
 
     if (kind == ExpressionKind.ListOperation) {
@@ -37,9 +37,9 @@ export default function (in: Input): Output {
             decodeCollectionKind(table.extra[table.lhs[in.index]])
 
         return match operation {
-            CollectionKind.Push => (flags / buffered_flag) % flag_radix != 0,
-            CollectionKind.Append => (flags / buffered_flag) % flag_radix != 0,
-            CollectionKind.Pop => (flags / buffered_flag) % flag_radix != 0,
+            CollectionKind.Push => ((flags / buffered_flag) % flag_radix).isNotZero,
+            CollectionKind.Append => ((flags / buffered_flag) % flag_radix).isNotZero,
+            CollectionKind.Pop => ((flags / buffered_flag) % flag_radix).isNotZero,
             _ => false
         }
     }
@@ -81,7 +81,7 @@ export default function (in: Input): Output {
         }
 
         if (
-            subject != null &&
+            subject.isNotNull &&
                 kindOf(
                     in.source.source.types
                         .kinds[table.types[subject]]

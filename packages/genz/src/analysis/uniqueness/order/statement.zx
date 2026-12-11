@@ -82,7 +82,7 @@ export default function (in: Input): Output {
 
     if (kind == StatementKind.Destructure) {
         const parts_frame: Frame? = match {
-            table.destructure_count[payload] == 0 => null,
+            table.destructure_count[payload].isZero => null,
             _ => push({
                 action: Action.Parts,
                 first: integers.narrow(payload),
@@ -103,7 +103,7 @@ export default function (in: Input): Output {
 
     if (kind == StatementKind.Parallel) {
         const range_frame: Frame? = match {
-            table.parallel_count[payload] == 0 => null,
+            table.parallel_count[payload].isZero => null,
             _ => push({
                 action: Action.Range,
                 first: max_u32,
@@ -136,7 +136,7 @@ export default function (in: Input): Output {
 
     if (kind == StatementKind.Switch) {
         const cases_frame: Frame? = match {
-            table.selection_count[payload] == 0 => null,
+            table.selection_count[payload].isZero => null,
             _ => push({
                 action: Action.Range,
                 first: max_u32,
@@ -164,7 +164,7 @@ export default function (in: Input): Output {
 
     const value = table.results[payload]
 
-    if (value == null) {
+    if (value.isNull) {
         return batch({})
     }
 

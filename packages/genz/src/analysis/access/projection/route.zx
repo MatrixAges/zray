@@ -30,7 +30,7 @@ export default function (in: Input): Output {
         _ => no_flags
     }
 
-    if (integers.andBits(flags, normalize_flag + renew_flag) != 0) {
+    if (integers.andBits(flags, normalize_flag + renew_flag).isNotZero) {
         return Route.None
     }
 
@@ -57,5 +57,5 @@ export default function (in: Input): Output {
         key: id
     })
 
-    return cached == null ? selected : Route.None
+    return cached.isNull ? selected : Route.None
 }

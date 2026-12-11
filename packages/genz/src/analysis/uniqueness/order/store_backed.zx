@@ -19,14 +19,14 @@ export default function (in: Input): Output {
             types,
             type_id
         ])
-    )[0]
+    ).value
 
     const reference = expressions.kinds.map(
         (kind, row) => match kind {
             ExpressionKind.Reference => expressions.lhs[row],
             _ => max_u32
         }
-    )[0]
+    ).value
 
     const initial = expressions.kinds.map((kind, row) => match {
         !reachable[row] => false,
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
                 },
             _ => false
         }
-    })[0]
+    }).value
 
     return loop({
         values: initial,

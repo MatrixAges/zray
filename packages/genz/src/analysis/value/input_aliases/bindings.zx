@@ -6,8 +6,8 @@ import type { Input, Bindings as Output } from "./model"
 
 export default function (in: Input): Output {
     const constants_initial = {
-        values: in.names.map(name => max_u32)[0],
-        repeated: in.names.map(name => false)[0],
+        values: in.names.map(name => max_u32).value,
+        repeated: in.names.map(name => false).value,
         index: 0
     }
 
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
                 const symbol =
                     decodeOptional(readonly_expressions.extra[state.position])
 
-                if (symbol != null) {
+                if (symbol.isNotNull) {
                     const index: u64 = symbol
 
                     if (state.values[index] != max_u32) {

@@ -50,7 +50,7 @@ export default function (in: Input): Output {
             a: expressions.extra[first]
         }
 
-        if (count == 0) {
+        if (count.isZero) {
             return [
                 checkpoint,
                 body_frame
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
             ],
             pos: count
         }, {
-            while: s => s.pos > 0,
+            while: s => s.pos.isPositive,
             next: s => {
                 s.pos -= 1
                 const sym = decodeOptional(
@@ -72,19 +72,19 @@ export default function (in: Input): Output {
                 )
                 const val: u64 = expressions.extra[first + 1 + count + s.pos]
 
-                if (sym != null) {
+                if (sym.isNotNull) {
                     s.frames = s.frames.push({
                         ...zero,
                         kind: FrameKind.RecordAlias,
                         a: sym,
                         b: val
-                    })[0]
+                    }).value
                 }
 
                 s.frames = s.frames.push({
                     ...zero,
                     a: val
-                })[0]
+                }).value
             },
             return: s => s.frames
         })
@@ -97,7 +97,7 @@ export default function (in: Input): Output {
         const param = expressions.extra[first + 2]
         const cond = expressions.extra[first + 4]
         const body = expressions.extra[first + 5]
-        const postcondition = expressions.rhs[id] != 0
+        const postcondition = expressions.rhs[id].isNotZero
 
         const body_frame: Frame = {
             ...zero,

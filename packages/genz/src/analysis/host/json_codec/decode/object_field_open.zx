@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import call from "@/ast/context/call"
 import standardField from "@/ast/context/standard_field"
 import text from "@/ast/context/text"
@@ -32,7 +30,7 @@ export type Output = {
 
 export default function (in: Input): Output {
     const fname =
-        bytes.fromText(in.state.source.types.field_names[in.opened.first + in.index])
+        in.state.source.types.field_names[in.opened.first + in.index].bytes
 
     const lit = text({
         state: in.state.context,

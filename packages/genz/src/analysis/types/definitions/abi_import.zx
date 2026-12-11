@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import importDeclaration from "../../module/import_declaration"
 import { abi_binding, abi_module } from "../abi/const"
 
@@ -17,8 +15,8 @@ export type Output = {
 export default function (in: Input): Output {
     const rows = importDeclaration({
         origin: in,
-        name: bytes.fromText(abi_binding),
-        source: bytes.fromText(abi_module)
+        name: abi_binding.bytes,
+        source: abi_module.bytes
     })
 
     return {

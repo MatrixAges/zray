@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import identifier from "@/ast/context/identifier"
 import initialize from "@/ast/context/initialize"
@@ -49,7 +47,7 @@ export default function (in: Input): Output {
     const { source, columns, result } = readValues({
         writer,
         edit,
-        result: in.result != null,
+        result: in.result.isNotNull,
         values: in.values
     })
 
@@ -57,7 +55,7 @@ export default function (in: Input): Output {
 
     const receiver = identifier({
         state: initialize(bases),
-        name: bytes.fromText(context_name)
+        name: context_name.bytes
     })
 
     const claim_support = hasMethod({
@@ -100,7 +98,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const capture = bytes.fromText("zx_claim")
+    const capture = "zx_claim".bytes
 
     const claim = identifier({
         state: available.state,

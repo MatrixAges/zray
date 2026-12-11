@@ -10,7 +10,7 @@
         <Case value={Facade.Op.BasisWorkflow}>
             <Call fn="exec_tagged/uniqueness/unwrap_basis_workflow" in={$in} />
 
-            <If on={$ctx.unwrap_basis_workflow != null}>
+            <If on={$ctx.unwrap_basis_workflow.isNotNull}>
                 <Call
                     module="../facts/workflow/basis"
                     in={$ctx.unwrap_basis_workflow}
@@ -25,7 +25,7 @@
         <Case value={Facade.Op.AnalysisWorkflow}>
             <Call fn="exec_tagged/uniqueness/unwrap_analysis_workflow" in={$in} />
 
-            <If on={$ctx.unwrap_analysis_workflow != null}>
+            <If on={$ctx.unwrap_analysis_workflow.isNotNull}>
                 <Call
                     module="../facts/workflow/analyze"
                     in={$ctx.unwrap_analysis_workflow}
@@ -40,7 +40,7 @@
         <Case value={Facade.Op.AnalysisReentry}>
             <Call fn="exec_tagged/uniqueness/unwrap_analysis_reentry" in={$in} />
 
-            <If on={$ctx.unwrap_analysis_reentry != null}>
+            <If on={$ctx.unwrap_analysis_reentry.isNotNull}>
                 <Call
                     module="../facts/workflow/reentry"
                     in={$ctx.unwrap_analysis_reentry}
@@ -58,7 +58,7 @@
                 in={$in}
             />
 
-            <If on={$ctx.unwrap_lower_entry_declarations != null}>
+            <If on={$ctx.unwrap_lower_entry_declarations.isNotNull}>
                 <Call
                     module="../module/workflow/execute/entry"
                     in={$ctx.unwrap_lower_entry_declarations}
@@ -75,7 +75,7 @@
         <Case value={Facade.Op.ExecuteSimd}>
             <Call fn="exec_tagged/lower_body/unwrap_execute_simd" in={$in} />
 
-            <If on={$ctx.unwrap_execute_simd != null}>
+            <If on={$ctx.unwrap_execute_simd.isNotNull}>
                 <Call module="../simd/execute/run" in={$ctx.unwrap_execute_simd} />
 
                 <Call fn="exec_tagged/lower_body/wrap_execute_simd" />
@@ -90,7 +90,7 @@
                 in={$in}
             />
 
-            <If on={$ctx.unwrap_lower_module_signatures != null}>
+            <If on={$ctx.unwrap_lower_module_signatures.isNotNull}>
                 <Call
                     module="../module/workflow/execute/signatures"
                     in={$ctx.unwrap_lower_module_signatures}
@@ -107,7 +107,7 @@
         <Case value={Facade.Op.LowerBuffered}>
             <Call fn="exec_tagged/lower_body/unwrap_lower_buffered" in={$in} />
 
-            <If on={$ctx.unwrap_lower_buffered != null}>
+            <If on={$ctx.unwrap_lower_buffered.isNotNull}>
                 <Call
                     module="../expressions/evaluate/buffered"
                     in={$ctx.unwrap_lower_buffered}
@@ -125,7 +125,7 @@
                 in={$in}
             />
 
-            <If on={$ctx.unwrap_lower_function_body != null}>
+            <If on={$ctx.unwrap_lower_function_body.isNotNull}>
                 <Call
                     module="../functions/body/execute/run"
                     in={$ctx.unwrap_lower_function_body}
@@ -143,7 +143,7 @@
                 in={$in}
             />
 
-            <If on={$ctx.unwrap_lower_function_declarations != null}>
+            <If on={$ctx.unwrap_lower_function_declarations.isNotNull}>
                 <Call
                     module="../module/workflow/execute/function_declarations"
                     in={$ctx.unwrap_lower_function_declarations}
@@ -160,7 +160,7 @@
         <Case value={Facade.Op.SharedState}>
             <Call fn="exec_tagged/support/unwrap_shared_state" in={$in} />
 
-            <If on={$ctx.unwrap_shared_state != null}>
+            <If on={$ctx.unwrap_shared_state.isNotNull}>
                 <Call
                     module="../types/cache/prepare"
                     in={$ctx.unwrap_shared_state}
@@ -175,7 +175,7 @@
         <Case value={Facade.Op.NativeDeclarations}>
             <Call fn="exec_tagged/support/unwrap_native_declarations" in={$in} />
 
-            <If on={$ctx.unwrap_native_declarations != null}>
+            <If on={$ctx.unwrap_native_declarations.isNotNull}>
                 <Call
                     module="../native_namespaces/emit/build"
                     in={$ctx.unwrap_native_declarations}
@@ -193,7 +193,7 @@
                 in={$in}
             />
 
-            <If on={$ctx.unwrap_state_conversion_emit != null}>
+            <If on={$ctx.unwrap_state_conversion_emit.isNotNull}>
                 <Call
                     module="../state/conversion/emit/run"
                     in={$ctx.unwrap_state_conversion_emit}

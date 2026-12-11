@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import builtin from "@/ast/context/builtin"
 import primitive from "@/ast/context/primitive"
 import text from "@/ast/context/text"
@@ -24,7 +22,7 @@ export default function (in: Input): Output {
     const standard_text = text({
         state: in.tree.ast.context,
         kind: K.String,
-        value: bytes.fromText(std_name)
+        value: std_name.bytes
     })
 
     const standard_import = builtin({
@@ -52,7 +50,7 @@ export default function (in: Input): Output {
     const application_text = text({
         state: standard_declared.tree.ast.context,
         kind: K.String,
-        value: bytes.fromText(application_name)
+        value: application_name.bytes
     })
 
     const application_import = builtin({
@@ -80,7 +78,7 @@ export default function (in: Input): Output {
     const state_path = text({
         state: application_declared.tree.ast.context,
         kind: K.String,
-        value: bytes.fromText(state_module)
+        value: state_module.bytes
     })
 
     const imported_state = builtin({

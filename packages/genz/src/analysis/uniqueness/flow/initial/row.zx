@@ -30,7 +30,7 @@ export default function (in: Input): Output {
                 kinds: in.program.kinds,
                 type_id: in.program.output_types[in.index],
                 slot: integers.narrow(state.index)
-            }))[0]
+            })).value
             state.index += 1
         },
         return: state => state.outputs
@@ -85,12 +85,12 @@ export default function (in: Input): Output {
                 return: state => state.found
             }))
 
-            state.held = state.held.push(holds)[0]
-            state.written = state.written.push(false)[0]
-            state.read = state.read.push(loop_scope.row.external)[0]
+            state.held = state.held.push(holds).value
+            state.written = state.written.push(false).value
+            state.read = state.read.push(loop_scope.row.external).value
 
             if (loop_scope.row.text) {
-                state.text_held = state.text_held.push(text)[0]
+                state.text_held = state.text_held.push(text).value
             }
 
             state.index += 1

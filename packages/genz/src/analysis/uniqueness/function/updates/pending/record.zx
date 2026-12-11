@@ -14,21 +14,21 @@ export type Output = Pending
 
 export default function (in: Input): Output {
     const prev_buckets = in.pending.buckets
-    const updated = in.pending.updates.push(in.entry)[0]
+    const updated = in.pending.updates.push(in.entry).value
 
     const grown = grow({
         updates: updated,
         buckets: prev_buckets
     })
 
-    if (grown != null) {
+    if (grown.isNotNull) {
         return {
             updates: updated,
             buckets: grown
         }
     }
 
-    if (prev_buckets.length != 0) {
+    if (prev_buckets.isNotEmpty) {
         return {
             updates: updated,
             buckets: prev_buckets.with(

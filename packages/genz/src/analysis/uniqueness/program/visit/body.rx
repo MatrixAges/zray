@@ -4,7 +4,7 @@
 
     <Args in={Body.BodyInput} out={Body.BodyOutput} />
 
-    <If on={$in.prepare != null}>
+    <If on={$in.prepare.isNotNull}>
         <Call module="../../function/prepare/build" in={$in.prepare} />
 
         <Return
@@ -16,10 +16,10 @@
         />
     </If>
 
-    <If on={$in.intake != null}>
+    <If on={$in.intake.isNotNull}>
         <Call module="intake/run" in={$in.intake} />
 
-        <If on={$ctx.run.origin != Visit.Origin.Cached && $in.visit != null}>
+        <If on={$ctx.run.origin != Visit.Origin.Cached && $in.visit.isNotNull}>
             <Call module="../../function/visit/execute" in={$in.visit} />
 
             <Return
@@ -40,7 +40,7 @@
         />
     </If>
 
-    <If on={$in.visit != null}>
+    <If on={$in.visit.isNotNull}>
         <Call module="../../function/visit/execute" in={$in.visit} />
 
         <Return

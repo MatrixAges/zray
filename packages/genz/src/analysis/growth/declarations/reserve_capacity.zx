@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import builtin from "@/ast/context/builtin"
 import call from "@/ast/context/call"
@@ -60,7 +58,7 @@ export default function (in: Input): Output {
     const oom = text({
         state: sum.state,
         kind: E.ErrorValue,
-        value: bytes.fromText("OutOfMemory")
+        value: "OutOfMemory".bytes
     })
 
     const scope = open(state.statements)

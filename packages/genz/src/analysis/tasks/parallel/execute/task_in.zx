@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     const ts = in.task_start
 
     const body: TransformSortReply? = match {
-        in.reply != null =>
+        in.reply.isNotNull =>
             match in.reply {
                 HostReply.TaskBody(v) => v,
                 _ => null
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
     }
 
     const names = match {
-        body != null => body.state.names,
+        body.isNotNull => body.state.names,
         _ => eval.references.names
     }
 
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
         names
     }
 
-    if (in.prepared != null && body != null) {
+    if (in.prepared.isNotNull && body.isNotNull) {
         return {
             open,
             body: {

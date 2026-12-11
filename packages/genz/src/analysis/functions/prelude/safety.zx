@@ -26,7 +26,7 @@ export default function (in: Input): Output {
         arguments: [value.id]
     })
 
-    const scratch_active = uses_scratch != 0 || loop_scratch
+    const scratch_active = uses_scratch.isNotZero || loop_scratch
 
     return {
         source: {
@@ -34,7 +34,8 @@ export default function (in: Input): Output {
             bases,
             task_type,
             uses_allocator: uses_allocator || scratch_active,
-            uses_context: uses_context || (request.store_count > 0 && scratch_active)
+            uses_context:
+                uses_context || (request.store_count.isPositive && scratch_active)
         },
         context: expression({
             state: call.state,

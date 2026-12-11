@@ -3,7 +3,7 @@
 
     <Args in={Update.Input} out={Update.Output} />
 
-    <If on={$in.receipt != null && $in.receipt.work.update != null}>
+    <If on={$in.receipt.isNotNull && $in.receipt.work.update.isNotNull}>
         <Call
             module="resume_update"
             in={{
@@ -23,7 +23,7 @@
         <Return value={$ctx.update_result} />
     </If>
 
-    <If on={$in.receipt != null && $in.receipt.work.fields != null}>
+    <If on={$in.receipt.isNotNull && $in.receipt.work.fields.isNotNull}>
         <Call
             fn="../../expressions/aggregate/execute/object/fields"
             in={{
@@ -44,7 +44,7 @@
         <Return value={$ctx.object_fields} />
     </If>
 
-    <If on={$in.observed != null}>
+    <If on={$in.observed.isNotNull}>
         <Call
             module="resume"
             in={{
@@ -71,7 +71,7 @@
         }}
     />
 
-    <If on={$ctx.evaluate.complete != null}>
+    <If on={$ctx.evaluate.complete.isNotNull}>
         <Call
             fn="../../expressions/aggregate/execute/object/operands"
             in={{

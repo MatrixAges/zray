@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-import floats from "std:float"
 import readU32 from "core/column_view/u32"
 import {
     scalar_boolean,
@@ -40,16 +38,14 @@ export default function (in: Input): Output {
 
     const text = match kind {
         scalar_string =>
-            bytes.fromText((readBorrowedRowText(payload, 0, false) ?? "")),
-        scalar_enumeration => bytes.fromText(
-            types
-                .names[types.first[type_id] + word]
-        ),
+            readBorrowedRowText(payload, 0, false).orEmpty.bytes,
+        scalar_enumeration => types
+            .names[types.first[type_id] + word].bytes,
         _ => []
     }
 
     return {
-        name: bytes.fromText((memory.readTextColumn(rows.names, row, false) ?? "")),
+        name: memory.readTextColumn(rows.names, row, false).orEmpty.bytes,
         type_id,
         literal: {
             kind: match kind {
@@ -62,11 +58,11 @@ export default function (in: Input): Output {
             },
             integer: word,
             float: match kind {
-                scalar_float => floats.bits(memory.readScalarFloat(rows.values, row)),
+                scalar_float => memory.readScalarFloat(rows.values, row).bits,
                 _ => 0
             },
             text,
-            boolean: word != 0,
+            boolean: word.isNotZero,
             negative: kind == scalar_negative_integer,
             cast: false,
             valid: true

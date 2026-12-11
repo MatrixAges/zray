@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import call from "@/ast/context/call"
 import field from "@/ast/context/field"
 import subscript from "@/ast/context/subscript"
@@ -33,7 +31,7 @@ export default function (in: Input): Output {
     const fld = field({
         state: entry_at.state,
         target: entry_at.id,
-        name: bytes.fromText(in.field_name)
+        name: in.field_name.bytes
     })
 
     const prom_call = call({

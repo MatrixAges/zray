@@ -19,21 +19,21 @@ export default function (in: Input): Output {
         ByteSource.CatchCapture => in.ast[0].expressions.catch_value_capture[id],
         ByteSource.CatchLabel => in.ast[0].expressions.catch_value_label[id],
         ByteSource.CatchScopeCapture =>
-            in.ast[0].expressions.catch_scope_capture[id] ?? [],
+            in.ast[0].expressions.catch_scope_capture[id].orEmpty,
         ByteSource.ConditionalCapture =>
-            in.ast[0].expressions.conditional_capture[id] ?? [],
+            in.ast[0].expressions.conditional_capture[id].orEmpty,
         ByteSource.ConditionalErrorCapture =>
-            in.ast[0].expressions.conditional_error_capture[id] ?? [],
+            in.ast[0].expressions.conditional_error_capture[id].orEmpty,
         ByteSource.EnumMember =>
             in.ast[0].expressions.enum_type_members[id][in.frame.index],
         ByteSource.ErrorMember =>
             in.ast[0].expressions.error_set[id][in.frame.index],
         ByteSource.ErrorUnionMember =>
             (
-                in.ast[0].expressions.error_union_errors[id] ?? []
+                in.ast[0].expressions.error_union_errors[id].orEmpty
             )[in.frame.index],
         ByteSource.MemberName => in.ast[0].fields.name[id],
-        ByteSource.ArmCapture => in.ast[0].arms.capture[id] ?? [],
+        ByteSource.ArmCapture => in.ast[0].arms.capture[id].orEmpty,
         ByteSource.StatementConstant => in.ast[0].statements.constant_name[id],
         ByteSource.StatementVariable => in.ast[0].statements.variable_name[id],
         ByteSource.DeclarationConstant => in.ast[0].declarations.constant_name[id],
@@ -42,11 +42,11 @@ export default function (in: Input): Output {
         ByteSource.FunctionName => in.ast[0].declarations.function_name[id],
         ByteSource.ForCapture => in.ast[0].statements.for_loop_capture[id],
         ByteSource.ForIndexCapture =>
-            in.ast[0].statements.for_loop_index_capture[id] ?? [],
-        ByteSource.WhileCapture => in.ast[0].statements.while_loop_capture[id] ?? [],
-        ByteSource.BranchCapture => in.ast[0].statements.branch_capture[id] ?? [],
+            in.ast[0].statements.for_loop_index_capture[id].orEmpty,
+        ByteSource.WhileCapture => in.ast[0].statements.while_loop_capture[id].orEmpty,
+        ByteSource.BranchCapture => in.ast[0].statements.branch_capture[id].orEmpty,
         ByteSource.BranchErrorCapture =>
-            in.ast[0].statements.branch_error_capture[id] ?? [],
+            in.ast[0].statements.branch_error_capture[id].orEmpty,
         ByteSource.BreakLabel => in.ast[0].statements.break_value_label[id],
         _ => [],
     }

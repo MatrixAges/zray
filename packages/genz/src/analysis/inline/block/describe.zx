@@ -45,7 +45,7 @@ export default function (in: Input): Output {
             const values = current.position + 3
             const source = current.source
 
-            if (code == 0) {
+            if (code.isZero) {
                 current.table = evaluate({
                     table: current.table,
                     value: integers.narrow(list[values])
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
                                 integers.narrow(
                                     items.list[items.position]
                                 )
-                            )[0]
+                            ).value
                         items.position += 1
                     },
                     return: state => state.items
@@ -126,19 +126,19 @@ export default function (in: Input): Output {
                     while: items => items.position < items.end,
                     next: items => {
                         if (
-                            items.source.case_values[items.position] != null
+                            items.source.case_values[items.position].isNotNull
                         ) {
                             const value: u32? =
                                 integers.narrow(
                                     items.list[items.index]
                                 )
 
-                            items.values = items.values.push(value)[0]
+                            items.values = items.values.push(value).value
                             items.index += 1
                         } else {
                             const value: u32? = null
 
-                            items.values = items.values.push(value)[0]
+                            items.values = items.values.push(value).value
                         }
 
                         items.bodies =
@@ -146,7 +146,7 @@ export default function (in: Input): Output {
                                 integers.narrow(
                                     items.list[items.index]
                                 )
-                            )[0]
+                            ).value
                         items.index += 1
                         items.position += 1
                     }
@@ -167,7 +167,7 @@ export default function (in: Input): Output {
                 })
             } else {
                 const value: u32? = match {
-                    count == 0 => null,
+                    count.isZero => null,
                     _ => integers.narrow(
                         list[values]
                     )

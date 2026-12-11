@@ -15,8 +15,8 @@ export default function (in: Input): Output {
     const empty: u32[] = []
     const offsets: u32[][] = []
     const members: u32[][] = []
-    const unwrapped: u32[] = in.types.kinds.map(code => 0)[0]
     const zero: u32 = 0
+    const unwrapped: u32[] = in.types.kinds.map(code => zero).value
 
     const result = loop({
         types: in.types,
@@ -58,15 +58,15 @@ export default function (in: Input): Output {
                             _ => member.types.children[position]
                         }
 
-                    member.offsets = member.offsets.push(member.total)[0]
-                    member.members = member.members.push(child)[0]
+                    member.offsets = member.offsets.push(member.total).value
+                    member.members = member.members.push(child).value
                     member.total += member.counts[child]
                     member.index += 1
                 }
             })
 
-            current.offsets = current.offsets.push(values.offsets)[0]
-            current.members = current.members.push(values.members)[0]
+            current.offsets = current.offsets.push(values.offsets).value
+            current.members = current.members.push(values.members).value
             current.unwrapped[current.index] =
                 match {
                     target == Kind.Optional => current.unwrapped[first],

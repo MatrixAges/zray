@@ -36,7 +36,7 @@ export default function (in: Input): Output {
     })
 
     const base_len = state.fields.comptime_parameter.length
-    const flags = in.comptime_flags ?? []
+    const flags = in.comptime_flags.orEmpty
 
     const comptime_params = loop({
         arr: fields.comptime_parameter,
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
         },
         declarations: declared.state,
         roots: match {
-            in.root => state.roots.push(decl_id)[0],
+            in.root => state.roots.push(decl_id).value,
             _ => state.roots
         },
         valid: state.valid && function_value.valid && declared.valid

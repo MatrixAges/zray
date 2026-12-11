@@ -21,7 +21,7 @@ export default function (in: Input): Output {
     const resume = e.resume
 
     const prior: Outcome? = match {
-        resume != null && resume.state.pending != null =>
+        resume.isNotNull && resume.state.pending.isNotNull =>
             match resume.state.pending {
                 PendingState.Transform(value) => value,
                 _ => null
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
     }
 
     const phase: Phase = match {
-        prior == null => Phase.Start,
+        prior.isNull => Phase.Start,
         _ =>
             match prior {
                 Outcome.Work(work) =>
@@ -38,15 +38,15 @@ export default function (in: Input): Output {
                         work,
                         value:
                             match {
-                                resume == null => 0,
-                                _ => resume.receipt.expression ?? 0
+                                resume.isNull => 0,
+                                _ => resume.receipt.expression.orZero
                             }
                     }),
                 Outcome.Collection(tail) => Phase.Collection(tail),
                 Outcome.Scope(scoped) => Phase.Scope(scoped.scope),
                 Outcome.SortWorker(sw) =>
                     match {
-                        resume != null && resume.action != null =>
+                        resume.isNotNull && resume.action.isNotNull =>
                             match resume.action {
                                 HostReply.SortBody(reply) =>
                                     Phase.SortBody({
@@ -80,15 +80,15 @@ export default function (in: Input): Output {
             },
             sort:
                 match {
-                    s == null => null,
+                    s.isNull => null,
                     _ => {
                         auxiliary_base: s.auxiliary_base,
-                        environment: t.initial ?? 0,
-                        reusable: t.reusable ?? false,
+                        environment: t.initial.orZero,
+                        reusable: t.reusable.orFalse,
                         error_source: s.errors,
                         control: s.control,
                         root: s.root,
-                        stores: e.store.count != 0,
+                        stores: e.store.count.isNotZero,
                         worker_writer: s.worker_writer,
                         worker_conversion: s.worker_conversion,
                         worker_names: s.worker_names,

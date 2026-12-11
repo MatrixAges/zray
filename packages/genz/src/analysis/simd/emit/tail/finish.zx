@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import binary from "@/ast/expressions/binary"
@@ -27,7 +26,7 @@ export default function (in: Input): Output {
             in.reduce_guard.tags.length
     )
 
-    if (reduce != null) {
+    if (reduce.isNotNull) {
         const combined = binary({
             table: in.expressions,
             base: in.source.expression_base,
@@ -60,7 +59,7 @@ export default function (in: Input): Output {
             iterable: remaining.id,
             capture: match {
                 in.source.uses_element => in.values.element_name,
-                _ => bytes.fromText(discard_capture)
+                _ => discard_capture.bytes
             },
             start: body_start,
             count: integers.narrow(written.table.tags.length),
@@ -118,7 +117,7 @@ export default function (in: Input): Output {
         iterable: remaining.id,
         capture: match {
             in.source.uses_element => in.values.element_name,
-            _ => bytes.fromText(discard_capture)
+            _ => discard_capture.bytes
         },
         start: body_start,
         count: integers.narrow(written.table.tags.length),

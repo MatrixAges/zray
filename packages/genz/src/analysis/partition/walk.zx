@@ -10,7 +10,7 @@ export default function (in: Input): Output {
 
     return loop({
         pending: [in.graph.roots[in.index]],
-        seen: in.graph.sizes.map(size => false)[0],
+        seen: in.graph.sizes.map(size => false).value,
         nodes,
         bytes: 0,
         head: 0
@@ -24,7 +24,7 @@ export default function (in: Input): Output {
 
             if (!state.seen[index]) {
                 state.seen[index] = true
-                state.nodes = state.nodes.push(node)[0]
+                state.nodes = state.nodes.push(node).value
                 state.bytes += in.graph.sizes[index]
 
                 const callees = in.graph.callees[index]
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
                     while: current => current.index < callees.length,
                     next: current => {
                         current.values =
-                            current.values.push(callees[current.index])[0]
+                            current.values.push(callees[current.index]).value
                         current.index += 1
                     },
                     return: current => current.values

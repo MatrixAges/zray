@@ -14,7 +14,7 @@ export type Input = Target & {
 export type Output = string[]
 
 export default function (in: Input): Output {
-    if (in.count == 0) {
+    if (in.count.isZero) {
         return []
     }
 
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
             const name =
                 encoding.sliceBytes(text, state.start, state.start + state.width)
 
-            state.names = state.names.push(name)[0]
+            state.names = state.names.push(name).value
             state.start += state.width
             state.index += 1
         },

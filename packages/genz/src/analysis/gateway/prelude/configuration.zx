@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import integer from "@/ast/context/integer"
 import primitive from "@/ast/context/primitive"
 import text from "@/ast/context/text"
@@ -16,15 +14,15 @@ export default function (in: Input): Output {
     const listen = text({
         state: in.context,
         kind: K.String,
-        value: bytes.fromText(in.source.listen)
+        value: in.source.listen.bytes
     })
 
     const listening = in.declarations.push({
-        name: bytes.fromText(listen_name),
+        name: listen_name.bytes,
         value: listen.id,
         type_expr: null,
         exported: true
-    })[0]
+    }).value
 
     const header = integer({
         state: listen.state,
@@ -32,11 +30,11 @@ export default function (in: Input): Output {
     })
 
     const limited = listening.push({
-        name: bytes.fromText(max_header_bytes_name),
+        name: max_header_bytes_name.bytes,
         value: header.id,
         type_expr: null,
         exported: true
-    })[0]
+    }).value
 
     const body = integer({
         state: header.state,
@@ -52,10 +50,10 @@ export default function (in: Input): Output {
         ...in,
         context: size.state,
         declarations: limited.push({
-            name: bytes.fromText(max_body_bytes_name),
+            name: max_body_bytes_name.bytes,
             value: body.id,
             type_expr: size.id,
             exported: false
-        })[0]
+        }).value
     }
 }

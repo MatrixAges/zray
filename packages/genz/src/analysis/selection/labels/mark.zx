@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     const position = loop({
         position: integers.hash(in.key.value) % slots.length
     }, {
-        while: state => slots[state.position] != 0 && !matches({
+        while: state => slots[state.position].isNotZero && !matches({
             expressions: in.expressions,
             id: integers.narrow(slots[state.position] - 1),
             expected: in.key
@@ -27,7 +27,7 @@ export default function (in: Input): Output {
         return: state => state.position
     })
 
-    const fresh = slots[position] == 0
+    const fresh = slots[position].isZero
     const id_u64: u64 = in.id
 
     return {

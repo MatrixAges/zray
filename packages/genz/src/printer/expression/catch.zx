@@ -86,7 +86,7 @@ export default function (in: Input): Output {
     ]
 
     const captured = match {
-        tree.catch_scope_capture[row] == null => opening,
+        tree.catch_scope_capture[row].isNull => opening,
         _ => opening.concat([
             {
                 ...frame,
@@ -101,7 +101,7 @@ export default function (in: Input): Output {
                 ...frame,
                 token: Token.CaptureClose
             }
-        ])[0]
+        ]).value
     }
 
     return captured.concat([
@@ -115,5 +115,5 @@ export default function (in: Input): Output {
             ...frame,
             token: Token.Close
         }
-    ])[0]
+    ]).value
 }

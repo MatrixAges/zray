@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import constant from "@/ast/declarations/table/constant"
@@ -41,7 +40,7 @@ export default function (in: Input): Output {
     const zx_declared = constant({
         state: in.declarations,
         value: {
-            name: bytes.fromText(namespace_name),
+            name: namespace_name.bytes,
             value: zx_container.id,
             type_expr: null,
             exported: true
@@ -61,7 +60,7 @@ export default function (in: Input): Output {
     const declared = constant({
         state: zx_declared.state,
         value: {
-            name: bytes.fromText(request_type_name),
+            name: request_type_name.bytes,
             value: value.id,
             type_expr: null,
             exported: true
@@ -80,7 +79,7 @@ export default function (in: Input): Output {
         },
         fields,
         declarations: declared.state,
-        roots: in.roots.push(public_end + 1)[0],
+        roots: in.roots.push(public_end + 1).value,
         extra: {
             ...in.extra,
             ...value.table.omit("tags", "offsets")

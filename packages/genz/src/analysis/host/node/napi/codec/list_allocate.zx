@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import invoke from "@/analysis/host/tree/invoke"
 import identifier from "@/ast/context/identifier"
 import path from "@/ast/context/path"
@@ -42,7 +40,7 @@ export default function (in: Input): Output {
 
     const counted = binding({
         state: in.tree.ast.statements,
-        name: bytes.fromText(count_name),
+        name: count_name.bytes,
         value: length.id,
         mutable: false
     })
@@ -82,7 +80,7 @@ export default function (in: Input): Output {
 
     const declared = binding({
         state: counted,
-        name: bytes.fromText(result_name),
+        name: result_name.bytes,
         value: allocated.id,
         mutable: false
     })

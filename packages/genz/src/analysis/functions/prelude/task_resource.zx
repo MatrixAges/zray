@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import binding from "@/ast/context/binding"
@@ -20,7 +19,7 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const task_type = in.source.task_type
 
-    if (task_type == null) {
+    if (task_type.isNull) {
         return {
             ...in,
             context: {
@@ -32,26 +31,26 @@ export default function (in: Input): Output {
 
     const child = allocatorCall({
         state: in.context,
-        owner: bytes.fromText(arena_name)
+        owner: arena_name.bytes
     })
 
     const io = identifier({
         state: child.state,
-        name: bytes.fromText(io_name)
+        name: io_name.bytes
     })
 
     const mutex = text({
         state: io.state,
         kind: ExpressionsKind.EnumLiteral,
-        value: bytes.fromText(init_name)
+        value: init_name.bytes
     })
 
     const fields = appendValues({
         table: in.fields,
         names: [
-            bytes.fromText(child_name),
-            bytes.fromText(io_name),
-            bytes.fromText(mutex_name)
+            child_name.bytes,
+            io_name.bytes,
+            mutex_name.bytes
         ],
         values: [
             child.id,
@@ -62,7 +61,7 @@ export default function (in: Input): Output {
 
     const type_node = identifier({
         state: mutex.state,
-        name: bytes.fromText(task_type_name)
+        name: task_type_name.bytes
     })
 
     const value = object({
@@ -76,20 +75,20 @@ export default function (in: Input): Output {
 
     const stored = variable({
         state: value.state,
-        name: bytes.fromText(task_name),
+        name: task_name.bytes,
         type_expr: null,
         value: value.id
     })
 
     const allocator = allocatorCall({
         state: stored,
-        owner: bytes.fromText(task_name)
+        owner: task_name.bytes
     })
 
     const declaration = constants({
         base: in.source.auxiliary_base,
         values: [{
-            name: bytes.fromText(task_type_name),
+            name: task_type_name.bytes,
             type_expr: null,
             value: task_type,
             exported: false
@@ -98,7 +97,7 @@ export default function (in: Input): Output {
 
     const context = binding({
         state: allocator.state,
-        name: bytes.fromText(allocator_name),
+        name: allocator_name.bytes,
         value: allocator.id
     })
 

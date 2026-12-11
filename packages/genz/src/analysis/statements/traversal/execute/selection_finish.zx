@@ -17,7 +17,7 @@ export default function (in: Input): Output {
     const payload: u64 = state.selection_payloads[placement]
     const cases = state.selection_cases[placement]
     const fallback = state.selection_fallbacks[placement]
-    const block = unpackSpan(fallback ?? 0)
+    const block = unpackSpan(fallback.orZero)
     const subject_ir: u64 = state.selection_subjects[placement]
     const subject_type: u64 = context.expressions.types[subject_ir]
     const union_switch = typeKind(context.types.kinds[subject_type]) == Kind.TaggedUnion
@@ -37,14 +37,14 @@ export default function (in: Input): Output {
         variant_count,
         exhaustive: context.control.selection_exhaustive[payload],
         total_count: context.control.selection_count[payload],
-        fallback_start: fallback != null ? block.start : null,
+        fallback_start: fallback.isNotNull ? block.start : null,
         fallback_count: block.count,
         arm_base: integers.narrow(arm_base),
         cases: {
-            body_start: cases.body_start.reverse()[0],
-            body_count: cases.body_count.reverse()[0],
-            conditions: cases.conditions.reverse()[0],
-            literals: cases.literals.reverse()[0]
+            body_start: cases.body_start.reverse().value,
+            body_count: cases.body_count.reverse().value,
+            conditions: cases.conditions.reverse().value,
+            literals: cases.literals.reverse().value
         }
     }
 }

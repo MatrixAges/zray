@@ -11,11 +11,11 @@ export type Output = Plan
 
 export default function (in: Input): Output {
     const result = loop(in, {
-        while: current => current.root < 2 || current.nodes.length != 0,
+        while: current => current.root < 2 || current.nodes.isNotEmpty,
         next: current => {
-            if (current.nodes.length == 0) {
+            if (current.nodes.isEmpty) {
                 const root = match {
-                    current.root == 0 => current.request.input,
+                    current.root.isZero => current.request.input,
                     _ => current.request.output
                 }
 
@@ -23,8 +23,8 @@ export default function (in: Input): Output {
 
                 if (current.numbers[root] == max_u32) {
                     current.numbers[root] = max_u32 - 1
-                    current.nodes = current.nodes.push(root)[0]
-                    current.cursors = current.cursors.push(0)[0]
+                    current.nodes = current.nodes.push(root).value
+                    current.cursors = current.cursors.push(0).value
                 }
             } else {
                 const top = current.nodes.length - 1
@@ -58,17 +58,17 @@ export default function (in: Input): Output {
 
                     if (current.numbers[child] == max_u32) {
                         current.numbers[child] = max_u32 - 1
-                        current.nodes = current.nodes.push(child)[0]
-                        current.cursors = current.cursors.push(0)[0]
+                        current.nodes = current.nodes.push(child).value
+                        current.cursors = current.cursors.push(0).value
                     }
                 } else {
                     current.numbers[index] =
                         integers.narrow(
                             current.type_ids.length
                         )
-                    current.type_ids = current.type_ids.push(node)[0]
-                    current.nodes = current.nodes.pop()[0]
-                    current.cursors = current.cursors.pop()[0]
+                    current.type_ids = current.type_ids.push(node).value
+                    current.nodes = current.nodes.pop().value
+                    current.cursors = current.cursors.pop().value
                 }
             }
         }

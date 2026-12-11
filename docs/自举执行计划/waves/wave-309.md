@@ -1,0 +1,29 @@
+# Wave 309: Ergonomics Wave D1-b — Migrating `packages/genz/src` to Builtin Shortcut Properties & E5 Formatting
+
+- **Date**: 2026-12-11
+- **Promoted Stage0 Generator Used**: `.zig-cache/verification-tmp/w298-stage3/bin/zxc-bootstrap` (`11.33 MB` / `11,880,416 B`, SHA-256 `70ac70cf6c29582ccaf8e3462424d3e8e9c96c55154c32628abb4066e09f57cd`)
+- **Wave Type**: Builtin shortcut property & E5 flexible wrapping migration Part 2 (`packages/genz/src` `5,082` `.zx`/`.rx` files: `2,333` modified, `0` `.zx` warnings remaining, `7` deferred-index `.rx` sites awaiting Wave 310 RX inference fix; `PROD_ZIG NET=0`, `MAX_SINGLE=+0`, `SEED_NET=0`, `unref=0`, `unref_repo=0f/0e`)
+
+## 1. Shortcut Migration, Ownership `copy(...)` Alignment & E5 Formatting
+
+1. **Pilot (`packages/genz/src/analysis/{match,members,names,node_headers,native_namespaces,value}`)**:
+    - Extended `apply_shortcuts.py` to support `.rx` attribute expressions as well as `.zx`, rewriting `242` `.zx` + `36` `.rx` pilot sites (`0` pilot warnings).
+    - Isolated `stage0` (`w298-stage3`) RX deferred-index limitation on [check.rx](../../../packages/genz/src/analysis/node_headers/check.rx#L43) (`$in[3].isNotNull` hitting `ConcreteObjectMismatch` because `finish_index.zx` returns `Kind.Unknown`, causing `fields/access.zx` to treat non-`.length` members as `Kind.Object`), restored `$in[3] != null` for now, added typed `zero: u32 = 0` in [selected.zx](../../../packages/genz/src/analysis/node_headers/selected.zx) and [rebase.zx](../../../packages/genz/src/analysis/node_headers/rebase.zx), and verified pilot build + `smoke_stage1.py` (`wall=11.29s, max_rss=252MB, bin=11.35MB, STAGE1_SMOKE=PASS`).
+2. **Full `packages/genz/src` Expansion (`5,082` files)**:
+    - Formatted baseline (`zxc fmt --write`), resolved 3 pre-existing style checks ([rows.rx](../../../packages/genz/src/analysis/collections/workflow/rows.rx), [unused.zx](../../../packages/genz/src/analysis/functions/prelude/unused.zx), [trace.zx](../../../packages/genz/src/analysis/uniqueness/function/demand/trace.zx)), rewrote all `.zx` and remaining non-indexed `.rx` shortcut sites (`2,333` total files modified: `2,044` `.zx` + `289` `.rx`, `0` `.zig`), and safely pruned **`715`** newly unused `std:*` imports.
+    - Wrapped borrowed `.bytes` views passed into mutating `integer({ output: ... })`/`.push`/`.concat` consumers with explicit `copy(...)` across `29` files (`9` in `main.json`, `1` shared helper [store/lifecycle/name.zx](../../../packages/genz/src/analysis/store/lifecycle/name.zx), and `19` in `execution.json`, clearing all `10` + `52` `[ownership-audit]` conflicts).
+    - Updated `10` `u32[]` `.map(... => zero).value` sites plus [iteration/conversion/emit/initialize.zx](../../../packages/genz/src/analysis/iteration/conversion/emit/initialize.zx), [state/conversion/emit/initialize.zx](../../../packages/genz/src/analysis/state/conversion/emit/initialize.zx), and [slot_held.zx](../../../packages/genz/src/analysis/uniqueness/flow/body/slot_held.zx) with explicit types, and removed flow-narrowed redundant `.isNotNull` checks in [analyze_loop.zx](../../../packages/genz/src/analysis/string_append/analyze_loop.zx) and [publish_binding.zx](../../../packages/genz/src/analysis/scope/bindings/publish_binding.zx).
+    - Preserved the **`7`** indexed `.rx` lines across **`6`** `.rx` files ([prepare.rx](../../../packages/genz/src/analysis/iteration/result/finish/execute/prepare.rx#L30), [body.rx](../../../packages/genz/src/analysis/iteration/workflow/execute/body.rx#L36), [emit_update.rx](../../../packages/genz/src/analysis/iteration/workflow/execute/emit_update.rx#L51), [finish_result.rx](../../../packages/genz/src/analysis/iteration/workflow/execute/finish_result.rx#L31), [first_condition.rx](../../../packages/genz/src/analysis/iteration/workflow/execute/first_condition.rx#L7-L25), and [check.rx](../../../packages/genz/src/analysis/node_headers/check.rx#L43)) awaiting the Wave 310 RX eager-index fix + Tier 2 `stage0` promotion (leaving `docs/todos_self_hosted.md` `Wave D1` `[ ]` until closed).
+    - Verified `./packages/cli/zig-out/bin/zxc fmt --check packages/genz/src` (`exit 0`) and `zxc lint --max-lines 2000 --warn-shortcuts` (`0` `.zx` warnings, only those `7` deferred-index `.rx` sites across all `5,082` files).
+
+## 2. Verification
+
+- **`w309-stage1` Build & `smoke_stage1.py` (`-Dstage0=w298-stage3`, `-Doptimize=ReleaseSmall -Dgenerated-partitions=4`, `ZXC_RESIDENT_GENERATOR=0`)**:
+    - `compiler`, `cli`, and `pkgs` built cleanly; **`wall=10.27s, max_rss=251MB, bin=11.36MB`** (`infer=4982ms, emit=4005ms, write=321ms`, `9,857` modules, **`STAGE1_SMOKE=PASS`**).
+- **6-Manifest Ownership Audit (`w309-stage1`, `ZXC_CHECK_OWNERSHIP=1`)**: `main`, `execution`, `io`, `host`, `cli`, `pkgs`: all **`[ownership-audit] total=0`**.
+- **7-Manifest Unreferenced Hard Gate (`report_unreferenced.py --bin w309-stage1 --fail-on-findings`)**: **`UNREFERENCED_SUMMARY: manifests=7 files=0 exports=0 reachable=12458/12513`**.
+- **Regression Suites & Repo Gates**:
+    - `packages/compiler` (`test-rx`, `test`), `packages/cli` (`test`, `test-stores`): **`exit 0`**.
+    - `packages/test` **20 targets** (`test-ergonomics`, `test-shortcut-lint`, `test-integer-widening`, `test-ownership-contracts`, `test-rx-inference`, `test-module-graphs`, `test-semantic-lint`, `test-zx-import-paths`, `test-rx-store-paths`, `test-rx-watch`, `test-standard-runtime`, `test-midend-opt`, `test-loop-string-copy`, `test-rx-union-switch`, `test-literals-patterns`, `test-collections-find-append`, `test-walk`, `test-map-set`, `test-tagged-union` in `ReleaseSmall`, plus `test-arena` in `ReleaseSafe`): **`20/20` passed (`exit 0`)**.
+    - `scripts/test_repo_rules.py`: **`22/22 OK`**.
+    - Live hard gates: `REPO_RULES=PASS` & `AUDIT=PASS` (`PROD_ZIG NET=0`, `MAX_SINGLE=+0`, `unref_repo=0f/0e`).

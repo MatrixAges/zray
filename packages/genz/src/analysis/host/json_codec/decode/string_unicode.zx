@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import address from "@/ast/context/address"
 import binary from "@/ast/context/binary"
 import builtin from "@/ast/context/builtin"
@@ -87,7 +85,7 @@ export default function (in: Input): Output {
     const len = field({
         state: st0.context,
         target: st0.source.src,
-        name: bytes.fromText(len_name)
+        name: len_name.bytes
     })
 
     const one = integer({
@@ -651,7 +649,7 @@ export default function (in: Input): Output {
     const app_fn = field({
         state: enc_slice.state,
         target: in.buf,
-        name: bytes.fromText(append_slice_name)
+        name: append_slice_name.bytes
     })
 
     const app_raw = call({

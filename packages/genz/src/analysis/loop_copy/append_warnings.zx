@@ -66,7 +66,7 @@ export default function (in: Input): Output {
                         in.symbols.names[s_sym_i],
                     _ => ""
                 }
-                const sym_label = raw_s.length != 0 ? raw_s : "state"
+                const sym_label = raw_s.isNotEmpty ? raw_s : "state"
                 const witness = aliasWitness({
                     symbols: in.symbols,
                     expressions: in.expressions,
@@ -100,7 +100,7 @@ export default function (in: Input): Output {
                     alias_name,
                     alias_span_start,
                     function_index: in.fn_index
-                })[0]
+                }).value
             }
 
             w.pos += 1

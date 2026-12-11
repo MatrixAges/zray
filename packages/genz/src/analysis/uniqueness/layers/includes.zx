@@ -7,9 +7,9 @@ export type Input = Selection & {
 export type Output = bool
 
 export default function (in: Input): Output {
-    if (in.externals[in.index] != null) {
+    if (in.externals[in.index].isNotNull) {
         return false
     }
 
-    return in.remembered || in.held[in.index].length != 0
+    return in.remembered || in.held[in.index].isNotEmpty
 }

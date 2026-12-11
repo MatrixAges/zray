@@ -84,7 +84,7 @@ export default function qualify(in: Input): Output {
         const step_body = step.body_node
 
         return !in.check_body ||
-            step_body == null ||
+            step_body.isNull ||
             qualify({
                 ...in,
                 node: step_body,
@@ -105,7 +105,7 @@ export default function qualify(in: Input): Output {
     if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
         const selected = aggregate({ body, node: in.node, slot: in.slot })
 
-        return selected != null &&
+        return selected.isNotNull &&
             qualify({ ...in, node: selected.node, slot: selected.slot })
     }
 
@@ -115,7 +115,7 @@ export default function qualify(in: Input): Output {
         const first = union_match ? offset + 2 + 2 * count : offset + 2 + count
         const fallback = decodeOptional(expressions.extra[offset + 1])
 
-        if (fallback != null && !qualify({ ...in, node: fallback })) {
+        if (fallback.isNotNull && !qualify({ ...in, node: fallback })) {
             return false
         }
 
@@ -192,7 +192,7 @@ export default function qualify(in: Input): Output {
     if (kind == ExpressionKind.Call) {
         const held = callHeldSlots({ body, node, slot: in.slot })
 
-        if (held.mode == 0) {
+        if (held.mode.isZero) {
             return true
         }
 
@@ -231,7 +231,7 @@ export default function qualify(in: Input): Output {
         kind
     })
 
-    if (leaf.done || leaf.next_node == null) {
+    if (leaf.done || leaf.next_node.isNull) {
         return leaf.valid
     }
 

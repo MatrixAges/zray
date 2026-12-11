@@ -23,7 +23,7 @@ export default function (in: Input): Output {
             if (lookup({
                 ...cache,
                 key: state.id
-            }) != null) {
+            }).isNotNull) {
                 state.searching = false
             } else {
                 const row: u64 = state.id
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
                 if (kind == ExpressionKind.List) {
                     const count: u64 = table.rhs[row]
 
-                    state.fresh = count != 0 && !staticList({
+                    state.fresh = count.isNotZero && !staticList({
                         types,
                         kinds: table.kinds,
                         type_id: table.types[row],
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
                         payload
                     ])
 
-                    if (member == null) {
+                    if (member.isNull) {
                         state.searching = false
                     } else {
                         state.id = member

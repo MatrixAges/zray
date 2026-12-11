@@ -12,7 +12,7 @@ export type Input = {
 export default function (in: Input): Output {
     const { inputs, contributions } = in
 
-    if (contributions.callees.length == 0) {
+    if (contributions.callees.isEmpty) {
         return {
             changed: [],
             updates: []
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
             })
 
             if (state.pending.updates.length != previous_count) {
-                state.changed = state.changed.push(callee)[0]
+                state.changed = state.changed.push(callee).value
             }
 
             state.index += 1

@@ -15,16 +15,16 @@ export default function (in: Input): Output {
         stack,
         valid: true
     }, {
-        while: current => current.valid && current.stack.length != 0,
+        while: current => current.valid && current.stack.isNotEmpty,
         next: current => {
             const index: u64 = current.stack[current.stack.length - 1]
             const kind = current.types.kinds[index]
 
-            current.stack = current.stack.pop()[0]
+            current.stack = current.stack.pop().value
 
             if (kind == 2) {
                 current.stack =
-                    current.stack.push(current.types.first[index])[0]
+                    current.stack.push(current.types.first[index]).value
             } else if (kind == 1 || kind == 4) {
                 const position: u64 = current.types.first[index]
                 const count: u64 = current.types.second[index]
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
                                         members.types.field_types[members.position],
                                     _ => members.types.children[members.position]
                                 }
-                            )[0]
+                            ).value
                         members.position += 1
                     },
                     return: state => state.stack

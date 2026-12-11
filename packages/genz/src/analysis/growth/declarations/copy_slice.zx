@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import assignment from "@/ast/statements/builder/assignment"
 import binding from "@/ast/statements/builder/binding"
 import branch from "@/ast/statements/builder/branch"
@@ -53,14 +51,14 @@ export default function (in: Input): Output {
 
     const bind_buf = binding({
         state: no_scope.state,
-        name: bytes.fromText("buf"),
+        name: "buf".bytes,
         value: e.try_alloc,
         mutable: false
     })
 
     const bind_idx = binding({
         state: bind_buf,
-        name: bytes.fromText(idx_name),
+        name: idx_name.bytes,
         type_expr: symbols.size,
         value: symbols.zero,
         mutable: true

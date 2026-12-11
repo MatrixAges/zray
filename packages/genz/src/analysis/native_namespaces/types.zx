@@ -25,7 +25,7 @@ export default function (in: Input): Output {
                 modules: current.source.modules,
                 key: previous.key,
                 names: previous.names,
-                claimed: previous.claimed.map(item => item)[0],
+                claimed: previous.claimed.map(item => item).value,
                 types: previous.types,
                 index: 0
             }, {
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
                                     bindings.types = bindings.types.push({
                                         module: bindings.module,
                                         binding: bindings.index
-                                    })[0]
+                                    }).value
                                 }
 
                                 bindings.index += 1
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
                 ...previous,
                 claimed: selected.claimed,
                 types: selected.types
-            })[0]
+            }).value
             current.index += 1
         }
     })

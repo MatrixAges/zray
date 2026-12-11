@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
@@ -30,12 +29,12 @@ export default function (in: Input): Output {
 
     const alloc_id = identifier({
         state: ctx0,
-        name: bytes.fromText(resultOwner(in.scratch))
+        name: resultOwner(in.scratch).bytes
     })
 
     const writable_id = boolean({
         state: alloc_id.state,
-        value: in.scratch == null
+        value: in.scratch.isNull
     })
 
     const callee = runtimeRef({
@@ -63,7 +62,7 @@ export default function (in: Input): Output {
         {
             effects: effects([
                 invoked.state.serial,
-                in.scratch == null
+                in.scratch.isNull
             ]),
             expression: {
                 source: invoked.state.expressions,

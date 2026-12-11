@@ -80,7 +80,7 @@ export default function (in: Input): Output {
                     const f = b.group[b.idx]
 
                     if (f.lo <= b.c_lo && f.hi >= b.c_hi) {
-                        if (b.count == 0) {
+                        if (b.count.isZero) {
                             b.first_idx = b.idx
                         }
 
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
                     ...state.group[count_scan.first_idx],
                     lo: c_lo,
                     hi: c_hi
-                })[0]
+                }).value
             } else if (count_scan.count > 1) {
                 const bucket_seed = drainFrames(state.bucket)
 
@@ -116,7 +116,7 @@ export default function (in: Input): Output {
                                 ...f,
                                 lo: b.c_lo,
                                 hi: b.c_hi
-                            })[0]
+                            }).value
                         }
 
                         b.idx += 1
@@ -140,7 +140,7 @@ export default function (in: Input): Output {
                 }, {
                     while: cp => cp.idx < cp.src.length,
                     next: cp => {
-                        cp.dst = cp.dst.push(cp.src[cp.idx])[0]
+                        cp.dst = cp.dst.push(cp.src[cp.idx]).value
                         cp.idx += 1
                     },
                     return: cp => cp.dst
@@ -162,9 +162,9 @@ function drainFrames (list: Frame[]): Frame[] {
     return loop({
         items: list
     }, {
-        while: s => s.items.length != 0,
+        while: s => s.items.isNotEmpty,
         next: s => {
-            s.items = s.items.pop()[0]
+            s.items = s.items.pop().value
         },
         return: s => s.items
     })
@@ -198,7 +198,7 @@ function insertCut (cuts: u32[], value: u32): u32[] {
     }
 
     const len = cuts.length
-    const grown = cuts.push(value)[0]
+    const grown = cuts.push(value).value
 
     const shifted = loop({
         cuts: grown,

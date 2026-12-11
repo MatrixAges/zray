@@ -7,7 +7,7 @@ export type Input = string[]
 export type Output = bool
 
 export default function (in: Input): Output {
-    const name = bytes.fromText(out_of_memory_name)
+    const name = out_of_memory_name.bytes
     const index: u64 = 0
 
     return loop({
@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.length && !state.found,
         next: state => {
-            state.found = bytes.equals(bytes.fromText(in[state.index]), name)
+            state.found = bytes.equals(in[state.index].bytes, name)
             state.index += 1
         },
         return: state => state.found

@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import builtin from "@/ast/context/builtin"
 import unwrap from "@/ast/context/optional_unwrap"
 import path from "@/ast/context/path"
@@ -74,7 +72,7 @@ export default function (in: Input): Output {
                 context: cast.state,
                 statements: binding({
                     state: nullable.state.statements,
-                    name: bytes.fromText(self_name),
+                    name: self_name.bytes,
                     type_expr: self.id,
                     value: cast.id,
                     mutable: false

@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import host from "lowering_host"
 import { StoredType } from "lowering_host"
 
@@ -49,10 +48,10 @@ export default function (in: Input): Output {
     })
 
     const capacity: Node = match {
-        in.reuse != null => field({
+        in.reuse.isNotNull => field({
             state: context,
             target: in.reuse.source,
-            name: bytes.fromText(cap_field)
+            name: cap_field.bytes
         }),
         _ => ({
             state: context,
@@ -64,7 +63,7 @@ export default function (in: Input): Output {
     const exact = nullValue(capacity.state)
 
     const retained = match {
-        in.reuse != null => conditional({
+        in.reuse.isNotNull => conditional({
             state: exact.state,
             condition: in.reuse.allowed,
             yes: cap_id,
@@ -79,7 +78,7 @@ export default function (in: Input): Output {
         first: field_base,
         layout,
         value: in.value,
-        owned: in.owned ?? true,
+        owned: in.owned.orTrue,
         capacity: retained.id
     })
 

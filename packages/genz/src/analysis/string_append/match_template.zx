@@ -59,7 +59,7 @@ export default function (in: Input): Output {
             const item: u64 = in.expressions.extra[first + state.pos]
             const empty_str =
                 in.expressions.kinds[item] == ExpressionKind.String &&
-                in.expressions.strings[in.expressions.lhs[item]].length == 0
+                in.expressions.strings[in.expressions.lhs[item]].isEmpty
 
             if (empty_str) {
                 state.pos += 1
@@ -105,7 +105,7 @@ export default function (in: Input): Output {
             const item: u64 = in.expressions.extra[first + state.pos]
             const empty_str =
                 in.expressions.kinds[item] == ExpressionKind.String &&
-                in.expressions.strings[in.expressions.lhs[item]].length == 0
+                in.expressions.strings[in.expressions.lhs[item]].isEmpty
 
             if (!empty_str) {
                 const t_id: u64 = in.expressions.types[item]
@@ -142,7 +142,7 @@ export default function (in: Input): Output {
         })
     })
 
-    if (!suffix_check.valid || suffix_check.suffix_count == 0) {
+    if (!suffix_check.valid || suffix_check.suffix_count.isZero) {
         return empty_out
     }
 

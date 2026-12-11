@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import address from "@/ast/context/address"
 import invoke from "@/ast/context/invoke"
 import path from "@/ast/context/path"
@@ -46,7 +44,7 @@ export default function (in: Input): Output {
 
     const declared = binding({
         state: in.state.statements,
-        name: bytes.fromText(json_writer_name),
+        name: json_writer_name.bytes,
         value: created.id,
         mutable: true
     })
@@ -67,7 +65,7 @@ export default function (in: Input): Output {
     const failure = text({
         state: writer_ptr.state,
         kind: ExpressionsKind.ErrorValue,
-        value: bytes.fromText(non_finite_error)
+        value: non_finite_error.bytes
     })
 
     const outer = open(declared)

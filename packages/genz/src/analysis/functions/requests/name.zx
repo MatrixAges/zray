@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import integer from "@/printer/text/integer"
 
 import { function_prefix, thread_suffix, value_suffix } from "./const"
@@ -11,13 +9,13 @@ export type Output = u8[]
 
 export default function (in: Input): Output {
     const name = integer({
-        output: bytes.fromText(function_prefix),
+        output: copy(function_prefix.bytes),
         value: in.id
     })
 
     return match {
         in.variant == Variant.Regular => name,
-        in.variant == Variant.Value => name.concat(bytes.fromText(value_suffix))[0],
-        _ => name.concat(bytes.fromText(thread_suffix))[0]
+        in.variant == Variant.Value => name.concat(value_suffix.bytes).value,
+        _ => name.concat(thread_suffix.bytes).value
     }
 }

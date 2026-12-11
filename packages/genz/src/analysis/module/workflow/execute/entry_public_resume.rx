@@ -49,7 +49,7 @@
                 }}
             />
 
-            <If on={$ctx.public_after_base != null}>
+            <If on={$ctx.public_after_base.isNotNull}>
                 <Return
                     value={{
                         valid: true,
@@ -72,12 +72,12 @@
         <Case value={Program.Phase.View}>
             <Call fn="entry_stage/unwrap_view" in={$in.resume.state.stage} />
 
-            <If on={$ctx.unwrap_view != null}>
+            <If on={$ctx.unwrap_view.isNotNull}>
                 <Call
                     module="@/analysis/entry/public/state/publish_prepared_view"
                     in={{
                         view: $ctx.unwrap_view,
-                        references: $in.resume.reply.references ?? []
+                        references: $in.resume.reply.references.orEmpty
                     }}
                 />
 
@@ -108,7 +108,7 @@
         <Case value={Program.Phase.OpenView}>
             <Call fn="entry_stage/unwrap_open_view" in={$in.resume.state.stage} />
 
-            <If on={$ctx.unwrap_open_view != null}>
+            <If on={$ctx.unwrap_open_view.isNotNull}>
                 <Call
                     fn="view_wrapper"
                     in={[
@@ -156,7 +156,7 @@
                 }}
             />
 
-            <If on={$ctx.publish_body != null}>
+            <If on={$ctx.publish_body.isNotNull}>
                 <Call fn="view_request" in={$ctx.publish_body.return_type} />
                 <Call fn="entry_stage/make_open_view" in={$ctx.publish_body} />
 

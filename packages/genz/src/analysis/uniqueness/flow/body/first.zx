@@ -14,12 +14,12 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.expressions.types.length,
         next: state => {
-            state.first = state.first.push(state.total)[0]
+            state.first = state.first.push(state.total).value
             state.total += in
                 .counts[in.expressions.types[state.index]]
             state.index += 1
         }
     })
 
-    return result.first.push(result.total)[0]
+    return result.first.push(result.total).value
 }

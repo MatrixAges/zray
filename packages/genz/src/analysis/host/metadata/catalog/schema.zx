@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import slice from "@/ast/context/const_slice"
@@ -43,7 +42,7 @@ export default function (in: Input): Output {
             current.ast.context = field_type.state
             current.ast.fields = append({
                 table: current.ast.fields,
-                name: bytes.fromText(field_names[current.index]),
+                name: field_names[current.index].bytes,
                 value: field_type.id,
                 default_value: null,
                 comptime_parameter: false

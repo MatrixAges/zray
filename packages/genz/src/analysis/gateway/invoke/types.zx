@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import emptyObject from "@/ast/context/empty_object"
 import field from "@/ast/context/field"
@@ -21,13 +19,13 @@ export default function (in: Input): Output {
     const input = field({
         state: in.context,
         target: in.symbols.module,
-        name: bytes.fromText(input_type_name)
+        name: input_type_name.bytes
     })
 
     const output = field({
         state: input.state,
         target: in.symbols.module,
-        name: bytes.fromText(output_type_name)
+        name: output_type_name.bytes
     })
 
     const unit = primitive({
@@ -46,7 +44,7 @@ export default function (in: Input): Output {
     const error_value = text({
         state: zero.state,
         kind: K.ErrorValue,
-        value: bytes.fromText(out_of_memory_name)
+        value: out_of_memory_name.bytes
     })
 
     const oom = binary({

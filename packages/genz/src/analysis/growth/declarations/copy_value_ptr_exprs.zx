@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import builtin from "@/ast/context/builtin"
 import call from "@/ast/context/call"
 import constSlice from "@/ast/context/const_slice"
@@ -41,12 +39,12 @@ export default function (in: Input): Output {
 
     const copy_fn = identifier({
         state: src_deref.state,
-        name: bytes.fromText(copy_name)
+        name: copy_name.bytes
     })
 
     const slice_fn = identifier({
         state: copy_fn.state,
-        name: bytes.fromText(copy_slice_name)
+        name: copy_slice_name.bytes
     })
 
     const unwrap_call = call({

@@ -101,10 +101,10 @@ export default function (in: Input): Output {
                         index
                     }),
                     _ => ""
-                })[0],
+                }).value,
                 changed: branch.changed.push(
                     different || has_origin || current.source.borrowed[index]
-                )[0],
+                ).value,
                 origins: current.origins.push(match {
                     needs_origin && !pruned => origin({
                         names: current.source.types.field_names,
@@ -112,7 +112,7 @@ export default function (in: Input): Output {
                         count
                     }).name,
                     _ => current.empty
-                })[0],
+                }).value,
                 forward: branch.forward,
                 index: current.index + 1
             }
@@ -184,7 +184,7 @@ export default function (in: Input): Output {
     return {
         source: in,
         names: result.names,
-        ordered: copy(result.names).sort()[0],
+        ordered: copy(result.names).sort().value,
         changed: final_changed,
         origins: result.origins
     }

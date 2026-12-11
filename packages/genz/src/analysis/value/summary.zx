@@ -48,12 +48,12 @@ export default function (in: Input): Output {
                 property: Property.InlineRows
             })
             const represented = output_state || input_state || inline_rows
-            const native = functions.externals[index] != null
+            const native = functions.externals[index].isNotNull
             const state = !native && represented
 
             const enabled = in.local[index] && (object || state)
 
-            current.values = current.values.push(enabled)[0]
+            current.values = current.values.push(enabled).value
             current.index += 1
         },
         return: current => current.values

@@ -21,9 +21,9 @@ export default function (in: Input): Output {
             const visit = in[state.position]
             const update = visit.memo
 
-            if (update != null) {
-                if (update.hit && update.row != null) {
-                    state.keep = state.keep.push(update.row)[0]
+            if (update.isNotNull) {
+                if (update.hit && update.row.isNotNull) {
+                    state.keep = state.keep.push(update.row).value
                 }
 
                 if (!update.hit) {
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
                             "read",
                             "out_held"
                         )
-                    })[0]
+                    }).value
                 }
             }
 

@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import call from "@/ast/context/call"
 import conditional from "@/ast/context/conditional"
 import errdefer from "@/ast/context/errdefer"
@@ -14,13 +12,13 @@ export default function (in: Input): Output {
     const allocator = field({
         state: in.context,
         target: in.context_id,
-        name: bytes.fromText(allocator_name)
+        name: allocator_name.bytes
     })
 
     const free = field({
         state: allocator.state,
         target: allocator.id,
-        name: bytes.fromText(free_name)
+        name: free_name.bytes
     })
 
     const release = call({

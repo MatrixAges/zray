@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import checked from "@/ast/context/checked"
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
@@ -65,7 +63,7 @@ export default function (in: Input): Output {
 
     const pending = identifier({
         state: staged.context,
-        name: bytes.fromText(pending_name)
+        name: pending_name.bytes
     })
 
     const target = field({
@@ -88,7 +86,7 @@ export default function (in: Input): Output {
     const edits_id = edits.id
 
     const returned: Binding = match {
-        in.result == null => ({
+        in.result.isNull => ({
             writer: in.writer,
             context: edits.state,
             statements: stored,
@@ -104,7 +102,7 @@ export default function (in: Input): Output {
     }
 
     const returned_id: u32? = match {
-        in.result == null => null,
+        in.result.isNull => null,
         _ => returned.id
     }
 

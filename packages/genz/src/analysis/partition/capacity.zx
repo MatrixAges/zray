@@ -8,12 +8,12 @@ export type Input = {
 export type Output = u64
 
 export default function (in: Input): Output {
-    if (in.closures.length == 0) {
+    if (in.closures.isEmpty) {
         return 0
     }
 
     const total = loop({
-        seen: in.graph.sizes.map(size => false)[0],
+        seen: in.graph.sizes.map(size => false).value,
         bytes: 0,
         index: 0
     }, {

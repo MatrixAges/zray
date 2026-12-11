@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import typeKind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -27,10 +26,10 @@ export default function (in: Input): Output {
         values: in.state.expressions.enum_literal,
         base: in.state.source.expression_base,
         kind: ExpressionsKind.EnumLiteral,
-        name: bytes.fromText(kind({
+        name: kind({
             types: in.state.source.types,
             type_id: in.type_id
-        }))
+        }).bytes
     })
 
     const state: State = {
@@ -55,13 +54,13 @@ export default function (in: Input): Output {
             _ => null
         }
 
-    if (child_name_value == null) {
+    if (child_name_value.isNull) {
         const first = state.fields.name.length
 
         return object({
             state: field({
                 state,
-                name: bytes.fromText(kind_name),
+                name: kind_name.bytes,
                 value: literal.id
             }),
             first
@@ -87,14 +86,14 @@ export default function (in: Input): Output {
 
     const tagged = field({
         state: child.state,
-        name: bytes.fromText(kind_name),
+        name: kind_name.bytes,
         value: literal.id
     })
 
     return object({
         state: field({
             state: tagged,
-            name: bytes.fromText(child_name_value),
+            name: child_name_value.bytes,
             value: child.id
         }),
         first

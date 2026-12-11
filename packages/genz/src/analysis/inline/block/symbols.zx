@@ -23,13 +23,13 @@ export default function (in: Input): Output {
         next: current => {
             const symbol = current.symbols[current.position]
             const shifted: u32? = match {
-                symbol == null => null,
+                symbol.isNull => null,
                 _ => integers.narrow(
                     symbol + current.offset
                 )
             }
 
-            current.items = current.items.push(shifted)[0]
+            current.items = current.items.push(shifted).value
             current.position += 1
         },
         return: state => state.items

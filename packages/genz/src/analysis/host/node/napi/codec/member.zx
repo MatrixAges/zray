@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import { Kind } from "core/type_table/model"
 
 import integer from "@/printer/text/integer"
@@ -32,11 +31,11 @@ export default function (in: Input): Output {
         }
     }
 
-    const name = bytes.fromText(types.field_names[position])
+    const name = types.field_names[position].bytes
 
     return {
         name,
-        key: bytes.fromText(types.field_names[position]).push(nul_byte)[0],
+        key: copy(types.field_names[position].bytes).push(nul_byte).value,
         child: types.field_types[position]
     }
 }

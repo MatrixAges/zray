@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import typeKind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -42,7 +41,7 @@ export default function (in: Input): Output {
             })
 
             const name = match object_type {
-                true => bytes.fromText(types.field_names[current.index]),
+                true => types.field_names[current.index].bytes,
                 _ => integer({
                     output: [],
                     value: current.index - first

@@ -13,11 +13,11 @@ export default function (in: Input): Output {
 
     return {
         ...state,
-        stack: state.stack.pop()[0],
+        stack: state.stack.pop().value,
         frames: state.frames.push({
             ...in.frame,
             op: InlineOp.LowerStep,
             b: value + 1
-        })[0]
+        }).value
     }
 }

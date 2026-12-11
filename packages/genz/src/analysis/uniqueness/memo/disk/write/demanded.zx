@@ -48,7 +48,7 @@ export default function (in: Input): Output {
                 column: table.output,
                 row: index,
                 member: state.member
-            }) != 0)
+            }).isNotZero)
             const callee = readListWord({
                 column: table.functions,
                 row: index,
@@ -65,14 +65,14 @@ export default function (in: Input): Output {
                 member: state.member
             })
 
-            const entry = bytes.join(bytes.fromText(""), [
+            const entry = bytes.join("".bytes, [
                 bytes.repeat(1, output ? true_byte : false_byte),
                 bytes.encodeU32Le(callee),
                 bytes.encodeU32Le(slot),
                 bytes.repeat(1, want % level_modulus)
             ])
 
-            state.parts = state.parts.push(entry)[0]
+            state.parts = state.parts.push(entry).value
             state.member += 1
         },
         return: state => state.parts
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
                 integers.narrow(
                     normalized_count
                 )
-            ))[0]
+            )).value
     }, {
         while: state => state.member < normalized_count,
         next: state => {
@@ -95,10 +95,10 @@ export default function (in: Input): Output {
                 index: state.member
             })
 
-            state.parts = state.parts.push(bytes.join(bytes.fromText(""), [
+            state.parts = state.parts.push(bytes.join("".bytes, [
                 bytes.encodeU32Le(integers.narrow(entry.key)),
                 bytes.repeat(1, entry.want)
-            ]))[0]
+            ])).value
             state.member += 1
         },
         return: state => state.parts
@@ -113,7 +113,7 @@ export default function (in: Input): Output {
                         renewed_count
                     )
                 )
-            )[0]
+            ).value
     }, {
         while: state => state.member < renewed_count,
         next: state => {
@@ -123,10 +123,10 @@ export default function (in: Input): Output {
                 index: state.member
             })
 
-            state.parts = state.parts.push(bytes.join(bytes.fromText(""), [
+            state.parts = state.parts.push(bytes.join("".bytes, [
                 bytes.encodeU64Le(entry.key),
                 bytes.repeat(1, entry.want)
-            ]))[0]
+            ])).value
             state.member += 1
         },
         return: state => state.parts
@@ -137,8 +137,8 @@ export default function (in: Input): Output {
         row: index
     })
 
-    return bytes.join(bytes.fromText(""), [
-        bytes.join(bytes.fromText(""), with_renewed),
+    return bytes.join("".bytes, [
+        bytes.join("".bytes, with_renewed),
         bytes.repeat(1, grew ? true_byte : false_byte),
         bytes.repeat(1, true_byte)
     ])

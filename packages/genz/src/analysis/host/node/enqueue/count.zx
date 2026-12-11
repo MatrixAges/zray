@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import conditional from "@/ast/context/conditional"
 import integer from "@/ast/context/integer"
@@ -70,7 +68,7 @@ export default function (in: Input): Output {
 
     const declared = binding({
         state: in.tree.ast.statements,
-        name: bytes.fromText(input_count_name),
+        name: input_count_name.bytes,
         type_expr: size_type.id,
         value: selected.id,
         mutable: false
@@ -92,7 +90,7 @@ export default function (in: Input): Output {
 
     const declared_deferred = binding({
         state: declared,
-        name: bytes.fromText(is_deferred_name),
+        name: is_deferred_name.bytes,
         value: has_deferred.id,
         mutable: false
     })
@@ -121,7 +119,7 @@ export default function (in: Input): Output {
 
     const declared_extra = binding({
         state: declared_deferred,
-        name: bytes.fromText(extra_count_name),
+        name: extra_count_name.bytes,
         type_expr: size_type.id,
         value: extra_count.id,
         mutable: false

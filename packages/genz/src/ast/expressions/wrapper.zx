@@ -46,7 +46,7 @@ export default function (in: Input): Output {
                 ...in.table,
                 tags: result.tags,
                 offsets: result.offsets,
-                try_value: in.table.try_value.push(in.value)[0]
+                try_value: in.table.try_value.push(in.value).value
             }
         },
         ExpressionsKind.ComptimeValue => {
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
                 ...in.table,
                 tags: result.tags,
                 offsets: result.offsets,
-                comptime_value: in.table.comptime_value.push(in.value)[0]
+                comptime_value: in.table.comptime_value.push(in.value).value
             }
         },
         ExpressionsKind.Dereference => {
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
                 ...in.table,
                 tags: result.tags,
                 offsets: result.offsets,
-                dereference: in.table.dereference.push(in.value)[0]
+                dereference: in.table.dereference.push(in.value).value
             }
         },
         _ => {

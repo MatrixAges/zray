@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import text from "@/ast/context/text"
 import { ExpressionsKind } from "@/printer/model/expressions"
 
@@ -67,7 +65,7 @@ export default function (in: Input): Output {
     const canceled = text({
         state: output.state.context,
         kind: ExpressionsKind.ErrorValue,
-        value: bytes.fromText(canceled_name)
+        value: canceled_name.bytes
     })
 
     return {

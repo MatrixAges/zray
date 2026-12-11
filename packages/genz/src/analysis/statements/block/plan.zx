@@ -22,7 +22,7 @@ import type { Input, Output } from "./model"
 export default function (in: Input): Output {
     const { control, values } = in
 
-    const stores = in.mode == StoreMode.orchestration && in.store_count != 0
+    const stores = in.mode == StoreMode.orchestration && in.store_count.isNotZero
     const empty: u8[] = []
 
     return loop({
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
             }
 
             const expression = match {
-                stores && node != null => values.kinds[node],
+                stores && node.isNotNull => values.kinds[node],
                 _ => ExpressionKind.Unit
             }
 
@@ -51,19 +51,19 @@ export default function (in: Input): Output {
                 expression == ExpressionKind.Call
             const begin = stores && !state.previous_store && store_candidate
             const type_id: u32? = match {
-                statement == StatementKind.Constant && node != null =>
+                statement == StatementKind.Constant && node.isNotNull =>
                     values.types[node],
                 _ => null
             }
 
-            const task = type_id != null &&
+            const task = type_id.isNotNull &&
                 values.type_kinds[type_id] == kind_task
 
             const tail = statement == StatementKind.Result &&
                 state.index + 1 == in.count
 
-            const has_previous = tail && state.index != 0
-            const has_result = has_previous && control.results[payload] != null
+            const has_previous = tail && state.index.isNotZero
+            const has_result = has_previous && control.results[payload].isNotNull
             const fuse = has_result &&
                 control.statement_kinds[row - 1] == StatementKind.Constant
 
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
                     keys: in.stack_keys,
                     buckets: in.stack_buckets,
                     key: control.constant_symbols[payload]
-                }) != null,
+                }).isNotNull,
                 _ => false
             }
 
@@ -92,7 +92,9 @@ export default function (in: Input): Output {
             }
 
             state.routes =
-                state.routes.push(operation + before + binding + returned + by_value)[0]
+                state.routes.push(
+                    operation + before + binding + returned + by_value
+                ).value
             state.previous_store = expression == ExpressionKind.StoreGet
             state.index += 1
         },

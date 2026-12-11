@@ -5,7 +5,7 @@ import type { Extend as Input, Extended as Output } from "./model"
 export default function (in: Input): Output {
     const { parts, tail } = in
 
-    const has_head = parts.length != 0
+    const has_head = parts.isNotEmpty
 
     const head = append({
         last: in.last,
@@ -13,7 +13,7 @@ export default function (in: Input): Output {
     })
 
     const remaining = has_head ? parts.length - 1 : 0
-    const emit_count = head.emit == null ? 0 : 1
+    const emit_count = head.emit.isNull ? 0 : 1
     const additional = remaining + emit_count + (has_head ? 1 : 0)
 
     return {

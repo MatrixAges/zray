@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import boolean from "@/ast/context/boolean"
 import field from "@/ast/context/field"
@@ -33,13 +31,13 @@ export default function (in: Input): Output {
     const disabled = field({
         state: in.context,
         target: in.self,
-        name: bytes.fromText(release_disabled_name)
+        name: release_disabled_name.bytes
     })
 
     const reg_init = field({
         state: disabled.state,
         target: in.self,
-        name: bytes.fromText(regions_initialized_name)
+        name: regions_initialized_name.bytes
     })
 
     const not_init = unary({
@@ -70,7 +68,7 @@ export default function (in: Input): Output {
     const mono = text({
         state: nil.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText("monotonic")
+        value: "monotonic".bytes
     })
 
     const lock_call = invoke({
@@ -103,7 +101,7 @@ export default function (in: Input): Output {
     const pend = field({
         state: drain_call.state,
         target: in.self,
-        name: bytes.fromText(pending_reset_epoch_name)
+        name: pending_reset_epoch_name.bytes
     })
 
     const pend_null = binary({
@@ -116,7 +114,7 @@ export default function (in: Input): Output {
     const dead = field({
         state: pend_null.state,
         target: in.self,
-        name: bytes.fromText(dead_bytes_name)
+        name: dead_bytes_name.bytes
     })
 
     const dead_gt = binary({

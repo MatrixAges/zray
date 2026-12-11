@@ -4,7 +4,7 @@ export type Output = u64[][]
 
 export default function (in: Input): Output {
     const empty: u64[] = []
-    const callers: u64[][] = in.map(row => empty)[0]
+    const callers: u64[][] = in.map(row => empty).value
 
     const result = loop({
         callers,
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
                     const target: u64 = changed_scope.row[current.child]
 
                     current.callers[target] =
-                        current.callers[target].push(changed_scope.index)[0]
+                        current.callers[target].push(changed_scope.index).value
                     current.child += 1
                 }
             })

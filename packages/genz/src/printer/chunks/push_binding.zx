@@ -44,25 +44,25 @@ export default function (in: Input): Output {
         in.stack.push({
             ...base,
             token: Token.StatementEnd
-        })[0].push({
+        }).value.push({
             ...base,
             action: Action.Expression,
             id: val_expr
-        })[0].push({
+        }).value.push({
             ...base,
             token: Token.Assignment
-        })[0]
+        }).value
 
     const typed = match {
-        type_expr == null => pushed,
+        type_expr.isNull => pushed,
         _ => pushed.push({
             ...base,
             action: Action.Expression,
             id: type_expr
-        })[0].push({
+        }).value.push({
             ...base,
             token: Token.Colon
-        })[0]
+        }).value
     }
 
     const named =
@@ -74,16 +74,16 @@ export default function (in: Input): Output {
                 _ => ByteSource.DeclarationVariable
             },
             id: decl_id
-        })[0].push({
+        }).value.push({
             ...base,
             token: is_const ? Token.ConstPrefix : Token.VarPrefix
-        })[0]
+        }).value
 
     return match {
         exported => named.push({
             ...base,
             token: Token.PubPrefix
-        })[0],
+        }).value,
         _ => named
     }
 }

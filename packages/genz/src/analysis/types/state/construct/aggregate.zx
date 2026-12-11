@@ -27,10 +27,10 @@ export default function (in: Input): Output {
     const optional = match {
         has_origin => {
             ...state,
-            tags: state.tags.push(ExpressionsKind.OptionalType)[0],
+            tags: state.tags.push(ExpressionsKind.OptionalType).value,
             offsets:
-                state.offsets.push(integers.narrow(state.optional_type.length))[0],
-            optional_type: state.optional_type.push(source.abi_types[index])[0]
+                state.offsets.push(integers.narrow(state.optional_type.length)).value,
+            optional_type: state.optional_type.push(source.abi_types[index]).value
         },
         _ => state
     }
@@ -39,9 +39,9 @@ export default function (in: Input): Output {
         const nullable = match {
             has_origin => {
                 ...optional,
-                tags: optional.tags.push(ExpressionsKind.NullValue)[0],
+                tags: optional.tags.push(ExpressionsKind.NullValue).value,
                 offsets:
-                    optional.offsets.push(integers.narrow(optional.null_count))[0],
+                    optional.offsets.push(integers.narrow(optional.null_count)).value,
                 null_count: optional.null_count + 1
             },
             _ => optional
@@ -51,23 +51,23 @@ export default function (in: Input): Output {
 
         return {
             ...nullable,
-            tags: nullable.tags.push(ExpressionsKind.StructType)[0],
+            tags: nullable.tags.push(ExpressionsKind.StructType).value,
             offsets: nullable.offsets.push(
                 integers.narrow(
                     nullable.struct_type_start.length
                 )
-            )[0],
+            ).value,
             struct_type_start: nullable.struct_type_start.push(
                 integers.narrow(
                     source.field_base + nullable.field_count
                 )
-            )[0],
-            struct_type_len: nullable.struct_type_len.push(field_total)[0],
+            ).value,
+            struct_type_len: nullable.struct_type_len.push(field_total).value,
             records: nullable.records.push({
                 owner: index,
                 view: in.view,
                 start: in.start
-            })[0],
+            }).value,
             field_count: nullable.field_count + field_total
         }
     }
@@ -86,9 +86,9 @@ export default function (in: Input): Output {
 
     return {
         ...optional,
-        tags: optional.tags.push(ExpressionsKind.TupleType)[0],
+        tags: optional.tags.push(ExpressionsKind.TupleType).value,
         offsets:
-            optional.offsets.push(integers.narrow(optional.tuple_type.length))[0],
-        tuple_type: optional.tuple_type.push(items)[0]
+            optional.offsets.push(integers.narrow(optional.tuple_type.length)).value,
+        tuple_type: optional.tuple_type.push(items).value
     }
 }

@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import text from "@/ast/context/text"
 import { ExpressionsKind as K } from "@/printer/model/expressions"
 
@@ -19,7 +17,7 @@ export default function (in: Input): Output {
     const value = text({
         state: in.ast.context,
         kind: K.EnumLiteral,
-        value: bytes.fromText(name)
+        value: name.bytes
     })
 
     return constant({

@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import readU32 from "core/column_view/u32"
 import { StoredType, materializeType } from "lowering_host"
 import { readTextColumn } from "memory"
@@ -27,11 +26,11 @@ export default function (in: Input): Output {
                 row
             })
 
-            const name = bytes.fromText(readTextColumn(in.names, row, false) ?? "")
+            const name = readTextColumn(in.names, row, false).orEmpty.bytes
             const value = materializeType(in.frame, type_id, StoredType.Type)
 
-            current.names = current.names.push(name)[0]
-            current.values = current.values.push(value)[0]
+            current.names = current.names.push(name).value
+            current.values = current.values.push(value).value
             current.row += 1
         },
         return: current => current.pick("names", "values")

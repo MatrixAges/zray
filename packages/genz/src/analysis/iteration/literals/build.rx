@@ -3,7 +3,7 @@
 
     <Args in={Literal.Request} out={Literal.Output} />
 
-    <If on={$in.publication != null && $in.reads != null}>
+    <If on={$in.publication.isNotNull && $in.reads.isNotNull}>
         <Call
             module="publish_literal"
             in={{
@@ -19,7 +19,7 @@
         />
     </If>
 
-    <If on={$in.prepare != null && $in.receipt != null}>
+    <If on={$in.prepare.isNotNull && $in.receipt.isNotNull}>
         <Call
             module="finish_fields"
             in={{
@@ -33,7 +33,7 @@
         <Return value={$ctx.finish_fields} />
     </If>
 
-    <If on={$in.prepare != null}>
+    <If on={$in.prepare.isNotNull}>
         <Call
             module="../../aggregate/operands/evaluate"
             in={{
@@ -46,7 +46,7 @@
             }}
         />
 
-        <If on={$ctx.evaluate.complete != null}>
+        <If on={$ctx.evaluate.complete.isNotNull}>
             <Call
                 module="finish_fields"
                 in={{

@@ -3,7 +3,7 @@
 
     <Args in={Delivery.Execute} out={Delivery.Published} />
 
-    <If on={$in.expression != null}>
+    <If on={$in.expression.isNotNull}>
         <Call
             module="finish_expression"
             in={{
@@ -22,7 +22,7 @@
         />
     </If>
 
-    <If on={$in.request != null}>
+    <If on={$in.request.isNotNull}>
         <Call
             module="publish"
             in={{

@@ -11,7 +11,7 @@
         <Case value={Phase.PhaseKind.Receipt}>
             <Call fn="phase/unwrap_receipt" in={$in.phase} />
 
-            <If on={$ctx.unwrap_receipt != null}>
+            <If on={$ctx.unwrap_receipt.isNotNull}>
                 <Call fn="work/tag" in={$ctx.unwrap_receipt.work.kind} />
 
                 <Switch on={$ctx.tag}>
@@ -21,7 +21,7 @@
                             in={$ctx.unwrap_receipt.work.kind}
                         />
 
-                        <If on={$ctx.unwrap_scalar != null}>
+                        <If on={$ctx.unwrap_scalar.isNotNull}>
                             <Call
                                 module="scalar_resume"
                                 in={{
@@ -41,7 +41,7 @@
                             in={$ctx.unwrap_receipt.work.kind}
                         />
 
-                        <If on={$ctx.unwrap_simd != null}>
+                        <If on={$ctx.unwrap_simd.isNotNull}>
                             <Call
                                 module="../../simd/execute/resume"
                                 in={{
@@ -62,7 +62,7 @@
                             in={$ctx.unwrap_receipt.work.kind}
                         />
 
-                        <If on={$ctx.unwrap_sort != null}>
+                        <If on={$ctx.unwrap_sort.isNotNull}>
                             <Call
                                 module="../../sorting/execute/resume"
                                 in={{
@@ -83,7 +83,7 @@
         <Case value={Phase.PhaseKind.SortBody}>
             <Call fn="phase/unwrap_sort_body" in={$in.phase} />
 
-            <If on={$ctx.unwrap_sort_body != null}>
+            <If on={$ctx.unwrap_sort_body.isNotNull}>
                 <Call
                     module="../../sorting/worker/execute/lower_body"
                     in={[
@@ -124,7 +124,7 @@
         <Case value={Phase.PhaseKind.Collection}>
             <Call fn="phase/unwrap_collection" in={$in.phase} />
 
-            <If on={$ctx.unwrap_collection != null}>
+            <If on={$ctx.unwrap_collection.isNotNull}>
                 <Call module="finish_collect" in={$ctx.unwrap_collection} />
 
                 <Call fn="outcome/root" />
@@ -136,7 +136,7 @@
         <Case value={Phase.PhaseKind.Scope}>
             <Call fn="phase/unwrap_scope" in={$in.phase} />
 
-            <If on={$ctx.unwrap_scope != null}>
+            <If on={$ctx.unwrap_scope.isNotNull}>
                 <Call
                     module="scoped"
                     in={{
@@ -159,7 +159,7 @@
         }}
     />
 
-    <If on={$in.source.sort != null}>
+    <If on={$in.source.sort.isNotNull}>
         <Call
             fn="inputs/sort_errors"
             in={[

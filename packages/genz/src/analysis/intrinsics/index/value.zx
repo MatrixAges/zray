@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import builtin from "@/ast/context/builtin"
 import field from "@/ast/context/field"
 import index from "@/ast/context/subscript"
@@ -13,7 +11,7 @@ export default function (in: Input): Output {
     const ptr = field({
         state: in.failure.context,
         target: in.state.values,
-        name: bytes.fromText(ptr_member)
+        name: ptr_member.bytes
     })
 
     const position = builtin({

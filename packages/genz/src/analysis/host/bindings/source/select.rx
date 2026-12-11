@@ -5,7 +5,7 @@
 
     <Call fn="snapshot" in={{}} />
 
-    <If on={$in.reexports != null}>
+    <If on={$in.reexports.isNotNull}>
         <Call module="../reexports/build" in={$in.reexports} />
 
         <Return
@@ -26,7 +26,7 @@
         />
     </If>
 
-    <If on={$in.bootstrap != null}>
+    <If on={$in.bootstrap.isNotNull}>
         <Call module="../reexports/bootstrap" in={$in.bootstrap} />
 
         <Return
@@ -47,7 +47,7 @@
         />
     </If>
 
-    <If on={$in.emit != null}>
+    <If on={$in.emit.isNotNull}>
         <Call
             fn="../result"
             in={{

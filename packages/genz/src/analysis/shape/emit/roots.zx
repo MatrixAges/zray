@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import { input_name, output_name } from "./const"
 import reference from "./reference"
 
@@ -23,15 +21,15 @@ export default function (in: Input): Output {
     return {
         ...output.state,
         declarations: output.state.declarations.push({
-            name: bytes.fromText(input_name),
+            name: input_name.bytes,
             type_expr: null,
             value: input.id,
             exported: true
-        })[0].push({
-            name: bytes.fromText(output_name),
+        }).value.push({
+            name: output_name.bytes,
             type_expr: null,
             value: output.id,
             exported: true
-        })[0]
+        }).value
     }
 }

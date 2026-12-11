@@ -38,7 +38,7 @@ export type Signature = {
 export type Output = Signature[]?
 
 export default function (in: Input): Output {
-    const dot = bytes.fromText(".")[0]
+    const dot = ".".bytes[0]
 
     const seen: Index = {
         keys: [],
@@ -65,10 +65,10 @@ export default function (in: Input): Output {
             if (index >= in.names.length) {
                 state.valid = false
             } else {
-                const basename = bytes.fromText(path.basename(in.names[index]))
-                const last = bytes.lastIndexOfScalar(basename, dot) ?? 0
+                const basename = path.basename(in.names[index]).bytes
+                const last = bytes.lastIndexOfScalar(basename, dot).orZero
                 const name = match {
-                    last == 0 => basename,
+                    last.isZero => basename,
                     _ => memory.borrowU8Range(basename, 0, last)
                 }
 
@@ -80,9 +80,9 @@ export default function (in: Input): Output {
 
                 state.seen = named.index
 
-                if (named.previous == null) {
+                if (named.previous.isNull) {
                     const form = select({
-                        external: in.externals[index] != null,
+                        external: in.externals[index].isNotNull,
                         value_function: in.value_functions[index],
                         pointer_variant: readBool({
                             column: in.units.regular,
@@ -106,7 +106,7 @@ export default function (in: Input): Output {
                         regular: form != FunctionForm.Value,
                         value: has_value,
                         thread
-                    })[0]
+                    }).value
                 }
             }
 

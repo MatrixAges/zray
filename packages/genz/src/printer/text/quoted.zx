@@ -27,7 +27,7 @@ export type Output = u8[]
 export default function (in: Input): Output {
     const { text } = in
 
-    const output = in.output.push(ascii_double_quote)[0]
+    const output = in.output.push(ascii_double_quote).value
 
     const printable = text.every(
         byte => {
@@ -38,9 +38,9 @@ export default function (in: Input): Output {
     )
 
     if (printable) {
-        const written = output.concat(text)[0]
+        const written = output.concat(text).value
 
-        return written.push(ascii_double_quote)[0]
+        return written.push(ascii_double_quote).value
     }
 
     const escaped = loop({
@@ -63,8 +63,12 @@ export default function (in: Input): Output {
             if (run_end > state.index) {
                 state.output =
                     state.output.concat(
-                        bytes.slice(text, state.index, run_end)
-                    )[0]
+                        bytes.slice(
+                            text,
+                            state.index,
+                            run_end
+                        )
+                    ).value
                 state.index = run_end
             }
 
@@ -72,7 +76,7 @@ export default function (in: Input): Output {
                 const byte = text[state.index]
                 const size = width(byte)
 
-                state.output = state.output.push(ascii_backslash)[0]
+                state.output = state.output.push(ascii_backslash).value
 
                 if (size == 2) {
                     const code = match byte {
@@ -82,19 +86,19 @@ export default function (in: Input): Output {
                         _ => byte
                     }
 
-                    state.output = state.output.push(code)[0]
+                    state.output = state.output.push(code).value
                 } else {
                     const value: u64 = byte
 
-                    state.output = state.output.push(ascii_lower_x)[0]
+                    state.output = state.output.push(ascii_lower_x).value
                     state.output =
                         state.output.push(
                             hexadecimal_digits[value / hexadecimal_radix]
-                        )[0]
+                        ).value
                     state.output =
                         state.output.push(
                             hexadecimal_digits[value % hexadecimal_radix]
-                        )[0]
+                        ).value
                 }
 
                 state.index += 1
@@ -103,5 +107,5 @@ export default function (in: Input): Output {
         return: state => state.output
     })
 
-    return escaped.push(ascii_double_quote)[0]
+    return escaped.push(ascii_double_quote).value
 }

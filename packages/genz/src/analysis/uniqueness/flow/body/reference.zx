@@ -30,7 +30,7 @@ export default function (in: Input): Output {
                     state.reached_count,
                     slot
                 ),
-                _ => state.reached_log.push(slot)[0]
+                _ => state.reached_log.push(slot).value
             }
 
             return {
@@ -103,7 +103,7 @@ export default function (in: Input): Output {
             const owner_lhs: u64 = expressions.lhs[owner]
             const origin = decodeOptional(expressions.extra[owner_lhs + 3])
 
-            if (origin != null) {
+            if (origin.isNotNull) {
                 const initial = push({
                     queue: state.queue,
                     first: body.prepared.first,

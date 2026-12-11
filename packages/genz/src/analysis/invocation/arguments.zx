@@ -19,17 +19,17 @@ export default function (in: Input): Output {
     ]
 
     const stored = match {
-        store_value != null => explicit.push(store_value)[0],
+        store_value.isNotNull => explicit.push(store_value).value,
         _ => explicit
     }
 
     const io_args = match {
-        io_value != null => stored.push(io_value)[0],
+        io_value.isNotNull => stored.push(io_value).value,
         _ => stored
     }
 
     return match {
-        process_value != null => io_args.push(process_value)[0],
+        process_value.isNotNull => io_args.push(process_value).value,
         _ => io_args
     }
 }

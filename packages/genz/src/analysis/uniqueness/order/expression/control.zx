@@ -57,7 +57,7 @@ export default function (in: Input): Output {
         const source_expr = table.extra[extra_pos + 1]
 
         const prepared: Frame? = match {
-            initial == null => null,
+            initial.isNull => null,
             _ => push({
                 action: Action.Operand,
                 first: in.id,
@@ -112,7 +112,7 @@ export default function (in: Input): Output {
         const subject = decodeOptional(table.extra[extra_pos])
 
         const conditions: Frame? = match {
-            table.rhs[payload] == 0 => null,
+            table.rhs[payload].isZero => null,
             _ => push({
                 action: Action.Range,
                 first: in.id,
@@ -124,7 +124,7 @@ export default function (in: Input): Output {
         }
 
         const subject_frame: Frame? = match {
-            subject == null => null,
+            subject.isNull => null,
             _ => push({
                 action: Action.Operand,
                 first: in.id,

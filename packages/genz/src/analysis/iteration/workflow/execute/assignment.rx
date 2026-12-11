@@ -84,11 +84,11 @@
         ]}
     />
 
-    <If on={$in.update.in_place ?? false}>
+    <If on={$in.update.in_place.orFalse}>
         <If
             on={$ctx.assignment_value.value == $in.update.value &&
-                $ctx.assignment_value.spans.parts.length == 0 &&
-                $ctx.assignment_value.spans.last == 0}
+                $ctx.assignment_value.spans.parts.isEmpty &&
+                $ctx.assignment_value.spans.last.isZero}
         >
             <Call
                 fn="discard_step"

@@ -13,7 +13,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    if (in.count == 0) {
+    if (in.count.isZero) {
         return {
             arm_pool: in.dst_pool,
             first: 0
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < state.count,
         next: state => {
-            state.pool = state.pool.push(state.src[state.base + state.index])[0]
+            state.pool = state.pool.push(state.src[state.base + state.index]).value
             state.index += 1
         },
         return: state => ({

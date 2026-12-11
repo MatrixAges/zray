@@ -29,16 +29,16 @@ export default function (in: Input): Output {
     })
 
     const count: u64 = match {
-        in.frame.id == 0 => 0,
+        in.frame.id.isZero => 0,
         _ => control.block_count[in.frame.id - 1]
     }
 
     const type_index = in.frame.c
 
     const empty =
-        deeper.types.kinds[type_index] == 0 && deeper.types.first[type_index] == 0
+        deeper.types.kinds[type_index].isZero && deeper.types.first[type_index].isZero
 
-    if (in.frame.b == 0 && empty) {
+    if (in.frame.b.isZero && empty) {
         const made = unit({
             state: deeper,
             type_id: integers.narrow(in.frame.c),
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
                 op: InlineOp.LowerStep,
                 a: count,
                 b: made_id + 1
-            })[0]
+            }).value
         }
     }
 
@@ -65,6 +65,6 @@ export default function (in: Input): Output {
             ...in.frame,
             op: InlineOp.LowerStep,
             a: count
-        })[0]
+        }).value
     }
 }

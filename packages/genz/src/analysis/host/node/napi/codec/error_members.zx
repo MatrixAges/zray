@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import text from "@/ast/context/text"
 import result from "@/ast/statements/builder/result"
 import { ExpressionsKind as K } from "@/printer/model/expressions"
@@ -31,7 +29,7 @@ export default function (in: Input): Output {
     const invalid = text({
         state: changed.tree.ast.context,
         kind: K.ErrorValue,
-        value: bytes.fromText(invalid_error)
+        value: invalid_error.bytes
     })
 
     const returned = result({

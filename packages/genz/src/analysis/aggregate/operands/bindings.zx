@@ -24,11 +24,11 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < in.names.length,
         next: current => {
-            current.tags = current.tags.push(StatementsKind.Constant)[0]
+            current.tags = current.tags.push(StatementsKind.Constant).value
             current.offsets =
-                current.offsets.push(integers.narrow(current.index))[0]
-            current.constant_type_expr = current.constant_type_expr.push(null)[0]
-            current.constant_exported = current.constant_exported.push(false)[0]
+                current.offsets.push(integers.narrow(current.index)).value
+            current.constant_type_expr = current.constant_type_expr.push(null).value
+            current.constant_exported = current.constant_exported.push(false).value
             current.index += 1
         },
         return: state => ({

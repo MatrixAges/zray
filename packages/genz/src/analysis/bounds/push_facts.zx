@@ -20,10 +20,10 @@ export default function (in: Input): Output {
         expressions: in.expressions,
         aliases: in.aliases,
         cond: integers.narrow(in.frame.a),
-        negated: in.frame.b != 0
+        negated: in.frame.b.isNotZero
     })
 
-    if (extracted.length == 0) {
+    if (extracted.isEmpty) {
         return in.facts
     }
 
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
                 _ => raw
             }
 
-            s.facts = s.facts.push(item)[0]
+            s.facts = s.facts.push(item).value
             s.pos += 1
         },
         return: s => s.facts

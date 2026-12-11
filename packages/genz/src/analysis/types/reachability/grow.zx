@@ -8,13 +8,13 @@ export type Input = u32[]
 export type Output = u32[]
 
 export default function (in: Input): Output {
-    const capacity = in.length == 0 ? initial_capacity : in.length * capacity_growth
+    const capacity = in.isEmpty ? initial_capacity : in.length * capacity_growth
     const empty: u32[] = []
 
     const slots = loop(empty, {
         while: items => items.length < capacity,
         next: items => {
-            items = items.push(max_u32)[0]
+            items = items.push(max_u32).value
         }
     })
 

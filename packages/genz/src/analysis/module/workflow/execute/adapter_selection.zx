@@ -11,7 +11,7 @@ export type Output = Adapter?
 export default function (in: Input): Output {
     const [source, flags] = in
 
-    if (flags == null) {
+    if (flags.isNull) {
         return null
     }
 
@@ -26,7 +26,7 @@ export default function (in: Input): Output {
                 tasks: flags.tasks,
                 io: flags.io,
                 process: flags.process,
-                stores: source.store_types.length != 0,
+                stores: source.store_types.isNotEmpty,
                 contracts: source.contracts,
                 input: source.queries[input_id],
                 output: source.queries[output_id]

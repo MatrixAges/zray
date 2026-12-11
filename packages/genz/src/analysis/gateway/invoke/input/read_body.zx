@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import call from "@/ast/context/call"
 import identifier from "@/ast/context/identifier"
@@ -41,14 +39,14 @@ export default function (in: Input): Output {
 
     const declared = binding({
         state: discarded_process,
-        name: bytes.fromText(allocator_name),
+        name: allocator_name.bytes,
         value: allocator.id,
         mutable: false
     })
 
     const read = identifier({
         state: allocator.state,
-        name: bytes.fromText(read_body_name)
+        name: read_body_name.bytes
     })
 
     const body = call({
@@ -89,7 +87,7 @@ export default function (in: Input): Output {
         context: value.state,
         statements: binding({
             state: declared,
-            name: bytes.fromText(body_name),
+            name: body_name.bytes,
             value: value.id,
             mutable: false
         }),

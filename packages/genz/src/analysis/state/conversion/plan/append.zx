@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import integer from "@/printer/text/integer"
@@ -28,20 +27,20 @@ export default function append(in: Input): Output {
 
     const children = loop(in.plan.children, {
         while: values => values.length < first + size,
-        next: values => { values = values.push(0)[0] }
+        next: values => { values = values.push(0).value }
     })
 
     const entered: Output = {
-        kinds: in.plan.kinds.push(selected)[0],
-        modes: in.plan.modes.push(source.mode)[0],
-        types: in.plan.types.push(in.type_id)[0],
-        parents: in.plan.parents.push(in.parent)[0],
-        names: in.plan.names.push(in.name)[0],
-        first: in.plan.first.push(first)[0],
-        count: in.plan.count.push(size)[0],
+        kinds: in.plan.kinds.push(selected).value,
+        modes: in.plan.modes.push(source.mode).value,
+        types: in.plan.types.push(in.type_id).value,
+        parents: in.plan.parents.push(in.parent).value,
+        names: in.plan.names.push(in.name).value,
+        first: in.plan.first.push(first).value,
+        count: in.plan.count.push(size).value,
         children,
-        events: in.plan.events.push(node)[0],
-        entering: in.plan.entering.push(true)[0]
+        events: in.plan.events.push(node).value,
+        entering: in.plan.entering.push(true).value
     }
 
     const types = source.types
@@ -62,7 +61,7 @@ export default function append(in: Input): Output {
             }
 
             const name = match selected {
-                Operation.Object => bytes.fromText(types.field_names[position]),
+                Operation.Object => types.field_names[position].bytes,
                 Operation.Tuple => integer({
                     output: [],
                     value: current.index
@@ -103,7 +102,7 @@ export default function append(in: Input): Output {
 
     return {
         ...result,
-        events: result.events.push(node)[0],
-        entering: result.entering.push(false)[0]
+        events: result.events.push(node).value,
+        entering: result.entering.push(false).value
     }
 }

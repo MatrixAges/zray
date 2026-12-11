@@ -8,13 +8,13 @@
         in={{
             ...$in.cursor.source.pick("frame", "writer", "selected"),
             in_place: $in.cursor.source.in_place &&
-                $in.cursor.boxes != null && $in.cursor.boxes.boxed == null,
+                $in.cursor.boxes.isNotNull && $in.cursor.boxes.boxed.isNull,
             value: $in.value
         }}
     />
 
     <If
-        on={$in.cursor.source.selected && $in.cursor.source.change.positions.length == 0}
+        on={$in.cursor.source.selected && $in.cursor.source.change.positions.isEmpty}
     >
         <Return
             value={{

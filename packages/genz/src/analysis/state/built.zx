@@ -11,8 +11,8 @@ export type Input = Program
 export type Output = bool[]
 
 export default function (in: Input): Output {
-    const initial_built: bool[] = in.types.kinds.map(value => false)[0]
-    const root_tables = [in.expressions].concat(in.contracts.expressions)[0]
+    const initial_built: bool[] = in.types.kinds.map(value => false).value
+    const root_tables = [in.expressions].concat(in.contracts.expressions).value
 
     const own = loop({
         tables: root_tables,
@@ -81,8 +81,7 @@ export default function (in: Input): Output {
                 current.index += 1
             } else if (!current.in_contract) {
                 const has_contracts =
-                    current.functions.contracts[current.fn_index].expressions.length !=
-                    0
+                    current.functions.contracts[current.fn_index].expressions.isNotEmpty
 
                 if (has_contracts) {
                     current.in_contract = true
@@ -119,7 +118,7 @@ export default function (in: Input): Output {
             const externals = in.functions.externals
             const index = state.index
             const local_input = (
-                - externals[index] == null
+                - externals[index].isNull
                 - and !state.built[row]
             )
 

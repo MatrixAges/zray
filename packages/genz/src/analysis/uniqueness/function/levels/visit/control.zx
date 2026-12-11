@@ -62,8 +62,8 @@ export default function (in: Input): Output {
         return {
             ...in.base,
             child_node: fallback ?? expressions.extra[first + 2 * count],
-            arms_first: fallback == null ? first + 2 * count + 1 : first + 2 * count,
-            arms_count: fallback == null ? count - 1 : count
+            arms_first: fallback.isNull ? first + 2 * count + 1 : first + 2 * count,
+            arms_count: fallback.isNull ? count - 1 : count
         }
     }
 
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
     const initial = decodeOptional(expressions.extra[lhs + 3])
 
     return match {
-        initial == null => in.base,
+        initial.isNull => in.base,
         _ => {
             ...in.base,
             child_node: initial,

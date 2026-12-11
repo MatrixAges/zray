@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import resultOwner from "@/analysis/allocator/result_owner"
 import { io_name, process_name } from "@/analysis/functions/signature/const"
 import { ExpressionsKind } from "@/printer/model/expressions"
@@ -8,7 +6,7 @@ import type { ResourceInput as Input, Resources as Output } from "./model"
 
 export default function (in: Input): Output {
     const allocator = in.base
-    const owner = bytes.fromText(resultOwner(in.scratch))
+    const owner = resultOwner(in.scratch).bytes
     const start = allocator + 1
     const io_value: u32? = in.io ? start : null
     const next = start + (in.io ? 1 : 0)
@@ -18,16 +16,16 @@ export default function (in: Input): Output {
     const names: u8[][] = match {
         in.io && in.process => [
             owner,
-            bytes.fromText(io_name),
-            bytes.fromText(process_name)
+            io_name.bytes,
+            process_name.bytes
         ],
         in.io => [
             owner,
-            bytes.fromText(io_name)
+            io_name.bytes
         ],
         in.process => [
             owner,
-            bytes.fromText(process_name)
+            process_name.bytes
         ],
         _ => [owner]
     }
@@ -48,7 +46,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        tags: names.map(name => ExpressionsKind.Identifier)[0],
+        tags: names.map(name => ExpressionsKind.Identifier).value,
         offsets,
         identifier: names,
         base,

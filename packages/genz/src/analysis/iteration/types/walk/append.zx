@@ -27,7 +27,7 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < state.result_count,
         next: current => {
-            current.values = current.values.push(state.results[current.index])[0]
+            current.values = current.values.push(state.results[current.index]).value
             current.index += 1
         },
         return: current => current.values
@@ -51,11 +51,11 @@ export default function (in: Input): Output {
             result_count: first,
             plan: {
                 ...state.plan,
-                kinds: state.plan.kinds.push(in.kind)[0],
-                types: state.plan.types.push(in.type_id)[0],
-                first: state.plan.first.push(state.plan.children.length)[0],
-                count: state.plan.count.push(state.result_count - first)[0],
-                values: state.plan.values.push(in.value)[0],
+                kinds: state.plan.kinds.push(in.kind).value,
+                types: state.plan.types.push(in.type_id).value,
+                first: state.plan.first.push(state.plan.children.length).value,
+                count: state.plan.count.push(state.result_count - first).value,
+                values: state.plan.values.push(in.value).value,
                 children
             }
         },

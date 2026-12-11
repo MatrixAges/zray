@@ -27,7 +27,7 @@ export default function (in: Input): Output {
         field: in.result_index
     })
 
-    if (appended == null) {
+    if (appended.isNull) {
         return null
     }
 
@@ -35,7 +35,7 @@ export default function (in: Input): Output {
 
     if (
         expressions.kinds[appended_id] != ExpressionKind.TupleField ||
-            expressions.rhs[appended_id] != 0
+            expressions.rhs[appended_id].isNotZero
     ) {
         return null
     }

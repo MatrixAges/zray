@@ -24,14 +24,14 @@ export default function (in: Input): Output {
     })
 
     const next = match {
-        found.value == null => in.want,
+        found.value.isNull => in.want,
         _ => knowledge(join({
             left: value(found.value),
             right: value(in.want)
         }))
     }
 
-    if (found.value != null && next == found.value) {
+    if (found.value.isNotNull && next == found.value) {
         return {
             entries: in.entries,
             grew: false
@@ -49,8 +49,8 @@ export default function (in: Input): Output {
     const empty_items: Growth[] = []
 
     const updated = match {
-        found.value != null => items.with(found.index, entry),
-        found.index == count => items.push(entry)[0],
+        found.value.isNotNull => items.with(found.index, entry),
+        found.index == count => items.push(entry).value,
         _ => loop({
             items: empty_items,
             index: 0
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
                     _ => items[state.index - 1]
                 }
 
-                state.items = state.items.push(item)[0]
+                state.items = state.items.push(item).value
                 state.index += 1
             },
             return: state => state.items

@@ -13,7 +13,7 @@ export type Output = bool
 /// Returns whether the uniqueness plan records a transfer bit for `in.target_id` at `in.slot_offset`.
 export default function (in: Input): Output {
     if (
-        in.plan.slot_first.length == 0 ||
+        in.plan.slot_first.isEmpty ||
             in.target_id + 1 >= in.plan.slot_first.length
     ) {
         return false
@@ -39,5 +39,5 @@ export default function (in: Input): Output {
     return integers.andBits(
         in.plan.transfers[word],
         integers.shiftLeft(1, bit % 64)
-    ) != 0
+    ).isNotZero
 }

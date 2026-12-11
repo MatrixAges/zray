@@ -16,9 +16,9 @@ export default function (in: Input): Output {
     const state_changed = in.after.state_count != in.before.state_count
     const stack_changed = in.after.stack_count != in.before.stack_count
     const storage_changed = state_changed || stack_changed
-    const has_locals = in.prepared.locals != null
-    const has_names = in.prepared.names != null
-    const has_borrows = in.prepared.borrow_aliases != null
+    const has_locals = in.prepared.locals.isNotNull
+    const has_names = in.prepared.names.isNotNull
+    const has_borrows = in.prepared.borrow_aliases.isNotNull
 
     const pause = (
         - storage_changed

@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import call from "@/ast/context/call"
 import conditional from "@/ast/context/conditional"
@@ -98,19 +96,19 @@ export default function (in: Input): Output {
 
     const err_id = identifier({
         state: ten.state,
-        name: bytes.fromText(err_capture)
+        name: err_capture.bytes
     })
 
     const ovf_lit = text({
         state: err_id.state,
         kind: K.ErrorValue,
-        value: bytes.fromText(err_overflow)
+        value: err_overflow.bytes
     })
 
     const num_lit = text({
         state: ovf_lit.state,
         kind: K.ErrorValue,
-        value: bytes.fromText(err_number)
+        value: err_number.bytes
     })
 
     const is_ovf = binary({
@@ -150,7 +148,7 @@ export default function (in: Input): Output {
         table: parse_raw.state.expressions,
         base: parse_raw.state.source.expression_base,
         value: parse_raw.id,
-        capture: bytes.fromText(err_capture),
+        capture: err_capture.bytes,
         label,
         result: mapped_err.id
     })
@@ -227,7 +225,7 @@ export default function (in: Input): Output {
     const sl_len = field({
         state: is_neg.state,
         target: scanned.slice_id,
-        name: bytes.fromText(len_name)
+        name: len_name.bytes
     })
 
     const len_eq2 = binary({

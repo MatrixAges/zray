@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import identifier from "@/ast/context/identifier"
 import integer from "@/ast/context/integer"
@@ -65,7 +63,7 @@ export default function (in: Input): Output {
 
     const target_sym = identifier({
         state: reader_ptr.state,
-        name: bytes.fromText(target_name)
+        name: target_name.bytes
     })
 
     const initial_cap = integer({
@@ -105,7 +103,7 @@ export default function (in: Input): Output {
 
     const cap_decl = binding({
         state: after_small,
-        name: bytes.fromText(capacity_name),
+        name: capacity_name.bytes,
         type_expr: usize_type.id,
         value: initial_cap.id,
         mutable: true
@@ -113,7 +111,7 @@ export default function (in: Input): Output {
 
     const cap_sym = identifier({
         state: small_read.state,
-        name: bytes.fromText(capacity_name)
+        name: capacity_name.bytes
     })
 
     const raw_alloc = method({
@@ -133,14 +131,14 @@ export default function (in: Input): Output {
 
     const buf_decl = binding({
         state: cap_decl,
-        name: bytes.fromText(buf_name),
+        name: buf_name.bytes,
         value: init_alloc.id,
         mutable: true
     })
 
     const filled_decl = binding({
         state: buf_decl,
-        name: bytes.fromText(filled_name),
+        name: filled_name.bytes,
         type_expr: usize_type.id,
         value: in.values.zero,
         mutable: true
@@ -148,12 +146,12 @@ export default function (in: Input): Output {
 
     const buf_sym = identifier({
         state: init_alloc.state,
-        name: bytes.fromText(buf_name)
+        name: buf_name.bytes
     })
 
     const filled_sym = identifier({
         state: buf_sym.state,
-        name: bytes.fromText(filled_name)
+        name: filled_name.bytes
     })
 
     const loop_cond = binary({

@@ -48,16 +48,16 @@ export default function (in: Input): Output {
         next: s => {
             const sym = decodeOptional(in.expressions.extra[sc_first + 1 + s.pos])
 
-            if (sym != null) {
+            if (sym.isNotNull) {
                 const val = in.expressions.extra[sc_first + 1 + b_count + s.pos]
                 const v_idx: u64 = val
                 const is_obj_step =
-                    in.root_field != null &&
+                    in.root_field.isNotNull &&
                     in.expressions.kinds[v_idx] == ExpressionKind.Object &&
                     in.expressions.types[v_idx] == root_type
 
                 if (is_obj_step) {
-                    s.related = s.related.push(sym)[0]
+                    s.related = s.related.push(sym).value
                 } else if (val != in.op_expr_id) {
                     const base_idx = loop({
                         cur: v_idx,
@@ -83,7 +83,7 @@ export default function (in: Input): Output {
 
                     const aliases = match b_kind {
                         ExpressionKind.Reference =>
-                            in.root_field == null && loop({
+                            in.root_field.isNull && loop({
                                 r: 0,
                                 hit: false
                             }, {
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
                                 return: c => c.hit
                             }),
                         ExpressionKind.Field => match {
-                            in.root_field != null &&
+                            in.root_field.isNotNull &&
                                 in.expressions.rhs[base_idx] == in.root_field =>
                                 fieldAliasesRelated(
                                     in.expressions,
@@ -119,7 +119,7 @@ export default function (in: Input): Output {
 
                         s.result = {
                             found: true,
-                            name: raw.length != 0 ? raw : "alias",
+                            name: raw.isNotEmpty ? raw : "alias",
                             span_start
                         }
                     }

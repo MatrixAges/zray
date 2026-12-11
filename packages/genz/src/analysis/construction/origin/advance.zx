@@ -40,7 +40,7 @@ export default function (in: Input): Output {
 
                 const value = tuple({
                     state: absent.state,
-                    values: values.push(absent.id)[0]
+                    values: values.push(absent.id).value
                 })
 
                 return {
@@ -106,18 +106,18 @@ export default function (in: Input): Output {
 
     const ids = match {
         state.depth < state.ids.length => state.ids.with(state.depth, child),
-        _ => state.ids.push(child)[0]
+        _ => state.ids.push(child).value
     }
 
     const phases = match {
         state.depth < state.phases.length =>
             state.phases.with(state.depth, Phase.Enter),
-        _ => state.phases.push(Phase.Enter)[0]
+        _ => state.phases.push(Phase.Enter).value
     }
 
     const results = match {
         state.depth < yes.length => yes.with(state.depth, 0),
-        _ => yes.push(0)[0]
+        _ => yes.push(0).value
     }
 
     return {

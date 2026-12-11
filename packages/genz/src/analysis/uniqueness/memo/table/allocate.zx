@@ -8,7 +8,8 @@ export default function (in: Input): Output {
     const { current, additional } = in
 
     const size = capacity(integers.narrow(current + additional))
-    const buckets: u32[] = bytes.repeat(size.capacity, 0).map(byte => 0)[0]
+    const zero: u32 = 0
+    const buckets: u32[] = bytes.repeat(size.capacity, 0).map(byte => zero).value
 
     return {
         limit: size.limit,

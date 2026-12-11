@@ -21,15 +21,15 @@ export default function (in: Input): Output {
             current.names = current.names.push(key({
                 modules: current.modules,
                 index: current.index
-            }))[0]
+            })).value
             current.scoped =
-                current.scoped || current.modules.identities[current.index] != null
+                current.scoped || current.modules.identities[current.index].isNotNull
             current.index += 1
         }
     })
 
     return {
-        names: result.names.sort()[0],
+        names: result.names.sort().value,
         scoped: result.scoped
     }
 }

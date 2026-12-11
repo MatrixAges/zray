@@ -23,7 +23,7 @@ export default function (in: Input): Output {
         next: g => {
             const idx: u64 = g.cursor
 
-            g.batch = g.batch.push(g.pending_frames[idx])[0]
+            g.batch = g.batch.push(g.pending_frames[idx]).value
             g.cursor = g.pending_next[idx]
         },
         return: g => g.batch

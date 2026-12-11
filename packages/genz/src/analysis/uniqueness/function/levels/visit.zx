@@ -23,7 +23,7 @@ export default function visit(in: Input): Output {
 
     const { request, destination } = in
 
-    const cached = destination == null ? Knowledge.Unknown : in.known[destination]
+    const cached = destination.isNull ? Knowledge.Unknown : in.known[destination]
 
     if (cached != Knowledge.Unknown) {
         return {
@@ -40,7 +40,7 @@ export default function visit(in: Input): Output {
     })
 
     const base = match {
-        dependency.carried_node == null => dependency.value,
+        dependency.carried_node.isNull => dependency.value,
         _ => carriedValue({
             carried: in.environment.carried,
             owner: dependency.carried_node,
@@ -56,15 +56,15 @@ export default function visit(in: Input): Output {
     }
 
     const child = match {
-        dependency.iteration_owner == null => dependency.child_node,
-        expressions.rhs[dependency.iteration_owner] != 0 => null,
+        dependency.iteration_owner.isNull => dependency.child_node,
+        expressions.rhs[dependency.iteration_owner].isNotZero => null,
         _ =>
             expressions
             .extra[expressions.lhs[dependency.iteration_owner]]
     }
 
     const first: Output = match {
-        child != null => visit({
+        child.isNotNull => visit({
             environment: in.environment,
             known: in.known,
             reads: in.reads,
@@ -79,7 +79,7 @@ export default function visit(in: Input): Output {
                 slot: dependency.child_slot
             })
         }),
-        dependency.read_table != null => {
+        dependency.read_table.isNotNull => {
             known: in.known,
             ...read({
                 context,
@@ -97,9 +97,9 @@ export default function visit(in: Input): Output {
     }
 
     const leaf = (
-        - child == null
+        - child.isNull
         - and !dependency.paired
-        - and dependency.arms_count == 0
+        - and dependency.arms_count.isZero
     )
 
     if (leaf) {
@@ -115,7 +115,7 @@ export default function visit(in: Input): Output {
     }
 
     const initial = match {
-        dependency.carried_node != null && child != null => {
+        dependency.carried_node.isNotNull && child.isNotNull => {
             ...first,
             value: meet({
                 left: base,
@@ -136,7 +136,7 @@ export default function visit(in: Input): Output {
     }
 
     const right = match {
-        right_node == null => initial,
+        right_node.isNull => initial,
         _ => visit({
             environment: in.environment,
             known: initial.known,

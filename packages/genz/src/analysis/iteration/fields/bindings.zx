@@ -10,7 +10,7 @@ export default function (in: Input): Output {
     const { expressions } = in
 
     return loop({
-        bindings: in.symbol_types.map(id => max_u32)[0],
+        bindings: in.symbol_types.map(id => max_u32).value,
         row: 0
     }, {
         while: current => current.row < expressions.kinds.length,
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
                     next: item => {
                         const symbol = decodeOptional(expressions.extra[item.index])
 
-                        if (symbol != null) {
+                        if (symbol.isNotNull) {
                             item.bindings[symbol] =
                                 expressions.extra[item.index + count]
                         }

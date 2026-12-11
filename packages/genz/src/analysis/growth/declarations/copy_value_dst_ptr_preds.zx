@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import builtin from "@/ast/context/builtin"
 import comptimeExpr from "@/ast/context/comptime"
@@ -36,25 +34,25 @@ export default function (in: Input): Output {
     const ptr_lit = text({
         state: ctx,
         kind: K.EnumLiteral,
-        value: bytes.fromText("pointer")
+        value: "pointer".bytes
     })
 
     const one_lit = text({
         state: ptr_lit.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText("one")
+        value: "one".bytes
     })
 
     const slice_lit = text({
         state: one_lit.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText("slice")
+        value: "slice".bytes
     })
 
     const opaque_lit = text({
         state: slice_lit.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText("opaque")
+        value: "opaque".bytes
     })
 
     const dst_is_ptr = binary({
@@ -67,19 +65,19 @@ export default function (in: Input): Output {
     const dst_ptr = field({
         state: dst_is_ptr.state,
         target: in.dst_ti,
-        name: bytes.fromText("pointer")
+        name: "pointer".bytes
     })
 
     const dst_ptr_sz = field({
         state: dst_ptr.state,
         target: dst_ptr.id,
-        name: bytes.fromText("size")
+        name: "size".bytes
     })
 
     const dst_ptr_child = field({
         state: dst_ptr_sz.state,
         target: dst_ptr.id,
-        name: bytes.fromText("child")
+        name: "child".bytes
     })
 
     const dst_ptr_slice = binary({

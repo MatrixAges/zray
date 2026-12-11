@@ -24,7 +24,7 @@ export default function (in: Input): Output {
         _ => expressions.rhs[node]
     }
 
-    if (count == 0) {
+    if (count.isZero) {
         return null
     }
 
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
     const offsets = in.body.layout.offsets[owner]
 
     if (
-        offsets.length == 0 ||
+        offsets.isEmpty ||
             in.slot >= in.body.counts[type_id]
     ) {
         return null
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
     }
 
     return match {
-        target == null => null,
+        target.isNull => null,
         _ => {
             node: target,
             slot: in.slot - selected.offset,

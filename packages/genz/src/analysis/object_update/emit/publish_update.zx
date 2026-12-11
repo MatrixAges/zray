@@ -53,7 +53,7 @@ export default function (in: Input): Output {
 
     const fields = output.fields
 
-    if (fields != null) {
+    if (fields.isNotNull) {
         const published = publishAstRows([
             writer,
             {
@@ -66,14 +66,14 @@ export default function (in: Input): Output {
     }
 
     const prefix: u64[] = match {
-        initial.span != 0 => [initial.span],
+        initial.span.isNotZero => [initial.span],
         _ => []
     }
 
     return {
         conversion: {
             root: output.root,
-            parts: prefix.concat(spans)[0],
+            parts: prefix.concat(spans).value,
             last: 0
         },
         in_place

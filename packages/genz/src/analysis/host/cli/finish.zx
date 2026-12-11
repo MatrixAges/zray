@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import path from "@/ast/context/path"
@@ -26,7 +25,7 @@ export default function (in: Input): Output {
 
     const fields = append({
         table: in.fields,
-        name: bytes.fromText(init_name),
+        name: init_name.bytes,
         value: parameter.id,
         comptime_parameter: false
     })
@@ -54,7 +53,7 @@ export default function (in: Input): Output {
 
     const definition = defineFunction({
         base: integers.narrow(in.declarations.tags.length),
-        name: bytes.fromText(main_name),
+        name: main_name.bytes,
         parameters_start: integers.narrow(in.fields.name.length),
         parameters_count: 1,
         return_type: returned.id,

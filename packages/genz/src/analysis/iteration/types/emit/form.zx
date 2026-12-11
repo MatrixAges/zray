@@ -55,30 +55,30 @@ export default function (in: Input): Output {
     const forms = match in.kind {
         ExpressionsKind.OptionalType => ({
             ...layouts,
-            optional_type: layouts.optional_type.push(in.value)[0]
+            optional_type: layouts.optional_type.push(in.value).value
         }),
         ExpressionsKind.Pointer => ({
             ...layouts,
-            pointer: layouts.pointer.push(in.value)[0]
+            pointer: layouts.pointer.push(in.value).value
         }),
         ExpressionsKind.ConstSlice => ({
             ...layouts,
-            const_slice: layouts.const_slice.push(in.value)[0]
+            const_slice: layouts.const_slice.push(in.value).value
         }),
         ExpressionsKind.Primitive => ({
             ...layouts,
-            primitive: layouts.primitive.push(ExpressionsPrimitive.Bool)[0]
+            primitive: layouts.primitive.push(ExpressionsPrimitive.Bool).value
         }),
         ExpressionsKind.TupleType => ({
             ...layouts,
-            tuple_type: layouts.tuple_type.push(in.children)[0]
+            tuple_type: layouts.tuple_type.push(in.children).value
         }),
         _ => ({
             ...layouts,
             struct_type_start:
-                layouts.struct_type_start.push(integers.narrow(in.first))[0],
+                layouts.struct_type_start.push(integers.narrow(in.first)).value,
             struct_type_len:
-                layouts.struct_type_len.push(integers.narrow(in.count))[0]
+                layouts.struct_type_len.push(integers.narrow(in.count)).value
         })
     }
 

@@ -34,14 +34,14 @@ export default function (in: Input): Output {
     }
 
     const body = {
-        tags: in.state.borrow_storage.tags.concat(in.state.body.tags)[0],
-        offsets: in.state.borrow_storage.offsets.concat(in.state.body.offsets)[0]
+        tags: in.state.borrow_storage.tags.concat(in.state.body.tags).value,
+        offsets: in.state.borrow_storage.offsets.concat(in.state.body.offsets).value
     }
 
     const values_id = values.id
 
     const value = match {
-        body.tags.length == 0 => values,
+        body.tags.isEmpty => values,
         _ => block({
             state: {
                 context: values.state,

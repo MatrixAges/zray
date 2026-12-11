@@ -26,7 +26,7 @@ export default function (in: Input): Output {
     }, {
         while: current => current.idx < total,
         next: current => {
-            current.flags = current.flags.push(false)[0]
+            current.flags = current.flags.push(false).value
             current.idx += 1
         },
         return: current => current.flags
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
                         current.found = true
                     }
                 } else if (kind == kind_optional || kind == kind_list) {
-                    current.queue = current.queue.push(types.first[idx])[0]
+                    current.queue = current.queue.push(types.first[idx]).value
                 } else if (kind == kind_object || kind == kind_tagged_union) {
                     current.queue = loop({
                         pos: 0,
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
                             inner.q =
                                 inner.q.push(
                                     types.field_types[first + inner.pos]
-                                )[0]
+                                ).value
                             inner.pos += 1
                         },
                         return: inner => inner.q
@@ -82,7 +82,7 @@ export default function (in: Input): Output {
                         while: inner => inner.pos < count,
                         next: inner => {
                             inner.q =
-                                inner.q.push(types.children[first + inner.pos])[0]
+                                inner.q.push(types.children[first + inner.pos]).value
                             inner.pos += 1
                         },
                         return: inner => inner.q

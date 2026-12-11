@@ -30,8 +30,8 @@ export default function (in: Input): Output {
         next: f => {
             const root = in.functions.roots[f.pos]
 
-            if (root == null) {
-                f.rows = f.rows.push(empty_bools)[0]
+            if (root.isNull) {
+                f.rows = f.rows.push(empty_bools).value
             } else {
                 const row = functionReturnAliases({
                     slot_counts: in.slot_counts,
@@ -42,11 +42,11 @@ export default function (in: Input): Output {
                     symbol_count: in.function_symbols[f.pos].names.length
                 })
 
-                if (row.length != 0) {
+                if (row.isNotEmpty) {
                     f.any = true
                 }
 
-                f.rows = f.rows.push(row)[0]
+                f.rows = f.rows.push(row).value
             }
 
             f.pos += 1

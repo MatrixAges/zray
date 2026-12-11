@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import makeFunction from "@/ast/declarations/function"
@@ -31,7 +30,7 @@ export default function (in: Input): Output {
 
     const decl = makeFunction({
         base: integers.narrow(s.declarations.tags.length),
-        name: bytes.fromText(in.name),
+        name: in.name.bytes,
         parameters_start: appended_params.start,
         parameters_count: appended_params.count,
         return_type: in.return_type,

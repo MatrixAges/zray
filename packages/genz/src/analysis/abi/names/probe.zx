@@ -18,13 +18,11 @@ export default function (in: Input): Output {
         next: current => {
             const previous = current.buckets[current.slot]
 
-            if (previous == null) {
+            if (previous.isNull) {
                 current.done = true
             } else if (
                 bytes.equals(
-                    bytes.fromText(
-                        current.source[previous]
-                    ),
+                    current.source[previous].bytes,
                     current.name
                 )
             ) {

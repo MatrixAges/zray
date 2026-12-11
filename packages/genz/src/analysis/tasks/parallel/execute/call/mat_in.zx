@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     const { eval, mat } = in
 
     const object: ObjectSource? = match {
-        mat.evaluation != null => {
+        mat.evaluation.isNotNull => {
             evaluation: mat.evaluation,
             types: eval.types.pick("first", "second", "field_names"),
             cache_reads: eval.object.cache_reads
@@ -50,13 +50,13 @@ export default function (in: Input): Output {
         object
     }
 
-    if (in.receipt != null) {
+    if (in.receipt.isNotNull) {
         const empty_parts: StatementSpan[] = []
 
         const receipt: BorrowedOperand = match {
-            in.receipt.borrowed != null => in.receipt.borrowed,
+            in.receipt.borrowed.isNotNull => in.receipt.borrowed,
             _ => {
-                root: in.receipt.expression ?? 0,
+                root: in.receipt.expression.orZero,
                 parts: empty_parts,
                 last: 0,
                 prepared: true

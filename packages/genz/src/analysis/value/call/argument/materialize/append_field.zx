@@ -7,14 +7,14 @@ export default function (in: Input): Output {
     const [cursor, value] = in
 
     const parts = match {
-        value.parts.length == 0 => cursor.parts.push(value.last)[0],
-        _ => cursor.parts.concat(value.parts.push(value.last)[0])[0]
+        value.parts.isEmpty => cursor.parts.push(value.last).value,
+        _ => cursor.parts.concat(value.parts.push(value.last).value).value
     }
 
     return {
         ...cursor,
         index: cursor.index + 1,
-        values: cursor.values.push(value.root)[0],
+        values: cursor.values.push(value.root).value,
         parts
     }
 }

@@ -20,12 +20,12 @@ export default function (in: Input): Output {
     const uses = edges.child.map((child, edge) => classify([
         in,
         edge
-    ]))[0]
+    ])).value
 
-    const seed = expressions.kinds.map(kind => false)[0]
+    const seed = expressions.kinds.map(kind => false).value
 
     const links = loop({
-        aliases: expressions.kinds.map(kind => max_u32)[0],
+        aliases: expressions.kinds.map(kind => max_u32).value,
         crosses: seed,
         row: 0
     }, {
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
     const { aliases, crosses } = links
 
     const roots = loop({
-        retained: expressions.kinds.map(kind => false)[0],
+        retained: expressions.kinds.map(kind => false).value,
         result: 0,
         setter: 0
     }, {

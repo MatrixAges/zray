@@ -36,19 +36,19 @@ export default function (in: Input): Output {
         ids: extended.ids,
         remaining: functions.expressions[callee].kinds.length
     }, {
-        while: current => current.remaining != 0,
+        while: current => current.remaining.isNotZero,
         next: current => {
-            current.ids = current.ids.push(0)[0]
+            current.ids = current.ids.push(0).value
             current.remaining -= 1
         },
         return: state => state.ids
     })
 
     const mappings = {
-        units: extended.mappings.units.push(callee)[0],
-        bases: extended.mappings.bases.push(base)[0],
-        offsets: extended.mappings.offsets.push(offset)[0],
-        all: extended.mappings.all.push(true)[0]
+        units: extended.mappings.units.push(callee).value,
+        bases: extended.mappings.bases.push(base).value,
+        offsets: extended.mappings.offsets.push(offset).value,
+        all: extended.mappings.all.push(true).value
     }
 
     const done = {
@@ -58,14 +58,14 @@ export default function (in: Input): Output {
         b: extended.tables.expressions.kinds.length
     }
 
-    const root_id: u64 = root == null ? 0 : root
+    const root_id: u64 = root.isNull ? 0 : root
     const output_type: u64 = functions.output_types[callee]
 
     const start = {
         ...in.frame,
         op: InlineOp.LowerStart,
         mapping: child,
-        id: root == null ? 0 : root_id + 1,
+        id: root.isNull ? 0 : root_id + 1,
         b: 0,
         c: output_type,
         d: table.spans[id * 2],
@@ -79,6 +79,6 @@ export default function (in: Input): Output {
         frames: extended.frames.concat([
             done,
             start
-        ])[0]
+        ]).value
     }
 }

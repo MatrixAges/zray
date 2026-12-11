@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import { rewind_method_name } from "@/analysis/arena_runtime/const"
 import address from "@/ast/context/address"
 import assignment from "@/ast/context/assignment"
@@ -23,19 +21,19 @@ export default function (in: Input): Output {
     const self_first = field({
         state: in.context,
         target: in.symbols.self_id,
-        name: bytes.fromText("first")
+        name: "first".bytes
     })
 
     const self_cur = field({
         state: self_first.state,
         target: in.symbols.self_id,
-        name: bytes.fromText("current")
+        name: "current".bytes
     })
 
     const self_end = field({
         state: self_cur.state,
         target: in.symbols.self_id,
-        name: bytes.fromText("end")
+        name: "end".bytes
     })
 
     const s_pre: State = {
@@ -89,22 +87,22 @@ export default function (in: Input): Output {
 
     const fn_alloc = identifier({
         state: alloc_type.state.context,
-        name: bytes.fromText("alloc")
+        name: "alloc".bytes
     })
 
     const fn_resize = identifier({
         state: fn_alloc.state,
-        name: bytes.fromText("resize")
+        name: "resize".bytes
     })
 
     const fn_remap = identifier({
         state: fn_resize.state,
-        name: bytes.fromText("remap")
+        name: "remap".bytes
     })
 
     const fn_free = identifier({
         state: fn_remap.state,
-        name: bytes.fromText("free")
+        name: "free".bytes
     })
 
     const s_vt_pre: State = {
@@ -116,10 +114,10 @@ export default function (in: Input): Output {
     const vtable_obj = objectValues({
         state: s_vt_pre,
         names: [
-            bytes.fromText("alloc"),
-            bytes.fromText("resize"),
-            bytes.fromText("remap"),
-            bytes.fromText("free")
+            "alloc".bytes,
+            "resize".bytes,
+            "remap".bytes,
+            "free".bytes
         ],
         values: [
             fn_alloc.id,
@@ -141,8 +139,8 @@ export default function (in: Input): Output {
             valid: vtable_obj.state.valid && vtable_ref.state.valid
         },
         names: [
-            bytes.fromText("ptr"),
-            bytes.fromText("vtable")
+            "ptr".bytes,
+            "vtable".bytes
         ],
         values: [
             in.symbols.self_id,

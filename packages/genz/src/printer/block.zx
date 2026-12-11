@@ -48,7 +48,7 @@ export default function (in: Input): Output {
             const id = current.block.id + current.index
 
             const separated = match {
-                current.index == 0 => false,
+                current.index.isZero => false,
                 _ => tags[id - 1] != StatementsKind.Constant ||
                     tags[id] != StatementsKind.Constant
             }
@@ -57,18 +57,18 @@ export default function (in: Input): Output {
                 current.frames = current.frames.push({
                     ...current.frame,
                     token: Token.Newline
-                })[0]
+                }).value
             }
 
             current.frames = current.frames.push({
                 ...current.frame,
                 action: Action.Indent
-            })[0]
+            }).value
             current.frames = current.frames.push({
                 ...current.frame,
                 action: Action.Statement,
                 id
-            })[0]
+            }).value
             current.index += 1
         },
         return: state => state.frames.concat([
@@ -84,6 +84,6 @@ export default function (in: Input): Output {
                 ...state.frame,
                 token: Token.BraceClose
             }
-        ])[0]
+        ]).value
     })
 }

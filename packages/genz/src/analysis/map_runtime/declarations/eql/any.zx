@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import builtin from "@/ast/context/builtin"
 import identifier from "@/ast/context/identifier"
@@ -26,12 +24,12 @@ export default function (in: Input): Output {
 
     const a_id = identifier({
         state: in.context,
-        name: bytes.fromText("a")
+        name: "a".bytes
     })
 
     const b_id = identifier({
         state: a_id.state,
-        name: bytes.fromText("b")
+        name: "b".bytes
     })
 
     const t_expr = builtin({
@@ -90,7 +88,7 @@ export default function (in: Input): Output {
         else_start: fb_start,
         else_count: stmtPos(s_fb_done) - fb_start
     }, {
-        while: x => x.pos > 0,
+        while: x => x.pos.isPositive,
         next: x => {
             x.pos -= 1
             const c = parts.cases[x.pos]

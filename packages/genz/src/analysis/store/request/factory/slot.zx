@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
 import invoke from "@/ast/context/method"
@@ -24,7 +22,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const slot_name = name({
-        prefix: bytes.fromText(store_prefix),
+        prefix: store_prefix.bytes,
         index: in.index
     })
 
@@ -38,7 +36,7 @@ export default function (in: Input): Output {
             state: in.state.context,
             target: in.state.self,
             name: name({
-                prefix: bytes.fromText(published_prefix),
+                prefix: published_prefix.bytes,
                 index: in.index
             })
         })
@@ -51,7 +49,7 @@ export default function (in: Input): Output {
         _ => text({
             state: ro_val.state,
             kind: ExpressionsKind.EnumLiteral,
-            value: bytes.fromText("acquire")
+            value: "acquire".bytes
         })
     }
 
@@ -70,7 +68,7 @@ export default function (in: Input): Output {
     const initial = identifier({
         state: init_val.state,
         name: name({
-            prefix: bytes.fromText(initial_prefix),
+            prefix: initial_prefix.bytes,
             index: in.index
         })
     })
@@ -78,7 +76,7 @@ export default function (in: Input): Output {
     const output = field({
         state: initial.state,
         target: initial.id,
-        name: bytes.fromText(output_name)
+        name: output_name.bytes
     })
 
     const address = pointer({

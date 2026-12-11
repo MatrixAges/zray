@@ -23,7 +23,7 @@ export default function (in: Input): Output {
         branch_error_capture
     } = state.branches
 
-    if (!source.selected && in.index == 0) {
+    if (!source.selected && in.index.isZero) {
         const outer_valid =
             source.bases.statement_base + tags.length <
             max_u32
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
         }
 
         const next_conditions =
-            branch_condition.push(source.cases.conditions[in.index])[0]
+            branch_condition.push(source.cases.conditions[in.index]).value
 
         return {
             ...state,
@@ -64,15 +64,15 @@ export default function (in: Input): Output {
                 offsets,
                 branch_condition: next_conditions,
                 branch_yes_start:
-                    branch_yes_start.push(source.cases.body_start[in.index])[0],
+                    branch_yes_start.push(source.cases.body_start[in.index]).value,
                 branch_yes_len:
-                    branch_yes_len.push(source.cases.body_count[in.index])[0],
-                branch_no_start: branch_no_start.push(state.tail.start)[0],
-                branch_no_len: branch_no_len.push(state.tail.count)[0],
-                branch_capture: branch_capture.push(null)[0],
+                    branch_yes_len.push(source.cases.body_count[in.index]).value,
+                branch_no_start: branch_no_start.push(state.tail.start).value,
+                branch_no_len: branch_no_len.push(state.tail.count).value,
+                branch_capture: branch_capture.push(null).value,
                 branch_capture_reference:
-                    branch_capture_reference.push(false)[0],
-                branch_error_capture: branch_error_capture.push(null)[0]
+                    branch_capture_reference.push(false).value,
+                branch_error_capture: branch_error_capture.push(null).value
             },
             outer: {
                 tags: [StatementsKind.Branch],
@@ -123,16 +123,16 @@ export default function (in: Input): Output {
         tags: row.tags,
         offsets: row.offsets,
         branch_condition:
-            branch_condition.push(source.cases.conditions[in.index])[0],
+            branch_condition.push(source.cases.conditions[in.index]).value,
         branch_yes_start:
-            branch_yes_start.push(source.cases.body_start[in.index])[0],
+            branch_yes_start.push(source.cases.body_start[in.index]).value,
         branch_yes_len:
-            branch_yes_len.push(source.cases.body_count[in.index])[0],
-        branch_no_start: branch_no_start.push(state.tail.start)[0],
-        branch_no_len: branch_no_len.push(state.tail.count)[0],
-        branch_capture: branch_capture.push(null)[0],
-        branch_capture_reference: branch_capture_reference.push(false)[0],
-        branch_error_capture: branch_error_capture.push(null)[0]
+            branch_yes_len.push(source.cases.body_count[in.index]).value,
+        branch_no_start: branch_no_start.push(state.tail.start).value,
+        branch_no_len: branch_no_len.push(state.tail.count).value,
+        branch_capture: branch_capture.push(null).value,
+        branch_capture_reference: branch_capture_reference.push(false).value,
+        branch_error_capture: branch_error_capture.push(null).value
     }
 
     return {

@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import address from "@/ast/context/address"
 import array from "@/ast/context/array"
 import field from "@/ast/context/field"
@@ -39,7 +37,7 @@ export default function (in: Input): Output {
 
     const allocator = identifier({
         state: ready.state,
-        name: bytes.fromText(allocator_name)
+        name: allocator_name.bytes
     })
 
     const value = identifier({
@@ -50,19 +48,19 @@ export default function (in: Input): Output {
     const owner = field({
         state: value.state,
         target: value.id,
-        name: bytes.fromText(owner_field)
+        name: owner_field.bytes
     })
 
     const items = field({
         state: owner.state,
         target: value.id,
-        name: bytes.fromText(items_field)
+        name: items_field.bytes
     })
 
     const owned = field({
         state: items.state,
         target: value.id,
-        name: bytes.fromText(owned_field)
+        name: owned_field.bytes
     })
 
     return {

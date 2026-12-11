@@ -23,8 +23,8 @@ export default function (in: Input): Output {
     const state = header({
         state: {
             ...child,
-            tags: child.tags.concat(child.root_tags)[0],
-            offsets: child.offsets.concat(child.root_offsets)[0],
+            tags: child.tags.concat(child.root_tags).value,
+            offsets: child.offsets.concat(child.root_offsets).value,
             root_tags: in.scope.parent_tags,
             root_offsets: in.scope.parent_offsets
         },
@@ -34,14 +34,14 @@ export default function (in: Input): Output {
 
     return {
         ...state,
-        branch_condition: state.branch_condition.push(in.condition)[0],
-        branch_yes_start: state.branch_yes_start.push(first)[0],
-        branch_yes_len: state.branch_yes_len.push(count)[0],
-        branch_no_start: state.branch_no_start.push(first + count)[0],
-        branch_no_len: state.branch_no_len.push(0)[0],
-        branch_capture: state.branch_capture.push(in.capture)[0],
+        branch_condition: state.branch_condition.push(in.condition).value,
+        branch_yes_start: state.branch_yes_start.push(first).value,
+        branch_yes_len: state.branch_yes_len.push(count).value,
+        branch_no_start: state.branch_no_start.push(first + count).value,
+        branch_no_len: state.branch_no_len.push(0).value,
+        branch_capture: state.branch_capture.push(in.capture).value,
         branch_capture_reference:
-            state.branch_capture_reference.push(in.capture_reference ?? false)[0],
-        branch_error_capture: state.branch_error_capture.push(null)[0]
+            state.branch_capture_reference.push(in.capture_reference.orFalse).value,
+        branch_error_capture: state.branch_error_capture.push(null).value
     }
 }

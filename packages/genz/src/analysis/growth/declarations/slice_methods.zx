@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import binary from "@/ast/context/binary"
@@ -34,19 +33,19 @@ export default function (in: Input): Output {
 
     const self = identifier({
         state: slice_type.state,
-        name: bytes.fromText("self")
+        name: "self".bytes
     })
 
     const length = field({
         state: self.state,
         target: self.id,
-        name: bytes.fromText(len_field)
+        name: len_field.bytes
     })
 
     const ptr = field({
         state: length.state,
         target: self.id,
-        name: bytes.fromText(ptr_field)
+        name: ptr_field.bytes
     })
 
     const view = slice({
@@ -87,24 +86,24 @@ export default function (in: Input): Output {
 
     const items = identifier({
         state: context,
-        name: bytes.fromText("items")
+        name: "items".bytes
     })
 
     const limit = identifier({
         state: items.state,
-        name: bytes.fromText("capacity")
+        name: "capacity".bytes
     })
 
     const count = field({
         state: limit.state,
         target: items.id,
-        name: bytes.fromText(len_field)
+        name: len_field.bytes
     })
 
     const pointer = field({
         state: count.state,
         target: items.id,
-        name: bytes.fromText(ptr_field)
+        name: ptr_field.bytes
     })
 
     const mutable = builtin({

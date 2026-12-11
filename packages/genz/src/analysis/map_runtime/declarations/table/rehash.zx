@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import binding from "@/ast/context/binding"
 import constSlice from "@/ast/context/const_slice"
@@ -103,7 +101,7 @@ export default function (in: Input): Output {
     const entries_len = field({
         state: z_cond.state,
         target: entries_id,
-        name: bytes.fromText("len")
+        name: "len".bytes
     })
 
     const i_cond = binary({
@@ -123,13 +121,13 @@ export default function (in: Input): Output {
 
     const bcount_bind = binding({
         state: s2.context,
-        name: bytes.fromText("bcount"),
+        name: "bcount".bytes,
         value: bcount_val.id
     })
 
     const z_var = variable({
         state: bcount_bind,
-        name: bytes.fromText("z"),
+        name: "z".bytes,
         type_expr: in.symbols.u32_prim,
         value: in.symbols.zero
     })
@@ -147,7 +145,7 @@ export default function (in: Input): Output {
 
     const i_var = variable({
         state: s3.context,
-        name: bytes.fromText("i"),
+        name: "i".bytes,
         type_expr: in.symbols.usize_prim,
         value: in.symbols.zero
     })

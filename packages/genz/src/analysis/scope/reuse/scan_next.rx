@@ -5,7 +5,7 @@
 
     <Call fn="model.decodeOptional" in={$in.source.symbols[$in.row]} />
 
-    <If on={$ctx.decodeOptional != null}>
+    <If on={$ctx.decodeOptional.isNotNull}>
         <Call
             module="../../object_update/match/candidate"
             in={{
@@ -15,7 +15,7 @@
             }}
         />
 
-        <If on={$ctx.candidate != null}>
+        <If on={$ctx.candidate.isNotNull}>
             <Call
                 fn="add_candidate"
                 in={{

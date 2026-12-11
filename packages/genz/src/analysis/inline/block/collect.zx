@@ -43,7 +43,7 @@ export default function (in: Input): Output {
         StatementKind.Parallel => control.parallel_count[payload],
         StatementKind.Branch => 3,
         StatementKind.Switch => switchCount(control, payload),
-        StatementKind.Result => control.results[payload] == null ? 0 : 1,
+        StatementKind.Result => control.results[payload].isNull ? 0 : 1,
         _ => 1,
     }
 
@@ -77,7 +77,7 @@ export default function (in: Input): Output {
             ...in.frame,
             op: InlineOp.BlockNext,
             a: in.frame.a + 1
-        })[0]
+        }).value
     }
 }
 
@@ -93,7 +93,7 @@ function switchCount(control: Control, payload: u64): u64 {
     }, {
         while: current => current.position < current.end,
         next: current => {
-            if (current.control.case_values[current.position] != null) {
+            if (current.control.case_values[current.position].isNotNull) {
                 current.valued += 1
             }
 

@@ -82,13 +82,13 @@ export default function (in: Input): Output {
         ...frame,
         action: Action.Expression,
         id: child
-    })[0]
+    }).value
 
     return match {
         suffix == Token.Empty => operand,
         _ => operand.push({
             ...frame,
             token: suffix
-        })[0]
+        }).value
     }
 }

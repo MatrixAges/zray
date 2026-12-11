@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import constant from "@/ast/declarations/builder/constant"
@@ -37,9 +36,9 @@ export default function (in: Input): Output {
                         item.source.modules.type_ids[binding.module][binding.binding]
                     item.declarations = constant({
                         state: item.declarations,
-                        name: bytes.fromText(
+                        name:
                             item.source.modules.type_names[binding.module][binding.binding]
-                        ),
+                            .bytes,
                         type_expr: null,
                         value: item.source.layouts[id],
                         exported: true
@@ -60,7 +59,7 @@ export default function (in: Input): Output {
 
             current.declarations = group.declarations
             current.expressions = expression.table
-            current.layouts = current.layouts.push(expression.id)[0]
+            current.layouts = current.layouts.push(expression.id).value
             current.valid = group.declarations.valid && expression.valid
             current.index += 1
         }

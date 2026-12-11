@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import field from "@/ast/context/field"
 import nullValue from "@/ast/context/null_value"
 import append from "@/ast/fields/append"
@@ -29,7 +27,7 @@ export default function (in: Input): Output {
     const claim = field({
         state: nil.state,
         target: in.self,
-        name: bytes.fromText(claim_field)
+        name: claim_field.bytes
     })
 
     return method({
@@ -42,7 +40,7 @@ export default function (in: Input): Output {
             },
             members: append({
                 table: in.members,
-                name: bytes.fromText(claim_field),
+                name: claim_field.bytes,
                 value: type_node.id,
                 default_value: nil.id,
                 comptime_parameter: false
@@ -52,8 +50,8 @@ export default function (in: Input): Output {
                 value: claim.id
             })
         },
-        name: bytes.fromText(claim_method),
-        names: [bytes.fromText(self_name)],
+        name: claim_method.bytes,
+        names: [self_name.bytes],
         types: [in.request_pointer],
         return_type: type_node.id
     })

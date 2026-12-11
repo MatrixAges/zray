@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import address from "@/ast/context/address"
 import builtin from "@/ast/context/builtin"
 import field from "@/ast/context/field"
@@ -36,7 +34,7 @@ export default function (in: Input): Output {
     const result_path = text({
         state: in.tree.ast.context,
         kind: K.String,
-        value: bytes.fromText(result_module)
+        value: result_module.bytes
     })
 
     const result_module_node = builtin({
@@ -48,7 +46,7 @@ export default function (in: Input): Output {
     const emit = field({
         state: result_module_node.state,
         target: result_module_node.id,
-        name: bytes.fromText(emit_name)
+        name: emit_name.bytes
     })
 
     const failure_parent_opened = open(in.tree.ast.statements)
@@ -58,7 +56,7 @@ export default function (in: Input): Output {
     const invalid = text({
         state: emit.state,
         kind: K.ErrorValue,
-        value: bytes.fromText(non_finite_error)
+        value: non_finite_error.bytes
     })
 
     const failed = result({
@@ -99,7 +97,7 @@ export default function (in: Input): Output {
 
     const declared = binding({
         state: validation_parent_opened.state,
-        name: bytes.fromText(json_writer_name),
+        name: json_writer_name.bytes,
         value: created.id,
         mutable: true
     })

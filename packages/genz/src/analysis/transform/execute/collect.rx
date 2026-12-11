@@ -67,7 +67,7 @@
 
     <If
         on={$ctx.prepare_collection.map &&
-            (!($in.in_place ?? false) || $in.raw_source != null)}
+            (!($in.in_place.orFalse) || $in.raw_source.isNotNull)}
     >
         <Call
             fn="@/ast/rows/effects"
@@ -93,7 +93,7 @@
             source: $in,
             map: $ctx.prepare_collection.map,
             in_place: $in.in_place,
-            needs_allocator: !($in.in_place ?? false) || $in.raw_source != null,
+            needs_allocator: !($in.in_place.orFalse) || $in.raw_source.isNotNull,
             name: $ctx.prepare_collection.name,
             result: $ctx.prepare.id,
             context: $ctx.context,

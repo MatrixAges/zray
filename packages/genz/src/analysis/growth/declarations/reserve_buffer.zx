@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import binary from "@/ast/context/binary"
@@ -54,7 +53,7 @@ export default function (in: Input): Output {
         ]
     })
 
-    const remapped_name = bytes.fromText("remapped")
+    const remapped_name = "remapped".bytes
 
     const remapped = identifier({
         state: remap.state,
@@ -64,13 +63,13 @@ export default function (in: Input): Output {
     const remapped_ptr = field({
         state: remapped.state,
         target: remapped.id,
-        name: bytes.fromText(ptr_field)
+        name: ptr_field.bytes
     })
 
     const remapped_len = field({
         state: remapped_ptr.state,
         target: remapped.id,
-        name: bytes.fromText(len_field)
+        name: len_field.bytes
     })
 
     const moved = head({
@@ -118,7 +117,7 @@ export default function (in: Input): Output {
         ]
     }))
 
-    const name = bytes.fromText("buffer")
+    const name = "buffer".bytes
 
     const allocated = binding({
         state: tried,
@@ -202,7 +201,7 @@ export default function (in: Input): Output {
     const buffer_ptr = field({
         state: free.state,
         target: buffer.id,
-        name: bytes.fromText(ptr_field)
+        name: ptr_field.bytes
     })
 
     const fresh = head({

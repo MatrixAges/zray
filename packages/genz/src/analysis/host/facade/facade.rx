@@ -5,7 +5,7 @@
 
     <Switch on={$in.op}>
         <Case value={Facade.Op.HostCatalog}>
-            <If on={$in.host_catalog != null}>
+            <If on={$in.host_catalog.isNotNull}>
                 <Call module="../metadata/catalog/build" in={$in.host_catalog} />
 
                 <Return
@@ -19,7 +19,7 @@
         </Case>
 
         <Case value={Facade.Op.HostResources}>
-            <If on={$in.host_resources != null}>
+            <If on={$in.host_resources.isNotNull}>
                 <Call module="../metadata/resources/build" in={$in.host_resources} />
 
                 <Return
@@ -33,7 +33,7 @@
         </Case>
 
         <Case value={Facade.Op.Printer}>
-            <If on={$in.printer != null}>
+            <If on={$in.printer.isNotNull}>
                 <Call module="@/printer/render" in={$in.printer} />
 
                 <Return
@@ -45,7 +45,7 @@
         </Case>
 
         <Case value={Facade.Op.PrinterSelection}>
-            <If on={$in.printer_selection != null}>
+            <If on={$in.printer_selection.isNotNull}>
                 <Call
                     module="@/printer/selection/render"
                     in={$in.printer_selection}
@@ -62,7 +62,7 @@
         </Case>
 
         <Case value={Facade.Op.PartitionCacheSelection}>
-            <If on={$in.partition_cache_selection != null}>
+            <If on={$in.partition_cache_selection.isNotNull}>
                 <Call
                     module="../../partition/cache/selection/plan"
                     in={$in.partition_cache_selection}
@@ -77,7 +77,7 @@
         </Case>
 
         <Case value={Facade.Op.PartitionRequestParse}>
-            <If on={$in.partition_request_parse != null}>
+            <If on={$in.partition_request_parse.isNotNull}>
                 <Call
                     fn="../../partition/cache/request/parse"
                     in={$in.partition_request_parse}
@@ -94,7 +94,7 @@
         </Case>
 
         <Case value={Facade.Op.HostBindingSource}>
-            <If on={$in.host_binding_source != null}>
+            <If on={$in.host_binding_source.isNotNull}>
                 <Call module="../bindings/source/render" in={$in.host_binding_source} />
 
                 <Return

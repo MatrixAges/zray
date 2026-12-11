@@ -10,8 +10,8 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
-    if (in.tuple != null) {
-        if (in.tuple.work != null) {
+    if (in.tuple.isNotNull) {
+        if (in.tuple.work.isNotNull) {
             return {
                 tuple: in.tuple.work.cursor,
                 work: {
@@ -28,8 +28,8 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.conditional != null) {
-        if (in.conditional.operand != null) {
+    if (in.conditional.isNotNull) {
+        if (in.conditional.operand.isNotNull) {
             return {
                 conditional: in.conditional.pending,
                 work: {
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.capture != null) {
+    if (in.capture.isNotNull) {
         return {
             capture: in.capture,
             work: {

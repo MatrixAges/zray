@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
 
@@ -11,49 +9,49 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const scope = identifier({
         state: in.context,
-        name: bytes.fromText(scope_name)
+        name: scope_name.bytes
     })
 
     const io = identifier({
         state: scope.state,
-        name: bytes.fromText(io_name)
+        name: io_name.bytes
     })
 
     const process = identifier({
         state: io.state,
-        name: bytes.fromText(process_name)
+        name: process_name.bytes
     })
 
     const request = identifier({
         state: process.state,
-        name: bytes.fromText(request_name)
+        name: request_name.bytes
     })
 
     const respond = identifier({
         state: request.state,
-        name: bytes.fromText(respond_name)
+        name: respond_name.bytes
     })
 
     const target = identifier({
         state: respond.state,
-        name: bytes.fromText(target_name)
+        name: target_name.bytes
     })
 
     const path = identifier({
         state: target.state,
-        name: bytes.fromText(path_name)
+        name: path_name.bytes
     })
 
     const head = field({
         state: path.state,
         target: request.id,
-        name: bytes.fromText(head_name)
+        name: head_name.bytes
     })
 
     const method = field({
         state: head.state,
         target: head.id,
-        name: bytes.fromText(method_name)
+        name: method_name.bytes
     })
 
     return {

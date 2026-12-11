@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import identifier from "@/ast/context/identifier"
 import result from "@/ast/context/result"
@@ -30,12 +28,12 @@ export default function (in: Input): Output {
 
     const av_id = identifier({
         state: in.state.context,
-        name: bytes.fromText("av")
+        name: "av".bytes
     })
 
     const bv_id = identifier({
         state: av_id.state,
-        name: bytes.fromText("bv")
+        name: "bv".bytes
     })
 
     const call_opt_eql = callId({
@@ -74,7 +72,7 @@ export default function (in: Input): Output {
         yes_count: b_some_count,
         no_start: 0,
         no_count: 0,
-        capture: bytes.fromText("bv")
+        capture: "bv".bytes
     })
 
     const as_c2 = result({
@@ -112,7 +110,7 @@ export default function (in: Input): Output {
         yes_count: a_some_count,
         no_start: 0,
         no_count: 0,
-        capture: bytes.fromText("av")
+        capture: "av".bytes
     })
 
     const oy_c2 = result({

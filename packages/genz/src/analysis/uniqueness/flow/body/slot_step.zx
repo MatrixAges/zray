@@ -49,7 +49,7 @@ export default function (in: Input): Output {
                         s.reached_count,
                         slot_u32
                     ),
-                    _ => s.reached_log.push(slot_u32)[0]
+                    _ => s.reached_log.push(slot_u32).value
                 }
                 s.reached_count += 1
             }
@@ -130,7 +130,7 @@ export default function (in: Input): Output {
                 s.reached_log = match {
                     s.reached_count < s.reached_log.length =>
                         s.reached_log.with(s.reached_count, slot_u32),
-                    _ => s.reached_log.push(slot_u32)[0]
+                    _ => s.reached_log.push(slot_u32).value
                 }
                 s.reached_count += 1
                 s.slot_changed = true
@@ -165,7 +165,7 @@ export default function (in: Input): Output {
         expanded,
         expanded_log,
         expanded_count,
-        active: with_text.reached_count > 0
+        active: with_text.reached_count.isPositive
     })
 
     return slotAbsorb({

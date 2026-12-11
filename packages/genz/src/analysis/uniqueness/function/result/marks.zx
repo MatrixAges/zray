@@ -22,10 +22,10 @@ export default function (in: Input): Output {
         next: state => {
             const mark = in[state.index]
 
-            state.output = state.output.push(mark.output)[0]
-            state.functions = state.functions.push(mark.function_index)[0]
-            state.slots = state.slots.push(mark.slot)[0]
-            state.wants = state.wants.push(encode(mark.want))[0]
+            state.output = state.output.push(mark.output).value
+            state.functions = state.functions.push(mark.function_index).value
+            state.slots = state.slots.push(mark.slot).value
+            state.wants = state.wants.push(encode(mark.want)).value
             state.index += 1
         },
         return: state => state.omit("index")

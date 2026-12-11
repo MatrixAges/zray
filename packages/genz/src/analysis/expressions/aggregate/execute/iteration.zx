@@ -16,12 +16,12 @@ export default function (in: Input): Output {
     const { value, ids } = in
 
     const values = match {
-        value != null => in.values.push(value)[0],
+        value.isNotNull => in.values.push(value).value,
         _ => in.values
     }
 
     const next: u32? = match {
-        ids != null && values.length < ids.length => ids[values.length],
+        ids.isNotNull && values.length < ids.length => ids[values.length],
         _ => null
     }
 

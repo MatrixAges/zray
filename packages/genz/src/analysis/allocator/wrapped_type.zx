@@ -35,15 +35,15 @@ export default function (in: Input): Output {
     const extra = match in.kind {
         ExpressionsKind.MutableSlice => {
             ...state.extra,
-            mutable_slice: state.extra.mutable_slice.push(in.value)[0]
+            mutable_slice: state.extra.mutable_slice.push(in.value).value
         },
         ExpressionsKind.ManyPointer => {
             ...state.extra,
-            many_pointer: state.extra.many_pointer.push(in.value)[0]
+            many_pointer: state.extra.many_pointer.push(in.value).value
         },
         _ => {
             ...state.extra,
-            optional_type: state.extra.optional_type.push(in.value)[0]
+            optional_type: state.extra.optional_type.push(in.value).value
         }
     }
 

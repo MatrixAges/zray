@@ -24,8 +24,8 @@ export default function (in: Input): Output {
     if (in.target == Kind.NativeReference) {
         return {
             ...state,
-            tags: state.tags.push(ExpressionsKind.OpaqueType)[0],
-            offsets: state.offsets.push(integers.narrow(state.opaque_count))[0],
+            tags: state.tags.push(ExpressionsKind.OpaqueType).value,
+            offsets: state.offsets.push(integers.narrow(state.opaque_count)).value,
             opaque_count: state.opaque_count + 1
         }
     }
@@ -33,15 +33,17 @@ export default function (in: Input): Output {
     if (in.target == Kind.Enumeration) {
         return {
             ...state,
-            tags: state.tags.push(ExpressionsKind.EnumType)[0],
+            tags: state.tags.push(ExpressionsKind.EnumType).value,
             offsets:
-                state.offsets.push(integers.narrow(state.enum_type_members.length))[0],
-            enum_type_base: state.enum_type_base.push(null)[0],
+                state.offsets.push(integers.narrow(
+                    state.enum_type_members.length
+                )).value,
+            enum_type_base: state.enum_type_base.push(null).value,
             enum_type_members: state.enum_type_members.push(members({
                 names: state.source.types.names,
                 start: in.first,
                 count: in.count
-            }))[0]
+            })).value
         }
     }
 
@@ -55,10 +57,10 @@ export default function (in: Input): Output {
 
         return {
             ...state,
-            tags: state.tags.push(ExpressionsKind.TupleType)[0],
+            tags: state.tags.push(ExpressionsKind.TupleType).value,
             offsets:
-                state.offsets.push(integers.narrow(state.tuple_type.length))[0],
-            tuple_type: state.tuple_type.push(children)[0]
+                state.offsets.push(integers.narrow(state.tuple_type.length)).value,
+            tuple_type: state.tuple_type.push(children).value
         }
     }
 
@@ -76,11 +78,11 @@ export default function (in: Input): Output {
         return {
             ...state,
             valid: state.valid && field_end <= max_u32,
-            tags: state.tags.push(ExpressionsKind.UnionType)[0],
+            tags: state.tags.push(ExpressionsKind.UnionType).value,
             offsets:
-                state.offsets.push(integers.narrow(state.union_type_start.length))[0],
-            union_type_start: state.union_type_start.push(start_value)[0],
-            union_type_len: state.union_type_len.push(in.count)[0],
+                state.offsets.push(integers.narrow(state.union_type_start.length)).value,
+            union_type_start: state.union_type_start.push(start_value).value,
+            union_type_len: state.union_type_len.push(in.count).value,
             field_count: state.field_count + in.count
         }
     }
@@ -88,11 +90,11 @@ export default function (in: Input): Output {
     return {
         ...state,
         valid: state.valid && field_end <= max_u32,
-        tags: state.tags.push(ExpressionsKind.StructType)[0],
+        tags: state.tags.push(ExpressionsKind.StructType).value,
         offsets:
-            state.offsets.push(integers.narrow(state.struct_type_start.length))[0],
-        struct_type_start: state.struct_type_start.push(start_value)[0],
-        struct_type_len: state.struct_type_len.push(in.count)[0],
+            state.offsets.push(integers.narrow(state.struct_type_start.length)).value,
+        struct_type_start: state.struct_type_start.push(start_value).value,
+        struct_type_len: state.struct_type_len.push(in.count).value,
         field_count: state.field_count + in.count
     }
 }

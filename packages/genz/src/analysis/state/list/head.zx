@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import object from "@/ast/context/object"
 import append from "@/ast/fields/append"
 
@@ -27,21 +25,21 @@ export type Input = {
 export default function (in: Input): Output {
     const ptr = append({
         table: in.fields,
-        name: bytes.fromText(ptr_field),
+        name: ptr_field.bytes,
         value: in.ptr,
         comptime_parameter: false
     })
 
     const len = append({
         table: ptr,
-        name: bytes.fromText(len_field),
+        name: len_field.bytes,
         value: in.len,
         comptime_parameter: false
     })
 
     const fields = append({
         table: len,
-        name: bytes.fromText(cap_field),
+        name: cap_field.bytes,
         value: in.cap,
         comptime_parameter: false
     })

@@ -24,26 +24,26 @@ export default function (in: Input): Output {
             current.state.status == Status.Ready,
         next: current => {
             const value = in.values[current.index]
-            const raw = bytes.fromText(value)
+            const raw = value.bytes
             const separator = match {
                 in.aliases => bytes.indexOfScalar(raw, 0, alias_separator),
                 _ => null
             }
             const alias = match {
-                separator != null => encoding.sliceBytes(value, 0, separator),
+                separator.isNotNull => encoding.sliceBytes(value, 0, separator),
                 _ => value
             }
             const target = match {
-                separator != null =>
+                separator.isNotNull =>
                     encoding.sliceBytes(value, separator + 1, value.length),
                 _ => value
             }
             const module = get({
                 index: current.state.pick("keys", "values", "buckets"),
-                key: bytes.fromText(target)
+                key: target.bytes
             })
             current.state = match {
-                module == null => {
+                module.isNull => {
                     ...current.state,
                     status: Status.UnknownModuleDependency
                 },

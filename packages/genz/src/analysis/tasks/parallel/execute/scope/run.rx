@@ -3,10 +3,13 @@
 
     <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
 
-    <If on={$in.scope != null && $in.resume != null && $in.resume.state.pending != null}>
+    <If
+        on={$in.scope.isNotNull && $in.resume.isNotNull &&
+            $in.resume.state.pending.isNotNull}
+    >
         <Call fn="../pending/unwrap_scope" in={$in.resume.state.pending} />
 
-        <If on={$ctx.unwrap_scope != null}>
+        <If on={$ctx.unwrap_scope.isNotNull}>
             <Call
                 fn="resume"
                 in={{
@@ -16,7 +19,7 @@
                 }}
             />
 
-            <If on={$ctx.resume != null}>
+            <If on={$ctx.resume.isNotNull}>
                 <Call module="@/analysis/scope/bindings/run" in={$ctx.resume} />
 
                 <Call
@@ -35,8 +38,8 @@
         </If>
     </If>
 
-    <If on={$in.scope != null}>
-        <If on={$in.scope.iteration_locals == null}>
+    <If on={$in.scope.isNotNull}>
+        <If on={$in.scope.iteration_locals.isNull}>
             <Call fn="../object_environment" in={$in} />
 
             <Call

@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import boolean from "@/ast/context/boolean"
@@ -31,7 +30,7 @@ export default function (in: Input): Output {
 
     const has_readable = state.source.readable.some(flag => flag)
 
-    if (!has_readable || state.source.mapping.length == 0) {
+    if (!has_readable || state.source.mapping.isEmpty) {
         return in
     }
 
@@ -39,18 +38,18 @@ export default function (in: Input): Output {
 
     const self = identifier({
         state: state.context,
-        name: bytes.fromText(self_name)
+        name: self_name.bytes
     })
 
     const parent = field({
         state: self.state,
         target: self.id,
-        name: bytes.fromText(parent_name)
+        name: parent_name.bytes
     })
 
     const slot = identifier({
         state: parent.state,
-        name: bytes.fromText(slot_parameter)
+        name: slot_parameter.bytes
     })
 
     const word = primitive({
@@ -88,8 +87,8 @@ export default function (in: Input): Output {
                 })
 
                 current.context = parent_f.state
-                current.self_slots = current.self_slots.push(self_f.id)[0]
-                current.parent_slots = current.parent_slots.push(parent_f.id)[0]
+                current.self_slots = current.self_slots.push(self_f.id).value
+                current.parent_slots = current.parent_slots.push(parent_f.id).value
             } else {
                 const placeholder = boolean({
                     state: current.context,
@@ -97,8 +96,8 @@ export default function (in: Input): Output {
                 })
 
                 current.context = placeholder.state
-                current.self_slots = current.self_slots.push(placeholder.id)[0]
-                current.parent_slots = current.parent_slots.push(placeholder.id)[0]
+                current.self_slots = current.self_slots.push(placeholder.id).value
+                current.parent_slots = current.parent_slots.push(placeholder.id).value
             }
 
             current.index += 1
@@ -181,7 +180,7 @@ export default function (in: Input): Output {
         value: {
             base: state.source.declaration_base +
                 integers.narrow(state.declarations.tags.length),
-            name: bytes.fromText(read_method),
+            name: read_method.bytes,
             parameters_start: state.source.bases.field_base +
                 integers.narrow(state.fields.name.length),
             parameters_count: 2,
@@ -208,8 +207,8 @@ export default function (in: Input): Output {
             fields: appendFields({
                 table: state.fields,
                 names: [
-                    bytes.fromText(self_name),
-                    bytes.fromText(slot_parameter)
+                    self_name.bytes,
+                    slot_parameter.bytes
                 ],
                 values: [
                     self_type.id,

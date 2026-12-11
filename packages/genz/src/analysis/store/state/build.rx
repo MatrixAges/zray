@@ -16,7 +16,7 @@
         />
     </Task>
 
-    <If on={$ctx.task.storage == null}>
+    <If on={$ctx.task.storage.isNull}>
         <Return value={null} />
     </If>
 
@@ -38,7 +38,7 @@
         />
     </Task>
 
-    <If on={$ctx.task.epoch == null}>
+    <If on={$ctx.task.epoch.isNull}>
         <Return value={null} />
     </If>
 
@@ -59,7 +59,7 @@
         />
     </Task>
 
-    <If on={$ctx.task.lifecycle == null}>
+    <If on={$ctx.task.lifecycle.isNull}>
         <Return value={null} />
     </If>
 
@@ -81,7 +81,7 @@
         />
     </Task>
 
-    <If on={$ctx.task.regions == null}>
+    <If on={$ctx.task.regions.isNull}>
         <Return value={null} />
     </If>
 
@@ -106,17 +106,17 @@
         />
     </Task>
 
-    <If on={$ctx.task.request == null}>
+    <If on={$ctx.task.request.isNull}>
         <Return value={null} />
     </If>
 
     <Return
         value={[
-            ($ctx.task.storage ?? []),
-            ($ctx.task.epoch ?? []),
-            ($ctx.task.lifecycle ?? []),
-            ($ctx.task.regions ?? []),
-            ($ctx.task.request ?? [])
+            ($ctx.task.storage.orEmpty),
+            ($ctx.task.epoch.orEmpty),
+            ($ctx.task.lifecycle.orEmpty),
+            ($ctx.task.regions.orEmpty),
+            ($ctx.task.request.orEmpty)
         ]}
     />
 </Module>

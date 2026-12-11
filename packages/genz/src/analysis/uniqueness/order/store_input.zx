@@ -27,12 +27,12 @@ export default function (in: Input): Output {
             switch (table.kinds[state.row]) {
                 case ExpressionKind.Field:
                     state.path =
-                        state.path.push(table.rhs[state.row])[0]
+                        state.path.push(table.rhs[state.row]).value
                     const next_row: u64 = table.lhs[state.row]
                     state.row = next_row
 
                 case ExpressionKind.Reference:
-                    state.valid = table.lhs[state.row] == 0
+                    state.valid = table.lhs[state.row].isZero
                     state.running = false
 
                 default:

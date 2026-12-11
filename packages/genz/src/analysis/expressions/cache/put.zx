@@ -2,7 +2,7 @@ import type { Put as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const index: u64 = in.key
-    const gen = in.state.current_gen == 0 ? 1 : in.state.current_gen
+    const gen = in.state.current_gen.isZero ? 1 : in.state.current_gen
 
     const extended = loop({
         gens: in.state.gens,
@@ -10,8 +10,8 @@ export default function (in: Input): Output {
     }, {
         while: current => current.gens.length <= index,
         next: current => {
-            current.gens = current.gens.push(0)[0]
-            current.values = current.values.push(0)[0]
+            current.gens = current.gens.push(0).value
+            current.values = current.values.push(0).value
         }
     })
 

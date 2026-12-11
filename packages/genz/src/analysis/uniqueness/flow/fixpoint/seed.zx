@@ -8,8 +8,8 @@ export type Input = Program.Pick("externals", "held")
 
 export default function (in: Input): Output {
     const zero: u32 = 0
-    const initial_indices: u32[] = in.externals.map(item => zero)[0]
-    const initial_queued: u8[] = in.externals.map(item => unlisted)[0]
+    const initial_indices: u32[] = in.externals.map(item => zero).value
+    const initial_queued: u8[] = in.externals.map(item => unlisted).value
 
     return loop({
         remaining: in.externals.length,
@@ -17,13 +17,13 @@ export default function (in: Input): Output {
         indices: initial_indices,
         queued: initial_queued
     }, {
-        while: state => state.remaining != 0,
+        while: state => state.remaining.isNotZero,
         next: state => {
             state.remaining -= 1
 
             const body = state.remaining
             const active =
-                in.externals[body] == null && in.held[body].length != 0
+                in.externals[body].isNull && in.held[body].isNotEmpty
 
             state.queued[body] = active ? queued : unlisted
 

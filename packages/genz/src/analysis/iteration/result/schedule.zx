@@ -35,15 +35,15 @@ export default function (in: Input): Output {
 
                 const slot = prior ?? current.owners.length
 
-                current.transfers = current.transfers.push(id)[0]
-                current.slots = current.slots.push(slot)[0]
-                current.reuse = current.reuse.push(prior != null)[0]
+                current.transfers = current.transfers.push(id).value
+                current.slots = current.slots.push(slot).value
+                current.reuse = current.reuse.push(prior.isNotNull).value
 
-                if (prior == null) {
-                    current.owners = current.owners.push(current.position)[0]
+                if (prior.isNull) {
+                    current.owners = current.owners.push(current.position).value
                 }
             } else {
-                current.reads = current.reads.push(id)[0]
+                current.reads = current.reads.push(id).value
             }
 
             current.position += 1

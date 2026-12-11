@@ -10,7 +10,7 @@
         <Case value={Kind.RequestKind.Iteration}>
             <Call fn="request/unwrap_iteration" in={$in} />
 
-            <If on={$ctx.unwrap_iteration != null}>
+            <If on={$ctx.unwrap_iteration.isNotNull}>
                 <Call
                     module="iteration_bindings"
                     in={{
@@ -26,7 +26,7 @@
         <Case value={Kind.RequestKind.Collect}>
             <Call fn="request/unwrap_collect" in={$in} />
 
-            <If on={$ctx.unwrap_collect != null}>
+            <If on={$ctx.unwrap_collect.isNotNull}>
                 <Call
                     module="collect_bindings"
                     in={{
@@ -44,7 +44,7 @@
         <Case value={Kind.RequestKind.Bindings}>
             <Call fn="request/unwrap_bindings" in={$in} />
 
-            <If on={$ctx.unwrap_bindings != null}>
+            <If on={$ctx.unwrap_bindings.isNotNull}>
                 <Call
                     module="lower_bindings"
                     in={{
@@ -60,8 +60,8 @@
         <Case value={Kind.RequestKind.Start}>
             <Call fn="request/unwrap_start" in={$in} />
 
-            <If on={$ctx.unwrap_start != null}>
-                <If on={$ctx.unwrap_start.locals != null}>
+            <If on={$ctx.unwrap_start.isNotNull}>
+                <If on={$ctx.unwrap_start.locals.isNotNull}>
                     <Call
                         module="../../value/locals/block"
                         in={$ctx.unwrap_start.locals}
@@ -112,9 +112,9 @@
                 <Call module="prepare_scope" in={$ctx.unwrap_start.source} />
 
                 <If
-                    on={$ctx.prepare_scope.locals == null &&
-                        $ctx.prepare_scope.names == null &&
-                        $ctx.prepare_scope.borrow_aliases == null}
+                    on={$ctx.prepare_scope.locals.isNull &&
+                        $ctx.prepare_scope.names.isNull &&
+                        $ctx.prepare_scope.borrow_aliases.isNull}
                 >
                     <Call
                         module="lower_bindings"

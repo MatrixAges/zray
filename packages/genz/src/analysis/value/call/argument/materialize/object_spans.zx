@@ -1,16 +1,28 @@
 import type { StateConversion, StatementSpan } from "ast_rows"
 
 export type Input =
-    [u32, StatementSpan[], StatementSpan[], StatementSpan, StatementSpan]
+    [
+        u32,
+        StatementSpan[],
+        StatementSpan[],
+        StatementSpan,
+        StatementSpan
+    ]
 
 export type Output = StateConversion
 
 export default function (in: Input): Output {
-    const [root, evaluation, fields, retired, body] = in
+    const [
+        root,
+        evaluation,
+        fields,
+        retired,
+        body
+    ] = in
 
     return {
         root,
-        parts: evaluation.concat(fields)[0].push(retired)[0],
+        parts: evaluation.concat(fields).value.push(retired).value,
         last: body
     }
 }

@@ -4,8 +4,8 @@
 
     <Args in={Parallel.OperatorInput} out={Parallel.Dispatch} />
 
-    <If on={$in.state.binary != null}>
-        <If on={$in.state.left == null}>
+    <If on={$in.state.binary.isNotNull}>
+        <If on={$in.state.left.isNull}>
             <Call
                 fn="../../tasks/parallel/execute/pending/make_operands"
                 in={{
@@ -33,7 +33,7 @@
             module="binary/resolved"
             in={{
                 source: $in.state.binary,
-                left: $in.state.left ?? 0,
+                left: $in.state.left.orZero,
                 right: $in.value
             }}
         />
@@ -47,7 +47,7 @@
         />
     </If>
 
-    <If on={$in.state.unary != null}>
+    <If on={$in.state.unary.isNotNull}>
         <Call
             fn="unary_result"
             in={{

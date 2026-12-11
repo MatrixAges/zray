@@ -17,8 +17,8 @@
         }}
     />
 
-    <If on={$ctx.boxed_values.ready != null}>
-        <If on={$in.cursor.source.in_place && $ctx.boxed_values.ready.boxed == null}>
+    <If on={$ctx.boxed_values.ready.isNotNull}>
+        <If on={$in.cursor.source.in_place && $ctx.boxed_values.ready.boxed.isNull}>
             <Call
                 module="update_initial"
                 in={{
@@ -48,7 +48,7 @@
         />
     </If>
 
-    <If on={$ctx.boxed_values.child != null}>
+    <If on={$ctx.boxed_values.child.isNotNull}>
         <Return
             value={{
                 work: {

@@ -97,7 +97,7 @@ export default function (in: Input): Output {
     ]
 
     const initialized = match {
-        initial == null => typed,
+        initial.isNull => typed,
         _ => typed.concat([
             {
                 ...frame,
@@ -108,11 +108,11 @@ export default function (in: Input): Output {
                 action: Action.Expression,
                 id: initial
             }
-        ])[0]
+        ]).value
     }
 
     return initialized.push({
         ...frame,
         token: Token.FieldEnd
-    })[0]
+    }).value
 }

@@ -62,9 +62,9 @@ export default function (in: Input): Output {
         }),
         condition: mapped[1],
         body: mapped[2],
-        postcondition: source.rhs[payload] != 0,
+        postcondition: source.rhs[payload].isNotZero,
         environment_symbol: match {
-            environment == null => null,
+            environment.isNull => null,
             _ => shifted({
                 symbol: environment,
                 offset

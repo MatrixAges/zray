@@ -76,41 +76,41 @@ export default function (in: Input): Output {
     const mono = text({
         state: empty_obj.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText("monotonic")
+        value: "monotonic".bytes
     })
 
     const rel = text({
         state: mono.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText("release")
+        value: "release".bytes
     })
 
     const acq_rel = text({
         state: rel.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText("acq_rel")
+        value: "acq_rel".bytes
     })
 
     const free_all_lit = text({
         state: acq_rel.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText("free_all")
+        value: "free_all".bytes
     })
 
     const free_old_id = identifier({
         state: free_all_lit.state,
-        name: bytes.fromText("free_old")
+        name: "free_old".bytes
     })
 
     const active_field = field({
         state: free_old_id.state,
         target: in.self,
-        name: bytes.fromText(active_name)
+        name: active_name.bytes
     })
 
     const old_idx_id = identifier({
         state: active_field.state,
-        name: bytes.fromText("old_idx")
+        name: "old_idx".bytes
     })
 
     const standby_expr = binary({
@@ -122,13 +122,13 @@ export default function (in: Input): Output {
 
     const standby_id = identifier({
         state: standby_expr.state,
-        name: bytes.fromText("standby_idx")
+        name: "standby_idx".bytes
     })
 
     const regions_field = field({
         state: standby_id.state,
         target: in.self,
-        name: bytes.fromText(regions_name)
+        name: regions_name.bytes
     })
 
     const region_standby = subscript({
@@ -153,28 +153,28 @@ export default function (in: Input): Output {
     const arena_field = field({
         state: errdefer_reset.state,
         target: in.self,
-        name: bytes.fromText(arena_name)
+        name: arena_name.bytes
     })
 
     const backing_expr = field({
         state: arena_field.state,
         target: arena_field.id,
-        name: bytes.fromText(child_allocator_name)
+        name: child_allocator_name.bytes
     })
 
     const backing_id = identifier({
         state: backing_expr.state,
-        name: bytes.fromText("backing")
+        name: "backing".bytes
     })
 
     const map_t = identifier({
         state: backing_id.state,
-        name: bytes.fromText(ptr_forward_map_name)
+        name: ptr_forward_map_name.bytes
     })
 
     const map_id = identifier({
         state: map_t.state,
-        name: bytes.fromText("map")
+        name: "map".bytes
     })
 
     const map_addr = address({
@@ -191,12 +191,12 @@ export default function (in: Input): Output {
 
     const stats_t = identifier({
         state: map_deinit.state,
-        name: bytes.fromText(promote_stats_name)
+        name: promote_stats_name.bytes
     })
 
     const stats_id = identifier({
         state: stats_t.state,
-        name: bytes.fromText("stats")
+        name: "stats".bytes
     })
 
     const stats_addr = address({
@@ -207,7 +207,7 @@ export default function (in: Input): Output {
     const stats_bytes = field({
         state: stats_addr.state,
         target: stats_id.id,
-        name: bytes.fromText("bytes")
+        name: "bytes".bytes
     })
 
     const dst_expr = invoke({
@@ -219,7 +219,7 @@ export default function (in: Input): Output {
 
     const dst_id = identifier({
         state: dst_expr.state,
-        name: bytes.fromText("dst")
+        name: "dst".bytes
     })
 
     const src_expr = address({
@@ -229,18 +229,18 @@ export default function (in: Input): Output {
 
     const src_id = identifier({
         state: src_expr.state,
-        name: bytes.fromText("src")
+        name: "src".bytes
     })
 
     const promote_fn = identifier({
         state: src_id.state,
-        name: bytes.fromText("promote")
+        name: "promote".bytes
     })
 
     // Prologue statements
     const s0 = binding({
         state: s_ret.state.statements,
-        name: bytes.fromText("old_idx"),
+        name: "old_idx".bytes,
         type_expr: null,
         value: active_field.id,
         mutable: false
@@ -248,7 +248,7 @@ export default function (in: Input): Output {
 
     const s1 = binding({
         state: s0,
-        name: bytes.fromText("standby_idx"),
+        name: "standby_idx".bytes,
         type_expr: null,
         value: standby_expr.id,
         mutable: false
@@ -265,7 +265,7 @@ export default function (in: Input): Output {
 
     const s2 = binding({
         state: st_ed.statements,
-        name: bytes.fromText("backing"),
+        name: "backing".bytes,
         type_expr: null,
         value: backing_expr.id,
         mutable: false
@@ -273,7 +273,7 @@ export default function (in: Input): Output {
 
     const s3 = binding({
         state: s2,
-        name: bytes.fromText("map"),
+        name: "map".bytes,
         type_expr: map_t.id,
         value: empty_obj.id,
         mutable: true
@@ -289,7 +289,7 @@ export default function (in: Input): Output {
 
     const s4 = binding({
         state: st_md.statements,
-        name: bytes.fromText("stats"),
+        name: "stats".bytes,
         type_expr: stats_t.id,
         value: empty_obj.id,
         mutable: true
@@ -297,7 +297,7 @@ export default function (in: Input): Output {
 
     const s5 = binding({
         state: s4,
-        name: bytes.fromText("dst"),
+        name: "dst".bytes,
         type_expr: null,
         value: dst_expr.id,
         mutable: false
@@ -305,7 +305,7 @@ export default function (in: Input): Output {
 
     const s6 = binding({
         state: s5,
-        name: bytes.fromText("src"),
+        name: "src".bytes,
         type_expr: null,
         value: src_expr.id,
         mutable: false
@@ -324,20 +324,20 @@ export default function (in: Input): Output {
             const init_mod = identifier({
                 state: cur.context,
                 name: name({
-                    prefix: bytes.fromText(initial_prefix),
+                    prefix: initial_prefix.bytes,
                     index: cur.index
                 })
             })
             const out_t = field({
                 state: init_mod.state,
                 target: init_mod.id,
-                name: bytes.fromText(output_name)
+                name: output_name.bytes
             })
             const pub_field = field({
                 state: out_t.state,
                 target: in.self,
                 name: name({
-                    prefix: bytes.fromText(published_prefix),
+                    prefix: published_prefix.bytes,
                     index: cur.index
                 })
             })
@@ -367,7 +367,7 @@ export default function (in: Input): Output {
                 fallible: false
             }))
             const next_name = name({
-                prefix: bytes.fromText("next_"),
+                prefix: "next_".bytes,
                 index: cur.index
             })
             const next_id = identifier({
@@ -381,7 +381,7 @@ export default function (in: Input): Output {
                 arguments: [out_t.id]
             }))
             const box_name = name({
-                prefix: bytes.fromText("box_"),
+                prefix: "box_".bytes,
                 index: cur.index
             })
             const box_id = identifier({
@@ -431,21 +431,21 @@ export default function (in: Input): Output {
                 state: cur.context,
                 target: in.self,
                 name: name({
-                    prefix: bytes.fromText(value_prefix),
+                    prefix: value_prefix.bytes,
                     index: cur.index
                 })
             })
             const next_id = identifier({
                 state: val_field.state,
                 name: name({
-                    prefix: bytes.fromText("next_"),
+                    prefix: "next_".bytes,
                     index: cur.index
                 })
             })
             const box_id = identifier({
                 state: next_id.state,
                 name: name({
-                    prefix: bytes.fromText("box_"),
+                    prefix: "box_".bytes,
                     index: cur.index
                 })
             })
@@ -453,7 +453,7 @@ export default function (in: Input): Output {
                 state: box_id.state,
                 target: in.self,
                 name: name({
-                    prefix: bytes.fromText(published_prefix),
+                    prefix: published_prefix.bytes,
                     index: cur.index
                 })
             })
@@ -499,25 +499,25 @@ export default function (in: Input): Output {
 
     const old_epoch_id = identifier({
         state: fetch_add.state,
-        name: bytes.fromText("old_epoch")
+        name: "old_epoch".bytes
     })
 
     const live_field = field({
         state: old_epoch_id.state,
         target: in.self,
-        name: bytes.fromText(live_bytes_name)
+        name: live_bytes_name.bytes
     })
 
     const dead_field = field({
         state: live_field.state,
         target: in.self,
-        name: bytes.fromText(dead_bytes_name)
+        name: dead_bytes_name.bytes
     })
 
     const pend_field = field({
         state: dead_field.state,
         target: in.self,
-        name: bytes.fromText(pending_reset_epoch_name)
+        name: pending_reset_epoch_name.bytes
     })
 
     const drain_call = invoke({
@@ -529,7 +529,7 @@ export default function (in: Input): Output {
 
     const e1 = binding({
         state: phase2.statements,
-        name: bytes.fromText("old_epoch"),
+        name: "old_epoch".bytes,
         type_expr: null,
         value: fetch_add.id,
         mutable: false
@@ -571,10 +571,10 @@ export default function (in: Input): Output {
             context: drain_call.state,
             statements: e6
         },
-        name: bytes.fromText("evacuate"),
+        name: "evacuate".bytes,
         names: [
-            bytes.fromText(self_name),
-            bytes.fromText("free_old")
+            self_name.bytes,
+            "free_old".bytes
         ],
         types: [
             in.self_type,
@@ -602,10 +602,10 @@ export default function (in: Input): Output {
 
     return addFunction({
         state: after_discard,
-        name: bytes.fromText("tryEvacuate"),
+        name: "tryEvacuate".bytes,
         names: [
-            bytes.fromText(self_name),
-            bytes.fromText("free_old")
+            self_name.bytes,
+            "free_old".bytes
         ],
         types: [
             in.self_type,

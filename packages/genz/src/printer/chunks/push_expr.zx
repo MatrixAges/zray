@@ -32,44 +32,44 @@ export default function (in: Input): Output {
             action: Action.Identifier,
             bytes: ByteSource.FieldName,
             id: eid
-        })[0].push({
+        }).value.push({
             ...base,
             token: Token.Field
-        })[0].push({
+        }).value.push({
             ...base,
             action: Action.Expression,
             id: tree.field_target[erow]
-        })[0].push({
+        }).value.push({
             ...base,
             token: Token.Open
-        })[0]
+        }).value
     }
 
     if (ekind == ExpressionsKind.Binary) {
         return in.stack.push({
             ...base,
             token: Token.Close
-        })[0].push({
+        }).value.push({
             ...base,
             action: Action.Expression,
             id: tree.binary_right[erow]
-        })[0].push({
+        }).value.push({
             ...base,
             token: Token.Space
-        })[0].push({
+        }).value.push({
             ...base,
             token: operator(tree.binary_operator[erow])
-        })[0].push({
+        }).value.push({
             ...base,
             token: Token.Space
-        })[0].push({
+        }).value.push({
             ...base,
             action: Action.Expression,
             id: tree.binary_left[erow]
-        })[0].push({
+        }).value.push({
             ...base,
             token: Token.Open
-        })[0]
+        }).value
     }
 
     const is_builtin = ekind == ExpressionsKind.Builtin
@@ -82,14 +82,14 @@ export default function (in: Input): Output {
     const closed = in.stack.push({
         ...base,
         token: Token.Close
-    })[0]
+    }).value
 
     const pushed = loop({
         stack: closed,
         remaining: args.length,
         args
     }, {
-        while: pending => pending.remaining != 0,
+        while: pending => pending.remaining.isNotZero,
         next: pending => {
             pending.remaining -= 1
             pending.stack =
@@ -97,13 +97,13 @@ export default function (in: Input): Output {
                     ...base,
                     action: Action.Expression,
                     id: pending.args[pending.remaining]
-                })[0]
+                }).value
 
-            if (pending.remaining != 0) {
+            if (pending.remaining.isNotZero) {
                 pending.stack = pending.stack.push({
                     ...base,
                     token: Token.CommaSpace
-                })[0]
+                }).value
             }
         }
     })
@@ -111,21 +111,21 @@ export default function (in: Input): Output {
     const opened = pushed.stack.push({
         ...base,
         token: Token.Open
-    })[0]
+    }).value
 
     if (is_builtin) {
         return opened.push({
             ...base,
             token: builtin(tree.builtin_name[erow])
-        })[0].push({
+        }).value.push({
             ...base,
             token: Token.Builtin
-        })[0]
+        }).value
     }
 
     return opened.push({
         ...base,
         action: Action.Expression,
         id: tree.call_callee[erow]
-    })[0]
+    }).value
 }

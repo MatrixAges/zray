@@ -8,7 +8,7 @@
 
     <Call module="prepare" in={$in} />
 
-    <If on={$ctx.prepare.work != null}>
+    <If on={$ctx.prepare.work.isNotNull}>
         <Call
             fn="outcome/bindings_work"
             in={{
@@ -23,7 +23,7 @@
         <Return value={$ctx.bindings_work} />
     </If>
 
-    <If on={$ctx.prepare.value != null}>
+    <If on={$ctx.prepare.value.isNotNull}>
         <Call
             module="emit_bindings"
             in={[

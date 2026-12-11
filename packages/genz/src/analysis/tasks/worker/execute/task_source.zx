@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import memory from "memory"
 
 import type { Expressions } from "core/expression_table/model"
@@ -47,6 +46,6 @@ export default function (in: Input): Output {
         ),
         body_expr: in.expressions.extra[in.expressions.lhs[id]],
         result_type: in.types.first[task_type],
-        errors: errors.map(name => bytes.fromText(name))[0]
+        errors: errors.map(name => name.bytes).value
     }
 }

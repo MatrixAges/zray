@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import { namespace_name } from "@/analysis/runtime/const"
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
@@ -24,7 +22,7 @@ export default function (in: Input): Output {
     const claim = field({
         state: state.context,
         target: state.self,
-        name: bytes.fromText(claim_field)
+        name: claim_field.bytes
     })
 
     const cleared = invalidate({
@@ -45,7 +43,7 @@ export default function (in: Input): Output {
 
     const edits = identifier({
         state: cleared.context,
-        name: bytes.fromText(prepared_name)
+        name: prepared_name.bytes
     })
 
     const first = integer({

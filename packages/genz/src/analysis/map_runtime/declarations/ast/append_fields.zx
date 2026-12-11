@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import makeAppend from "@/ast/fields/append"
@@ -32,10 +31,10 @@ export default function (in: Input): Output {
 
             s.table = makeAppend({
                 table: s.table,
-                name: bytes.fromText(f.name),
+                name: f.name.bytes,
                 value: f.value,
                 default_value: f.default_value,
-                comptime_parameter: f.comptime_parameter ?? false
+                comptime_parameter: f.comptime_parameter.orFalse
             })
             s.pos += 1
         },

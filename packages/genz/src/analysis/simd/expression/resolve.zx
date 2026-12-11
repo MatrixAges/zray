@@ -19,7 +19,7 @@ export default function (in: Input): Output {
         remaining: in.context.count,
         subject: in.subject
     }, {
-        while: current => current.remaining > 0 &&
+        while: current => current.remaining.isPositive &&
             current.expressions.kinds[current.subject] ==
             ExpressionKind.Reference,
         next: current => {
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
                 subject: current.subject,
                 matched: false
             }, {
-                while: search => search.position > 0 && !search.matched,
+                while: search => search.position.isPositive && !search.matched,
                 next: search => {
                     search.position -= 1
                     const position = search.first + search.position

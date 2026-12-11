@@ -50,13 +50,13 @@ export default function (in: Input): Output {
         return null
     }
 
-    if (in.stores != 0 || in.contracts != 0) {
+    if (in.stores.isNotZero || in.contracts.isNotZero) {
         return null
     }
 
     const root = in.root
 
-    if (root == null) {
+    if (root.isNull) {
         return null
     }
 
@@ -76,7 +76,7 @@ export default function (in: Input): Output {
     const result =
         control.results[control.statement_payloads[first]]
 
-    if (result == null) {
+    if (result.isNull) {
         return null
     }
 
@@ -114,7 +114,7 @@ export default function (in: Input): Output {
     const callee: u64 = function_id
     const functions = in.functions
 
-    if (!in.values[callee] || functions.stores[callee].types.length != 0) {
+    if (!in.values[callee] || functions.stores[callee].types.isNotEmpty) {
         return null
     }
 
@@ -135,7 +135,7 @@ export default function (in: Input): Output {
     const arg: u64 = argument
 
     if (expressions.kinds[arg] == ExpressionKind.Reference) {
-        if (expressions.lhs[arg] == 0) {
+        if (expressions.lhs[arg].isZero) {
             return function_id
         }
     }

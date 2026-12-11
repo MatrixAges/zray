@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import identifier from "@/ast/context/identifier"
 
 import type { Ast, Node as Output } from "./model"
@@ -12,7 +10,7 @@ export type Input = {
 export default function (in: Input): Output {
     const node = identifier({
         state: in.ast.context,
-        name: bytes.fromText(in.name)
+        name: in.name.bytes
     })
 
     return {

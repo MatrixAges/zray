@@ -29,11 +29,11 @@ export default function (in: Input): Output {
             negative: decodeU64({
                 lo: source.lhs[index],
                 hi: source.rhs[index]
-            }) != 0,
+            }).isNotZero,
             valid: true
         },
         ExpressionKind.Boolean => {
-            value: (source.lhs[index] != 0) ? 1 : 0,
+            value: (source.lhs[index].isNotZero) ? 1 : 0,
             negative: false,
             valid: true
         },

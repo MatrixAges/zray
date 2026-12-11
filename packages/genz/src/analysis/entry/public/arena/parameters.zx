@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import {
     arena_name,
     heap_name,
@@ -19,7 +17,7 @@ import type { Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const arena = identifier({
         state: initialize(in.bases),
-        name: bytes.fromText(arena_name)
+        name: arena_name.bytes
     })
 
     const arena_type = standard({
@@ -38,7 +36,7 @@ export default function (in: Input): Output {
     const method = field({
         state: address.state,
         target: arena.id,
-        name: bytes.fromText(allocator_method)
+        name: allocator_method.bytes
     })
 
     const allocator = call({
@@ -64,7 +62,7 @@ export default function (in: Input): Output {
             })
 
             current.context = value.state
-            current.arguments = current.arguments.push(value.id)[0]
+            current.arguments = current.arguments.push(value.id).value
             current.index += 1
         }
     })
@@ -74,7 +72,7 @@ export default function (in: Input): Output {
         context: remaining.context,
         parameters: {
             ...parameters,
-            name: copy(parameters.name).with(0, bytes.fromText(arena_name)),
+            name: copy(parameters.name).with(0, arena_name.bytes),
             value: copy(parameters.value).with(0, address.id),
             default_value: copy(parameters.default_value).with(0, null),
             comptime_parameter: copy(parameters.comptime_parameter).with(0, false)

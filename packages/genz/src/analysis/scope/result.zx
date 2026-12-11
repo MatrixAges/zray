@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     const count = in.symbols.length
     const type_id = in.types[in.result]
 
-    if (count == 0) {
+    if (count.isZero) {
         return {
             type_id,
             count,
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
     const symbol = decodeOptional(in.symbols[last])
 
     const candidate: Candidate? = match {
-        symbol != null => {
+        symbol.isNotNull => {
             symbol,
             value: in.values[last]
         },

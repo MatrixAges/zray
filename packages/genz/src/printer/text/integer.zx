@@ -11,7 +11,7 @@ export type Output = u8[]
 
 export default function (in: Input): Output {
     if (in.value < decimal_radix) {
-        return in.output.push(decimal_digits[in.value])[0]
+        return in.output.push(decimal_digits[in.value]).value
     }
 
     const start = in.output.length
@@ -20,10 +20,10 @@ export default function (in: Input): Output {
         output: in.output,
         value: in.value
     }, {
-        while: state => state.value != 0,
+        while: state => state.value.isNotZero,
         next: state => {
             state.output =
-                state.output.push(decimal_digits[state.value % decimal_radix])[0]
+                state.output.push(decimal_digits[state.value % decimal_radix]).value
             state.value /= decimal_radix
         },
         return: state => state.output

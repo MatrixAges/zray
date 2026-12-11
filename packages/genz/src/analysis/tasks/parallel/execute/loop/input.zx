@@ -26,11 +26,11 @@ export default function (in: Input): Output {
     const step_parameter = extra[first + 2]
     const condition = extra[first + 4]
     const body = extra[first + 5]
-    const postcondition = eval.expressions.rhs[idx] != 0
+    const postcondition = eval.expressions.rhs[idx].isNotZero
     const type_id = eval.expressions.types[idx]
 
     const renewal_source: RenewalSource? = match {
-        eval.renewals.keys.length != 0 => {
+        eval.renewals.keys.isNotEmpty => {
             facts: {
                 expressions: eval.core_expressions,
                 types: eval.types,

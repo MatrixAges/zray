@@ -34,7 +34,7 @@
             [],
             [
                 $in.source.source.span,
-                $in.source.source_extra_span ?? 0,
+                $in.source.source_extra_span.orZero,
                 $in.context,
                 $in.statements,
                 $ctx.store_collection.outer
@@ -123,7 +123,7 @@
             ast: $in.source.ast,
             result_type: $in.source.result_type,
             result_selected: $in.source.result_selected,
-            owned: $in.source.scratch == null,
+            owned: $in.source.scratch.isNull,
             start: $ctx.publish.outer_start,
             count: $ctx.publish.outer_count,
             value: $ctx.publish.result

@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import address from "@/ast/context/address"
 import call from "@/ast/context/call"
 import field from "@/ast/context/field"
@@ -30,7 +28,7 @@ export default function (in: Input): Output {
         state: in.work.context,
         target: in.changes,
         name: name({
-            prefix: bytes.fromText(store_prefix),
+            prefix: store_prefix.bytes,
             index
         })
     })
@@ -39,20 +37,20 @@ export default function (in: Input): Output {
         state: source.state,
         target: in.self,
         name: name({
-            prefix: bytes.fromText(value_prefix),
+            prefix: value_prefix.bytes,
             index
         })
     })
 
     const value = identifier({
         state: target.state,
-        name: bytes.fromText(value_name)
+        name: value_name.bytes
     })
 
     const init_mod = identifier({
         state: value.state,
         name: name({
-            prefix: bytes.fromText(initial_prefix),
+            prefix: initial_prefix.bytes,
             index
         })
     })
@@ -60,14 +58,14 @@ export default function (in: Input): Output {
     const out_type = field({
         state: init_mod.state,
         target: init_mod.id,
-        name: bytes.fromText(output_name)
+        name: output_name.bytes
     })
 
     const pub_slot = field({
         state: out_type.state,
         target: in.self,
         name: name({
-            prefix: bytes.fromText(published_prefix),
+            prefix: published_prefix.bytes,
             index
         })
     })
@@ -79,7 +77,7 @@ export default function (in: Input): Output {
 
     const pub_fn = identifier({
         state: pub_slot_addr.state,
-        name: bytes.fromText("publishSlot")
+        name: "publishSlot".bytes
     })
 
     const pub_call = call({
@@ -114,7 +112,7 @@ export default function (in: Input): Output {
             state: assigned
         },
         condition: source.id,
-        capture: bytes.fromText(value_name),
+        capture: value_name.bytes,
     })
 
     return {

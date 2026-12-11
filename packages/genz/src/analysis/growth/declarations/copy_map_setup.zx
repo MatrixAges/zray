@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import builtin from "@/ast/context/builtin"
 import call from "@/ast/context/call"
@@ -46,54 +44,54 @@ export default function (in: Input): Output {
 
     const dst = identifier({
         state: in.context,
-        name: bytes.fromText(dst_name)
+        name: dst_name.bytes
     })
 
     const src = identifier({
         state: dst.state,
-        name: bytes.fromText(src_name)
+        name: src_name.bytes
     })
 
     const writable = identifier({
         state: src.state,
-        name: bytes.fromText(writable_name)
+        name: writable_name.bytes
     })
 
     const idx = identifier({
         state: writable.state,
-        name: bytes.fromText(idx_name)
+        name: idx_name.bytes
     })
 
     const n_id = identifier({
         state: idx.state,
-        name: bytes.fromText("n")
+        name: "n".bytes
     })
 
     const entries_id = identifier({
         state: n_id.state,
-        name: bytes.fromText("new_entries")
+        name: "new_entries".bytes
     })
 
     const ctrl_id = identifier({
         state: entries_id.state,
-        name: bytes.fromText("new_ctrl")
+        name: "new_ctrl".bytes
     })
 
     const slots_id = identifier({
         state: ctrl_id.state,
-        name: bytes.fromText("new_slots")
+        name: "new_slots".bytes
     })
 
     const src_len = field({
         state: slots_id.state,
         target: src.id,
-        name: bytes.fromText("len")
+        name: "len".bytes
     })
 
     const src_mask = field({
         state: src_len.state,
         target: src.id,
-        name: bytes.fromText("bucket_mask")
+        name: "bucket_mask".bytes
     })
 
     const is_empty = binary({
@@ -133,19 +131,19 @@ export default function (in: Input): Output {
     const dst_entry = field({
         state: buckets_expr.state,
         target: dst.id,
-        name: bytes.fromText("Entry")
+        name: "Entry".bytes
     })
 
     const alloc_fn = field({
         state: dst_entry.state,
         target: alloc_id,
-        name: bytes.fromText("alloc")
+        name: "alloc".bytes
     })
 
     const dupe_fn = field({
         state: alloc_fn.state,
         target: alloc_id,
-        name: bytes.fromText("dupe")
+        name: "dupe".bytes
     })
 
     const call_entries = call({

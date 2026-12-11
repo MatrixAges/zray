@@ -45,7 +45,7 @@ export default function (in: Input): Output {
             })
 
             const changed: Column? = match {
-                unchanged != null => null,
+                unchanged.isNotNull => null,
                 _ => column({
                     table,
                     types,
@@ -56,11 +56,11 @@ export default function (in: Input): Output {
             }
 
             const base = match {
-                changed == null => unchanged,
+                changed.isNull => unchanged,
                 _ => changed.source
             }
 
-            if (base == null) {
+            if (base.isNull) {
                 state.valid = false
             } else {
                 const path = inputPath({
@@ -68,13 +68,13 @@ export default function (in: Input): Output {
                     value: base
                 })
 
-                if (path == null) {
+                if (path.isNull) {
                     state.valid = false
                 } else {
                     const previous = state.path
 
                     state.valid = match {
-                        previous == null => true,
+                        previous.isNull => true,
                         _ => samePath([
                             previous,
                             path
@@ -82,8 +82,8 @@ export default function (in: Input): Output {
                     }
                     state.path = path
 
-                    if (changed != null) {
-                        state.columns = state.columns.push(changed)[0]
+                    if (changed.isNotNull) {
+                        state.columns = state.columns.push(changed).value
                     }
                 }
             }
@@ -93,9 +93,9 @@ export default function (in: Input): Output {
     })
 
     const path = found.path
-    const complete = found.valid && found.columns.length != 0
+    const complete = found.valid && found.columns.isNotEmpty
 
-    if (!complete || path == null) {
+    if (!complete || path.isNull) {
         return null
     }
 
@@ -112,11 +112,11 @@ export default function (in: Input): Output {
         while: state => state.valid && state.row < limit,
         next: state => {
             const value = table.extra[state.row]
-            const changed = found.columns.filter(item => item.value == value)[0]
+            const changed = found.columns.filter(item => item.value == value).value
 
-            if (changed.length == 1) {
+            if (changed.isSingle) {
                 state.valid = !state.columns.some(item => item.value == value)
-                state.columns = state.columns.push(changed[0])[0]
+                state.columns = state.columns.push(changed[0]).value
             } else {
                 const inherited = inputPath({
                     table,
@@ -124,7 +124,7 @@ export default function (in: Input): Output {
                 })
 
                 state.valid = match {
-                    inherited == null => false,
+                    inherited.isNull => false,
                     _ => samePath([
                         path,
                         inherited

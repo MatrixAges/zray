@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import constant from "@/ast/declarations/append_constant"
@@ -23,7 +22,7 @@ export type Output = State
 export default function (in: Input): Output {
     const prototype = in.prototype
 
-    if (prototype == null) {
+    if (prototype.isNull) {
         return in.state
     }
 
@@ -43,7 +42,7 @@ export default function (in: Input): Output {
         table: state.functions,
         value: {
             base: declaration,
-            name: bytes.fromText(signature_name),
+            name: signature_name.bytes,
             parameters_start: prototype.parameters_start,
             parameters_count: prototype.parameters_count,
             return_type: prototype.return_type,
@@ -76,21 +75,21 @@ export default function (in: Input): Output {
                 ExpressionsKind.NamespaceType,
                 ExpressionsKind.Field,
                 ExpressionsKind.Builtin
-            ])[0],
+            ]).value,
             offsets: expressions.offsets.concat([
                 offset,
                 offset,
                 offset
-            ])[0],
+            ]).value,
             namespace_type_start:
-                expressions.namespace_type_start.push(declaration)[0],
-            namespace_type_len: expressions.namespace_type_len.push(1)[0],
-            field_target: expressions.field_target.push(container)[0],
+                expressions.namespace_type_start.push(declaration).value,
+            namespace_type_len: expressions.namespace_type_len.push(1).value,
+            field_target: expressions.field_target.push(container).value,
             field_name:
-                expressions.field_name.push(bytes.fromText(signature_name))[0],
+                expressions.field_name.push(signature_name.bytes).value,
             builtin_name:
-                expressions.builtin_name.push(ExpressionsBuiltinName.TypeOf)[0],
-            builtin_arguments: expressions.builtin_arguments.push(arguments)[0]
+                expressions.builtin_name.push(ExpressionsBuiltinName.TypeOf).value,
+            builtin_arguments: expressions.builtin_arguments.push(arguments).value
         }
     }
 }

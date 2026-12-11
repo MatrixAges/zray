@@ -8,16 +8,16 @@ import type { Output as VisitOutput } from "../levels/model"
 import type { ReturnStage as Input, Returned as Output } from "./model"
 
 export default function (in: Input): Output {
-    const initial = in.source.results.length == 0 ? Knowledge.None : Knowledge.All
+    const initial = in.source.results.isEmpty ? Knowledge.None : Knowledge.All
     const empty_values: Knowledge[] = []
 
     const values: Knowledge[] = loop({
         items: empty_values,
         remaining: in.source.count
     }, {
-        while: state => state.remaining > 0,
+        while: state => state.remaining.isPositive,
         next: state => {
-            state.items = state.items.push(initial)[0]
+            state.items = state.items.push(initial).value
             state.remaining -= 1
         },
         return: state => state.items
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
                             _ => null
                         }
                         const cached = match {
-                            node_dest == null => Knowledge.Unknown,
+                            node_dest.isNull => Knowledge.Unknown,
                             _ => current.known[node_dest]
                         }
 

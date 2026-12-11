@@ -18,7 +18,7 @@ export default function (in: Input): Output {
         while: state => state.position < in.first + in.count,
         next: state => {
             state.items =
-                state.items.push(decodeOptional(in.items[state.position]))[0]
+                state.items.push(decodeOptional(in.items[state.position])).value
             state.position += 1
         },
         return: state => state.items

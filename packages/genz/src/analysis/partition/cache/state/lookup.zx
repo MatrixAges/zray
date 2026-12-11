@@ -12,13 +12,13 @@ export default function (in: Input): Output {
 
     return loop({
         start: 0,
-        seen: digests.map(digest => false)[0],
-        matched: digests.map(digest => false)[0]
+        seen: digests.map(digest => false).value,
+        matched: digests.map(digest => false).value
     }, {
         while: state => state.start < previous.length,
         next: state => {
             const newline = bytes.indexOfScalar(previous, state.start, ascii_line_feed)
-            const end: u64 = newline == null ? previous.length : newline
+            const end: u64 = newline.isNull ? previous.length : newline
             const delimiter = loop({
                 at: state.start
             }, {
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
                     count: digests.length
                 })
 
-                if (position != null) {
+                if (position.isNotNull) {
                     if (!state.seen[position]) {
                         const digest = digests[position]
                         const first = delimiter + 1
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
                 }
             }
 
-            state.start = newline == null ? end : newline + 1
+            state.start = newline.isNull ? end : newline + 1
         },
         return: state => state.matched
     })

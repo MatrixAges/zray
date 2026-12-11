@@ -32,8 +32,8 @@ export default function (in: Input): Output {
                 const idx: u64 = expr
                 const typ: u64 = state.source.expressions.types[idx]
 
-                if (state.source.seen[idx] && state.source.counts[typ] != 0) {
-                    state.roots = state.roots.push(expr)[0]
+                if (state.source.seen[idx] && state.source.counts[typ].isNotZero) {
+                    state.roots = state.roots.push(expr).value
                 }
             } else if (kind == StatementKind.Switch) {
                 const subj = state.source.control.selection_subjects[payload]
@@ -42,9 +42,9 @@ export default function (in: Input): Output {
 
                 if (
                     state.source.seen[subj_idx] &&
-                        state.source.counts[subj_type] != 0
+                        state.source.counts[subj_type].isNotZero
                 ) {
-                    state.roots = state.roots.push(subj)[0]
+                    state.roots = state.roots.push(subj).value
                 }
 
                 const first: u64 = state.source.control.selection_first[payload]
@@ -60,15 +60,15 @@ export default function (in: Input): Output {
                     next: s => {
                         const val = s.source.control.case_values[s.pos]
 
-                        if (val != null) {
+                        if (val.isNotNull) {
                             const v_idx: u64 = val
                             const v_type: u64 = s.source.expressions.types[v_idx]
 
                             if (
                                 s.source.seen[v_idx] &&
-                                    s.source.counts[v_type] != 0
+                                    s.source.counts[v_type].isNotZero
                             ) {
-                                s.roots = s.roots.push(val)[0]
+                                s.roots = s.roots.push(val).value
                             }
                         }
 
@@ -94,9 +94,9 @@ export default function (in: Input): Output {
 
                         if (
                             s.source.seen[v_idx] &&
-                                s.source.counts[v_type] != 0
+                                s.source.counts[v_type].isNotZero
                         ) {
-                            s.roots = s.roots.push(val)[0]
+                            s.roots = s.roots.push(val).value
                         }
 
                         s.pos += 1

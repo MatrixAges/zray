@@ -8,8 +8,8 @@ export default function (in: Input): Output {
     return {
         source: in,
         names: match {
-            in.names == null => names,
-            _ => copy(in.names).sort()[0]
+            in.names.isNull => names,
+            _ => copy(in.names).sort().value
         }
     }
 }

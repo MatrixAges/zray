@@ -8,7 +8,7 @@ export default function (in: Input): Output {
     const empty_unchanged = (
         - !in.rows.changed
         - and !in.rows.hit
-        - and in.memo == null
+        - and in.memo.isNull
     )
 
     if (empty_unchanged) {
@@ -35,14 +35,14 @@ export default function (in: Input): Output {
     return {
         index: in.index,
         rows: {
-            held: empty_held.concat(in.rows.held)[0],
-            text_held: empty_text_held.concat(in.rows.text_held)[0],
-            written: empty_written.concat(in.rows.written)[0],
-            read: empty_read.concat(in.rows.read)[0],
-            out_held: empty_out_held.concat(in.rows.out_held)[0],
+            held: empty_held.concat(in.rows.held).value,
+            text_held: empty_text_held.concat(in.rows.text_held).value,
+            written: empty_written.concat(in.rows.written).value,
+            read: empty_read.concat(in.rows.read).value,
+            out_held: empty_out_held.concat(in.rows.out_held).value,
             changed: in.rows.changed,
             hit: in.rows.hit
         },
-        memo: in.memo == null ? null : copy(in.memo)
+        memo: in.memo.isNull ? null : copy(in.memo)
     }
 }

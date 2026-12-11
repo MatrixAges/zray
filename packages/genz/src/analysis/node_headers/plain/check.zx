@@ -8,7 +8,7 @@ export type Output = Check
 export default function (in: Input): Output {
     const { count } = in
 
-    const shape = in.lengths.every(length => length == null || length == count)
+    const shape = in.lengths.every(length => length.isNull || length == count)
 
     if (!shape) {
         return Check.Invalid

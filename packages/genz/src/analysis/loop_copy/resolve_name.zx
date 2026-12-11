@@ -35,7 +35,7 @@ export default function (in: Input): Output {
             const f_offset = in.types.first[bt] + f_idx
             const f_name = valid_obj ? in.types.field_names[f_offset] : "field"
 
-            s.parts = s.parts.push(f_name)[0]
+            s.parts = s.parts.push(f_name).value
             s.cur = target
         },
         return: s => ({
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
         ExpressionKind.Reference => match {
             in.expressions.lhs[walk.cur] < in.symbols.names.length =>
                 match {
-                    in.symbols.names[in.expressions.lhs[walk.cur]].length != 0 =>
+                    in.symbols.names[in.expressions.lhs[walk.cur]].isNotEmpty =>
                         in.symbols
                         .names[in.expressions.lhs[walk.cur]],
                     _ => "value"
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
         idx: walk.parts.length,
         text: base
     }, {
-        while: s => s.idx > 0,
+        while: s => s.idx.isPositive,
         next: s => {
             s.idx -= 1
             s.text = `${s.text}.${walk.parts[s.idx]}`

@@ -30,19 +30,19 @@ export default function (in: Input): Output {
     const extra = match in.kind {
         ExpressionsKind.ManyPointer => {
             ...s.extra,
-            many_pointer: s.extra.many_pointer.push(in.value)[0]
+            many_pointer: s.extra.many_pointer.push(in.value).value
         },
         ExpressionsKind.ConstPointer => {
             ...s.extra,
-            const_pointer: s.extra.const_pointer.push(in.value)[0]
+            const_pointer: s.extra.const_pointer.push(in.value).value
         },
         ExpressionsKind.MutableSlice => {
             ...s.extra,
-            mutable_slice: s.extra.mutable_slice.push(in.value)[0]
+            mutable_slice: s.extra.mutable_slice.push(in.value).value
         },
         _ => {
             ...s.extra,
-            optional_type: s.extra.optional_type.push(in.value)[0]
+            optional_type: s.extra.optional_type.push(in.value).value
         }
     }
 

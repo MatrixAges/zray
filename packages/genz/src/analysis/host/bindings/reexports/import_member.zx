@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import builtin from "@/ast/expressions/builder/builtin"
 import field from "@/ast/expressions/builder/field"
 import named from "@/ast/expressions/builder/named"
@@ -19,7 +17,7 @@ export type Input = {
 export default function (in: Input): Output {
     const path = named({
         state: in.expressions,
-        name: bytes.fromText(in.module),
+        name: in.module.bytes,
         text: true
     })
 
@@ -32,6 +30,6 @@ export default function (in: Input): Output {
     return field({
         state: imported.state,
         target: imported.id,
-        name: bytes.fromText(in.member)
+        name: in.member.bytes
     })
 }

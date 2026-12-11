@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import builtin from "@/ast/context/builtin"
 import comptimeExpr from "@/ast/context/comptime"
@@ -45,19 +43,19 @@ export default function (in: Input): Output {
     const union_lit = text({
         state: ctx,
         kind: K.EnumLiteral,
-        value: bytes.fromText("union")
+        value: "union".bytes
     })
 
     const entry_txt = text({
         state: union_lit.state,
         kind: K.String,
-        value: bytes.fromText("Entry")
+        value: "Entry".bytes
     })
 
     const mask_txt = text({
         state: entry_txt.state,
         kind: K.String,
-        value: bytes.fromText("bucket_mask")
+        value: "bucket_mask".bytes
     })
 
     const has_entry = builtin({
@@ -100,13 +98,13 @@ export default function (in: Input): Output {
     const union_info = field({
         state: is_union.state,
         target: p.dst_ti,
-        name: bytes.fromText("union")
+        name: "union".bytes
     })
 
     const tag_type = field({
         state: union_info.state,
         target: union_info.id,
-        name: bytes.fromText("tag_type")
+        name: "tag_type".bytes
     })
 
     const null_val = nullValue(tag_type.state)

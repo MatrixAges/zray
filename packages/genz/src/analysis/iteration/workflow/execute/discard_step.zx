@@ -21,7 +21,7 @@ export default function (in: Input): Output {
     const base = emptyStatements({})
 
     const stmt_rows: StatementRows = match {
-        mark != null => {
+        mark.isNotNull => {
             ...base,
             tags: [
                 StatementsKind.Discard,
@@ -53,5 +53,5 @@ export default function (in: Input): Output {
         }
     ])
 
-    return mark != null ? 2 : 1
+    return mark.isNotNull ? 2 : 1
 }

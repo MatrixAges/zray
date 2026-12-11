@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import identifier from "@/ast/context/identifier"
 
 import spec from "./spec"
@@ -11,7 +9,7 @@ export type Input = [Output, State]
 export default function (in: Input): Output {
     const [cursor, state] = in
 
-    const name = bytes.fromText(spec(cursor.kinds[cursor.index]).name)
+    const name = spec(cursor.kinds[cursor.index]).name.bytes
 
     const value = identifier({
         state: state.context,
@@ -21,8 +19,8 @@ export default function (in: Input): Output {
     const registered: State = {
         ...state,
         context: value.state,
-        vtable_names: state.vtable_names.push(name)[0],
-        vtable_values: state.vtable_values.push(value.id)[0]
+        vtable_names: state.vtable_names.push(name).value,
+        vtable_values: state.vtable_values.push(value.id).value
     }
 
     const index = cursor.index + 1

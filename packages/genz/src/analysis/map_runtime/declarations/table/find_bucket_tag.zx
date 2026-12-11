@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binding from "@/ast/context/binding"
 import field from "@/ast/context/field"
 import result from "@/ast/context/result"
@@ -47,7 +45,7 @@ export default function (in: Input): Output {
     const entries_fld = field({
         state: s1.context,
         target: self_id,
-        name: bytes.fromText("entries")
+        name: "entries".bytes
     })
 
     const entry_at = subscript({
@@ -59,7 +57,7 @@ export default function (in: Input): Output {
     const entry_key = field({
         state: entry_at.state,
         target: entry_at.id,
-        name: bytes.fromText("key")
+        name: "key".bytes
     })
 
     const s2 = {
@@ -80,7 +78,7 @@ export default function (in: Input): Output {
     const slots_fld = field({
         state: key_match.state.context,
         target: self_id,
-        name: bytes.fromText("slots")
+        name: "slots".bytes
     })
 
     const slot_at = subscript({
@@ -99,7 +97,7 @@ export default function (in: Input): Output {
 
     const slot_bind = binding({
         state: s3.context,
-        name: bytes.fromText("slot"),
+        name: "slot".bytes,
         value: slot_at.id
     })
 

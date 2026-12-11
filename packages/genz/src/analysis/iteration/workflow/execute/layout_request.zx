@@ -18,7 +18,7 @@ export default function (in: Input): Output {
         subject: in.id,
         state_active: in.state_active,
         consumer: match {
-            consumer == null => null,
+            consumer.isNull => null,
             _ => consumer.pick("symbol", "result")
         },
         postcondition: in.postcondition

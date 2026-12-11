@@ -40,19 +40,19 @@ export default function (in: Input): Output {
 
     const symbol = expressions.lhs[root_index]
 
-    if (in.context.element != null && symbol == in.context.element) {
+    if (in.context.element.isNotNull && symbol == in.context.element) {
         return false
     }
 
-    if (in.context.accumulator != null && symbol == in.context.accumulator) {
+    if (in.context.accumulator.isNotNull && symbol == in.context.accumulator) {
         return false
     }
 
-    if (in.context.iteration != null && symbol == in.context.iteration.symbol) {
+    if (in.context.iteration.isNotNull && symbol == in.context.iteration.symbol) {
         return false
     }
 
-    if (in.context.count == 0) {
+    if (in.context.count.isZero) {
         return true
     }
 

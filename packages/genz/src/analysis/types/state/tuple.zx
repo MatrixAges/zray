@@ -25,14 +25,14 @@ export default function (in: Input): Output {
                 in.view => in.views[child],
                 _ => in.values[child]
             }
-            current.items = current.items.push(value)[0]
+            current.items = current.items.push(value).value
             current.index += 1
         },
         return: state => state.items
     })
 
     return match {
-        in.origin != null => children.push(in.origin)[0],
+        in.origin.isNotNull => children.push(in.origin).value,
         _ => children
     }
 }

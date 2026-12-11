@@ -40,13 +40,13 @@ export default function (in: Input): Output {
             const caller = work.queue.items[state.position]
             const slot: u64 = caller
 
-            if (state.queued[slot] == 0) {
+            if (state.queued[slot].isZero) {
                 state.queued = state.queued.with(slot, 1)
 
                 if (state.count < state.indices.length) {
                     state.indices = state.indices.with(state.count, caller)
                 } else {
-                    state.indices = state.indices.push(caller)[0]
+                    state.indices = state.indices.push(caller).value
                 }
 
                 state.count += 1
@@ -66,6 +66,6 @@ export default function (in: Input): Output {
             queued: pushed.queued,
             count: pushed.count
         },
-        running: pushed.count > 0
+        running: pushed.count.isPositive
     }
 }

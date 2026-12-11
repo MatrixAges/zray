@@ -8,7 +8,7 @@ export type Input = string[]
 export type Output = string[]
 
 export default function (in: Input): Output {
-    if (in.length == 0) {
+    if (in.isEmpty) {
         return in
     }
 
@@ -19,7 +19,7 @@ export default function (in: Input): Output {
         count: in.length * 2 + 1
     }, {
         while: current => current.values.length < current.count,
-        next: current => { current.values = current.values.push(null)[0] },
+        next: current => { current.values = current.values.push(null).value },
         return: state => state.values
     })
 
@@ -34,18 +34,18 @@ export default function (in: Input): Output {
         while: current => current.index < current.source.length,
         next: current => {
             const name = current.source[current.index]
-            const text = bytes.fromText(name)
+            const text = name.bytes
             const slot = probe({
                 source: current.source,
                 buckets: current.buckets,
                 name: text,
                 slot: bytes.hash(text) % current.buckets.length
             })
-            const fresh = current.buckets[slot] == null
+            const fresh = current.buckets[slot].isNull
 
             if (fresh) {
                 current.buckets[slot] = integers.narrow(current.index)
-                current.names = current.names.push(name)[0]
+                current.names = current.names.push(name).value
             }
 
             current.index += 1

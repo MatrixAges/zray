@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/expressions/binary"
 import builtin from "@/ast/expressions/builtin"
 import call from "@/ast/expressions/call"
@@ -35,7 +33,7 @@ export default function (in: Input): Output {
         values: [],
         base,
         kind: ExpressionsKind.String,
-        name: bytes.fromText("builtin")
+        name: "builtin".bytes
     })
 
     const module = builtin({
@@ -53,21 +51,21 @@ export default function (in: Input): Output {
         table: module.table,
         base,
         target: module.id,
-        name: bytes.fromText("cpu")
+        name: "cpu".bytes
     })
 
     const arch = field({
         table: cpu.table,
         base,
         target: cpu.id,
-        name: bytes.fromText("arch")
+        name: "arch".bytes
     })
 
     const method = field({
         table: arch.table,
         base,
         target: arch.id,
-        name: bytes.fromText("endian")
+        name: "endian".bytes
     })
 
     const endian = call({
@@ -83,7 +81,7 @@ export default function (in: Input): Output {
         values: [],
         base,
         kind: ExpressionsKind.EnumLiteral,
-        name: bytes.fromText(in.little ? "little" : "big")
+        name: (in.little ? "little" : "big").bytes
     })
 
     const comparison = binary({

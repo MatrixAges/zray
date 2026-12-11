@@ -28,12 +28,12 @@ export default function (in: Input): Output {
     const { frame, writer, selection, variables, names } = source
     const { action, position, symbol, used } = binding
 
-    const row: u64 = symbol ?? 0
+    const row: u64 = symbol.orZero
     const fields = source.loop_fields
-    const loop_field = fields != null && symbol != null && fields.symbols[row]
+    const loop_field = fields.isNotNull && symbol.isNotNull && fields.symbols[row]
 
     const loop_layout: u32? = match {
-        loop_field && fields != null => fields.layout,
+        loop_field => fields.layout,
         _ => null
     }
 
@@ -42,12 +42,12 @@ export default function (in: Input): Output {
             writer,
             frame,
             parts: match {
-                prepared != null && prepared.prepared => prepared.parts,
+                prepared.isNotNull && prepared.prepared => prepared.parts,
                 _ => []
             },
-            last: prepared == null ? 0 : prepared.last,
+            last: prepared.isNull ? 0 : prepared.last,
             policy: {
-                has_symbol: symbol != null,
+                has_symbol: symbol.isNotNull,
                 used,
                 by_value: action == Action.Value,
                 loop_field,

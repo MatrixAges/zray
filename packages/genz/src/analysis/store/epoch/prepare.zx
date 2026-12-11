@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import identifier from "@/ast/context/identifier"
 import context from "@/ast/context/initialize"
 import pointer from "@/ast/context/pointer"
@@ -26,12 +24,12 @@ export type Input = {
 export default function (in: Input): Output {
     const self = identifier({
         state: context(in.source.bases),
-        name: bytes.fromText(self_name)
+        name: self_name.bytes
     })
 
     const parent = identifier({
         state: self.state,
-        name: bytes.fromText(self_type_name)
+        name: self_type_name.bytes
     })
 
     const address = pointer({

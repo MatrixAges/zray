@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import boolean from "@/ast/context/boolean"
 import builtin from "@/ast/context/builtin"
@@ -67,12 +65,12 @@ export default function (in: Input): Output {
 
     const arena_id = identifier({
         state: bool_t.state,
-        name: bytes.fromText("arena")
+        name: "arena".bytes
     })
 
     const addr_id = identifier({
         state: arena_id.state,
-        name: bytes.fromText("address")
+        name: "address".bytes
     })
 
     const used_list = member({
@@ -86,12 +84,12 @@ export default function (in: Input): Output {
 
     const it_id = identifier({
         state: used_list.state,
-        name: bytes.fromText("it")
+        name: "it".bytes
     })
 
     const node_id = identifier({
         state: it_id.state,
-        name: bytes.fromText("node")
+        name: "node".bytes
     })
 
     const node_ptr_int = builtin({
@@ -126,13 +124,13 @@ export default function (in: Input): Output {
 
     const start_id = identifier({
         state: start_expr.state,
-        name: bytes.fromText("start")
+        name: "start".bytes
     })
 
     const end_idx = field({
         state: start_id.state,
         target: node_id.id,
-        name: bytes.fromText("end_index")
+        name: "end_index".bytes
     })
 
     const limit_expr = binary({
@@ -176,12 +174,12 @@ export default function (in: Input): Output {
     const next_node = field({
         state: no.state,
         target: node_id.id,
-        name: bytes.fromText("next")
+        name: "next".bytes
     })
 
     const s0 = binding({
         state: arena_ptr.state.statements,
-        name: bytes.fromText("it"),
+        name: "it".bytes,
         type_expr: null,
         value: used_list.id,
         mutable: true
@@ -191,7 +189,7 @@ export default function (in: Input): Output {
 
     const w_s1 = binding({
         state: w_scope.state,
-        name: bytes.fromText("start"),
+        name: "start".bytes,
         type_expr: null,
         value: start_expr.id,
         mutable: false
@@ -225,7 +223,7 @@ export default function (in: Input): Output {
         },
         columns: arena_ptr.state.loops,
         condition: it_id.id,
-        capture: bytes.fromText("node")
+        capture: "node".bytes
     })
 
     const done = result({
@@ -240,10 +238,10 @@ export default function (in: Input): Output {
             statements: done,
             loops: looped.columns
         },
-        name: bytes.fromText("arenaContains"),
+        name: "arenaContains".bytes,
         names: [
-            bytes.fromText("arena"),
-            bytes.fromText("address")
+            "arena".bytes,
+            "address".bytes
         ],
         types: [
             arena_ptr.id,

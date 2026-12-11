@@ -18,7 +18,7 @@ export default function (in: Input): Output {
             left.start > right.start => after,
             _ => equal
         }
-    )[0]
+    ).value
 
     const nodes = collectNodes(candidates)
     const empty_marks: Mark[] = []
@@ -27,7 +27,7 @@ export default function (in: Input): Output {
     // Equal finish points put enclosing expressions before their operands.
     // See docs/所有权推导论文.md for the lifetime and reuse invariants.
     return loop({
-        ends: nodes.map(node => max_u32)[0],
+        ends: nodes.map(node => max_u32).value,
         marks: empty_marks,
         previous: max_u32,
         end: max_u32,
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
                 state.marks = state.marks.push({
                     site: candidate.site,
                     boundary: state.end
-                })[0]
+                }).value
             }
 
             state.index += 1

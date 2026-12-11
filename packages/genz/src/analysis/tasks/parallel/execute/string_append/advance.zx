@@ -31,27 +31,27 @@ export default function (in: Input): Output {
     const count: u64 = rhs[idx]
 
     const prev_item: u64 = match {
-        receipt != null => extra[first + cursor.pos],
+        receipt.isNotNull => extra[first + cursor.pos],
         _ => 0
     }
 
     const prev_scalar = match {
-        receipt != null => types_first[expr_types[prev_item]],
+        receipt.isNotNull => types_first[expr_types[prev_item]],
         _ => 0
     }
 
     const next_item: SuffixItem[] = match {
-        receipt != null => cursor.items.push({
+        receipt.isNotNull => cursor.items.push({
             expr_id: receipt,
             scalar: prev_scalar
-        })[0],
+        }).value,
         _ => cursor.items
     }
 
     const first_non_empty: u64 = cursor.first_non_empty
 
     const start_pos = match {
-        receipt != null => cursor.pos + 1,
+        receipt.isNotNull => cursor.pos + 1,
         _ => first_non_empty + 1
     }
 
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
             const item_id = extra[first + s.pos]
             const item_idx: u64 = item_id
             const empty_str = kinds[item_idx] == ExpressionKind.String &&
-                strings[lhs[item_idx]].length == 0
+                strings[lhs[item_idx]].isEmpty
 
             if (empty_str) {
                 s.pos += 1

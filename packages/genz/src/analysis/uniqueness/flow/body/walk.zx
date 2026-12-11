@@ -6,7 +6,7 @@ import visited from "./visited"
 import type { Point, Result as Output, State, Trace as Input } from "./model"
 
 export default function (in: Input): Output {
-    if (in.roots.length == 0) {
+    if (in.roots.isEmpty) {
         return {
             reached: in.reached,
             changed: false
@@ -15,7 +15,7 @@ export default function (in: Input): Output {
 
     const count = remaining(in.reached)
 
-    if (count == 0) {
+    if (count.isZero) {
         return {
             reached: in.reached,
             changed: false
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
     })
 
     const expanded =
-        in.context.body.expressions.kinds.map(kind => false)[0]
+        in.context.body.expressions.kinds.map(kind => false).value
 
     const initial: State =
         {
@@ -78,7 +78,8 @@ export default function (in: Input): Output {
     const readonly_context = in.context
 
     const result = loop(initial, {
-        while: state => state.queue.count != 0 && state.remaining != 0 && !state.every,
+        while: state =>
+            state.queue.count.isNotZero && state.remaining.isNotZero && !state.every,
         next: state => {
             state.queue.count -= 1
             const point = state.queue.pending[state.queue.count]

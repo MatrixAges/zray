@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import identifier from "@/ast/context/identifier"
 import member from "@/ast/context/member_path"
 import integer from "@/printer/text/integer"
@@ -22,62 +20,62 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const scope = identifier({
         state: in.context,
-        name: bytes.fromText(scope_name)
+        name: scope_name.bytes
     })
 
     const allocator = identifier({
         state: scope.state,
-        name: bytes.fromText(allocator_name)
+        name: allocator_name.bytes
     })
 
     const input = identifier({
         state: allocator.state,
-        name: bytes.fromText(input_name)
+        name: input_name.bytes
     })
 
     const output = identifier({
         state: input.state,
-        name: bytes.fromText(output_name)
+        name: output_name.bytes
     })
 
     const body = identifier({
         state: output.state,
-        name: bytes.fromText(body_name)
+        name: body_name.bytes
     })
 
     const err = identifier({
         state: body.state,
-        name: bytes.fromText(err_name)
+        name: err_name.bytes
     })
 
     const io = identifier({
         state: err.state,
-        name: bytes.fromText(io_name)
+        name: io_name.bytes
     })
 
     const process = identifier({
         state: io.state,
-        name: bytes.fromText(process_name)
+        name: process_name.bytes
     })
 
     const request = identifier({
         state: process.state,
-        name: bytes.fromText(request_name)
+        name: request_name.bytes
     })
 
     const respond = identifier({
         state: request.state,
-        name: bytes.fromText(respond_name)
+        name: respond_name.bytes
     })
 
     const context = identifier({
         state: respond.state,
-        name: bytes.fromText(context_name)
+        name: context_name.bytes
     })
 
     const encoded = identifier({
         state: context.state,
-        name: bytes.fromText(encoded_name)
+        name: encoded_name.bytes
     })
 
     const arena = member({
@@ -89,7 +87,7 @@ export default function (in: Input): Output {
     const module = identifier({
         state: arena.state,
         name: integer({
-            output: bytes.fromText(service_prefix),
+            output: copy(service_prefix.bytes),
             value: in.source.index
         })
     })

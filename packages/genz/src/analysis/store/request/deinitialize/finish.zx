@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import dereference from "@/ast/context/dereference"
 import undefinedValue from "@/ast/context/undefined"
 import assignment from "@/ast/statements/builder/assignment"
@@ -30,8 +28,8 @@ export default function (in: Input): Output {
             context: undefined_value.state,
             statements: invalidated
         },
-        name: bytes.fromText(deinit_name),
-        names: [bytes.fromText(self_name)],
+        name: deinit_name.bytes,
+        names: [self_name.bytes],
         types: [in.request_pointer],
         return_type: in.unit
     })

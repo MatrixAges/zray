@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import constant from "../../ast/declarations/append_constant"
 import empty from "../../ast/declarations/empty"
 import { input_type_name, output_type_name } from "./const"
@@ -21,10 +19,10 @@ export default function (in: Input): Output {
     const output_type = in.output_type
 
     const input = match {
-        input_type != null => constant({
+        input_type.isNotNull => constant({
             table: initial.table,
             value: {
-                name: bytes.fromText(input_type_name),
+                name: input_type_name.bytes,
                 value: input_type,
                 exported: true
             }
@@ -32,14 +30,14 @@ export default function (in: Input): Output {
         _ => initial
     }
 
-    if (output_type == null) {
+    if (output_type.isNull) {
         return input
     }
 
     const output = constant({
         table: input.table,
         value: {
-            name: bytes.fromText(output_type_name),
+            name: output_type_name.bytes,
             value: output_type,
             exported: true
         }

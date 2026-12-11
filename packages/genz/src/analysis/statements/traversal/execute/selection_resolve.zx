@@ -31,8 +31,8 @@ export default function (in: Input): Output {
         next: state => {
             const value = control.case_values[first_case + state.index]
 
-            if (value != null) {
-                state.values = state.values.push(value)[0]
+            if (value.isNotNull) {
+                state.values = state.values.push(value).value
             }
 
             state.index += 1

@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import { initial_prefix } from "../lifecycle/const"
 import name from "../lifecycle/name"
 import importModule from "./import_module"
@@ -18,10 +16,10 @@ export default function (in: Input): Output {
             current.state = importModule({
                 state: current.state,
                 name: name({
-                    prefix: bytes.fromText(initial_prefix),
+                    prefix: initial_prefix.bytes,
                     index: current.index
                 }),
-                module_name: bytes.fromText(objects.modules[current.index])
+                module_name: objects.modules[current.index].bytes
             })
             current.index += 1
         },

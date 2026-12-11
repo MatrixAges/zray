@@ -8,7 +8,7 @@ export type Input = u8[][][]
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    const first: u8[][] = [bytes.fromText(magic)]
+    const first: u8[][] = [magic.bytes]
 
     const parts = loop({
         index: 0,
@@ -19,12 +19,12 @@ export default function (in: Input): Output {
             const records = in[state.index]
             const count = bytes.encodeU32Le(integers.narrow(records.length))
 
-            state.parts = state.parts.push(count)[0]
-            state.parts = state.parts.concat(records)[0]
+            state.parts = state.parts.push(count).value
+            state.parts = state.parts.concat(records).value
             state.index += 1
         },
         return: state => state.parts
     })
 
-    return bytes.join(bytes.fromText(""), parts)
+    return bytes.join("".bytes, parts)
 }

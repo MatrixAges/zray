@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
@@ -57,7 +55,7 @@ export type Output = {
 }
 
 export default function decode(in: Input): Output {
-    const label = bytes.fromText(decode_label)
+    const label = decode_label.bytes
 
     const usize_t = primitive({
         state: in.context,
@@ -71,26 +69,26 @@ export default function decode(in: Input): Output {
 
     const src_id = identifier({
         state: zero.state,
-        name: bytes.fromText(src_name)
+        name: src_name.bytes
     })
 
     const pos_id = identifier({
         state: src_id.state,
-        name: bytes.fromText(pos_name)
+        name: pos_name.bytes
     })
 
     const outer = open(in.statements)
 
     const b_src = binding({
         state: outer.state,
-        name: bytes.fromText(src_name),
+        name: src_name.bytes,
         value: in.source_expr,
         mutable: false
     })
 
     const b_pos = binding({
         state: b_src,
-        name: bytes.fromText(pos_name),
+        name: pos_name.bytes,
         type_expr: usize_t.id,
         value: zero.id,
         mutable: true
@@ -121,7 +119,7 @@ export default function decode(in: Input): Output {
     const len = field({
         state: trailing.context,
         target: src_id.id,
-        name: bytes.fromText(len_name)
+        name: len_name.bytes
     })
 
     const has_more = binary({

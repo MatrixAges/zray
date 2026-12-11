@@ -14,7 +14,7 @@ export type Output = u64[]
 
 export default function (in: Input): Output {
     const capacity = match {
-        in.slots.length == 0 => initial_capacity,
+        in.slots.isEmpty => initial_capacity,
         _ => in.slots.length * capacity_growth
     }
 
@@ -24,7 +24,7 @@ export default function (in: Input): Output {
         slots: empty
     }, {
         while: state => state.slots.length < capacity,
-        next: state => { state.slots = state.slots.push(0)[0] },
+        next: state => { state.slots = state.slots.push(0).value },
         return: state => state.slots
     })
 
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
         next: state => {
             const stored = in.slots[state.index]
 
-            if (stored != 0) {
+            if (stored.isNotZero) {
                 const value = key({
                     expressions: in.expressions,
                     id: integers.narrow(stored - 1)
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
                 const position = loop({
                     position: integers.hash(value.value) % capacity
                 }, {
-                    while: state => slots[state.position] != 0,
+                    while: state => slots[state.position].isNotZero,
                     next: state => { state.position = (state.position + 1) % capacity },
                     return: state => state.position
                 })

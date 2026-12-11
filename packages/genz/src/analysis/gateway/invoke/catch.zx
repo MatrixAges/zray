@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import construct from "@/ast/expressions/catch_scope"
 
 import type { State, Node as Output } from "./model"
@@ -25,7 +23,7 @@ export default function (in: Input): Output {
         },
         base: in.state.source.bases.expression_base,
         value: in.value,
-        capture: in.capture == null ? null : bytes.fromText(in.capture),
+        capture: in.capture.isNull ? null : in.capture.bytes,
         start: in.first,
         count: in.count
     })

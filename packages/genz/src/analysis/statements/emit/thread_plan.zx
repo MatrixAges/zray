@@ -12,7 +12,7 @@ export type Output = Expression?
 export default function (in: Input): Output {
     const { context, source } = in
 
-    if (source == null) {
+    if (source.isNull) {
         return null
     }
 
@@ -22,7 +22,7 @@ export default function (in: Input): Output {
 
     if (
         kind == ExpressionKind.Reference &&
-            context.expressions.lhs[row] == 0
+            context.expressions.lhs[row].isZero
     ) {
         return null
     }

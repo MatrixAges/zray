@@ -19,7 +19,7 @@ export default function (in: Input): Output {
             const word = blockWord(in, state.index)
             const count = word % word_radix
 
-            if (count != 0) {
+            if (count.isNotZero) {
                 const start = word / word_radix
                 const end = start + count
 
@@ -30,9 +30,9 @@ export default function (in: Input): Output {
                 }, {
                     while: inner => inner.pos < end,
                     next: inner => {
-                        inner.tags = inner.tags.push(source_tags[inner.pos])[0]
+                        inner.tags = inner.tags.push(source_tags[inner.pos]).value
                         inner.offsets =
-                            inner.offsets.push(source_offsets[inner.pos])[0]
+                            inner.offsets.push(source_offsets[inner.pos]).value
                         inner.pos += 1
                     },
                     return: inner => ({
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
 
     const tail_count = last % word_radix
 
-    if (tail_count == 0) {
+    if (tail_count.isZero) {
         return written
     }
 
@@ -69,8 +69,8 @@ export default function (in: Input): Output {
     }, {
         while: inner => inner.pos < tail_end,
         next: inner => {
-            inner.tags = inner.tags.push(source_tags[inner.pos])[0]
-            inner.offsets = inner.offsets.push(source_offsets[inner.pos])[0]
+            inner.tags = inner.tags.push(source_tags[inner.pos]).value
+            inner.offsets = inner.offsets.push(source_offsets[inner.pos]).value
             inner.pos += 1
         },
         return: inner => ({

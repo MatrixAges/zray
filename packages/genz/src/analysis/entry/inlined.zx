@@ -27,8 +27,8 @@ export default function (in: Input): Output {
     const has_kinds = in.expressions.kinds.length > maximum_body_expressions
 
     const condition = (
-        - owner == null
-        - or in.contracts.kinds.length != 0
+        - owner.isNull
+        - or in.contracts.kinds.isNotEmpty
         - or has_kinds
     )
 

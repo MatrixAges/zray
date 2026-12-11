@@ -22,25 +22,25 @@ export default function (in: Input): Output {
     const name = text({
         state: in.state.context,
         kind: K.String,
-        value: bytes.fromText(allow_name)
+        value: allow_name.bytes
     })
 
     const value = text({
         state: name.state,
         kind: K.String,
-        value: bytes.join(bytes.fromText(method_separator), in.methods)
+        value: bytes.join(method_separator.bytes, in.methods)
     })
 
     const named = append({
         table: in.state.fields,
-        name: bytes.fromText(header_name),
+        name: header_name.bytes,
         value: name.id,
         comptime_parameter: false
     })
 
     const fields = append({
         table: named,
-        name: bytes.fromText(header_value_name),
+        name: header_value_name.bytes,
         value: value.id,
         comptime_parameter: false
     })

@@ -1,9 +1,19 @@
 import type { ScheduleWalk as Output, State } from "./model"
 
-export type Input = [Output.Omit("state"), State, u64, bool]
+export type Input = [
+    Output.Omit("state"),
+    State,
+    u64,
+    bool
+]
 
 export default function (in: Input): Output {
-    const [cursor, state, child, ok] = in
+    const [
+        cursor,
+        state,
+        child,
+        ok
+    ] = in
 
     const index = ok ? cursor.index + 1 : cursor.index
 

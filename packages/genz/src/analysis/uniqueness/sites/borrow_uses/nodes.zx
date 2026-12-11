@@ -9,13 +9,13 @@ export type Input = Candidate[]
 export type Output = u32[]
 
 export default function (in: Input): Output {
-    const sorted = in.map(candidate => candidate.node)[0].sort(
+    const sorted = in.map(candidate => candidate.node).value.sort(
         (left, right) => match {
             left < right => before,
             left > right => after,
             _ => equal
         }
-    )[0]
+    ).value
 
     const empty: u32[] = []
 
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
             const node = sorted[state.index]
 
             if (node != state.previous) {
-                state.nodes = state.nodes.push(node)[0]
+                state.nodes = state.nodes.push(node).value
                 state.previous = node
             }
 

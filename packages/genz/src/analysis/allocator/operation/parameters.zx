@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import pointer from "@/ast/context/pointer"
@@ -73,9 +72,9 @@ export default function (in: Input): Output {
 
     const prefix = {
         names: [
-            bytes.fromText(context_name),
-            bytes.fromText(first_name),
-            bytes.fromText(alignment_name)
+            context_name.bytes,
+            first_name.bytes,
+            alignment_name.bytes
         ],
         values: [
             context.id,
@@ -86,14 +85,14 @@ export default function (in: Input): Output {
 
     const sized = match {
         !selected.allocate && !selected.release => {
-            names: prefix.names.push(bytes.fromText(length_name))[0],
-            values: prefix.values.push(size.id)[0]
+            names: prefix.names.push(length_name.bytes).value,
+            values: prefix.values.push(size.id).value
         },
         _ => prefix
     }
 
-    const names = sized.names.push(bytes.fromText(return_address_name))[0]
-    const values = sized.values.push(size.id)[0]
+    const names = sized.names.push(return_address_name.bytes).value
+    const values = sized.values.push(size.id).value
 
     return {
         state: {

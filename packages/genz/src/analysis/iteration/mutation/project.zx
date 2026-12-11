@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import field from "@/ast/context/field"
 
 import { length_member } from "../../intrinsics/index/const"
@@ -11,25 +9,25 @@ export default function (in: Input): Output {
     const owner = field({
         state: in.context,
         target: in.source.target.reference,
-        name: bytes.fromText(owner_field)
+        name: owner_field.bytes
     })
 
     const items = field({
         state: owner.state,
         target: in.source.target.reference,
-        name: bytes.fromText(items_field)
+        name: items_field.bytes
     })
 
     const length = field({
         state: items.state,
         target: items.id,
-        name: bytes.fromText(length_member)
+        name: length_member.bytes
     })
 
     const owned = field({
         state: length.state,
         target: in.source.target.reference,
-        name: bytes.fromText(owned_field)
+        name: owned_field.bytes
     })
 
     return {

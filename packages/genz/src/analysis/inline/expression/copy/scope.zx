@@ -31,16 +31,18 @@ export default function (in: Input): Output {
         next: state => {
             const symbol = decodeOptional(in.extra[state.position])
             const value: u32? = match {
-                symbol == null => null,
+                symbol.isNull => null,
                 _ => shifted({
                     symbol,
                     offset: in.offset
                 })
             }
 
-            state.symbols = state.symbols.push(value)[0]
+            state.symbols = state.symbols.push(value).value
             state.borrows =
-                state.borrows.push(in.extra[state.position + 2 * in.count] != 0)[0]
+                state.borrows.push(
+                    in.extra[state.position + 2 * in.count].isNotZero
+                ).value
             state.position += 1
         },
         return: state => state.pick("symbols", "borrows")
@@ -52,7 +54,7 @@ export default function (in: Input): Output {
         values: split({
             items: in.mapped,
             from: 0
-        }).splice(in.count, 1, [])[0],
+        }).splice(in.count, 1, []).value,
         borrows: bindings.borrows
     }
 }

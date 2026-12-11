@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     })
 
     const total = functions.externals.length
-    const seed = functions.externals.map(value => false)[0]
+    const seed = functions.externals.map(value => false).value
 
     const initial = loop({
         functions,
@@ -35,14 +35,14 @@ export default function (in: Input): Output {
         next: state => {
             const index = state.index
             const ext = state.functions.externals[index]
-            const store_free = state.functions.stores[index].paths.length == 0
+            const store_free = state.functions.stores[index].paths.isEmpty
 
-            if (ext != null) {
+            if (ext.isNotNull) {
                 const ext_idx: u64 = ext
                 const in_id: u64 = state.functions.input_types[index]
                 const out_id: u64 = state.functions.output_types[index]
                 const both_lists =
-                    state.counts[in_id] != 0 && state.counts[out_id] != 0
+                    state.counts[in_id].isNotZero && state.counts[out_id].isNotZero
                 const flat_in = !state.type_info.nested_collection[in_id]
                 const flat_out = !state.type_info.nested_collection[out_id]
                 const flat_pair = flat_in && flat_out
@@ -97,7 +97,7 @@ export default function (in: Input): Output {
                 while: inner => inner.index < inner.total,
                 next: inner => {
                     const index = inner.index
-                    const is_local = inner.functions.externals[index] == null
+                    const is_local = inner.functions.externals[index].isNull
                     const active = is_local && inner.allowed[index]
 
                     if (active) {

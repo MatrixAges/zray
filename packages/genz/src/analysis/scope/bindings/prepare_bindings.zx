@@ -14,12 +14,12 @@ export default function (in: Input): Output {
     const { source, aliases, borrowed, alias_sources } = in
 
     const changes = match {
-        aliases != null => aliases.changes,
+        aliases.isNotNull => aliases.changes,
         _ => []
     }
 
     const variables = match {
-        aliases != null => aliases.variables,
+        aliases.isNotNull => aliases.variables,
         _ => []
     }
 
@@ -42,11 +42,11 @@ export default function (in: Input): Output {
             changes,
             borrowed: borrowed_flags,
             alias_sources: aliased_sources,
-            iteration: source.iteration_locals != null
+            iteration: source.iteration_locals.isNotNull
         },
-        candidates: aliases == null ? null : aliases.candidates,
+        candidates: aliases.isNull ? null : aliases.candidates,
         element_storage: match {
-            source.matching != null => source.matching.element_storage,
+            source.matching.isNotNull => source.matching.element_storage,
             _ => []
         },
         variables

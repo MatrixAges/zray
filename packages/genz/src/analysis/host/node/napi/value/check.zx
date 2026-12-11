@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import errorUnion from "@/analysis/host/tree/error_union"
 import method from "@/analysis/host/tree/method"
 import binary from "@/ast/context/binary"
@@ -28,7 +26,7 @@ export default function (in: Input): Output {
     const pending = text({
         state: status.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText(pending_tag)
+        value: pending_tag.bytes
     })
 
     const pending_status = binary({
@@ -56,7 +54,7 @@ export default function (in: Input): Output {
     const ok = text({
         state: pending_guard.tree.ast.context,
         kind: K.EnumLiteral,
-        value: bytes.fromText(ok_tag)
+        value: ok_tag.bytes
     })
 
     const bad = binary({

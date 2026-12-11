@@ -28,11 +28,11 @@ export default function (in: Input): Output {
         target_kind == Kind.Tuple ||
         target_kind == Kind.TaggedUnion
 
-    if (!aggregate || in.types.second[target_index] == 0) {
+    if (!aggregate || in.types.second[target_index].isZero) {
         return false
     }
 
-    if (scalarWrapper(in) != null) {
+    if (scalarWrapper(in).isNotNull) {
         return false
     }
 
@@ -95,7 +95,7 @@ export default function (in: Input): Output {
                 _ => 1
             }
 
-            state.words = fields.words.push(width)[0]
+            state.words = fields.words.push(width).value
             state.index += 1
         },
         return: state => state.words

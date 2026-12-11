@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import call from "@/ast/context/call"
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
@@ -27,38 +25,38 @@ export default function (in: Input): Output {
             })
 
             current.context = value.state
-            current.arguments = current.arguments.push(value.id)[0]
+            current.arguments = current.arguments.push(value.id).value
             current.index += 1
         }
     })
 
     const self = identifier({
         state: parameters.context,
-        name: bytes.fromText(self_name)
+        name: self_name.bytes
     })
 
     const io = field({
         state: self.state,
         target: self.id,
-        name: bytes.fromText(io_name)
+        name: io_name.bytes
     })
 
     const mutex = field({
         state: io.state,
         target: self.id,
-        name: bytes.fromText(mutex_name)
+        name: mutex_name.bytes
     })
 
     const child = field({
         state: mutex.state,
         target: self.id,
-        name: bytes.fromText(child_name)
+        name: child_name.bytes
     })
 
     const callee = field({
         state: child.state,
         target: child.id,
-        name: bytes.fromText(in.spec.raw_name)
+        name: in.spec.raw_name.bytes
     })
 
     const raw = call({

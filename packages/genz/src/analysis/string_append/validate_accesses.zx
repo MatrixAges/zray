@@ -27,14 +27,14 @@ export default function (in: Input): Output {
     const visited = loop(empty_bools, {
         while: items => items.length < count,
         next: items => {
-            items = items.push(false)[0]
+            items = items.push(false).value
         }
     })
 
     const disqualified = loop(empty_bools, {
         while: items => items.length < in.candidates_len,
         next: items => {
-            items = items.push(false)[0]
+            items = items.push(false).value
         }
     })
 
@@ -46,14 +46,14 @@ export default function (in: Input): Output {
         disqualified,
         stack
     }, {
-        while: state => state.valid && state.stack.length != 0,
+        while: state => state.valid && state.stack.isNotEmpty,
         next: state => {
             const popped = state.stack.pop()
             const expr_opt = popped[1]
 
             state.stack = popped[0]
 
-            if (expr_opt != null) {
+            if (expr_opt.isNotNull) {
                 const idx: u64 = expr_opt
 
                 if (!state.visited[idx]) {
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
                             }
                         } else {
                             state.stack =
-                                state.stack.push(in.expressions.lhs[idx])[0]
+                                state.stack.push(in.expressions.lhs[idx]).value
                         }
                     } else if (kind == ExpressionKind.Reference) {
                         const sym = in.expressions.lhs[idx]
@@ -120,7 +120,7 @@ export default function (in: Input): Output {
                         }, {
                             while: k => k.pos < kids.length,
                             next: k => {
-                                k.items = k.items.push(kids[k.pos])[0]
+                                k.items = k.items.push(kids[k.pos]).value
                                 k.pos += 1
                             },
                             return: k => k.items

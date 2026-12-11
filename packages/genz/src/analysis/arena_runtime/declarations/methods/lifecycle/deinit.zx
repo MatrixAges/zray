@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import assignment from "@/ast/context/assignment"
 import binding from "@/ast/context/binding"
 import expression from "@/ast/context/expression_statement"
@@ -23,7 +21,7 @@ export default function (in: Input): Output {
 
     const w_ctx0 = binding({
         state: e.state.context,
-        name: bytes.fromText("chunk"),
+        name: "chunk".bytes,
         value: e.unwrap_next
     })
 
@@ -35,7 +33,7 @@ export default function (in: Input): Output {
 
     const w_ctx2 = binding({
         state: w_ctx1,
-        name: bytes.fromText("raw"),
+        name: "raw".bytes,
         type_expr: e.state.symbols.u8_many_ptr,
         value: e.cast_raw
     })
@@ -56,14 +54,14 @@ export default function (in: Input): Output {
 
     const d_ctx0 = binding({
         state: s_d1.context,
-        name: bytes.fromText("header"),
+        name: "header".bytes,
         type_expr: s_d1.symbols.usize_prim,
         value: e.header_expr
     })
 
     const d_ctx1 = variable({
         state: d_ctx0,
-        name: bytes.fromText("next"),
+        name: "next".bytes,
         value: e.self_first
     })
 

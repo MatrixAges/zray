@@ -21,14 +21,14 @@ export default function (in: Input): Output {
         stack: in.results,
         leaves: empty
     }, {
-        while: c => c.stack.length != 0 && c.leaves.length < 32,
+        while: c => c.stack.isNotEmpty && c.leaves.length < 32,
         next: c => {
             const popped = c.stack.pop()
             const cur = popped[1]
 
             c.stack = popped[0]
 
-            if (cur != null) {
+            if (cur.isNotNull) {
                 const ci: u64 = cur
 
                 if (ci < expressions.kinds.length) {
@@ -36,10 +36,10 @@ export default function (in: Input): Output {
                     const off: u64 = expressions.lhs[ci]
 
                     if (k == ExpressionKind.Scope) {
-                        c.stack = c.stack.push(expressions.extra[off])[0]
+                        c.stack = c.stack.push(expressions.extra[off]).value
                     } else if (k == ExpressionKind.Conditional) {
-                        c.stack = c.stack.push(expressions.extra[off])[0]
-                        c.stack = c.stack.push(expressions.extra[off + 1])[0]
+                        c.stack = c.stack.push(expressions.extra[off]).value
+                        c.stack = c.stack.push(expressions.extra[off + 1]).value
                     } else if (
                         k == ExpressionKind.Match ||
                             k == ExpressionKind.UnionMatch
@@ -52,8 +52,8 @@ export default function (in: Input): Output {
                         }
                         const fb = decodeOptional(expressions.extra[off + 1])
 
-                        if (fb != null) {
-                            c.stack = c.stack.push(fb)[0]
+                        if (fb.isNotNull) {
+                            c.stack = c.stack.push(fb).value
                         }
 
                         c.stack = loop({
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
                             while: a => a.idx < count,
                             next: a => {
                                 a.st =
-                                    a.st.push(expressions.extra[first + a.idx])[0]
+                                    a.st.push(expressions.extra[first + a.idx]).value
                                 a.idx += 1
                             },
                             return: a => a.st
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
                             ExpressionKind.Tuple => true,
                             ExpressionKind.Reference => true,
                             ExpressionKind.Object => match {
-                                decodeOptional(expressions.extra[off]) == null =>
+                                decodeOptional(expressions.extra[off]).isNull =>
                                     true,
                                 _ => objectHasMultiSlotField({
                                     expressions,
@@ -86,7 +86,7 @@ export default function (in: Input): Output {
                         }
 
                         if (keep) {
-                            c.leaves = c.leaves.push(cur)[0]
+                            c.leaves = c.leaves.push(cur).value
                         }
                     }
                 }
@@ -119,7 +119,7 @@ function objectHasMultiSlotField(req: {
             if (val < expressions.types.length) {
                 const vt: u64 = expressions.types[val]
 
-                if (vt < slot_counts.length && slot_counts[vt] != 0) {
+                if (vt < slot_counts.length && slot_counts[vt].isNotZero) {
                     f.any = true
                 }
             }

@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import call from "@/ast/context/call"
 import field from "@/ast/context/field"
@@ -28,12 +26,12 @@ export type Input = {
 export type Output = Node
 
 export default function (in: Input): Output {
-    const lit_bytes = bytes.fromText(in.literal)
+    const lit_bytes = in.literal.bytes
 
     const len = field({
         state: in.context,
         target: in.source.src,
-        name: bytes.fromText(len_name)
+        name: len_name.bytes
     })
 
     const count = integer({

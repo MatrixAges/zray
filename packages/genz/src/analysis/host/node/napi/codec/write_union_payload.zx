@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import { scalar_void } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -55,7 +54,7 @@ export default function (in: Input): Output {
     const payload_field = field({
         state: in.tree.ast.context,
         target: in.value_id,
-        name: bytes.fromText(in.variant_name)
+        name: in.variant_name.bytes
     })
 
     const cache = path({
@@ -84,7 +83,7 @@ export default function (in: Input): Output {
 
     const declared_payload = binding({
         state: inner.state,
-        name: bytes.fromText(item_name),
+        name: item_name.bytes,
         value: converted.id,
         mutable: false
     })

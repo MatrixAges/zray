@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import call from "@/ast/context/call"
 import path from "@/ast/context/path"
 import primitive from "@/ast/context/primitive"
@@ -50,7 +48,7 @@ export default function (in: Input): Output {
 
     const input_bound = binding({
         state: input_value_node.state.tree.ast.statements,
-        name: bytes.fromText(input_value),
+        name: input_value.bytes,
         value: input_value_node.id,
         mutable: false,
         type_expr: input_type_node.id
@@ -98,7 +96,7 @@ export default function (in: Input): Output {
     const convention = text({
         state: return_type.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText(c_convention)
+        value: c_convention.bytes
     })
 
     const declared = method({

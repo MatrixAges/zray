@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     const route = in.group.state.source.routes[in.index]
     const method = route.method
 
-    if (method == null) {
+    if (method.isNull) {
         return {
             ...in.group,
             state: {
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
 
     return {
         ...in.group,
-        methods: in.group.methods.push(method)[0],
+        methods: in.group.methods.push(method).value,
         state: {
             ...called.state,
             statements: branch({

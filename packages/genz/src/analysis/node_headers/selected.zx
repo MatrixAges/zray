@@ -8,11 +8,12 @@ export default function (in: Input): Output {
     const [headers, bases] = in
     const { tags, mask } = headers
 
-    const rebased: u32[] = tags.map(tag => 0)[0]
+    const zero: u32 = 0
+    const rebased: u32[] = tags.map(tag => zero).value
 
     return loop({
         index: 0,
-        bases: bases.map(base => base)[0],
+        bases: bases.map(base => base).value,
         offsets: rebased
     }, {
         while: state => state.index < tags.length,

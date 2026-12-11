@@ -36,12 +36,12 @@ export default function (in: Input): Output {
     }, {
         while: s => s.is_local.length < in.symbol_count,
         next: s => {
-            s.is_local = s.is_local.push(false)[0]
-            s.has_rhs = s.has_rhs.push(false)[0]
-            s.rhs = s.rhs.push(zero_u32)[0]
-            s.is_part = s.is_part.push(false)[0]
-            s.part_rhs = s.part_rhs.push(zero_u32)[0]
-            s.part_index = s.part_index.push(zero_u32)[0]
+            s.is_local = s.is_local.push(false).value
+            s.has_rhs = s.has_rhs.push(false).value
+            s.rhs = s.rhs.push(zero_u32).value
+            s.is_part = s.is_part.push(false).value
+            s.part_rhs = s.part_rhs.push(zero_u32).value
+            s.part_index = s.part_index.push(zero_u32).value
         },
         return: s => s
     })
@@ -55,14 +55,14 @@ export default function (in: Input): Output {
         part_rhs: init.part_rhs,
         part_index: init.part_index
     }, {
-        while: b => b.blocks.length != 0,
+        while: b => b.blocks.isNotEmpty,
         next: b => {
             const popped = b.blocks.pop()
             const blk_opt = popped[1]
 
             b.blocks = popped[0]
 
-            if (blk_opt != null) {
+            if (blk_opt.isNotNull) {
                 const blk: u64 = blk_opt
                 const first: u64 = in.control.block_first[blk]
                 const end = first + in.control.block_count[blk]
@@ -111,7 +111,7 @@ export default function (in: Input): Output {
                                     const ds = in.control.destructure_symbols[d.p]
 
                                     if (
-                                        ds != null &&
+                                        ds.isNotNull &&
                                             ds < in.symbol_count
                                     ) {
                                         const dsi: u64 = ds
@@ -148,7 +148,7 @@ export default function (in: Input): Output {
                                     const ps = in.control.parallel_symbols[d.p]
 
                                     if (
-                                        ps != null &&
+                                        ps.isNotNull &&
                                             ps < in.symbol_count
                                     ) {
                                         const psi: u64 = ps
@@ -168,8 +168,8 @@ export default function (in: Input): Output {
                             s.rhs = po.rhs
                         } else if (sk == StatementKind.Branch) {
                             s.blocks =
-                                s.blocks.push(in.control.branch_yes[pl])[0]
-                            s.blocks = s.blocks.push(in.control.branch_no[pl])[0]
+                                s.blocks.push(in.control.branch_yes[pl]).value
+                            s.blocks = s.blocks.push(in.control.branch_no[pl]).value
                         } else if (sk == StatementKind.Switch) {
                             const cf: u64 = in.control.selection_first[pl]
                             const ce = cf +
@@ -183,7 +183,7 @@ export default function (in: Input): Output {
                                 next: sw => {
                                     sw.blocks = sw.blocks.push(
                                         in.control.case_bodies[sw.c]
-                                    )[0]
+                                    ).value
                                     sw.c += 1
                                 },
                                 return: sw => sw.blocks

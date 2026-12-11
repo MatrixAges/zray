@@ -3,7 +3,7 @@
 
     <Args in={Update.Receipt} out={Update.Step} />
 
-    <If on={$in.cursor.boxes == null}>
+    <If on={$in.cursor.boxes.isNull}>
         <Call
             module="update_boxes"
             in={{
@@ -15,13 +15,13 @@
         <Return value={$ctx.update_boxes} />
     </If>
 
-    <If on={$in.cursor.initial == null}>
+    <If on={$in.cursor.initial.isNull}>
         <Call module="update_initial" in={$in} />
 
         <Return value={$ctx.update_initial} />
     </If>
 
-    <If on={$in.cursor.suffixes == null}>
+    <If on={$in.cursor.suffixes.isNull}>
         <Call
             module="update_suffix"
             in={{

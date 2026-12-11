@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import builtin from "@/ast/context/builtin"
 import field from "@/ast/context/field"
@@ -55,57 +53,57 @@ export default function (in: Input): Output {
     const self_first = field({
         state: align16.state.context,
         target: in.symbols.self_id,
-        name: bytes.fromText("first")
+        name: "first".bytes
     })
 
     const self_cur = field({
         state: self_first.state,
         target: in.symbols.self_id,
-        name: bytes.fromText("current")
+        name: "current".bytes
     })
 
     const self_end = field({
         state: self_cur.state,
         target: in.symbols.self_id,
-        name: bytes.fromText("end")
+        name: "end".bytes
     })
 
     const self_child = field({
         state: self_end.state,
         target: in.symbols.self_id,
-        name: bytes.fromText("child")
+        name: "child".bytes
     })
 
     const next_id = identifier({
         state: self_child.state,
-        name: bytes.fromText("next")
+        name: "next".bytes
     })
 
     const chunk_var = identifier({
         state: next_id.state,
-        name: bytes.fromText("chunk")
+        name: "chunk".bytes
     })
 
     const raw_var = identifier({
         state: chunk_var.state,
-        name: bytes.fromText("raw")
+        name: "raw".bytes
     })
 
     const hdr_var = identifier({
         state: raw_var.state,
-        name: bytes.fromText("header")
+        name: "header".bytes
     })
 
     const chunk_next = field({
         state: hdr_var.state,
         target: chunk_var.id,
-        name: bytes.fromText("next")
+        name: "next".bytes
     })
 
     const chunk_size = field({
         state: chunk_next.state,
         target: chunk_var.id,
-        name: bytes.fromText("size")
+        name: "size".bytes
     })
 
     const next_ne_null = binary({

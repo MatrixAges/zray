@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import { Kind } from "core/type_table/model"
 
 import { Property } from "../../state/queries/model"
@@ -54,8 +53,8 @@ export default function (in: Input): Output {
     )
 
     return {
-        name: bytes.fromText(value_entry_name),
-        state_name: bytes.fromText(state_entry_name),
+        name: value_entry_name.bytes,
+        state_name: state_entry_name.bytes,
         public_value_output: represented_output,
         state: available && !in.tasks && represented,
         value: match {

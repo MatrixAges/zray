@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import assignment from "@/ast/context/assignment"
 import binary from "@/ast/context/binary"
 import field from "@/ast/context/field"
@@ -36,7 +34,7 @@ export default function (in: Input): Output {
 
     const zi_id = identifier({
         state: in.state.context,
-        name: bytes.fromText("zi")
+        name: "zi".bytes
     })
 
     const ctrl_zi = subscript({
@@ -85,7 +83,7 @@ export default function (in: Input): Output {
     const res_len = field({
         state: zi_le_mask.state,
         target: env.res_id,
-        name: bytes.fromText("len")
+        name: "len".bytes
     })
 
     const one_excl_ret = tuple({
@@ -103,7 +101,7 @@ export default function (in: Input): Output {
 
     const oe1 = variable({
         state: one_excl_ret.state,
-        name: bytes.fromText("zi"),
+        name: "zi".bytes,
         type_expr: symbols.u32_prim,
         value: symbols.zero
     })
@@ -120,7 +118,7 @@ export default function (in: Input): Output {
 
     const oe3 = variable({
         state: oe2.context,
-        name: bytes.fromText("res"),
+        name: "res".bytes,
         value: symbols.self_id
     })
 

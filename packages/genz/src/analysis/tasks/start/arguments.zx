@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import get from "core/integer/index/get"
 
 import address from "@/ast/context/address"
@@ -15,12 +14,12 @@ import type { Input, Prepared as Output } from "./model"
 export default function (in: Input): Output {
     const allocator = identifier({
         state: initialize(in.bases),
-        name: bytes.fromText(allocator_name)
+        name: allocator_name.bytes
     })
 
     const io = identifier({
         state: allocator.state,
-        name: bytes.fromText(io_name)
+        name: io_name.bytes
     })
 
     const arguments = [
@@ -31,13 +30,13 @@ export default function (in: Input): Output {
     const initial = match {
         in.process => identifier({
             state: io.state,
-            name: bytes.fromText(process_name)
+            name: process_name.bytes
         }),
         _ => io
     }
 
     const injected = match {
-        in.process => arguments.push(initial.id)[0],
+        in.process => arguments.push(initial.id).value,
         _ => arguments
     }
 
@@ -59,9 +58,9 @@ export default function (in: Input): Output {
             const stored = get({
                 index: in.stack,
                 key: symbol
-            }) != null
+            }).isNotNull
 
-            const borrow_self = in.borrow_input && symbol == 0
+            const borrow_self = in.borrow_input && symbol.isZero
             const borrow_len = in.borrowed_symbols.length
             const borrow_alias = index < borrow_len && in.borrowed_symbols[index]
             const is_borrowed = borrow_self || borrow_alias
@@ -81,7 +80,7 @@ export default function (in: Input): Output {
             }
 
             current.context = value.state
-            current.arguments = current.arguments.push(value.id)[0]
+            current.arguments = current.arguments.push(value.id).value
             current.index += 1
         },
         return: current => current

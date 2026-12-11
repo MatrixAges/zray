@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import binary from "@/ast/context/binary"
@@ -50,7 +49,7 @@ export default function (in: Input): Output {
     const message = text({
         state: needed.state,
         kind: K.String,
-        value: bytes.fromText(unsupported_capability)
+        value: unsupported_capability.bytes
     })
 
     const failure = builtin({
@@ -85,17 +84,17 @@ export default function (in: Input): Output {
                 statements: body.state,
                 declarations: {
                     ...in.tree.ast.declarations,
-                    tags: in.tree.ast.declarations.tags.push(D.ComptimeScope)[0],
+                    tags: in.tree.ast.declarations.tags.push(D.ComptimeScope).value,
                     offsets:
                         in.tree.ast.declarations.offsets.push(
                             integers.narrow(
                                 in.comptime_start.length
                             )
-                        )[0]
+                        ).value
                 }
             }
         },
-        comptime_start: in.comptime_start.push(body.first)[0],
-        comptime_len: in.comptime_len.push(body.count)[0]
+        comptime_start: in.comptime_start.push(body.first).value,
+        comptime_len: in.comptime_len.push(body.count).value
     }
 }

@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import field from "@/ast/context/field"
 import branch from "@/ast/statements/builder/branch"
@@ -19,7 +17,7 @@ export default function (in: Input): Output {
     const len = field({
         state: in.context,
         target: in.source.src,
-        name: bytes.fromText(len_name)
+        name: len_name.bytes
     })
 
     const at_eof = binary({

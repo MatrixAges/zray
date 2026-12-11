@@ -17,7 +17,7 @@ export type Output = Input.Omit("target", "store_backed") & {
 export default function (in: Input): Output {
     const target: u64 = in.target
 
-    if (in.store_backed.length == 0 || !in.store_backed[target]) {
+    if (in.store_backed.isEmpty || !in.store_backed[target]) {
         return {
             ...in.omit("target", "store_backed"),
             detached: false

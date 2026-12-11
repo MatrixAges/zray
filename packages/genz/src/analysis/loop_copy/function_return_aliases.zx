@@ -39,7 +39,7 @@ export default function (in: Input): Output {
                 const pl: u64 = control.statement_payloads[st.si]
                 const rv = control.results[pl]
 
-                if (rv != null) {
+                if (rv.isNotNull) {
                     const rvi: u64 = rv
 
                     if (rvi < expressions.types.length) {
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
                         }
 
                         if (oc >= 2) {
-                            st.results = st.results.push(rv)[0]
+                            st.results = st.results.push(rv).value
 
                             if (oc > st.max_out) {
                                 st.max_out = oc
@@ -75,7 +75,7 @@ export default function (in: Input): Output {
         results: scan.results
     })
 
-    if (candidates.length == 0) {
+    if (candidates.isEmpty) {
         return empty_bools
     }
 
@@ -90,9 +90,9 @@ export default function (in: Input): Output {
         items: empty_bools,
         rem: scan.max_out
     }, {
-        while: s => s.rem > 0,
+        while: s => s.rem.isPositive,
         next: s => {
-            s.items = s.items.push(false)[0]
+            s.items = s.items.push(false).value
             s.rem -= 1
         },
         return: s => s.items
@@ -127,7 +127,7 @@ export default function (in: Input): Output {
                         bindings,
                         expr_id: cand,
                         slot: integers.narrow(o.s)
-                    }))[0]
+                    })).value
                     o.s += 1
                 },
                 return: o => o.items

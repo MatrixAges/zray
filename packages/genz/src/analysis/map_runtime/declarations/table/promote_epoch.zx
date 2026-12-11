@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import field from "@/ast/context/field"
 
 import addFn from "../ast/add_fn"
@@ -71,10 +69,10 @@ export default function (in: Input): Output {
             const node = field({
                 state: s.ctx,
                 target: in.symbols.self_id,
-                name: bytes.fromText(field_names[s.pos])
+                name: field_names[s.pos].bytes
             })
             s.ctx = node.state
-            s.items = s.items.push(node.id)[0]
+            s.items = s.items.push(node.id).value
             s.pos += 1
         },
         return: s => s

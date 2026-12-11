@@ -28,17 +28,17 @@ export default function (in: Input): Output {
                 }
 
                 state.parts =
-                    state.parts.push(text(in.symbols.names[state.index]))[0]
+                    state.parts.push(text(in.symbols.names[state.index])).value
                 state.parts = state.parts.push(
                     bytes.encodeU64sLe([
                         in.symbols.types[state.index],
                         ownership
                     ])
-                )[0]
+                ).value
                 state.index += 1
             }
         }
     )
 
-    return bytes.join(bytes.fromText(""), parts)
+    return bytes.join("".bytes, parts)
 }

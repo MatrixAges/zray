@@ -10,7 +10,7 @@
         <Case value={Kind.RequestKind.FlatRows}>
             <Call fn="request/unwrap_flat_rows" in={$in} />
 
-            <If on={$ctx.unwrap_flat_rows != null}>
+            <If on={$ctx.unwrap_flat_rows.isNotNull}>
                 <Call
                     fn="scope_step/make_receipt"
                     in={$ctx.unwrap_flat_rows.receipt}
@@ -36,7 +36,7 @@
         <Case value={Kind.RequestKind.WalkReceipt}>
             <Call fn="request/unwrap_walk_receipt" in={$in} />
 
-            <If on={$ctx.unwrap_walk_receipt != null}>
+            <If on={$ctx.unwrap_walk_receipt.isNotNull}>
                 <Call fn="resume_walk" in={$ctx.unwrap_walk_receipt} />
 
                 <Call module="walk" />
@@ -48,7 +48,7 @@
         <Case value={Kind.RequestKind.Walk}>
             <Call fn="request/unwrap_walk" in={$in} />
 
-            <If on={$ctx.unwrap_walk != null}>
+            <If on={$ctx.unwrap_walk.isNotNull}>
                 <Call
                     module="walk"
                     in={{
@@ -65,7 +65,7 @@
         <Case value={Kind.RequestKind.Start}>
             <Call fn="request/unwrap_start" in={$in} />
 
-            <If on={$ctx.unwrap_start != null}>
+            <If on={$ctx.unwrap_start.isNotNull}>
                 <Call fn="schedule_input" in={$ctx.unwrap_start} />
 
                 <Call module="../build" />

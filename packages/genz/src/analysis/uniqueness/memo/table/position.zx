@@ -16,7 +16,7 @@ export type Output = {
 export default function (in: Input): Output {
     const { keys, key, buckets } = in
 
-    if (buckets.length == 0) {
+    if (buckets.isEmpty) {
         return {
             slot: 0
         }
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
         next: state => {
             const entry = buckets[state.slot]
 
-            if (entry == 0) {
+            if (entry.isZero) {
                 state.done = true
             } else {
                 const row = entry - 1

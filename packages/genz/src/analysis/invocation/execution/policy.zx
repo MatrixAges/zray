@@ -45,7 +45,7 @@ export default function (in: Input): Output {
         id: in.operand
     })
 
-    const external = ext != null
+    const external = ext.isNotNull
     const input_index: u64 = input
 
     const eligible_input =
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
     const operand_row: u64 = in.operand
     const operand_symbol = in.expressions.lhs[operand_row]
     const operand_sym_idx: u64 = operand_symbol
-    const borrow_self = in.caller_borrow_input && operand_symbol == 0
+    const borrow_self = in.caller_borrow_input && operand_symbol.isZero
     const borrow_len = in.caller_borrowed_symbols.length
 
     const borrow_alias =
@@ -112,7 +112,7 @@ export default function (in: Input): Output {
             argument_kind: expression.kind,
             stores: in.store.mapping.length,
             expand_tuple:
-                ext != null &&
+                ext.isNotNull &&
                 signatures.external.tuples[ext]
         },
         operand_type: expression.type_id,

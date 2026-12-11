@@ -104,7 +104,7 @@ export default function decodeValue(in: Input): Output {
             while: cur => cur.index < count,
             next: cur => {
                 const st_sep = match {
-                    cur.index > 0 => expectByte({
+                    cur.index.isPositive => expectByte({
                         state: cur.state,
                         byte: byte_comma
                     }),
@@ -130,7 +130,7 @@ export default function decodeValue(in: Input): Output {
                 })
 
                 cur.state = elem.state
-                cur.values = cur.values.push(elem.value)[0]
+                cur.values = cur.values.push(elem.value).value
                 cur.index += 1
             },
             return: cur => cur

@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import binding from "@/ast/context/binding"
 import field from "@/ast/context/field"
@@ -48,7 +46,7 @@ export default function (in: Input): Output {
     const self_len = field({
         state: kh.state.context,
         target: in.symbols.self_id,
-        name: bytes.fromText("len")
+        name: "len".bytes
     })
 
     const len_zero = binary({
@@ -123,7 +121,7 @@ export default function (in: Input): Output {
     const mask_fld = field({
         state: h2_call.state.context,
         target: in.symbols.self_id,
-        name: bytes.fromText("bucket_mask")
+        name: "bucket_mask".bytes
     })
 
     const bcount_val = binary({
@@ -152,25 +150,25 @@ export default function (in: Input): Output {
 
     const tag_bind = binding({
         state: s5.context,
-        name: bytes.fromText("tag"),
+        name: "tag".bytes,
         value: h2_call.id
     })
 
     const mask_bind = binding({
         state: tag_bind,
-        name: bytes.fromText("mask"),
+        name: "mask".bytes,
         value: mask_fld.id
     })
 
     const bcount_bind = binding({
         state: mask_bind,
-        name: bytes.fromText("bcount"),
+        name: "bcount".bytes,
         value: bcount_val.id
     })
 
     const idx_var = variable({
         state: bcount_bind,
-        name: bytes.fromText("idx"),
+        name: "idx".bytes,
         type_expr: in.symbols.u32_prim,
         value: init_idx.id
     })

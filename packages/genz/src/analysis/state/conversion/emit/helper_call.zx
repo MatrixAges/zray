@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import { convert_name } from "@/analysis/growth/const"
 import runtimeRef from "@/analysis/runtime/ref"
 import binding from "@/ast/body/binding"
@@ -45,7 +43,7 @@ export default function (in: Input): Output {
     }
 
     const is_ident =
-        published != null &&
+        published.isNotNull &&
         published.tags[in.value] == ExpressionsKind.Identifier
 
     const name = fresh({

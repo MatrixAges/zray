@@ -19,7 +19,7 @@ export default function (in: Input): Output {
     }
 
     const grow = in.entries.length * 2 > in.buckets.length
-    const capacity = in.buckets.length == 0 ? initial_buckets : in.buckets.length * 2
+    const capacity = in.buckets.isEmpty ? initial_buckets : in.buckets.length * 2
     const empty: u32[] = []
 
     const buckets = match {
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
         }, {
             while: current => current.values.length < current.capacity,
             next: current => { current.values =
-                current.values.push(max_u32)[0] },
+                current.values.push(max_u32).value },
             return: state => state.values
         }),
         _ => in.buckets

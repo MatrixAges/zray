@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import { invalid_utf8_boundary } from "core/error_effects/const"
 
 import binary from "@/ast/context/binary"
@@ -38,7 +37,7 @@ export default function (in: Input): Output {
 
     const failed = failure({
         context: invalid.state,
-        name: bytes.fromText(invalid_utf8_boundary)
+        name: invalid_utf8_boundary.bytes
     })
 
     const selected = branch({

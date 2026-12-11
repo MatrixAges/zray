@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import address from "@/ast/context/address"
 import binding from "@/ast/context/binding"
 import call from "@/ast/context/call"
@@ -34,7 +32,7 @@ export default function (in: Input): Output {
 
     const opt_p_id = identifier({
         state: in.state.context,
-        name: bytes.fromText("opt_tag")
+        name: "opt_tag".bytes
     })
 
     const opt_p_addr = address({
@@ -58,7 +56,7 @@ export default function (in: Input): Output {
 
     const inner_v = identifier({
         state: upd_opt_some.state,
-        name: bytes.fromText("inner_v")
+        name: "inner_v".bytes
     })
 
     const call_inner = callId({
@@ -78,7 +76,7 @@ export default function (in: Input): Output {
 
     const os1 = binding({
         state: call_inner.state.context,
-        name: bytes.fromText("opt_tag"),
+        name: "opt_tag".bytes,
         type_expr: syms.u8_prim,
         value: syms.one
     })
@@ -118,7 +116,7 @@ export default function (in: Input): Output {
 
     const on1 = binding({
         state: s_opt_none_pre.context,
-        name: bytes.fromText("opt_tag"),
+        name: "opt_tag".bytes,
         type_expr: syms.u8_prim,
         value: syms.zero
     })
@@ -144,7 +142,7 @@ export default function (in: Input): Output {
         yes_count: opt_some_count,
         no_start: opt_none_start,
         no_count: opt_none_count,
-        capture: bytes.fromText("inner_v")
+        capture: "inner_v".bytes
     })
 
     const opt_res = result({

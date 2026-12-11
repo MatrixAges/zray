@@ -28,12 +28,12 @@ export default function (in: Input): Output {
                 digest
             })
 
-            if (found.bucket != null) {
+            if (found.bucket.isNotNull) {
                 state.buckets[found.bucket] = found.row + 1
-                state.added = state.added.push(digest)[0]
+                state.added = state.added.push(digest).value
             }
 
-            state.placements = state.placements.push(found)[0]
+            state.placements = state.placements.push(found).value
             state.next += 1
         },
         return: state => state.placements

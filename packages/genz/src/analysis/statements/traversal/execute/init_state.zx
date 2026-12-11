@@ -46,14 +46,14 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.plan.depth,
         next: state => {
-            state.scope_writes = state.scope_writes.push(empty_writes)[0]
-            state.scope_counts = state.scope_counts.push(zero_u32)[0]
-            state.scope_firsts = state.scope_firsts.push(zero_u32)[0]
-            state.scope_conditions = state.scope_conditions.push(zero_u32)[0]
-            state.scope_yes_starts = state.scope_yes_starts.push(zero_u32)[0]
-            state.scope_yes_counts = state.scope_yes_counts.push(zero_u32)[0]
-            state.scope_routes = state.scope_routes.push(empty_u8)[0]
-            state.scope_checkpoints = state.scope_checkpoints.push(checkpoint)[0]
+            state.scope_writes = state.scope_writes.push(empty_writes).value
+            state.scope_counts = state.scope_counts.push(zero_u32).value
+            state.scope_firsts = state.scope_firsts.push(zero_u32).value
+            state.scope_conditions = state.scope_conditions.push(zero_u32).value
+            state.scope_yes_starts = state.scope_yes_starts.push(zero_u32).value
+            state.scope_yes_counts = state.scope_yes_counts.push(zero_u32).value
+            state.scope_routes = state.scope_routes.push(empty_u8).value
+            state.scope_checkpoints = state.scope_checkpoints.push(checkpoint).value
             state.index += 1
         },
         return: state => state
@@ -74,17 +74,17 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.plan.selection_depth,
         next: state => {
-            state.selection_payloads = state.selection_payloads.push(zero_u32)[0]
-            state.selection_subjects = state.selection_subjects.push(zero_u32)[0]
-            state.selection_counts = state.selection_counts.push(zero_u32)[0]
+            state.selection_payloads = state.selection_payloads.push(zero_u32).value
+            state.selection_subjects = state.selection_subjects.push(zero_u32).value
+            state.selection_counts = state.selection_counts.push(zero_u32).value
             state.selection_comparisons =
-                state.selection_comparisons.push(zero_u32)[0]
-            state.selection_selected = state.selection_selected.push(false)[0]
-            state.selection_fallbacks = state.selection_fallbacks.push(no_fallback)[0]
-            state.selection_names = state.selection_names.push(empty_u8)[0]
-            state.selection_values = state.selection_values.push(zero_u32)[0]
-            state.selection_references = state.selection_references.push(zero_u32)[0]
-            state.selection_cases = state.selection_cases.push(no_cases)[0]
+                state.selection_comparisons.push(zero_u32).value
+            state.selection_selected = state.selection_selected.push(false).value
+            state.selection_fallbacks = state.selection_fallbacks.push(no_fallback).value
+            state.selection_names = state.selection_names.push(empty_u8).value
+            state.selection_values = state.selection_values.push(zero_u32).value
+            state.selection_references = state.selection_references.push(zero_u32).value
+            state.selection_cases = state.selection_cases.push(no_cases).value
             state.index += 1
         },
         return: state => state
@@ -116,7 +116,7 @@ export default function (in: Input): Output {
         state,
         index: 0,
         child: 0,
-        running: in.plan.actions.length != 0,
+        running: in.plan.actions.isNotEmpty,
         waiting: false
     }
 }

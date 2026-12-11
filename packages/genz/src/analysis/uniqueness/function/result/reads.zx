@@ -40,10 +40,10 @@ export default function (in: Input): Output {
                 _ => output_demand_table
             }
 
-            state.kinds = state.kinds.push(kind)[0]
-            state.functions = state.functions.push(row.function_index)[0]
-            state.slots = state.slots.push(row.slot)[0]
-            state.values = state.values.push(encode(row.value))[0]
+            state.kinds = state.kinds.push(kind).value
+            state.functions = state.functions.push(row.function_index).value
+            state.slots = state.slots.push(row.slot).value
+            state.values = state.values.push(encode(row.value)).value
             state.index += 1
         },
         return: state => state.omit("index")

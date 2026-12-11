@@ -17,8 +17,8 @@ export default function (in: Input): Output {
         next: state => {
             const batch = in[state.position]
 
-            state.visits = state.visits.concat(batch.visits)[0]
-            state.rows = state.rows.concat(batch.rows)[0]
+            state.visits = state.visits.concat(batch.visits).value
+            state.rows = state.rows.concat(batch.rows).value
             state.position += 1
         },
         return: state => state.omit("position")

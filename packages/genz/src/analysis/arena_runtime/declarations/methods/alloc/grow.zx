@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import assignment from "@/ast/context/assignment"
 import binding from "@/ast/context/binding"
 import result from "@/ast/context/result"
@@ -63,42 +61,42 @@ export default function (in: Input): Output {
 
     const g0 = binding({
         state: sp.state.context,
-        name: bytes.fromText("prev_size"),
+        name: "prev_size".bytes,
         type_expr: sym.usize_prim,
         value: ge.prev_expr
     })
 
     const g1 = binding({
         state: g0,
-        name: bytes.fromText("needed"),
+        name: "needed".bytes,
         type_expr: sym.usize_prim,
         value: ge.needed_expr
     })
 
     const g2 = binding({
         state: g1,
-        name: bytes.fromText("grown"),
+        name: "grown".bytes,
         type_expr: sym.usize_prim,
         value: ge.grown_expr
     })
 
     const g3 = binding({
         state: g2,
-        name: bytes.fromText("size"),
+        name: "size".bytes,
         type_expr: sym.usize_prim,
         value: ge.size_expr
     })
 
     const g4 = binding({
         state: g3,
-        name: bytes.fromText("total"),
+        name: "total".bytes,
         type_expr: sym.usize_prim,
         value: ge.total_expr
     })
 
     const g5 = binding({
         state: g4,
-        name: bytes.fromText("maybe_mem"),
+        name: "maybe_mem".bytes,
         type_expr: sym.opt_u8_many_ptr,
         value: ge.raw_alloc
     })
@@ -120,14 +118,14 @@ export default function (in: Input): Output {
 
     const l0 = binding({
         state: s_after_oom.context,
-        name: bytes.fromText("mem"),
+        name: "mem".bytes,
         type_expr: sym.u8_many_ptr,
         value: le.unwrap_mem
     })
 
     const l1 = binding({
         state: l0,
-        name: bytes.fromText("chunk"),
+        name: "chunk".bytes,
         type_expr: sym.chunk_ptr,
         value: le.ptr_cast_chunk
     })
@@ -155,14 +153,14 @@ export default function (in: Input): Output {
 
     const f0 = binding({
         state: s_linked.context,
-        name: bytes.fromText("aligned_addr"),
+        name: "aligned_addr".bytes,
         type_expr: sym.usize_prim,
         value: le.fwd_call
     })
 
     const f1 = binding({
         state: f0,
-        name: bytes.fromText("offset"),
+        name: "offset".bytes,
         type_expr: sym.usize_prim,
         value: le.off_expr
     })

@@ -11,7 +11,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    if (in.scc_nodes.length == 0) {
+    if (in.scc_nodes.isEmpty) {
         return {
             order: [],
             ends: []
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.i < num_layers,
         next: s => {
-            s.out = s.out.push(0)[0]
+            s.out = s.out.push(0).value
             s.i += 1
         },
         return: s => s.out
@@ -51,8 +51,8 @@ export default function (in: Input): Output {
         return: s => s.counts
     })
 
-    const starts: u64[] = counted.map(count => 0)[0]
-    const ends: u64[] = counted.map(count => 0)[0]
+    const starts: u64[] = counted.map(count => 0).value
+    const ends: u64[] = counted.map(count => 0).value
 
     const prefixed = loop({
         d: 0,
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const empty_order: u64[] = in.scc_nodes.map(node => 0)[0]
+    const empty_order: u64[] = in.scc_nodes.map(node => 0).value
 
     const filled = loop({
         i: 0,

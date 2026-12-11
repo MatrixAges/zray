@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import { arena_allocator_name, heap_name } from "@/analysis/store/storage/const"
 import call from "@/ast/context/call"
 import identifier from "@/ast/context/identifier"
@@ -65,14 +63,14 @@ export default function (in: Input): Output {
 
     const bound = binding({
         state: in.statements,
-        name: bytes.fromText(body_arena_name),
+        name: body_arena_name.bytes,
         value: created.id,
         mutable: true
     })
 
     const arena = identifier({
         state: created.state,
-        name: bytes.fromText(body_arena_name)
+        name: body_arena_name.bytes
     })
 
     const cleanup = method({
@@ -99,7 +97,7 @@ export default function (in: Input): Output {
             kind: S.DeferExpression,
             offset: in.deferred.length
         }),
-        deferred: in.deferred.push(cleanup.id)[0],
+        deferred: in.deferred.push(cleanup.id).value,
         input_arena: selected.id
     }
 }

@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import assignment from "@/ast/context/assignment"
 import binary from "@/ast/context/binary"
 import field from "@/ast/context/field"
@@ -39,7 +37,7 @@ export default function (in: Input): Output {
 
     const arr_idx = identifier({
         state: in.state.context,
-        name: bytes.fromText("arr_i")
+        name: "arr_i".bytes
     })
 
     const a_elem = subscript({
@@ -135,7 +133,7 @@ export default function (in: Input): Output {
     const a_len = field({
         state: s_al.context,
         target: in.a_id,
-        name: bytes.fromText("len")
+        name: "len".bytes
     })
 
     const arr_cond = binary({
@@ -155,7 +153,7 @@ export default function (in: Input): Output {
 
     const ay1 = variable({
         state: s_ay_pre.context,
-        name: bytes.fromText("arr_i"),
+        name: "arr_i".bytes,
         type_expr: syms.usize_prim,
         value: syms.zero
     })

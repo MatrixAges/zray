@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import boolean from "@/ast/context/boolean"
 import field from "@/ast/context/field"
@@ -154,7 +152,7 @@ export default function (in: Input): Output {
     const len = field({
         state: true_lit.state,
         target: st_open.source.src,
-        name: bytes.fromText(len_name)
+        name: len_name.bytes
     })
 
     const zero = integer({
@@ -210,9 +208,7 @@ export default function (in: Input): Output {
         while: cur => cur.idx < in.count,
         next: cur => {
             const fname =
-                bytes.fromText(
-                    cur.state.source.types.field_names[in.first + cur.idx]
-                )
+                cur.state.source.types.field_names[in.first + cur.idx].bytes
             const nv = fresh({
                 state: cur.state,
                 prefix: var_prefix
@@ -253,9 +249,9 @@ export default function (in: Input): Output {
                 context: sid.state,
                 statements: bs
             }
-            cur.val_ids = cur.val_ids.push(vid.id)[0]
-            cur.seen_ids = cur.seen_ids.push(sid.id)[0]
-            cur.field_type_exprs = cur.field_type_exprs.push(ft.id)[0]
+            cur.val_ids = cur.val_ids.push(vid.id).value
+            cur.seen_ids = cur.seen_ids.push(sid.id).value
+            cur.field_type_exprs = cur.field_type_exprs.push(ft.id).value
             cur.idx += 1
         },
         return: cur => cur
@@ -349,7 +345,7 @@ export default function (in: Input): Output {
         state: after_colon.statements,
         name: n_mat.name,
         value: false_lit.id,
-        mutable: in.count > 0
+        mutable: in.count.isPositive
     })
 
     return {

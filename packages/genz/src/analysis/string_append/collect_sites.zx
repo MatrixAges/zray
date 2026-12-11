@@ -47,7 +47,7 @@ export default function (in: Input): Output {
     const plan = in.fused
 
     const fused_matches = match {
-        plan != null => plan.matches,
+        plan.isNotNull => plan.matches,
         _ => empty_matches
     }
 
@@ -131,7 +131,7 @@ export default function (in: Input): Output {
                                             in.types.field_names[field_base + f_idx],
                                         state_symbol: state_sym,
                                         fused
-                                    })[0]
+                                    }).value
                                 }
                             }
                         }
@@ -142,8 +142,8 @@ export default function (in: Input): Output {
                 })
             }
 
-            if (sym != null) {
-                state.chain_syms = state.chain_syms.push(sym)[0]
+            if (sym.isNotNull) {
+                state.chain_syms = state.chain_syms.push(sym).value
             }
 
             state.b_idx += 1

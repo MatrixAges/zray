@@ -8,7 +8,7 @@ export type Input = Outcome
 export type Output = Dispatch
 
 export default function (in: Input): Output {
-    if (in.started != null) {
+    if (in.started.isNotNull) {
         return {
             uses_context: false,
             uses_io: false,
@@ -16,12 +16,12 @@ export default function (in: Input): Output {
             task_started: {
                 expression: in.started.expression,
                 span: in.started.span,
-                captures: in.captures ?? []
+                captures: in.captures.orEmpty
             }
         }
     }
 
-    if (in.prepared != null) {
+    if (in.prepared.isNotNull) {
         return {
             uses_context: false,
             uses_io: false,

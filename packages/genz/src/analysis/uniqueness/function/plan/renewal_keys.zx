@@ -46,7 +46,7 @@ export default function (in: Input): Output {
                     _ => decodeOptional(expressions.extra[lhs + 3])
                 }
 
-                if (initial != null) {
+                if (initial.isNotNull) {
                     const result = query({
                         context: source.context,
                         state: {
@@ -74,10 +74,10 @@ export default function (in: Input): Output {
                         const key = node * sort_owner_stride +
                             (own_value ? slot_stride : 0) + slot
 
-                        state.keys = state.keys.push(key)[0]
+                        state.keys = state.keys.push(key).value
 
                         if (!own_value && !want.headered) {
-                            state.writable = state.writable.push(key)[0]
+                            state.writable = state.writable.push(key).value
                         }
                     }
                 }
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
 
     return {
         working: selected.working,
-        keys: selected.keys.sort()[0],
-        writable: selected.writable.sort()[0]
+        keys: selected.keys.sort().value,
+        writable: selected.writable.sort().value
     }
 }

@@ -4,10 +4,22 @@ import word from "./word"
 import type { Key, State as Output } from "./model"
 
 export type Input =
-    [Key.Pick("identity", "index", "kind"), u8[], u8[], u8[], u8[]?]
+    [
+        Key.Pick("identity", "index", "kind"),
+        u8[],
+        u8[],
+        u8[],
+        u8[]?
+    ]
 
 export default function (in: Input): Output {
-    const [key, summary, normalized, renewed, demand] = in
+    const [
+        key,
+        summary,
+        normalized,
+        renewed,
+        demand
+    ] = in
 
     return {
         identity: key.identity,
@@ -15,7 +27,7 @@ export default function (in: Input): Output {
         summary,
         normalized,
         renewed,
-        demand: demand ?? [],
+        demand: demand.orEmpty,
         suffix: tag(key.kind)
     }
 }

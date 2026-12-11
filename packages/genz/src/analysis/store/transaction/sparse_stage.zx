@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import field from "@/ast/context/field"
@@ -54,11 +53,11 @@ export default function (in: Input): Output {
         next: work => {
             const write = prepared.writes[work.index]
             const names = [
-                bytes.fromText("items"),
-                bytes.fromText("index"),
-                bytes.fromText("value"),
-                bytes.fromText("slot"),
-                bytes.fromText("capacity")
+                "items".bytes,
+                "index".bytes,
+                "value".bytes,
+                "slot".bytes,
+                "capacity".bytes
             ]
 
             const edit = object({
@@ -81,7 +80,7 @@ export default function (in: Input): Output {
             })
 
             work.context = edit.state
-            work.edits = work.edits.push(edit.id)[0]
+            work.edits = work.edits.push(edit.id).value
             work.index += 1
         }
     })

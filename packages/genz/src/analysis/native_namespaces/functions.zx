@@ -26,7 +26,7 @@ export default function (in: Input): Output {
                 source: current.source,
                 key: previous.key,
                 names: previous.names,
-                claimed: previous.claimed.map(item => item)[0],
+                claimed: previous.claimed.map(item => item).value,
                 functions: previous.functions,
                 index: 0
             }, {
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
                     const ext =
                         functions.source.functions.externals[functions.index]
 
-                    if (ext != null && key({
+                    if (ext.isNotNull && key({
                         modules: functions.source.modules,
                         index: functions.source.functions.external
                             .modules[ext]
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
                         if (!functions.claimed[slot]) {
                             functions.claimed[slot] = true
                             functions.functions =
-                                functions.functions.push(functions.index)[0]
+                                functions.functions.push(functions.index).value
                         }
                     }
 
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
                 ...previous,
                 claimed: selected.claimed,
                 functions: selected.functions
-            })[0]
+            }).value
             current.index += 1
         }
     })

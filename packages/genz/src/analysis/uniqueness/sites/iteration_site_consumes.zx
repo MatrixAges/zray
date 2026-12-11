@@ -39,7 +39,7 @@ export default function (in: Input): Output {
         integers.narrow(in.slot) + sites.delta[in.site]
 
     if (role == Role.argument) {
-        if (slot_signed < 0) {
+        if (slot_signed.isNegative) {
             return true
         }
 
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
 
         const out_of_bounds = (
             - base == max_u32
-            - or slot_signed < 0
+            - or slot_signed.isNegative
             - or slot_signed >= limit
         )
 

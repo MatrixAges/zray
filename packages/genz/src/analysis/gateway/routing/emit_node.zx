@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import field from "@/ast/context/field"
 import integer from "@/ast/context/integer"
@@ -30,7 +28,7 @@ export default function emitNode(in: Input): Output {
     const zero_id: u32 = 0
 
     const cond = match {
-        prefix.length > 0 => prefixCondition({
+        prefix.isNotEmpty => prefixCondition({
             state: in.state,
             offset: in.offset,
             prefix
@@ -42,7 +40,7 @@ export default function emitNode(in: Input): Output {
     }
 
     const outer = match {
-        prefix.length > 0 => open(cond.state.statements),
+        prefix.isNotEmpty => open(cond.state.statements),
         _ => ({
             state: cond.state.statements,
             parent_tags: [],
@@ -56,7 +54,7 @@ export default function emitNode(in: Input): Output {
     }
 
     const after_term = match {
-        terminal != null => emitTerminal({
+        terminal.isNotNull => emitTerminal({
             state: body_start,
             route_index: terminal,
             next_off
@@ -69,7 +67,7 @@ export default function emitNode(in: Input): Output {
         done: false
     }, {
         while: current =>
-            !current.done && !current.state.invalid_route && children.length > 0,
+            !current.done && !current.state.invalid_route && children.isNotEmpty,
         next: current => {
             const child_scope = open(current.state.statements)
 
@@ -97,7 +95,7 @@ export default function emitNode(in: Input): Output {
             const path_len = field({
                 state: after_children.context,
                 target: after_children.symbols.path,
-                name: bytes.fromText(length_name)
+                name: length_name.bytes
             })
 
             const min_len = integer({
@@ -128,7 +126,7 @@ export default function emitNode(in: Input): Output {
         return: current => current.state
     })
 
-    if (prefix.length == 0) {
+    if (prefix.isEmpty) {
         return after_body
     }
 

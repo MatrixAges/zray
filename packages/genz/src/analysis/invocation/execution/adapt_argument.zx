@@ -19,12 +19,12 @@ export default function (in: Input): Output {
     const tuple = request.tuple
 
     const value: StateConversion = match {
-        borrowed != null => ({
+        borrowed.isNotNull => ({
             root: borrowed.root,
             parts: copy(borrowed.parts),
             last: borrowed.last
         }),
-        tuple != null => {
+        tuple.isNotNull => {
             root: emitCast({
                 writer,
                 layout: tuple,
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
     const last_in = value.last
 
     const adapted: StateConversion = match {
-        request.adapt != null => convertStateValue(
+        request.adapt.isNotNull => convertStateValue(
             writer,
             request.input_type,
             root_in,
@@ -61,8 +61,8 @@ export default function (in: Input): Output {
     }
 
     const parts = match {
-        request.adapt != null =>
-            parts_in.push(last_in)[0].concat(adapted.parts)[0],
+        request.adapt.isNotNull =>
+            parts_in.push(last_in).value.concat(adapted.parts).value,
         _ => parts_in
     }
 
@@ -78,9 +78,9 @@ export default function (in: Input): Output {
     }
 
     const base: StateConversion = match {
-        clipped != null => {
+        clipped.isNotNull => {
             root: clipped.root,
-            parts: parts.push(adapted.last)[0].push(clipped.binding)[0],
+            parts: parts.push(adapted.last).value.push(clipped.binding).value,
             last: clipped.body
         },
         _ => {
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
 
         return {
             root: bound.root,
-            parts: base.parts.push(base.last)[0],
+            parts: base.parts.push(base.last).value,
             last: bound.last
         }
     }

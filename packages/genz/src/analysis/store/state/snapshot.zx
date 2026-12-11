@@ -7,7 +7,7 @@ export default function (in: Input): Output {
     const snapshot = in.snapshot
     const declarations = snapshot.declarations
     const roots = snapshot.roots
-    const all = roots.length == 0
+    const all = roots.isEmpty
     const length = integers.narrow(declarations.tags.length)
 
     const selected = loop({
@@ -19,8 +19,8 @@ export default function (in: Input): Output {
         next: current => {
             const root: u64 = roots[current.index]
 
-            current.tags = current.tags.push(declarations.tags[root])[0]
-            current.offsets = current.offsets.push(declarations.offsets[root])[0]
+            current.tags = current.tags.push(declarations.tags[root]).value
+            current.offsets = current.offsets.push(declarations.offsets[root]).value
             current.index += 1
         },
         return: current => current.omit("index")

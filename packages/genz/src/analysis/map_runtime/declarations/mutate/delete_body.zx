@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import assignment from "@/ast/context/assignment"
 import binding from "@/ast/context/binding"
 import result from "@/ast/context/result"
@@ -46,19 +44,19 @@ export default function (in: Input): Output {
 
     const s1 = binding({
         state: exprs.state.context,
-        name: bytes.fromText("found_bucket"),
+        name: "found_bucket".bytes,
         value: exprs.found_cond
     })
 
     const s2 = binding({
         state: s1,
-        name: bytes.fromText("del_slot"),
+        name: "del_slot".bytes,
         value: exprs.del_slot_expr
     })
 
     const s3 = binding({
         state: s2,
-        name: bytes.fromText("prev"),
+        name: "prev".bytes,
         type_expr: env.opt_v,
         value: exprs.prev_expr
     })
@@ -77,14 +75,14 @@ export default function (in: Input): Output {
 
     const s5 = binding({
         state: s4.context,
-        name: bytes.fromText("bcount"),
+        name: "bcount".bytes,
         type_expr: symbols.u32_prim,
         value: exprs.bcount_expr
     })
 
     const s6 = variable({
         state: s5,
-        name: bytes.fromText("res"),
+        name: "res".bytes,
         type_expr: symbols.this_type,
         value: ids.undef_val
     })
@@ -103,14 +101,14 @@ export default function (in: Input): Output {
 
     const s8 = variable({
         state: s7.context,
-        name: bytes.fromText("hole"),
+        name: "hole".bytes,
         type_expr: symbols.u32_prim,
         value: ids.found_id
     })
 
     const s9 = variable({
         state: s8,
-        name: bytes.fromText("cur"),
+        name: "cur".bytes,
         type_expr: symbols.u32_prim,
         value: exprs.init_cur
     })
@@ -133,7 +131,7 @@ export default function (in: Input): Output {
 
     const s12 = variable({
         state: s11,
-        name: bytes.fromText("ei"),
+        name: "ei".bytes,
         type_expr: symbols.u32_prim,
         value: ids.del_slot_id
     })
@@ -156,7 +154,7 @@ export default function (in: Input): Output {
 
     const s15 = variable({
         state: s14,
-        name: bytes.fromText("bi"),
+        name: "bi".bytes,
         type_expr: symbols.u32_prim,
         value: symbols.zero
     })

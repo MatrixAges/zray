@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import checked from "@/ast/context/checked"
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
@@ -18,21 +16,21 @@ export default function (in: Input): Output {
     const claim = field({
         state: state.context,
         target: state.self,
-        name: bytes.fromText(claim_field)
+        name: claim_field.bytes
     })
 
     const edits = identifier({
         state: claim.state,
-        name: bytes.fromText(prepared_name)
+        name: prepared_name.bytes
     })
 
     const count = field({
         state: edits.state,
         target: edits.id,
-        name: bytes.fromText("len")
+        name: "len".bytes
     })
 
-    const capture = bytes.fromText("zx_claim")
+    const capture = "zx_claim".bytes
 
     const active = identifier({
         state: count.state,

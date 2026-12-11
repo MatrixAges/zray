@@ -89,7 +89,7 @@ export default function (in: Input): Output {
     const stats_bytes = field({
         state: added_bytes.state,
         target: in.stats,
-        name: bytes.fromText("bytes")
+        name: "bytes".bytes
     })
 
     const next_bytes = binary({
@@ -102,19 +102,19 @@ export default function (in: Input): Output {
     const new_entries_ptr = field({
         state: next_bytes.state,
         target: in.new_entries,
-        name: bytes.fromText("ptr")
+        name: "ptr".bytes
     })
 
     const new_ctrl_ptr = field({
         state: new_entries_ptr.state,
         target: in.new_ctrl,
-        name: bytes.fromText("ptr")
+        name: "ptr".bytes
     })
 
     const new_slots_ptr = field({
         state: new_ctrl_ptr.state,
         target: in.new_slots,
-        name: bytes.fromText("ptr")
+        name: "ptr".bytes
     })
 
     const s1 = {

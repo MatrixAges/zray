@@ -18,8 +18,8 @@ export type Output = {
 export default function (in: Input): Output {
     const { types, counts } = in
 
-    const pure_value = types.kinds.map(code => false)[0]
-    const nested_collection = types.kinds.map(code => true)[0]
+    const pure_value = types.kinds.map(code => false).value
+    const nested_collection = types.kinds.map(code => true).value
 
     return loop({
         types,
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
             } else if (target == Kind.List) {
                 state.pure_value[index] = state.pure_value[first]
                 state.nested_collection[index] =
-                    state.counts[first] != 0 || state.nested_collection[first]
+                    state.counts[first].isNotZero || state.nested_collection[first]
             } else if (target == Kind.Object || target == Kind.Tuple) {
                 const children = returnOnlyChildren({
                     pure_value: state.pure_value,

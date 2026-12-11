@@ -77,7 +77,7 @@ export default function (in: Input): Output {
     const counted = cost({
         state: {
             ...state,
-            stack: state.stack.pop()[0],
+            stack: state.stack.pop().value,
             tables: {
                 ...state.tables,
                 symbols: symbol.table,
@@ -106,6 +106,6 @@ export default function (in: Input): Output {
 
     return {
         ...counted,
-        frames: counted.frames.push(header)[0]
+        frames: counted.frames.push(header).value
     }
 }

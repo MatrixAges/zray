@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import identifier from "@/ast/context/identifier"
 
 import type { State } from "../../model"
@@ -28,72 +26,72 @@ export type Output = {
 export default function (in: Input): Output {
     const ctx_id = identifier({
         state: in.context,
-        name: bytes.fromText("context")
+        name: "context".bytes
     })
 
     const mem_id = identifier({
         state: ctx_id.state,
-        name: bytes.fromText("memory")
+        name: "memory".bytes
     })
 
     const align_id = identifier({
         state: mem_id.state,
-        name: bytes.fromText("alignment")
+        name: "alignment".bytes
     })
 
     const new_len_id = identifier({
         state: align_id.state,
-        name: bytes.fromText("new_len")
+        name: "new_len".bytes
     })
 
     const ret_addr_id = identifier({
         state: new_len_id.state,
-        name: bytes.fromText("ret_addr")
+        name: "ret_addr".bytes
     })
 
     const hdr_id = identifier({
         state: ret_addr_id.state,
-        name: bytes.fromText("header")
+        name: "header".bytes
     })
 
     const chunk_id = identifier({
         state: hdr_id.state,
-        name: bytes.fromText("chunk")
+        name: "chunk".bytes
     })
 
     const raw_id = identifier({
         state: chunk_id.state,
-        name: bytes.fromText("raw")
+        name: "raw".bytes
     })
 
     const base_id = identifier({
         state: raw_id.state,
-        name: bytes.fromText("base_addr")
+        name: "base_addr".bytes
     })
 
     const start_id = identifier({
         state: base_id.state,
-        name: bytes.fromText("start")
+        name: "start".bytes
     })
 
     const req_id = identifier({
         state: start_id.state,
-        name: bytes.fromText("required")
+        name: "required".bytes
     })
 
     const grown_id = identifier({
         state: req_id.state,
-        name: bytes.fromText("grown")
+        name: "grown".bytes
     })
 
     const target_id = identifier({
         state: grown_id.state,
-        name: bytes.fromText("target")
+        name: "target".bytes
     })
 
     const align16_id = identifier({
         state: target_id.state,
-        name: bytes.fromText("align16")
+        name: "align16".bytes
     })
 
     return {

@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import text from "@/ast/context/text"
 import breakValue from "@/ast/statements/builder/break_value"
 import { ExpressionsKind as K } from "@/printer/model/expressions"
@@ -17,7 +15,7 @@ export default function (in: Input): Output {
     const failure = text({
         state: in.state.context,
         kind: K.ErrorValue,
-        value: bytes.fromText(in.error)
+        value: in.error.bytes
     })
 
     const exited = breakValue({

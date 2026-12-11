@@ -30,7 +30,7 @@ export default function (in: Input): Output {
     const type_expr = object ? tree.object_type_expr[row] : null
 
     const object_type: Frame = match {
-        type_expr == null => {
+        type_expr.isNull => {
             ...frame,
             token: Token.Dot
         },
@@ -96,14 +96,14 @@ export default function (in: Input): Output {
                 current.frames = current.frames.push({
                     ...current.frame,
                     action: Action.Indent
-                })[0]
+                }).value
             }
 
             current.frames = current.frames.push({
                 ...current.frame,
                 action: current.object ? Action.ObjectField : Action.Field,
                 id: current.first + current.index
-            })[0]
+            }).value
             current.index += 1
         }
     })
@@ -135,12 +135,12 @@ export default function (in: Input): Output {
             current.frames = current.frames.push({
                 ...current.frame,
                 action: Action.Indent
-            })[0]
+            }).value
             current.frames = current.frames.push({
                 ...current.frame,
                 action: Action.Declaration,
                 id: current.first + current.index
-            })[0]
+            }).value
             current.index += 1
         }
     })
@@ -149,7 +149,7 @@ export default function (in: Input): Output {
         object => declarations.frames.push({
             ...frame,
             token: Token.ObjectClose
-        })[0],
+        }).value,
         _ => declarations.frames.concat([
             {
                 ...frame,
@@ -163,6 +163,6 @@ export default function (in: Input): Output {
                 ...frame,
                 token: Token.BraceClose
             }
-        ])[0]
+        ]).value
     }
 }

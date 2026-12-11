@@ -8,9 +8,9 @@ export type Input = u64[]
 export type Output = u64[]
 
 export default function (in: Input): Output {
-    const capacity = in.length == 0 ? initial_capacity : in.length * 2
+    const capacity = in.isEmpty ? initial_capacity : in.length * 2
 
-    const keys: u64[] = bytes.repeat(capacity, 0).map(byte => empty_key)[0]
+    const keys: u64[] = bytes.repeat(capacity, 0).map(byte => empty_key).value
 
     return loop({
         keys,

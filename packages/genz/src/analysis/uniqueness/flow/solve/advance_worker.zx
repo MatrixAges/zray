@@ -6,12 +6,12 @@ export default function (in: Input): Output {
     const [work, visit] = in
 
     const position = work.position + 1
-    const record = visit.rows.changed || visit.rows.hit || visit.memo != null
+    const record = visit.rows.changed || visit.rows.hit || visit.memo.isNotNull
 
     return {
         ...work,
         position,
         running: position < work.end,
-        visits: record ? work.visits.push(visit)[0] : work.visits
+        visits: record ? work.visits.push(visit).value : work.visits
     }
 }

@@ -61,18 +61,18 @@ export default function (in: Input): Output {
 
         const in_place = match op {
             CollectionKind.Push =>
-                integers.andBits(in.raw_flags, frontier_flag) != 0 ||
-                integers.andBits(in.raw_flags, buffered_flag) != 0,
+                integers.andBits(in.raw_flags, frontier_flag).isNotZero ||
+                integers.andBits(in.raw_flags, buffered_flag).isNotZero,
             CollectionKind.Append =>
-                integers.andBits(in.raw_flags, frontier_flag) != 0 ||
-                integers.andBits(in.raw_flags, buffered_flag) != 0,
+                integers.andBits(in.raw_flags, frontier_flag).isNotZero ||
+                integers.andBits(in.raw_flags, buffered_flag).isNotZero,
             CollectionKind.Concat =>
-                integers.andBits(in.raw_flags, frontier_flag) != 0 ||
-                integers.andBits(in.raw_flags, buffered_flag) != 0,
+                integers.andBits(in.raw_flags, frontier_flag).isNotZero ||
+                integers.andBits(in.raw_flags, buffered_flag).isNotZero,
             CollectionKind.Pop =>
-                integers.andBits(in.raw_flags, retract_flag) != 0 ||
-                integers.andBits(in.raw_flags, buffered_flag) != 0,
-            _ => integers.andBits(in.raw_flags, in_place_flag) != 0
+                integers.andBits(in.raw_flags, retract_flag).isNotZero ||
+                integers.andBits(in.raw_flags, buffered_flag).isNotZero,
+            _ => integers.andBits(in.raw_flags, in_place_flag).isNotZero
         }
 
         const warn_kind = match op {
@@ -99,8 +99,8 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.ListUpdate) {
         const in_place =
-            integers.andBits(in.raw_flags, in_place_flag) != 0 ||
-            integers.andBits(in.raw_flags, buffered_flag) != 0
+            integers.andBits(in.raw_flags, in_place_flag).isNotZero ||
+            integers.andBits(in.raw_flags, buffered_flag).isNotZero
 
         return {
             matched: true,
@@ -126,7 +126,7 @@ export default function (in: Input): Output {
                 matched: true,
                 warn_kind: is_filter ? WarningKind.ListFilter : WarningKind.ListMap,
                 target,
-                in_place: integers.andBits(in.raw_flags, in_place_flag) != 0
+                in_place: integers.andBits(in.raw_flags, in_place_flag).isNotZero
             }
         }
     }

@@ -74,7 +74,7 @@ export default function (in: Input): Output {
                 ...frame,
                 token: block ? Token.Newline : Token.StatementEnd
             }
-        ])[0]
+        ]).value
     }
 
     if (kind == StatementsKind.Assignment) {
@@ -135,7 +135,7 @@ export default function (in: Input): Output {
     }]
 
     const returned = match {
-        value == null => prefix,
+        value.isNull => prefix,
         _ => prefix.concat([
             {
                 ...frame,
@@ -146,11 +146,11 @@ export default function (in: Input): Output {
                 action: Action.Expression,
                 id: value
             }
-        ])[0]
+        ]).value
     }
 
     return returned.push({
         ...frame,
         token: Token.StatementEnd
-    })[0]
+    }).value
 }

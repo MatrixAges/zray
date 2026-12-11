@@ -17,23 +17,23 @@ export default function (in: Input): Output {
     }, {
         while: current => current.values.length < current.count,
         next: current => {
-            current.kinds = current.kinds.push(Definition.Missing)[0]
-            current.values = current.values.push(0)[0]
+            current.kinds = current.kinds.push(Definition.Missing).value
+            current.values = current.values.push(0).value
         }
     })
 
     const result = loop({
         source: in.source.expressions,
         pending: copy(in.source.roots),
-        seen: in.source.expressions.kinds.map(value => false)[0],
+        seen: in.source.expressions.kinds.map(value => false).value,
         kinds: symbols.kinds,
         values: symbols.values
     }, {
-        while: current => current.pending.length != 0,
+        while: current => current.pending.isNotEmpty,
         next: current => {
             const id: u64 = current.pending[current.pending.length - 1]
 
-            current.pending = current.pending.pop()[0]
+            current.pending = current.pending.pop().value
 
             if (!current.seen[id]) {
                 current.seen[id] = true
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
                             const slot = entry.first + entry.index
                             const symbol = decodeOptional(entry.source.extra[slot])
 
-                            if (symbol != null) {
+                            if (symbol.isNotNull) {
                                 const index: u64 = symbol
                                 const value = entry.source.extra[slot + entry.count]
                                 const previous = entry.kinds[index]
@@ -92,10 +92,10 @@ export default function (in: Input): Output {
                             index: entry.index
                         })
 
-                        if (value == null) {
+                        if (value.isNull) {
                             entry.active = false
                         } else {
-                            entry.pending = entry.pending.push(value)[0]
+                            entry.pending = entry.pending.push(value).value
                             entry.index += 1
                         }
                     }

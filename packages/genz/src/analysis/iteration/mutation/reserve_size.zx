@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binding from "@/ast/body/binding"
 import call from "@/ast/context/call"
 import field from "@/ast/context/field"
@@ -27,19 +25,19 @@ export default function (in: Input): Output {
 
     const standard = identifier({
         state: one.state,
-        name: bytes.fromText(standard_name)
+        name: standard_name.bytes
     })
 
     const math = field({
         state: standard.state,
         target: standard.id,
-        name: bytes.fromText(math_name)
+        name: math_name.bytes
     })
 
     const addition = field({
         state: math.state,
         target: math.id,
-        name: bytes.fromText(addition_name)
+        name: addition_name.bytes
     })
 
     const sum = call({
@@ -53,7 +51,7 @@ export default function (in: Input): Output {
         fallible: true
     })
 
-    const name = bytes.fromText("zx_reserved_length")
+    const name = "zx_reserved_length".bytes
 
     const bound = binding({
         state: {

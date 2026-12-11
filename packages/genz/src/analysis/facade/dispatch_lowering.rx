@@ -10,7 +10,7 @@
         <Case value={Facade.Op.InlinePrepare}>
             <Call fn="analysis_tagged/lowering/unwrap_inline_prepare" in={$in} />
 
-            <If on={$ctx.unwrap_inline_prepare != null}>
+            <If on={$ctx.unwrap_inline_prepare.isNotNull}>
                 <Call module="../inline/prepare" in={$ctx.unwrap_inline_prepare} />
 
                 <Call fn="analysis_tagged/lowering/wrap_inline_prepare" />
@@ -22,7 +22,7 @@
         <Case value={Facade.Op.InlinePublish}>
             <Call fn="analysis_tagged/lowering/unwrap_inline_publish" in={$in} />
 
-            <If on={$ctx.unwrap_inline_publish != null}>
+            <If on={$ctx.unwrap_inline_publish.isNotNull}>
                 <Call
                     module="../inline/publication/run"
                     in={$ctx.unwrap_inline_publish}
@@ -37,7 +37,7 @@
         <Case value={Facade.Op.StableNames}>
             <Call fn="analysis_tagged/lowering/unwrap_stable_names" in={$in} />
 
-            <If on={$ctx.unwrap_stable_names != null}>
+            <If on={$ctx.unwrap_stable_names.isNotNull}>
                 <Call module="../names/analyze" in={$ctx.unwrap_stable_names} />
 
                 <Call fn="analysis_tagged/lowering/wrap_stable_names" />
@@ -49,7 +49,7 @@
         <Case value={Facade.Op.ReferenceGraph}>
             <Call fn="analysis_tagged/lowering/unwrap_reference_graph" in={$in} />
 
-            <If on={$ctx.unwrap_reference_graph != null}>
+            <If on={$ctx.unwrap_reference_graph.isNotNull}>
                 <Call
                     module="../references/discover"
                     in={$ctx.unwrap_reference_graph}
@@ -64,7 +64,7 @@
         <Case value={Facade.Op.ReferenceImports}>
             <Call fn="analysis_tagged/lowering/unwrap_reference_imports" in={$in} />
 
-            <If on={$ctx.unwrap_reference_imports != null}>
+            <If on={$ctx.unwrap_reference_imports.isNotNull}>
                 <Call
                     module="../references/imports"
                     in={$ctx.unwrap_reference_imports}

@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import builtin from "@/ast/context/builtin"
 import checked from "@/ast/context/checked"
@@ -30,7 +28,7 @@ export default function (in: Input): Output {
     const length = field({
         state: in.context,
         target: symbols.items,
-        name: bytes.fromText(len_field)
+        name: len_field.bytes
     })
 
     const required = builtin({
@@ -87,7 +85,7 @@ export default function (in: Input): Output {
         ]
     }))
 
-    const name = bytes.fromText("buffer")
+    const name = "buffer".bytes
 
     const allocated = binding({
         state: in.statements,

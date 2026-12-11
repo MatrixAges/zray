@@ -12,7 +12,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const first: u32? = members.length == 1 ? members[0] : null
+    const first: u32? = members.isSingle ? members[0] : null
     const contracts = in.contracts.expressions
 
     const result = loop({
@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row <= contracts.length && !state.multiple,
         next: state => {
-            const table = state.row == 0 ? expressions : contracts[state.row - 1]
+            const table = state.row.isZero ? expressions : contracts[state.row - 1]
 
             const selected = loop({
                 index: 0,
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
                     if (table.kinds[item.index] == ExpressionKind.Call) {
                         const first: u64 = table.lhs[item.index]
 
-                        item.multiple = item.id != null
+                        item.multiple = item.id.isNotNull
                         item.id = table.extra[first]
                     }
 
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
 
     const id = result.id
 
-    if (id != null) {
+    if (id.isNotNull) {
         return memory.borrowStringRange(in.names, id, 1)
     }
 

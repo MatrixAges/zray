@@ -19,7 +19,7 @@ export default function (in: Input): Output {
     const parts: u8[][] = []
 
     const collected = loop({
-        index: in.first ?? 0,
+        index: in.first.orZero,
         parts
     }, {
         while: state => state.index < end,
@@ -33,15 +33,15 @@ export default function (in: Input): Output {
                 next == end ||
                     paths[members[next].row] != path
             ) {
-                const raw = bytes.fromText(path)
+                const raw = path.bytes
 
-                const entry = bytes.join(bytes.fromText(""), [
+                const entry = bytes.join("".bytes, [
                     bytes.encodeU64Le(raw.length),
                     raw,
                     bytes.encodeU64Le(hashes[row])
                 ])
 
-                state.parts = state.parts.push(entry)[0]
+                state.parts = state.parts.push(entry).value
             }
 
             state.index = next
@@ -49,5 +49,5 @@ export default function (in: Input): Output {
         return: state => state.parts
     })
 
-    return bytes.join(bytes.fromText(""), collected)
+    return bytes.join("".bytes, collected)
 }

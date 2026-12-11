@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     }
 
     if (
-        items.length == 1 &&
+        items.isSingle &&
             expression_kinds[items[0]] != ExpressionKind.String
     ) {
         return null
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
     ))
 
     const value = match {
-        items.length == 0 => text({
+        items.isEmpty => text({
             state: context,
             kind: ExpressionsKind.String,
             value: []

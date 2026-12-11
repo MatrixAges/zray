@@ -35,15 +35,15 @@ export default function (in: Input): Output {
         declarations: {
             ...emptyDeclarations({}),
             ...declarations,
-            constant_value: declarations.constant_value.map(id => id - base)[0]
+            constant_value: declarations.constant_value.map(id => id - base).value
         },
         expressions: {
             ...emptyExpressions({}),
             ...expressions,
             ...standard.forms,
             builtin_arguments: expressions.builtin_arguments.map(
-                arguments => arguments.map(id => id - base)[0]
-            )[0]
+                arguments => arguments.map(id => id - base).value
+            ).value
         }
     }
 }

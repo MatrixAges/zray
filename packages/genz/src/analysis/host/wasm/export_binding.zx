@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import builtin from "@/ast/context/builtin"
@@ -25,14 +24,14 @@ export default function (in: Input): Output {
     const name_value = text({
         state: in.state.tree.ast.context,
         kind: K.String,
-        value: bytes.fromText(in.name)
+        value: in.name.bytes
     })
 
     const attributes_first = integers.narrow(in.state.tree.ast.fields.name.length)
 
     const attributes_field_0 = field({
         table: in.state.tree.ast.fields,
-        name: bytes.fromText(export_name),
+        name: export_name.bytes,
         value: name_value.id,
         comptime_parameter: false
     })

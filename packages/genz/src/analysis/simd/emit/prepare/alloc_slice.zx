@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import resultOwner from "@/analysis/allocator/result_owner"
 import call from "@/ast/expressions/call"
 import fallible from "@/ast/expressions/fallible"
@@ -31,16 +29,14 @@ export default function (in: Input): Output {
         table: in.table,
         base: in.expression_base,
         name:
-            bytes.fromText(
-                resultOwner(in.scratch)
-            )
+            resultOwner(in.scratch).bytes
     })
 
     const member = field({
         table: allocator.table,
         base: in.expression_base,
         target: allocator.id,
-        name: bytes.fromText(alloc_member)
+        name: alloc_member.bytes
     })
 
     const allocated = call({

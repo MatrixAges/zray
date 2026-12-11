@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import strings from "std:string"
 import fromBytes from "core/hash/base36/from_bytes"
 
@@ -40,32 +39,32 @@ export default function (in: Input): Output {
         next: current => {
             const index = current.index
             const base: u8[][] = [
-                bytes.fromText(function_domain),
-                bytes.fromText(current.source.files[index])
+                function_domain.bytes,
+                current.source.files[index].bytes
             ]
             const with_io = match {
                 current.capabilities.io[index] =>
-                    base.push(bytes.fromText(io_marker))[0],
+                    base.push(io_marker.bytes).value,
                 _ => base
             }
             const with_process = match {
                 current.capabilities.process[index] =>
-                    with_io.push(bytes.fromText(process_marker))[0],
+                    with_io.push(process_marker.bytes).value,
                 _ => with_io
             }
             const ext = current.source.functions.externals[index]
             const fields = match {
-                ext != null => nativeFields({
+                ext.isNotNull => nativeFields({
                     source: current.source,
                     ext,
                     fields: with_process
                 }),
-                _ => with_process.push(bytes.fromText(source_tag))[0]
+                _ => with_process.push(source_tag.bytes).value
             }
 
             const key = digest(fields)
 
-            current.digests = current.digests.push(key)[0]
+            current.digests = current.digests.push(key).value
             current.names = current.names.push(
                 strings.join(
                     "",
@@ -74,7 +73,7 @@ export default function (in: Input): Output {
                         fromBytes(key)
                     ]
                 )
-            )[0]
+            ).value
             current.index += 1
         },
         return: state => ({

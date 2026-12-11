@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import emptyObject from "@/ast/context/empty_object"
 import field from "@/ast/context/field"
@@ -37,37 +35,37 @@ export default function (in: Input): Output {
 
     const found_id = identifier({
         state: in.state.context,
-        name: bytes.fromText("found_bucket")
+        name: "found_bucket".bytes
     })
 
     const del_slot_id = identifier({
         state: found_id.state,
-        name: bytes.fromText("del_slot")
+        name: "del_slot".bytes
     })
 
     const prev_id = identifier({
         state: del_slot_id.state,
-        name: bytes.fromText("prev")
+        name: "prev".bytes
     })
 
     const hole_id = identifier({
         state: prev_id.state,
-        name: bytes.fromText("hole")
+        name: "hole".bytes
     })
 
     const cur_id = identifier({
         state: hole_id.state,
-        name: bytes.fromText("cur")
+        name: "cur".bytes
     })
 
     const ei_id = identifier({
         state: cur_id.state,
-        name: bytes.fromText("ei")
+        name: "ei".bytes
     })
 
     const bi_id = identifier({
         state: ei_id.state,
-        name: bytes.fromText("bi")
+        name: "bi".bytes
     })
 
     const empty_obj = emptyObject(bi_id.state)
@@ -75,25 +73,25 @@ export default function (in: Input): Output {
     const res_entries = field({
         state: empty_obj.state,
         target: in.res_id,
-        name: bytes.fromText("entries")
+        name: "entries".bytes
     })
 
     const res_ctrl = field({
         state: res_entries.state,
         target: in.res_id,
-        name: bytes.fromText("ctrl")
+        name: "ctrl".bytes
     })
 
     const res_slots = field({
         state: res_ctrl.state,
         target: in.res_id,
-        name: bytes.fromText("slots")
+        name: "slots".bytes
     })
 
     const res_mask = field({
         state: res_slots.state,
         target: in.res_id,
-        name: bytes.fromText("bucket_mask")
+        name: "bucket_mask".bytes
     })
 
     const cap_nz = binary({

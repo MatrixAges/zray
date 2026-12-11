@@ -58,7 +58,7 @@ export default function (in: Input): Output {
     const prepared = cost({
         state: {
             ...state,
-            stack: state.stack.pop()[0],
+            stack: state.stack.pop().value,
             tables: {
                 ...state.tables,
                 symbols: symbol.table,
@@ -84,14 +84,14 @@ export default function (in: Input): Output {
         result: in.frame.b - 1,
         position: destructure_count
     }, {
-        while: current => current.position != 0,
+        while: current => current.position.isNotZero,
         next: current => {
             current.position -= 1
 
             const target =
                 current.control.destructure_symbols[current.first + current.position]
 
-            if (target != null) {
+            if (target.isNotNull) {
                 const types = current.state.types
                 const element = types
                     .children[types.first[current.tuple] + current.position]
@@ -155,6 +155,6 @@ export default function (in: Input): Output {
             ...in.frame,
             op: InlineOp.LowerStep,
             b: result_id + 1
-        })[0]
+        }).value
     }
 }

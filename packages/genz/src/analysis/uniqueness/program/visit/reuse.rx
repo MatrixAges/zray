@@ -3,7 +3,7 @@
 
     <Args in={Visit.Reuse} out={Visit.Reused?} />
 
-    <If on={$in.settlement != null}>
+    <If on={$in.settlement.isNotNull}>
         <Call module="settlement" in={$in.settlement} />
 
         <Return
@@ -18,7 +18,7 @@
         />
     </If>
 
-    <If on={$in.demand != null}>
+    <If on={$in.demand.isNotNull}>
         <Call module="demand" in={$in.demand} />
 
         <Return
@@ -29,7 +29,7 @@
         />
     </If>
 
-    <If on={$in.plan != null}>
+    <If on={$in.plan.isNotNull}>
         <Call module="adopt_plan" in={$in.plan} />
 
         <Return

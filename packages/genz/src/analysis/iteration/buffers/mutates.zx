@@ -18,14 +18,14 @@ export default function (in: Input): Output {
         types: in.types,
         expressions: in.expressions,
         pending: in.roots,
-        seen: in.expressions.kinds.map(kind => false)[0],
+        seen: in.expressions.kinds.map(kind => false).value,
         found: false
     }, {
-        while: current => !current.found && current.pending.length != 0,
+        while: current => !current.found && current.pending.isNotEmpty,
         next: current => {
             const index: u64 = current.pending[current.pending.length - 1]
 
-            current.pending = current.pending.pop()[0]
+            current.pending = current.pending.pop().value
 
             if (!current.seen[index]) {
                 current.seen[index] = true
@@ -50,10 +50,10 @@ export default function (in: Input): Output {
                             index: entry.index
                         })
 
-                        if (value == null) {
+                        if (value.isNull) {
                             entry.active = false
                         } else {
-                            entry.pending = entry.pending.push(value)[0]
+                            entry.pending = entry.pending.push(value).value
                             entry.index += 1
                         }
                     }

@@ -44,12 +44,12 @@ export default function (in: Input): Output {
         pending,
         valid: true
     }, {
-        while: current => current.valid && current.pending.length != 0,
+        while: current => current.valid && current.pending.isNotEmpty,
         next: current => {
             const id = current.pending[current.pending.length - 1]
             const target = kind(current.types.kinds[id])
 
-            current.pending = current.pending.pop()[0]
+            current.pending = current.pending.pop().value
 
             const condition_2 = (
                 match target {
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
                     types: current.types,
                     id,
                     deep: false
-                }))[0]
+                })).value
             } else {
                 current.valid = (
                     match target {

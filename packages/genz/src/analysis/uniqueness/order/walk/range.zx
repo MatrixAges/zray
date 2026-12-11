@@ -48,11 +48,11 @@ export default function (in: Input): Output {
             pos: cursor,
             value: initial_value
         }, {
-            while: state => state.value == null && state.pos < state.count,
+            while: state => state.value.isNull && state.pos < state.count,
             next: state => {
                 const candidate = state.control.case_values[state.base + state.pos]
 
-                if (candidate != null) {
+                if (candidate.isNotNull) {
                     state.value = candidate
                 } else {
                     state.pos += 1
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
 
         const value = found.value
 
-        if (value == null) {
+        if (value.isNull) {
             return batch({})
         }
 

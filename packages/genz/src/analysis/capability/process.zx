@@ -23,7 +23,7 @@ export default function (in: Input): Output {
 
             const depends =
                 match {
-                    ext != null =>
+                    ext.isNotNull =>
                         current.functions.external.process[ext],
                     _ => uses({
                         expressions: current.functions.expressions[index],
@@ -35,7 +35,7 @@ export default function (in: Input): Output {
                     })
                 }
 
-            current.required = current.required.push(depends)[0]
+            current.required = current.required.push(depends).value
             current.index += 1
         },
         return: current => current.required

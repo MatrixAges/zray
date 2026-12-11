@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import assignment from "@/ast/context/assignment"
 import binary from "@/ast/context/binary"
 import binding from "@/ast/context/binding"
@@ -38,7 +36,7 @@ export default function (in: Input): Output {
     const ctrl_fld = field({
         state: s0.context,
         target: s0.symbols.self_id,
-        name: bytes.fromText("ctrl")
+        name: "ctrl".bytes
     })
 
     const ctrl_at = subscript({
@@ -105,7 +103,7 @@ export default function (in: Input): Output {
 
     const c_bind = binding({
         state: s3.context,
-        name: bytes.fromText("c"),
+        name: "c".bytes,
         value: ctrl_at.id
     })
 

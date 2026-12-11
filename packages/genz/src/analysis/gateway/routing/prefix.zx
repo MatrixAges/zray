@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import field from "@/ast/context/field"
 import integer from "@/ast/context/integer"
@@ -31,7 +29,7 @@ export default function (in: Input): Output {
     const path_len = field({
         state: state.context,
         target: state.symbols.path,
-        name: bytes.fromText(length_name)
+        name: length_name.bytes
     })
 
     const min_len = integer({
@@ -51,7 +49,7 @@ export default function (in: Input): Output {
         value: offset
     })
 
-    if (prefix.length == 1) {
+    if (prefix.isSingle) {
         const elem = subscript({
             state: start_lit.state,
             target: state.symbols.path,

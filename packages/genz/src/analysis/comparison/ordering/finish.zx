@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import result from "@/ast/body/result"
@@ -41,9 +40,9 @@ export default function (in: Input): Output {
         boolean.state.statements.tags.length
 
     const parameters = [
-        bytes.fromText(context_name),
-        bytes.fromText(left_name),
-        bytes.fromText(right_name)
+        context_name.bytes,
+        left_name.bytes,
+        right_name.bytes
     ]
 
     const description: Declaration = {
@@ -66,8 +65,8 @@ export default function (in: Input): Output {
         statements: {
             ...boolean.state.statements,
             discard: in.state.discard,
-            tags: boolean.state.statements.tags.concat(body.body.tags)[0],
-            offsets: boolean.state.statements.offsets.concat(body.body.offsets)[0]
+            tags: boolean.state.statements.tags.concat(body.body.tags).value,
+            offsets: boolean.state.statements.offsets.concat(body.body.offsets).value
         },
         fields: {
             name: parameters,

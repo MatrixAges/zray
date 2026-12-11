@@ -20,7 +20,8 @@ export type Output = {
 export default function (in: Input): Output {
     const { program } = in
 
-    const counts: u32[] = program.types.kinds.map(code => 0)[0]
+    const zero: u32 = 0
+    const counts: u32[] = program.types.kinds.map(code => zero).value
     const empty_u32: u32[] = []
 
     const public_inputs = loop({
@@ -33,7 +34,7 @@ export default function (in: Input): Output {
         next: state => {
             const exported_fn: u64 = state.exported[state.index]
 
-            state.roots = state.roots.push(state.inputs[exported_fn])[0]
+            state.roots = state.roots.push(state.inputs[exported_fn]).value
             state.index += 1
         },
         return: state => state.roots
@@ -46,20 +47,20 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < state.stores.length,
         next: state => {
-            state.roots = state.roots.concat(state.stores[state.index].types)[0]
+            state.roots = state.roots.concat(state.stores[state.index].types).value
             state.index += 1
         },
         return: state => state.roots
     })
 
     const initial = [program.output_type]
-        .concat(program.functions.output_types)[0]
+        .concat(program.functions.output_types).value
         .concat(
             public_inputs
-        )[0]
+        ).value
         .concat(
             store_roots
-        )[0]
+        ).value
 
     const roots = loop({
         types: program.types,
@@ -76,13 +77,13 @@ export default function (in: Input): Output {
                 target == Kind.Set
 
             if (single_ref) {
-                state.roots = state.roots.push(state.types.first[state.index])[0]
+                state.roots = state.roots.push(state.types.first[state.index]).value
             } else if (target == Kind.Map) {
                 state.roots = state.roots
-                    .push(state.types.first[state.index])[0]
+                    .push(state.types.first[state.index]).value
                     .push(
                         state.types.second[state.index]
-                    )[0]
+                    ).value
             }
 
             state.index += 1
@@ -105,7 +106,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.owner < owners,
         next: state => {
-            const is_entry = state.owner == 0
+            const is_entry = state.owner.isZero
             const fn_index = is_entry ? 0 : state.owner - 1
 
             const contract_tables = match {
@@ -116,8 +117,8 @@ export default function (in: Input): Output {
 
             if (state.table < table_count) {
                 const expressions = match {
-                    state.table == 0 && is_entry => state.program.expressions,
-                    state.table == 0 => state.program.functions.expressions[fn_index],
+                    state.table.isZero && is_entry => state.program.expressions,
+                    state.table.isZero => state.program.functions.expressions[fn_index],
                     _ => contract_tables[state.table - 1]
                 }
 
@@ -133,11 +134,11 @@ export default function (in: Input): Output {
                         const previous = state.counts[type_id]
 
                         state.counts[type_id] =
-                            previous == 0 ? 1 : many_constructions
+                            previous.isZero ? 1 : many_constructions
 
                         state.constructed = state.constructed.push(
                             expressions.types[state.index]
-                        )[0]
+                        ).value
                     }
 
                     if (expr_kind == ExpressionKind.Scope) {
@@ -147,7 +148,7 @@ export default function (in: Input): Output {
 
                         state.roots = state.roots.push(
                             expressions.types[res]
-                        )[0]
+                        ).value
                     }
 
                     if (expr_kind == ExpressionKind.Iteration) {
@@ -158,10 +159,10 @@ export default function (in: Input): Output {
                         state.roots = state.roots
                             .push(
                                 expressions.types[init_id]
-                            )[0]
+                            ).value
                             .push(
                                 expressions.types[state.index]
-                            )[0]
+                            ).value
                     }
 
                     const rep = (
@@ -181,7 +182,7 @@ export default function (in: Input): Output {
                     state.index += 1
                 }
             } else {
-                if (state.repeated && state.constructed.length != 0) {
+                if (state.repeated && state.constructed.isNotEmpty) {
                     state.counts = loop({
                         counts: state.counts,
                         constructed: state.constructed,

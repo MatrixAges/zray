@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -52,7 +51,7 @@ export default function encode(in: Input): Output {
 
     if (category == Kind.Optional) {
         const name = integerText({
-            output: bytes.fromText(capture_prefix),
+            output: copy(capture_prefix.bytes),
             value: in.state.sequence
         })
 
@@ -81,7 +80,7 @@ export default function encode(in: Input): Output {
                 ...encoded,
                 statements: yes_closed.state
             },
-            data: bytes.fromText(null_text)
+            data: null_text.bytes
         })
 
         return {
@@ -134,7 +133,7 @@ export default function encode(in: Input): Output {
         const count: u64 = types.second[row]
         const is_tuple = category == Kind.Tuple
 
-        if (count == 0) {
+        if (count.isZero) {
             const discarded = {
                 ...in.state,
                 statements: evaluate({
@@ -147,7 +146,7 @@ export default function encode(in: Input): Output {
             if (!is_tuple) {
                 return writeText({
                     state: discarded,
-                    data: bytes.fromText(empty_object)
+                    data: empty_object.bytes
                 })
             }
 
@@ -179,7 +178,7 @@ export default function encode(in: Input): Output {
                 const position = first + current.index
 
                 const prefixed = match {
-                    is_tuple && current.index > 0 => writeByte({
+                    is_tuple && current.index.isPositive => writeByte({
                         state: current.state,
                         byte: comma_byte
                     }),
@@ -187,7 +186,7 @@ export default function encode(in: Input): Output {
                         state: current.state,
                         data: writeKey({
                             name: types.field_names[position],
-                            first: current.index == 0
+                            first: current.index.isZero
                         })
                     }),
                     _ => current.state
@@ -198,7 +197,7 @@ export default function encode(in: Input): Output {
                         output: [],
                         value: current.index
                     }),
-                    _ => bytes.fromText(types.field_names[position])
+                    _ => types.field_names[position].bytes
                 }
 
                 const member = field({

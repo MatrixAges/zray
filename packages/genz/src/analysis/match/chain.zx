@@ -22,16 +22,16 @@ export default function (in: Input): Output {
             const first = state.index * request_stride
             const id = in.base + state.index
 
-            state.tags = state.tags.push(ExpressionsKind.Conditional)[0]
-            state.offsets = state.offsets.push(integers.narrow(state.index))[0]
+            state.tags = state.tags.push(ExpressionsKind.Conditional).value
+            state.offsets = state.offsets.push(integers.narrow(state.index)).value
             state.conditional_condition =
-                state.conditional_condition.push(in.values[first])[0]
+                state.conditional_condition.push(in.values[first]).value
             state.conditional_yes =
-                state.conditional_yes.push(in.values[first + 1])[0]
-            state.conditional_no = state.conditional_no.push(state.root)[0]
-            state.conditional_capture = state.conditional_capture.push(null)[0]
+                state.conditional_yes.push(in.values[first + 1]).value
+            state.conditional_no = state.conditional_no.push(state.root).value
+            state.conditional_capture = state.conditional_capture.push(null).value
             state.conditional_error_capture =
-                state.conditional_error_capture.push(null)[0]
+                state.conditional_error_capture.push(null).value
             state.root = integers.narrow(id)
             state.index += 1
         }

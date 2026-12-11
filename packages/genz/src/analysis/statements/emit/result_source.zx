@@ -22,9 +22,9 @@ export default function (in: Input): Output {
     const payload: u64 = control.statement_payloads[statement]
     const source = control.results[payload]
     const bits: u64 = route
-    const fuse = integers.andBits(bits, fuse_route) != 0
+    const fuse = integers.andBits(bits, fuse_route).isNotZero
 
-    if (source == null || !fuse) {
+    if (source.isNull || !fuse) {
         return {
             source,
             candidate: null

@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import address from "@/ast/context/address"
@@ -57,7 +56,7 @@ export default function (in: Input): Output {
     const default_ptr = field({
         state: as_slice.state,
         target: as_slice.id,
-        name: bytes.fromText(ptr_field)
+        name: ptr_field.bytes
     })
 
     const fields_first =
@@ -74,10 +73,10 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < current.names.length,
         next: current => {
-            const first = current.index == 0
+            const first = current.index.isZero
             current.fields = append({
                 table: current.fields,
-                name: bytes.fromText(current.names[current.index]),
+                name: current.names[current.index].bytes,
                 value: first ? pointer.id : in.symbols.size,
                 default_value: first ? default_ptr.id : in.symbols.zero,
                 comptime_parameter: false

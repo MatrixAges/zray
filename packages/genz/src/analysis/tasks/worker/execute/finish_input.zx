@@ -3,10 +3,26 @@ import type { Finish as Output, Input as Request } from "./model"
 import type { Output as Range } from "./reference"
 
 export type Input =
-    [Request, u8[], u64, u32, u32, Parameters.Pick("first", "count"), Range]
+    [
+        Request,
+        u8[],
+        u64,
+        u32,
+        u32,
+        Parameters.Pick("first", "count"),
+        Range
+    ]
 
 export default function (in: Input): Output {
-    const [request, name, slot, value, output_type, parameters, body] = in
+    const [
+        request,
+        name,
+        slot,
+        value,
+        output_type,
+        parameters,
+        body
+    ] = in
 
     return {
         writer: request.writer,

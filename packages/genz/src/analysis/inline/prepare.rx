@@ -3,7 +3,7 @@
 
     <Args in={Prepare.Input} out={Prepare.Output} />
 
-    <If on={$in.plan != null && $in.window != null}>
+    <If on={$in.plan.isNotNull && $in.window.isNotNull}>
         <Call
             fn="apply"
             in={{
@@ -25,7 +25,7 @@
         />
     </If>
 
-    <If on={$in.program.functions.roots.length == 0}>
+    <If on={$in.program.functions.roots.isEmpty}>
         <Return
             value={{
                 plan: null,

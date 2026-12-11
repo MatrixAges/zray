@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
 import pointer from "@/ast/context/pointer"
@@ -30,7 +28,7 @@ export default function (in: Input): Output {
     const initial = identifier({
         state: in.state.context,
         name: name({
-            prefix: bytes.fromText(initial_prefix),
+            prefix: initial_prefix.bytes,
             index: in.index
         })
     })
@@ -38,7 +36,7 @@ export default function (in: Input): Output {
     const output = field({
         state: initial.state,
         target: initial.id,
-        name: bytes.fromText(output_name)
+        name: output_name.bytes
     })
 
     const undefined_value = undefinedValue(output.state)
@@ -46,7 +44,7 @@ export default function (in: Input): Output {
     const value = declaration({
         state: in.state.declarations,
         name: name({
-            prefix: bytes.fromText(value_prefix),
+            prefix: value_prefix.bytes,
             index: in.index
         }),
         value: output.id,
@@ -62,7 +60,7 @@ export default function (in: Input): Output {
     const store_decl = declaration({
         state: value,
         name: name({
-            prefix: bytes.fromText(store_prefix),
+            prefix: store_prefix.bytes,
             index: in.index
         }),
         value: address.id,
@@ -94,7 +92,7 @@ export default function (in: Input): Output {
         declarations: declaration({
             state: store_decl,
             name: name({
-                prefix: bytes.fromText(published_prefix),
+                prefix: published_prefix.bytes,
                 index: in.index
             }),
             value: atomic_ptr.id,

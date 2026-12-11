@@ -16,11 +16,11 @@ export default function (in: Input): Output {
     const previous: u64 = in.state.seen[index]
     const bit: u64 = mask
 
-    if (integers.andBits(previous, bit) != 0) {
+    if (integers.andBits(previous, bit).isNotZero) {
         return in.state
     }
 
-    const first = previous == 0
+    const first = previous.isZero
 
     const form = match {
         in.variant == Variant.Regular => first ? Form.FirstRegular : Form.Regular,
@@ -28,8 +28,8 @@ export default function (in: Input): Output {
         _ => first ? Form.FirstThread : Form.Thread
     }
 
-    const ids = in.state.ids.push(in.id)[0]
-    const forms = in.state.forms.push(form)[0]
+    const ids = in.state.ids.push(in.id).value
+    const forms = in.state.forms.push(form).value
     const seen = integers.narrowByte(integers.orBits(previous, bit))
 
     return {

@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -17,7 +16,7 @@ export default function collect(in: Input): Output {
     const unboxed = scalarWrapper({
         types: in.source.types,
         id: in.type_id
-    }) != null
+    }).isNotNull
 
     if (!in.source.selected[index] || unboxed) {
         return save(in.omit("source", "type_id"))
@@ -53,7 +52,7 @@ export default function collect(in: Input): Output {
 
             const name = match {
                 object => {
-                    name: bytes.fromText(types.field_names[position]),
+                    name: types.field_names[position].bytes,
                     owned: false
                 },
                 _ => {

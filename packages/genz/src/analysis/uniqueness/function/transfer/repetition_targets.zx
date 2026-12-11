@@ -44,7 +44,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const use_cache = in.check_body && in.rep_body_ok.length != 0
+    const use_cache = in.check_body && in.rep_body_ok.isNotEmpty
 
     if (use_cache) {
         const body_cached = cachedTransfer({
@@ -86,7 +86,7 @@ export default function (in: Input): Output {
 
     const initial = decodeOptional(in.body.expressions.extra[lhs + 3])
 
-    if (initial == null) {
+    if (initial.isNull) {
         return {
             matched: true,
             valid: false,

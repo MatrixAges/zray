@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import integer from "../printer/text/integer"
 
 export type Input = {
@@ -18,7 +16,7 @@ export default function (in: Input): Output {
     return {
         serial,
         name: integer({
-            output: bytes.fromText(in.prefix),
+            output: copy(in.prefix.bytes),
             value: serial
         })
     }

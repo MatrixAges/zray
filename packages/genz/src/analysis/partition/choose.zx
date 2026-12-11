@@ -41,7 +41,7 @@ export default function (in: Input): Output {
             const excess = bytes > in.capacity ? bytes - in.capacity : 0
             const prior_excess = previous > in.capacity ? previous - in.capacity : 0
             const cost = added + excess - prior_excess
-            const first = state.index == 0
+            const first = state.index.isZero
             const cheaper = cost < state.cost
             const tied = cost == state.cost && bytes < state.bytes
 

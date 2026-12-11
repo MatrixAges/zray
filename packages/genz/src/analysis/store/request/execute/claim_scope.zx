@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import address from "@/ast/context/address"
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
@@ -50,10 +48,10 @@ export default function (in: Input): Output {
     const empty = text({
         state: type_node.state,
         kind: ExpressionsKind.EnumLiteral,
-        value: bytes.fromText("empty")
+        value: "empty".bytes
     })
 
-    const local_name = bytes.fromText(claim_local)
+    const local_name = claim_local.bytes
 
     const local = identifier({
         state: empty.state,
@@ -68,7 +66,7 @@ export default function (in: Input): Output {
     const claim = field({
         state: location.state,
         target: state.self,
-        name: bytes.fromText(claim_field)
+        name: claim_field.bytes
     })
 
     const declared = binding({
@@ -88,13 +86,13 @@ export default function (in: Input): Output {
     const acq = text({
         state: claim.state,
         kind: ExpressionsKind.EnumLiteral,
-        value: bytes.fromText("acquire")
+        value: "acquire".bytes
     })
 
     const parent = field({
         state: acq.state,
         target: state.self,
-        name: bytes.fromText(parent_name)
+        name: parent_name.bytes
     })
 
     const refreshed = loop({
@@ -108,7 +106,7 @@ export default function (in: Input): Output {
                 state: cur.context,
                 target: parent.id,
                 name: name({
-                    prefix: bytes.fromText(published_prefix),
+                    prefix: published_prefix.bytes,
                     index: cur.index
                 })
             })
@@ -122,7 +120,7 @@ export default function (in: Input): Output {
                 state: loaded.state,
                 target: state.self,
                 name: name({
-                    prefix: bytes.fromText(store_prefix),
+                    prefix: store_prefix.bytes,
                     index: cur.index
                 })
             })
@@ -137,7 +135,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const answer_name = bytes.fromText("zx_execute_result")
+    const answer_name = "zx_execute_result".bytes
 
     const answer = identifier({
         state: refreshed.context,
@@ -162,13 +160,13 @@ export default function (in: Input): Output {
     const arena = field({
         state: nil.state,
         target: state.self,
-        name: bytes.fromText(arena_name)
+        name: arena_name.bytes
     })
 
     const allocator = field({
         state: arena.state,
         target: arena.id,
-        name: bytes.fromText(child_allocator_name)
+        name: child_allocator_name.bytes
     })
 
     const released = invoke({

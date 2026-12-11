@@ -4,7 +4,7 @@
 
     <Args in={Phase.Lower} out={Phase.Outcome} />
 
-    <If on={$in.source.adapter != null}>
+    <If on={$in.source.adapter.isNotNull}>
         <Return
             value={{
                 state: {
@@ -106,7 +106,7 @@
         }}
     />
 
-    <If on={$in.source.transaction.count == 0}>
+    <If on={$in.source.transaction.count.isZero}>
         <Return
             value={{
                 state: {

@@ -14,7 +14,7 @@
                 in={$in}
             />
 
-            <If on={$ctx.unwrap_uniqueness_memo_disk_inspect != null}>
+            <If on={$ctx.unwrap_uniqueness_memo_disk_inspect.isNotNull}>
                 <Call
                     module="../uniqueness/memo/disk/inspect"
                     in={$ctx.unwrap_uniqueness_memo_disk_inspect}
@@ -35,7 +35,7 @@
         <Case value={Dispatch.Group.UniquenessProgram}>
             <Call fn="analysis_tagged/unwrap_uniqueness_program" in={$in} />
 
-            <If on={$ctx.unwrap_uniqueness_program != null}>
+            <If on={$ctx.unwrap_uniqueness_program.isNotNull}>
                 <Call
                     module="../uniqueness/program/run"
                     in={$ctx.unwrap_uniqueness_program}
@@ -50,7 +50,7 @@
         <Case value={Dispatch.Group.FunctionFacts}>
             <Call fn="analysis_tagged/unwrap_function_facts" in={$in} />
 
-            <If on={$ctx.unwrap_function_facts != null}>
+            <If on={$ctx.unwrap_function_facts.isNotNull}>
                 <Call module="../facts/analyze" in={$ctx.unwrap_function_facts} />
 
                 <Call fn="analysis_tagged/wrap_function_facts" />

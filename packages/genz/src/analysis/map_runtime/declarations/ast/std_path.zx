@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import builtin from "@/ast/context/builtin"
 import field from "@/ast/context/field"
 import text from "@/ast/context/text"
@@ -20,7 +18,7 @@ export default function (in: Input): Output {
     const std_lit = text({
         state: in.state.context,
         kind: ExpressionsKind.String,
-        value: bytes.fromText("std")
+        value: "std".bytes
     })
 
     const root = builtin({
@@ -39,7 +37,7 @@ export default function (in: Input): Output {
             const fld = field({
                 state: s.ctx,
                 target: s.id,
-                name: bytes.fromText(in.parts[s.pos])
+                name: in.parts[s.pos].bytes
             })
 
             s.ctx = fld.state

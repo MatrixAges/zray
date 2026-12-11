@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import builtin from "@/ast/context/builtin"
 import comptime from "@/ast/context/comptime"
@@ -82,52 +80,52 @@ export default function (in: Input): Output {
 
     const claim_id = identifier({
         state: nil.state,
-        name: bytes.fromText("claim")
+        name: "claim".bytes
     })
 
     const prev_id = identifier({
         state: claim_id.state,
-        name: bytes.fromText("prev_slot")
+        name: "prev_slot".bytes
     })
 
     const next_id = identifier({
         state: prev_id.state,
-        name: bytes.fromText("next_slot")
+        name: "next_slot".bytes
     })
 
     const reset_id = identifier({
         state: next_id.state,
-        name: bytes.fromText("reset_only")
+        name: "reset_only".bytes
     })
 
     const zx_claim_id = identifier({
         state: reset_id.state,
-        name: bytes.fromText("zx_claim")
+        name: "zx_claim".bytes
     })
 
     const count_id = identifier({
         state: zx_claim_id.state,
-        name: bytes.fromText("count")
+        name: "count".bytes
     })
 
     const ci_id = identifier({
         state: count_id.state,
-        name: bytes.fromText("ci")
+        name: "ci".bytes
     })
 
     const saved_id = identifier({
         state: ci_id.state,
-        name: bytes.fromText("saved")
+        name: "saved".bytes
     })
 
     const keys_id = identifier({
         state: saved_id.state,
-        name: bytes.fromText("keys")
+        name: "keys".bytes
     })
 
     const vals_id = identifier({
         state: keys_id.state,
-        name: bytes.fromText("vals")
+        name: "vals".bytes
     })
 
     const claim_t = builtin({
@@ -239,7 +237,7 @@ export default function (in: Input): Output {
 
     const s_cnt = binding({
         state: after_rst,
-        name: bytes.fromText("count"),
+        name: "count".bytes,
         type_expr: null,
         value: count_call.id,
         mutable: false
@@ -298,7 +296,7 @@ export default function (in: Input): Output {
             state: after_cpy
         },
         condition: claim_id.id,
-        capture: bytes.fromText("zx_claim")
+        capture: "zx_claim".bytes
     })
 
     const after_ct = branch({
@@ -316,12 +314,12 @@ export default function (in: Input): Output {
             statements: after_ct,
             loops: loops_done.loops
         },
-        name: bytes.fromText("updateClaimSlot"),
+        name: "updateClaimSlot".bytes,
         names: [
-            bytes.fromText("claim"),
-            bytes.fromText("prev_slot"),
-            bytes.fromText("next_slot"),
-            bytes.fromText("reset_only")
+            "claim".bytes,
+            "prev_slot".bytes,
+            "next_slot".bytes,
+            "reset_only".bytes
         ],
         types: [
             any_t.id,

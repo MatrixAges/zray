@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import named from "../abi/emit/named"
 import stateKey from "../state/key"
 import stateName from "../state/name"
@@ -36,7 +34,7 @@ export default function (in: Input): Output {
 
     return named({
         table: in.table,
-        name: bytes.fromText(name),
+        name: name.bytes,
         start: in.step.base,
         pointer: in.step.request.mode == Mode.State && in.source.borrowed[index],
         mutable: false

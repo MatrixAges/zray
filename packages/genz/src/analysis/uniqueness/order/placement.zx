@@ -24,7 +24,7 @@ export default function (in: Input): Output {
         order,
         escapes: escapes[row],
         store_count: in.store_count
-    }))[0]
+    })).value
 
     const nested = nestedScopes({
         available,
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
     })
 
     const none: bool? = null
-    const sites = available.map(enabled => none)[0]
+    const sites = available.map(enabled => none).value
     const iterations: u32[] = []
 
     const selected = loop({
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
                             iteration => iteration == owner
                         )
                     ) {
-                        current.iterations = current.iterations.push(owner)[0]
+                        current.iterations = current.iterations.push(owner).value
                     }
                 }
             }
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (in.store_count == 0) {
+    if (in.store_count.isZero) {
         return {
             sites: selected.sites,
             iterations: selected.iterations,

@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import integer from "@/printer/text/integer"
@@ -21,7 +20,7 @@ export default function (in: Input): Output {
             depth,
             plan: {
                 ...state.plan,
-                order: state.plan.order.push(node)[0]
+                order: state.plan.order.push(node).value
             }
         }
     }
@@ -38,7 +37,7 @@ export default function (in: Input): Output {
     }
 
     const name = match selected {
-        Operation.Object => bytes.fromText(in.source.types.field_names[position]),
+        Operation.Object => in.source.types.field_names[position].bytes,
         Operation.Tuple => integer({
             output: [],
             value: next

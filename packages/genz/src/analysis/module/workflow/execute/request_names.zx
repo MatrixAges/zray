@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import { Variant } from "@/analysis/functions/requests/model"
 import name from "@/analysis/functions/requests/name"
 import integer from "@/printer/text/integer"
@@ -37,7 +35,7 @@ export default function (in: Input): Output {
     return {
         first,
         pending: integer({
-            output: bytes.fromText("zx_pending_"),
+            output: copy("zx_pending_".bytes),
             value: in.id
         }),
         body: name({

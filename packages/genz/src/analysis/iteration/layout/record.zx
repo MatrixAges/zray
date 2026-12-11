@@ -3,10 +3,21 @@ import { Action } from "./model"
 import type { Progress as Output } from "./execute_model"
 import type { Input as Facts } from "./model"
 
-export type Input = [Output, Action, bool, u32?]
+export type Input = [
+    Output,
+    Action,
+    bool,
+    u32?
+]
 
 export default function (in: Input): Output {
-    const [progress, action, accepted, forwarded] = in
+    const [
+        progress,
+        action,
+        accepted,
+        forwarded
+    ] = in
+
     const { facts } = progress
 
     const updated: Facts = match action {

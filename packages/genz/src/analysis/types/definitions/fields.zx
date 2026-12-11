@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -30,16 +29,16 @@ export default function (in: Input): Output {
             if (current.field_index < current.field_end) {
                 const field = current.field_index
 
-                const name = bytes.fromText(current.source.field_names[field])
+                const name = current.source.field_names[field].bytes
                 const field_type: u64 = current.source.field_types[field]
 
-                current.fields.name = current.fields.name.push(name)[0]
+                current.fields.name = current.fields.name.push(name).value
                 current.fields.value =
-                    current.fields.value.push(current.values[field_type])[0]
+                    current.fields.value.push(current.values[field_type]).value
                 current.fields.default_value =
-                    current.fields.default_value.push(null)[0]
+                    current.fields.default_value.push(null).value
                 current.fields.comptime_parameter =
-                    current.fields.comptime_parameter.push(false)[0]
+                    current.fields.comptime_parameter.push(false).value
                 current.field_index += 1
             } else {
                 const index = current.type_index

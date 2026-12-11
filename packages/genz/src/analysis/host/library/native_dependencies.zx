@@ -17,9 +17,9 @@ export default function (in: Input): Output {
             const value = in.source.native[current.index]
             const module = get({
                 index: current.state.pick("keys", "values", "buckets"),
-                key: bytes.fromText(value.name)
+                key: value.name.bytes
             })
-            if (module != null) {
+            if (module.isNotNull) {
                 current.state = dependencies({
                     state: current.state,
                     module,

@@ -7,9 +7,8 @@ export type Input = Functions
 export type Output = Depths
 
 export default function (in: Input): Output {
-    const values: u32[] = in.externals.map(module => 0)[0]
-
     const zero: u32 = 0
+    const values: u32[] = in.externals.map(module => zero).value
 
     const result = loop({
         functions: in,
@@ -21,14 +20,14 @@ export default function (in: Input): Output {
         while: current => current.ordered &&
             current.index < current.functions.externals.length,
         next: current => {
-            if (current.functions.externals[current.index] == null) {
+            if (current.functions.externals[current.index].isNull) {
                 const value = depth({
                     expressions: current.functions.expressions[current.index],
                     depths: current.values,
                     index: current.index
                 })
 
-                if (value == null) {
+                if (value.isNull) {
                     current.ordered = false
                 } else {
                     current.values[current.index] = value

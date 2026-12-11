@@ -34,36 +34,36 @@
         />
     </If>
 
-    <If
-        on={$in.capacity != null && (
-            $in.kind == Flow.CollectionKind.Push ||
+    <If on={$in.capacity.isNotNull}>
+        <If
+            on={$in.kind == Flow.CollectionKind.Push ||
                 $in.kind == Flow.CollectionKind.Append ||
-                $in.kind == Flow.CollectionKind.Concat
-        )}
-    >
-        <Call
-            module="../../iteration/fields/projection/minimum"
-            in={{
-                ...$in.capacity,
-                writer: $in.ast.writer,
-                operation: $in.id
-            }}
-        />
+                $in.kind == Flow.CollectionKind.Concat}
+        >
+            <Call
+                module="../../iteration/fields/projection/minimum"
+                in={{
+                    ...$in.capacity,
+                    writer: $in.ast.writer,
+                    operation: $in.id
+                }}
+            />
 
-        <Call
-            module="publish_rows"
-            in={{
-                ...$in,
-                minimum: $ctx.minimum,
-                compare: []
-            }}
-        />
+            <Call
+                module="publish_rows"
+                in={{
+                    ...$in,
+                    minimum: $ctx.minimum,
+                    compare: []
+                }}
+            />
 
-        <Return
-            value={{
-                ...$ctx.publish_rows
-            }}
-        />
+            <Return
+                value={{
+                    ...$ctx.publish_rows
+                }}
+            />
+        </If>
     </If>
 
     <Call

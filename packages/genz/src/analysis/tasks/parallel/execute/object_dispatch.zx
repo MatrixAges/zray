@@ -8,8 +8,8 @@ export type Input = UpdateOutput
 export type Output = Dispatch
 
 export default function (in: Input): Output {
-    if (in.operands != null) {
-        if (in.operands.prepared != null) {
+    if (in.operands.isNotNull) {
+        if (in.operands.prepared.isNotNull) {
             return {
                 pending: PendingState.Object({
                     operands: in.operands
@@ -25,7 +25,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (in.operands.operand != null) {
+        if (in.operands.operand.isNotNull) {
             return {
                 pending: PendingState.Object({
                     operands: in.operands
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.work != null) {
+    if (in.work.isNotNull) {
         return {
             pending: PendingState.Object({
                 work: in.work

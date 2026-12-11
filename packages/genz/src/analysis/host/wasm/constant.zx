@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import append from "@/ast/declarations/table/constant"
 
 import type { State, State as Output } from "./model"
@@ -16,7 +14,7 @@ export default function (in: Input): Output {
     const declared = append({
         state: tree.ast.declarations,
         value: {
-            name: bytes.fromText(in.name),
+            name: in.name.bytes,
             value: in.value,
             exported: false
         }

@@ -16,7 +16,7 @@
                 ]}
             />
 
-            <If on={$ctx.unwrap_init != null}>
+            <If on={$ctx.unwrap_init.isNotNull}>
                 <If on={$ctx.unwrap_init.phase == Flow.InitPhase.Initial}>
                     <Call module="request_initial" in={$ctx.unwrap_init.body} />
 
@@ -26,7 +26,7 @@
                 <If
                     on={
                     $ctx.unwrap_init.phase == Flow.InitPhase.Seed &&
-                        $in.receipt.expression != null
+                        $in.receipt.expression.isNotNull
                     }
                 >
                     <Call
@@ -43,7 +43,7 @@
         </Case>
 
         <Case value={Tag.ContinuationGroup.GuardStart}>
-            <If on={$in.receipt.spans != null}>
+            <If on={$in.receipt.spans.isNotNull}>
                 <Call
                     fn="continuation/unwrap_guard_start"
                     in={[
@@ -52,7 +52,7 @@
                     ]}
                 />
 
-                <If on={$ctx.unwrap_guard_start != null}>
+                <If on={$ctx.unwrap_guard_start.isNotNull}>
                     <Call
                         module="guard_start"
                         in={[
@@ -67,7 +67,7 @@
         </Case>
 
         <Case value={Tag.ContinuationGroup.GuardFinish}>
-            <If on={$in.receipt.expression != null}>
+            <If on={$in.receipt.expression.isNotNull}>
                 <Call
                     fn="continuation/unwrap_guard_finish"
                     in={[
@@ -76,7 +76,7 @@
                     ]}
                 />
 
-                <If on={$ctx.unwrap_guard_finish != null}>
+                <If on={$ctx.unwrap_guard_finish.isNotNull}>
                     <Call
                         module="guard_finish"
                         in={{
@@ -100,7 +100,7 @@
                 ]}
             />
 
-            <If on={$ctx.unwrap_body_parameters != null}>
+            <If on={$ctx.unwrap_body_parameters.isNotNull}>
                 <Call
                     module="prepare_parameters"
                     in={[
@@ -123,7 +123,7 @@
                 ]}
             />
 
-            <If on={$ctx.unwrap_body_run != null}>
+            <If on={$ctx.unwrap_body_run.isNotNull}>
                 <Call module="body" in={$ctx.unwrap_body_run} />
 
                 <Return value={$ctx.body} />
@@ -139,10 +139,10 @@
                 ]}
             />
 
-            <If on={$ctx.unwrap_step != null}>
+            <If on={$ctx.unwrap_step.isNotNull}>
                 <Switch on={$ctx.unwrap_step.phase}>
                     <Case value={Flow.StepPhase.Condition}>
-                        <If on={$in.receipt.expression != null}>
+                        <If on={$in.receipt.expression.isNotNull}>
                             <Call
                                 module="condition_request"
                                 in={{
@@ -156,7 +156,7 @@
                     </Case>
 
                     <Case value={Flow.StepPhase.Step}>
-                        <If on={$in.receipt.expression != null}>
+                        <If on={$in.receipt.expression.isNotNull}>
                             <Call
                                 module="evaluate_step"
                                 in={[
@@ -170,7 +170,7 @@
                     </Case>
 
                     <Case value={Flow.StepPhase.Update}>
-                        <If on={$in.receipt.expression != null}>
+                        <If on={$in.receipt.expression.isNotNull}>
                             <Call
                                 fn="continuation/make_step"
                                 in={{
@@ -214,7 +214,7 @@
                 ]}
             />
 
-            <If on={$ctx.unwrap_emit_finish != null}>
+            <If on={$ctx.unwrap_emit_finish.isNotNull}>
                 <Call
                     module="finish"
                     in={[
@@ -229,7 +229,7 @@
         </Case>
 
         <Case value={Tag.ContinuationGroup.EmitResult}>
-            <If on={$in.receipt.spans != null}>
+            <If on={$in.receipt.spans.isNotNull}>
                 <Call
                     fn="continuation/unwrap_emit_result"
                     in={[
@@ -238,7 +238,7 @@
                     ]}
                 />
 
-                <If on={$ctx.unwrap_emit_result != null}>
+                <If on={$ctx.unwrap_emit_result.isNotNull}>
                     <Call
                         module="finish_result"
                         in={[
@@ -253,7 +253,7 @@
         </Case>
 
         <Case value={Tag.ContinuationGroup.EmitDrain}>
-            <If on={$in.receipt.spans != null}>
+            <If on={$in.receipt.spans.isNotNull}>
                 <Call
                     fn="continuation/unwrap_emit_drain"
                     in={[
@@ -262,7 +262,7 @@
                     ]}
                 />
 
-                <If on={$ctx.unwrap_emit_drain != null}>
+                <If on={$ctx.unwrap_emit_drain.isNotNull}>
                     <Call
                         module="emit_assembly"
                         in={[
@@ -286,10 +286,10 @@
         </Case>
 
         <Case value={Tag.ContinuationGroup.ExitProjection}>
-            <If on={$in.receipt.expression != null}>
+            <If on={$in.receipt.expression.isNotNull}>
                 <Call fn="continuation/unwrap_exit_projection" in={$in.continuation} />
 
-                <If on={$ctx.unwrap_exit_projection != null}>
+                <If on={$ctx.unwrap_exit_projection.isNotNull}>
                     <Call
                         module="../../result/apply/resume"
                         in={{
@@ -321,7 +321,7 @@
                 ]}
             />
 
-            <If on={$ctx.unwrap_exit_skipped != null}>
+            <If on={$ctx.unwrap_exit_skipped.isNotNull}>
                 <Call
                     module="skipped_result"
                     in={[
@@ -336,7 +336,7 @@
         </Case>
 
         <Case value={Tag.ContinuationGroup.ExitOuter}>
-            <If on={$in.receipt.spans != null}>
+            <If on={$in.receipt.spans.isNotNull}>
                 <Call
                     fn="continuation/unwrap_exit_outer"
                     in={[
@@ -345,7 +345,7 @@
                     ]}
                 />
 
-                <If on={$ctx.unwrap_exit_outer != null}>
+                <If on={$ctx.unwrap_exit_outer.isNotNull}>
                     <Call
                         fn="finish_value"
                         in={[

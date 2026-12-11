@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import builtin from "@/ast/context/builtin"
@@ -33,19 +32,19 @@ export type Output = {
 export default function (in: Input): Output {
     const standard = identifier({
         state: in.state,
-        name: bytes.fromText(standard_name)
+        name: standard_name.bytes
     })
 
     const meta = field({
         state: standard.state,
         target: standard.id,
-        name: bytes.fromText(meta_name)
+        name: meta_name.bytes
     })
 
     const method = field({
         state: meta.state,
         target: meta.id,
-        name: bytes.fromText(has_method_name)
+        name: has_method_name.bytes
     })
 
     const type_node = builtin({
@@ -57,7 +56,7 @@ export default function (in: Input): Output {
     const name = text({
         state: type_node.state,
         kind: ExpressionsKind.String,
-        value: bytes.fromText(begin_name)
+        value: begin_name.bytes
     })
 
     const supported = call({
@@ -73,7 +72,7 @@ export default function (in: Input): Output {
     const callee = field({
         state: supported.state,
         target: in.parent,
-        name: bytes.fromText(begin_name)
+        name: begin_name.bytes
     })
 
     const invoke = call({

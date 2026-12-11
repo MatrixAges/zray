@@ -8,12 +8,12 @@ export default function (in: Input): Output {
     const work = in.child
     const progress = in.progress
 
-    if (work != null && progress != null) {
+    if (work.isNotNull && progress.isNotNull) {
         return Outcome.Work({
             child: work,
             kind: WorkKind.Sort(progress)
         })
     }
 
-    return Outcome.Root(in.root ?? 0)
+    return Outcome.Root(in.root.orZero)
 }

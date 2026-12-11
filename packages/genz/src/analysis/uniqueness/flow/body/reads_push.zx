@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     const node_idx: u64 = in.node
     const count = first[node_idx + 1] - first[node_idx]
 
-    if (count == 0) {
+    if (count.isZero) {
         return in.roots
     }
 
@@ -24,7 +24,7 @@ export default function (in: Input): Output {
         return in.roots.push({
             node: in.node,
             slot: buffer_slot
-        })[0]
+        }).value
     }
 
     const zero: u32 = 0
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
             s.roots = s.roots.push({
                 node: s.node,
                 slot: s.slot
-            })[0]
+            }).value
             s.slot += 1
         },
         return: s => s.roots

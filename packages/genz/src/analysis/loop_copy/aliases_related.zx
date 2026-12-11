@@ -56,7 +56,7 @@ export default function (in: Input): Output {
     if (b_kind == ExpressionKind.Reference) {
         const sym = in.expressions.lhs[base_idx]
 
-        return (in.root_field == null || sym != in.related[0]) && loop({
+        return (in.root_field.isNull || sym != in.related[0]) && loop({
             r: 0,
             hit: false
         }, {
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
     }
 
     const is_field = b_kind == ExpressionKind.Field
-    const has_rf = in.root_field != null
+    const has_rf = in.root_field.isNotNull
     const eq_field = has_rf && in.expressions.rhs[base_idx] == in.root_field
 
     if (is_field && eq_field) {

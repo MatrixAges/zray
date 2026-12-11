@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import builtin from "@/ast/context/builtin"
 import text from "@/ast/context/text"
 import append from "@/ast/declarations/table/constant"
@@ -37,7 +35,7 @@ export default function (in: Input): Output {
             const path = text({
                 state: tree.ast.context,
                 kind: K.String,
-                value: bytes.fromText(modules[current.index])
+                value: modules[current.index].bytes
             })
 
             const imported = builtin({
@@ -49,7 +47,7 @@ export default function (in: Input): Output {
             const declared = append({
                 state: tree.ast.declarations,
                 value: {
-                    name: bytes.fromText(names[current.index]),
+                    name: names[current.index].bytes,
                     value: imported.id,
                     exported: names[current.index] == api_name
                 }

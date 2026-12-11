@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import field from "@/ast/context/field"
 
 import head from "../../state/list/head"
@@ -12,13 +10,13 @@ export default function (in: Input): Output {
     const ptr = field({
         state: in.context,
         target: in.root,
-        name: bytes.fromText(ptr_field)
+        name: ptr_field.bytes
     })
 
     const len = field({
         state: ptr.state,
         target: in.root,
-        name: bytes.fromText(len_field)
+        name: len_field.bytes
     })
 
     const cap = match {

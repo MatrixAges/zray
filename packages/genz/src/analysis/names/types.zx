@@ -43,19 +43,19 @@ export default function (in: Input): Output {
                 tag == Kind.TaggedUnion ||
                 tag == Kind.NativeReference
 
-            if (nominal && position == null) {
+            if (nominal && position.isNull) {
                 current.valid = false
             } else {
                 const built = fields({
                     source: current.source,
                     index: current.index,
-                    position: position ?? 0,
+                    position: position.orZero,
                     digests: current.digests
                 })
                 const key = digest(built.fields)
 
                 current.has_forward = current.has_forward || built.has_forward
-                current.digests = built.digests.push(key)[0]
+                current.digests = built.digests.push(key).value
                 current.names = current.names.push(
                     strings.join(
                         "",
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
                             fromBytes(key)
                         ]
                     )
-                )[0]
+                ).value
             }
 
             current.index += 1
@@ -95,7 +95,7 @@ export default function (in: Input): Output {
             const built = fields({
                 source: current.source,
                 index: current.index,
-                position: position ?? 0,
+                position: position.orZero,
                 digests: current.digests
             })
             const key = digest(built.fields)

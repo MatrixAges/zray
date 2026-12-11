@@ -15,10 +15,10 @@ export default function (in: Input): Output {
         next: state => {
             const body = changed[state.index]
 
-            if (demand_body != null && body == demand_body) {
-                state.indices = state.indices.concat(callers)[0]
+            if (demand_body.isNotNull && body == demand_body) {
+                state.indices = state.indices.concat(callers).value
             } else if (active[body]) {
-                state.indices = state.indices.push(body)[0]
+                state.indices = state.indices.push(body).value
             }
 
             state.index += 1

@@ -16,7 +16,7 @@ export default function (in: Input): Output {
         index: in.shape.start,
         member: initial
     }, {
-        while: state => state.member == null && state.index < in.shape.end,
+        while: state => state.member.isNull && state.index < in.shape.end,
         next: state => {
             if (bytes.equals(in.shape.names[state.index], in.name)) {
                 state.member = in.shape.members[state.index]

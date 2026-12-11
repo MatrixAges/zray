@@ -56,7 +56,7 @@ export default function (in: Input): Output {
                     const offsets = in.layout.offsets[owner]
 
                     if (
-                        offsets.length == 0 ||
+                        offsets.isEmpty ||
                             state.slot >= in.counts[type_id]
                     ) {
                         state.done = true
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
                                 index: member_index
                             })
 
-                            if (target != null) {
+                            if (target.isNotNull) {
                                 state.expr_id = target
                                 state.slot -= member_offset
                                 state.depth += 1
@@ -93,7 +93,7 @@ export default function (in: Input): Output {
                                 const spread =
                                     decodeOptional(in.expressions.extra[lhs])
 
-                                if (spread != null) {
+                                if (spread.isNotNull) {
                                     state.expr_id = spread
                                     state.depth += 1
                                 } else {

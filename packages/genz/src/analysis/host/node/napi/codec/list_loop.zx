@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import path from "@/ast/context/path"
 import forLoop from "@/ast/statements/builder/for_loop"
 import open from "@/ast/statements/builder/open"
@@ -41,9 +39,9 @@ export default function (in: Input): Output {
         },
         columns: changed.loops,
         iterable: iterable.id,
-        capture: bytes.fromText(item_name),
+        capture: item_name.bytes,
         capture_reference: in.source.reading,
-        index: bytes.fromText(index_name)
+        index: index_name.bytes
     })
 
     return {

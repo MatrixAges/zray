@@ -44,7 +44,7 @@ export default function (in: Input): Output {
         }
     ]
 
-    if (in.libc == null) {
+    if (in.libc.isNull) {
         return object({
             ast: optimize.ast,
             fields
@@ -64,6 +64,6 @@ export default function (in: Input): Output {
         fields: fields.push({
             name: link_libc,
             value: enabled.id
-        })[0]
+        }).value
     })
 }

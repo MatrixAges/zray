@@ -27,9 +27,9 @@ export default function (in: Input): Output {
             const store_len: u64 = expressions.rhs[expression]
 
             state.arguments =
-                state.arguments.push(expressions.extra[base + 1])[0]
+                state.arguments.push(expressions.extra[base + 1]).value
             state.functions =
-                state.functions.push(expressions.extra[base])[0]
+                state.functions.push(expressions.extra[base]).value
             state.mappings =
                 state.mappings.push(
                     borrowU32Range(
@@ -37,9 +37,9 @@ export default function (in: Input): Output {
                         base + 2,
                         store_len
                     )
-                )[0]
+                ).value
             state.symbols =
-                state.symbols.push(control.parallel_symbols[state.index])[0]
+                state.symbols.push(control.parallel_symbols[state.index]).value
             state.index += 1
         },
         return: state => state.omit("index")

@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import { output_type_name } from "@/analysis/module/const"
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
@@ -15,13 +13,13 @@ import type { Execution as Input, State as Output } from "../model"
 export default function (in: Input): Output {
     const application = identifier({
         state: in.state.context,
-        name: bytes.fromText(application_name)
+        name: application_name.bytes
     })
 
     const output = field({
         state: application.state,
         target: application.id,
-        name: bytes.fromText(output_type_name)
+        name: output_type_name.bytes
     })
 
     const return_type = fallible({
@@ -47,7 +45,7 @@ export default function (in: Input): Output {
             },
             invoked: invoked.id
         }),
-        name: bytes.fromText(execute_name),
+        name: execute_name.bytes,
         names: in.names,
         types: in.types,
         return_type: return_type.id

@@ -30,7 +30,7 @@ export default function (in: Input): Output {
     const borrows = borrowU32Range(e.expressions.extra, first + 1 + 2 * count, count)
 
     const loop_fields: LoopFields? = match {
-        sc.loop_symbols != null && e.object.projection_layout != null => {
+        sc.loop_symbols.isNotNull && e.object.projection_layout.isNotNull => {
             symbols: sc.loop_symbols,
             layout: e.object.projection_layout
         },
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
     }
 
     const locals: LocalsRequest? = match {
-        sc.iteration_locals == null => {
+        sc.iteration_locals.isNull => {
             source: {
                 types: e.types,
                 expressions: {
@@ -125,7 +125,7 @@ export default function (in: Input): Output {
                 names: e.references.names,
                 symbol_types: e.object.symbol_types,
                 loop_fields,
-                in_place_state: sc.iteration_locals == null ? sc.in_place_state : null,
+                in_place_state: sc.iteration_locals.isNull ? sc.in_place_state : null,
                 borrowed_symbols: e.references.borrowed_symbols,
                 mutable_symbols: sc.mutable_symbols,
                 allow_borrow_input: sc.allow_borrow_input

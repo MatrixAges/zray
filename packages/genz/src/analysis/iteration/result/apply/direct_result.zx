@@ -10,7 +10,7 @@ export default function (in: Input): Output {
     const [projection, result] = in
     const { work, value } = result
 
-    if (work != null) {
+    if (work.isNotNull) {
         return Dispatch.Work({
             id: work.child,
             layout: false,
@@ -19,7 +19,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (value != null) {
+    if (value.isNotNull) {
         return Dispatch.Applied({
             value,
             history: projection.history

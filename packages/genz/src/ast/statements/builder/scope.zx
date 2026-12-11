@@ -29,8 +29,8 @@ export default function (in: Input): Output {
     const state = header({
         state: {
             ...child,
-            tags: child.tags.concat(child.root_tags)[0],
-            offsets: child.offsets.concat(child.root_offsets)[0],
+            tags: child.tags.concat(child.root_tags).value,
+            offsets: child.offsets.concat(child.root_offsets).value,
             root_tags: in.scope.parent_tags,
             root_offsets: in.scope.parent_offsets
         },
@@ -41,8 +41,8 @@ export default function (in: Input): Output {
     return {
         state,
         columns: {
-            scope_start: in.columns.scope_start.push(first)[0],
-            scope_len: in.columns.scope_len.push(count)[0]
+            scope_start: in.columns.scope_start.push(first).value,
+            scope_len: in.columns.scope_len.push(count).value
         }
     }
 }

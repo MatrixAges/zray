@@ -37,12 +37,12 @@ export default function (in: Input): Output {
         symbol
     })
 
-    if (last == null || last != in.binding) {
+    if (last.isNull || last != in.binding) {
         return fail
     }
 
     const is_in_place =
-        in.source.in_place_state != null &&
+        in.source.in_place_state.isNotNull &&
         symbol == in.source.in_place_state &&
         !in.in_place_used
 
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
         symbol
     })
 
-    if (previous == null) {
+    if (previous.isNull) {
         return fail
     }
 

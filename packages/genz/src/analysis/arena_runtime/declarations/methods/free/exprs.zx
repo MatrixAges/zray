@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import builtin from "@/ast/context/builtin"
 import field from "@/ast/context/field"
@@ -50,42 +48,42 @@ export default function (in: Input): Output {
 
     const ctx_id = identifier({
         state: align_type.state.context,
-        name: bytes.fromText("context")
+        name: "context".bytes
     })
 
     const mem_id = identifier({
         state: ctx_id.state,
-        name: bytes.fromText("memory")
+        name: "memory".bytes
     })
 
     const align_id = identifier({
         state: mem_id.state,
-        name: bytes.fromText("alignment")
+        name: "alignment".bytes
     })
 
     const ret_addr_id = identifier({
         state: align_id.state,
-        name: bytes.fromText("ret_addr")
+        name: "ret_addr".bytes
     })
 
     const chunk_id = identifier({
         state: ret_addr_id.state,
-        name: bytes.fromText("chunk")
+        name: "chunk".bytes
     })
 
     const raw_id = identifier({
         state: chunk_id.state,
-        name: bytes.fromText("raw")
+        name: "raw".bytes
     })
 
     const hdr_id = identifier({
         state: raw_id.state,
-        name: bytes.fromText("header")
+        name: "header".bytes
     })
 
     const base_id = identifier({
         state: hdr_id.state,
-        name: bytes.fromText("base_addr")
+        name: "base_addr".bytes
     })
 
     const align_cast_ctx = builtin({
@@ -103,13 +101,13 @@ export default function (in: Input): Output {
     const self_cur = field({
         state: ptr_cast_self.state,
         target: sym.self_id,
-        name: bytes.fromText("current")
+        name: "current".bytes
     })
 
     const self_end = field({
         state: self_cur.state,
         target: sym.self_id,
-        name: bytes.fromText("end")
+        name: "end".bytes
     })
 
     const cur_ne_null = binary({
@@ -146,13 +144,13 @@ export default function (in: Input): Output {
     const mem_ptr = field({
         state: base_expr.state,
         target: mem_id.id,
-        name: bytes.fromText("ptr")
+        name: "ptr".bytes
     })
 
     const mem_len = field({
         state: mem_ptr.state,
         target: mem_id.id,
-        name: bytes.fromText("len")
+        name: "len".bytes
     })
 
     const mem_int = builtin({

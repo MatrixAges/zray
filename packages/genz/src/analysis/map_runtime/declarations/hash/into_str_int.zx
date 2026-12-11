@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import builtin from "@/ast/context/builtin"
 import comptime from "@/ast/context/comptime"
@@ -43,7 +41,7 @@ export default function (in: Input): Output {
     const signed_tag = text({
         state: str.state.context,
         kind: ExpressionsKind.EnumLiteral,
-        value: bytes.fromText("signed")
+        value: "signed".bytes
     })
 
     const bits_128 = integer({
@@ -76,13 +74,13 @@ export default function (in: Input): Output {
     const int_tag = text({
         state: int_branch.state.context,
         kind: ExpressionsKind.EnumLiteral,
-        value: bytes.fromText("int")
+        value: "int".bytes
     })
 
     const comptime_int_tag = text({
         state: int_tag.state,
         kind: ExpressionsKind.EnumLiteral,
-        value: bytes.fromText("comptime_int")
+        value: "comptime_int".bytes
     })
 
     const eq_int = binary({

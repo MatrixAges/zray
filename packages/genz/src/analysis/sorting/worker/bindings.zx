@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import header from "@/ast/statements/header"
 import { StatementsKind } from "@/printer/model/statements"
 
@@ -44,23 +42,25 @@ export default function (in: Input): Output {
                     ...current.table,
                     constant_name:
                         current.table.constant_name.push(
-                            bytes.fromText(
-                                names[current.index]
-                            )
-                        )[0],
+                            names[current.index].bytes
+                        ).value,
                     constant_type_expr:
-                        current.table.constant_type_expr.push(null)[0],
+                        current.table.constant_type_expr.push(null).value,
                     constant_value:
                         current.table.constant_value.push(
                             in.source.elements[current.index]
-                        )[0],
-                    constant_exported: current.table.constant_exported.push(false)[0]
+                        ).value,
+                    constant_exported: current.table.constant_exported.push(
+                        false
+                    ).value
                 }
             } else {
                 current.table = {
                     ...current.table,
                     discard:
-                        current.table.discard.push(in.source.raw[current.index])[0]
+                        current.table.discard.push(
+                            in.source.raw[current.index]
+                        ).value
                 }
             }
 

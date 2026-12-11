@@ -14,13 +14,13 @@ export type Input = {
 export type Output = bool
 
 export default function (in: Input): Output {
-    if (in.original == null) {
+    if (in.original.isNull) {
         return false
     }
 
     const { source, node } = in.step
 
-    if (source.origins[node].length == 0) {
+    if (source.origins[node].isEmpty) {
         return true
     }
 
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
         value: in.original
     })
 
-    if (shape == null) {
+    if (shape.isNull) {
         return false
     }
 
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    if (origin == null) {
+    if (origin.isNull) {
         return kind == Operation.Object && shape.kind == ExpressionsKind.Object
     }
 
@@ -55,5 +55,5 @@ export default function (in: Input): Output {
         value: origin
     })
 
-    return value != null && value.kind == ExpressionsKind.NullValue
+    return value.isNotNull && value.kind == ExpressionsKind.NullValue
 }

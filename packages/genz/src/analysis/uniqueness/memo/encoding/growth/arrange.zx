@@ -10,7 +10,8 @@ export type Output = u32[]
 export default function (in: Input): Output {
     const { columns, count, wide } = in
 
-    const initial: u32[] = bytes.repeat(count, 0).map(byte => 0)[0]
+    const zero: u32 = 0
+    const initial: u32[] = bytes.repeat(count, 0).map(byte => zero).value
 
     const seeded = loop({
         index: 0,
@@ -28,7 +29,7 @@ export default function (in: Input): Output {
         position: count / 2,
         indices: seeded
     }, {
-        while: s => s.position != 0,
+        while: s => s.position.isNotZero,
         next: s => {
             s.position -= 1
 

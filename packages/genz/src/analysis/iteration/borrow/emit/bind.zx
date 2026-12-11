@@ -19,7 +19,7 @@ export default function (in: Input): Output {
     const guard = in.guard
 
     const initializer = match {
-        guard != null => undefinedValue(state.context),
+        guard.isNotNull => undefinedValue(state.context),
         _ => ({
             state: state.context,
             id: in.value.id
@@ -27,7 +27,7 @@ export default function (in: Input): Output {
     }
 
     const guarded = match {
-        guard != null => conditional({
+        guard.isNotNull => conditional({
             state: initializer.state,
             condition: guard,
             yes: in.value.id,

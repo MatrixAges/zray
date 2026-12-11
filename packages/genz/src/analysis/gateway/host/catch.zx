@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import construct from "@/ast/expressions/catch_scope"
 import close from "@/ast/statements/builder/close"
 
@@ -22,7 +20,7 @@ export default function (in: Input): Output {
         },
         base: in.state.context.source.expression_base,
         value: in.value,
-        capture: bytes.fromText(err_name),
+        capture: err_name.bytes,
         start: body.first,
         count: body.count
     })

@@ -4,7 +4,7 @@
 
     <Args in={Buffered.Input} out={Buffered.Output} />
 
-    <If on={$in.call_resolved != null}>
+    <If on={$in.call_resolved.isNotNull}>
         <Call
             module="../../invocation/execution/iteration"
             in={{
@@ -24,7 +24,7 @@
             }}
         />
 
-        <If on={$ctx.iteration.result != null}>
+        <If on={$ctx.iteration.result.isNotNull}>
             <Return
                 value={{
                     ready: {
@@ -37,7 +37,7 @@
         </If>
     </If>
 
-    <If on={$in.receipt != null && $in.receipt.work.call != null}>
+    <If on={$in.receipt.isNotNull && $in.receipt.work.call.isNotNull}>
         <Call
             module="../../invocation/execution/iteration"
             in={{
@@ -66,7 +66,7 @@
         />
     </If>
 
-    <If on={$in.receipt != null && $in.receipt.work.literal != null}>
+    <If on={$in.receipt.isNotNull && $in.receipt.work.literal.isNotNull}>
         <Call
             module="lit_step"
             in={{
@@ -93,7 +93,7 @@
         <Return value={$ctx.lit_step} />
     </If>
 
-    <If on={$in.receipt != null && $in.receipt.work.read != null}>
+    <If on={$in.receipt.isNotNull && $in.receipt.work.read.isNotNull}>
         <Call
             fn="../read/evaluate"
             in={{
@@ -107,7 +107,7 @@
         <Return value={$ctx.buffered_read} />
     </If>
 
-    <If on={$in.receipt != null && $in.receipt.work.mutation != null}>
+    <If on={$in.receipt.isNotNull && $in.receipt.work.mutation.isNotNull}>
         <Call
             module="buffered_mutation"
             in={{
@@ -119,7 +119,7 @@
         <Return value={$ctx.buffered_mutation} />
     </If>
 
-    <If on={$in.condition != null}>
+    <If on={$in.condition.isNotNull}>
         <Call
             fn="conditional_result"
             in={[
@@ -138,7 +138,7 @@
         />
     </If>
 
-    <If on={$in.unpacked != null}>
+    <If on={$in.unpacked.isNotNull}>
         <Call
             module="unpack_run"
             in={{
@@ -197,7 +197,7 @@
         ]}
     />
 
-    <If on={$ctx.buffered_request != null}>
+    <If on={$ctx.buffered_request.isNotNull}>
         <Return
             value={{
                 request: $ctx.buffered_request
@@ -255,7 +255,7 @@
         <Return
             value={{
                 work: {
-                    child: $ctx.iteration.operand ?? 0,
+                    child: $ctx.iteration.operand.orZero,
                     layout: false,
                     call: $ctx.plan.value_call
                 }
@@ -305,7 +305,7 @@
             }}
         />
 
-        <If on={$ctx.removed_operand != null}>
+        <If on={$ctx.removed_operand.isNotNull}>
             <Return
                 value={{
                     request: {
@@ -375,7 +375,7 @@
         }}
     />
 
-    <If on={$ctx.iteration.read != null}>
+    <If on={$ctx.iteration.read.isNotNull}>
         <Call fn="../read/prepare" in={$ctx.iteration.read} />
 
         <Call fn="buffered_read" />
@@ -383,7 +383,7 @@
         <Return value={$ctx.buffered_read} />
     </If>
 
-    <If on={$ctx.iteration.expression != null}>
+    <If on={$ctx.iteration.expression.isNotNull}>
         <Return
             value={{
                 ready: {

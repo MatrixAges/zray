@@ -36,10 +36,10 @@ export default function (in: Input): Output {
             ...in.state,
             body: {
                 tags:
-                    in.state.nodes[in.node].outer.tags.concat(in.state.body.tags)[0],
+                    in.state.nodes[in.node].outer.tags.concat(in.state.body.tags).value,
                 offsets: in.state.nodes[in.node].outer.offsets.concat(
                     in.state.body.offsets
-                )[0]
+                ).value
             },
             nodes: in.state.nodes.with(in.node, {
                 ...in.state.nodes[in.node],
@@ -68,14 +68,14 @@ export default function (in: Input): Output {
                     comptime_parameter: false
                 })
             } else {
-                current.values = current.values.push(value)[0]
+                current.values = current.values.push(value).value
             }
 
             current.index += 1
         }
     })
 
-    const emit_origin = input && in.source.origins[in.node].length != 0
+    const emit_origin = input && in.source.origins[in.node].isNotEmpty
 
     const provenance = match {
         emit_origin => origin(in),
@@ -98,7 +98,7 @@ export default function (in: Input): Output {
 
     const items = match {
         emit_origin && category == Operation.Tuple =>
-            children.values.push(provenance.id)[0],
+            children.values.push(provenance.id).value,
         _ => children.values
     }
 
@@ -148,9 +148,11 @@ export default function (in: Input): Output {
         const joined = {
             ...state,
             body: {
-                tags: state.nodes[in.node].outer.tags.concat(state.body.tags)[0],
+                tags: state.nodes[in.node].outer.tags.concat(state.body.tags).value,
                 offsets:
-                    state.nodes[in.node].outer.offsets.concat(state.body.offsets)[0]
+                    state.nodes[in.node].outer.offsets.concat(
+                        state.body.offsets
+                    ).value
             }
         }
 
@@ -182,9 +184,11 @@ export default function (in: Input): Output {
         state: {
             ...state,
             body: {
-                tags: state.nodes[in.node].outer.tags.concat(state.body.tags)[0],
+                tags: state.nodes[in.node].outer.tags.concat(state.body.tags).value,
                 offsets:
-                    state.nodes[in.node].outer.offsets.concat(state.body.offsets)[0]
+                    state.nodes[in.node].outer.offsets.concat(
+                        state.body.offsets
+                    ).value
             }
         }
     })

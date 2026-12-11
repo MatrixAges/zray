@@ -83,7 +83,7 @@ export default function (in: Input): Output {
             kind: decodeTransformKind(source.extra[first]),
             target: mapped[0],
             body: mapped[1],
-            initial: mapped.length > 2 ? mapped[2] : null,
+            initial: mapped.third,
             parameters: shiftedRange({
                 items: source.extra,
                 first: first + 4,
@@ -129,7 +129,7 @@ export default function (in: Input): Output {
             table: in.table,
             metadata: in.metadata,
             mapped,
-            has_subject: decodeOptional(source.extra[first]) != null
+            has_subject: decodeOptional(source.extra[first]).isNotNull
         }),
         _ => copyObject({
             table: in.table,

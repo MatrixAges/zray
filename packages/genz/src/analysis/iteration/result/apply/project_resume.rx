@@ -9,7 +9,7 @@
         <Case value={Application.ProgressKind.Consumer}>
             <Call fn="unwrap_consumer" in={$in.progress} />
 
-            <If on={$ctx.unwrap_consumer != null}>
+            <If on={$ctx.unwrap_consumer.isNotNull}>
                 <Call
                     module="@/analysis/consumer/read/continue"
                     in={{
@@ -28,7 +28,7 @@
         <Case value={Application.ProgressKind.Buffered}>
             <Call fn="unwrap_buffered" in={$in.progress} />
 
-            <If on={$ctx.unwrap_buffered != null}>
+            <If on={$ctx.unwrap_buffered.isNotNull}>
                 <Call
                     module="../../projection/prepare/resolve"
                     in={{

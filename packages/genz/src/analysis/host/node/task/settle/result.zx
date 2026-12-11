@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import path from "@/ast/context/path"
 import assignment from "@/ast/statements/builder/assignment"
 import close from "@/ast/statements/builder/close"
@@ -56,8 +54,8 @@ export default function (in: Input): Output {
                     state: failed.ast.statements
                 },
                 condition: result.id,
-                capture: bytes.fromText(output_name),
-                error_capture: bytes.fromText(error_capture),
+                capture: output_name.bytes,
+                error_capture: error_capture.bytes,
                 yes_first: yes.first,
                 yes_count: yes.count
             })

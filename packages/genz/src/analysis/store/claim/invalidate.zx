@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import identifier from "@/ast/context/identifier"
 import integer from "@/ast/context/integer"
@@ -23,7 +21,7 @@ export type Input = {
 export type Output = Input
 
 export default function (in: Input): Output {
-    const name = bytes.fromText("zx_claim")
+    const name = "zx_claim".bytes
 
     const captured = identifier({
         state: in.context,
@@ -39,7 +37,7 @@ export default function (in: Input): Output {
 
     const outer = open(in.statements)
 
-    if (in.address == null) {
+    if (in.address.isNull) {
         return {
             ...in,
             context: clear.state,

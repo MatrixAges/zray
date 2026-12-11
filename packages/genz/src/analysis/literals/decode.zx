@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import decodeU64 from "core/expression_table/decode/u64"
 import { ExpressionKind } from "core/expression_table/kinds"
 import typeKind from "core/type_table/kind"
@@ -51,14 +50,14 @@ export default function (in: Input): Output {
 
     const text = match kind {
         ExpressionKind.String =>
-            bytes.fromText(source.strings[source.lhs[index]]),
+            source.strings[source.lhs[index]].bytes,
         ExpressionKind.EnumValue => decodeVariantText(in, index, type_id),
         ExpressionKind.ErrorValue => decodeVariantText(in, index, type_id),
         _ => []
     }
 
     const boolean = match kind {
-        ExpressionKind.Boolean => (source.lhs[index] != 0),
+        ExpressionKind.Boolean => (source.lhs[index].isNotZero),
         _ => false
     }
 
@@ -90,14 +89,14 @@ function decodeVariantText(source: Input, index: u64, type_id: u64): u8[] {
         const type_kind = typeKind(source.types.kinds[type_id])
 
         if (type_kind == Kind.TaggedUnion) {
-            return bytes.fromText(source.types.field_names[first + offset])
+            return source.types.field_names[first + offset].bytes
         }
 
-        return bytes.fromText(source.types.names[first + offset])
+        return source.types.names[first + offset].bytes
     }
 
     if (kind == ExpressionKind.ErrorValue) {
-        return bytes.fromText(source.types.names[first + offset])
+        return source.types.names[first + offset].bytes
     }
 
     return []

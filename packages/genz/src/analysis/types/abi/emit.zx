@@ -42,16 +42,16 @@ export default function (in: Input): Output {
             }),
             start,
             pointer: target == Kind.NativeReference,
-            mutable: target == Kind.NativeReference && first != 0
+            mutable: target == Kind.NativeReference && first.isNotZero
         })
     }
 
     if (target == Kind.Scalar) {
         const primitive = {
             ...table,
-            tags: table.tags.push(ExpressionsKind.Primitive)[0],
-            offsets: table.offsets.push(integers.narrow(table.primitive.length))[0],
-            primitive: table.primitive.push(scalar(first))[0]
+            tags: table.tags.push(ExpressionsKind.Primitive).value,
+            offsets: table.offsets.push(integers.narrow(table.primitive.length)).value,
+            primitive: table.primitive.push(scalar(first)).value
         }
 
         if (first == scalar_string) {
@@ -92,13 +92,13 @@ export default function (in: Input): Output {
         }),
         Kind.ErrorSet => {
             ...table,
-            tags: table.tags.push(ExpressionsKind.ErrorSet)[0],
-            offsets: table.offsets.push(integers.narrow(table.error_set.length))[0],
+            tags: table.tags.push(ExpressionsKind.ErrorSet).value,
+            offsets: table.offsets.push(integers.narrow(table.error_set.length)).value,
             error_set: table.error_set.push(members({
                 names: source.types.names,
                 start: first,
                 count: second
-            }))[0]
+            })).value
         },
         _ => task({
             table,

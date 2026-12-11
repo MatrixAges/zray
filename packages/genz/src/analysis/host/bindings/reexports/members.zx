@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import constant from "@/ast/declarations/builder/constant"
 import declarations from "@/ast/declarations/builder/publish"
 import field from "@/ast/expressions/builder/field"
@@ -14,7 +12,7 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < in.names.length,
         next: current => {
-            const name = bytes.fromText(in.names[current.index])
+            const name = in.names[current.index].bytes
             const value = field({
                 state: current.expressions,
                 target: in.binding,

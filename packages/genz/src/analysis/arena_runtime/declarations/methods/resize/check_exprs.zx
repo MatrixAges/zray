@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import builtin from "@/ast/context/builtin"
 import field from "@/ast/context/field"
@@ -29,13 +27,13 @@ export default function (in: Input): Output {
     const mem_ptr = field({
         state: in.state.context,
         target: in.mem_id,
-        name: bytes.fromText("ptr")
+        name: "ptr".bytes
     })
 
     const mem_len = field({
         state: mem_ptr.state,
         target: in.mem_id,
-        name: bytes.fromText("len")
+        name: "len".bytes
     })
 
     const mem_int = builtin({
@@ -96,7 +94,7 @@ export default function (in: Input): Output {
     const chunk_size = field({
         state: start_expr.state,
         target: in.chunk_id,
-        name: bytes.fromText("size")
+        name: "size".bytes
     })
 
     const new_le_chunk = binary({

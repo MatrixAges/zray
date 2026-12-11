@@ -49,11 +49,11 @@ export default function (in: Input): Output {
 
     const thread_input = (
         - in.thread
-        - and in.symbol == 0
+        - and in.symbol.isZero
         - and !in.iteration
     )
 
-    const borrow_self = in.borrow_input && in.symbol == 0 && !in.iteration
+    const borrow_self = in.borrow_input && in.symbol.isZero && !in.iteration
     const sym_index: u64 = in.symbol
 
     const borrow_alias =
@@ -71,8 +71,8 @@ export default function (in: Input): Output {
         get({
             index: in.state,
             key: in.symbol
-        }) != null => Result.Direct,
-        in.public_value_output && in.symbol == 0 => Result.ViewValue,
+        }).isNotNull => Result.Direct,
+        in.public_value_output && in.symbol.isZero => Result.ViewValue,
         _ => Result.Value
     }
 
@@ -120,8 +120,8 @@ export default function (in: Input): Output {
         get({
             index: in.state,
             key: in.symbol
-        }) != null => Result.Direct,
-        in.public_value_output && in.symbol == 0 => Result.ViewValue,
+        }).isNotNull => Result.Direct,
+        in.public_value_output && in.symbol.isZero => Result.ViewValue,
         _ => Result.Value
     }
 

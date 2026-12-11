@@ -22,8 +22,8 @@ export default function (in: Input): Output {
         next: state => {
             const position = state.position
 
-            if (in.failures[position] == null) {
-                state.completed = state.completed.push(in.pending[position])[0]
+            if (in.failures[position].isNull) {
+                state.completed = state.completed.push(in.pending[position]).value
             } else {
                 state.failed = true
             }

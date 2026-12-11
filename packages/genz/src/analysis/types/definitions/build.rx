@@ -87,7 +87,7 @@
         }}
     />
 
-    <If on={$ctx.growth != null && !$ctx.growth.valid}>
+    <If on={$ctx.growth.isNotNull && !$ctx.growth.valid}>
         <Return value={null} />
     </If>
 
@@ -102,7 +102,7 @@
         }}
     />
 
-    <If on={$ctx.map != null && !$ctx.map.valid}>
+    <If on={$ctx.map.isNotNull && !$ctx.map.valid}>
         <Return value={null} />
     </If>
 
@@ -123,7 +123,7 @@
         }}
     />
 
-    <If on={$ctx.arena != null && !$ctx.arena.valid}>
+    <If on={$ctx.arena.isNotNull && !$ctx.arena.valid}>
         <Return value={null} />
     </If>
 
@@ -147,7 +147,7 @@
                 layouts: $ctx.build.types.layouts,
                 views: $ctx.build.types.views
             },
-            uses_allocator: $ctx.growth != null && $ctx.growth.uses_allocator
+            uses_allocator: $ctx.growth.isNotNull && $ctx.growth.uses_allocator
         }}
     />
 </Module>

@@ -22,7 +22,7 @@ export default function (in: Input): Output {
 
     const missing_origin =
         state.nodes[in.node].absent_origin ||
-        in.source.origins[in.node].length == 0
+        in.source.origins[in.node].isEmpty
 
     const fallback_only = (
         - unboxed
@@ -35,8 +35,8 @@ export default function (in: Input): Output {
         return {
             ...state,
             body: {
-                tags: outer.tags.concat(state.body.tags)[0],
-                offsets: outer.offsets.concat(state.body.offsets)[0]
+                tags: outer.tags.concat(state.body.tags).value,
+                offsets: outer.offsets.concat(state.body.offsets).value
             }
         }
     }

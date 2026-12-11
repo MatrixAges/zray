@@ -24,7 +24,7 @@ export default function (in: Input): Output {
     const known = in.known
     const selected = in.selected
 
-    const cached = known != null && selected != null
+    const cached = known.isNotNull && selected.isNotNull
 
     const errors = match {
         cached => known[selected],
@@ -52,9 +52,9 @@ export default function (in: Input): Output {
         })
     }
 
-    if (errors == null) {
+    if (errors.isNull) {
         return null
     }
 
-    return errors.map(error => text.fromText(error))[0]
+    return errors.map(error => text.fromText(error)).value
 }

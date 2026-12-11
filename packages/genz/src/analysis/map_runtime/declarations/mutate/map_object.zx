@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import field from "@/ast/context/field"
 import object from "@/ast/context/object"
 
@@ -22,19 +20,19 @@ export default function (in: Input): Output {
     const entries_ptr = field({
         state: in.state.context,
         target: in.entries_buf,
-        name: bytes.fromText("ptr")
+        name: "ptr".bytes
     })
 
     const ctrl_ptr = field({
         state: entries_ptr.state,
         target: in.ctrl_buf,
-        name: bytes.fromText("ptr")
+        name: "ptr".bytes
     })
 
     const slots_ptr = field({
         state: ctrl_ptr.state,
         target: in.slots_buf,
-        name: bytes.fromText("ptr")
+        name: "ptr".bytes
     })
 
     const appended = appendFields({

@@ -26,14 +26,14 @@ export default function (in: Input): Output {
                 index: state.index,
                 size: in.counts[input],
                 text: in.texts[output],
-                external: in.externals[state.index] != null
+                external: in.externals[state.index].isNotNull
             })
 
-            state.held = state.held.push(value.held)[0]
-            state.text_held = state.text_held.push(value.text_held)[0]
-            state.written = state.written.push(value.written)[0]
-            state.read = state.read.push(value.read)[0]
-            state.out_held = state.out_held.push(value.out_held)[0]
+            state.held = state.held.push(value.held).value
+            state.text_held = state.text_held.push(value.text_held).value
+            state.written = state.written.push(value.written).value
+            state.read = state.read.push(value.read).value
+            state.out_held = state.out_held.push(value.out_held).value
             state.index += 1
         },
         return: state => state.pick(

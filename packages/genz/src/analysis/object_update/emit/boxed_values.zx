@@ -29,12 +29,12 @@ export default function (in: Input): Output {
 
     const { positions } = source.change
 
-    const count = positions.length == 0 ? 1 : positions.length
+    const count = positions.isEmpty ? 1 : positions.length
 
     const empty: u32?[] = []
 
     const progress: BoxProgress = match {
-        cursor.box_progress != null => cursor.box_progress,
+        cursor.box_progress.isNotNull => cursor.box_progress,
         _ => {
             row: 0,
             values: loop({
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
             }, {
                 while: state => state.values.length < source.field_names.length,
                 next: state => {
-                    state.values = state.values.push(null)[0]
+                    state.values = state.values.push(null).value
                 },
                 return: state => state.values
             }),
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
     }
 
     const resolve = match {
-        value != null => boxedStep({
+        value.isNotNull => boxedStep({
             source,
             progress,
             value
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
     }
 
     const child = match {
-        positions.length == 0 => source.change.field_value,
+        positions.isEmpty => source.change.field_value,
         _ => source.fields[positions[resolve.row]]
     }
 

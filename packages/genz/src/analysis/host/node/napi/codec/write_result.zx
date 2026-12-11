@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import nullValue from "@/ast/context/null_value"
 import path from "@/ast/context/path"
 import binding from "@/ast/statements/builder/binding"
@@ -22,7 +20,7 @@ export default function (in: Input): Output {
 
     const declared = binding({
         state: in.tree.ast.statements,
-        name: bytes.fromText(result_name),
+        name: result_name.bytes,
         value: nil.id,
         mutable: true,
         type_expr: target.id

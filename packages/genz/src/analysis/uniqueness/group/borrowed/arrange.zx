@@ -6,14 +6,14 @@ export default function (in: Input): Output {
     const { owners } = in
 
     const zero: u32 = 0
-    const initial_order: u32[] = owners.map(item => zero)[0]
+    const initial_order: u32[] = owners.map(item => zero).value
 
     return loop({
         index: owners.length,
         first: in.first,
         order: initial_order
     }, {
-        while: state => state.index != 0,
+        while: state => state.index.isNotZero,
         next: state => {
             state.index -= 1
 

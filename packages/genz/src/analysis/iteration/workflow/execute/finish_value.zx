@@ -27,7 +27,7 @@ export default function (in: Input): Output {
 
     const first = source.update.first
 
-    if (outer != null) {
+    if (outer.isNotNull) {
         const span =
             collectAstSpans([
                 writer,
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
             ])
 
         const guard: BlockGuard? = match {
-            first != null && fallback != null => {
+            first.isNotNull && fallback.isNotNull => {
                 condition: first,
                 yes: value,
                 no: fallback
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
         ])
     }
 
-    if (guard_info == null) {
+    if (guard_info.isNull) {
         return value
     }
 

@@ -18,12 +18,12 @@ export default function (in: Input): Output {
     } = in
 
     const lowered = match {
-        receipt != null => cursor.lowered.push(receipt)[0],
+        receipt.isNotNull => cursor.lowered.push(receipt).value,
         _ => cursor.lowered
     }
 
     const pos = match {
-        receipt != null => cursor.pos + 1,
+        receipt.isNotNull => cursor.pos + 1,
         _ => cursor.pos
     }
 
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
     if (pos < total) {
         const next_id = match {
             cursor.is_literal => extra[cursor.first + pos],
-            pos == 0 => cursor.target_id,
+            pos.isZero => cursor.target_id,
             _ => extra[cursor.first + 1 + pos]
         }
 
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
     if (cursor.is_literal) {
         return {
             cursor: updated,
-            map_type_id: cursor.count > 0 ? expr_types[in.id] : null
+            map_type_id: cursor.count.isPositive ? expr_types[in.id] : null
         }
     }
 

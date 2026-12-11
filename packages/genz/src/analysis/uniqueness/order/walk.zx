@@ -27,10 +27,10 @@ export default function (in: Input): Output {
     const initial_state = initState(in)
 
     const result = loop(initial_state, {
-        while: current => current.stack.length != 0,
+        while: current => current.stack.isNotEmpty,
         next: current => {
             const event = current.stack[current.stack.length - 1]
-            current.stack = current.stack.pop()[0]
+            current.stack = current.stack.pop().value
             current.push_batch = empty_batch
 
             const { action, first, second, third, fourth, role } = event
@@ -49,12 +49,12 @@ export default function (in: Input): Output {
                     const child: u64 = second
 
                     if (detailed) {
-                        current.edge_parent = current.edge_parent.push(first)[0]
-                        current.edge_child = current.edge_child.push(second)[0]
-                        current.edge_role = current.edge_role.push(role)[0]
-                        current.edge_index = current.edge_index.push(third)[0]
+                        current.edge_parent = current.edge_parent.push(first).value
+                        current.edge_child = current.edge_child.push(second).value
+                        current.edge_role = current.edge_role.push(role).value
+                        current.edge_index = current.edge_index.push(third).value
                         current.edge_region =
-                            current.edge_region.push(current.active_region)[0]
+                            current.edge_region.push(current.active_region).value
                     }
 
                     if (!current.seen[child]) {
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
                                 loop: current.active_loop
                             })
 
-                            current.stack = current.stack.push(done_frame)[0]
+                            current.stack = current.stack.push(done_frame).value
                         }
 
                         current.push_batch = expression({
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
                     current.def_repeated[index] = current.active_loop
 
                 case Action.Result:
-                    current.results = current.results.push(first)[0]
+                    current.results = current.results.push(first).value
 
                 case Action.Setter:
                     const setter_site = {
@@ -109,7 +109,7 @@ export default function (in: Input): Output {
                         region: current.active_region
                     }
 
-                    current.setters = current.setters.push(setter_site)[0]
+                    current.setters = current.setters.push(setter_site).value
 
                 case Action.BlockArm:
                     const p_depth = current
@@ -128,12 +128,12 @@ export default function (in: Input): Output {
                         current.active_region =
                             integers.narrow(current.region_parent.length)
                         current.region_parent =
-                            current.region_parent.push(r.parent)[0]
-                        current.region_fork = current.region_fork.push(r.fork)[0]
-                        current.region_arm = current.region_arm.push(r.arm)[0]
-                        current.region_depth = current.region_depth.push(r.depth)[0]
+                            current.region_parent.push(r.parent).value
+                        current.region_fork = current.region_fork.push(r.fork).value
+                        current.region_arm = current.region_arm.push(r.arm).value
+                        current.region_depth = current.region_depth.push(r.depth).value
                         current.region_returns =
-                            current.region_returns.push(r.returns)[0]
+                            current.region_returns.push(r.returns).value
                     }
 
                     current.push_batch = arm_next.batch
@@ -146,10 +146,10 @@ export default function (in: Input): Output {
                         event
                     })
 
-                    current.rep_owner = current.rep_owner.push(rep.owner)[0]
-                    current.rep_parent = current.rep_parent.push(rep.parent)[0]
+                    current.rep_owner = current.rep_owner.push(rep.owner).value
+                    current.rep_parent = current.rep_parent.push(rep.parent).value
                     current.rep_concurrent =
-                        current.rep_concurrent.push(rep.concurrent)[0]
+                        current.rep_concurrent.push(rep.concurrent).value
                     current.active_loop = active
 
                     if (rep.has_defs) {
@@ -169,7 +169,7 @@ export default function (in: Input): Output {
                         source,
                         event,
                         fork: current.forks,
-                        capture_setters: in.capture_setters ?? false
+                        capture_setters: in.capture_setters.orFalse
                     })
 
                     if (step.has_def) {
@@ -182,25 +182,27 @@ export default function (in: Input): Output {
 
                             if (detailed) {
                                 current.edge_parent =
-                                    current.edge_parent.push(max_u32)[0]
+                                    current.edge_parent.push(max_u32).value
                                 current.edge_child =
-                                    current.edge_child.push(step.value)[0]
+                                    current.edge_child.push(step.value).value
                                 current.edge_role =
-                                    current.edge_role.push(Role.part)[0]
+                                    current.edge_role.push(Role.part).value
                                 current.edge_index =
                                     current.edge_index.push(
                                         integers.narrow(
                                             step.symbol
                                         )
-                                    )[0]
+                                    ).value
                                 current.edge_region =
-                                    current.edge_region.push(current.active_region)[0]
+                                    current.edge_region.push(
+                                        current.active_region
+                                    ).value
                             }
                         }
                     }
 
                     if (step.has_pre) {
-                        current.stack = current.stack.push(step.pre)[0]
+                        current.stack = current.stack.push(step.pre).value
                     }
 
                     current.push_batch = step.batch

@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import path from "@/ast/context/member_path"
 import text from "@/ast/context/text"
@@ -30,7 +28,7 @@ export default function (in: Input): Output {
     const identity = text({
         state: compression.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText(identity_name)
+        value: identity_name.bytes
     })
 
     const compressed = binary({

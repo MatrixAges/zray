@@ -34,21 +34,21 @@ export default function (in: Input): Output {
 
             if (scalar && !current.local[index]) {
                 current.roots =
-                    current.roots.concat(functions.expressions[index].types)[0]
+                    current.roots.concat(functions.expressions[index].types).value
             }
 
             const externals = functions.externals
             const boundary = (
                 - !current.local[index]
-                - or externals[index] != null
+                - or externals[index].isNotNull
             )
 
             if (boundary) {
-                current.roots = current.roots.push(functions.input_types[index])[0]
+                current.roots = current.roots.push(functions.input_types[index]).value
             }
 
-            if (externals[index] != null) {
-                current.roots = current.roots.push(functions.output_types[index])[0]
+            if (externals[index].isNotNull) {
+                current.roots = current.roots.push(functions.output_types[index]).value
             }
 
             current.index += 1

@@ -30,7 +30,7 @@ export default function (in: Input): Output {
                 row: state.index
             })
 
-            if (count != 0) {
+            if (count.isNotZero) {
                 state.output = renderRange({
                     ast,
                     first,
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
 
     return {
         chunks: match {
-            rendered.length == 0 => [],
+            rendered.isEmpty => [],
             _ => [rendered]
         },
         size: rendered.length

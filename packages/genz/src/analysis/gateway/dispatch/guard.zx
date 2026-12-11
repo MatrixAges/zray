@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import call from "@/ast/context/call"
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
@@ -18,13 +16,13 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const valid_head = identifier({
         state: in.context,
-        name: bytes.fromText(valid_head_name)
+        name: valid_head_name.bytes
     })
 
     const head = field({
         state: valid_head.state,
         target: in.symbols.request,
-        name: bytes.fromText(head_buffer_name)
+        name: head_buffer_name.bytes
     })
 
     const valid = call({

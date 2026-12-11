@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import memory from "memory"
 
 import readListWord from "../../../../../core/column_view/list/u32"
@@ -37,21 +36,17 @@ export default function (in: Input): Output {
 
             state.equal = before == after && levels({
                 left:
-                    bytes.fromText(
-                        memory.readListText(
-                            left.levels,
-                            previous,
-                            index
-                        )
-                    ),
+                    memory.readListText(
+                        left.levels,
+                        previous,
+                        index
+                    ).bytes,
                 right:
-                    bytes.fromText(
-                        memory.readListText(
-                            right.levels,
-                            current,
-                            index
-                        )
-                    )
+                    memory.readListText(
+                        right.levels,
+                        current,
+                        index
+                    ).bytes
             })
             state.index += 1
         },

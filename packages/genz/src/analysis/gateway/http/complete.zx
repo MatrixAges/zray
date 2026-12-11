@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import functionDeclaration from "@/ast/declarations/function"
@@ -33,7 +32,7 @@ export default function (in: Input): Output {
         next: current => {
             current.fields = field({
                 table: current.fields,
-                name: bytes.fromText(in.names[current.index]),
+                name: in.names[current.index].bytes,
                 value: in.types[current.index],
                 comptime_parameter: false
             })
@@ -44,7 +43,7 @@ export default function (in: Input): Output {
 
     const declaration = functionDeclaration({
         base: integers.narrow(in.state.declarations.tags.length),
-        name: bytes.fromText(in.name),
+        name: in.name.bytes,
         parameters_start: first,
         parameters_count: integers.narrow(in.names.length),
         return_type: in.result,

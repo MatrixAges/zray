@@ -5,7 +5,7 @@
 
     <Switch on={$in.op}>
         <Case value={Facade.Op.FunctionRequestsCreate}>
-            <If on={$in.function_requests_create != null}>
+            <If on={$in.function_requests_create.isNotNull}>
                 <Call fn="../create" in={$in.function_requests_create} />
 
                 <Return
@@ -17,7 +17,7 @@
         </Case>
 
         <Case value={Facade.Op.FunctionRequestsPush}>
-            <If on={$in.function_requests_push != null}>
+            <If on={$in.function_requests_push.isNotNull}>
                 <Call
                     fn="../push"
                     in={{

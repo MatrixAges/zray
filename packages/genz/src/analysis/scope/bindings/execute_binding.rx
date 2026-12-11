@@ -11,9 +11,9 @@
         out={Collect.Cursor}
     />
 
-    <If on={$in.cursor.receipt != null}>
+    <If on={$in.cursor.receipt.isNotNull}>
         <If
-            on={$in.cursor.receipt.borrowed != null &&
+            on={$in.cursor.receipt.borrowed.isNotNull &&
                 $in.cursor.receipt.borrowed.prepared}
         >
             <Call
@@ -31,7 +31,7 @@
             <Return value={$ctx.complete_binding} />
         </If>
 
-        <If on={$in.cursor.receipt.expression != null}>
+        <If on={$in.cursor.receipt.expression.isNotNull}>
             <Call
                 module="complete_binding"
                 in={[
@@ -47,7 +47,7 @@
         </If>
 
         <Else>
-            <If on={$in.request.binding.symbol != null}>
+            <If on={$in.request.binding.symbol.isNotNull}>
                 <Return
                     value={{
                         ...$in.cursor,

@@ -16,16 +16,16 @@ export default function (in: Input): Output {
     const result = loop({
         input: in,
         pending,
-        seen: in.expressions.kinds.map(kind => false)[0],
-        states: in.expressions.kinds.map(kind => false)[0],
-        symbols: in.symbol_types.map(type_id => false)[0],
+        seen: in.expressions.kinds.map(kind => false).value,
+        states: in.expressions.kinds.map(kind => false).value,
+        symbols: in.symbol_types.map(type_id => false).value,
         valid: true
     }, {
-        while: current => current.valid && current.pending.length != 0,
+        while: current => current.valid && current.pending.isNotEmpty,
         next: current => {
             const id: u64 = current.pending[current.pending.length - 1]
 
-            current.pending = current.pending.pop()[0]
+            current.pending = current.pending.pop().value
 
             if (!current.seen[id]) {
                 current.seen[id] = true
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
                             index: items.index
                         })
 
-                        if (next == null) {
+                        if (next.isNull) {
                             items.active = false
                         } else {
                             items.valid =
@@ -75,7 +75,7 @@ export default function (in: Input): Output {
                                     id: items.id,
                                     index: items.index
                                 })
-                            items.pending = items.pending.push(next)[0]
+                            items.pending = items.pending.push(next).value
                             items.index += 1
                         }
                     }

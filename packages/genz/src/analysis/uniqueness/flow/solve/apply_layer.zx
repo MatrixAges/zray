@@ -44,7 +44,7 @@ export default function (in: Input): Output {
         order: batch.order
     }
 
-    if (batch.input.memo != null) {
+    if (batch.input.memo.isNotNull) {
         const delta = batchPublish(visits)
 
         return {
@@ -54,8 +54,8 @@ export default function (in: Input): Output {
             layer: next_layer,
             start: next_start,
             running: next_layer < tail.ends.length,
-            keep: tail.keep.concat(delta.keep)[0],
-            publish: tail.publish.concat(delta.publish)[0]
+            keep: tail.keep.concat(delta.keep).value,
+            publish: tail.publish.concat(delta.publish).value
         }
     }
 

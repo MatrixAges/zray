@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import identifier from "@/ast/context/identifier"
 import primitive from "@/ast/context/primitive"
 import { ExpressionsPrimitive } from "@/printer/model/expressions"
@@ -19,12 +17,12 @@ export type Output = {
 export default function (in: Input): Output {
     const slot = identifier({
         state: in,
-        name: bytes.fromText(slot_parameter)
+        name: slot_parameter.bytes
     })
 
     const version = identifier({
         state: slot.state,
-        name: bytes.fromText(version_parameter)
+        name: version_parameter.bytes
     })
 
     const word = primitive({

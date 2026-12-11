@@ -19,11 +19,11 @@
         in={{
             ...$in.functions.pick("externals", "expressions"),
             held: $ctx.build.held,
-            remembered: $in.memo != null
+            remembered: $in.memo.isNotNull
         }}
     />
 
-    <If on={$ctx.plan != null}>
+    <If on={$ctx.plan.isNotNull}>
         <Call
             fn="open_layers"
             in={{
@@ -35,7 +35,7 @@
 
         <Call module="solve_layers" />
 
-        <If on={$in.memo != null && $ctx.solve_layers.publish.length != 0}>
+        <If on={$in.memo.isNotNull && $ctx.solve_layers.publish.isNotEmpty}>
             <Call fn="memo_digests" in={$ctx.solve_layers.publish} />
 
             <Call

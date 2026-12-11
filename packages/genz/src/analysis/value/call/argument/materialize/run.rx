@@ -5,13 +5,13 @@
 
     <Args in={Argument.Run} out={Argument.Outcome} />
 
-    <If on={$in.resolution != null}>
+    <If on={$in.resolution.isNotNull}>
         <Call module="resume" in={$in.resolution} />
 
         <Return value={$ctx.resume} />
     </If>
 
-    <If on={$in.source.object != null}>
+    <If on={$in.source.object.isNotNull}>
         <Call
             fn="object_source"
             in={{

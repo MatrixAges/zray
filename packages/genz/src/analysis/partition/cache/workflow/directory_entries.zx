@@ -30,12 +30,12 @@ export default function (in: Input): Output {
                 })
 
                 if (entry.kind == Kind.Directory) {
-                    state.directories = state.directories.push(child)[0]
+                    state.directories = state.directories.push(child).value
                 } else {
                     state.files = state.files.push({
                         path: child,
                         size: entry.size
-                    })[0]
+                    }).value
                 }
             }
 

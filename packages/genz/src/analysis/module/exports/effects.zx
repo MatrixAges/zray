@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import { requires_io_name, requires_process_name } from "../const"
 import flag from "./flag"
 
@@ -9,13 +7,13 @@ import type { State as Input } from "./model"
 export default function (in: Input): Output {
     const io = flag({
         state: in,
-        name: bytes.fromText(requires_io_name),
+        name: requires_io_name.bytes,
         value: in.source.io
     })
 
     const process = flag({
         state: io,
-        name: bytes.fromText(requires_process_name),
+        name: requires_process_name.bytes,
         value: in.source.process
     })
 

@@ -41,7 +41,7 @@ export default function (in: Input): Output {
         base: initial_base,
         valid: true
     }, {
-        while: current => current.valid && current.stack.length != 0,
+        while: current => current.valid && current.stack.isNotEmpty,
         next: current => {
             const top = current.stack.length - 1
             const frame = current.stack[top]
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
             })
 
             if (cached.found) {
-                current.stack = current.stack.pop()[0]
+                current.stack = current.stack.pop().value
             } else {
                 const decision = decide({
                     source: current.source,
@@ -62,11 +62,11 @@ export default function (in: Input): Output {
                     frame
                 })
 
-                if (decision.dependency != null) {
+                if (decision.dependency.isNotNull) {
                     current.stack = current.stack.push({
                         request: decision.dependency,
                         next: 0
-                    })[0]
+                    }).value
                 } else if (decision.advance) {
                     current.stack[top].next += 1
                 } else {
@@ -106,26 +106,26 @@ export default function (in: Input): Output {
                             _ => value
                         }
 
-                        current.stack = current.stack.pop()[0]
+                        current.stack = current.stack.pop().value
                         current.entries = current.entries.push({
                             request: frame.request,
                             value,
                             layout
-                        })[0]
+                        }).value
 
                         current.buckets = indexEntries({
                             entries: current.entries,
                             buckets: current.buckets
                         })
 
-                        if (count != 0) {
+                        if (count.isNotZero) {
                             current.steps = current.steps.push({
                                 request: frame.request,
                                 action: decision.action,
                                 base,
                                 child: decision.child,
                                 second_child: decision.second_child
-                            })[0]
+                            }).value
                             current.base += count
                         }
                     }

@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import object from "@/ast/context/object"
@@ -36,7 +35,7 @@ export default function (in: Input): Output {
 
     const declared = binding({
         state: in.statements,
-        name: bytes.fromText(encoded_name),
+        name: encoded_name.bytes,
         value: in.encoded,
         mutable: false
     })
@@ -44,27 +43,27 @@ export default function (in: Input): Output {
     const name = text({
         state: in.context,
         kind: K.String,
-        value: bytes.fromText(content_type_name)
+        value: content_type_name.bytes
     })
 
     const value = text({
         state: name.state,
         kind: K.String,
-        value: bytes.fromText(json_media_type)
+        value: json_media_type.bytes
     })
 
     const first = in.source.bases.field_base + integers.narrow(in.fields.name.length)
 
     const named = append({
         table: in.fields,
-        name: bytes.fromText(header_name),
+        name: header_name.bytes,
         value: name.id,
         comptime_parameter: false
     })
 
     const fields = append({
         table: named,
-        name: bytes.fromText(header_value_name),
+        name: header_value_name.bytes,
         value: value.id,
         comptime_parameter: false
     })

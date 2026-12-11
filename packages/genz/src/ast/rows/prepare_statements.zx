@@ -6,7 +6,7 @@ import type { StatementPublication as Input } from "./publish_model"
 export default function (in: Input): Output {
     const { scopes, ownership } = in
 
-    if (in.variables == null && scopes == null) {
+    if (in.variables.isNull && scopes.isNull) {
         return {
             basic: in.source,
             ownership
@@ -16,12 +16,12 @@ export default function (in: Input): Output {
     const variables = in.variables ?? emptyVariables({})
 
     const starts: u32[] = match {
-        scopes != null => scopes.starts,
+        scopes.isNotNull => scopes.starts,
         _ => []
     }
 
     const counts: u32[] = match {
-        scopes != null => scopes.counts,
+        scopes.isNotNull => scopes.counts,
         _ => []
     }
 

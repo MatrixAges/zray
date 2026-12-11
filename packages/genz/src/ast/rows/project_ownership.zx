@@ -2,12 +2,24 @@ import { convertStateValue, StateValueMode } from "ast_rows"
 
 import type { AstWriter, ConvertedValue } from "ast_rows"
 
-export type Input = [AstWriter, u32?, u32, u32?, u32?]
+export type Input = [
+    AstWriter,
+    u32?,
+    u32,
+    u32?,
+    u32?
+]
 
 export type Output = ConvertedValue
 
 export default function (in: Input): Output {
-    const [writer, origin, value, type_id, slot] = in
+    const [
+        writer,
+        origin,
+        value,
+        type_id,
+        slot
+    ] = in
 
     const projected = convertStateValue(
         writer,

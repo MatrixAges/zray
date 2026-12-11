@@ -4,7 +4,7 @@
 
     <Args in={Cache.Input} out={Cache.Output} />
 
-    <If on={$in.iteration != null}>
+    <If on={$in.iteration.isNotNull}>
         <Call module="../../iteration/types/emit/execute" in={$in.iteration} />
 
         <Return
@@ -14,7 +14,7 @@
         />
     </If>
 
-    <If on={$in.shared != null}>
+    <If on={$in.shared.isNotNull}>
         <Call module="../shared/build" in={$in.shared.omit("track_touched")} />
 
         <If on={!$ctx.build.valid}>
@@ -42,7 +42,7 @@
                     touched: $ctx.publish_shared,
                     borrow_text:
                         $in.shared.request.mode == Shared.Mode.Abi &&
-                        $in.shared.abi.names != null
+                        $in.shared.abi.names.isNotNull
                 }
             }}
         />

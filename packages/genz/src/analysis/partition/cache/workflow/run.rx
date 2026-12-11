@@ -88,7 +88,7 @@
         module="../state/schedule"
         in={{
             state: {
-                previous: $ctx.readFileOptional ?? [],
+                previous: $ctx.readFileOptional.orEmpty,
                 digests: $ctx.key_step.digests,
                 present: $ctx.presence_step.present
             },
@@ -96,7 +96,7 @@
         }}
     />
 
-    <If on={$ctx.schedule.pending.length == 0}>
+    <If on={$ctx.schedule.pending.isEmpty}>
         <Return value={false} />
     </If>
 

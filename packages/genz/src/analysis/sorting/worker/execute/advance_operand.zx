@@ -12,9 +12,9 @@ export default function (in: Input): Output {
 
     return {
         ...cursor,
-        elements: cursor.elements.push(value)[0],
-        used: cursor.used.push(operand != null)[0],
-        spans: cursor.spans.push(span)[0],
+        elements: cursor.elements.push(value).value,
+        used: cursor.used.push(operand.isNotNull).value,
+        spans: cursor.spans.push(span).value,
         row,
         running: row < cursor.count
     }

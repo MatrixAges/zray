@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import builtin from "@/ast/context/builtin"
 import call from "@/ast/context/call"
@@ -62,7 +60,7 @@ export default function (in: Input): Output {
     const src_entries = field({
         state: dest_slot.state,
         target: s.src,
-        name: bytes.fromText("entries")
+        name: "entries".bytes
     })
 
     const src_entry = subscript({
@@ -74,25 +72,25 @@ export default function (in: Input): Output {
     const src_key = field({
         state: src_entry.state,
         target: src_entry.id,
-        name: bytes.fromText("key")
+        name: "key".bytes
     })
 
     const src_val = field({
         state: src_key.state,
         target: src_entry.id,
-        name: bytes.fromText("val")
+        name: "val".bytes
     })
 
     const key_str = text({
         state: src_val.state,
         kind: K.String,
-        value: bytes.fromText("key")
+        value: "key".bytes
     })
 
     const val_str = text({
         state: key_str.state,
         kind: K.String,
-        value: bytes.fromText("val")
+        value: "val".bytes
     })
 
     const key_ty = builtin({
@@ -115,7 +113,7 @@ export default function (in: Input): Output {
 
     const copy_fn = identifier({
         state: val_ty.state,
-        name: bytes.fromText(copy_name)
+        name: copy_name.bytes
     })
 
     const call_key = call({

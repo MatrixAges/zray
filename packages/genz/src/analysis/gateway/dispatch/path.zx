@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import { ascii_question } from "core/ascii/const"
 
 import binary from "@/ast/context/binary"
@@ -33,13 +32,13 @@ export default function (in: Input): Output {
     const head = field({
         state: in.context,
         target: in.symbols.request,
-        name: bytes.fromText(head_name)
+        name: head_name.bytes
     })
 
     const target = field({
         state: head.state,
         target: head.id,
-        name: bytes.fromText(target_name)
+        name: target_name.bytes
     })
 
     const mark = integer({
@@ -63,10 +62,10 @@ export default function (in: Input): Output {
 
     const qi_sym = identifier({
         state: query_scan.state,
-        name: bytes.fromText(query_index_name)
+        name: query_index_name.bytes
     })
 
-    const qoff_capture = bytes.fromText(query_offset_name)
+    const qoff_capture = query_offset_name.bytes
 
     const qoff_sym = identifier({
         state: qi_sym.state,
@@ -115,7 +114,7 @@ export default function (in: Input): Output {
     const empty_str = text({
         state: query_slice.state,
         kind: K.String,
-        value: bytes.fromText("")
+        value: "".bytes
     })
 
     const query_val = conditional({
@@ -128,33 +127,33 @@ export default function (in: Input): Output {
 
     const raw_query_sym = identifier({
         state: query_val.state,
-        name: bytes.fromText(raw_query_name)
+        name: raw_query_name.bytes
     })
 
     const s1 = binding({
         state: in.statements,
-        name: bytes.fromText(target_name),
+        name: target_name.bytes,
         value: target.id,
         mutable: false
     })
 
     const s2 = binding({
         state: s1,
-        name: bytes.fromText(query_index_name),
+        name: query_index_name.bytes,
         value: query_scan.id,
         mutable: false
     })
 
     const s3 = binding({
         state: s2,
-        name: bytes.fromText(path_name),
+        name: path_name.bytes,
         value: path_val.id,
         mutable: false
     })
 
     const s4 = binding({
         state: s3,
-        name: bytes.fromText(raw_query_name),
+        name: raw_query_name.bytes,
         value: query_val.id,
         mutable: false
     })

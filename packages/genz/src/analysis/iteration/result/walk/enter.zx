@@ -34,11 +34,11 @@ export default function (in: Input): Output {
         }
     }
 
-    if (source.cached != null) {
+    if (source.cached.isNotNull) {
         if (lookup({
             ...source.cached.omit("values"),
             key: id
-        }) != null) {
+        }).isNotNull) {
             return {
                 ...state,
                 valid: false
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
     if (get({
         index: state.seen,
         key: id
-    }) != null) {
+    }).isNotNull) {
         return {
             ...state,
             depth: state.depth - 1

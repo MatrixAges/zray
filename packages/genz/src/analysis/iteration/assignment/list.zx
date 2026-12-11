@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import { ptr_field, len_field, cap_field } from "../../types/state/const"
 import fields from "./fields"
 import save from "./save"
@@ -24,7 +22,7 @@ export default function (in: Input): Output {
                 target: in.target,
                 value: in.value,
                 name: {
-                    name: bytes.fromText(names[current.index]),
+                    name: names[current.index].bytes,
                     owned: false
                 }
             }))

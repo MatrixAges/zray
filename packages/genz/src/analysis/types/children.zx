@@ -35,7 +35,7 @@ export default function (in: Input): Output {
     )
 
     if (condition) {
-        return empty.push(in.types.first[index])[0]
+        return empty.push(in.types.first[index]).value
     }
 
     if (in.deep && kind == kind_map) {
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
                     _ => current.types.children[current.first + current.position]
                 }
 
-            current.items = current.items.push(child)[0]
+            current.items = current.items.push(child).value
             current.position += 1
         },
         return: state => state.items

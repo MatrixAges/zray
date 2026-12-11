@@ -14,7 +14,7 @@ export type Input = {
 export type Output = Working
 
 export default function (in: Input): Output {
-    const marks = in.working.marks.push(in.mark)[0]
+    const marks = in.working.marks.push(in.mark).value
 
     if (in.exchange.deferred) {
         return {
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
         joining: true
     })
 
-    if (next == null) {
+    if (next.isNull) {
         return {
             ...in.working,
             marks
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
     return {
         ...in.working,
         marks,
-        changed: in.working.changed.push(row)[0],
+        changed: in.working.changed.push(row).value,
         pending: updated
     }
 }

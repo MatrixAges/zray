@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import text from "@/ast/context/text"
 import block from "@/ast/expressions/block"
 import branch from "@/ast/statements/builder/branch"
@@ -29,7 +27,7 @@ export default function (in: Input): Output {
     const failure = text({
         state: in.state.context,
         kind: ExpressionsKind.ErrorValue,
-        value: bytes.fromText(in.error)
+        value: in.error.bytes
     })
 
     const outer = open(in.state.statements)
@@ -49,7 +47,7 @@ export default function (in: Input): Output {
     const exited = breakValue({
         state: checked,
         columns: in.state.breaks,
-        label: bytes.fromText(input_name),
+        label: input_name.bytes,
         value: in.value
     })
 
@@ -58,7 +56,7 @@ export default function (in: Input): Output {
     const value = block({
         table: failure.state.expressions,
         base: 0,
-        label: bytes.fromText(input_name),
+        label: input_name.bytes,
         start: body.first,
         count: body.count
     })

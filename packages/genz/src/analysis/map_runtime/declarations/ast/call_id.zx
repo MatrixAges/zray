@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import call from "@/ast/context/call"
 import identifier from "@/ast/context/identifier"
 
@@ -15,7 +13,7 @@ export type Input = {
 export default function (in: Input): Output {
     const callee = identifier({
         state: in.state.context,
-        name: bytes.fromText(in.name)
+        name: in.name.bytes
     })
 
     const res = call({

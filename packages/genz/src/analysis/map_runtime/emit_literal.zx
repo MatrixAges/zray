@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import assignment from "../../ast/context/assignment"
 import block from "../../ast/context/block"
 import boolean from "../../ast/context/boolean"
@@ -49,7 +47,7 @@ export type Output = {
 export default function (in: Input): Output {
     const start = initialize(in.origin)
 
-    if (in.entries.length == 0) {
+    if (in.entries.isEmpty) {
         const empty = emptyObject(start)
 
         return {
@@ -85,7 +83,7 @@ export default function (in: Input): Output {
 
     const alloc_ident = identifier({
         state: var_ident.state,
-        name: bytes.fromText("allocator")
+        name: "allocator".bytes
     })
 
     const true_lit = boolean({
@@ -126,8 +124,8 @@ export default function (in: Input): Output {
             })
 
             s.state = val.state
-            s.keys = s.keys.push(key.id)[0]
-            s.vals = s.vals.push(val.id)[0]
+            s.keys = s.keys.push(key.id).value
+            s.vals = s.vals.push(val.id).value
             s.pos += 1
         }
     })
@@ -151,7 +149,7 @@ export default function (in: Input): Output {
             const set_fn = field({
                 state: s.state,
                 target: var_ident.id,
-                name: bytes.fromText("set")
+                name: "set".bytes
             })
 
             const checked = call({

@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import {
     scalar_bool,
     scalar_f32,
@@ -43,7 +42,7 @@ export default function (in: Input): Output {
         const raw_yes = text({
             state: const_u8.state,
             kind: ExpressionsKind.String,
-            value: bytes.fromText("true")
+            value: "true".bytes
         })
 
         const yes = builtin({
@@ -58,7 +57,7 @@ export default function (in: Input): Output {
         const raw_no = text({
             state: yes.state,
             kind: ExpressionsKind.String,
-            value: bytes.fromText("false")
+            value: "false".bytes
         })
 
         const no = builtin({

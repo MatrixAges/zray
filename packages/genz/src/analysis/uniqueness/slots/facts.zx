@@ -11,8 +11,9 @@ export type Input = Types
 export type Output = Facts
 
 export default function (in: Input): Output {
-    const counts: u32[] = in.kinds.map(code => 0)[0]
-    const texts: bool[] = in.kinds.map(code => false)[0]
+    const zero: u32 = 0
+    const counts: u32[] = in.kinds.map(code => zero).value
+    const texts: bool[] = in.kinds.map(code => false).value
 
     const result = loop({
         types: in,

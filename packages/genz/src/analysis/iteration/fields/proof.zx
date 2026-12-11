@@ -20,13 +20,13 @@ export default function (in: Input): Output {
         graph: in.graph,
         bindings: in.bindings,
         mutable: empty,
-        origins: in.input.expressions.kinds.map(kind => max_u32)[0],
+        origins: in.input.expressions.kinds.map(kind => max_u32).value,
         index: 0
     }, {
         while: current => current.index < current.input.field_count,
         next: current => {
             if (!current.input.candidates[current.index]) {
-                current.mutable = current.mutable.push(true)[0]
+                current.mutable = current.mutable.push(true).value
             } else {
                 const checked = field({
                     input: current.input,
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
                     origins: current.origins
                 })
 
-                current.mutable = current.mutable.push(!checked.preserved)[0]
+                current.mutable = current.mutable.push(!checked.preserved).value
                 current.origins = checked.origins
             }
 

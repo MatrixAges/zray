@@ -12,8 +12,8 @@
         }}
     />
 
-    <If on={$in.receipt != null}>
-        <If on={$in.receipt.consumer != null}>
+    <If on={$in.receipt.isNotNull}>
+        <If on={$in.receipt.consumer.isNotNull}>
             <Call
                 fn="prepared_value"
                 in={{
@@ -31,7 +31,7 @@
             />
         </If>
 
-        <If on={$in.receipt.expression != null}>
+        <If on={$in.receipt.expression.isNotNull}>
             <Call
                 fn="prepared_value"
                 in={{
@@ -50,7 +50,7 @@
         </If>
 
         <Else>
-            <If on={!$in.source.selection.iteration && $ctx.result.candidate != null}>
+            <If on={!$in.source.selection.iteration && $ctx.result.candidate.isNotNull}>
                 <Return
                     value={{
                         work: {

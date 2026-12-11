@@ -38,7 +38,7 @@ export type Output = Warning[]
 export default function (in: Input): Output {
     const count = in.expressions.kinds.length
 
-    if (count == 0) {
+    if (count.isZero) {
         return in.warnings
     }
 
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
     const visited = loop(empty_bools, {
         while: items => items.length < count,
         next: items => {
-            items = items.push(false)[0]
+            items = items.push(false).value
         }
     })
 
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
 
                     if (
                         callee < in.fn_return_aliases.length &&
-                            in.fn_return_aliases[callee].length != 0
+                            in.fn_return_aliases[callee].isNotEmpty
                     ) {
                         st.hit = true
                     }
@@ -106,21 +106,21 @@ export default function (in: Input): Output {
         visited,
         warnings: in.warnings
     }, {
-        while: state => state.stack.length != 0,
+        while: state => state.stack.isNotEmpty,
         next: state => {
             const popped = state.stack.pop()
             const frame = popped[1]
 
             state.stack = popped[0]
 
-            if (frame != null) {
+            if (frame.isNotNull) {
                 const idx: u64 = frame.expr
 
                 if (idx < count && !state.visited[idx]) {
                     state.visited[idx] = true
                     const kind = in.expressions.kinds[idx]
 
-                    if (frame.loop_body != null || in.include_non_loop) {
+                    if (frame.loop_body.isNotNull || in.include_non_loop) {
                         const warn = inspectExpr({
                             types: in.types,
                             slot_counts: in.slot_counts,
@@ -141,8 +141,8 @@ export default function (in: Input): Output {
                             include_non_loop: in.include_non_loop
                         })
 
-                        if (warn != null) {
-                            state.warnings = state.warnings.push(warn)[0]
+                        if (warn.isNotNull) {
+                            state.warnings = state.warnings.push(warn).value
                         }
                     }
 
@@ -166,17 +166,17 @@ export default function (in: Input): Output {
                             expr: iter_initial,
                             loop_expr: frame.loop_expr,
                             loop_body: frame.loop_body
-                        })[0]
+                        }).value
                         state.stack = state.stack.push({
                             expr: iter_cond,
                             loop_expr: frame.expr,
                             loop_body: iter_body
-                        })[0]
+                        }).value
                         state.stack = state.stack.push({
                             expr: iter_body,
                             loop_expr: frame.expr,
                             loop_body: iter_body
-                        })[0]
+                        }).value
                     } else {
                         const kids = children({
                             table: in.expressions,
@@ -193,7 +193,7 @@ export default function (in: Input): Output {
                                     expr: kids[k.pos],
                                     loop_expr: frame.loop_expr,
                                     loop_body: frame.loop_body
-                                })[0]
+                                }).value
                                 k.pos += 1
                             },
                             return: k => k.items

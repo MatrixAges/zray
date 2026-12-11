@@ -22,10 +22,10 @@ export type { Input, Output } from "./value_model"
 export default function (in: Input): Output {
     const { frame, writer, expressions, id } = in
 
-    if (in.resume != null) {
+    if (in.resume.isNotNull) {
         const { state, receipt } = in.resume
 
-        if (state.tuple != null && receipt.expression != null) {
+        if (state.tuple.isNotNull && receipt.expression.isNotNull) {
             return dispatchResult({
                 tuple: layoutTuple({
                     cursor: state.tuple,
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
             })
         }
 
-        if (state.conditional != null && receipt.expression != null) {
+        if (state.conditional.isNotNull && receipt.expression.isNotNull) {
             return dispatchResult({
                 conditional: conditional({
                     pending: state.conditional,
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
             })
         }
 
-        if (state.capture != null && receipt.expression != null) {
+        if (state.capture.isNotNull && receipt.expression.isNotNull) {
             return {
                 expression: publishCapture({
                     plan: state.capture,
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (state.dereference != null && receipt.expression != null) {
+        if (state.dereference.isNotNull && receipt.expression.isNotNull) {
             if (state.dereference) {
                 return {
                     expression: emitDereference({
@@ -93,7 +93,7 @@ export default function (in: Input): Output {
             id
         })
 
-        if (folded != null) {
+        if (folded.isNotNull) {
             return {
                 expression: folded
             }
@@ -115,8 +115,8 @@ export default function (in: Input): Output {
             state: in.cache,
             key: id
         },
-        normalize: integers.andBits(flags, normalize_flag) != 0,
-        renew: integers.andBits(flags, renew_flag) != 0,
+        normalize: integers.andBits(flags, normalize_flag).isNotZero,
+        renew: integers.andBits(flags, renew_flag).isNotZero,
         kind,
         type_kind: in.types.kinds[type_id],
         query: in.queries[type_id],

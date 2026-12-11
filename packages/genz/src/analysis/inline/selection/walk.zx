@@ -29,20 +29,20 @@ export default function (in: Input): Output {
     const root = in.root
     const blocks: u32[] = []
     const ids: u32[] = []
-    const start = root == null ? blocks : blocks.push(root)[0]
+    const start = root.isNull ? blocks : blocks.push(root).value
 
     return loop({
         blocks: start,
         finds: ids,
         marks: ids
     }, {
-        while: current => current.blocks.length != 0,
+        while: current => current.blocks.isNotEmpty,
         next: current => {
             const block: u64 = current.blocks[current.blocks.length - 1]
             const first: u64 = control.block_first[block]
             const count: u64 = control.block_count[block]
 
-            current.blocks = current.blocks.pop()[0]
+            current.blocks = current.blocks.pop().value
 
             const suffix = consumedSuffix({
                 control,
@@ -50,12 +50,12 @@ export default function (in: Input): Output {
                 count
             })
 
-            if (suffix != null) {
+            if (suffix.isNotNull) {
                 current.marks = current.marks.concat(consume({
                     types,
                     table,
                     ...suffix
-                }))[0]
+                })).value
             }
 
             const end = first + count
@@ -77,28 +77,28 @@ export default function (in: Input): Output {
                             table,
                             id:
                                 control.evaluations[payload]
-                        }))[0]
+                        })).value
                         statements.finds =
                             statements.finds.push(
                                 control.evaluations[payload]
-                            )[0]
+                            ).value
                     } else if (kind == StatementKind.Branch) {
                         statements.finds =
                             statements.finds.push(
                                 control.branch_conditions[payload]
-                            )[0]
+                            ).value
                         statements.blocks =
                             statements.blocks.concat(
                                 [
                                     control.branch_yes[payload],
                                     control.branch_no[payload]
                                 ]
-                            )[0]
+                            ).value
                     } else if (kind == StatementKind.Switch) {
                         statements.finds =
                             statements.finds.push(
                                 control.selection_subjects[payload]
-                            )[0]
+                            ).value
 
                         const case_first: u64 = control.selection_first[payload]
                         const case_end =
@@ -115,15 +115,15 @@ export default function (in: Input): Output {
                                 const value =
                                     control.case_values[items.item]
 
-                                if (value != null) {
+                                if (value.isNotNull) {
                                     items.finds =
-                                        items.finds.push(value)[0]
+                                        items.finds.push(value).value
                                 }
 
                                 items.blocks =
                                     items.blocks.push(
                                         control.case_bodies[items.item]
-                                    )[0]
+                                    ).value
                                 items.item += 1
                             }
                         })
@@ -134,7 +134,7 @@ export default function (in: Input): Output {
                         statements.finds =
                             statements.finds.push(
                                 control.constant_values[payload]
-                            )[0]
+                            ).value
                     } else if (kind == StatementKind.Parallel) {
                         const parallel_first: u64 = control.parallel_first[payload]
                         const parallel_end =
@@ -156,9 +156,9 @@ export default function (in: Input): Output {
                                     items.finds = items.finds.concat(children({
                                         table,
                                         id: branch_id
-                                    }))[0]
+                                    })).value
                                 } else {
-                                    items.finds = items.finds.push(branch)[0]
+                                    items.finds = items.finds.push(branch).value
                                 }
 
                                 items.item += 1
@@ -169,17 +169,17 @@ export default function (in: Input): Output {
                         statements.finds =
                             statements.finds.push(
                                 control.destructure_values[payload]
-                            )[0]
+                            ).value
                     } else if (kind == StatementKind.StoreSet) {
                         statements.finds =
                             statements.finds.push(
                                 control.setter_values[payload]
-                            )[0]
+                            ).value
                     } else {
                         const value = control.results[payload]
 
-                        if (value != null) {
-                            statements.finds = statements.finds.push(value)[0]
+                        if (value.isNotNull) {
+                            statements.finds = statements.finds.push(value).value
                         }
                     }
 

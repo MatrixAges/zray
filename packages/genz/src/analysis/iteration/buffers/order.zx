@@ -15,7 +15,7 @@ export default function (in: Input): Output {
         source: in.source,
         definitions: in.graph.definitions,
         roots: in.source.source.roots,
-        visits: in.source.source.expressions.kinds.map(kind => Visit.Unknown)[0],
+        visits: in.source.source.expressions.kinds.map(kind => Visit.Unknown).value,
         stack: empty_ids,
         indices: empty_indices,
         aliases: empty_bools,
@@ -24,17 +24,17 @@ export default function (in: Input): Output {
         root: 0
     }, {
         while: current => current.valid &&
-            (current.stack.length != 0 || current.root < current.roots.length),
+            (current.stack.isNotEmpty || current.root < current.roots.length),
         next: current => {
-            if (current.stack.length == 0) {
+            if (current.stack.isEmpty) {
                 const id = current.roots[current.root]
 
                 current.root += 1
 
                 if (current.visits[id] != Visit.Done) {
-                    current.stack = current.stack.push(id)[0]
-                    current.indices = current.indices.push(0)[0]
-                    current.aliases = current.aliases.push(false)[0]
+                    current.stack = current.stack.push(id).value
+                    current.indices = current.indices.push(0).value
+                    current.aliases = current.aliases.push(false).value
                 }
             } else {
                 const last = current.stack.length - 1
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
                     id: index,
                     index: current.indices[last]
                 })
-                const aliased = next == null && !current.aliases[last]
+                const aliased = next.isNull && !current.aliases[last]
 
                 current.indices[last] += 1
 
@@ -85,21 +85,21 @@ export default function (in: Input): Output {
                     current.aliases[last] = true
                 }
 
-                if (dependency == null) {
+                if (dependency.isNull) {
                     current.visits[index] = Visit.Done
-                    current.order = current.order.push(id)[0]
-                    current.stack = current.stack.pop()[0]
-                    current.indices = current.indices.pop()[0]
-                    current.aliases = current.aliases.pop()[0]
+                    current.order = current.order.push(id).value
+                    current.stack = current.stack.pop().value
+                    current.indices = current.indices.pop().value
+                    current.aliases = current.aliases.pop().value
                 } else {
                     const status = current.visits[dependency]
 
                     if (status == Visit.Active) {
                         current.valid = false
                     } else if (status != Visit.Done) {
-                        current.stack = current.stack.push(dependency)[0]
-                        current.indices = current.indices.push(0)[0]
-                        current.aliases = current.aliases.push(false)[0]
+                        current.stack = current.stack.push(dependency).value
+                        current.indices = current.indices.push(0).value
+                        current.aliases = current.aliases.push(false).value
                     }
                 }
             }

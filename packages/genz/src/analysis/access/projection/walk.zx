@@ -52,7 +52,7 @@ export default function (in: Input): Output {
                     const position: u64 = in.rhs[row]
                     const name = in.field_names[first + position]
 
-                    state.fields = state.fields.push(name)[0]
+                    state.fields = state.fields.push(name).value
                     state.id = target
                 } else if (selected == Route.TupleField) {
                     const name = integer({
@@ -60,13 +60,13 @@ export default function (in: Input): Output {
                         value: in.rhs[row]
                     })
 
-                    state.fields = state.fields.push(name)[0]
+                    state.fields = state.fields.push(name).value
                     state.owned_names = true
                     state.id = in.lhs[row]
                 } else {
-                    state.boundaries = state.boundaries.push(state.fields.length)[0]
-                    state.keys = state.keys.push(in.rhs[row])[0]
-                    state.index_rows = state.index_rows.push(id)[0]
+                    state.boundaries = state.boundaries.push(state.fields.length).value
+                    state.keys = state.keys.push(in.rhs[row]).value
+                    state.index_rows = state.index_rows.push(id).value
                     state.id = in.lhs[row]
 
                     const type_id: u64 = in.types[row]

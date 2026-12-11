@@ -27,7 +27,7 @@ export default function (in: Input): Output {
 
     const children = loop(state.plan.children, {
         while: values => values.length < first + size,
-        next: values => { values = values.push(0)[0] }
+        next: values => { values = values.push(0).value }
     })
 
     const linked = match {
@@ -38,24 +38,24 @@ export default function (in: Input): Output {
     return {
         ...state,
         plan: {
-            kinds: state.plan.kinds.push(in.decision.operation)[0],
-            modes: state.plan.modes.push(in.decision.mode)[0],
-            types: state.plan.types.push(pending.type_id)[0],
-            parents: state.plan.parents.push(pending.parent)[0],
-            names: state.plan.names.push(pending.name)[0],
-            first: state.plan.first.push(first)[0],
-            count: state.plan.count.push(size)[0],
+            kinds: state.plan.kinds.push(in.decision.operation).value,
+            modes: state.plan.modes.push(in.decision.mode).value,
+            types: state.plan.types.push(pending.type_id).value,
+            parents: state.plan.parents.push(pending.parent).value,
+            names: state.plan.names.push(pending.name).value,
+            first: state.plan.first.push(first).value,
+            count: state.plan.count.push(size).value,
             children: linked,
-            events: state.plan.events.push(node)[0],
-            entering: state.plan.entering.push(true)[0]
+            events: state.plan.events.push(node).value,
+            entering: state.plan.entering.push(true).value
         },
         nodes: match {
             state.depth < state.nodes.length => state.nodes.with(state.depth, node),
-            _ => state.nodes.push(node)[0]
+            _ => state.nodes.push(node).value
         },
         next: match {
             state.depth < state.next.length => state.next.with(state.depth, 0),
-            _ => state.next.push(0)[0]
+            _ => state.next.push(0).value
         },
         depth: state.depth + 1,
         waiting: false

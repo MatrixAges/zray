@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import identifier from "../../ast/context/identifier"
@@ -12,7 +11,7 @@ import type { Called as Input, Output } from "./model"
 export default function (in: Input): Output {
     const bound_result = identifier({
         state: in.state.context,
-        name: bytes.fromText(result_name)
+        name: result_name.bytes
     })
 
     const result = match {
@@ -25,10 +24,10 @@ export default function (in: Input): Output {
     const discard: u32[] = []
 
     const initial = match {
-        in.discard_input != null => {
-            tags: tags.push(StatementsKind.Discard)[0],
-            offsets: offsets.push(0)[0],
-            discard: discard.push(in.discard_input)[0]
+        in.discard_input.isNotNull => {
+            tags: tags.push(StatementsKind.Discard).value,
+            offsets: offsets.push(0).value,
+            discard: discard.push(in.discard_input).value
         },
         _ => {
             tags,
@@ -38,16 +37,16 @@ export default function (in: Input): Output {
     }
 
     const bound = {
-        tags: initial.tags.push(StatementsKind.Constant)[0],
-        offsets: initial.offsets.push(0)[0],
+        tags: initial.tags.push(StatementsKind.Constant).value,
+        offsets: initial.offsets.push(0).value,
         discard: initial.discard
     }
 
     const final = match {
         !in.uses_allocator => {
-            tags: bound.tags.push(StatementsKind.Discard)[0],
-            offsets: bound.offsets.push(integers.narrow(bound.discard.length))[0],
-            discard: bound.discard.push(in.state.allocator)[0]
+            tags: bound.tags.push(StatementsKind.Discard).value,
+            offsets: bound.offsets.push(integers.narrow(bound.discard.length)).value,
+            discard: bound.discard.push(in.state.allocator).value
         },
         _ => bound
     }
@@ -57,10 +56,10 @@ export default function (in: Input): Output {
         forms: result.state.forms,
         statements: {
             ...emptyStatements({}),
-            tags: final.tags.push(StatementsKind.Result)[0],
-            offsets: final.offsets.push(0)[0],
+            tags: final.tags.push(StatementsKind.Result).value,
+            offsets: final.offsets.push(0).value,
             discard: final.discard,
-            constant_name: [bytes.fromText(result_name)],
+            constant_name: [result_name.bytes],
             constant_type_expr: [null],
             constant_value: [in.returned],
             constant_exported: [false],

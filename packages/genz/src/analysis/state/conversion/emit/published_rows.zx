@@ -11,7 +11,7 @@ export default function (in: Input): Output {
     const [source, value] = in
     const { writer, initial_expression_base } = source
 
-    if (writer != null && initial_expression_base != null) {
+    if (writer.isNotNull && initial_expression_base.isNotNull) {
         if (value >= initial_expression_base) {
             return readAstProjectionRows(writer)
         }

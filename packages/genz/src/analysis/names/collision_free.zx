@@ -36,7 +36,7 @@ export default function (in: Input): Output {
             state.pairs = state.pairs.push({
                 name: state.names[state.index],
                 digest: state.digests[state.index]
-            })[0]
+            }).value
             state.index += 1
         },
         return: state => state.pairs
@@ -46,13 +46,13 @@ export default function (in: Input): Output {
         (left, right) => match {
             left.name == right.name => sort_equal,
             bytes.lessThan(
-                bytes.fromText(left.name),
-                bytes.fromText(right.name)
+                left.name.bytes,
+                right.name.bytes
             ) =>
                 sort_less,
             _ => sort_greater
         }
-    )[0]
+    ).value
 
     return loop({
         ordered,

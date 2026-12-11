@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import primitive from "@/ast/context/primitive"
@@ -51,7 +50,7 @@ export default function (in: Input): Output {
 
     const fields = appendField({
         table: in.fields,
-        name: bytes.fromText(context_type_name),
+        name: context_type_name.bytes,
         value: type_value.id,
         default_value: null,
         comptime_parameter: true
@@ -61,7 +60,7 @@ export default function (in: Input): Output {
         table: in.declarations,
         value: {
             base: in.source.declaration_base,
-            name: bytes.fromText(ordering_name),
+            name: ordering_name.bytes,
             parameters_start: first,
             parameters_count: 1,
             return_type: type_value.id,

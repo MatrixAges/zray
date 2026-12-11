@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import builtin from "@/ast/context/builtin"
 import expressionStatement from "@/ast/context/expression_statement"
 import identifier from "@/ast/context/identifier"
@@ -25,12 +23,12 @@ export default function (in: Input): Output {
 
     const hasher_id = identifier({
         state: in.context,
-        name: bytes.fromText("hasher")
+        name: "hasher".bytes
     })
 
     const val_id = identifier({
         state: hasher_id.state,
-        name: bytes.fromText("val")
+        name: "val".bytes
     })
 
     const wyhash_ty = stdPath({

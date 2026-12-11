@@ -35,15 +35,15 @@ export default function (in: Input): Output {
                 member: state.member
             })
             const payload =
-                bytes.fromText(memory.readListText(levels, index, state.member))
+                memory.readListText(levels, index, state.member).bytes
 
-            const entry = bytes.join(bytes.fromText(""), [
+            const entry = bytes.join("".bytes, [
                 bytes.encodeU32Le(callee),
                 bytes.encodeU32Le(integers.narrow(payload.length)),
                 bytes.mask(payload, mask)
             ])
 
-            state.parts = state.parts.push(entry)[0]
+            state.parts = state.parts.push(entry).value
             state.member += 1
         },
         return: state => state.parts
@@ -51,8 +51,8 @@ export default function (in: Input): Output {
 
     const output = memory.borrowListBytes(table.output, index)
 
-    return bytes.join(bytes.fromText(""), [
-        bytes.join(bytes.fromText(""), collected),
+    return bytes.join("".bytes, [
+        bytes.join("".bytes, collected),
         bytes.encodeU32Le(integers.narrow(output.length)),
         bytes.mask(output, mask),
         bytes.repeat(1, true_byte)

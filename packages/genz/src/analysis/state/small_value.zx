@@ -31,10 +31,10 @@ export default function (in: Input): Output {
             const fn_idx: u64 = state.exported[state.pos]
 
             state.roots = state.roots
-                .push(state.functions.input_types[fn_idx])[0]
+                .push(state.functions.input_types[fn_idx]).value
                 .push(
                     state.functions.output_types[fn_idx]
-                )[0]
+                ).value
             state.pos += 1
         },
         return: state => state.roots
@@ -51,12 +51,12 @@ export default function (in: Input): Output {
             const idx = state.index
             const externals = state.functions.externals
 
-            if (!state.local[idx] || externals[idx] != null) {
+            if (!state.local[idx] || externals[idx].isNotNull) {
                 state.roots = state.roots
-                    .push(state.functions.input_types[idx])[0]
+                    .push(state.functions.input_types[idx]).value
                     .push(
                         state.functions.output_types[idx]
-                    )[0]
+                    ).value
             }
 
             state.index += 1
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
 
     const boundary = closure({
         types,
-        boxed: types.kinds.map(value => false)[0],
+        boxed: types.kinds.map(value => false).value,
         roots
     })
 

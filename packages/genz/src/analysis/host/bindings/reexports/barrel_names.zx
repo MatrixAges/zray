@@ -20,7 +20,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const raw = bytes.fromText(in)
+    const raw = in.bytes
     const empty_names: string[] = []
 
     return loop({
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
                 _ => null
             }
 
-            if (name_start != null) {
+            if (name_start.isNotNull) {
                 const has_at =
                     name_start + 2 < raw.length && raw[name_start] == byte_at
                 const has_quote = has_at && raw[name_start + 1] == byte_quote
@@ -52,12 +52,12 @@ export default function (in: Input): Output {
                     const quoted_end =
                         bytes.indexOfScalar(raw, quoted_start, byte_quote)
 
-                    if (quoted_end != null) {
+                    if (quoted_end.isNotNull) {
                         const name =
                             encoding.sliceBytes(in, quoted_start, quoted_end)
 
-                        if (name != "") {
-                            state.names = state.names.push(name)[0]
+                        if (name.isNotEmpty) {
+                            state.names = state.names.push(name).value
                         }
                     }
                 } else {
@@ -79,14 +79,14 @@ export default function (in: Input): Output {
                             state.has_default = true
                         }
 
-                        state.names = state.names.push(name)[0]
+                        state.names = state.names.push(name).value
                     }
                 }
             }
 
             const next_line = bytes.indexOfScalar(raw, offset, byte_newline)
 
-            state.offset = next_line == null ? raw.length : next_line + 1
+            state.offset = next_line.isNull ? raw.length : next_line + 1
         },
         return: state => state.pick("names", "has_default")
     })

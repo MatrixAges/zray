@@ -3,7 +3,7 @@
 
     <Args in={Graph.Request} out={Graph.Response} />
 
-    <If on={$in.thread != null}>
+    <If on={$in.thread.isNotNull}>
         <Call fn="thread" in={$in.thread} />
 
         <Return
@@ -13,7 +13,7 @@
         />
     </If>
 
-    <If on={$in.graph != null}>
+    <If on={$in.graph.isNotNull}>
         <Call fn="roots" in={$in.graph} />
 
         <Call

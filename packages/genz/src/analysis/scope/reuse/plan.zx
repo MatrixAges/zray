@@ -7,7 +7,7 @@ export default function (in: Input): Output {
     const planned = runPlan(copy(in))
     const target = in.source.in_place_state
 
-    if (!planned.in_place_loop_state || target == null) {
+    if (!planned.in_place_loop_state || target.isNull) {
         return planned
     }
 

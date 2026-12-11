@@ -20,7 +20,7 @@ export default function (in: Input): Output {
     const empty_rev: u64[] = []
     const items = in.feedbacks
 
-    if (items == null || items.length == 0) {
+    if (items.isNull || items.isEmpty) {
         return {
             dirty: empty_dirty,
             updates: empty_updates,
@@ -61,18 +61,18 @@ export default function (in: Input): Output {
             const fb = items[st.index]
 
             if (scope.phase == Phase.Plan) {
-                if (fb.plan != null) {
+                if (fb.plan.isNotNull) {
                     st.plan_writes = st.plan_writes.push(
                         publishPlan([
                             scope.plan_count,
                             fb.body,
                             fb.plan
                         ])
-                    )[0]
+                    ).value
                 }
             } else if (scope.phase == Phase.Settle) {
-                if (fb.changed_inputs.length != 0) {
-                    st.rev_inputs = st.rev_inputs.concat(fb.changed_inputs)[0]
+                if (fb.changed_inputs.isNotEmpty) {
+                    st.rev_inputs = st.rev_inputs.concat(fb.changed_inputs).value
                 }
 
                 const d1 = notify({
@@ -107,31 +107,31 @@ export default function (in: Input): Output {
 
                     st.dirty = after_d2.dirty
                     st.seen = after_d2.seen
-                    st.updates = st.updates.concat(out.updates)[0]
+                    st.updates = st.updates.concat(out.updates).value
 
-                    if (out.updates.length != 0) {
-                        st.rev_outputs = st.rev_outputs.push(fb.body)[0]
+                    if (out.updates.isNotEmpty) {
+                        st.rev_outputs = st.rev_outputs.push(fb.body).value
                     }
                 }
 
-                st.rev_visited = st.rev_visited.push(fb.body)[0]
+                st.rev_visited = st.rev_visited.push(fb.body).value
             } else {
-                if (fb.changed_inputs.length != 0) {
-                    st.rev_inputs = st.rev_inputs.concat(fb.changed_inputs)[0]
+                if (fb.changed_inputs.isNotEmpty) {
+                    st.rev_inputs = st.rev_inputs.concat(fb.changed_inputs).value
                 }
 
-                if (fb.changed_outputs.length != 0) {
-                    st.rev_outputs = st.rev_outputs.concat(fb.changed_outputs)[0]
+                if (fb.changed_outputs.isNotEmpty) {
+                    st.rev_outputs = st.rev_outputs.concat(fb.changed_outputs).value
                 }
 
                 if (fb.grew) {
                     st.grew = true
-                    st.rev_reset_visited = st.rev_reset_visited.push(fb.body)[0]
+                    st.rev_reset_visited = st.rev_reset_visited.push(fb.body).value
                 } else {
-                    st.rev_visited = st.rev_visited.push(fb.body)[0]
+                    st.rev_visited = st.rev_visited.push(fb.body).value
                 }
 
-                if (fb.changed.length != 0) {
+                if (fb.changed.isNotEmpty) {
                     const d = notify({
                         active: scope.active,
                         changed: fb.changed,
@@ -154,7 +154,7 @@ export default function (in: Input): Output {
         },
         return: st => {
             const epoch_bumped =
-                st.rev_inputs.length != 0 || st.rev_outputs.length != 0
+                st.rev_inputs.isNotEmpty || st.rev_outputs.isNotEmpty
 
             return {
                 dirty: st.dirty,

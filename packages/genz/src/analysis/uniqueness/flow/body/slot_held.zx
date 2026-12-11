@@ -25,7 +25,7 @@ export type Output = {
 
 export default function (in: Input): Output {
     const in_count = in.current.held.length
-    const has_results = in.body.results.length != 0
+    const has_results = in.body.results.isNotEmpty
     const r0: u64 = has_results ? in.body.results[0] : 0
     const first = in.body.prepared.first
     const out_count: u64 = has_results ? first[r0 + 1] - first[r0] : 0
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
     })
 
     const kept_held = !has_prev && any_prev_held
-    const flat = in_count == 0 || out_count == 0 || kept_held
+    const flat = in_count.isZero || out_count.isZero || kept_held
 
     if (flat) {
         return slotFlat({
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
         while: s => s.index < in_count && s.index < text_reached.length,
         next: s => {
             if (text_reached[s.index]) {
-                s.list = s.list.push(integers.narrow(s.index))[0]
+                s.list = s.list.push(integers.narrow(s.index)).value
             }
 
             s.index += 1
@@ -91,7 +91,7 @@ export default function (in: Input): Output {
     const init_pending: Point[] = []
     const init_visited = visited(first[first.length - 1])
     const init_visited_log: u32[] = []
-    const init_expanded = in.body.expressions.kinds.map(kind => false)[0]
+    const init_expanded = in.body.expressions.kinds.map(kind => false).value
     const init_expanded_log: u32[] = []
     const empty_reached: bool[] = []
     const empty_reached_log: u32[] = []
@@ -132,7 +132,7 @@ export default function (in: Input): Output {
     }
 
     const no_quick_reach = !prep.every && !prep.changed
-    const no_held = !has_prev && no_quick_reach && text_slots.length == 0
+    const no_held = !has_prev && no_quick_reach && text_slots.isEmpty
 
     if (no_held) {
         return {
@@ -142,16 +142,20 @@ export default function (in: Input): Output {
         }
     }
 
-    const union_seed = in.current.held.map(flag => false)[0]
-    const reached_seed = in.current.held.map(flag => false)[0]
+    const union_seed = in.current.held.map(flag => false).value
+    const reached_seed = in.current.held.map(flag => false).value
     const reached_log_seed: u32[] = []
-    const shallow_reached_seed = in.current.held.map(flag => false)[0]
+    const shallow_reached_seed = in.current.held.map(flag => false).value
     const shallow_log_seed: u32[] = []
 
-    const roots_seed: Point[] = in.body.results.map(node => ({
-        node,
-        slot: 0
-    }))[0]
+    const roots_seed: Point[] = in.body.results.map(node => {
+        const point: Point = {
+            node,
+            slot: 0
+        }
+
+        return point
+    }).value
 
     const offsets_seed: u32[] = [integers.narrow(out_count + 1)]
     const edges_seed: u32[] = []

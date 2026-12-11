@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import assignment from "@/ast/context/assignment"
@@ -17,17 +16,17 @@ import type { State as Input, State as Output } from "../model"
 export default function (in: Input): Output {
     const compare = identifier({
         state: in.context,
-        name: bytes.fromText(compare_name)
+        name: compare_name.bytes
     })
 
     const left = identifier({
         state: compare.state,
-        name: bytes.fromText(left_name)
+        name: left_name.bytes
     })
 
     const right = identifier({
         state: left.state,
-        name: bytes.fromText(right_name)
+        name: right_name.bytes
     })
 
     const compared = call({
@@ -43,7 +42,7 @@ export default function (in: Input): Output {
 
     const error = identifier({
         state: compared.state,
-        name: bytes.fromText(error_name)
+        name: error_name.bytes
     })
 
     const start = integers.narrow(
@@ -74,7 +73,7 @@ export default function (in: Input): Output {
         },
         base: in.source.bases.expression_base,
         value: compared.id,
-        capture: bytes.fromText(error_name),
+        capture: error_name.bytes,
         start,
         count: 2
     })

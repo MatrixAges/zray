@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import builtin from "@/ast/context/builtin"
@@ -36,8 +35,8 @@ export default function (in: Input): Output {
     const allocator_id = allocator.id
 
     const field_names: u8[][] = [
-        bytes.fromText(allocator_name),
-        bytes.fromText(input_name)
+        allocator_name.bytes,
+        input_name.bytes
     ]
 
     const field_values: u32[] = [
@@ -45,10 +44,10 @@ export default function (in: Input): Output {
         in.input_type
     ]
 
-    const has_ctx = in.context_name != null
+    const has_ctx = in.context_name.isNotNull
 
     const ctx_ident: Node = match {
-        in.context_name != null => identifier({
+        in.context_name.isNotNull => identifier({
             state: allocator.state,
             name: in.context_name
         }),
@@ -70,12 +69,12 @@ export default function (in: Input): Output {
     const ctx_type_id = ctx_type.id
 
     const after_ctx_names = match {
-        has_ctx => field_names.push(bytes.fromText(context_name))[0],
+        has_ctx => field_names.push(context_name.bytes).value,
         _ => field_names
     }
 
     const after_ctx_values = match {
-        has_ctx => field_values.push(ctx_type_id)[0],
+        has_ctx => field_values.push(ctx_type_id).value,
         _ => field_values
     }
 
@@ -91,12 +90,12 @@ export default function (in: Input): Output {
     const base_state = io_type.state
 
     const after_io_names = match {
-        in.uses_io => after_ctx_names.push(bytes.fromText(io_name))[0],
+        in.uses_io => after_ctx_names.push(io_name.bytes).value,
         _ => after_ctx_names
     }
 
     const after_io_values = match {
-        in.uses_io => after_ctx_values.push(io_type_id)[0],
+        in.uses_io => after_ctx_values.push(io_type_id).value,
         _ => after_ctx_values
     }
 
@@ -115,8 +114,8 @@ export default function (in: Input): Output {
 
     const fields = appendValues({
         table: emptyFields({}),
-        names: after_io_names.push(bytes.fromText(result_name))[0],
-        values: after_io_values.push(result.id)[0]
+        names: after_io_names.push(result_name.bytes).value,
+        values: after_io_values.push(result.id).value
     })
 
     return {

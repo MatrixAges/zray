@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import requireRow from "@/analysis/expressions/require_row"
 import declaration from "@/analysis/module/import_declaration"
 
@@ -29,19 +27,19 @@ export default function (in: Input): Output {
     const modules = in.native.modules
     const index: u64 = requireRow(in.native.index)
 
-    const name = bytes.fromText("zx_native")
+    const name = "zx_native".bytes
 
     const rows = declaration({
         origin: in.origin,
         name,
-        source: bytes.fromText(modules[index])
+        source: modules[index].bytes
     })
 
     const missing: u8[] = []
 
     const aliases = modules.map(
         (module, slot) => slot == index ? name : missing
-    )[0]
+    ).value
 
     return {
         rows,

@@ -39,7 +39,7 @@ export default function (in: Input): Output {
         },
         state_active: result.active,
         target,
-        changed_name: source.changed_name ?? [],
+        changed_name: source.changed_name.orEmpty,
         type_id: source.type_id,
         state: skipped ? source.seed : source.state,
         initial: source.initial_value,
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
         history: copy(history),
         cached,
         facts: {
-            consumer: consumer != null,
+            consumer: consumer.isNotNull,
             deep: initial_plan.deep,
             inline_lists: initial_plan.buffered,
             converted: initial_plan.state_scope,

@@ -6,7 +6,7 @@
 
     <Call fn="header" in={$in.pick("source")} />
 
-    <If on={$ctx.header == 0}>
+    <If on={$ctx.header.isZero}>
         <Return value={null} />
     </If>
 
@@ -21,7 +21,7 @@
         />
     </Task>
 
-    <If on={$ctx.task.settled.end == 0}>
+    <If on={$ctx.task.settled.end.isZero}>
         <Return value={null} />
     </If>
 
@@ -36,7 +36,7 @@
         />
     </Task>
 
-    <If on={$ctx.task.demanded.end == 0}>
+    <If on={$ctx.task.demanded.end.isZero}>
         <Return value={null} />
     </If>
 
@@ -51,7 +51,7 @@
         />
     </Task>
 
-    <If on={$ctx.task.planned.end == 0}>
+    <If on={$ctx.task.planned.end.isZero}>
         <Return value={null} />
     </If>
 

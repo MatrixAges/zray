@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import constant from "@/ast/declarations/table/constant"
@@ -41,7 +40,7 @@ export default function (in: Input): Output {
         state: in.declarations,
         value: {
             name: integer({
-                output: bytes.fromText(context_prefix),
+                output: copy(context_prefix.bytes),
                 value: in.source.service_index
             }),
             type_expr: null,

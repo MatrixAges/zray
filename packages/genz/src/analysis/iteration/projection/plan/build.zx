@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         plan,
         remaining: in.chain.nodes.length
     }, {
-        while: state => state.plan.valid && state.remaining != 0,
+        while: state => state.plan.valid && state.remaining.isNotZero,
         next: state => {
             state.remaining -= 1
 
@@ -32,12 +32,12 @@ export default function (in: Input): Output {
             })
 
             state.plan = {
-                operations: state.plan.operations.push(item.operation)[0],
-                requirements: state.plan.requirements.push(item.requirement)[0],
-                values: state.plan.values.push(item.value)[0],
-                names: state.plan.names.push(item.name)[0],
-                buffered: state.plan.buffered.push(item.buffered)[0],
-                fresh: state.plan.fresh.push(item.fresh)[0],
+                operations: state.plan.operations.push(item.operation).value,
+                requirements: state.plan.requirements.push(item.requirement).value,
+                values: state.plan.values.push(item.value).value,
+                names: state.plan.names.push(item.name).value,
+                buffered: state.plan.buffered.push(item.buffered).value,
+                fresh: state.plan.fresh.push(item.fresh).value,
                 valid: state.plan.valid
             }
         },

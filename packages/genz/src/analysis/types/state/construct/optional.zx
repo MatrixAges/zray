@@ -13,9 +13,9 @@ export default function (in: Input): Output {
 
     const value = {
         ...in,
-        tags: in.tags.push(ExpressionsKind.OptionalType)[0],
-        offsets: in.offsets.push(integers.narrow(in.optional_type.length))[0],
-        optional_type: in.optional_type.push(in.values[child])[0]
+        tags: in.tags.push(ExpressionsKind.OptionalType).value,
+        offsets: in.offsets.push(integers.narrow(in.optional_type.length)).value,
+        optional_type: in.optional_type.push(in.values[child]).value
     }
 
     if (!in.source.changed[in.index]) {
@@ -24,8 +24,8 @@ export default function (in: Input): Output {
 
     return {
         ...value,
-        tags: value.tags.push(ExpressionsKind.OptionalType)[0],
-        offsets: value.offsets.push(integers.narrow(value.optional_type.length))[0],
-        optional_type: value.optional_type.push(value.views[child])[0]
+        tags: value.tags.push(ExpressionsKind.OptionalType).value,
+        offsets: value.offsets.push(integers.narrow(value.optional_type.length)).value,
+        optional_type: value.optional_type.push(value.views[child]).value
     }
 }

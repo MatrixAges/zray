@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import bind from "@/ast/body/bind"
 import binary from "@/ast/context/binary"
 import checked from "@/ast/context/checked"
@@ -59,7 +57,7 @@ export default function (in: Input): Output {
 
     const allocator = identifier({
         state: removed_slice.state,
-        name: bytes.fromText(resultOwner(splice.source.scratch))
+        name: resultOwner(splice.source.scratch).bytes
     })
 
     const dup_removed = checked(method({

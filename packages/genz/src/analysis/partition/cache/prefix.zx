@@ -16,8 +16,8 @@ export type Output = u8[]
 export default function (in: Input): Output {
     const { arguments } = in
 
-    const tag = bytes.fromText(domain)
-    const executable = bytes.fromText(in.executable)
+    const tag = domain.bytes
+    const executable = in.executable.bytes
 
     const parts: u8[][] = [
         bytes.encodeU64Le(tag.length),
@@ -34,19 +34,19 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < arguments.length,
         next: state => {
-            const argument = bytes.fromText(arguments[state.index])
+            const argument = arguments[state.index].bytes
 
-            state.parts = state.parts.push(bytes.encodeU64Le(argument.length))[0]
-            state.parts = state.parts.push(argument)[0]
+            state.parts = state.parts.push(bytes.encodeU64Le(argument.length)).value
+            state.parts = state.parts.push(argument).value
             state.index += 1
         },
         return: state => state.parts
     })
 
-    const tail = collected.push(bytes.encodeU64Le(in.types))[0]
+    const tail = collected.push(bytes.encodeU64Le(in.types)).value
 
     return bytes.join(
-        bytes.fromText(""),
-        tail.push(bytes.encodeU64Le(in.signatures))[0]
+        "".bytes,
+        tail.push(bytes.encodeU64Le(in.signatures)).value
     )
 }

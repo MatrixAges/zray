@@ -6,7 +6,7 @@
 
     <Call fn="@/ast/context/initialize" in={$in.bases} />
 
-    <If on={$in.map && ($in.in_place ?? false)}>
+    <If on={$in.map && ($in.in_place.orFalse)}>
         <Call
             fn="in_place_map"
             in={{
@@ -30,7 +30,7 @@
         <Return value={$ctx.allocate} />
     </If>
 
-    <If on={$in.in_place ?? false}>
+    <If on={$in.in_place.orFalse}>
         <Call
             fn="filter_in_place"
             in={{

@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import decodeOptional from "core/expression_table/decode/optional"
 
 import binding from "@/ast/context/binding"
@@ -32,7 +31,7 @@ export default function (in: Input): Output {
 
     const fields = in.state.source.object_names
 
-    if (field == null || fields == null) {
+    if (field.isNull || fields.isNull) {
         return {
             ...in.state,
             context: expression({
@@ -43,7 +42,7 @@ export default function (in: Input): Output {
     }
 
     const name = in.state.source.values[in.index]
-    const field_name = bytes.fromText(fields[field])
+    const field_name = fields[field].bytes
 
     const bound = binding({
         state: context,
@@ -59,7 +58,7 @@ export default function (in: Input): Output {
     return {
         ...in.state,
         context: reference.state,
-        names: in.state.names.push(field_name)[0],
-        values: in.state.values.push(reference.id)[0]
+        names: in.state.names.push(field_name).value,
+        values: in.state.values.push(reference.id).value
     }
 }

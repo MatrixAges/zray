@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import address from "@/ast/context/address"
 import binary from "@/ast/context/binary"
 import builtin from "@/ast/context/builtin"
@@ -96,7 +94,7 @@ export default function (in: Input): Output {
     const oom = text({
         state: dispatched.state.context,
         kind: K.ErrorValue,
-        value: bytes.fromText(out_of_memory_name)
+        value: out_of_memory_name.bytes
     })
 
     const is_oom = binary({
@@ -111,7 +109,7 @@ export default function (in: Input): Output {
     const oom_body = text({
         state: is_oom.state,
         kind: K.String,
-        value: bytes.fromText(oom_response)
+        value: oom_response.bytes
     })
 
     const wrote = call({
@@ -166,7 +164,7 @@ export default function (in: Input): Output {
     const format = text({
         state: flushed_ignored.context,
         kind: K.String,
-        value: bytes.fromText(failure_message)
+        value: failure_message.bytes
     })
 
     const err_name_node = builtin({

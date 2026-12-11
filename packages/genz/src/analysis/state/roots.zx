@@ -33,14 +33,14 @@ export default function (in: Input): Output {
                 current.roots =
                     current.roots.push(
                         current.types.first[current.index]
-                    )[0]
+                    ).value
             } else if (target == Kind.Map) {
                 current.roots =
                     current.roots.push(
                         current.types.first[current.index]
-                    )[0].push(
+                    ).value.push(
                         current.types.second[current.index]
-                    )[0]
+                    ).value
             }
 
             current.index += 1
@@ -48,19 +48,19 @@ export default function (in: Input): Output {
         return: state => state.roots
     })
 
-    const program = containers.concat(in.program.stores.types)[0].concat(
+    const program = containers.concat(in.program.stores.types).value.concat(
         comparisons(
             in.program.expressions
         )
-    )[0].concat(
+    ).value.concat(
         contractComparisons(
             in.program.contracts
         )
-    )[0].concat(captures({
+    ).value.concat(captures({
         tables:
-            [in.program.expressions].concat(in.program.contracts.expressions)[0],
+            [in.program.expressions].concat(in.program.contracts.expressions).value,
         symbols: in.program.symbols
-    }))[0]
+    })).value
 
     const shared = program.concat(sharing({
         types: in.program.types,
@@ -68,8 +68,10 @@ export default function (in: Input): Output {
         visible: in.visible,
         element_storage: in.element_storage,
         tables:
-            [in.program.expressions].concat(in.program.contracts.expressions)[0]
-    }))[0]
+            [in.program.expressions].concat(
+                in.program.contracts.expressions
+            ).value
+    })).value
 
     return loop({
         functions: in.program.functions,
@@ -89,18 +91,18 @@ export default function (in: Input): Output {
                     comparisons(
                         current.functions.expressions[position]
                     )
-                )[0].concat(
+                ).value.concat(
                     contractComparisons(
                         current.functions.contracts[position]
                     )
-                )[0].concat(
+                ).value.concat(
                     current.functions.stores[position].types
-                )[0].concat(captures({
+                ).value.concat(captures({
                     tables: [current.functions.expressions[position]].concat(
                         current.functions.contracts[position].expressions
-                    )[0],
+                    ).value,
                     symbols: current.functions.symbols[position]
-                }))[0]
+                })).value
 
             current.roots = current.roots.concat(sharing({
                 types: current.types,
@@ -109,8 +111,8 @@ export default function (in: Input): Output {
                 element_storage: current.element_storage,
                 tables: [current.functions.expressions[position]].concat(
                     current.functions.contracts[position].expressions
-                )[0]
-            }))[0]
+                ).value
+            })).value
 
             current.index += 1
         },

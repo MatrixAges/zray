@@ -24,7 +24,7 @@ export default function (in: Input): Output {
 
     const known = unknowns(total)
 
-    if (in.repetitions.length == 0) {
+    if (in.repetitions.isEmpty) {
         return {
             known,
             carried: {
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
         index: 0,
         known,
         owners,
-        offsets: offsets.push(zero)[0],
+        offsets: offsets.push(zero).value,
         values,
         reads
     }, {
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
                         root: row_scope.repetition.parameter,
                         slot,
                         observe: false
-                    }) && (condition == null || usage({
+                    }) && (condition.isNull || usage({
                         body: row_scope.context.body,
                         root: condition,
                         slot,
@@ -82,14 +82,14 @@ export default function (in: Input): Output {
 
                     current.values = current.values.push(
                         linear ? Knowledge.All : Knowledge.Headered
-                    )[0]
+                    ).value
                     current.slot += 1
                 },
                 return: state => state.values
             })
 
-            state.owners = state.owners.push(repetition.owner)[0]
-            state.offsets = state.offsets.push(row_values.length)[0]
+            state.owners = state.owners.push(repetition.owner).value
+            state.offsets = state.offsets.push(row_values.length).value
             state.values = row_values
             state.index += 1
         },

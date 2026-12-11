@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import text from "@/ast/context/text"
 import close from "@/ast/statements/builder/close"
 import open from "@/ast/statements/builder/open"
@@ -24,7 +22,7 @@ export default function (in: Input): Output {
     const name = text({
         state: in.context,
         kind: K.String,
-        value: bytes.fromText(non_finite_name)
+        value: non_finite_name.bytes
     })
 
     const logged = log({
@@ -66,7 +64,7 @@ export default function (in: Input): Output {
     const failed = text({
         state: logged.context,
         kind: K.ErrorValue,
-        value: bytes.fromText(write_failed_name)
+        value: write_failed_name.bytes
     })
 
     const body = close(result({

@@ -3,7 +3,7 @@
 
     <Args in={Run.Receipt} out={Run.Outcome} />
 
-    <If on={$in.work.progress.arguments != null}>
+    <If on={$in.work.progress.arguments.isNotNull}>
         <Call
             module="arguments"
             in={{
@@ -15,7 +15,7 @@
         <Return value={$ctx.arguments} />
     </If>
 
-    <If on={$in.work.progress.target != null}>
+    <If on={$in.work.progress.target.isNotNull}>
         <Call
             module="target_result"
             in={{

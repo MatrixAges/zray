@@ -41,7 +41,7 @@ export default function (in: Input): Output {
                 const end = scope.first[scope.symbols + body_node + 1]
                 const count: u64 = end - base
 
-                if (count != 0) {
+                if (count.isNotZero) {
                     const arg_base: u64 = base - scope.base_first
 
                     const slot_scope = {
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
                             const word = bit / bits_per_word
                             const mask = integers.bitMask(bit % bits_per_word)
                             const set =
-                                integers.andBits(s.transfers[word], mask) != 0
+                                integers.andBits(s.transfers[word], mask).isNotZero
 
                             if (
                                 set &&
@@ -84,7 +84,7 @@ export default function (in: Input): Output {
 
                 if (
                     node < scope.iterations.length.length &&
-                        scope.iterations.length[node] != 0
+                        scope.iterations.length[node].isNotZero
                 ) {
                     const iter_count: u64 = scope.iterations.length[node]
                     const initial_node: u64 = scope.expressions.extra[lhs]
@@ -93,7 +93,7 @@ export default function (in: Input): Output {
                         scope.first[scope.symbols + initial_node + 1]
                     const init_count: u64 = init_end - init_base
 
-                    if (init_count != 0 && init_count == iter_count) {
+                    if (init_count.isNotZero && init_count == iter_count) {
                         const iter_offset: u64 = scope.iterations.offset[node]
                         const init_arg_base: u64 = init_base - scope.base_first
 

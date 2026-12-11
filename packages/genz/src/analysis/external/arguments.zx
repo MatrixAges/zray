@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import field from "../../ast/context/field"
 import identifier from "../../ast/context/identifier"
 import integer from "../../printer/text/integer"
@@ -12,7 +10,7 @@ export default function (in: Input): Output {
     const allocated = match {
         in.source.allocator_argument => {
             ...in,
-            arguments: in.arguments.push(in.allocator)[0]
+            arguments: in.arguments.push(in.allocator).value
         },
         _ => in
     }
@@ -20,7 +18,7 @@ export default function (in: Input): Output {
     const io = match {
         in.source.io_argument => argument({
             state: allocated,
-            name: bytes.fromText(io_name)
+            name: io_name.bytes
         }),
         _ => allocated
     }
@@ -28,7 +26,7 @@ export default function (in: Input): Output {
     const injected = match {
         in.source.process_argument => argument({
             state: io,
-            name: bytes.fromText(process_name)
+            name: process_name.bytes
         }),
         _ => io
     }
@@ -40,7 +38,7 @@ export default function (in: Input): Output {
 
         return argument({
             state: injected,
-            name: bytes.fromText(input_name)
+            name: input_name.bytes
         })
     }
 
@@ -52,7 +50,7 @@ export default function (in: Input): Output {
         next: current => {
             const owner = identifier({
                 state: current.state.context,
-                name: bytes.fromText(input_name)
+                name: input_name.bytes
             })
 
             const value = field({
@@ -65,7 +63,7 @@ export default function (in: Input): Output {
             })
 
             current.state.context = value.state
-            current.state.arguments = current.state.arguments.push(value.id)[0]
+            current.state.arguments = current.state.arguments.push(value.id).value
             current.index += 1
         },
         return: current => current.state

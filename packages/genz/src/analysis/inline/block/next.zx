@@ -20,7 +20,7 @@ export default function (in: Input): Output {
     })
 
     const count: u64 = match {
-        in.frame.id == 0 => 0,
+        in.frame.id.isZero => 0,
         _ => control.block_count[in.frame.id - 1]
     }
 
@@ -49,22 +49,22 @@ export default function (in: Input): Output {
             op: map,
             mapping: in.frame.mapping,
             id: control.evaluations[payload]
-        }))[0],
+        })).value,
         StatementKind.Constant => scheduled.push(frame({
             op: map,
             mapping: in.frame.mapping,
             id: control.constant_values[payload]
-        }))[0],
+        })).value,
         StatementKind.Destructure => scheduled.push(frame({
             op: map,
             mapping: in.frame.mapping,
             id: control.destructure_values[payload]
-        }))[0],
+        })).value,
         StatementKind.StoreSet => scheduled.push(frame({
             op: map,
             mapping: in.frame.mapping,
             id: control.setter_values[payload]
-        }))[0],
+        })).value,
         _ => scheduled,
     }
 
@@ -88,11 +88,11 @@ export default function (in: Input): Output {
                 mapping: in.frame.mapping,
                 id: control.branch_conditions[payload]
             })
-        ])[0]
+        ]).value
 
         return {
             ...state,
-            frames: state.frames.concat(branch_frames)[0]
+            frames: state.frames.concat(branch_frames).value
         }
     }
 
@@ -102,13 +102,13 @@ export default function (in: Input): Output {
         return {
             ...state,
             frames: state.frames.concat(match {
-                value == null => pending,
+                value.isNull => pending,
                 _ => pending.push(frame({
                     op: map,
                     mapping: in.frame.mapping,
                     id: value
-                }))[0]
-            })[0]
+                })).value
+            }).value
         }
     }
 
@@ -123,7 +123,7 @@ export default function (in: Input): Output {
             first: parallel_first,
             remaining: parallel_count
         }, {
-            while: current => current.remaining != 0,
+            while: current => current.remaining.isNotZero,
             next: current => {
                 current.remaining -= 1
                 current.frames = current.frames.push(frame({
@@ -133,14 +133,14 @@ export default function (in: Input): Output {
                         current.control
                         .parallel_values[current.first +
                             current.remaining]
-                }))[0]
+                })).value
             },
             return: state => state.frames
         })
 
         return {
             ...state,
-            frames: state.frames.concat(values)[0]
+            frames: state.frames.concat(values).value
         }
     }
 
@@ -149,7 +149,7 @@ export default function (in: Input): Output {
             op: map,
             mapping: in.frame.mapping,
             id: control.selection_subjects[payload]
-        }))[0]
+        })).value
 
         const selection_first: u64 = control.selection_first[payload]
         const selection_count: u64 = control.selection_count[payload]
@@ -161,7 +161,7 @@ export default function (in: Input): Output {
             first: selection_first,
             remaining: selection_count
         }, {
-            while: current => current.remaining != 0,
+            while: current => current.remaining.isNotZero,
             next: current => {
                 current.remaining -= 1
 
@@ -173,14 +173,14 @@ export default function (in: Input): Output {
                     op: InlineOp.BlockStart,
                     mapping: current.mapping,
                     id: case_body + 1
-                }))[0]
+                })).value
 
-                if (value != null) {
+                if (value.isNotNull) {
                     current.frames = current.frames.push(frame({
                         op: InlineOp.Map,
                         mapping: current.mapping,
                         id: value
-                    }))[0]
+                    })).value
                 }
             },
             return: state => state.frames
@@ -188,12 +188,12 @@ export default function (in: Input): Output {
 
         return {
             ...state,
-            frames: state.frames.concat(cases)[0]
+            frames: state.frames.concat(cases).value
         }
     }
 
     return {
         ...state,
-        frames: state.frames.concat(pending)[0]
+        frames: state.frames.concat(pending).value
     }
 }

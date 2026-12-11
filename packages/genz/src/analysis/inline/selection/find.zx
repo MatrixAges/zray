@@ -37,15 +37,15 @@ export default function (in: Input): Output {
         finds: in.finds,
         marks: in.marks,
         calls: empty_calls,
-        seen: table.kinds.map(kind => false)[0]
+        seen: table.kinds.map(kind => false).value
     }, {
-        while: current => current.finds.length != 0,
+        while: current => current.finds.isNotEmpty,
         next: current => {
             const call_id = current.finds[current.finds.length - 1]
             const id: u64 = call_id
             const kind = table.kinds[id]
 
-            current.finds = current.finds.pop()[0]
+            current.finds = current.finds.pop().value
 
             if (!current.seen[id]) {
                 current.seen[id] = true
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
                     const callee: u64 = table.extra[table.lhs[id]]
                     const callee_cost = in.costs[callee]
 
-                    if (callee_cost != 0) {
+                    if (callee_cost.isNotZero) {
                         const single_use =
                             in.call_counts[callee] == 1 &&
                             callee_cost <= single_use_inline_budget
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
                             table.kinds.length <= 256
 
                         if (small_caller || single_use) {
-                            current.calls = current.calls.push(call_id)[0]
+                            current.calls = current.calls.push(call_id).value
                         }
                     }
                 }
@@ -72,10 +72,10 @@ export default function (in: Input): Output {
                     const first: u64 = table.lhs[id] + 1
                     const count: u64 = table.rhs[id]
 
-                    if (count != 0) {
+                    if (count.isNotZero) {
                         const symbol = decodeOptional(table.extra[first + count - 1])
 
-                        if (symbol != null) {
+                        if (symbol.isNotNull) {
                             current.marks = current.marks.concat(consume({
                                 types,
                                 table,
@@ -84,7 +84,7 @@ export default function (in: Input): Output {
                                     table.extra[first + count - 1 + count],
                                 result:
                                     table.extra[table.lhs[id]]
-                            }))[0]
+                            })).value
                         }
                     }
 
@@ -99,8 +99,7 @@ export default function (in: Input): Output {
                             if (
                                 decodeOptional(
                                     table.extra[bindings.position]
-                                ) ==
-                                    null
+                                ).isNull
                             ) {
                                 bindings.marks =
                                     bindings.marks.concat(iteration({
@@ -109,7 +108,7 @@ export default function (in: Input): Output {
                                         id:
                                             table.extra[bindings
                                                 .position + count]
-                                    }))[0]
+                                    })).value
                             }
 
                             bindings.position += 1
@@ -128,7 +127,7 @@ export default function (in: Input): Output {
                         cond
                     ]
 
-                    current.finds = current.finds.push(initial)[0]
+                    current.finds = current.finds.push(initial).value
 
                     current.calls = loop({
                         calls: current.calls,
@@ -150,7 +149,7 @@ export default function (in: Input): Output {
                                     .extra[scan.table.lhs[tid]]
                                 const cost = scan.costs[callee]
 
-                                if (cost != 0) {
+                                if (cost.isNotZero) {
                                     const single_loop =
                                         scan.call_counts[callee] == 1 &&
                                         cost <= loop_inline_budget
@@ -160,7 +159,7 @@ export default function (in: Input): Output {
 
                                     if (single_loop || small_call) {
                                         scan.calls =
-                                            scan.calls.push(call_node)[0]
+                                            scan.calls.push(call_node).value
                                     }
                                 }
                             }
@@ -185,7 +184,7 @@ export default function (in: Input): Output {
                     current.finds = current.finds.concat(children({
                         table,
                         id
-                    }))[0]
+                    })).value
                 }
             }
         },

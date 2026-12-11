@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binding from "@/ast/statements/builder/binding"
 import branch from "@/ast/statements/builder/branch"
 import close from "@/ast/statements/builder/close"
@@ -54,7 +52,7 @@ export default function (in: Input): Output {
             })
         },
         condition: e.src,
-        capture: bytes.fromText("v")
+        capture: "v".bytes
     })
 
     const s3_yes = close(result({
@@ -82,7 +80,7 @@ export default function (in: Input): Output {
 
     const s4_out_var = binding({
         state: s4_map_no_scope.state,
-        name: bytes.fromText(out_name),
+        name: out_name.bytes,
         type_expr: e.dst,
         value: e.undef_val,
         mutable: true

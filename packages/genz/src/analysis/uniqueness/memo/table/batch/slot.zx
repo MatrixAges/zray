@@ -33,11 +33,11 @@ export default function (in: Input): Output {
         row: missing,
         open: false
     }, {
-        while: state => state.row == null && !state.open,
+        while: state => state.row.isNull && !state.open,
         next: state => {
             const entry = buckets[state.slot]
 
-            if (entry == 0) {
+            if (entry.isZero) {
                 state.open = true
             } else {
                 const index: u64 = entry - 1
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (result.row != null) {
+    if (result.row.isNotNull) {
         return {
             row: result.row
         }

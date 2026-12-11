@@ -30,8 +30,8 @@ export default function (in: Input): Output {
             })
             const guarantees = bytes.readU8s(source, row.start, row.end)
 
-            state.passed.callees = state.passed.callees.push(row.callee)[0]
-            state.passed.guarantees = state.passed.guarantees.push(guarantees)[0]
+            state.passed.callees = state.passed.callees.push(row.callee).value
+            state.passed.guarantees = state.passed.guarantees.push(guarantees).value
             state.offset = row.end
             state.index += 1
         },

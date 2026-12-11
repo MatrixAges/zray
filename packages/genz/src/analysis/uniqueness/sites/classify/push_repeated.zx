@@ -14,9 +14,9 @@ export default function (in: Input): Output {
         remaining: in.count,
         value: in.value
     }, {
-        while: state => state.remaining != 0,
+        while: state => state.remaining.isNotZero,
         next: state => {
-            state.states = state.states.push(state.value)[0]
+            state.states = state.states.push(state.value).value
             state.remaining -= 1
         },
         return: state => state.states

@@ -13,7 +13,7 @@ export default function (in: Input): Output {
     const binding: u64 = in.source.candidates.bindings[in.row]
     const symbol = decodeOptional(in.source.symbols[binding])
 
-    if (symbol == null || symbol == in.source.candidates.previous[in.row]) {
+    if (symbol.isNull || symbol == in.source.candidates.previous[in.row]) {
         return false
     }
 

@@ -19,13 +19,13 @@ export default function (in: Input): Output {
     const count: u64 = in.expressions.extra[base]
 
     const loop_states: bool[]? =
-        in.projection.loop_fields != null ? in.projection.loop_fields.states : null
+        in.projection.loop_fields.isNotNull ? in.projection.loop_fields.states : null
 
     const borrowed: bool[]? =
-        in.projection.loop_fields != null ? in.projection.loop_fields.borrowed : null
+        in.projection.loop_fields.isNotNull ? in.projection.loop_fields.borrowed : null
 
     const projection_seed: u32? =
-        in.collection_loop != null ? in.collection_loop.seed : null
+        in.collection_loop.isNotNull ? in.collection_loop.seed : null
 
     const raw_evaluation = borrowU32Range(in.expressions.extra, first, count)
 

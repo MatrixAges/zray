@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import binary from "@/ast/context/binary"
@@ -47,19 +46,19 @@ export default function (in: Input): Output {
     const ok_lit = text({
         state: req_ka.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText(ok_name)
+        value: ok_name.bytes
     })
 
     const nf_lit = text({
         state: ok_lit.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText(not_found_name)
+        value: not_found_name.bytes
     })
 
     const mna_lit = text({
         state: nf_lit.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText(method_not_allowed_name)
+        value: method_not_allowed_name.bytes
     })
 
     const is_ok = binary({
@@ -108,21 +107,21 @@ export default function (in: Input): Output {
 
     const status = field({
         table: in.fields,
-        name: bytes.fromText(status_name),
+        name: status_name.bytes,
         value: in.symbols.status,
         comptime_parameter: false
     })
 
     const alive = field({
         table: status,
-        name: bytes.fromText(keep_alive_name),
+        name: keep_alive_name.bytes,
         value: keep_alive.id,
         comptime_parameter: false
     })
 
     const fields = field({
         table: alive,
-        name: bytes.fromText(extra_headers_name),
+        name: extra_headers_name.bytes,
         value: in.symbols.headers,
         comptime_parameter: false
     })

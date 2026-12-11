@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import address from "@/ast/context/address"
 import integer from "@/ast/context/integer"
 import nullValue from "@/ast/context/null_value"
@@ -41,7 +39,7 @@ export default function (in: Input): Output {
 
     const declared = binding({
         state: in.state.ast.statements,
-        name: bytes.fromText(function_name),
+        name: function_name.bytes,
         value: nil.id,
         mutable: true,
         type_expr: function_type.id
@@ -50,7 +48,7 @@ export default function (in: Input): Output {
     const name = text({
         state: function_type.state,
         kind: K.String,
-        value: bytes.fromText(in.name)
+        value: in.name.bytes
     })
 
     const size = integer({

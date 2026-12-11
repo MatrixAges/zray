@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import builtin from "@/ast/context/builtin"
@@ -37,7 +36,7 @@ export default function (in: Input): Output {
         table: in.declarations,
         value: {
             base: in.source.declaration_base,
-            name: bytes.fromText(run_name),
+            name: run_name.bytes,
             parameters_start: integers.narrow(
                 in.source.bases.field_base + in.fields.name.length
             ),
@@ -60,7 +59,7 @@ export default function (in: Input): Output {
         },
         fields: appendField({
             table: in.fields,
-            name: bytes.fromText(self_name),
+            name: self_name.bytes,
             value: self.id,
             default_value: null,
             comptime_parameter: false

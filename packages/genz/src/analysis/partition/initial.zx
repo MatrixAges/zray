@@ -11,16 +11,16 @@ export default function (in: Input): Output {
         used,
         members,
         bytes,
-        owners: in.roots.map(root => 0)[0],
+        owners: in.roots.map(root => 0).value,
         index: 0
     }, {
         while: state => state.index < count,
         next: state => {
-            const seen = in.sizes.map(size => false)[0]
+            const seen = in.sizes.map(size => false).value
 
-            state.used = state.used.push(seen)[0]
-            state.members = state.members.push(empty)[0]
-            state.bytes = state.bytes.push(0)[0]
+            state.used = state.used.push(seen).value
+            state.members = state.members.push(empty).value
+            state.bytes = state.bytes.push(0).value
             state.index += 1
         },
         return: state => state.pick(

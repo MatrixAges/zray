@@ -33,27 +33,27 @@ export default function (in: Input): Output {
 
     return {
         tables: match {
-            tables == null => null,
+            tables.isNull => null,
             _ => {
-                held: tables.held.map(row => copy(row))[0],
-                text_held: tables.text_held.map(row => copy(row))[0],
-                written: tables.written.map(row => copy(row))[0],
-                read: tables.read.map(row => copy(row))[0],
-                out_held: tables.out_held.map(row => copy(row))[0]
+                held: tables.held.map(row => copy(row)).value,
+                text_held: tables.text_held.map(row => copy(row)).value,
+                written: tables.written.map(row => copy(row)).value,
+                read: tables.read.map(row => copy(row)).value,
+                out_held: tables.out_held.map(row => copy(row)).value
             }
         },
         slots: match {
-            slots == null => null,
+            slots.isNull => null,
             _ => {
                 counts: copy(slots.counts),
                 texts: copy(slots.texts),
-                offsets: slots.offsets.map(row => copy(row))[0],
-                members: slots.members.map(row => copy(row))[0],
+                offsets: slots.offsets.map(row => copy(row)).value,
+                members: slots.members.map(row => copy(row)).value,
                 unwrapped: copy(slots.unwrapped)
             }
         },
         effects: match {
-            effects == null => null,
+            effects.isNull => null,
             _ => {
                 kind: copy(effects.kind),
                 limit: copy(effects.limit),
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
             }
         },
         writes: match {
-            publication == null => [],
+            publication.isNull => [],
             _ => publication.records.map((record, index) => ({
                 key: record.key,
                 rows: {
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
                     used: true
                 },
                 slot: publication.placements[index]
-            }))[0]
+            })).value
         }
     }
 }

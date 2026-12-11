@@ -3,7 +3,7 @@
 
     <Args in={Printer.SourceSelection} out={Printer.ChunkBatch?} />
 
-    <If on={$in.span != null}>
+    <If on={$in.span.isNotNull}>
         <Call
             module="../range/render"
             in={{
@@ -17,7 +17,7 @@
         <Return value={$ctx.measure} />
     </If>
 
-    <If on={$in.ranges != null}>
+    <If on={$in.ranges.isNotNull}>
         <Call
             fn="ranges"
             in={{
@@ -29,7 +29,7 @@
         <Return value={$ctx.ranges} />
     </If>
 
-    <If on={$in.indices != null}>
+    <If on={$in.indices.isNotNull}>
         <Call
             fn="indices"
             in={{

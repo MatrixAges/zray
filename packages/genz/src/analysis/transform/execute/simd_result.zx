@@ -7,12 +7,12 @@ export type Output = Outcome
 export default function (in: Input): Output {
     const work = in.work
 
-    if (work != null) {
+    if (work.isNotNull) {
         return Outcome.Work({
             child: work.child,
             kind: WorkKind.Simd(work)
         })
     }
 
-    return Outcome.Root(in.root ?? 0)
+    return Outcome.Root(in.root.orZero)
 }

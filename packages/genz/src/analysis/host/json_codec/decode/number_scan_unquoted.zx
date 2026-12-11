@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import boolean from "@/ast/context/boolean"
 import field from "@/ast/context/field"
@@ -190,7 +188,7 @@ export default function (in: Input): Output {
     const len = field({
         state: is_num_start.state,
         target: st0.source.src,
-        name: bytes.fromText(len_name)
+        name: len_name.bytes
     })
 
     const iter = range({
@@ -410,7 +408,7 @@ export default function (in: Input): Output {
         },
         columns: st0.loops,
         iterable: iter.id,
-        capture: bytes.fromText(discard_name)
+        capture: discard_name.bytes
     })
 
     const body = close(looped.state)

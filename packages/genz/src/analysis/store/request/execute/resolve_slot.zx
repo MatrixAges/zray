@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import boolean from "@/ast/context/boolean"
 import builtin from "@/ast/context/builtin"
@@ -53,7 +51,7 @@ export default function (in: Input): Output {
             })
 
             current.state = slot.state
-            current.values = current.values.push(slot.id)[0]
+            current.values = current.values.push(slot.id).value
             current.row += 1
         }
     })
@@ -150,11 +148,11 @@ export default function (in: Input): Output {
                 value: resolved.id
             })
         },
-        name: bytes.fromText(resolve_method),
+        name: resolve_method.bytes,
         names: [
-            bytes.fromText(self_name),
-            bytes.fromText(slot_parameter),
-            bytes.fromText(version_parameter)
+            self_name.bytes,
+            slot_parameter.bytes,
+            version_parameter.bytes
         ],
         types: [
             in.request_pointer,

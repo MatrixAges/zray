@@ -41,7 +41,7 @@ export default function (in: Input): Output {
 
     const reduce = in.source.reduce
 
-    if (reduce == null) {
+    if (reduce.isNull) {
         return {
             ...in,
             expressions: chunks.expressions,
@@ -125,23 +125,23 @@ export default function (in: Input): Output {
         },
         variables: {
             variable_name: in.variables.variable_name
-                .push(vec_name.name)[0]
+                .push(vec_name.name).value
                 .push(
                     acc_name.name
-                )[0],
+                ).value,
             variable_type_expr: in.variables.variable_type_expr
-                .push(in.values.vector_type)[0]
+                .push(in.values.vector_type).value
                 .push(
                     in.source.element_type
-                )[0],
+                ).value,
             variable_value: in.variables.variable_value
-                .push(typed_vec.id)[0]
+                .push(typed_vec.id).value
                 .push(
                     reduce.initial
-                )[0],
+                ).value,
             variable_exported: in.variables.variable_exported
-                .push(false)[0]
-                .push(false)[0]
+                .push(false).value
+                .push(false).value
         },
         serial: acc_name.serial,
         valid: (

@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     })
 
     const initial: Output = {
-        end: records.end == 0 ? 0 : records.start,
+        end: records.end.isZero ? 0 : records.start,
         digests: [],
         settled: [],
         demanded: [],
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
         section: initial,
         remaining: records.count
     }, {
-        while: state => state.section.end != 0 && state.remaining != 0,
+        while: state => state.section.end.isNotZero && state.remaining.isNotZero,
         next: state => {
             const start = state.section.end
             const record = {
@@ -46,8 +46,8 @@ export default function (in: Input): Output {
             if (in.kind == Kind.Settled) {
                 const decoded = settled(record)
 
-                if (decoded != null) {
-                    state.section.settled = state.section.settled.push(decoded)[0]
+                if (decoded.isNotNull) {
+                    state.section.settled = state.section.settled.push(decoded).value
                     state.section.end = decoded.end
                 } else {
                     state.section.end = 0
@@ -55,8 +55,8 @@ export default function (in: Input): Output {
             } else if (in.kind == Kind.Demanded) {
                 const decoded = demanded(record)
 
-                if (decoded != null) {
-                    state.section.demanded = state.section.demanded.push(decoded)[0]
+                if (decoded.isNotNull) {
+                    state.section.demanded = state.section.demanded.push(decoded).value
                     state.section.end = decoded.end
                 } else {
                     state.section.end = 0
@@ -64,8 +64,8 @@ export default function (in: Input): Output {
             } else if (in.kind == Kind.Planned) {
                 const decoded = planned(record)
 
-                if (decoded != null) {
-                    state.section.planned = state.section.planned.push(decoded)[0]
+                if (decoded.isNotNull) {
+                    state.section.planned = state.section.planned.push(decoded).value
                     state.section.end = decoded.end
                 } else {
                     state.section.end = 0
@@ -73,22 +73,22 @@ export default function (in: Input): Output {
             } else {
                 const decoded = flowed(record)
 
-                if (decoded != null) {
-                    state.section.flowed = state.section.flowed.push(decoded)[0]
+                if (decoded.isNotNull) {
+                    state.section.flowed = state.section.flowed.push(decoded).value
                     state.section.end = decoded.end
                 } else {
                     state.section.end = 0
                 }
             }
 
-            if (state.section.end != 0) {
+            if (state.section.end.isNotZero) {
                 state.section.digests = state.section.digests.push(
                     memory.borrowU8Range(
                         in.source,
                         start,
                         sha256_digest_width
                     )
-                )[0]
+                ).value
             }
 
             state.remaining -= 1

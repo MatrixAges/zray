@@ -49,7 +49,7 @@ export default function (in: Input): Output {
 
     const length: u64 = expressions.extra[cond_lhs + 1]
 
-    if (index == null || expressions.kinds[length] != ExpressionKind.Length) {
+    if (index.isNull || expressions.kinds[length] != ExpressionKind.Length) {
         return null
     }
 
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
         parameter: in.input.condition_parameter
     })
 
-    if (source == null || in.mutable[source]) {
+    if (source.isNull || in.mutable[source]) {
         return null
     }
 
@@ -76,7 +76,7 @@ export default function (in: Input): Output {
     })
 
     if (
-        start == null ||
+        start.isNull ||
             expressions.kinds[start] != ExpressionKind.Integer
     ) {
         return null
@@ -86,7 +86,7 @@ export default function (in: Input): Output {
         decodeU64({
             lo: expressions.lhs[start],
             hi: expressions.rhs[start]
-        }) != 0
+        }).isNotZero
     ) {
         return null
     }
@@ -103,7 +103,7 @@ export default function (in: Input): Output {
     })
 
     if (
-        next == null ||
+        next.isNull ||
             expressions.kinds[next] != ExpressionKind.Binary
     ) {
         return null

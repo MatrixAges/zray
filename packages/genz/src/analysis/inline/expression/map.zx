@@ -17,10 +17,10 @@ export default function (in: Input): Output {
     const mapping = in.frame.mapping
     const known = state.ids[state.mappings.bases[mapping] + in.frame.id]
 
-    if (known != 0) {
+    if (known.isNotZero) {
         return {
             ...state,
-            stack: state.stack.push(known - 1)[0]
+            stack: state.stack.push(known - 1).value
         }
     }
 
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
     if (selected && table.kinds[id] == ExpressionKind.Call) {
         const callee: u64 = table.extra[table.lhs[id]]
 
-        if (state.plan[callee] != 0) {
+        if (state.plan[callee].isNotZero) {
             const lhs_id: u64 = table.lhs[id]
 
             return {
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
                         mapping,
                         id: table.extra[lhs_id + 1]
                     })
-                ])[0]
+                ]).value
             }
         }
     }
@@ -71,19 +71,19 @@ export default function (in: Input): Output {
             op: InlineOp.Build,
             mapping,
             id
-        }))[0],
+        })).value,
         mapping,
         nested,
         remaining: nested.length
     }, {
-        while: current => current.remaining != 0,
+        while: current => current.remaining.isNotZero,
         next: current => {
             current.remaining -= 1
             current.frames = current.frames.push(frame({
                 op: InlineOp.Map,
                 mapping: current.mapping,
                 id: current.nested[current.remaining]
-            }))[0]
+            })).value
         },
         return: state => state.frames
     })

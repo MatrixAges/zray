@@ -27,7 +27,7 @@ export default function (in: Input): Output {
             const node: u64 = owner
             const kind = expressions.kinds[node]
 
-            if (kind == ExpressionKind.Call && exchange != null) {
+            if (kind == ExpressionKind.Call && exchange.isNotNull) {
                 const lhs: u64 = expressions.lhs[node]
                 const function_index = expressions.extra[lhs]
                 const count = memory.readColumnIndex(

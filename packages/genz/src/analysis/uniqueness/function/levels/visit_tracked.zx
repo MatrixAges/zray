@@ -30,11 +30,11 @@ export default function visit(in: Input): Output {
 
     const { request, destination } = in
 
-    const cached = destination == null ? Knowledge.Unknown : in.known[destination]
+    const cached = destination.isNull ? Knowledge.Unknown : in.known[destination]
 
     if (cached != Knowledge.Unknown) {
         const dep_mask: u64 = match {
-            destination != null && destination < in.slot_deps.length =>
+            destination.isNotNull && destination < in.slot_deps.length =>
                 in.slot_deps[destination],
             _ => 0
         }
@@ -77,7 +77,7 @@ export default function visit(in: Input): Output {
     const zero_mask: u64 = 0
 
     const first: Output = match {
-        child != null => visit({
+        child.isNotNull => visit({
             environment: in.environment,
             known: in.known,
             reads: in.reads,
@@ -93,7 +93,7 @@ export default function visit(in: Input): Output {
                 slot: dependency.child_slot
             })
         }),
-        dependency.read_table != null => {
+        dependency.read_table.isNotNull => {
             known: in.known,
             ...read({
                 context,
@@ -118,13 +118,13 @@ export default function visit(in: Input): Output {
         value: carried.value,
         mask: carried.mask,
         output: first,
-        apply: dependency.carried_node != null && child != null
+        apply: dependency.carried_node.isNotNull && child.isNotNull
     })
 
     const leaf = (
-        - child == null
+        - child.isNull
         - and !dependency.paired
-        - and dependency.arms_count == 0
+        - and dependency.arms_count.isZero
     )
 
     if (leaf) {
@@ -151,7 +151,7 @@ export default function visit(in: Input): Output {
     }
 
     const right = match {
-        right_node == null => initial,
+        right_node.isNull => initial,
         _ => visit({
             environment: in.environment,
             known: initial.known,

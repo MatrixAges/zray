@@ -6,8 +6,8 @@
 
     <If on={$in.parallel}>
         <If
-            on={$in.invocations != null && $in.receipt != null &&
-                $in.receipt.expression != null}
+            on={$in.invocations.isNotNull && $in.receipt.isNotNull &&
+                $in.receipt.expression.isNotNull}
         >
             <Call
                 module="../../parallel/emit/execute/resume"
@@ -48,8 +48,8 @@
     <If on={$ctx.is_binding}>
         <Call fn="binding_task" in={$in.statement} />
 
-        <If on={$ctx.binding_task != null}>
-            <If on={$in.receipt != null && $in.receipt.task != null}>
+        <If on={$ctx.binding_task.isNotNull}>
+            <If on={$in.receipt.isNotNull && $in.receipt.task.isNotNull}>
                 <Call
                     fn="publish"
                     in={[
@@ -100,7 +100,7 @@
 
         <Call fn="binding_input" in={$in.statement} />
 
-        <If on={$in.receipt == null}>
+        <If on={$in.receipt.isNull}>
             <Return
                 value={{
                     work: {
@@ -110,7 +110,7 @@
             />
         </If>
 
-        <If on={$in.receipt != null && $in.receipt.expression != null}>
+        <If on={$in.receipt.isNotNull && $in.receipt.expression.isNotNull}>
             <Call
                 module="publish_binding"
                 in={{
@@ -127,7 +127,7 @@
             <Return value={$ctx.publish_binding} />
         </If>
 
-        <If on={$in.receipt != null && $in.receipt.borrowed != null}>
+        <If on={$in.receipt.isNotNull && $in.receipt.borrowed.isNotNull}>
             <If on={!$in.receipt.borrowed.prepared}>
                 <Return
                     value={{
@@ -164,7 +164,7 @@
             }}
         />
 
-        <If on={$ctx.result.work != null}>
+        <If on={$ctx.result.work.isNotNull}>
             <Return
                 value={{
                     work: $ctx.result.work,
@@ -173,7 +173,7 @@
             />
         </If>
 
-        <If on={$ctx.result.body != null}>
+        <If on={$ctx.result.body.isNotNull}>
             <Call
                 fn="publish"
                 in={[
@@ -197,7 +197,7 @@
 
     <Call fn="sparse_source" in={$in.statement} />
 
-    <If on={$ctx.sparse_source != null}>
+    <If on={$ctx.sparse_source.isNotNull}>
         <Call
             module="sparse_return"
             in={{
@@ -205,11 +205,11 @@
                 edit: $ctx.sparse_source,
                 fallthrough: true,
                 pending: $in.sparse,
-                value: $in.receipt == null ? null : $in.receipt.expression
+                value: $in.receipt.isNull ? null : $in.receipt.expression
             }}
         />
 
-        <If on={$ctx.sparse_return.work != null}>
+        <If on={$ctx.sparse_return.work.isNotNull}>
             <Return
                 value={{
                     work: $ctx.sparse_return.work,
@@ -218,7 +218,7 @@
             />
         </If>
 
-        <If on={$ctx.sparse_return.body != null}>
+        <If on={$ctx.sparse_return.body.isNotNull}>
             <Call
                 fn="publish"
                 in={[
@@ -240,8 +240,11 @@
         <Return value={{}} />
     </If>
 
-    <If on={$in.body != null && $in.receipt != null && $in.receipt.expression != null}>
-        <If on={$in.body.name != null}>
+    <If
+        on={$in.body.isNotNull && $in.receipt.isNotNull &&
+            $in.receipt.expression.isNotNull}
+    >
+        <If on={$in.body.name.isNotNull}>
             <Call
                 fn="destructure"
                 in={[
@@ -336,8 +339,8 @@
     </If>
 
     <If
-        on={$in.store_write != null && $in.receipt != null &&
-            $in.receipt.expression != null}
+        on={$in.store_write.isNotNull && $in.receipt.isNotNull &&
+            $in.receipt.expression.isNotNull}
     >
         <Call
             fn="apply_store_write"

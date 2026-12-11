@@ -13,12 +13,12 @@ export default function (in: Input): Output {
         (group, index) => match {
             in.complete[index] => group.reduce(
                 (limit, length) => match {
-                    length != null && length < limit => length,
+                    length.isNotNull && length < limit => length,
                     _ => limit
                 },
                 max_u64
-            )[1],
+            ).part,
             _ => zero
         }
-    )[0]
+    ).value
 }

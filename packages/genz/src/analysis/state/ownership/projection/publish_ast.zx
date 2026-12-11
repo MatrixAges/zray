@@ -13,7 +13,7 @@ export type { Published as Output } from "./execute_model"
 export default function (in: Input): Output {
     const [writer, root, output] = in
 
-    if (output == null) {
+    if (output.isNull) {
         return {
             root,
             binding: 0,
@@ -84,7 +84,7 @@ export default function (in: Input): Output {
 
     const declaration = result.declaration
 
-    if (declaration != null) {
+    if (declaration.isNotNull) {
         const parameter_base = astFieldCount(writer)
 
         const published_parameters = publishAstRows([

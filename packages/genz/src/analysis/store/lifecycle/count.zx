@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import integer from "@/ast/context/integer"
 import primitive from "@/ast/context/primitive"
 import binding from "@/ast/statements/builder/binding"
@@ -16,7 +14,7 @@ export default function (in: Input): Output {
     const count = in.source.objects.count
 
     const prepared = match {
-        count == 0 => evaluate({
+        count.isZero => evaluate({
             state: in.statements,
             value: changes,
             discard: true
@@ -36,10 +34,10 @@ export default function (in: Input): Output {
 
     const declared = binding({
         state: prepared,
-        name: bytes.fromText(count_name),
+        name: count_name.bytes,
         type_expr: count_type.id,
         value: zero.id,
-        mutable: count != 0
+        mutable: count.isNotZero
     })
 
     const work: Work = {

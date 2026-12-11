@@ -28,7 +28,7 @@ export default function (in: Input): Output {
         context.store_count
     ])
 
-    if (source == null) {
+    if (source.isNull) {
         return {
             span: resultPublish({
                 frame: context.frame,
@@ -81,7 +81,7 @@ export default function (in: Input): Output {
         owned.body
     ]
 
-    const parts = ownership.concat(output.parts)[0].push(output.last)[0]
+    const parts = ownership.concat(output.parts).value.push(output.last).value
 
     return {
         span: resultPublish({

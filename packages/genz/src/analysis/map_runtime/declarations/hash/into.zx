@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import builtin from "@/ast/context/builtin"
 import expressionStatement from "@/ast/context/expression_statement"
 import field from "@/ast/context/field"
@@ -30,12 +28,12 @@ export default function (in: Input): Output {
 
     const hasher_id = identifier({
         state: in.context,
-        name: bytes.fromText("hasher")
+        name: "hasher".bytes
     })
 
     const key_id = identifier({
         state: hasher_id.state,
-        name: bytes.fromText("key")
+        name: "key".bytes
     })
 
     const wyhash_ty = stdPath({
@@ -70,7 +68,7 @@ export default function (in: Input): Output {
     const update_fn = field({
         state: as_bytes.state.context,
         target: hasher_id.id,
-        name: bytes.fromText("update")
+        name: "update".bytes
     })
 
     const key_ty = builtin({
@@ -111,7 +109,7 @@ export default function (in: Input): Output {
     const err_msg = text({
         state: compound.state.context,
         kind: ExpressionsKind.String,
-        value: bytes.fromText("zx.Map unsupported key type")
+        value: "zx.Map unsupported key type".bytes
     })
 
     const comp_err = builtin({
@@ -139,7 +137,7 @@ export default function (in: Input): Output {
         valid: s_fb_pre.valid && fb_ctx.valid
     }
 
-    const all_cases: HashCase[] = prims.cases.concat(compound.cases)[0]
+    const all_cases: HashCase[] = prims.cases.concat(compound.cases).value
 
     const chained = loop({
         state: s_fb_done,
@@ -147,7 +145,7 @@ export default function (in: Input): Output {
         else_start: fb_start,
         else_count: stmtPos(s_fb_done) - fb_start
     }, {
-        while: x => x.pos > 0,
+        while: x => x.pos.isPositive,
         next: x => {
             x.pos -= 1
             const c = all_cases[x.pos]

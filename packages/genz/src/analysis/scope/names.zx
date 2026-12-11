@@ -24,7 +24,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.i < in.names.length,
         next: s => {
-            s.out = s.out.push(in.names[s.i])[0]
+            s.out = s.out.push(in.names[s.i]).value
             s.i += 1
         },
         return: s => s.out
@@ -46,18 +46,18 @@ export default function (in: Input): Output {
             state.restore = state.restore.push({
                 symbol,
                 name: state.names[position]
-            })[0]
+            }).value
             state.names[position] = name
             state.updates = state.updates.push({
                 symbol,
                 name
-            })[0]
+            }).value
 
             state.index += 1
         },
         return: state => ({
             updates: state.updates,
-            restore: state.restore.reverse()[0]
+            restore: state.restore.reverse().value
         })
     })
 }

@@ -17,10 +17,10 @@ export default function (in: Input): Output {
     const [request, converted, binding] = in
     const { frame, writer } = request
 
-    if (binding != null) {
+    if (binding.isNotNull) {
         return {
             ...converted,
-            parts: [binding].concat(converted.parts)[0]
+            parts: [binding].concat(converted.parts).value
         }
     }
 

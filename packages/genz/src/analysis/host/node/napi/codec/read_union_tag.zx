@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import invoke from "@/analysis/host/tree/invoke"
 import address from "@/ast/context/address"
 import nullValue from "@/ast/context/null_value"
@@ -63,7 +61,7 @@ export default function (in: Input): Output {
 
     const declared_tag = binding({
         state: guarded.ast.statements,
-        name: bytes.fromText(tag_value_name),
+        name: tag_value_name.bytes,
         value: nil.id,
         mutable: true,
         type_expr: value_type_node.id
@@ -130,7 +128,7 @@ export default function (in: Input): Output {
 
     const declared_name = binding({
         state: read_tag.ast.statements,
-        name: bytes.fromText(name_name),
+        name: name_name.bytes,
         value: name.id,
         mutable: false
     })

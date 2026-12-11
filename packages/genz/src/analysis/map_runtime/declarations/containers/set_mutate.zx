@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import binding from "@/ast/context/binding"
 import identifier from "@/ast/context/identifier"
@@ -40,7 +38,7 @@ export default function (in: Input): Output {
 
     const res_id = identifier({
         state: s.context,
-        name: bytes.fromText("res")
+        name: "res".bytes
     })
 
     const call_args: u32[] = match {
@@ -131,7 +129,7 @@ export default function (in: Input): Output {
 
     const bind_res = binding({
         state: ret_tuple.state,
-        name: bytes.fromText("res"),
+        name: "res".bytes,
         value: try_call.id
     })
 

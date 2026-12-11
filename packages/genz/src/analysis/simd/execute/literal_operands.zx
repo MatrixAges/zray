@@ -8,7 +8,7 @@ import type { Emit as Input } from "./model"
 export default function (in: Input): Output {
     const candidate_reduce = in.analysis.candidate.reduce
     const initial = in.initial
-    const in_place = (in.input.reusable ?? false) && candidate_reduce == null
+    const in_place = (in.input.reusable.orFalse) && candidate_reduce.isNull
     const selected_in_place = in_place && selected(in.input.list_selection)
 
     return {
@@ -23,7 +23,7 @@ export default function (in: Input): Output {
         selected_in_place,
         scratch: in.input.scratch,
         reduce: match {
-            candidate_reduce != null && initial != null => {
+            candidate_reduce.isNotNull && initial.isNotNull => {
                 operation: candidate_reduce.operation,
                 initial,
                 floating: candidate_reduce.floating

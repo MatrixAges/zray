@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import call from "@/ast/context/call"
 import standard from "@/ast/context/standard_field"
 import variable from "@/ast/context/variable"
@@ -44,7 +42,7 @@ export default function (in: Input): Output {
             forms: {
                 ...context.forms,
                 enum_literal:
-                    context.forms.enum_literal.push(bytes.fromText(empty_name))[0]
+                    context.forms.enum_literal.push(empty_name.bytes).value
             },
             valid: context.valid && empty.valid
         },

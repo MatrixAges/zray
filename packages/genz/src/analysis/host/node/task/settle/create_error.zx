@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import address from "@/ast/context/address"
 import builtin from "@/ast/context/builtin"
 import nullValue from "@/ast/context/null_value"
@@ -36,7 +34,7 @@ export default function (in: Input): Output {
 
     const message = binding({
         state: in.ast.statements,
-        name: bytes.fromText(message_name),
+        name: message_name.bytes,
         type_expr: value_type_node.id,
         value: nil.id,
         mutable: true
@@ -55,7 +53,7 @@ export default function (in: Input): Output {
 
     const named = binding({
         state: message,
-        name: bytes.fromText(name_name),
+        name: name_name.bytes,
         value: name.id,
         mutable: false
     })

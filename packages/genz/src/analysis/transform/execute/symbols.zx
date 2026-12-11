@@ -12,7 +12,7 @@ export type Input = Request.Pick(
 
 export default function (in: Input): Output {
     const reduced = in.kind == TransformKind.Reduce
-    const context = !reduced && in.initial != null
+    const context = !reduced && in.initial.isNotNull
     const context_symbol: u64 = context ? in.parameters[1] : 0
     const context_used = context && in.ast.used[context_symbol]
     const element_symbol = reduced ? in.parameters[1] : in.parameters[0]

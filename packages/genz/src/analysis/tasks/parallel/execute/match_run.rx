@@ -8,7 +8,7 @@
         in={{
             frame: $in.frame,
             writer: $in.writer,
-            layout: $in.match_layout ?? false,
+            layout: $in.match_layout.orFalse,
             expressions: $in.expressions.pick(
                 "kinds",
                 "types",
@@ -21,12 +21,12 @@
         }}
     />
 
-    <If on={$in.resume != null && $in.resume.state.pending != null}>
+    <If on={$in.resume.isNotNull && $in.resume.state.pending.isNotNull}>
         <Call fn="pending/unwrap_match" in={$in.resume.state.pending} />
 
-        <If on={$ctx.unwrap_match != null}>
+        <If on={$ctx.unwrap_match.isNotNull}>
             <If on={$ctx.unwrap_match.stage == Parallel.MatchStage.Subject}>
-                <If on={$in.resume.receipt.expression != null}>
+                <If on={$in.resume.receipt.expression.isNotNull}>
                     <Call
                         module="@/analysis/match/subject"
                         in={{
@@ -35,7 +35,7 @@
                         }}
                     />
 
-                    <If on={$ctx.unwrap_match.subject_key != null}>
+                    <If on={$ctx.unwrap_match.subject_key.isNotNull}>
                         <Call
                             fn="pending/make_match"
                             in={{
@@ -87,7 +87,7 @@
             </If>
 
             <If on={$ctx.unwrap_match.stage == Parallel.MatchStage.Fallback}>
-                <If on={$in.resume.receipt.expression != null}>
+                <If on={$in.resume.receipt.expression.isNotNull}>
                     <Call
                         module="@/analysis/match/arms"
                         in={{
@@ -114,11 +114,11 @@
 
             <If on={$ctx.unwrap_match.stage == Parallel.MatchStage.ArmLeft}>
                 <If
-                    on={$in.resume.receipt.expression != null &&
-                        $ctx.unwrap_match.pending != null &&
-                        $ctx.unwrap_match.fallback != null}
+                    on={$in.resume.receipt.expression.isNotNull &&
+                        $ctx.unwrap_match.pending.isNotNull &&
+                        $ctx.unwrap_match.fallback.isNotNull}
                 >
-                    <If on={$ctx.unwrap_match.pending.children.right != null}>
+                    <If on={$ctx.unwrap_match.pending.children.right.isNotNull}>
                         <Call
                             fn="pending/make_match"
                             in={{
@@ -175,12 +175,12 @@
 
             <If on={$ctx.unwrap_match.stage == Parallel.MatchStage.ArmRight}>
                 <If
-                    on={$in.resume.receipt.expression != null &&
-                        $ctx.unwrap_match.pending != null}
+                    on={$in.resume.receipt.expression.isNotNull &&
+                        $ctx.unwrap_match.pending.isNotNull}
                 >
                     <If
-                        on={$ctx.unwrap_match.fallback != null &&
-                            $ctx.unwrap_match.left != null}
+                        on={$ctx.unwrap_match.fallback.isNotNull &&
+                            $ctx.unwrap_match.left.isNotNull}
                     >
                         <Call
                             module="@/analysis/match/arms"
@@ -214,11 +214,11 @@
         </If>
     </If>
 
-    <If on={$ctx.match_request.source.subject != null}>
+    <If on={$ctx.match_request.source.subject.isNotNull}>
         <Call
             fn="pending/make_match"
             in={{
-                layout: $in.match_layout ?? false,
+                layout: $in.match_layout.orFalse,
                 subject_key: $ctx.match_request.source.subject,
                 fallback_id: $ctx.match_request.fallback,
                 spans: [],
@@ -244,7 +244,7 @@
     <Call
         fn="pending/make_match"
         in={{
-            layout: $in.match_layout ?? false,
+            layout: $in.match_layout.orFalse,
             fallback_id: $ctx.match_request.fallback,
             spans: [],
             stage: Parallel.MatchStage.Fallback
@@ -258,7 +258,7 @@
             work: {
                 expression: {
                     id: $ctx.match_request.fallback,
-                    layout: $in.match_layout ?? false
+                    layout: $in.match_layout.orFalse
                 }
             },
             pending: $ctx.make_match

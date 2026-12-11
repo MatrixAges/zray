@@ -32,7 +32,7 @@ export default function (in: Input): Output {
             pos: count,
             frames: empty
         }, {
-            while: s => s.pos > 0,
+            while: s => s.pos.isPositive,
             next: s => {
                 s.pos -= 1
                 s.frames = s.frames.push({
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
                     flag: false,
                     remap_from: 0,
                     remap_to: 0
-                })[0]
+                }).value
             },
             return: s => s.frames
         })
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
         const y_end = y_first + control.block_count[yes]
         const n_first: u64 = control.block_first[no]
         const n_end = n_first + control.block_count[no]
-        const early_exit = control.block_count[no] == 0 && returns[yes]
+        const early_exit = control.block_count[no].isZero && returns[yes]
 
         const cp: Frame = {
             kind: FrameKind.RestoreCheckpoint,
@@ -153,7 +153,7 @@ export default function (in: Input): Output {
             pos: count,
             frames: empty
         }, {
-            while: s => s.pos > 0,
+            while: s => s.pos.isPositive,
             next: s => {
                 s.pos -= 1
                 const item = s.start + s.pos
@@ -171,10 +171,10 @@ export default function (in: Input): Output {
                         flag: false,
                         remap_from: 0,
                         remap_to: 0
-                    })[0]
+                    }).value
                 }
 
-                if (val != null) {
+                if (val.isNotNull) {
                     s.frames = s.frames.push({
                         kind: FrameKind.Expr,
                         a: val,
@@ -183,7 +183,7 @@ export default function (in: Input): Output {
                         flag: false,
                         remap_from: 0,
                         remap_to: 0
-                    })[0]
+                    }).value
                 }
             },
             return: s => s.frames
@@ -197,7 +197,7 @@ export default function (in: Input): Output {
             flag: false,
             remap_from: 0,
             remap_to: 0
-        })[0]
+        }).value
     }
 
     return empty

@@ -20,7 +20,7 @@ export default function (in: Input): Output {
     const reduce = in.source.reduce
 
     const updated = match {
-        reduce != null => binary({
+        reduce.isNotNull => binary({
             table: in.expressions,
             base: in.source.expression_base,
             operator: match reduce.operation {
@@ -42,8 +42,8 @@ export default function (in: Input): Output {
     const written = assignment({
         table: in.vector,
         base: in.source.statement_base,
-        target: reduce != null ? in.values.vector_acc : updated.id,
-        value: reduce != null ? updated.id : in.values.mapped
+        target: reduce.isNotNull ? in.values.vector_acc : updated.id,
+        value: reduce.isNotNull ? updated.id : in.values.mapped
     })
 
     const zero = integer({

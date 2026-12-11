@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import object from "@/ast/context/object"
@@ -37,15 +36,15 @@ export default function (in: Input): Output {
                 value: value.id
             })
         },
-        name: bytes.fromText(request_name),
-        names: [bytes.fromText(self_name)],
+        name: request_name.bytes,
+        names: [self_name.bytes],
         types: [in.parent_pointer],
         return_type: in.request_type
     })
 
     return {
         ...declared,
-        roots: declared.roots.push(root)[0],
+        roots: declared.roots.push(root).value,
         methods_first: root + 1
     }
 }

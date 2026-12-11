@@ -10,7 +10,7 @@ import type { Listed as Output, Read as Input } from "./model"
 export default function (in: Input): Output {
     const { text } = in
 
-    const raw = bytes.fromText(text)
+    const raw = text.bytes
     const empty_paths: string[] = []
     const empty_hashes: u64[] = []
 
@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         while: state => state.start < raw.length,
         next: state => {
             const newline = bytes.indexOfScalar(raw, state.start, ascii_line_feed)
-            const end: u64 = newline == null ? raw.length : newline
+            const end: u64 = newline.isNull ? raw.length : newline
 
             if (end - state.start > path_offset) {
                 const hash_end = state.start + hash_width
@@ -30,11 +30,11 @@ export default function (in: Input): Output {
                 const hash = integer.parseHex(prefix)
                 const path = encoding.sliceBytes(text, state.start + path_offset, end)
 
-                state.paths = state.paths.push(path)[0]
-                state.hashes = state.hashes.push(hash)[0]
+                state.paths = state.paths.push(path).value
+                state.hashes = state.hashes.push(hash).value
             }
 
-            state.start = newline == null ? end : newline + 1
+            state.start = newline.isNull ? end : newline + 1
         },
         return: state => ({
             paths: state.paths,

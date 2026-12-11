@@ -44,7 +44,7 @@ export default function (in: Input): Output {
     }
 
     const captured = match {
-        tree.branch_capture[row] == null => opening,
+        tree.branch_capture[row].isNull => opening,
         _ => opening.concat([
             {
                 ...frame,
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
                 ...frame,
                 token: Token.CaptureClose
             }
-        ])[0]
+        ]).value
     }
 
     const yes = captured.push({
@@ -67,22 +67,22 @@ export default function (in: Input): Output {
         action: Action.Block,
         id: tree.branch_yes_start[row],
         count: tree.branch_yes_len[row]
-    })[0]
+    }).value
 
-    if (tree.branch_no_len[row] == 0 && tree.branch_error_capture[row] == null) {
+    if (tree.branch_no_len[row].isZero && tree.branch_error_capture[row].isNull) {
         return yes.push({
             ...frame,
             token: Token.Newline
-        })[0]
+        }).value
     }
 
     const alternative = yes.push({
         ...frame,
         token: Token.ElseSeparator
-    })[0]
+    }).value
 
     const failed = match {
-        tree.branch_error_capture[row] == null => alternative,
+        tree.branch_error_capture[row].isNull => alternative,
         _ => alternative.concat([
             {
                 ...frame,
@@ -97,7 +97,7 @@ export default function (in: Input): Output {
                 ...frame,
                 token: Token.CaptureClose
             }
-        ])[0]
+        ]).value
     }
 
     return failed.concat([
@@ -111,5 +111,5 @@ export default function (in: Input): Output {
             ...frame,
             token: Token.Newline
         }
-    ])[0]
+    ]).value
 }

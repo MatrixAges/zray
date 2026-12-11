@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import identifier from "@/ast/context/identifier"
 import integerNode from "@/ast/context/integer"
@@ -32,12 +30,12 @@ export default function (in: Input): Output {
     })
 
     const item_name = integerText({
-        output: bytes.fromText(capture_prefix),
+        output: copy(capture_prefix.bytes),
         value: opened.sequence
     })
 
     const index_name = integerText({
-        output: bytes.fromText(index_prefix),
+        output: copy(index_prefix.bytes),
         value: opened.sequence
     })
 

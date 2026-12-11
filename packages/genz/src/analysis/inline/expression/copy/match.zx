@@ -14,7 +14,7 @@ export type Output = Result
 
 export default function (in: Input): Output {
     const subject: u32? = in.has_subject ? in.mapped[0] : null
-    const start = subject == null ? 0 : 1
+    const start = subject.isNull ? 0 : 1
     const none: u32[] = []
 
     const arms = loop({
@@ -25,8 +25,8 @@ export default function (in: Input): Output {
     }, {
         while: state => state.position < state.end,
         next: state => {
-            state.conditions = state.conditions.push(in.mapped[state.position])[0]
-            state.results = state.results.push(in.mapped[state.position + 1])[0]
+            state.conditions = state.conditions.push(in.mapped[state.position]).value
+            state.results = state.results.push(in.mapped[state.position + 1]).value
             state.position += 2
         },
         return: state => state.pick("conditions", "results")

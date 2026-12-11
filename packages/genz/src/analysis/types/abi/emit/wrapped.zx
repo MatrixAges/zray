@@ -18,17 +18,17 @@ export default function (in: Input): Output {
     if (in.slice) {
         return {
             ...table,
-            tags: table.tags.push(ExpressionsKind.ConstSlice)[0],
+            tags: table.tags.push(ExpressionsKind.ConstSlice).value,
             offsets:
-                table.offsets.push(integers.narrow(table.const_slice.length))[0],
-            const_slice: table.const_slice.push(child)[0]
+                table.offsets.push(integers.narrow(table.const_slice.length)).value,
+            const_slice: table.const_slice.push(child).value
         }
     }
 
     return {
         ...table,
-        tags: table.tags.push(ExpressionsKind.OptionalType)[0],
-        offsets: table.offsets.push(integers.narrow(table.optional_type.length))[0],
-        optional_type: table.optional_type.push(child)[0]
+        tags: table.tags.push(ExpressionsKind.OptionalType).value,
+        offsets: table.offsets.push(integers.narrow(table.optional_type.length)).value,
+        optional_type: table.optional_type.push(child).value
     }
 }

@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -34,28 +33,28 @@ export default function (in: Input): Output {
 
     const fields = in.fields.concat(
         [
-            bytes.fromText(tag),
-            bytes.fromText(origins.owners[in.position])
+            tag.bytes,
+            origins.owners[in.position].bytes
         ]
-    )[0]
+    ).value
 
     const with_member = match {
         code == external_origin =>
-            fields.push(bytes.fromText(origins.members[in.position]))[0],
+            fields.push(origins.members[in.position].bytes).value,
         _ => fields
     }
 
     const with_name = with_member.push(
-        bytes.fromText(in.source.types.labels[in.index])
-    )[0]
+        in.source.types.labels[in.index].bytes
+    ).value
 
     if (kind(in.source.types.kinds[in.index]) == Kind.TaggedUnion) {
         return with_name
     }
 
     if (kind(in.source.types.kinds[in.index]) != Kind.Enumeration) {
-        if (in.source.types.first[in.index] != 0) {
-            return with_name.push(bytes.fromText("mutable"))[0]
+        if (in.source.types.first[in.index].isNotZero) {
+            return with_name.push("mutable".bytes).value
         }
 
         return with_name
@@ -73,10 +72,8 @@ export default function (in: Input): Output {
         while: current => current.index < current.end,
         next: current => {
             current.fields = current.fields.push(
-                bytes.fromText(
-                    current.types.names[current.index]
-                )
-            )[0]
+                current.types.names[current.index].bytes
+            ).value
             current.index += 1
         },
         return: state => state.fields

@@ -35,7 +35,7 @@ export default function (in: Input): Output {
 
             return {
                 ...owned,
-                borrowed: source.externals[callee] != null ||
+                borrowed: source.externals[callee].isNotNull ||
                     !source.constructed_outputs[callee]
             }
         }
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
     if (in.phase != Resource.Projections) {
         const aliases = in.cache.aliases
 
-        if (aliases == null) {
+        if (aliases.isNull) {
             return {
                 ...owned,
                 resource: Resource.Aliases
@@ -75,7 +75,7 @@ export default function (in: Input): Output {
 
     const projected = in.cache.projected
 
-    if (projected == null) {
+    if (projected.isNull) {
         return {
             ...owned,
             resource: Resource.Projections

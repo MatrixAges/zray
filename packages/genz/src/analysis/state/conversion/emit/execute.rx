@@ -3,7 +3,7 @@
 
     <Args in={Conversion.Execute} out={Conversion.Emitted} />
 
-    <If on={$in.projection != null}>
+    <If on={$in.projection.isNotNull}>
         <Call
             module="../../ownership/projection/execute"
             in={{
@@ -37,14 +37,14 @@
         />
     </If>
 
-    <If on={$in.list_items ?? false}>
+    <If on={$in.list_items.orFalse}>
         <Call
             module="../../list/execute"
             in={{
                 writer: $in.source.writer,
                 type_id: $in.type_id,
                 value: $in.value,
-                state_active: $in.state_active ?? false,
+                state_active: $in.state_active.orFalse,
                 represented: $in.source.selected,
                 type_kinds: $in.source.types.kinds
             }}
@@ -59,7 +59,7 @@
         />
     </If>
 
-    <If on={$in.origin_table != null}>
+    <If on={$in.origin_table.isNotNull}>
         <Call
             fn="@/analysis/construction/origin/execute"
             in={{
@@ -68,7 +68,7 @@
                 types: $in.source.types,
                 value: $in.value,
                 type_id: $in.type_id,
-                active: $in.state_active ?? false,
+                active: $in.state_active.orFalse,
                 selected: $in.source.selected,
                 element_storage: $in.source.element_storage
             }}
@@ -96,7 +96,7 @@
         }}
     />
 
-    <If on={$ctx.run != null}>
+    <If on={$ctx.run.isNotNull}>
         <Call module="build" in={$ctx.run} />
 
         <Call

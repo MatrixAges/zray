@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import { ExpressionsKind } from "@/printer/model/expressions"
@@ -48,11 +47,11 @@ export default function (in: Input): Output {
     return {
         nodes: {
             ...call.nodes,
-            tags: tags.concat(call.nodes.tags)[0],
-            offsets: offsets.concat(call.nodes.offsets)[0],
-            identifier: [bytes.fromText(resultOwner(in.scratch))],
+            tags: tags.concat(call.nodes.tags).value,
+            offsets: offsets.concat(call.nodes.offsets).value,
+            identifier: [resultOwner(in.scratch).bytes],
             field_target: [allocator],
-            field_name: [bytes.fromText(duplicate_name)]
+            field_name: [duplicate_name.bytes]
         },
         root: call.root,
         valid: call.valid

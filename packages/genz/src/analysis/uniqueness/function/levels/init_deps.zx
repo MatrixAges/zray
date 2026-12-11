@@ -16,9 +16,9 @@ export default function (in: Input): Output {
         out: empty_slots,
         remaining: in.known_len
     }, {
-        while: st => st.remaining > 0,
+        while: st => st.remaining.isPositive,
         next: st => {
-            st.out = st.out.push(0)[0]
+            st.out = st.out.push(0).value
             st.remaining -= 1
         },
         return: st => st.out
@@ -28,9 +28,9 @@ export default function (in: Input): Output {
         out: empty_items,
         remaining: in.carried_len
     }, {
-        while: st => st.remaining > 0,
+        while: st => st.remaining.isPositive,
         next: st => {
-            st.out = st.out.push(0)[0]
+            st.out = st.out.push(0).value
             st.remaining -= 1
         },
         return: st => st.out

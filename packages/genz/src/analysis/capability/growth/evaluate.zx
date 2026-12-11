@@ -20,8 +20,8 @@ export default function (in: Input): Output {
         while: state => state.index < functions.output_types.length,
         next: state => {
             const index = state.index
-            const unknown = functions.externals[index] != null ||
-                functions.roots[index] == null
+            const unknown = functions.externals[index].isNotNull ||
+                functions.roots[index].isNull
 
             const may_grow = unknown || body({
                 expressions: functions.expressions[index],
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
                 limit: index
             })
 
-            state.grows = state.grows.push(may_grow)[0]
+            state.grows = state.grows.push(may_grow).value
             state.index += 1
         },
         return: state => state.grows

@@ -31,7 +31,7 @@ export default function (in: Input): Output {
                 input: current.input,
                 index
             }))
-            const observed = current.input.boundary != null && observes({
+            const observed = current.input.boundary.isNotNull && observes({
                 types: current.input.types,
                 table: current.input.expressions,
                 index,
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
                 allowed: current.allowed,
                 safe: current.safe,
                 index
-            }))[0]
+            })).value
             current.index += 1
         },
         return: state => state.safe

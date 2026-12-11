@@ -36,23 +36,23 @@ export default function (in: Input): Output {
         tree.function_abi_export[row] => visible.push({
             ...frame,
             token: Token.ExportPrefix
-        })[0],
+        }).value,
         _ => visible
     }
 
     const name = tree.function_name[row]
 
     const is_call =
-        bytes.equals(name, bytes.fromText("call")) ||
-        bytes.equals(name, bytes.fromText("callValue"))
+        bytes.equals(name, "call".bytes) ||
+        bytes.equals(name, "callValue".bytes)
 
     const is_exported = tree.function_exported[row] && !tree.function_abi_export[row]
-    const regular_call = is_exported && tree.function_calling_convention[row] == null
+    const regular_call = is_exported && tree.function_calling_convention[row].isNull
     const is_large = in.ast[0].statements.tags.length >= 120
 
     const unprefixed =
         !tree.function_abi_export[row] &&
-        tree.function_calling_convention[row] == null
+        tree.function_calling_convention[row].isNull
 
     const noinline_helper = unprefixed && tree.function_no_inline[row]
 
@@ -63,11 +63,11 @@ export default function (in: Input): Output {
         tree.function_inlined[row] => exported.push({
             ...frame,
             token: Token.InlinePrefix
-        })[0],
+        }).value,
         module_entry => exported.push({
             ...frame,
             token: Token.NoinlinePrefix
-        })[0],
+        }).value,
         _ => exported
     }
 
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
             ...frame,
             token: Token.Open
         }
-    ])[0]
+    ]).value
 
     const zero: u32 = 0
 
@@ -98,18 +98,18 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < current.count,
         next: current => {
-            if (current.index != 0) {
+            if (current.index.isNotZero) {
                 current.frames = current.frames.push({
                     ...current.frame,
                     token: Token.CommaSpace
-                })[0]
+                }).value
             }
 
             current.frames = current.frames.push({
                 ...current.frame,
                 action: Action.Parameter,
                 id: current.first + current.index
-            })[0]
+            }).value
             current.index += 1
         }
     })
@@ -117,12 +117,12 @@ export default function (in: Input): Output {
     const signature = parameters.frames.push({
         ...frame,
         token: Token.CloseSpace
-    })[0]
+    }).value
 
     const convention = tree.function_calling_convention[row]
 
     const calling = match {
-        convention == null => signature,
+        convention.isNull => signature,
         _ => signature.concat([
             {
                 ...frame,
@@ -137,7 +137,7 @@ export default function (in: Input): Output {
                 ...frame,
                 token: Token.CloseSpace
             }
-        ])[0]
+        ]).value
     }
 
     return calling.concat([
@@ -160,5 +160,5 @@ export default function (in: Input): Output {
             ...frame,
             token: Token.Newline
         }
-    ])[0]
+    ]).value
 }

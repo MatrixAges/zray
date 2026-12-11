@@ -18,13 +18,13 @@ export default function (in: Input): Output {
             const index = state.index
 
             if (valid[index]) {
-                const line = bytes.join(bytes.fromText(""), [
-                    bytes.fromText(templateFile("./entry.tpl")),
+                const line = bytes.join("".bytes, [
+                    templateFile("./entry.tpl").bytes,
                     digests[index],
-                    bytes.fromText("\n")
+                    "\n".bytes
                 ])
 
-                state.parts = state.parts.push(line)[0]
+                state.parts = state.parts.push(line).value
             }
 
             state.index += 1
@@ -32,5 +32,5 @@ export default function (in: Input): Output {
         return: state => state.parts
     })
 
-    return bytes.join(bytes.fromText(""), collected)
+    return bytes.join("".bytes, collected)
 }

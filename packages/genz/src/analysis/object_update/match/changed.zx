@@ -24,7 +24,7 @@ export default function (in: Input): Output {
                 candidate: in,
                 index: state.index
             })) {
-                if (state.field_index == null) {
+                if (state.field_index.isNull) {
                     const expressions = in.root.source.expressions
                     const field = in.root.first + state.index
 
@@ -32,14 +32,14 @@ export default function (in: Input): Output {
                     state.field_index = expressions.extra[field]
                     state.field_value = expressions.extra[field + in.root.count]
                 } else if (in.root.source.evaluated) {
-                    if (state.positions.length == 0) {
+                    if (state.positions.isEmpty) {
                         const first = integers.narrow(state.first_position)
 
-                        state.positions = state.positions.push(first)[0]
+                        state.positions = state.positions.push(first).value
                     }
 
                     state.positions =
-                        state.positions.push(integers.narrow(state.index))[0]
+                        state.positions.push(integers.narrow(state.index)).value
                 } else {
                     state.valid = false
                 }

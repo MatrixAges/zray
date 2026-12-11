@@ -25,7 +25,7 @@ export default function (in: Input): Output {
     }
 
     if (kind == StatementsKind.ForLoop) {
-        const indexed = tree.for_loop_index_capture[row] != null
+        const indexed = tree.for_loop_index_capture[row].isNotNull
 
         const opening: Frame[] = [
             {
@@ -43,20 +43,20 @@ export default function (in: Input): Output {
             indexed => opening.push({
                 ...frame,
                 token: Token.IndexRange
-            })[0],
+            }).value,
             _ => opening
         }
 
         const capture = range.push({
             ...frame,
             token: Token.ForCapture
-        })[0]
+        }).value
 
         const referenced = match {
             tree.for_loop_capture_reference[row] => capture.push({
                 ...frame,
                 token: Token.Multiply
-            })[0],
+            }).value,
             _ => capture
         }
 
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
             ...frame,
             action: Action.BindingIdentifier,
             bytes: ByteSource.ForCapture
-        })[0]
+        }).value
 
         const bound = match {
             indexed => named.concat([
@@ -77,7 +77,7 @@ export default function (in: Input): Output {
                     action: Action.Identifier,
                     bytes: ByteSource.ForIndexCapture
                 }
-            ])[0],
+            ]).value,
             _ => named
         }
 
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
                 ...frame,
                 token: Token.Newline
             }
-        ])[0]
+        ]).value
     }
 
     const opening: Frame[] = [
@@ -116,7 +116,7 @@ export default function (in: Input): Output {
     ]
 
     const captured = match {
-        tree.while_loop_capture[row] == null => opening,
+        tree.while_loop_capture[row].isNull => opening,
         _ => opening.concat([
             {
                 ...frame,
@@ -131,7 +131,7 @@ export default function (in: Input): Output {
                 ...frame,
                 token: Token.CaptureClose
             }
-        ])[0]
+        ]).value
     }
 
     return captured.concat([
@@ -145,5 +145,5 @@ export default function (in: Input): Output {
             ...frame,
             token: Token.Newline
         }
-    ])[0]
+    ]).value
 }

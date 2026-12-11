@@ -17,7 +17,7 @@ export default function (in: Input): Output {
     const mask = loop(empty, {
         while: s => s.length < count,
         next: s => {
-            s = s.push(false)[0]
+            s = s.push(false).value
         },
         return: s => s
     })
@@ -27,14 +27,14 @@ export default function (in: Input): Output {
         mask,
         expressions: in.expressions
     }, {
-        while: s => s.stack.length != 0,
+        while: s => s.stack.isNotEmpty,
         next: s => {
             const popped = s.stack.pop()
             const id_opt = popped[1]
 
             s.stack = popped[0]
 
-            if (id_opt != null) {
+            if (id_opt.isNotNull) {
                 const idx: u64 = id_opt
 
                 if (idx < count && !s.mask[idx]) {
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
                     }, {
                         while: k => k.pos < k.kids.length,
                         next: k => {
-                            k.stack = k.stack.push(k.kids[k.pos])[0]
+                            k.stack = k.stack.push(k.kids[k.pos]).value
                             k.pos += 1
                         },
                         return: k => k.stack

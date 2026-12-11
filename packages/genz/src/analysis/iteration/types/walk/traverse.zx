@@ -4,7 +4,7 @@ import type { Step as Input, Plan as Output } from "../model"
 
 export default function (in: Input): Output {
     return loop(in.state, {
-        while: state => state.depth != 0,
+        while: state => state.depth.isNotZero,
         next: state => {
             state = advance({
                 source: in.source,

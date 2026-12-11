@@ -10,7 +10,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    if (in.index.count == 0) {
+    if (in.index.count.isZero) {
         return {
             index: in.index,
             changed: false
@@ -21,6 +21,6 @@ export default function (in: Input): Output {
 
     return {
         index: removed.index,
-        changed: removed.position != null
+        changed: removed.position.isNotNull
     }
 }

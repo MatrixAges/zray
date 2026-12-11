@@ -17,10 +17,10 @@ export type Output = bool[]
 
 export default function (in: Input): Output {
     const max_fields: u32 = 7
-    const empty_mutated: bool[] = in.program.types.kinds.map(value => false)[0]
+    const empty_mutated: bool[] = in.program.types.kinds.map(value => false).value
 
     const root_tables =
-        [in.program.expressions].concat(in.program.contracts.expressions)[0]
+        [in.program.expressions].concat(in.program.contracts.expressions).value
 
     const root_mutated = loop({
         tables: root_tables,
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
     const outputs = in.program.functions.output_types
     const visible = in.visible
     const small = in.small
-    const seen: u64[] = types.kinds.map(value => 0)[0]
+    const seen: u64[] = types.kinds.map(value => 0).value
     const total = outputs.length + 1
     const stack: u32[] = []
     const queue: u32[] = []
@@ -81,10 +81,10 @@ export default function (in: Input): Output {
         index: 0
     }, {
         while: state => {
-            const has_pending = state.pending_rem != 0
+            const has_pending = state.pending_rem.isNotZero
             const has_reached = state.reached_step < state.reached.length
             const has_queue = state.queue_pos < state.queue.length
-            const has_stack = state.stack.length != 0
+            const has_stack = state.stack.isNotEmpty
             const has_more = state.index < total
 
             return (
@@ -96,10 +96,10 @@ export default function (in: Input): Output {
             )
         },
         next: state => {
-            if (state.pending_rem != 0) {
+            if (state.pending_rem.isNotZero) {
                 state.pending_rem -= 1
                 state.stack =
-                    state.stack.push(state.pending[state.pending_rem])[0]
+                    state.stack.push(state.pending[state.pending_rem]).value
             } else if (state.reached_step < state.reached.length) {
                 const child = state.reached[state.reached_step]
                 const idx: u64 = child
@@ -113,7 +113,7 @@ export default function (in: Input): Output {
 
                 if (!state.boxed[idx] && !keep) {
                     state.boxed[idx] = true
-                    state.queue = state.queue.push(child)[0]
+                    state.queue = state.queue.push(child).value
                 }
 
                 state.reached_step += 1
@@ -127,12 +127,12 @@ export default function (in: Input): Output {
                     deep: true
                 })
                 state.reached_step = 0
-            } else if (state.stack.length != 0) {
+            } else if (state.stack.isNotEmpty) {
                 const id = state.stack[state.stack.length - 1]
                 const idx: u64 = id
                 const node_kind = kind(types.kinds[idx])
 
-                state.stack = state.stack.pop()[0]
+                state.stack = state.stack.pop().value
 
                 if (!state.boxed[idx] && !small[idx]) {
                     const aggregate =
@@ -153,7 +153,7 @@ export default function (in: Input): Output {
                     // ABI-visible duplicates preserve the address of shared objects.
                     if (duplicate_object) {
                         state.boxed[idx] = true
-                        state.queue = state.queue.push(id)[0]
+                        state.queue = state.queue.push(id).value
                     } else if (!repeated && !revisited_union) {
                         if (aggregate || cycle_node) {
                             state.seen[idx] = state.generation
@@ -170,14 +170,14 @@ export default function (in: Input): Output {
                     }
                 }
             } else {
-                const is_root = state.index == 0
+                const is_root = state.index.isZero
                 const id_u32 = match {
                     is_root => in.program.output_type,
                     _ => outputs[state.index - 1]
                 }
                 const root: u64 = id_u32
                 const generation = state.index + 1
-                const already = !is_root && state.seen[root] != 0
+                const already = !is_root && state.seen[root].isNotZero
                 const target = kind(types.kinds[root])
                 const non_container = match target {
                     Kind.Object => false,
@@ -197,7 +197,7 @@ export default function (in: Input): Output {
 
                 if (!skip) {
                     state.generation = generation
-                    state.stack = state.stack.push(id_u32)[0]
+                    state.stack = state.stack.push(id_u32).value
                 }
             }
         },

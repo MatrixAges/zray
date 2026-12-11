@@ -3,7 +3,7 @@
 
     <Args in={Call.Dispatch} out={Call.Operation?} />
 
-    <If on={$in.local != null}>
+    <If on={$in.local.isNotNull}>
         <Call
             fn="local_candidate"
             in={{
@@ -30,7 +30,7 @@
         <Return value={$ctx.read_call} />
     </If>
 
-    <If on={$in.expression != null}>
+    <If on={$in.expression.isNotNull}>
         <Call
             fn="read_call"
             in={{

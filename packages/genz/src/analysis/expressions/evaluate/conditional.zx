@@ -27,7 +27,7 @@ export default function (in: Input): Output {
     const { pending, value } = in
     const { writer, branches, layout, condition, yes } = pending
 
-    if (value == null) {
+    if (value.isNull) {
         return {
             pending,
             operand: {
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (condition == null) {
+    if (condition.isNull) {
         return {
             pending: {
                 ...pending,
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (yes == null) {
+    if (yes.isNull) {
         return {
             pending: {
                 ...pending,

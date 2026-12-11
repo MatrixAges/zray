@@ -3,7 +3,7 @@
 
     <Args in={Execution.Step} out={Execution.StepResult} />
 
-    <If on={$in.pending_action != null}>
+    <If on={$in.pending_action.isNotNull}>
         <If on={$in.pending_action.literal == true}>
             <Call
                 fn="apply_case"
@@ -16,8 +16,8 @@
             <Return value={$ctx.apply_case} />
         </If>
 
-        <If on={$in.pending_action.comparison != null && $in.operand != null}>
-            <If on={$in.pending_action.left == null}>
+        <If on={$in.pending_action.comparison.isNotNull && $in.operand.isNotNull}>
+            <If on={$in.pending_action.left.isNull}>
                 <Return
                     value={{
                         ...$in.pick("state", "child"),
@@ -38,7 +38,7 @@
                 module="@/analysis/expressions/evaluate/binary/resolved"
                 in={{
                     source: $in.pending_action.comparison,
-                    left: $in.pending_action.left ?? 0,
+                    left: $in.pending_action.left.orZero,
                     right: $in.operand
                 }}
             />
@@ -57,7 +57,7 @@
 
     <Call fn="case_plan" in={$in} />
 
-    <If on={$ctx.case_plan.comparison != null}>
+    <If on={$ctx.case_plan.comparison.isNotNull}>
         <Return
             value={{
                 ...$in.pick("state", "child"),

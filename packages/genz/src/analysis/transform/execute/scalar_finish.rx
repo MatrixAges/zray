@@ -4,7 +4,7 @@
 
     <Args in={Run.ScalarEmission} out={Run.Outcome} />
 
-    <If on={$in.cursor.predicate_name != null}>
+    <If on={$in.cursor.predicate_name.isNotNull}>
         <Call
             module="predicate"
             in={{
@@ -37,7 +37,7 @@
 
     <If
         on={$in.source.kind == Transform.TransformKind.Reduce &&
-            $in.cursor.layout != null}
+            $in.cursor.layout.isNotNull}
     >
         <Call fn="../../expressions/require_row" in={$in.initial} />
 

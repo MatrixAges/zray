@@ -30,7 +30,7 @@ export default function (in: Input): Output {
                 _ => null
             }
 
-            if (child == null) {
+            if (child.isNull) {
                 state.valid = operation == ExpressionKind.Reference &&
                     table.lhs[index] == in.symbol
                 state.done = true
@@ -43,8 +43,8 @@ export default function (in: Input): Output {
                     operation
                 })
 
-                state.rows = state.rows.push(state.current)[0]
-                state.representations = state.representations.push(representation)[0]
+                state.rows = state.rows.push(state.current).value
+                state.representations = state.representations.push(representation).value
                 state.current = child
 
                 if (operation == ExpressionKind.Length) {

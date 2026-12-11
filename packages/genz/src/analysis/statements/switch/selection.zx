@@ -13,7 +13,7 @@ export default function (in: Input): Output {
         state: in,
         index: in.source.cases.body_start.length
     }, {
-        while: current => current.index > 0,
+        while: current => current.index.isPositive,
         next: current => {
             current.index -= 1
             current.state = arm({
@@ -37,9 +37,11 @@ export default function (in: Input): Output {
             count: after_cases.tail.count
         })
 
-        const arm_values = after_cases.arms.value.reverse()[0].push(null)[0]
-        const arm_captures = after_cases.arms.capture.reverse()[0].push(null)[0]
-        const arm_results = after_cases.arms.result.reverse()[0].push(fallback.id)[0]
+        const arm_values = after_cases.arms.value.reverse().value.push(null).value
+        const arm_captures = after_cases.arms.capture.reverse().value.push(null).value
+
+        const arm_results =
+            after_cases.arms.result.reverse().value.push(fallback.id).value
 
         const result = header({
             ...fallback.table.pick("tags", "offsets"),
@@ -101,9 +103,9 @@ export default function (in: Input): Output {
             selection_arms_len: [integers.narrow(after_cases.arms.value.length)]
         },
         arms: {
-            value: after_cases.arms.value.reverse()[0],
-            capture: after_cases.arms.capture.reverse()[0],
-            result: after_cases.arms.result.reverse()[0]
+            value: after_cases.arms.value.reverse().value,
+            capture: after_cases.arms.capture.reverse().value,
+            result: after_cases.arms.result.reverse().value
         },
         tail: {
             start: 0,

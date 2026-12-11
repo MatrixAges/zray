@@ -10,7 +10,7 @@ export type Input = Outcome
 export type Output = Dispatch
 
 export default function (in: Input): Output {
-    if (in.work != null && in.pending != null) {
+    if (in.work.isNotNull && in.pending.isNotNull) {
         return {
             uses_context: false,
             uses_io: false,
@@ -21,7 +21,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.expression != null && in.pending != null) {
+    if (in.expression.isNotNull && in.pending.isNotNull) {
         return {
             uses_context: false,
             uses_io: false,
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.value != null) {
+    if (in.value.isNotNull) {
         return {
             uses_context: false,
             uses_io: false,

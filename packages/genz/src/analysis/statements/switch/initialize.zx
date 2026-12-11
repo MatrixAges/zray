@@ -43,7 +43,7 @@ export default function (in: Input): Output {
 
     const fallback = in.fallback_start
 
-    if (fallback != null) {
+    if (fallback.isNotNull) {
         return {
             ...empty,
             tail: {
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
         offset: 0
     })
 
-    if (in.cases.body_start.length == 0) {
+    if (in.cases.body_start.isEmpty) {
         return {
             ...empty,
             outer: row.pick("tags", "offsets"),

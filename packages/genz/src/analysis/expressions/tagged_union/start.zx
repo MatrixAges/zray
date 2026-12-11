@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -44,10 +43,10 @@ export default function (in: Input): Output {
         const name_index =
             types.first[type_id] + variant
 
-        const variant_name = bytes.fromText(types.field_names[name_index])
+        const variant_name = types.field_names[name_index].bytes
 
         const payload_type: u32? = match {
-            payload_ir == null => null,
+            payload_ir.isNull => null,
             _ => expressions.types[payload_ir]
         }
 
@@ -61,7 +60,7 @@ export default function (in: Input): Output {
             layout
         }
 
-        if (payload_ir == null) {
+        if (payload_ir.isNull) {
             return {
                 expression: emitValue({
                     cursor,
@@ -114,12 +113,10 @@ export default function (in: Input): Output {
             const result = expressions.extra[offset + 2 + 2 * count + state.position]
 
             state.variant_names = state.variant_names.push(
-                bytes.fromText(
-                    types.field_names[variant_first + variant]
-                )
-            )[0]
-            state.symbols = state.symbols.push(symbol)[0]
-            state.results = state.results.push(result)[0]
+                types.field_names[variant_first + variant].bytes
+            ).value
+            state.symbols = state.symbols.push(symbol).value
+            state.results = state.results.push(result).value
             state.position += 1
         },
         return: state => state.omit("position")

@@ -45,12 +45,12 @@ export default function (in: Input): Output {
         pending,
         valid: true
     }, {
-        while: current => current.valid && current.pending.length != 0,
+        while: current => current.valid && current.pending.isNotEmpty,
         next: current => {
             const id: u64 = current.pending[current.pending.length - 1]
             const kind = current.table.kinds[id]
 
-            current.pending = current.pending.pop()[0]
+            current.pending = current.pending.pop().value
 
             if (kind == ExpressionKind.Scope) {
                 const table = current.table
@@ -60,19 +60,19 @@ export default function (in: Input): Output {
                 const end = (table.lhs[id] + 1) + count
 
                 const bound =
-                    count != 0 && table.kinds[position] == ExpressionKind.Reference
+                    count.isNotZero && table.kinds[position] == ExpressionKind.Reference
                 const same = bound && decodeOptional(table.extra[end - 1]) ==
                     table.lhs[position]
                 const value = same ? table.extra[end - 1 + count] : result
 
-                current.pending = current.pending.push(value)[0]
+                current.pending = current.pending.push(value).value
             } else if (kind == ExpressionKind.Conditional) {
                 const lhs_base: u64 = current.table.lhs[id]
 
                 current.pending =
-                    current.pending.push(current.table.extra[lhs_base])[0]
+                    current.pending.push(current.table.extra[lhs_base]).value
                 current.pending =
-                    current.pending.push(current.table.extra[lhs_base + 1])[0]
+                    current.pending.push(current.table.extra[lhs_base + 1]).value
             } else if (kind == ExpressionKind.Match) {
                 const lhs_base: u64 = current.table.lhs[id]
                 const count: u64 = current.table.rhs[id]
@@ -83,7 +83,7 @@ export default function (in: Input): Output {
                     pending:
                         current.pending.push(
                             current.table.extra[lhs_base + 1]
-                        )[0],
+                        ).value,
                     position: first,
                     end: first + count
                 }, {
@@ -92,7 +92,7 @@ export default function (in: Input): Output {
                         arms.pending =
                             arms.pending.push(
                                 arms.table.extra[arms.position]
-                            )[0]
+                            ).value
                         arms.position += 1
                     },
                     return: state => state.pending
@@ -105,8 +105,8 @@ export default function (in: Input): Output {
                 const fallback =
                     decodeOptional(current.table.extra[lhs_base + 1])
                 const base = match {
-                    fallback == null => current.pending,
-                    _ => current.pending.push(fallback)[0]
+                    fallback.isNull => current.pending,
+                    _ => current.pending.push(fallback).value
                 }
 
                 current.pending = loop({
@@ -119,7 +119,7 @@ export default function (in: Input): Output {
                     next: arms => {
                         arms.pending = arms.pending.push(
                             arms.table.extra[arms.position]
-                        )[0]
+                        ).value
                         arms.position += 1
                     },
                     return: state => state.pending

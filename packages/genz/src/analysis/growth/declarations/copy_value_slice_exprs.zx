@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import builtin from "@/ast/context/builtin"
 import call from "@/ast/context/call"
 import constSlice from "@/ast/context/const_slice"
@@ -93,7 +91,7 @@ export default function (in: Input): Output {
     const create_fn = field({
         state: zs_from_raw.state,
         target: symbols.allocator,
-        name: bytes.fromText("create")
+        name: "create".bytes
     })
 
     const create_c = call({
@@ -110,7 +108,7 @@ export default function (in: Input): Output {
 
     const p_id = identifier({
         state: call_create.state,
-        name: bytes.fromText("ptr")
+        name: "ptr".bytes
     })
 
     const p_deref = dereference({
@@ -137,7 +135,7 @@ export default function (in: Input): Output {
 
     const cap_v = identifier({
         state: child_copy.state,
-        name: bytes.fromText("v")
+        name: "v".bytes
     })
 
     const opt_c = call({
@@ -161,13 +159,13 @@ export default function (in: Input): Output {
 
     const copied_id = identifier({
         state: opt_null.state,
-        name: bytes.fromText("copied")
+        name: "copied".bytes
     })
 
     const copied_len = field({
         state: copied_id.state,
         target: copied_id.id,
-        name: bytes.fromText("len")
+        name: "len".bytes
     })
 
     const from_slice_w = method({

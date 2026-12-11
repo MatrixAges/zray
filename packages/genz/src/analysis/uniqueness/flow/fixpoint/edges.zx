@@ -19,7 +19,7 @@ export default function (in: Input): Output {
 
     const initial_first: u64[] = match {
         in.fill => in.first,
-        _ => in.expressions.map(item => zero)[0].push(zero)[0]
+        _ => in.expressions.map(item => zero).value.push(zero).value
     }
 
     return loop({
@@ -27,7 +27,7 @@ export default function (in: Input): Output {
         first: initial_first,
         items: in.items
     }, {
-        while: state => state.body != 0,
+        while: state => state.body.isNotZero,
         next: state => {
             state.body -= 1
 

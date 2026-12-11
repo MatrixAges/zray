@@ -2,12 +2,12 @@ import type { State as Input, State as Output } from "../model"
 
 export default function (in: Input): Output {
     const with_io = match in.source.requires_io {
-        true => in.arguments.push(in.symbols.io)[0],
+        true => in.arguments.push(in.symbols.io).value,
         _ => in.arguments
     }
 
     const arguments = match in.source.requires_process {
-        true => with_io.push(in.symbols.process)[0],
+        true => with_io.push(in.symbols.process).value,
         _ => with_io
     }
 

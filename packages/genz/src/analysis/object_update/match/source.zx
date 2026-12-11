@@ -12,7 +12,7 @@ export default function (in: Input): Output {
         index: 0,
         reference: empty
     }, {
-        while: state => state.index < in.count && state.reference == null,
+        while: state => state.index < in.count && state.reference.isNull,
         next: state => {
             state.reference = reference({
                 root: in,
@@ -23,7 +23,7 @@ export default function (in: Input): Output {
         return: state => state.reference
     })
 
-    if (found == null) {
+    if (found.isNull) {
         return null
     }
 
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
         id: found
     })
 
-    if (previous == null) {
+    if (previous.isNull) {
         return null
     }
 

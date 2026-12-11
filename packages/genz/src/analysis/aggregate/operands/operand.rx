@@ -3,7 +3,7 @@
 
     <Args in={Operands.Progress} out={Operands.Exchange} />
 
-    <If on={$in.operand != null && $in.prior != null}>
+    <If on={$in.operand.isNotNull && $in.prior.isNotNull}>
         <Call
             fn="next_operand"
             in={[
@@ -18,7 +18,7 @@
         <Return value={$ctx.request} />
     </If>
 
-    <If on={$in.prepared != null && $in.value != null}>
+    <If on={$in.prepared.isNotNull && $in.value.isNotNull}>
         <Call
             fn="evaluate_operand"
             in={[

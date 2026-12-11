@@ -35,7 +35,7 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < count,
         next: current => {
-            current.values = current.values.push(0)[0]
+            current.values = current.values.push(0).value
             current.index += 1
         },
         return: current => current.values
@@ -45,23 +45,23 @@ export default function (in: Input): Output {
 
     const stack = match {
         state.depth < state.stack.length => state.stack.with(state.depth, node),
-        _ => state.stack.push(node)[0]
+        _ => state.stack.push(node).value
     }
 
     const next = match {
         state.depth < state.next.length => state.next.with(state.depth, 0),
-        _ => state.next.push(0)[0]
+        _ => state.next.push(0).value
     }
 
     return {
         plan: {
             ...state.plan,
-            kinds: state.plan.kinds.push(selected)[0],
-            types: state.plan.types.push(in.type_id)[0],
-            parents: state.plan.parents.push(in.parent)[0],
-            names: state.plan.names.push(in.name)[0],
-            first: state.plan.first.push(state.plan.children.length)[0],
-            count: state.plan.count.push(count)[0],
+            kinds: state.plan.kinds.push(selected).value,
+            types: state.plan.types.push(in.type_id).value,
+            parents: state.plan.parents.push(in.parent).value,
+            names: state.plan.names.push(in.name).value,
+            first: state.plan.first.push(state.plan.children.length).value,
+            count: state.plan.count.push(count).value,
             children
         },
         stack,

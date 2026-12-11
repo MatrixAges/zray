@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import nullValue from "@/ast/context/null_value"
 import path from "@/ast/context/path"
 import text from "@/ast/context/text"
@@ -88,7 +86,7 @@ export default function (in: Input): Output {
         parent_tags: scope.parent_tags,
         parent_offsets: scope.parent_offsets,
         value: called.id,
-        capture: bytes.fromText(error_capture)
+        capture: error_capture.bytes
     })
 
     const returned = result({
@@ -123,7 +121,7 @@ export default function (in: Input): Output {
     const convention = text({
         state: value.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText(c_convention)
+        value: c_convention.bytes
     })
 
     const tree = method({

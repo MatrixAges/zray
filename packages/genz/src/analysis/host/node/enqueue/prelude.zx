@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import importPath from "@/ast/context/import_path"
 import path from "@/ast/context/path"
 import constant from "@/ast/declarations/table/constant"
@@ -47,7 +45,7 @@ export default function (in: Input): Output {
             const declared = constant({
                 state: current.tree.ast.declarations,
                 value: {
-                    name: bytes.fromText(names[current.index]),
+                    name: names[current.index].bytes,
                     value: imported.id,
                     exported: false
                 }
@@ -75,7 +73,7 @@ export default function (in: Input): Output {
     const declared = constant({
         state: tree.ast.declarations,
         value: {
-            name: bytes.fromText(api_name),
+            name: api_name.bytes,
             value: api.id,
             exported: false
         }

@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import call from "@/ast/context/call"
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
@@ -28,23 +26,23 @@ export default function (in: Input): Output {
 
     const key_id = identifier({
         state: opt_v.state.context,
-        name: bytes.fromText("key")
+        name: "key".bytes
     })
 
     const b_id = identifier({
         state: key_id.state,
-        name: bytes.fromText("b")
+        name: "b".bytes
     })
 
     const find_fn = field({
         state: b_id.state,
         target: opt_v.state.symbols.self_id,
-        name: bytes.fromText("findBucket")
+        name: "findBucket".bytes
     })
 
     const hash_fn = identifier({
         state: find_fn.state,
-        name: bytes.fromText("hashKey")
+        name: "hashKey".bytes
     })
 
     const hash_call = call({
@@ -67,7 +65,7 @@ export default function (in: Input): Output {
     const slots_fld = field({
         state: find_call.state,
         target: opt_v.state.symbols.self_id,
-        name: bytes.fromText("slots")
+        name: "slots".bytes
     })
 
     const slot_val = subscript({
@@ -79,7 +77,7 @@ export default function (in: Input): Output {
     const entries_fld = field({
         state: slot_val.state,
         target: opt_v.state.symbols.self_id,
-        name: bytes.fromText("entries")
+        name: "entries".bytes
     })
 
     const entry_at = subscript({
@@ -91,7 +89,7 @@ export default function (in: Input): Output {
     const entry_val = field({
         state: entry_at.state,
         target: entry_at.id,
-        name: bytes.fromText("val")
+        name: "val".bytes
     })
 
     const s_pre = {
@@ -123,7 +121,7 @@ export default function (in: Input): Output {
         yes_count: hit_count,
         no_start: 0,
         no_count: 0,
-        capture: bytes.fromText("b")
+        capture: "b".bytes
     })
 
     const ret_null = result({

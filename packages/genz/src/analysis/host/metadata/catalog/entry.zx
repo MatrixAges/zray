@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import builtin from "@/ast/context/builtin"
@@ -63,13 +62,13 @@ export default function (in: Input): Output {
                 _ => text({
                     state: current.context,
                     kind: K.String,
-                    value: bytes.fromText(values[current.index])
+                    value: values[current.index].bytes
                 })
             }
 
             const source_file = (
                 - current.index == source_index
-                - and in.value.text == null
+                - and in.value.text.isNull
             )
 
             const value = match {
@@ -84,7 +83,7 @@ export default function (in: Input): Output {
             current.context = value.state
             current.table = append({
                 table: current.table,
-                name: bytes.fromText(field_names[current.index]),
+                name: field_names[current.index].bytes,
                 value: value.id,
                 default_value: null,
                 comptime_parameter: false
@@ -108,6 +107,6 @@ export default function (in: Input): Output {
             context: value.state,
             fields: fields.table
         },
-        values: in.state.values.push(value.id)[0]
+        values: in.state.values.push(value.id).value
     }
 }

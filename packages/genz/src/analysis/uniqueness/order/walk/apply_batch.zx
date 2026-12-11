@@ -11,14 +11,14 @@ export type Output = Frame[]
 export default function (in: Input): Output {
     return match in.batch.count {
         0 => in.stack,
-        1 => in.stack.push(in.batch.first)[0],
-        2 => in.stack.push(in.batch.first)[0].push(in.batch.second)[0],
+        1 => in.stack.push(in.batch.first).value,
+        2 => in.stack.push(in.batch.first).value.push(in.batch.second).value,
         _ =>
             in.stack
-            .push(in.batch.first)[0]
-            .push(in.batch.second)[0]
+            .push(in.batch.first).value
+            .push(in.batch.second).value
             .push(
                 in.batch.third
-            )[0]
+            ).value
     }
 }

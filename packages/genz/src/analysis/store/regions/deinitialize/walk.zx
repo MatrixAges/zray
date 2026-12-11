@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import boolean from "@/ast/context/boolean"
 import field from "@/ast/context/field"
 import integer from "@/ast/context/integer"
@@ -19,13 +17,13 @@ export default function (in: Input): Output {
     const initialized = field({
         state: in.context,
         target: in.self,
-        name: bytes.fromText(regions_initialized_name)
+        name: regions_initialized_name.bytes
     })
 
     const regions = field({
         state: initialized.state,
         target: in.self,
-        name: bytes.fromText(regions_name)
+        name: regions_name.bytes
     })
 
     const zero = integer({

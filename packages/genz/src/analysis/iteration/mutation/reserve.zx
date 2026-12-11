@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import evaluate from "@/ast/body/evaluate"
@@ -26,13 +25,13 @@ export default function (in: Input): Output {
     const items = field({
         state: state.context,
         target: state.owner,
-        name: bytes.fromText(items_field)
+        name: items_field.bytes
     })
 
     const length = field({
         state: items.state,
         target: items.id,
-        name: bytes.fromText(length_member)
+        name: length_member.bytes
     })
 
     const first = length.state.source.statement_base +
@@ -68,12 +67,12 @@ export default function (in: Input): Output {
             valid: synchronized.valid && guarded.valid
         },
         target: state.owner,
-        name: bytes.fromText(ensure_member)
+        name: ensure_member.bytes
     })
 
     const allocator = identifier({
         state: target.state,
-        name: bytes.fromText(allocator_name)
+        name: allocator_name.bytes
     })
 
     const reserved = call({

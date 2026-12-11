@@ -17,7 +17,7 @@ export default function (in: Input): Output {
         initial_clipped
     } = in
 
-    const mask = origin == null
+    const mask = origin.isNull
     const node = origin ?? body
     const first: u64 = facts.types.first[type_id]
 
@@ -65,9 +65,9 @@ export default function (in: Input): Output {
                             integers.narrow(
                                 state.index
                             )
-                        )[0],
-                        types: state.requests.types.push(child)[0],
-                        slots: state.requests.slots.push(slot)[0]
+                        ).value,
+                        types: state.requests.types.push(child).value,
+                        slots: state.requests.slots.push(slot).value
                     }
                 }
             }
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
     })
 
     const reads = match {
-        mask && selected.fields.length == 0 => 0,
+        mask && selected.fields.isEmpty => 0,
         _ => borrowed.length
     }
 

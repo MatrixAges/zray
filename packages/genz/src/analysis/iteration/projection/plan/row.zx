@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -30,12 +29,10 @@ export default function (in: Input): Output {
         const member: u64 = source.table.rhs[id]
 
         const name = match expression_kind {
-            ExpressionKind.Field => bytes.fromText(
-                source.types
-                    .field_names[
-                        source.types.first[parent_type] + member
-                    ]
-            ),
+            ExpressionKind.Field => source.types
+                .field_names[
+                    source.types.first[parent_type] + member
+                ].bytes,
             _ => integer({
                 output: [],
                 value: member

@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import call from "@/ast/context/call"
 import identifier from "@/ast/context/identifier"
 import result from "@/ast/statements/builder/result"
@@ -15,7 +13,7 @@ export default function (in: Input): Output {
 
     const allocate = identifier({
         state: in.context,
-        name: bytes.fromText(allocate_name)
+        name: allocate_name.bytes
     })
 
     const allocated = call({

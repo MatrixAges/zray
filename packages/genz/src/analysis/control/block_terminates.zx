@@ -12,7 +12,7 @@ export type Output = bool
 export default function blockTerminates(in: Input): Output {
     const root = in.block
 
-    if (root == null) {
+    if (root.isNull) {
         return false
     }
 
@@ -20,7 +20,7 @@ export default function blockTerminates(in: Input): Output {
     const block: u64 = root
     const count: u64 = control.block_count[block]
 
-    if (count == 0) {
+    if (count.isZero) {
         return false
     }
 

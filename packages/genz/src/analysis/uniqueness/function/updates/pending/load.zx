@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         index: updates.length,
         value
     }, {
-        while: state => state.index != 0 && state.value == null,
+        while: state => state.index.isNotZero && state.value.isNull,
         next: state => {
             const entry = updates[state.index - 1]
             const same_row = entry.output == output && entry.row == row
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
         return: state => state.value
     })
 
-    if (found != null) {
+    if (found.isNotNull) {
         return found
     }
 

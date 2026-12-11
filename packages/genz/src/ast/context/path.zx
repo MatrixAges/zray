@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import field from "./field"
 import identifier from "./identifier"
 
@@ -11,7 +9,7 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
-    if (in.path.length == 0) {
+    if (in.path.isEmpty) {
         return {
             state: {
                 ...in.state,
@@ -23,7 +21,7 @@ export default function (in: Input): Output {
 
     const root = identifier({
         state: in.state,
-        name: bytes.fromText(in.path[0])
+        name: in.path[0].bytes
     })
 
     return loop({
@@ -35,7 +33,7 @@ export default function (in: Input): Output {
             current.node = field({
                 state: current.node.state,
                 target: current.node.id,
-                name: bytes.fromText(in.path[current.index])
+                name: in.path[current.index].bytes
             })
             current.index += 1
         },

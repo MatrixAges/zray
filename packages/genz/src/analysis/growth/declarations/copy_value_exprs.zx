@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import address from "@/ast/context/address"
 import builtin from "@/ast/context/builtin"
 import call from "@/ast/context/call"
@@ -60,7 +58,7 @@ export default function (in: Input): Output {
 
     const map_fn = identifier({
         state: p.state.context,
-        name: bytes.fromText(copy_map_name)
+        name: copy_map_name.bytes
     })
 
     const map_c = call({
@@ -84,7 +82,7 @@ export default function (in: Input): Output {
 
     const out_id = identifier({
         state: undef_val.state,
-        name: bytes.fromText(out_name)
+        name: out_name.bytes
     })
 
     const out_addr = address({
@@ -99,7 +97,7 @@ export default function (in: Input): Output {
 
     const fields_fn = identifier({
         state: src_addr.state,
-        name: bytes.fromText(copy_fields_name)
+        name: copy_fields_name.bytes
     })
 
     const fields_c = call({
@@ -123,7 +121,7 @@ export default function (in: Input): Output {
 
     const union_fn = identifier({
         state: call_fields.state,
-        name: bytes.fromText(copy_union_name)
+        name: copy_union_name.bytes
     })
 
     const union_c = call({

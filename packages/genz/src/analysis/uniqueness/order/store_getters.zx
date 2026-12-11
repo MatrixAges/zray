@@ -30,7 +30,7 @@ export default function (in: Input): Output {
             const first: u64 = table.lhs[row]
 
             return kind == ExpressionKind.Call &&
-                externals[table.extra[first]] != null
+                externals[table.extra[first]].isNotNull
         }
     )
 
@@ -46,11 +46,11 @@ export default function (in: Input): Output {
                 table.lhs[row],
             _ => max_u32
         }
-    )[0]
+    ).value
 
     return loop({
         row: 0,
-        safe: table.kinds.map(kind => false)[0]
+        safe: table.kinds.map(kind => false).value
     }, {
         while: root => root.row < table.kinds.length,
         next: root => {
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
                             references
                         })
 
-                        if (next == null) {
+                        if (next.isNull) {
                             state.complete = true
                         } else {
                             const parent: u64 = next

@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import assignment from "@/ast/context/assignment"
 import binding from "@/ast/context/binding"
 import field from "@/ast/context/field"
@@ -12,7 +10,7 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const target = identifier({
         state: in.context,
-        name: in.source.in_place ? bytes.fromText("in") : in.source.target_name
+        name: in.source.in_place ? "in".bytes : in.source.target_name
     })
 
     const bound = binding({
@@ -33,7 +31,7 @@ export default function (in: Input): Output {
     const updated = field({
         state: value.state,
         target: target.id,
-        name: bytes.fromText(in.source.types.field_names[index])
+        name: in.source.types.field_names[index].bytes
     })
 
     const written = assignment({

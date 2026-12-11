@@ -13,7 +13,7 @@ export default function (in: Input): Output {
     const borrowed = in.borrowed
 
     const spans = match {
-        borrowed == null => [in.argument],
+        borrowed.isNull => [in.argument],
         _ => [
             in.argument,
             borrowed.span
@@ -35,9 +35,9 @@ export default function (in: Input): Output {
             frame,
             writer,
             body,
-            converted == null ? invocation.root : converted.root,
+            converted.isNull ? invocation.root : converted.root,
             null
         ]),
-        conversion_span: converted == null ? null : converted.span
+        conversion_span: converted.isNull ? null : converted.span
     }
 }

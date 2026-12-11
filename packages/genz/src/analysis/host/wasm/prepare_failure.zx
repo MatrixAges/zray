@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import path from "@/ast/context/path"
 import text from "@/ast/context/text"
 import evaluate from "@/ast/statements/builder/evaluate"
@@ -56,7 +54,7 @@ export default function (in: Input): Output {
     const mode = text({
         state: deinit.state.ast.context,
         kind: K.EnumLiteral,
-        value: bytes.fromText(free_all)
+        value: free_all.bytes
     })
 
     const reset = invoke({
@@ -106,7 +104,7 @@ export default function (in: Input): Output {
         parent_tags: failure_scope.parent_tags,
         parent_offsets: failure_scope.parent_offsets,
         value: in.value,
-        capture: bytes.fromText(error_name)
+        capture: error_name.bytes
     })
 
     return {

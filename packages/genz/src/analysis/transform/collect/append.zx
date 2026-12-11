@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import call from "@/ast/context/call"
@@ -25,12 +24,12 @@ export default function (in: Input): Output {
     const append = field({
         state: buffer.state,
         target: buffer.id,
-        name: bytes.fromText(append_member)
+        name: append_member.bytes
     })
 
     const allocator = identifier({
         state: append.state,
-        name: bytes.fromText(resultOwner(source.scratch))
+        name: resultOwner(source.scratch).bytes
     })
 
     const write = call({
@@ -46,7 +45,7 @@ export default function (in: Input): Output {
     const member = field({
         state: write.state,
         target: buffer.id,
-        name: bytes.fromText(transfer_member)
+        name: transfer_member.bytes
     })
 
     const finished = call({

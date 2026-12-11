@@ -90,7 +90,7 @@ export default function (in: Input): Output {
                             cur.grew = true
                         }
                     } else {
-                        cur.out = cur.out.push(cand)[0]
+                        cur.out = cur.out.push(cand).value
                     }
 
                     cur.index += 1
@@ -114,9 +114,9 @@ function drainFrames (list: Frame[]): Frame[] {
     return loop({
         items: list
     }, {
-        while: s => s.items.length != 0,
+        while: s => s.items.isNotEmpty,
         next: s => {
-            s.items = s.items.pop()[0]
+            s.items = s.items.pop().value
         },
         return: s => s.items
     })

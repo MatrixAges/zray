@@ -26,7 +26,7 @@ export default function (in: Input): Output {
         query: projection.queries[type_id],
         active: projection.active,
         iteration: projection.iteration,
-        loop_fields: projection.loop_fields != null,
+        loop_fields: projection.loop_fields.isNotNull,
         nested
     })) {
         return null
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         id: operand
     })
 
-    if (path.anchor == null) {
+    if (path.anchor.isNull) {
         return null
     }
 

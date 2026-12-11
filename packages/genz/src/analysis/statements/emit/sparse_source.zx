@@ -23,7 +23,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    if (context.state_active || context.writer.capture != null) {
+    if (context.state_active || context.writer.capture.isNotNull) {
         return null
     }
 
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
     }
 
     const is_return = control.statement_kinds[statement] == StatementKind.Result
-    const root = in.scope_first == 0 && in.scope_count == control.statement_kinds.length
+    const root = in.scope_first.isZero && in.scope_count == control.statement_kinds.length
     const unit = context.output_type == scalar_void
     const fallthrough = root && unit
 
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    if (is_return && in.index == 0) {
+    if (is_return && in.index.isZero) {
         return null
     }
 
@@ -75,7 +75,7 @@ export default function (in: Input): Output {
         candidate
     })
 
-    if (edits == null) {
+    if (edits.isNull) {
         return null
     }
 

@@ -8,7 +8,7 @@ import type { Normalized as Output } from "./model"
 export default function (in: Input): Output {
     const { stored, items } = in
 
-    if (stored != null) {
+    if (stored.isNotNull) {
         return {
             keys: stored.keys32,
             wants: stored.wants
@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        keys: items.map(row => integers.narrow(row.key))[0],
-        wants: items.map(row => encode(row.value))[0]
+        keys: items.map(row => integers.narrow(row.key)).value,
+        wants: items.map(row => encode(row.value)).value
     }
 }

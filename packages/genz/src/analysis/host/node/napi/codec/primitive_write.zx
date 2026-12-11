@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import {
     scalar_void,
     scalar_bool,
@@ -61,13 +60,13 @@ export default function (in: Input): Output {
         const pointer = field({
             state: in.state.ast.context,
             target: in.value,
-            name: bytes.fromText(ptr_name)
+            name: ptr_name.bytes
         })
 
         const length = field({
             state: pointer.state,
             target: in.value,
-            name: bytes.fromText(len_name)
+            name: len_name.bytes
         })
 
         return check({

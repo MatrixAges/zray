@@ -15,7 +15,7 @@
             ]}
         />
 
-        <If on={$ctx.entry_sections.next != null}>
+        <If on={$ctx.entry_sections.next.isNotNull}>
             <Return value={$ctx.entry_sections} />
         </If>
     </If>
@@ -42,7 +42,7 @@
                         native_types: $in.source.shape.types,
                         function_stores: $in.source.function_stores,
                         aliases: $in.resume.state.aliases,
-                        cursor: $ctx.unwrap_read ?? 0
+                        cursor: $ctx.unwrap_read.orZero
                     },
                     reply: $in.resume.reply
                 }}
@@ -59,7 +59,7 @@
         <Case value={Program.Phase.OpenRequested}>
             <Call fn="entry_stage/unwrap_open_requested" in={$in.resume.state.stage} />
 
-            <If on={$ctx.unwrap_open_requested != null}>
+            <If on={$ctx.unwrap_open_requested.isNotNull}>
                 <Call
                     module="requested_body"
                     in={{
@@ -95,7 +95,7 @@
 
             <Call
                 fn="entry_stage/make_publish_requested"
-                in={$ctx.unwrap_requested_body ?? 0}
+                in={$ctx.unwrap_requested_body.orZero}
             />
 
             <Return
@@ -115,7 +115,7 @@
         <Case value={Program.Phase.PublishRequested}>
             <Call fn="entry_stage/unwrap_publish_requested" in={$in.resume.state.stage} />
             <Call fn="submit" in={Workflow.Step.ReadRequests} />
-            <Call fn="entry_stage/make_read" in={$ctx.unwrap_publish_requested ?? 0} />
+            <Call fn="entry_stage/make_read" in={$ctx.unwrap_publish_requested.orZero} />
 
             <Return
                 value={{
@@ -161,7 +161,7 @@
         </Case>
     </Switch>
 
-    <If on={$in.source.public_exports != null}>
+    <If on={$in.source.public_exports.isNotNull}>
         <Call
             module="@/analysis/public_exports/build"
             in={{

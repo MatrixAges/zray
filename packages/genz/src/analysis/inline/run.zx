@@ -31,10 +31,10 @@ export type Output = Inline
 
 export default function (in: Input): Output {
     return loop(in, {
-        while: current => current.frames.length != 0,
+        while: current => current.frames.isNotEmpty,
         next: current => {
             const frame = current.frames[current.frames.length - 1]
-            const remaining_frames = current.frames.pop()[0]
+            const remaining_frames = current.frames.pop().value
 
             const step_input = {
                 state: {
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
                 InlineOp.BlockCollect => collect(step_input),
                 _ => {
                     ...step_input.state,
-                    stack: step_input.state.stack.pop()[0]
+                    stack: step_input.state.stack.pop().value
                 },
             }
         }

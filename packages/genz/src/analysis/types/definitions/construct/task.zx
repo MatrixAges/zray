@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import { ExpressionsKind } from "@/printer/model/expressions"
@@ -24,83 +23,79 @@ export default function (in: Input): Output {
 
     const standard = {
         ...in.state,
-        tags: in.state.tags.push(ExpressionsKind.Identifier)[0],
+        tags: in.state.tags.push(ExpressionsKind.Identifier).value,
         offsets: in.state.offsets.push(
             integers.narrow(
                 in.state.identifier.length
             )
-        )[0],
+        ).value,
         identifier: in.state.identifier.push(
-            bytes.fromText(
-                standard_binding
-            )
-        )[0]
+            standard_binding.bytes
+        ).value
     }
 
     const io = {
         ...standard,
-        tags: standard.tags.push(ExpressionsKind.Field)[0],
+        tags: standard.tags.push(ExpressionsKind.Field).value,
         offsets: standard.offsets.push(
             integers.narrow(
                 standard.field_target.length
             )
-        )[0],
-        field_target: standard.field_target.push(start)[0],
+        ).value,
+        field_target: standard.field_target.push(start).value,
         field_name:
-            standard.field_name.push(bytes.fromText(io_member))[0]
+            standard.field_name.push(io_member.bytes).value
     }
 
     const future = {
         ...io,
-        tags: io.tags.push(ExpressionsKind.Field)[0],
+        tags: io.tags.push(ExpressionsKind.Field).value,
         offsets: io.offsets.push(
             integers.narrow(
                 io.field_target.length
             )
-        )[0],
-        field_target: io.field_target.push(start + 1)[0],
+        ).value,
+        field_target: io.field_target.push(start + 1).value,
         field_name: io.field_name.push(
-            bytes.fromText(
-                future_member
-            )
-        )[0]
+            future_member.bytes
+        ).value
     }
 
     const error_union = {
         ...future,
-        tags: future.tags.push(ExpressionsKind.ErrorUnion)[0],
+        tags: future.tags.push(ExpressionsKind.ErrorUnion).value,
         offsets: future.offsets.push(
             integers.narrow(
                 future.error_union_payload.length
             )
-        )[0],
+        ).value,
         error_union_payload: future.error_union_payload.push(
             future.values[first]
-        )[0],
+        ).value,
         error_union_errors: future.error_union_errors.push(members({
             names: future.source.types.names,
             start: future.source.types.first[errors],
             count: future.source.types.second[errors]
-        }))[0],
+        })).value,
         error_union_inferred:
-            future.error_union_inferred.push(false)[0]
+            future.error_union_inferred.push(false).value
     }
 
     const call = {
         ...error_union,
-        tags: error_union.tags.push(ExpressionsKind.Call)[0],
+        tags: error_union.tags.push(ExpressionsKind.Call).value,
         offsets: error_union.offsets.push(
             integers.narrow(
                 error_union.call_callee.length
             )
-        )[0],
-        call_callee: error_union.call_callee.push(start + 2)[0]
+        ).value,
+        call_callee: error_union.call_callee.push(start + 2).value
     }
 
     const arguments: u32[] = [start + 3]
 
     return {
         ...call,
-        call_arguments: call.call_arguments.push(arguments)[0]
+        call_arguments: call.call_arguments.push(arguments).value
     }
 }

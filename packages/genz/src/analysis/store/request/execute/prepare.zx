@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import { input_type_name } from "@/analysis/module/const"
 import address from "@/ast/context/address"
 import field from "@/ast/context/field"
@@ -13,19 +11,19 @@ import type { State as Input, Execution as Output } from "../model"
 export default function (in: Input): Output {
     const application = identifier({
         state: in.context,
-        name: bytes.fromText(application_name)
+        name: application_name.bytes
     })
 
     const input_type = field({
         state: application.state,
         target: application.id,
-        name: bytes.fromText(input_type_name)
+        name: input_type_name.bytes
     })
 
     const arena = field({
         state: input_type.state,
         target: in.self,
-        name: bytes.fromText(arena_name)
+        name: arena_name.bytes
     })
 
     const location = address({
@@ -35,7 +33,7 @@ export default function (in: Input): Output {
 
     const input = identifier({
         state: location.state,
-        name: bytes.fromText(input_name)
+        name: input_name.bytes
     })
 
     return {
@@ -44,8 +42,8 @@ export default function (in: Input): Output {
             context: input.state
         },
         names: [
-            bytes.fromText(self_name),
-            bytes.fromText(input_name)
+            self_name.bytes,
+            input_name.bytes
         ],
         types: [
             in.request_pointer,

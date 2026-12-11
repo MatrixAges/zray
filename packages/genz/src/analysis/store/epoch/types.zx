@@ -80,7 +80,7 @@ export default function (in: Input): Output {
 
     const unpinned_ref = identifier({
         state: atomic_u64.state,
-        name: bytes.fromText(unpinned_name)
+        name: unpinned_name.bytes
     })
 
     const unpinned_init = invoke({
@@ -108,7 +108,7 @@ export default function (in: Input): Output {
 
     const f1 = appendField({
         table: in.fields,
-        name: bytes.fromText("epoch"),
+        name: "epoch".bytes,
         value: atomic_u64.id,
         default_value: unpinned_init.id,
         comptime_parameter: false
@@ -116,7 +116,7 @@ export default function (in: Input): Output {
 
     const f2 = appendField({
         table: f1,
-        name: bytes.fromText("pad"),
+        name: "pad".bytes,
         value: pad_type.id,
         default_value: undef.id,
         comptime_parameter: false
@@ -135,7 +135,7 @@ export default function (in: Input): Output {
     const rs_decl = constant({
         state: in.declarations,
         value: {
-            name: bytes.fromText(reader_slot_name),
+            name: reader_slot_name.bytes,
             value: rs_hdr.id,
             type_expr: null,
             exported: true
@@ -160,7 +160,7 @@ export default function (in: Input): Output {
 
     const f3 = appendField({
         table: f2,
-        name: bytes.fromText("bytes"),
+        name: "bytes".bytes,
         value: usize_t.id,
         default_value: zero.id,
         comptime_parameter: false
@@ -179,7 +179,7 @@ export default function (in: Input): Output {
     const ps_decl = constant({
         state: rs_decl.state,
         value: {
-            name: bytes.fromText(promote_stats_name),
+            name: promote_stats_name.bytes,
             value: ps_hdr.id,
             type_expr: null,
             exported: false
@@ -192,7 +192,7 @@ export default function (in: Input): Output {
 
     const f4 = appendField({
         table: f3,
-        name: bytes.fromText("ptr"),
+        name: "ptr".bytes,
         value: usize_t.id,
         default_value: null,
         comptime_parameter: false
@@ -200,7 +200,7 @@ export default function (in: Input): Output {
 
     const f5 = appendField({
         table: f4,
-        name: bytes.fromText("len"),
+        name: "len".bytes,
         value: usize_t.id,
         default_value: null,
         comptime_parameter: false
@@ -221,7 +221,7 @@ export default function (in: Input): Output {
     const pfk_decl = constant({
         state: ps_decl.state,
         value: {
-            name: bytes.fromText(ptr_forward_key_name),
+            name: ptr_forward_key_name.bytes,
             value: pfk_hdr.id,
             type_expr: null,
             exported: false
@@ -239,7 +239,7 @@ export default function (in: Input): Output {
             },
             valid: zero.state.valid && ps_hdr.valid && pfk_hdr.valid
         },
-        name: bytes.fromText(ptr_forward_key_name)
+        name: ptr_forward_key_name.bytes
     })
 
     const map_type = standard({
@@ -258,7 +258,7 @@ export default function (in: Input): Output {
     const map_decl = constant({
         state: pfk_decl.state,
         value: {
-            name: bytes.fromText(ptr_forward_map_name),
+            name: ptr_forward_map_name.bytes,
             value: map_type.id,
             type_expr: null,
             exported: false
@@ -268,7 +268,7 @@ export default function (in: Input): Output {
     // 5. const CommitLock = struct { state: std.atomic.Value(u32) = .init(0), fn lock(...) void { ... }, fn unlock(...) void { ... } };
     const lock_type_ref = identifier({
         state: map_type.state,
-        name: bytes.fromText(commit_lock_name)
+        name: commit_lock_name.bytes
     })
 
     const lock_ptr = pointer({
@@ -286,19 +286,19 @@ export default function (in: Input): Output {
     const acq = text({
         state: nil.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText("acquire")
+        value: "acquire".bytes
     })
 
     const mono = text({
         state: acq.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText("monotonic")
+        value: "monotonic".bytes
     })
 
     const rel = text({
         state: mono.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText("release")
+        value: "release".bytes
     })
 
     const cmpxchg = invoke({
@@ -362,28 +362,30 @@ export default function (in: Input): Output {
             fields: f5,
             declarations: map_decl.state,
             roots: in.roots
-                .push(rs_decl_id)[0]
-                .push(ps_decl_id)[0]
+                .push(rs_decl_id).value
+                .push(ps_decl_id).value
                 .push(
                     pfk_decl_id
-                )[0]
+                ).value
                 .push(
                     map_decl_id
-                )[0],
+                ).value,
             extra: {
                 ...in.extra,
                 struct_type_start: in.extra.struct_type_start
-                    .push(rs_fields_start)[0]
+                    .push(rs_fields_start).value
                     .push(
                         ps_fields_start
-                    )[0]
+                    ).value
                     .push(
                         pfk_fields_start
-                    )[0],
+                    ).value,
                 struct_type_len: in.extra.struct_type_len
-                    .push(2)[0]
-                    .push(1)[0]
-                    .push(2)[0]
+                    .push(2).value
+                    .push(1).value
+                    .push(
+                        2
+                    ).value
             },
             valid: [
                 in.valid,
@@ -393,8 +395,8 @@ export default function (in: Input): Output {
                 map_decl.valid
             ].every(item => item)
         },
-        name: bytes.fromText("lock"),
-        names: [bytes.fromText(self_name)],
+        name: "lock".bytes,
+        names: [self_name.bytes],
         types: [lock_ptr.id],
         return_type: in.unit,
         exported: false,
@@ -424,8 +426,8 @@ export default function (in: Input): Output {
                 discard: false
             })
         },
-        name: bytes.fromText("unlock"),
-        names: [bytes.fromText(self_name)],
+        name: "unlock".bytes,
+        names: [self_name.bytes],
         types: [lock_ptr.id],
         return_type: in.unit,
         exported: false,
@@ -454,7 +456,7 @@ export default function (in: Input): Output {
 
     const lock_fields = appendField({
         table: after_unlock.fields,
-        name: bytes.fromText("state"),
+        name: "state".bytes,
         value: atomic_u32.id,
         default_value: atomic_u32_init.id,
         comptime_parameter: false
@@ -484,7 +486,7 @@ export default function (in: Input): Output {
     const lock_decl = constant({
         state: after_unlock.declarations,
         value: {
-            name: bytes.fromText(commit_lock_name),
+            name: commit_lock_name.bytes,
             value: lock_container.id,
             type_expr: null,
             exported: false
@@ -503,7 +505,7 @@ export default function (in: Input): Output {
         },
         fields: lock_fields,
         declarations: lock_decl.state,
-        roots: after_unlock.roots.push(lock_decl_id)[0],
+        roots: after_unlock.roots.push(lock_decl_id).value,
         extra: {
             ...after_unlock.extra,
             ...lock_container.table.omit("tags", "offsets")

@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import address from "@/ast/context/address"
@@ -45,7 +44,7 @@ export default function (in: Input): Output {
     const key = text({
         state: property_type_node.state,
         kind: K.String,
-        value: bytes.fromText(in.name)
+        value: in.name.bytes
     })
 
     const javascript_function = path({
@@ -55,14 +54,14 @@ export default function (in: Input): Output {
 
     const name_field = field({
         table: in.state.ast.fields,
-        name: bytes.fromText(utf8_name),
+        name: utf8_name.bytes,
         value: key.id,
         comptime_parameter: false
     })
 
     const value_field = field({
         table: name_field,
-        name: bytes.fromText(value_name),
+        name: value_name.bytes,
         value: javascript_function.id,
         comptime_parameter: false
     })
@@ -76,7 +75,7 @@ export default function (in: Input): Output {
 
     const declared = binding({
         state: in.state.ast.statements,
-        name: bytes.fromText(property_name),
+        name: property_name.bytes,
         value: property.id,
         mutable: false
     })

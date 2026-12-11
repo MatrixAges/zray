@@ -96,7 +96,7 @@ export default function (in: Input): Output {
         const exchange = in.source.exchange
 
         const marked = match {
-            exchange != null && exchange.return_allocations[callee] => mark({
+            exchange.isNotNull && exchange.return_allocations[callee] => mark({
                 exchange,
                 working,
                 mark: {

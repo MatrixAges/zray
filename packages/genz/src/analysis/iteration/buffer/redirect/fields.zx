@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import field from "@/ast/context/field"
 
 import { owner_field, items_field, owned_field } from "../../types/const"
@@ -16,19 +14,19 @@ export default function (in: Input): Output {
     const owner = field({
         state: in.context,
         target: in.source.value,
-        name: bytes.fromText(owner_field)
+        name: owner_field.bytes
     })
 
     const items = field({
         state: owner.state,
         target: in.source.value,
-        name: bytes.fromText(items_field)
+        name: items_field.bytes
     })
 
     const owned = field({
         state: items.state,
         target: in.source.value,
-        name: bytes.fromText(owned_field)
+        name: owned_field.bytes
     })
 
     return {

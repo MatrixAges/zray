@@ -137,7 +137,7 @@ export default function (in: Input): Output {
                 table.extra[offset + 2]
             ]
 
-        return initial == null ? pair : pair.push(initial)[0]
+        return initial.isNull ? pair : pair.push(initial).value
     }
 
     if (kind == ExpressionKind.Scope) {
@@ -148,14 +148,14 @@ export default function (in: Input): Output {
                 count,
             count: count,
             prefix: empty
-        }).push(table.extra[offset])[0]
+        }).push(table.extra[offset]).value
     }
 
     if (kind == ExpressionKind.Match) {
         const subject =
             decodeOptional(table.extra[offset])
 
-        const prefix = subject == null ? empty : empty.push(subject)[0]
+        const prefix = subject.isNull ? empty : empty.push(subject).value
 
         const fields = loop({
             table,
@@ -171,13 +171,13 @@ export default function (in: Input): Output {
                             current.table.extra[current.position],
                             current.table.extra[current.position + count]
                         ]
-                    )[0]
+                    ).value
                 current.position += 1
             },
             return: state => state.items
         })
 
-        return fields.push(table.extra[offset + 1])[0]
+        return fields.push(table.extra[offset + 1]).value
     }
 
     if (kind == ExpressionKind.Object) {
@@ -201,7 +201,7 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.UnionValue) {
         const value = decodeOptional(table.rhs[in.id])
 
-        if (value == null) {
+        if (value.isNull) {
             return empty
         }
 
@@ -221,11 +221,11 @@ export default function (in: Input): Output {
         const fallback =
             decodeOptional(table.extra[offset + 1])
 
-        if (fallback == null) {
+        if (fallback.isNull) {
             return results
         }
 
-        return results.push(fallback)[0]
+        return results.push(fallback).value
     }
 
     return empty

@@ -15,13 +15,13 @@ export type Output = u8[]
 export default function (in: Input): Output {
     const { name } = in
 
-    const discard = in.binding && name.length == 1 && name[0] == ascii_underscore
+    const discard = in.binding && name.isSingle && name[0] == ascii_underscore
 
     if (discard || identifier(name)) {
-        return in.output.concat(name)[0]
+        return in.output.concat(name).value
     }
 
-    const prefixed = in.output.push(ascii_at)[0]
+    const prefixed = in.output.push(ascii_at).value
 
     return quoted({
         output: prefixed,

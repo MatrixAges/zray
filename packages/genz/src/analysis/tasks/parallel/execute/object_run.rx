@@ -5,13 +5,13 @@
 
     <Call fn="object_source" in={$in} />
 
-    <If on={$in.resume != null && $in.resume.state.pending != null}>
+    <If on={$in.resume.isNotNull && $in.resume.state.pending.isNotNull}>
         <Call fn="pending/unwrap_object" in={$in.resume.state.pending} />
 
-        <If on={$ctx.unwrap_object != null}>
+        <If on={$ctx.unwrap_object.isNotNull}>
             <If
-                on={$ctx.unwrap_object.work != null &&
-                    $in.resume.receipt.expression != null}
+                on={$ctx.unwrap_object.work.isNotNull &&
+                    $in.resume.receipt.expression.isNotNull}
             >
                 <Call
                     module="@/analysis/object_update/emit/expression"
@@ -29,7 +29,7 @@
                 <Return value={$ctx.object_dispatch} />
             </If>
 
-            <If on={$ctx.unwrap_object.operands != null}>
+            <If on={$ctx.unwrap_object.operands.isNotNull}>
                 <Call
                     fn="object_progress"
                     in={{
@@ -46,7 +46,7 @@
                     }}
                 />
 
-                <If on={$ctx.expression.observed != null}>
+                <If on={$ctx.expression.observed.isNotNull}>
                     <Call fn="object_environment" in={$in} />
 
                     <Call
@@ -77,7 +77,7 @@
         }}
     />
 
-    <If on={$ctx.expression.observed != null}>
+    <If on={$ctx.expression.observed.isNotNull}>
         <Call fn="object_environment" in={$in} />
 
         <Call

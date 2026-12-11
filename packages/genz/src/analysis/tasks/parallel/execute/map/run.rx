@@ -26,7 +26,7 @@
         }}
     />
 
-    <If on={$ctx.advance.next_id != null}>
+    <If on={$ctx.advance.next_id.isNotNull}>
         <Call fn="../pending/make_map" in={$ctx.advance.cursor} />
 
         <Return
@@ -44,7 +44,7 @@
         />
     </If>
 
-    <If on={$ctx.advance.map_type_id != null}>
+    <If on={$ctx.advance.map_type_id.isNotNull}>
         <Call
             fn="@/analysis/types/type_expression"
             in={[
@@ -72,7 +72,7 @@
         />
     </If>
 
-    <If on={$ctx.advance.elem_type_id != null}>
+    <If on={$ctx.advance.elem_type_id.isNotNull}>
         <Call
             fn="@/analysis/types/type_expression"
             in={[

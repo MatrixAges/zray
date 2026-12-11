@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import address from "@/ast/context/address"
 import binding from "@/ast/context/binding"
 import call from "@/ast/context/call"
@@ -30,7 +28,7 @@ export type Output = {
 export default function (in: Input): Output {
     const var_id = identifier({
         state: in.state.context,
-        name: bytes.fromText(in.var_name)
+        name: in.var_name.bytes
     })
 
     const var_addr = address({
@@ -62,7 +60,7 @@ export default function (in: Input): Output {
 
     const c1 = binding({
         state: s_pre.context,
-        name: bytes.fromText(in.var_name),
+        name: in.var_name.bytes,
         type_expr: in.var_type,
         value: in.var_value
     })

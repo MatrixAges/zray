@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 export type Input = {
     name: string,
     first: bool
@@ -10,7 +8,7 @@ export type Output = u8[]
 export default function (in: Input): Output {
     const prefix = in.first ? "{\"" : ",\""
     const suffix = "\":"
-    const head = bytes.fromText(prefix).concat(bytes.fromText(in.name))[0]
+    const head = copy(prefix.bytes).concat(in.name.bytes).value
 
-    return head.concat(bytes.fromText(suffix))[0]
+    return head.concat(suffix.bytes).value
 }

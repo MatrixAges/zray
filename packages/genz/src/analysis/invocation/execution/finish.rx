@@ -3,7 +3,7 @@
 
     <Args in={Call.Finish} out={Call.Invocation} />
 
-    <If on={$in.convert != null}>
+    <If on={$in.convert.isNotNull}>
         <Call
             fn="index.convertStateValue"
             in={[
@@ -11,7 +11,7 @@
                 $in.output_type,
                 $in.call.root,
                 $in.convert,
-                $in.target.value == null,
+                $in.target.value.isNull,
                 null
             ]}
         />

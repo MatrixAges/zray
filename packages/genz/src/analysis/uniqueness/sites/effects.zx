@@ -56,18 +56,18 @@ export default function (in: Input): Output {
             })
 
             const kind = match {
-                count == 0 || flags.consumed => Role.use,
+                count.isZero || flags.consumed => Role.use,
                 flags.observed => Role.observe,
                 _ => Role.argument
             }
 
-            current.kinds = current.kinds.push(kind)[0]
-            current.limits = current.limits.push(integers.narrow(count))[0]
+            current.kinds = current.kinds.push(kind).value
+            current.limits = current.limits.push(integers.narrow(count)).value
             current.borrow_only = current.borrow_only.push(borrowOnly({
                 return_only: in.return_only[current.index],
                 held,
                 written
-            }))[0]
+            })).value
             current.index += 1
         }
     })

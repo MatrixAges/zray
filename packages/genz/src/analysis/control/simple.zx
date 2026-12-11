@@ -12,7 +12,7 @@ export type Output = bool
 export default function (in: Input): Output {
     const root = in.root
 
-    if (root == null) {
+    if (root.isNull) {
         return true
     }
 
@@ -23,11 +23,11 @@ export default function (in: Input): Output {
         blocks,
         valid: true
     }, {
-        while: current => current.valid && current.blocks.length != 0,
+        while: current => current.valid && current.blocks.isNotEmpty,
         next: current => {
             const block: u64 = current.blocks[current.blocks.length - 1]
 
-            current.blocks = current.blocks.pop()[0]
+            current.blocks = current.blocks.pop().value
 
             const block_first: u64 = current.control.block_first[block]
             const block_count: u64 = current.control.block_count[block]
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
                                     statements.control.branch_yes[payload],
                                     statements.control.branch_no[payload]
                                 ]
-                            )[0]
+                            ).value
                     } else if (kind == StatementKind.Switch) {
                         const selection_first: u64 =
                             statements.control.selection_first[payload]
@@ -77,7 +77,7 @@ export default function (in: Input): Output {
                                 cases.blocks =
                                     cases.blocks.push(
                                         cases.control.case_bodies[cases.item]
-                                    )[0]
+                                    ).value
                                 cases.item += 1
                             },
                             return: state => state.blocks

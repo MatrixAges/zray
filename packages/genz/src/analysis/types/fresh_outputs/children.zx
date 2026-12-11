@@ -50,7 +50,7 @@ export default function (in: Input): Output {
             const child = match {
                 current.single => current.first,
                 current.kind == kind_map =>
-                    current.position == 0 ? current.first : current.second,
+                    current.position.isZero ? current.first : current.second,
                 current.kind == kind_object =>
                     current.types
                     .field_types[current.first + current.position],
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
             }
 
             if (current.count == current.pending.length) {
-                current.pending = current.pending.push(child)[0]
+                current.pending = current.pending.push(child).value
             } else {
                 current.pending[current.count] = child
             }

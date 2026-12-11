@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     const used = in.scope.used
 
     const receipt: Receipt? = match {
-        e.resume != null => e.resume.receipt,
+        e.resume.isNotNull => e.resume.receipt,
         _ => null
     }
 
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
                         }
                     },
                     selection: match {
-                        bw.bindings.selection != null => {
+                        bw.bindings.selection.isNotNull => {
                             ...bw.bindings.selection,
                             used
                         },
@@ -82,7 +82,7 @@ export default function (in: Input): Output {
             }),
         ScopeOutcome.IterationWork(iw) =>
             match {
-                receipt != null =>
+                receipt.isNotNull =>
                     Request.Iteration({
                         iteration: {
                             ...iw.iteration,

@@ -52,17 +52,17 @@ export default function (in: Input): Output {
         root: target,
         remaining: count
     }, {
-        while: current => current.remaining != 0,
+        while: current => current.remaining.isNotZero,
         next: current => {
             current.remaining -= 1
 
             const offset = integers.narrow(current.tags.length)
 
-            current.tags = current.tags.push(ExpressionsKind.Field)[0]
-            current.offsets = current.offsets.push(offset)[0]
-            current.field_target = current.field_target.push(current.root)[0]
+            current.tags = current.tags.push(ExpressionsKind.Field).value
+            current.offsets = current.offsets.push(offset).value
+            current.field_target = current.field_target.push(current.root).value
             current.field_name =
-                current.field_name.push(fields[start + current.remaining])[0]
+                current.field_name.push(fields[start + current.remaining]).value
             current.root = base + offset
         },
         return: current => {
@@ -87,7 +87,7 @@ export default function (in: Input): Output {
     })
 
     const ownership = match {
-        in.owned_names ?? false => AstPayloadOwnership.Owned,
+        in.owned_names.orFalse => AstPayloadOwnership.Owned,
         _ => AstPayloadOwnership.Borrowed
     }
 

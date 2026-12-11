@@ -19,7 +19,7 @@ export default function (in: Input): Output {
         {
             while: state => state.index < in.input_types.length,
             next: state => {
-                const external = in.externals[state.index] != null
+                const external = in.externals[state.index].isNotNull
                 const kind: u8 = external ? native_function : source_function
 
                 state.parts = state.parts
@@ -28,16 +28,16 @@ export default function (in: Input): Output {
                             in.input_types[state.index],
                             in.output_types[state.index]
                         ])
-                    )[0]
+                    ).value
                     .push(
                         [
                             kind
                         ]
-                    )[0]
+                    ).value
                 state.index += 1
             }
         }
     )
 
-    return bytes.join(bytes.fromText(""), parts)
+    return bytes.join("".bytes, parts)
 }

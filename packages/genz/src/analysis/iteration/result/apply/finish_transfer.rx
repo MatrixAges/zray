@@ -3,7 +3,7 @@
 
     <Args in={Flow.CompleteTransfer} out={Flow.TransferCursor} />
 
-    <If on={$in.result.work != null}>
+    <If on={$in.result.work.isNotNull}>
         <Return
             value={{
                 ...$in.cursor,
@@ -15,7 +15,7 @@
             <Call fn="@/analysis/expressions/require_row" in={$in.result.value} />
             <Call fn="transfer_operand" in={$in.cursor} />
 
-            <If on={$ctx.transfer_operand.cached != null}>
+            <If on={$ctx.transfer_operand.cached.isNotNull}>
                 <Call
                     fn="@/ast/rows/publish"
                     in={[

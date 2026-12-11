@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import address from "@/ast/context/address"
 import fixedArray from "@/ast/context/fixed_array"
 import identifier from "@/ast/context/identifier"
@@ -58,7 +56,7 @@ export default function (in: Input): Output {
 
     const buf_decl = binding({
         state: in.statements,
-        name: bytes.fromText(stream_buffer_name),
+        name: stream_buffer_name.bytes,
         type_expr: buffer_type.id,
         value: undef.id,
         mutable: true
@@ -89,7 +87,7 @@ export default function (in: Input): Output {
 
     const buf_sym = identifier({
         state: options.state.context,
-        name: bytes.fromText(stream_buffer_name)
+        name: stream_buffer_name.bytes
     })
 
     const buf_ref = address({
@@ -114,14 +112,14 @@ export default function (in: Input): Output {
 
     const declared = binding({
         state: options.state.statements,
-        name: bytes.fromText(response_writer_name),
+        name: response_writer_name.bytes,
         value: tried.id,
         mutable: true
     })
 
     const writer = identifier({
         state: tried.state,
-        name: bytes.fromText(response_writer_name)
+        name: response_writer_name.bytes
     })
 
     const interface = member({

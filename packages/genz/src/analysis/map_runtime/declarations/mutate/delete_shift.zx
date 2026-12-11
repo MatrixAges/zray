@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import assignment from "@/ast/context/assignment"
 import binary from "@/ast/context/binary"
 import binding from "@/ast/context/binding"
@@ -97,27 +95,27 @@ export default function (in: Input): Output {
 
     const b1 = binding({
         state: dcur_ge.state,
-        name: bytes.fromText("slot"),
+        name: "slot".bytes,
         value: slots_cur.id
     })
 
     const b2 = binding({
         state: b1,
-        name: bytes.fromText("ideal"),
+        name: "ideal".bytes,
         type_expr: symbols.u32_prim,
         value: swap.ideal_expr
     })
 
     const b3 = binding({
         state: b2,
-        name: bytes.fromText("dist_cur"),
+        name: "dist_cur".bytes,
         type_expr: symbols.u32_prim,
         value: dist_cur.id
     })
 
     const b4 = binding({
         state: b3,
-        name: bytes.fromText("dist_hole"),
+        name: "dist_hole".bytes,
         type_expr: symbols.u32_prim,
         value: dist_hole.id
     })

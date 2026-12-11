@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import errorUnion from "@/ast/expressions/error_union"
 
 import type { State, Node as Output } from "../model"
@@ -16,7 +14,7 @@ export default function (in: Input): Output {
     const s = in.state
     const errs = in.errors
     const empty_errs: u8[][] = []
-    const src_errs: string[] = errs ?? []
+    const src_errs: string[] = errs.orEmpty
 
     const converted_errs = loop({
         items: empty_errs,
@@ -24,13 +22,13 @@ export default function (in: Input): Output {
     }, {
         while: x => x.pos < src_errs.length,
         next: x => {
-            x.items = x.items.push(bytes.fromText(src_errs[x.pos]))[0]
+            x.items = x.items.push(src_errs[x.pos].bytes).value
             x.pos += 1
         },
         return: x => x.items
     })
 
-    const err_bytes: u8[][]? = errs != null ? converted_errs : null
+    const err_bytes: u8[][]? = errs.isNotNull ? converted_errs : null
 
     const res = errorUnion({
         table: {

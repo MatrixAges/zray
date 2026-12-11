@@ -30,11 +30,11 @@ export default function (in: Input): Output {
             const index = state.index
             const value = bindings.values[index]
 
-            if (value != null) {
+            if (value.isNotNull) {
                 const type_expr = bindings.types[index]
                 const tag = match {
-                    type_expr != null => StatementsKind.Constant,
-                    decodeOptional(bindings.symbols[index]) != null =>
+                    type_expr.isNotNull => StatementsKind.Constant,
+                    decodeOptional(bindings.symbols[index]).isNotNull =>
                         StatementsKind.Discard,
                     _ => StatementsKind.Expression
                 }
@@ -44,23 +44,23 @@ export default function (in: Input): Output {
                     _ => state.rows.constant_name.length
                 }
 
-                state.rows.tags = state.rows.tags.push(tag)[0]
+                state.rows.tags = state.rows.tags.push(tag).value
                 state.rows.offsets =
-                    state.rows.offsets.push(integers.narrow(count))[0]
+                    state.rows.offsets.push(integers.narrow(count)).value
 
                 if (tag == StatementsKind.Expression) {
-                    state.rows.expression = state.rows.expression.push(value)[0]
+                    state.rows.expression = state.rows.expression.push(value).value
                 } else if (tag == StatementsKind.Discard) {
-                    state.rows.discard = state.rows.discard.push(value)[0]
+                    state.rows.discard = state.rows.discard.push(value).value
                 } else {
                     state.rows.constant_name =
-                        state.rows.constant_name.push(bindings.names[index])[0]
+                        state.rows.constant_name.push(bindings.names[index]).value
                     state.rows.constant_type_expr =
-                        state.rows.constant_type_expr.push(type_expr)[0]
+                        state.rows.constant_type_expr.push(type_expr).value
                     state.rows.constant_value =
-                        state.rows.constant_value.push(value)[0]
+                        state.rows.constant_value.push(value).value
                     state.rows.constant_exported =
-                        state.rows.constant_exported.push(false)[0]
+                        state.rows.constant_exported.push(false).value
                 }
             }
 

@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 import { max_u32 } from "core/const"
 
@@ -16,8 +15,8 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
-    const all = in.source.callees == null
-    const rows = in.source.callees ?? []
+    const all = in.source.callees.isNull
+    const rows = in.source.callees.orEmpty
     const length = all ? in.source.paths.length : rows.length
     const limit_u32: u64 = max_u32
     const decl_base: u64 = in.state.declarations.base
@@ -50,38 +49,38 @@ export default function (in: Input): Output {
             if (expr_over || decl_over) {
                 current.valid = false
             } else {
-                const file = bytes.fromText(in.source.paths[row])
-                const name = bytes.fromText(in.source.names[row])
+                const file = in.source.paths[row].bytes
+                const name = in.source.names[row].bytes
                 const file_id = integers.narrow(current.expr_tags.length)
                 const str_off = integers.narrow(current.strings.length)
 
                 current.expr_tags =
-                    current.expr_tags.push(ExpressionsKind.String)[0]
-                current.expr_offsets = current.expr_offsets.push(str_off)[0]
-                current.strings = current.strings.push(file)[0]
+                    current.expr_tags.push(ExpressionsKind.String).value
+                current.expr_offsets = current.expr_offsets.push(str_off).value
+                current.strings = current.strings.push(file).value
 
                 const imp_id = integers.narrow(current.expr_tags.length)
                 const bi_off = integers.narrow(current.builtin_name.length)
 
                 current.expr_tags =
-                    current.expr_tags.push(ExpressionsKind.Builtin)[0]
-                current.expr_offsets = current.expr_offsets.push(bi_off)[0]
+                    current.expr_tags.push(ExpressionsKind.Builtin).value
+                current.expr_offsets = current.expr_offsets.push(bi_off).value
                 current.builtin_name =
-                    current.builtin_name.push(ExpressionsBuiltinName.Import)[0]
+                    current.builtin_name.push(ExpressionsBuiltinName.Import).value
                 current.builtin_arguments =
-                    current.builtin_arguments.push([file_id])[0]
+                    current.builtin_arguments.push([file_id]).value
 
                 const const_off = integers.narrow(current.constant_name.length)
 
                 current.decl_tags =
-                    current.decl_tags.push(DeclarationsKind.Constant)[0]
-                current.decl_offsets = current.decl_offsets.push(const_off)[0]
-                current.constant_name = current.constant_name.push(name)[0]
+                    current.decl_tags.push(DeclarationsKind.Constant).value
+                current.decl_offsets = current.decl_offsets.push(const_off).value
+                current.constant_name = current.constant_name.push(name).value
                 current.constant_type_expr =
-                    current.constant_type_expr.push(no_type)[0]
-                current.constant_value = current.constant_value.push(imp_id)[0]
+                    current.constant_type_expr.push(no_type).value
+                current.constant_value = current.constant_value.push(imp_id).value
                 current.constant_exported =
-                    current.constant_exported.push(true)[0]
+                    current.constant_exported.push(true).value
                 current.index += 1
             }
         },

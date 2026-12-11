@@ -16,10 +16,10 @@ export default function (in: Input): Output {
 
             state.work = walk({
                 ...state.work,
-                pending: state.work.pending.push(root)[0]
+                pending: state.work.pending.push(root).value
             })
 
-            if (state.work.position == 0) {
+            if (state.work.position.isZero) {
                 state.running = false
             } else {
                 state.work.position -= 1

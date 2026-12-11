@@ -16,11 +16,11 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.externals.length,
         next: state => {
-            const allows = in.externals[state.index] == null && allocation({
+            const allows = in.externals[state.index].isNull && allocation({
                 errors: in.errors[state.index]
             })
 
-            state.slots = state.slots.push(allows)[0]
+            state.slots = state.slots.push(allows).value
             state.index += 1
         },
         return: state => state.slots

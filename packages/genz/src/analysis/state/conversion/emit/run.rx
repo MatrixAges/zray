@@ -3,7 +3,7 @@
 
     <Args in={Conversion.Request} out={Conversion.Dispatch} />
 
-    <If on={$in.construct != null}>
+    <If on={$in.construct.isNotNull}>
         <Call module="@/analysis/construction/execute" in={$in.construct} />
 
         <Return
@@ -13,7 +13,7 @@
         />
     </If>
 
-    <If on={$in.entry != null}>
+    <If on={$in.entry.isNotNull}>
         <Call module="../../entry/emit/execute" in={$in.entry} />
 
         <Return
@@ -23,7 +23,7 @@
         />
     </If>
 
-    <If on={$in.conversion != null}>
+    <If on={$in.conversion.isNotNull}>
         <Call module="execute" in={$in.conversion} />
 
         <Return

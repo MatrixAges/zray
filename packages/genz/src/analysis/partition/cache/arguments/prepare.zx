@@ -22,12 +22,12 @@ export default function (in: Input): Output {
                 strings.replaceAll(argument, generated_marker, in.generated)
             const expanded = strings.replaceAll(generated, objects_marker, in.objects)
             const marker =
-                bytes.indexOfText(bytes.fromText(expanded), 0, index_marker)
+                bytes.indexOfText(expanded.bytes, 0, index_marker)
 
-            state.values = state.values.push(expanded)[0]
+            state.values = state.values.push(expanded).value
 
-            if (marker != null) {
-                state.indexed = state.indexed.push(integers.narrow(state.index))[0]
+            if (marker.isNotNull) {
+                state.indexed = state.indexed.push(integers.narrow(state.index)).value
             }
 
             state.index += 1

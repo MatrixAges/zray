@@ -58,8 +58,8 @@ export default function (in: Input): Output {
     const negated = match {
         literal.negative => {
             ...value,
-            tags: value.tags.push(ExpressionsKind.Unary)[0],
-            offsets: value.offsets.push(0)[0],
+            tags: value.tags.push(ExpressionsKind.Unary).value,
+            offsets: value.offsets.push(0).value,
             unary_operator: [ExpressionsUnaryOperator.Negate],
             unary_operand: [in.base]
         },
@@ -69,8 +69,8 @@ export default function (in: Input): Output {
     const cast = match {
         literal.cast => {
             ...negated,
-            tags: negated.tags.push(ExpressionsKind.Builtin)[0],
-            offsets: negated.offsets.push(0)[0],
+            tags: negated.tags.push(ExpressionsKind.Builtin).value,
+            offsets: negated.offsets.push(0).value,
             builtin_name: [ExpressionsBuiltinName.As],
             builtin_arguments: [[
                 in.type_expr,

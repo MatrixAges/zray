@@ -48,12 +48,12 @@ export default function (in: Input): Output {
         pending,
         found: false
     }, {
-        while: current => !current.found && current.pending.length != 0,
+        while: current => !current.found && current.pending.isNotEmpty,
         next: current => {
             const id = current.pending[current.pending.length - 1]
             const target = kind(current.types.kinds[id])
 
-            current.pending = current.pending.pop()[0]
+            current.pending = current.pending.pop().value
 
             if (target == Kind.Object || target == Kind.Tuple) {
                 current.found = id == current.output || descendant({
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
                     types: current.types,
                     id,
                     deep: false
-                }))[0]
+                })).value
             }
         },
         return: state => state.found

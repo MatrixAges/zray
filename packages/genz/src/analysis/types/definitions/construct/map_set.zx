@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import { namespace_name } from "@/analysis/runtime/const"
@@ -34,22 +33,22 @@ export default function (in: Input): Output {
         ExpressionsKind.Identifier,
         ExpressionsKind.Field,
         ExpressionsKind.Call
-    ])[0]
+    ]).value
 
     const offsets = in.state.offsets.concat([
         integers.narrow(in.state.identifier.length),
         integers.narrow(in.state.field_target.length),
         integers.narrow(in.state.call_callee.length)
-    ])[0]
+    ]).value
 
     return {
         ...in.state,
         tags,
         offsets,
-        identifier: in.state.identifier.push(bytes.fromText(namespace_name))[0],
-        field_target: in.state.field_target.push(in.start)[0],
-        field_name: in.state.field_name.push(bytes.fromText(callee_name))[0],
-        call_callee: in.state.call_callee.push(in.start + 1)[0],
-        call_arguments: in.state.call_arguments.push(args)[0]
+        identifier: in.state.identifier.push(namespace_name.bytes).value,
+        field_target: in.state.field_target.push(in.start).value,
+        field_name: in.state.field_name.push(callee_name.bytes).value,
+        call_callee: in.state.call_callee.push(in.start + 1).value,
+        call_arguments: in.state.call_arguments.push(args).value
     }
 }

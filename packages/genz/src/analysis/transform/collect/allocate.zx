@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import call from "@/ast/context/call"
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
@@ -16,21 +14,19 @@ export default function (in: Input): Output {
 
     const allocator = identifier({
         state: in.context,
-        name: bytes.fromText(
-            resultOwner(source.scratch)
-        )
+        name: resultOwner(source.scratch).bytes
     })
 
     const member = field({
         state: allocator.state,
         target: allocator.id,
-        name: bytes.fromText(alloc_member)
+        name: alloc_member.bytes
     })
 
     const length = field({
         state: member.state,
         target: source.source,
-        name: bytes.fromText(length_member)
+        name: length_member.bytes
     })
 
     return call({

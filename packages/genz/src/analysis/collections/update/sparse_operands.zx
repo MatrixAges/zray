@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import builtin from "@/ast/context/builtin"
 import integer from "@/ast/context/integer"
@@ -47,7 +45,7 @@ export default function (in: Input): Output {
 
     const index = in.index
 
-    if (index == null) {
+    if (index.isNull) {
         const replacement = bind({
             writer: in.writer,
             context: element.state,
@@ -112,7 +110,7 @@ export default function (in: Input): Output {
     const failure = text({
         state: outside.state,
         kind: ExpressionsKind.ErrorValue,
-        value: bytes.fromText(bounds_error)
+        value: bounds_error.bytes
     })
 
     const checked = guard({

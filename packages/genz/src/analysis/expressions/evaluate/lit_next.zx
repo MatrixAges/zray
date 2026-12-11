@@ -17,7 +17,7 @@ export type Output = LiteralRequest
 export default function (in: Input): Output {
     const { source, cursor, value, prior } = in
 
-    if (cursor.field_work != null) {
+    if (cursor.field_work.isNotNull) {
         return {
             source,
             prepare: cursor.prepare,
@@ -28,11 +28,11 @@ export default function (in: Input): Output {
         }
     }
 
-    if (cursor.operands != null) {
+    if (cursor.operands.isNotNull) {
         const op = cursor.operands
 
-        if (op.cursor != null) {
-            if (op.prepared != null) {
+        if (op.cursor.isNotNull) {
+            if (op.prepared.isNotNull) {
                 return {
                     source,
                     prepare: cursor.prepare,

@@ -36,14 +36,14 @@ export default function (in: Input): Output {
     const field_base: u64 = in.types.first[st_idx]
     const body_idx: u64 = body
 
-    if (field_count == 0 || in.expressions.kinds[body_idx] != ExpressionKind.Scope) {
+    if (field_count.isZero || in.expressions.kinds[body_idx] != ExpressionKind.Scope) {
         return null
     }
 
     const scope_first: u64 = in.expressions.lhs[body_idx]
     const binding_count: u64 = in.expressions.rhs[body_idx]
 
-    if (binding_count == 0) {
+    if (binding_count.isZero) {
         return null
     }
 
@@ -53,14 +53,14 @@ export default function (in: Input): Output {
     const allowed_init = loop(empty_bools, {
         while: items => items.length < expr_count,
         next: items => {
-            items = items.push(false)[0]
+            items = items.push(false).value
         }
     })
 
     const cand_init = loop(empty_bools, {
         while: items => items.length < field_count,
         next: items => {
-            items = items.push(false)[0]
+            items = items.push(false).value
         }
     })
 
@@ -83,7 +83,7 @@ export default function (in: Input): Output {
             const val: u64 =
                 in.expressions.extra[scope_first + 1 + binding_count + s.b_idx]
             const obj_match =
-                sym != null &&
+                sym.isNotNull &&
                 in.expressions.types[val] == state_type &&
                 in.expressions.kinds[val] == ExpressionKind.Object
 
@@ -109,9 +109,9 @@ export default function (in: Input): Output {
                 s.raw_matches = f_scan.raw_matches
                 s.invalid_field = f_scan.invalid
 
-                if (!s.invalid_field && sym != null) {
+                if (!s.invalid_field) {
                     s.cur_sym = sym
-                    s.chain_syms = s.chain_syms.push(sym)[0]
+                    s.chain_syms = s.chain_syms.push(sym).value
                 }
             }
 
@@ -121,7 +121,7 @@ export default function (in: Input): Output {
     })
 
     const no_candidates =
-        scan.invalid_field || scan.chain_syms.length <= 1 || scan.raw_matches.length == 0
+        scan.invalid_field || scan.chain_syms.length <= 1 || scan.raw_matches.isEmpty
 
     if (no_candidates) {
         return null
@@ -157,7 +157,7 @@ export default function (in: Input): Output {
     const field_to_slot = loop(empty_slots, {
         while: items => items.length < field_count,
         next: items => {
-            items = items.push(none_u32)[0]
+            items = items.push(none_u32).value
         }
     })
 
@@ -180,17 +180,17 @@ export default function (in: Input): Output {
             if (keep) {
                 const existing = s.field_to_slot[f_idx]
                 const next_slot: u32 = integers.narrow(s.slots.length)
-                const slot: u32 = existing == null ? next_slot : existing
+                const slot: u32 = existing.isNull ? next_slot : existing
 
-                if (existing == null) {
-                    s.slots = s.slots.push(entry.field_index)[0]
+                if (existing.isNull) {
+                    s.slots = s.slots.push(entry.field_index).value
                     s.field_to_slot[f_idx] = slot
                 }
 
                 s.matches = s.matches.push({
                     ...entry,
                     buf_slot: slot
-                })[0]
+                }).value
             }
 
             s.pos += 1
@@ -202,5 +202,5 @@ export default function (in: Input): Output {
         })
     })
 
-    return out.matches.length == 0 ? null : out
+    return out.matches.isEmpty ? null : out
 }

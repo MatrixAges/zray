@@ -49,7 +49,7 @@ export default function (in: Input): Output {
             const slot_count: u64 = current.query.plan.slot_first[current.root + 1] -
                 current.query.plan.slot_first[current.root]
 
-            if (slot_count != 0) {
+            if (slot_count.isNotZero) {
                 const first: u64 = current.query.plan.first[current.root]
                 const end: u64 = current.query.plan.first[current.root + 1]
 
@@ -122,7 +122,7 @@ export default function (in: Input): Output {
                                         _ => Usage.Observed
                                     }
 
-                                    s.states = s.states.push(state)[0]
+                                    s.states = s.states.push(state).value
                                     s.slot += 1
                                 },
                                 return: s => s.states
@@ -150,7 +150,7 @@ export default function (in: Input): Output {
                                 const not_uniform = (
                                     - r == Role.argument
                                     - or r == Role.initial
-                                    - or lo != 0
+                                    - or lo.isNotZero
                                     - or hi < s.slot_count
                                 )
 
@@ -200,7 +200,7 @@ export default function (in: Input): Output {
                                         end: s.end,
                                         home: s.home,
                                         slot: s.slot
-                                    }))[0]
+                                    })).value
                                     s.slot += 1
                                 },
                                 return: s => s.states
@@ -215,7 +215,7 @@ export default function (in: Input): Output {
                             end,
                             home,
                             slot: only_slot
-                        }))[0]
+                        })).value
                     }
                 }
             }

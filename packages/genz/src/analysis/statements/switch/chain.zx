@@ -7,7 +7,7 @@ export default function (in: Input): Output {
         state: in,
         index: in.source.cases.body_start.length
     }, {
-        while: current => current.index > 0,
+        while: current => current.index.isPositive,
         next: current => {
             current.index -= 1
             current.state = branch({

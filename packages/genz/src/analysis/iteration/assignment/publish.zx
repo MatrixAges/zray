@@ -21,27 +21,27 @@ export default function (in: Input): Output {
     const { snapshots, assignments } = state
 
     const writes: Assignments = match {
-        mark != null => {
-            tags: assignments.tags.push(StatementsKind.Assignment)[0],
+        mark.isNotNull => {
+            tags: assignments.tags.push(StatementsKind.Assignment).value,
             offsets: assignments.offsets.push(
                 integers.narrow(
                     assignments.assignment_target.length
                 )
-            )[0],
-            assignment_target: assignments.assignment_target.push(mark.target)[0],
-            assignment_value: assignments.assignment_value.push(mark.value)[0]
+            ).value,
+            assignment_target: assignments.assignment_target.push(mark.target).value,
+            assignment_value: assignments.assignment_value.push(mark.value).value
         },
         _ => assignments
     }
 
     const tags = match {
-        snapshots.tags.length == 0 => writes.tags,
-        _ => snapshots.tags.concat(writes.tags)[0]
+        snapshots.tags.isEmpty => writes.tags,
+        _ => snapshots.tags.concat(writes.tags).value
     }
 
     const offsets = match {
-        snapshots.offsets.length == 0 => writes.offsets,
-        _ => snapshots.offsets.concat(writes.offsets)[0]
+        snapshots.offsets.isEmpty => writes.offsets,
+        _ => snapshots.offsets.concat(writes.offsets).value
     }
 
     const empty_names: u8[][] = []
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
                 state.expressions.identifier[current.row]
             ])
 
-            current.items = current.items.push(retained)[0]
+            current.items = current.items.push(retained).value
             current.row += 1
         },
         return: current => current.items
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
             const origin = state.field_name_source[current.row]
             const raw = state.expressions.field_name[current.row]
             const retained: u8[] = match {
-                origin == null => raw,
+                origin.isNull => raw,
                 origin == current.row => retainText([
                     writer,
                     raw
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
                 _ => current.items[origin ?? current.row]
             }
 
-            current.items = current.items.push(retained)[0]
+            current.items = current.items.push(retained).value
             current.row += 1
         },
         return: current => current.items

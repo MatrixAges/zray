@@ -100,14 +100,14 @@ export default function (in: Input): Output {
                 ...current.frame,
                 action: Action.Expression,
                 id: current.values[current.index]
-            })[0]
+            }).value
             current.index += 1
 
             if (!current.arguments || current.index != current.values.length) {
                 current.frames = current.frames.push({
                     ...current.frame,
                     token: Token.CommaSpace
-                })[0]
+                }).value
             }
         }
     })
@@ -115,5 +115,5 @@ export default function (in: Input): Output {
     return expanded.frames.push({
         ...frame,
         token: arguments ? Token.Close : Token.BraceClose
-    })[0]
+    }).value
 }

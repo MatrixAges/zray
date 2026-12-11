@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     if (lookup({
         ...cache,
         key: source.value
-    }) != null) {
+    }).isNotNull) {
         return Gate.None
     }
 
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
     if (lookup({
         ...cache,
         key: integers.narrow(source.result)
-    }) == null) {
+    }).isNull) {
         return Gate.Simd
     }
 

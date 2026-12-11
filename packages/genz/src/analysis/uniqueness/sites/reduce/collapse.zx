@@ -68,7 +68,7 @@ export default function (in: Input): Output {
                         if (cp.idx != cp.skip) {
                             cp.pool = cp.pool.push(
                                 cp.pool[cp.src_first + cp.idx]
-                            )[0]
+                            ).value
                         }
 
                         cp.idx += 1
@@ -135,13 +135,13 @@ export default function (in: Input): Output {
                                 rb.seen_merged = true
                             }
 
-                            rb.out = rb.out.push(f)[0]
+                            rb.out = rb.out.push(f).value
                         }
 
                         rb.idx += 1
                     },
                     return: rb =>
-                        rb.seen_merged ? rb.out : rb.out.push(rb.merged_frame)[0]
+                        rb.seen_merged ? rb.out : rb.out.push(rb.merged_frame).value
                 })
 
                 const prev_bucket = state.bucket
@@ -173,9 +173,9 @@ function drainFrames (list: Frame[]): Frame[] {
     return loop({
         items: list
     }, {
-        while: s => s.items.length != 0,
+        while: s => s.items.isNotEmpty,
         next: s => {
-            s.items = s.items.pop()[0]
+            s.items = s.items.pop().value
         },
         return: s => s.items
     })

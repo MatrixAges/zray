@@ -23,7 +23,7 @@ export default function (in: Input): Output {
                 kind == ExpressionKind.Field || kind == ExpressionKind.TupleField
             ) {
                 state.steps =
-                    state.steps.push(in.table.rhs[state.id])[0]
+                    state.steps.push(in.table.rhs[state.id]).value
                 state.id = in.table.lhs[state.id]
             } else {
                 state.valid = kind == ExpressionKind.Reference &&
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
         },
         return: state => ({
             valid: state.valid,
-            steps: state.steps.reverse()[0]
+            steps: state.steps.reverse().value
         })
     })
 }

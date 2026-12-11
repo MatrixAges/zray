@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -63,7 +62,7 @@ export default function (in: Input): Output {
 
     const context = identifier({
         state: initialize(origin(in.writer)),
-        name: bytes.fromText(context_name)
+        name: context_name.bytes
     })
 
     const pointer = slotPointer({
@@ -90,7 +89,7 @@ export default function (in: Input): Output {
 
     const pending = identifier({
         state: value.state,
-        name: bytes.fromText(pending_name)
+        name: pending_name.bytes
     })
 
     const staged = field({

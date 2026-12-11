@@ -26,19 +26,19 @@ export default function (in: Input): Output {
 
     return {
         settlement: match {
-            settlement == null => null,
+            settlement.isNull => null,
             _ => {
                 passed: {
                     callees: copy(settlement.passed.callees),
                     guarantees: settlement.passed.guarantees.map(
                         levels => copy(levels)
-                    )[0]
+                    ).value
                 },
                 levels: copy(settlement.levels)
             }
         },
         marks: match {
-            marks == null => null,
+            marks.isNull => null,
             _ => {
                 output: copy(marks.output),
                 functions: copy(marks.functions),
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
             }
         },
         reads: match {
-            reads == null => null,
+            reads.isNull => null,
             _ => {
                 kinds: copy(reads.kinds),
                 functions: copy(reads.functions),
@@ -56,14 +56,14 @@ export default function (in: Input): Output {
             }
         },
         normalized: match {
-            normalized == null => null,
+            normalized.isNull => null,
             _ => {
                 keys: copy(normalized.keys),
                 wants: copy(normalized.wants)
             }
         },
         renewed: match {
-            renewed == null => null,
+            renewed.isNull => null,
             _ => {
                 keys: copy(renewed.keys),
                 wants: copy(renewed.wants)

@@ -8,7 +8,7 @@ import type { Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const tail: u64 = in.statement_base
     const end = in.element_start + in.before_assignment
-    const reuse = in.before_assignment != 0 && end == tail
+    const reuse = in.before_assignment.isNotZero && end == tail
     const loop_start: u64 = reuse ? in.element_start : tail
     const loop_count = in.element_count + 1
     const outer_start = loop_start + loop_count

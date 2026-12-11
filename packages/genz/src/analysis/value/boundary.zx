@@ -16,10 +16,10 @@ export default function (in: Input): Output {
     const types = in.program.types
 
     const ext_slot = functions.externals[in.position]
-    const ext: u64 = ext_slot != null ? ext_slot : 0
-    const io = ext_slot != null && functions.external.io[ext]
-    const process = ext_slot != null && functions.external.process[ext]
-    const expand_tuple = ext_slot != null && functions.external.tuples[ext]
+    const ext: u64 = ext_slot.isNotNull ? ext_slot : 0
+    const io = ext_slot.isNotNull && functions.external.io[ext]
+    const process = ext_slot.isNotNull && functions.external.process[ext]
+    const expand_tuple = ext_slot.isNotNull && functions.external.tuples[ext]
 
     const condition = (
         - in.borrowed
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (functions.stores[in.position].paths.length != 0 || !outputLeaf({
+    if (functions.stores[in.position].paths.isNotEmpty || !outputLeaf({
         types,
         id: functions.output_types[in.position]
     })) {

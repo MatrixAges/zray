@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import identifier from "@/ast/context/identifier"
 import result from "@/ast/context/result"
 
@@ -49,7 +47,7 @@ export default function (in: Input): Output {
 
     const child_id = identifier({
         state: alloc_type.state.context,
-        name: bytes.fromText("child")
+        name: "child".bytes
     })
 
     const s_init_pre: State = {
@@ -62,7 +60,7 @@ export default function (in: Input): Output {
 
     const init_obj = objectValues({
         state: s_init_pre,
-        names: [bytes.fromText("child")],
+        names: ["child".bytes],
         values: [child_id.id]
     })
 

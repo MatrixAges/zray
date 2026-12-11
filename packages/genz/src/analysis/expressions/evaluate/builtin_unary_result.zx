@@ -51,7 +51,7 @@ export default function (in: Input): Output {
         _ => missing_builtin
     }
 
-    if (builtin_op != null) {
+    if (builtin_op.isNotNull) {
         const inner = builtin({
             state: initialize(origin),
             name: builtin_op,
@@ -138,7 +138,7 @@ export default function (in: Input): Output {
         _ => missing_prim
     }
 
-    if (try_prim != null) {
+    if (try_prim.isNotNull) {
         const callee = importPath({
             state: initialize(origin),
             module: "std",

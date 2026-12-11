@@ -41,9 +41,9 @@ export default function (in: Input): Output {
     const op_end = op_span_ok ? in.expressions.spans[op_i * 2 + 1] : zero_u64
     const rsi: u64 = in.root_symbol
     const root_raw = rsi < in.symbols.names.length ? in.symbols.names[rsi] : ""
-    const root_name = root_raw.length != 0 ? root_raw : "value"
+    const root_name = root_raw.isNotEmpty ? root_raw : "value"
 
-    if (in.loop_expr != null && in.loop_body != null) {
+    if (in.loop_expr.isNotNull && in.loop_body.isNotNull) {
         if (!boundInLoop({
             expressions: in.expressions,
             loop_expr: in.loop_expr,
@@ -110,7 +110,7 @@ export default function (in: Input): Output {
                                     root_field: in.root_field
                                 })
                         ) {
-                            s.related = s.related.push(sym_u32)[0]
+                            s.related = s.related.push(sym_u32).value
                             s.changed = true
                         }
                     }
@@ -132,7 +132,7 @@ export default function (in: Input): Output {
         root: in.op_expr_id
     })
 
-    if (op_end != 0) {
+    if (op_end.isNotZero) {
         const sub = findSubsequentRef({
             symbols: in.symbols,
             expressions: in.expressions,
@@ -152,7 +152,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.loop_body != null) {
+    if (in.loop_body.isNotNull) {
         const alias = aliasWitness({
             symbols: in.symbols,
             expressions: in.expressions,

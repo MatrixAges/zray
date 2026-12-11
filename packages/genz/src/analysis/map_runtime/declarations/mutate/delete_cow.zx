@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import assignment from "@/ast/context/assignment"
 import identifier from "@/ast/context/identifier"
 
@@ -30,17 +28,17 @@ export default function (in: Input): Output {
 
     const new_entries_id = identifier({
         state: in.state.context,
-        name: bytes.fromText("new_entries")
+        name: "new_entries".bytes
     })
 
     const new_ctrl_id = identifier({
         state: new_entries_id.state,
-        name: bytes.fromText("new_ctrl")
+        name: "new_ctrl".bytes
     })
 
     const new_slots_id = identifier({
         state: new_ctrl_id.state,
-        name: bytes.fromText("new_slots")
+        name: "new_slots".bytes
     })
 
     const excl_yes_start = stmtPos({

@@ -24,7 +24,7 @@ export type Output = u32
 export default function (in: Input): Output {
     const { frame, writer } = in
 
-    if (in.payload == null) {
+    if (in.payload.isNull) {
         const unit_base = astExpressionCount(writer)
 
         const emitted_unit = publishAstRows([
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
         return unit_base
     }
 
-    if (!in.state_active || in.payload_type == null) {
+    if (!in.state_active || in.payload_type.isNull) {
         return in.payload
     }
 
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
         null
     )
 
-    if (converted.parts.length == 0 && converted.last == 0) {
+    if (converted.parts.isEmpty && converted.last.isZero) {
         return converted.root
     }
 

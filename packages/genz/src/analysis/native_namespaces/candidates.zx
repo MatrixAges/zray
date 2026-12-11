@@ -27,7 +27,7 @@ export default function (in: Input): Output {
                 current.names =
                     current.names.concat(
                         current.source.modules.type_names[current.index]
-                    )[0]
+                    ).value
             }
 
             current.index += 1
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
         next: current => {
             const ext = current.source.functions.externals[current.index]
 
-            if (ext != null && key({
+            if (ext.isNotNull && key({
                 modules: current.source.modules,
                 index:
                     current.source.functions.external
@@ -53,11 +53,11 @@ export default function (in: Input): Output {
                 current.names = current.names.push(exportName({
                     functions: current.source.functions,
                     index: current.index
-                }))[0]
+                })).value
             }
 
             current.index += 1
         },
-        return: state => state.names.sort()[0]
+        return: state => state.names.sort().value
     })
 }

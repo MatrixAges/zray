@@ -21,8 +21,8 @@ export default function (in: Input): Output {
     const sc = e.scope
     const result = in.result
     const in_place = in.in_place_loop_state
-    const has_state = sc != null && sc.in_place_state != null
-    const is_regular = sc != null && sc.iteration_locals == null
+    const has_state = sc.isNotNull && sc.in_place_state.isNotNull
+    const is_regular = sc.isNotNull && sc.iteration_locals.isNull
 
     const is_scope =
         e.expressions.kinds[result] == ExpressionKind.Scope
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
         },
         ScopeOutcome.Prepared(prep) =>
             match {
-                prep.locals != null => {
+                prep.locals.isNotNull => {
                     uses_context: false,
                     uses_io: false,
                     action: HostAction.ScopeLocals(prep.locals),
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
             uses_io: false,
             forward_loop_state:
                 can_forward &&
-                bw.work.expression != null &&
+                bw.work.expression.isNotNull &&
                 bw.work.expression.id == result,
             work: bw.work,
             pending: PendingState.Scope({

@@ -19,7 +19,7 @@ export type Output = {
 
 export default function (in: Input): Output {
     const value_kind = in.table.kinds[in.value]
-    const borrow = in.symbol != null && value_kind == ExpressionKind.Reference
+    const borrow = in.symbol.isNotNull && value_kind == ExpressionKind.Reference
     const symbols: u32?[] = [in.symbol]
     const values: u32[] = [in.value]
     const borrows: bool[] = [borrow]
@@ -51,17 +51,18 @@ export default function (in: Input): Output {
                     decodeOptional(
                         current.table.extra[current.position]
                     )
-                )[0]
+                ).value
             current.values =
                 current.values.push(
                     current.table.extra[current.position + count]
-                )[0]
+                ).value
             current.borrows =
                 current.borrows.push(
                     (
-                        current.table.extra[current.position + 2 * count] != 0
+                        current.table.extra[current.position +
+                            2 * count].isNotZero
                     )
-                )[0]
+                ).value
             current.position += 1
         }
     })

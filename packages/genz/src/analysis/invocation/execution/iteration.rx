@@ -3,7 +3,7 @@
 
     <Args in={Call.IterationRequest} out={Call.IterationOutcome} />
 
-    <If on={$in.resolved != null}>
+    <If on={$in.resolved.isNotNull}>
         <Call
             module="convert"
             in={{
@@ -23,7 +23,7 @@
 
     <Call fn="iteration_call" in={$in.source} />
 
-    <If on={$in.operand_value != null}>
+    <If on={$in.operand_value.isNotNull}>
         <Call
             module="prepare_iteration"
             in={{

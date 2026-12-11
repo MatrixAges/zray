@@ -12,7 +12,7 @@ export type Output = u32[]
 export default function (in: Input): Output {
     const { kinds, lhs, operands, field_values } = in
 
-    if (operands.length == 0 || field_values.length == 0) {
+    if (operands.isEmpty || field_values.isEmpty) {
         return operands
     }
 
@@ -95,7 +95,7 @@ export default function (in: Input): Output {
                     }, {
                         while: fill => fill.prefix < state.index,
                         next: fill => {
-                            fill.out = fill.out.push(operands[fill.prefix])[0]
+                            fill.out = fill.out.push(operands[fill.prefix]).value
                             fill.prefix += 1
                         },
                         return: fill => fill.out
@@ -103,7 +103,7 @@ export default function (in: Input): Output {
                     state.dropped = true
                 }
             } else if (state.dropped) {
-                state.kept = state.kept.push(id)[0]
+                state.kept = state.kept.push(id).value
             }
 
             state.index += 1

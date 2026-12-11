@@ -16,11 +16,11 @@ export default function (in: Input): Output {
 
     const { empty, shared, known } = selection
 
-    if (empty != null) {
+    if (empty.isNotNull) {
         return empty
     }
 
-    if (known != null && shared != null) {
+    if (known.isNotNull && shared.isNotNull) {
         return combine([
             shared,
             known
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
         signature(body)
     ])
 
-    if (shared != null) {
+    if (shared.isNotNull) {
         return combine([
             shared,
             digest

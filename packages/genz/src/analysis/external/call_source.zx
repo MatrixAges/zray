@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -18,7 +17,7 @@ export default function (in: Input): Output {
     return {
         native: aliases[module],
         member:
-            signatures.external.members[ext].map(member => bytes.fromText(member))[0],
+            signatures.external.members[ext].map(member => member.bytes).value,
         allocator_argument: signatures.external.allocators[ext],
         io_argument: signatures.external.io[ext],
         process_argument: signatures.external.process[ext],
@@ -28,6 +27,6 @@ export default function (in: Input): Output {
         input_scalar: types.first[input],
         input_count: types.second[input],
         opaque_output: kind(types.kinds[output]) == Kind.NativeReference &&
-            types.first[output] == 0
+            types.first[output].isZero
     }
 }

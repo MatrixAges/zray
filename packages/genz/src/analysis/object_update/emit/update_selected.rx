@@ -11,7 +11,7 @@
 
     <Call fn="selected_step" in={$in} />
 
-    <If on={$ctx.selected_step.child != null}>
+    <If on={$ctx.selected_step.child.isNotNull}>
         <Return
             value={{
                 work: {
@@ -23,9 +23,9 @@
     </If>
 
     <If
-        on={$ctx.selected_step.cursor.initial != null &&
-            $ctx.selected_step.cursor.boxes != null &&
-            $ctx.selected_step.cursor.suffixes != null}
+        on={$ctx.selected_step.cursor.initial.isNotNull &&
+            $ctx.selected_step.cursor.boxes.isNotNull &&
+            $ctx.selected_step.cursor.suffixes.isNotNull}
     >
         <Call
             module="finish_update"

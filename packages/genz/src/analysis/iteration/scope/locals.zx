@@ -31,10 +31,10 @@ export default function (in: Input): Output {
         next: state => {
             const symbol = decodeOptional(in.symbols[state.position])
 
-            if (symbol != null && get({
+            if (symbol.isNotNull && get({
                 index: in.index,
                 key: symbol
-            }) == null) {
+            }).isNull) {
                 const type_id: u64 = in.symbol_types[symbol]
                 const represented = query({
                     value: in.layouts[type_id],
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
                     kind(in.type_kinds[type_id]) == Kind.List
 
                 if (represented || buffered) {
-                    state.symbols = state.symbols.push(symbol)[0]
+                    state.symbols = state.symbols.push(symbol).value
                 }
             }
 

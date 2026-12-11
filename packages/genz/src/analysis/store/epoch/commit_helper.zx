@@ -67,7 +67,7 @@ export default function (in: Input): Output {
 
     const t_id = identifier({
         state: any_t.state,
-        name: bytes.fromText("T")
+        name: "T".bytes
     })
 
     const t_ptr = pointer({
@@ -118,32 +118,32 @@ export default function (in: Input): Output {
 
     const scratch_id = identifier({
         state: s_ret.state.context,
-        name: bytes.fromText("scratch")
+        name: "scratch".bytes
     })
 
     const slot_id = identifier({
         state: scratch_id.state,
-        name: bytes.fromText("slot")
+        name: "slot".bytes
     })
 
     const vf_id = identifier({
         state: slot_id.state,
-        name: bytes.fromText("value_field")
+        name: "value_field".bytes
     })
 
     const rs_id = identifier({
         state: vf_id.state,
-        name: bytes.fromText("request_slot")
+        name: "request_slot".bytes
     })
 
     const cand_id = identifier({
         state: rs_id.state,
-        name: bytes.fromText("candidate")
+        name: "candidate".bytes
     })
 
     const claim_id = identifier({
         state: cand_id.state,
-        name: bytes.fromText("claim")
+        name: "claim".bytes
     })
 
     const zero = integer({
@@ -177,13 +177,13 @@ export default function (in: Input): Output {
     const mono = text({
         state: empty_obj.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText("monotonic")
+        value: "monotonic".bytes
     })
 
     const rel = text({
         state: mono.state,
         kind: K.EnumLiteral,
-        value: bytes.fromText("release")
+        value: "release".bytes
     })
 
     const lock_call = invoke({
@@ -215,12 +215,12 @@ export default function (in: Input): Output {
 
     const map_t = identifier({
         state: drain_call.state,
-        name: bytes.fromText(ptr_forward_map_name)
+        name: ptr_forward_map_name.bytes
     })
 
     const map_id = identifier({
         state: map_t.state,
-        name: bytes.fromText("map")
+        name: "map".bytes
     })
 
     const map_addr = address({
@@ -230,12 +230,12 @@ export default function (in: Input): Output {
 
     const stats_t = identifier({
         state: map_addr.state,
-        name: bytes.fromText(promote_stats_name)
+        name: promote_stats_name.bytes
     })
 
     const stats_id = identifier({
         state: stats_t.state,
-        name: bytes.fromText("stats")
+        name: "stats".bytes
     })
 
     const stats_addr = address({
@@ -246,19 +246,19 @@ export default function (in: Input): Output {
     const stats_bytes = field({
         state: stats_addr.state,
         target: stats_id.id,
-        name: bytes.fromText("bytes")
+        name: "bytes".bytes
     })
 
     const active_field = field({
         state: stats_bytes.state,
         target: in.self,
-        name: bytes.fromText(active_name)
+        name: active_name.bytes
     })
 
     const regions_field = field({
         state: active_field.state,
         target: in.self,
-        name: bytes.fromText(regions_name)
+        name: regions_name.bytes
     })
 
     const active_reg = subscript({
@@ -276,7 +276,7 @@ export default function (in: Input): Output {
 
     const dst_id = identifier({
         state: dst_expr.state,
-        name: bytes.fromText("dst")
+        name: "dst".bytes
     })
 
     const scratch_alloc = invoke({
@@ -288,7 +288,7 @@ export default function (in: Input): Output {
 
     const promote_fn = identifier({
         state: scratch_alloc.state,
-        name: bytes.fromText("promote")
+        name: "promote".bytes
     })
 
     const prom_call = checked(call({
@@ -309,7 +309,7 @@ export default function (in: Input): Output {
 
     const prom_id = identifier({
         state: prom_call.state,
-        name: bytes.fromText("promoted")
+        name: "promoted".bytes
     })
 
     const box_call = checked(invoke({
@@ -321,7 +321,7 @@ export default function (in: Input): Output {
 
     const box_id = identifier({
         state: box_call.state,
-        name: bytes.fromText("box")
+        name: "box".bytes
     })
 
     const box_deref = dereference({
@@ -347,7 +347,7 @@ export default function (in: Input): Output {
 
     const prev_slot_id = identifier({
         state: prev_slot_expr.state,
-        name: bytes.fromText("prev_slot")
+        name: "prev_slot".bytes
     })
 
     const next_slot_expr = builtin({
@@ -371,7 +371,7 @@ export default function (in: Input): Output {
 
     const rekey_fn = identifier({
         state: evac_moved.state,
-        name: bytes.fromText("updateClaimSlot")
+        name: "updateClaimSlot".bytes
     })
 
     const rekey_call = call({
@@ -430,19 +430,19 @@ export default function (in: Input): Output {
 
     const added_id = identifier({
         state: added_expr.state,
-        name: bytes.fromText("added")
+        name: "added".bytes
     })
 
     const live_field = field({
         state: added_id.state,
         target: in.self,
-        name: bytes.fromText(live_bytes_name)
+        name: live_bytes_name.bytes
     })
 
     const dead_field = field({
         state: live_field.state,
         target: in.self,
-        name: bytes.fromText(dead_bytes_name)
+        name: dead_bytes_name.bytes
     })
 
     const live_zero = binary({
@@ -462,7 +462,7 @@ export default function (in: Input): Output {
     const dis_field = field({
         state: new_dead.state,
         target: in.self,
-        name: bytes.fromText(release_disabled_name)
+        name: release_disabled_name.bytes
     })
 
     const not_dis = unary({
@@ -474,7 +474,7 @@ export default function (in: Input): Output {
     const pend_field = field({
         state: not_dis.state,
         target: in.self,
-        name: bytes.fromText(pending_reset_epoch_name)
+        name: pending_reset_epoch_name.bytes
     })
 
     const pend_null = binary({
@@ -556,7 +556,7 @@ export default function (in: Input): Output {
 
     const s2 = binding({
         state: s1,
-        name: bytes.fromText("prev_slot"),
+        name: "prev_slot".bytes,
         type_expr: null,
         value: prev_slot_expr.id,
         mutable: false
@@ -564,7 +564,7 @@ export default function (in: Input): Output {
 
     const s2b = binding({
         state: s2,
-        name: bytes.fromText("map"),
+        name: "map".bytes,
         type_expr: map_t.id,
         value: empty_obj.id,
         mutable: true
@@ -572,7 +572,7 @@ export default function (in: Input): Output {
 
     const s3 = binding({
         state: s2b,
-        name: bytes.fromText("stats"),
+        name: "stats".bytes,
         type_expr: stats_t.id,
         value: empty_obj.id,
         mutable: true
@@ -580,7 +580,7 @@ export default function (in: Input): Output {
 
     const s4 = binding({
         state: s3,
-        name: bytes.fromText("dst"),
+        name: "dst".bytes,
         type_expr: null,
         value: dst_expr.id,
         mutable: false
@@ -588,7 +588,7 @@ export default function (in: Input): Output {
 
     const s5 = binding({
         state: s4,
-        name: bytes.fromText("promoted"),
+        name: "promoted".bytes,
         type_expr: null,
         value: prom_call.id,
         mutable: false
@@ -596,7 +596,7 @@ export default function (in: Input): Output {
 
     const s6 = binding({
         state: s5,
-        name: bytes.fromText("box"),
+        name: "box".bytes,
         type_expr: null,
         value: box_call.id,
         mutable: false
@@ -634,7 +634,7 @@ export default function (in: Input): Output {
 
     const s11 = binding({
         state: s10b,
-        name: bytes.fromText("added"),
+        name: "added".bytes,
         type_expr: null,
         value: added_expr.id,
         mutable: false
@@ -701,16 +701,16 @@ export default function (in: Input): Output {
             ...st_def,
             statements: s14
         },
-        name: bytes.fromText("commitPromoted"),
+        name: "commitPromoted".bytes,
         names: [
-            bytes.fromText(self_name),
-            bytes.fromText("T"),
-            bytes.fromText("scratch"),
-            bytes.fromText("slot"),
-            bytes.fromText("value_field"),
-            bytes.fromText("request_slot"),
-            bytes.fromText("candidate"),
-            bytes.fromText("claim")
+            self_name.bytes,
+            "T".bytes,
+            "scratch".bytes,
+            "slot".bytes,
+            "value_field".bytes,
+            "request_slot".bytes,
+            "candidate".bytes,
+            "claim".bytes
         ],
         types: [
             in.self_type,

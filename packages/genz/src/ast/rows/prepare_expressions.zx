@@ -7,7 +7,7 @@ import type { ExpressionPublication as Input } from "./publish_model"
 export default function (in: Input): Output {
     const { source, ownership, details, forms } = in
 
-    if (details == null) {
+    if (details.isNull) {
         return {
             source,
             ownership,
@@ -19,7 +19,7 @@ export default function (in: Input): Output {
 
     const empty = emptyExtensions({})
 
-    if (selection != null) {
+    if (selection.isNotNull) {
         return {
             source,
             ownership,
@@ -35,7 +35,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (layouts != null) {
+    if (layouts.isNotNull) {
         const errors = extensions ?? empty
 
         return {
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
             ...(extensions ?? empty),
             const_pointer: [],
             tuple_type: [],
-            many_pointer: details.many_pointer ?? [],
+            many_pointer: details.many_pointer.orEmpty,
             selection_subject: [],
             selection_arms_start: [],
             selection_arms_len: []

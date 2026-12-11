@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import { ConflictReason, WarningKind } from "./model"
 
 import type { FormatInput } from "./model"
@@ -10,7 +8,7 @@ export type Output = string
 
 /// Formats one `perf-loop-copy` warning or `ownership-conflict` diagnostic line (with trailing newline).
 export default function (in: Input): Output {
-    const raw = bytes.fromText(in.source)
+    const raw = in.source.bytes
     const start = in.warning.span_start < raw.length ? in.warning.span_start : raw.length
 
     const loc = loop({
@@ -55,7 +53,7 @@ export default function (in: Input): Output {
     }
 
     const witness_line = match {
-        in.warning.alias_span_start != null => loop({
+        in.warning.alias_span_start.isNotNull => loop({
             pos: 0,
             line: 1,
             limit: match {
@@ -98,7 +96,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.warning.alias_name != null && in.warning.alias_span_start != null) {
+    if (in.warning.alias_name.isNotNull && in.warning.alias_span_start.isNotNull) {
         return `${in.path}:${loc.line}:${loc.column}: warning[perf-loop-copy]: ${label} '${in.warning.target_name}' is cloned on every loop iteration because '${in.warning.alias_name}' at line ${witness_line} borrows or aliases it across line ${loc.line}\n`
     }
 

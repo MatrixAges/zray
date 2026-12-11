@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import append from "@/ast/declarations/append_function"
@@ -51,21 +50,21 @@ export default function (in: Input): Output {
     }
 
     const name = match method {
-        Method.Initialize => bytes.fromText(initialize_name),
-        Method.Commit => bytes.fromText(commit_name),
-        Method.Validate => bytes.fromText(validate_name),
-        _ => bytes.fromText(apply_name)
+        Method.Initialize => initialize_name.bytes,
+        Method.Commit => commit_name.bytes,
+        Method.Validate => validate_name.bytes,
+        _ => apply_name.bytes
     }
 
     const update = method == Method.Commit || method == Method.Apply
 
     const names = match {
         update => [
-            bytes.fromText(self_name),
-            bytes.fromText(changes_name)
+            self_name.bytes,
+            changes_name.bytes
         ],
-        method == Method.Initialize => [bytes.fromText(self_name)],
-        _ => [bytes.fromText(changes_name)]
+        method == Method.Initialize => [self_name.bytes],
+        _ => [changes_name.bytes]
     }
 
     const values = match {

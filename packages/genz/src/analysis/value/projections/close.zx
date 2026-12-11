@@ -20,11 +20,11 @@ export default function (in: Input): Output {
     const readonly_expressions = in.expressions
 
     return loop(loop_initial, {
-        while: current => current.state.pending.length != 0,
+        while: current => current.state.pending.isNotEmpty,
         next: current => {
             const id: u64 = current.state.pending[current.state.pending.length - 1]
 
-            current.state.pending = current.state.pending.pop()[0]
+            current.state.pending = current.state.pending.pop().value
 
             const kind = readonly_expressions.kinds[id]
             if (kind == ExpressionKind.Reference) {
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
                 const fallback =
                     decodeOptional(readonly_expressions.extra[lhs_base + 1])
                 const base = match {
-                    fallback == null => current.state,
+                    fallback.isNull => current.state,
                     _ => observe({
                         state: current.state,
                         id: fallback

@@ -30,8 +30,8 @@ export default function (in: Input): Output {
     })
 
     if (
-        in.region == 0 ||
-            in.regions.depth[in.region] == 0
+        in.region.isZero ||
+            in.regions.depth[in.region].isZero
     ) {
         return {
             arm_pool: in.arm_pool,
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
             })) {
                 const depth = state.regions.depth[existing]
 
-                if (state.kept == 0 || depth < state.shallow_depth) {
+                if (state.kept.isZero || depth < state.shallow_depth) {
                     state.shallow_pos = state.index
                     state.shallow_depth = depth
                 }
@@ -120,12 +120,12 @@ export default function (in: Input): Output {
                     descendant: state.region
                 })) {
                     if (!state.inserted && state.region < existing) {
-                        state.pool = state.pool.push(state.region)[0]
+                        state.pool = state.pool.push(state.region).value
                         state.inserted = true
                         state.written += 1
                     }
 
-                    state.pool = state.pool.push(existing)[0]
+                    state.pool = state.pool.push(existing).value
                     state.written += 1
                 }
             }
@@ -136,7 +136,7 @@ export default function (in: Input): Output {
 
     const next_pool = match {
         written.inserted => written.pool,
-        _ => written.pool.push(in.region)[0]
+        _ => written.pool.push(in.region).value
     }
 
     const next_count = integers.narrow(

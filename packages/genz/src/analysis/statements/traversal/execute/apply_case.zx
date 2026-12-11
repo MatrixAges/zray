@@ -17,7 +17,7 @@ export default function (in: Input): Output {
     if (action == Action.Case) {
         const comparison = in.comparison
 
-        if (comparison == null) {
+        if (comparison.isNull) {
             return {
                 ok: true,
                 child,
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
 
     const comparison = match {
         !state.selection_selected[placement] => state.selection_comparisons[placement],
-        _ => in.comparison ?? 0
+        _ => in.comparison.orZero
     }
 
     const literal = in.literal
@@ -47,10 +47,10 @@ export default function (in: Input): Output {
     const cases = state.selection_cases[placement]
 
     const updated: StatementCases = {
-        body_start: cases.body_start.push(block.start)[0],
-        body_count: cases.body_count.push(block.count)[0],
-        conditions: cases.conditions.push(comparison)[0],
-        literals: cases.literals.push(literal)[0]
+        body_start: cases.body_start.push(block.start).value,
+        body_count: cases.body_count.push(block.count).value,
+        conditions: cases.conditions.push(comparison).value,
+        literals: cases.literals.push(literal).value
     }
 
     return {

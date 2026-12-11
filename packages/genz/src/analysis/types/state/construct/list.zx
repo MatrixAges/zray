@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -44,18 +43,18 @@ export default function (in: Input): Output {
             ExpressionsKind.Identifier,
             ExpressionsKind.Field,
             ExpressionsKind.Call
-        ])[0],
+        ]).value,
         offsets: state.offsets.concat([
             integers.narrow(state.const_slice.length),
             integers.narrow(state.identifier.length),
             integers.narrow(state.field_target.length),
             integers.narrow(state.call_callee.length)
-        ])[0],
-        const_slice: state.const_slice.push(element)[0],
-        identifier: state.identifier.push(bytes.fromText(namespace_name))[0],
-        field_target: state.field_target.push(in.start + 1)[0],
-        field_name: state.field_name.push(bytes.fromText(slice_type))[0],
-        call_callee: state.call_callee.push(in.start + 2)[0],
-        call_arguments: state.call_arguments.push([element])[0]
+        ]).value,
+        const_slice: state.const_slice.push(element).value,
+        identifier: state.identifier.push(namespace_name.bytes).value,
+        field_target: state.field_target.push(in.start + 1).value,
+        field_name: state.field_name.push(slice_type.bytes).value,
+        call_callee: state.call_callee.push(in.start + 2).value,
+        call_arguments: state.call_arguments.push([element]).value
     }
 }

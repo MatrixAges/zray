@@ -41,13 +41,13 @@ export default function (in: Input): Output {
         pending,
         found: false
     }, {
-        while: current => !current.found && current.pending.length != 0,
+        while: current => !current.found && current.pending.isNotEmpty,
         next: current => {
             const id = current.pending[current.pending.length - 1]
             const index: u64 = id
             const target = kind(current.types.kinds[index])
 
-            current.pending = current.pending.pop()[0]
+            current.pending = current.pending.pop().value
 
             if (target == Kind.List) {
                 current.found = borrowed({
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
                     types: current.types,
                     id,
                     deep: false
-                }))[0]
+                })).value
             }
         },
         return: state => state.found

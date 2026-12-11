@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import { io_name, io_type_name } from "@/analysis/functions/signature/const"
 import identifier from "@/ast/context/identifier"
 import standardField from "@/ast/context/standard_field"
@@ -14,7 +12,7 @@ export default function (in: Input): Output {
 
     const value = identifier({
         state: type_value.state,
-        name: bytes.fromText(io_name)
+        name: io_name.bytes
     })
 
     return {
@@ -22,8 +20,8 @@ export default function (in: Input): Output {
             ...in.state,
             context: value.state
         },
-        names: in.names.push(bytes.fromText(io_name))[0],
-        types: in.types.push(type_value.id)[0],
-        arguments: in.arguments.push(value.id)[0]
+        names: in.names.push(io_name.bytes).value,
+        types: in.types.push(type_value.id).value,
+        arguments: in.arguments.push(value.id).value
     }
 }

@@ -31,18 +31,18 @@ export default function (in: Input): Output {
                 _ => bytes.readU8s(name, 0, name.length)
             }
 
-            current.tags = current.tags.push(DeclarationsKind.Constant)[0]
-            current.offsets = current.offsets.push(offset)[0]
-            current.constant_name = current.constant_name.push(owned)[0]
+            current.tags = current.tags.push(DeclarationsKind.Constant).value
+            current.offsets = current.offsets.push(offset).value
+            current.constant_name = current.constant_name.push(owned).value
             current.constant_type_expr = current.constant_type_expr.push(
                 in.source.constant_type_expr[row]
-            )[0]
+            ).value
             current.constant_value = current.constant_value.push(
                 in.source.constant_value[row]
-            )[0]
+            ).value
             current.constant_exported = current.constant_exported.push(
                 in.source.constant_exported[row]
-            )[0]
+            ).value
         }
     })
 

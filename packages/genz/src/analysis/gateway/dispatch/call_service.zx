@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import call from "@/ast/context/call"
 import identifier from "@/ast/context/identifier"
 import integer from "@/printer/text/integer"
@@ -12,7 +10,7 @@ export default function (in: Input): Output {
     const target = identifier({
         state: in.state.context,
         name: integer({
-            output: bytes.fromText(invoke_prefix),
+            output: copy(invoke_prefix.bytes),
             value: in.index
         })
     })

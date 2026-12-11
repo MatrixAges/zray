@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import boolean from "@/ast/context/boolean"
 import builtin from "@/ast/context/builtin"
@@ -241,7 +239,7 @@ export default function (in: Input): Output {
     const sl_len = field({
         state: e0_id.state,
         target: in.sl,
-        name: bytes.fromText(len_name)
+        name: len_name.bytes
     })
 
     const sl0 = subscript({
@@ -693,7 +691,7 @@ export default function (in: Input): Output {
         },
         columns: nf_fl.loops,
         iterable: iter.id,
-        capture: bytes.fromText(discard_name)
+        capture: discard_name.bytes
     })
 
     const elp_body = close(elp.state)

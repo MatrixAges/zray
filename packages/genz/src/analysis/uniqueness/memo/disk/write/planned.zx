@@ -36,19 +36,19 @@ export default function (in: Input): Output {
         next: state => {
             const path = paths[state.index]
 
-            const entry = bytes.join(bytes.fromText(""), [
+            const entry = bytes.join("".bytes, [
                 bytes.encodeU32Le(integers.narrow(path.length)),
                 bytes.encodeU32sLe(path)
             ])
 
-            state.parts = state.parts.push(entry)[0]
+            state.parts = state.parts.push(entry).value
             state.index += 1
         },
         return: state => state.parts
     })
 
-    return bytes.join(bytes.fromText(""), [
-        bytes.join(bytes.fromText(""), collected),
+    return bytes.join("".bytes, [
+        bytes.join("".bytes, collected),
         bytes.encodeU32Le(integers.narrow(transfers.length)),
         bytes.encodeU64sLe(transfers),
         bytes.encodeU32Le(integers.narrow(slot_first.length)),

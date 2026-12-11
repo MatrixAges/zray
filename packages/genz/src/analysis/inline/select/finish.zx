@@ -43,7 +43,7 @@ export default function (in: Input): Output {
     const counted = append({
         state: {
             ...state,
-            stack: state.stack.pop()[0],
+            stack: state.stack.pop().value,
             pool: truncate({
                 items: state.pool,
                 length: in.frame.start
@@ -85,6 +85,6 @@ export default function (in: Input): Output {
             ...in.frame,
             op: InlineOp.LowerStep,
             b: selected_id + 1
-        })[0]
+        }).value
     }
 }

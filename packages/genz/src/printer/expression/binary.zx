@@ -102,7 +102,7 @@ export default function (in: Input): Output {
                 token: Token.Index
             },
             match {
-                first == null => {
+                first.isNull => {
                     ...frame,
                     token: Token.Zero
                 },
@@ -119,18 +119,18 @@ export default function (in: Input): Output {
         ]
 
         const bounded = match {
-            end == null => prefix,
+            end.isNull => prefix,
             _ => prefix.push({
                 ...frame,
                 action: Action.Expression,
                 id: end
-            })[0]
+            }).value
         }
 
         return bounded.push({
             ...frame,
             token: Token.ArrayClose
-        })[0]
+        }).value
     }
 
     const left = match kind {
@@ -176,13 +176,13 @@ export default function (in: Input): Output {
             action: Action.Expression,
             id: right
         }
-    ])[0]
+    ]).value
 
     return match {
         kind == ExpressionsKind.Index => operands.push({
             ...frame,
             token: Token.ArrayClose
-        })[0],
+        }).value,
         _ => operands
     }
 }

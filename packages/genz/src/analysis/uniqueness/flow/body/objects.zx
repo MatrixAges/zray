@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.kinds.length,
         next: state => {
-            state.first = state.first.push(state.values.length)[0]
+            state.first = state.first.push(state.values.length).value
 
             if (in.kinds[state.index] == ExpressionKind.Object) {
                 const lhs: u64 = in.lhs[state.index]
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
                     next: field => {
                         field.values = field.values.push(
                             values_scope.source.extra[field.position + count]
-                        )[0]
+                        ).value
                         field.position += 1
                     },
                     return: state => state.values

@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import binary from "@/ast/context/binary"
 import builtin from "@/ast/context/builtin"
 import call from "@/ast/context/call"
@@ -37,22 +35,22 @@ export default function (in: Input): Output {
 
     const dst = identifier({
         state: in.context,
-        name: bytes.fromText(dst_name)
+        name: dst_name.bytes
     })
 
     const idx = identifier({
         state: dst.state,
-        name: bytes.fromText(idx_name)
+        name: idx_name.bytes
     })
 
     const src = identifier({
         state: idx.state,
-        name: bytes.fromText(src_name)
+        name: src_name.bytes
     })
 
     const writable = identifier({
         state: src.state,
-        name: bytes.fromText(writable_name)
+        name: writable_name.bytes
     })
 
     const ti = builtin({
@@ -64,25 +62,25 @@ export default function (in: Input): Output {
     const ti_union = field({
         state: ti.state,
         target: ti.id,
-        name: bytes.fromText("union")
+        name: "union".bytes
     })
 
     const field_names = field({
         state: ti_union.state,
         target: ti_union.id,
-        name: bytes.fromText("field_names")
+        name: "field_names".bytes
     })
 
     const field_types = field({
         state: field_names.state,
         target: ti_union.id,
-        name: bytes.fromText("field_types")
+        name: "field_types".bytes
     })
 
     const len = field({
         state: field_types.state,
         target: field_names.id,
-        name: bytes.fromText("len")
+        name: "len".bytes
     })
 
     const less = binary({
@@ -129,7 +127,7 @@ export default function (in: Input): Output {
 
     const copy_fn = identifier({
         state: src_payload.state,
-        name: bytes.fromText(copy_name)
+        name: copy_name.bytes
     })
 
     const call_copy = call({
@@ -168,7 +166,7 @@ export default function (in: Input): Output {
 
     const rec_fn = identifier({
         state: next_idx.state,
-        name: bytes.fromText(copy_union_name)
+        name: copy_union_name.bytes
     })
 
     const rec_call = call({

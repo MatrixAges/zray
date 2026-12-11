@@ -24,9 +24,9 @@ export default function (in: Input): Output {
         role: Role.observe
     }
 
-    const has_first = in.first != null
-    const has_second = in.second != null
-    const has_third = in.third != null
+    const has_first = in.first.isNotNull
+    const has_second = in.second.isNotNull
+    const has_third = in.third.isNotNull
     const both = has_first && has_second
     const f1 = in.first ?? blank
     const f2 = in.second ?? blank
@@ -55,9 +55,9 @@ export default function (in: Input): Output {
     const one: u32 = 1
 
     const count = (
-        (in.first == null ? zero : one) +
-            (in.second == null ? zero : one) +
-            (in.third == null ? zero : one)
+        (in.first.isNull ? zero : one) +
+            (in.second.isNull ? zero : one) +
+            (in.third.isNull ? zero : one)
     )
 
     return {

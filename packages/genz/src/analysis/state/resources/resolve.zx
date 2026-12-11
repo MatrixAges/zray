@@ -49,7 +49,7 @@ export default function (in: Input): Output {
             const id = plan.types[row]
             const type_index: u64 = id
             const has_origin = !(
-                in.element_storage != null &&
+                in.element_storage.isNotNull &&
                     type_index < in.element_storage.length &&
                     in.element_storage[type_index]
             )
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
                 mode: plan.modes[row],
                 operation: plan.kinds[row],
                 referenced: type_index < referenced.length && referenced[type_index],
-                has_children: plan.count[row] != 0,
+                has_children: plan.count[row].isNotZero,
                 has_origin
             })
 
@@ -102,14 +102,14 @@ export default function (in: Input): Output {
                     _ => origin.name
                 }
 
-                state.origins = state.origins.push(name)[0]
+                state.origins = state.origins.push(name).value
             } else {
-                state.origins = state.origins.push([])[0]
+                state.origins = state.origins.push([]).value
             }
 
-            state.layouts = state.layouts.push(layout)[0]
-            state.targets = state.targets.push(target)[0]
-            state.elements = state.elements.push(element)[0]
+            state.layouts = state.layouts.push(layout).value
+            state.targets = state.targets.push(target).value
+            state.elements = state.elements.push(element).value
             state.row += 1
         },
         return: state => ({

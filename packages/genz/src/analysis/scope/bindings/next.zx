@@ -19,7 +19,7 @@ export default function (in: Input): Output {
     const kind = data.kinds[row]
 
     const used = match {
-        symbol != null =>
+        symbol.isNotNull =>
             data.used[symbol] ||
             aliased_used.some(id => id == symbol),
         _ => false
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
         const reference = kind == ExpressionKind.Reference
 
         const skip = (
-            - symbol != null
+            - symbol.isNotNull
             - and !used
             - and reference
         )
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (position < data.changes.length && data.changes[position] != null) {
+    if (position < data.changes.length && data.changes[position].isNotNull) {
         return {
             ...binding,
             action: Action.Reuse
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
         kind,
         type_kind: data.type_kinds[type_id],
         scope: true,
-        has_symbol: symbol != null,
+        has_symbol: symbol.isNotNull,
         used
     })
 
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (symbol == null) {
+    if (symbol.isNull) {
         return {
             ...binding,
             action: Action.Discard

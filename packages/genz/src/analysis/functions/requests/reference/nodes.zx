@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import {
@@ -12,7 +11,7 @@ export default function (in: Input): Output {
     const [base, identifiers, name] = in
     const { module, text, request } = name
 
-    if (module == null) {
+    if (module.isNull) {
         return {
             nodes: {
                 tags: [ExpressionsKind.Identifier],
@@ -42,7 +41,7 @@ export default function (in: Input): Output {
                 0
             ],
             identifier: [],
-            string: [bytes.fromText(module)],
+            string: [module.bytes],
             builtin_name: [ExpressionsBuiltinName.Import],
             builtin_arguments: [[base]],
             field_target: [base + 1],

@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import integer from "@/ast/context/integer"
 import text from "@/ast/context/text"
 import branch from "@/ast/statements/builder/branch"
@@ -112,7 +110,7 @@ export default function (in: Input): Output {
     const clock = text({
         state: duration.state.context,
         kind: K.EnumLiteral,
-        value: bytes.fromText(awake_name)
+        value: awake_name.bytes
     })
 
     const slept = call({

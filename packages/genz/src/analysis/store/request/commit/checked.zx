@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import checked from "@/ast/context/checked"
 import field from "@/ast/context/field"
 import identifier from "@/ast/context/identifier"
@@ -19,7 +17,7 @@ import type { State as Input, Commit as Output } from "../model"
 export default function (in: Input): Output {
     const changes = identifier({
         state: in.context,
-        name: bytes.fromText(changes_name)
+        name: changes_name.bytes
     })
 
     const valid = checked(invoke({
@@ -52,19 +50,19 @@ export default function (in: Input): Output {
     const parent = field({
         state: rejected.state,
         target: in.self,
-        name: bytes.fromText(parent_name)
+        name: parent_name.bytes
     })
 
     const arena = field({
         state: parent.state,
         target: parent.id,
-        name: bytes.fromText(arena_name)
+        name: arena_name.bytes
     })
 
     const child = field({
         state: arena.state,
         target: arena.id,
-        name: bytes.fromText(child_allocator_name)
+        name: child_allocator_name.bytes
     })
 
     return {

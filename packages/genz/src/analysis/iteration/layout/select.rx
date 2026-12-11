@@ -3,31 +3,31 @@
 
     <Args in={Layout.Input} out={Layout.Action} />
 
-    <If on={$in.pure == null}>
+    <If on={$in.pure.isNull}>
         <Return value={Layout.Action.CheckPure} />
     </If>
 
-    <If on={$in.pure == false && $in.local == null}>
+    <If on={$in.pure == false && $in.local.isNull}>
         <Return value={Layout.Action.CheckLocal} />
     </If>
 
-    <If on={$in.forwarded == null}>
+    <If on={$in.forwarded.isNull}>
         <Return value={Layout.Action.CheckForwarding} />
     </If>
 
     <Call fn="deep_candidate" in={$in} />
 
     <If on={$ctx.deep_candidate}>
-        <If on={$in.buffer_candidate && $in.buffered == null}>
+        <If on={$in.buffer_candidate && $in.buffered.isNull}>
             <Return value={Layout.Action.CheckBuffers} />
         </If>
 
-        <If on={$in.buffered != true && $in.deep == null}>
+        <If on={$in.buffered != true && $in.deep.isNull}>
             <Return value={Layout.Action.CheckDeep} />
         </If>
     </If>
 
-    <If on={!$in.state_active && $in.scalar_result && $in.abi == null}>
+    <If on={!$in.state_active && $in.scalar_result && $in.abi.isNull}>
         <Return value={Layout.Action.CheckAbi} />
     </If>
 
@@ -53,7 +53,7 @@
         </If>
     </If>
 
-    <If on={$ctx.representation == Layout.Action.Deep && $in.initial == null}>
+    <If on={$ctx.representation == Layout.Action.Deep && $in.initial.isNull}>
         <Return value={Layout.Action.CheckInitial} />
     </If>
 
