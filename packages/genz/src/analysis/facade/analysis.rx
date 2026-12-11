@@ -1,78 +1,99 @@
 <Module>
     <Type from="analysis_model" as="Facade" />
     <Type from="analysis_response" as="Result" />
-    <Type from="group" as="Dispatch" />
 
     <Args in={Facade.Request} out={Result.Response} />
 
-    <Call fn="group" in={$in} />
-
-    <Switch on={$ctx.group}>
-        <Case value={Dispatch.Group.UniquenessMemoDiskInspect}>
+    <Switch on={$in}>
+        <Case value={Facade.Request.UniquenessMemoDiskInspect}>
             <Call
-                fn="analysis_tagged/unwrap_uniqueness_memo_disk_inspect"
-                in={$in}
+                module="../uniqueness/memo/disk/inspect"
+                in={$in.UniquenessMemoDiskInspect}
             />
 
-            <If on={$ctx.unwrap_uniqueness_memo_disk_inspect.isNotNull}>
-                <Call
-                    module="../uniqueness/memo/disk/inspect"
-                    in={$ctx.unwrap_uniqueness_memo_disk_inspect}
-                />
-
-                <Call fn="analysis_tagged/wrap_uniqueness_memo_disk_inspect" />
-
-                <Return value={$ctx.wrap_uniqueness_memo_disk_inspect} />
-            </If>
+            <Return
+                value={Result.Response.UniquenessMemoDiskInspect({
+                    value: $ctx.inspect
+                })}
+            />
         </Case>
 
-        <Case value={Dispatch.Group.UniquenessVisit}>
+        <Case value={Facade.Request.UniquenessPrepareProgram}>
             <Call module="dispatch_uniqueness_visit" in={$in} />
 
             <Return value={$ctx.dispatch_uniqueness_visit} />
         </Case>
 
-        <Case value={Dispatch.Group.UniquenessProgram}>
-            <Call fn="analysis_tagged/unwrap_uniqueness_program" in={$in} />
+        <Case value={Facade.Request.UniquenessBodyVisit}>
+            <Call module="dispatch_uniqueness_visit" in={$in} />
 
-            <If on={$ctx.unwrap_uniqueness_program.isNotNull}>
-                <Call
-                    module="../uniqueness/program/run"
-                    in={$ctx.unwrap_uniqueness_program}
-                />
-
-                <Call fn="analysis_tagged/wrap_uniqueness_program" />
-
-                <Return value={$ctx.wrap_uniqueness_program} />
-            </If>
+            <Return value={$ctx.dispatch_uniqueness_visit} />
         </Case>
 
-        <Case value={Dispatch.Group.FunctionFacts}>
-            <Call fn="analysis_tagged/unwrap_function_facts" in={$in} />
+        <Case value={Facade.Request.UniquenessVisitReuse}>
+            <Call module="dispatch_uniqueness_visit" in={$in} />
 
-            <If on={$ctx.unwrap_function_facts.isNotNull}>
-                <Call module="../facts/analyze" in={$ctx.unwrap_function_facts} />
-
-                <Call fn="analysis_tagged/wrap_function_facts" />
-
-                <Return value={$ctx.wrap_function_facts} />
-            </If>
+            <Return value={$ctx.dispatch_uniqueness_visit} />
         </Case>
 
-        <Case value={Dispatch.Group.Types}>
+        <Case value={Facade.Request.UniquenessProgram}>
+            <Call module="../uniqueness/program/run" in={$in.UniquenessProgram} />
+
+            <Return value={Result.Response.UniquenessProgram($ctx.run)} />
+        </Case>
+
+        <Case value={Facade.Request.FunctionFacts}>
+            <Call module="../facts/analyze" in={$in.FunctionFacts} />
+
+            <Return value={Result.Response.FunctionFacts($ctx.analyze)} />
+        </Case>
+
+        <Case value={Facade.Request.AbiDefinitions}>
             <Call module="dispatch_types" in={$in} />
 
             <Return value={$ctx.dispatch_types} />
         </Case>
 
-        <Case value={Dispatch.Group.Lowering}>
+        <Case value={Facade.Request.AbiTypeNames}>
+            <Call module="dispatch_types" in={$in} />
+
+            <Return value={$ctx.dispatch_types} />
+        </Case>
+
+        <Case value={Facade.Request.AbiView}>
+            <Call module="dispatch_types" in={$in} />
+
+            <Return value={$ctx.dispatch_types} />
+        </Case>
+
+        <Case value={Facade.Request.InlinePrepare}>
+            <Call module="dispatch_lowering" in={$in} />
+
+            <Return value={$ctx.dispatch_lowering} />
+        </Case>
+
+        <Case value={Facade.Request.InlinePublish}>
+            <Call module="dispatch_lowering" in={$in} />
+
+            <Return value={$ctx.dispatch_lowering} />
+        </Case>
+
+        <Case value={Facade.Request.StableNames}>
+            <Call module="dispatch_lowering" in={$in} />
+
+            <Return value={$ctx.dispatch_lowering} />
+        </Case>
+
+        <Case value={Facade.Request.ReferenceGraph}>
+            <Call module="dispatch_lowering" in={$in} />
+
+            <Return value={$ctx.dispatch_lowering} />
+        </Case>
+
+        <Case value={Facade.Request.ReferenceImports}>
             <Call module="dispatch_lowering" in={$in} />
 
             <Return value={$ctx.dispatch_lowering} />
         </Case>
     </Switch>
-
-    <Call fn="analysis_tagged/empty_response" in={true} />
-
-    <Return value={$ctx.empty_response} />
 </Module>

@@ -4,26 +4,18 @@
 
     <Args in={Facade.Request} out={Result.Response} />
 
-    <Call fn="exec_heavy_tagged/request_op" in={$in} />
+    <Switch on={$in}>
+        <Case value={Facade.Request.LowerParallel}>
+            <Call
+                module="../tasks/parallel/execute/run"
+                in={$in.LowerParallel}
+            />
 
-    <Switch on={$ctx.request_op}>
-        <Case value={Facade.Op.LowerParallel}>
-            <Call fn="exec_heavy_tagged/unwrap_lower_parallel" in={$in} />
+            <Return value={Result.Response.LowerParallel($ctx.run)} />
+        </Case>
 
-            <If on={$ctx.unwrap_lower_parallel.isNotNull}>
-                <Call
-                    module="../tasks/parallel/execute/run"
-                    in={$ctx.unwrap_lower_parallel}
-                />
-
-                <Call fn="exec_heavy_tagged/wrap_lower_parallel" />
-
-                <Return value={$ctx.wrap_lower_parallel} />
-            </If>
+        <Case value={Facade.Request.Empty}>
+            <Return value={Result.Response.Empty} />
         </Case>
     </Switch>
-
-    <Call fn="exec_heavy_tagged/empty_response" in={true} />
-
-    <Return value={$ctx.empty_response} />
 </Module>

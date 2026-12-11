@@ -4,209 +4,109 @@
 
     <Args in={Facade.Request} out={Result.Response} />
 
-    <Call fn="exec_tagged/request_op" in={$in} />
+    <Switch on={$in}>
+        <Case value={Facade.Request.BasisWorkflow}>
+            <Call module="../facts/workflow/basis" in={$in.BasisWorkflow} />
 
-    <Switch on={$ctx.request_op}>
-        <Case value={Facade.Op.BasisWorkflow}>
-            <Call fn="exec_tagged/uniqueness/unwrap_basis_workflow" in={$in} />
-
-            <If on={$ctx.unwrap_basis_workflow.isNotNull}>
-                <Call
-                    module="../facts/workflow/basis"
-                    in={$ctx.unwrap_basis_workflow}
-                />
-
-                <Call fn="exec_tagged/uniqueness/wrap_basis_workflow" />
-
-                <Return value={$ctx.wrap_basis_workflow} />
-            </If>
+            <Return value={Result.Response.BasisWorkflow($ctx.basis)} />
         </Case>
 
-        <Case value={Facade.Op.AnalysisWorkflow}>
-            <Call fn="exec_tagged/uniqueness/unwrap_analysis_workflow" in={$in} />
-
-            <If on={$ctx.unwrap_analysis_workflow.isNotNull}>
-                <Call
-                    module="../facts/workflow/analyze"
-                    in={$ctx.unwrap_analysis_workflow}
-                />
-
-                <Call fn="exec_tagged/uniqueness/wrap_analysis_workflow" />
-
-                <Return value={$ctx.wrap_analysis_workflow} />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.AnalysisReentry}>
-            <Call fn="exec_tagged/uniqueness/unwrap_analysis_reentry" in={$in} />
-
-            <If on={$ctx.unwrap_analysis_reentry.isNotNull}>
-                <Call
-                    module="../facts/workflow/reentry"
-                    in={$ctx.unwrap_analysis_reentry}
-                />
-
-                <Call fn="exec_tagged/uniqueness/wrap_analysis_reentry" />
-
-                <Return value={$ctx.wrap_analysis_reentry} />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.LowerEntryDeclarations}>
+        <Case value={Facade.Request.AnalysisWorkflow}>
             <Call
-                fn="exec_tagged/lower_body/unwrap_lower_entry_declarations"
-                in={$in}
+                module="../facts/workflow/analyze"
+                in={$in.AnalysisWorkflow}
             />
 
-            <If on={$ctx.unwrap_lower_entry_declarations.isNotNull}>
-                <Call
-                    module="../module/workflow/execute/entry"
-                    in={$ctx.unwrap_lower_entry_declarations}
-                />
-
-                <Call
-                    fn="exec_tagged/lower_body/wrap_lower_entry_declarations"
-                />
-
-                <Return value={$ctx.wrap_lower_entry_declarations} />
-            </If>
+            <Return value={Result.Response.AnalysisWorkflow($ctx.analyze)} />
         </Case>
 
-        <Case value={Facade.Op.ExecuteSimd}>
-            <Call fn="exec_tagged/lower_body/unwrap_execute_simd" in={$in} />
+        <Case value={Facade.Request.AnalysisReentry}>
+            <Call module="../facts/workflow/reentry" in={$in.AnalysisReentry} />
 
-            <If on={$ctx.unwrap_execute_simd.isNotNull}>
-                <Call module="../simd/execute/run" in={$ctx.unwrap_execute_simd} />
-
-                <Call fn="exec_tagged/lower_body/wrap_execute_simd" />
-
-                <Return value={$ctx.wrap_execute_simd} />
-            </If>
+            <Return value={Result.Response.AnalysisReentry($ctx.reentry)} />
         </Case>
 
-        <Case value={Facade.Op.LowerModuleSignatures}>
+        <Case value={Facade.Request.LowerEntryDeclarations}>
             <Call
-                fn="exec_tagged/lower_body/unwrap_lower_module_signatures"
-                in={$in}
+                module="../module/workflow/execute/entry"
+                in={$in.LowerEntryDeclarations}
             />
 
-            <If on={$ctx.unwrap_lower_module_signatures.isNotNull}>
-                <Call
-                    module="../module/workflow/execute/signatures"
-                    in={$ctx.unwrap_lower_module_signatures}
-                />
-
-                <Call
-                    fn="exec_tagged/lower_body/wrap_lower_module_signatures"
-                />
-
-                <Return value={$ctx.wrap_lower_module_signatures} />
-            </If>
+            <Return value={Result.Response.LowerEntryDeclarations($ctx.entry)} />
         </Case>
 
-        <Case value={Facade.Op.LowerBuffered}>
-            <Call fn="exec_tagged/lower_body/unwrap_lower_buffered" in={$in} />
+        <Case value={Facade.Request.ExecuteSimd}>
+            <Call module="../simd/execute/run" in={$in.ExecuteSimd} />
 
-            <If on={$ctx.unwrap_lower_buffered.isNotNull}>
-                <Call
-                    module="../expressions/evaluate/buffered"
-                    in={$ctx.unwrap_lower_buffered}
-                />
-
-                <Call fn="exec_tagged/lower_body/wrap_lower_buffered" />
-
-                <Return value={$ctx.wrap_lower_buffered} />
-            </If>
+            <Return value={Result.Response.ExecuteSimd($ctx.run)} />
         </Case>
 
-        <Case value={Facade.Op.LowerFunctionBody}>
+        <Case value={Facade.Request.LowerModuleSignatures}>
             <Call
-                fn="exec_tagged/lower_body/unwrap_lower_function_body"
-                in={$in}
+                module="../module/workflow/execute/signatures"
+                in={$in.LowerModuleSignatures}
             />
 
-            <If on={$ctx.unwrap_lower_function_body.isNotNull}>
-                <Call
-                    module="../functions/body/execute/run"
-                    in={$ctx.unwrap_lower_function_body}
-                />
-
-                <Call fn="exec_tagged/lower_body/wrap_lower_function_body" />
-
-                <Return value={$ctx.wrap_lower_function_body} />
-            </If>
+            <Return
+                value={Result.Response.LowerModuleSignatures($ctx.signatures)}
+            />
         </Case>
 
-        <Case value={Facade.Op.LowerFunctionDeclarations}>
+        <Case value={Facade.Request.LowerBuffered}>
             <Call
-                fn="exec_tagged/lower_body/unwrap_lower_function_declarations"
-                in={$in}
+                module="../expressions/evaluate/buffered"
+                in={$in.LowerBuffered}
             />
 
-            <If on={$ctx.unwrap_lower_function_declarations.isNotNull}>
-                <Call
-                    module="../module/workflow/execute/function_declarations"
-                    in={$ctx.unwrap_lower_function_declarations}
-                />
-
-                <Call
-                    fn="exec_tagged/lower_body/wrap_lower_function_declarations"
-                />
-
-                <Return value={$ctx.wrap_lower_function_declarations} />
-            </If>
+            <Return value={Result.Response.LowerBuffered($ctx.buffered)} />
         </Case>
 
-        <Case value={Facade.Op.SharedState}>
-            <Call fn="exec_tagged/support/unwrap_shared_state" in={$in} />
-
-            <If on={$ctx.unwrap_shared_state.isNotNull}>
-                <Call
-                    module="../types/cache/prepare"
-                    in={$ctx.unwrap_shared_state}
-                />
-
-                <Call fn="exec_tagged/support/wrap_shared_state" />
-
-                <Return value={$ctx.wrap_shared_state} />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.NativeDeclarations}>
-            <Call fn="exec_tagged/support/unwrap_native_declarations" in={$in} />
-
-            <If on={$ctx.unwrap_native_declarations.isNotNull}>
-                <Call
-                    module="../native_namespaces/emit/build"
-                    in={$ctx.unwrap_native_declarations}
-                />
-
-                <Call fn="exec_tagged/support/wrap_native_declarations" />
-
-                <Return value={$ctx.wrap_native_declarations} />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.StateConversionEmit}>
+        <Case value={Facade.Request.LowerFunctionBody}>
             <Call
-                fn="exec_tagged/support/unwrap_state_conversion_emit"
-                in={$in}
+                module="../functions/body/execute/run"
+                in={$in.LowerFunctionBody}
             />
 
-            <If on={$ctx.unwrap_state_conversion_emit.isNotNull}>
-                <Call
-                    module="../state/conversion/emit/run"
-                    in={$ctx.unwrap_state_conversion_emit}
-                />
+            <Return value={Result.Response.LowerFunctionBody($ctx.run)} />
+        </Case>
 
-                <Call fn="exec_tagged/support/wrap_state_conversion_emit" />
+        <Case value={Facade.Request.LowerFunctionDeclarations}>
+            <Call
+                module="../module/workflow/execute/function_declarations"
+                in={$in.LowerFunctionDeclarations}
+            />
 
-                <Return value={$ctx.wrap_state_conversion_emit} />
-            </If>
+            <Return
+                value={Result.Response.LowerFunctionDeclarations(
+                    $ctx.function_declarations
+                )}
+            />
+        </Case>
+
+        <Case value={Facade.Request.SharedState}>
+            <Call module="../types/cache/prepare" in={$in.SharedState} />
+
+            <Return
+                value={Result.Response.SharedState({ value: $ctx.prepare })}
+            />
+        </Case>
+
+        <Case value={Facade.Request.NativeDeclarations}>
+            <Call
+                module="../native_namespaces/emit/build"
+                in={$in.NativeDeclarations}
+            />
+
+            <Return value={Result.Response.NativeDeclarations($ctx.build)} />
+        </Case>
+
+        <Case value={Facade.Request.StateConversionEmit}>
+            <Call
+                module="../state/conversion/emit/run"
+                in={$in.StateConversionEmit}
+            />
+
+            <Return value={Result.Response.StateConversionEmit($ctx.run)} />
         </Case>
     </Switch>
-
-    <Call fn="exec_tagged/empty_response" in={true} />
-
-    <Return value={$ctx.empty_response} />
 </Module>

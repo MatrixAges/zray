@@ -54,7 +54,10 @@ export default function (in: Input): Output {
         const empty_parts: StatementSpan[] = []
 
         const receipt: BorrowedOperand = match {
-            in.receipt.borrowed.isNotNull => in.receipt.borrowed,
+            in.receipt.borrowed.isNotNull => {
+                ...in.receipt.borrowed,
+                parts: copy(in.receipt.borrowed.parts)
+            },
             _ => {
                 root: in.receipt.expression.orZero,
                 parts: empty_parts,

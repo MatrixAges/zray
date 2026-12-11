@@ -4,80 +4,48 @@
 
     <Args in={Facade.Request} out={Result.Response} />
 
-    <Call fn="analysis_tagged/request_op" in={$in} />
+    <Switch on={$in}>
+        <Case value={Facade.Request.InlinePrepare}>
+            <Call module="../inline/prepare" in={$in.InlinePrepare} />
 
-    <Switch on={$ctx.request_op}>
-        <Case value={Facade.Op.InlinePrepare}>
-            <Call fn="analysis_tagged/lowering/unwrap_inline_prepare" in={$in} />
-
-            <If on={$ctx.unwrap_inline_prepare.isNotNull}>
-                <Call module="../inline/prepare" in={$ctx.unwrap_inline_prepare} />
-
-                <Call fn="analysis_tagged/lowering/wrap_inline_prepare" />
-
-                <Return value={$ctx.wrap_inline_prepare} />
-            </If>
+            <Return value={Result.Response.InlinePrepare($ctx.prepare)} />
         </Case>
 
-        <Case value={Facade.Op.InlinePublish}>
-            <Call fn="analysis_tagged/lowering/unwrap_inline_publish" in={$in} />
+        <Case value={Facade.Request.InlinePublish}>
+            <Call
+                module="../inline/publication/run"
+                in={$in.InlinePublish}
+            />
 
-            <If on={$ctx.unwrap_inline_publish.isNotNull}>
-                <Call
-                    module="../inline/publication/run"
-                    in={$ctx.unwrap_inline_publish}
-                />
-
-                <Call fn="analysis_tagged/lowering/wrap_inline_publish" />
-
-                <Return value={$ctx.wrap_inline_publish} />
-            </If>
+            <Return value={Result.Response.InlinePublish($ctx.run)} />
         </Case>
 
-        <Case value={Facade.Op.StableNames}>
-            <Call fn="analysis_tagged/lowering/unwrap_stable_names" in={$in} />
+        <Case value={Facade.Request.StableNames}>
+            <Call module="../names/analyze" in={$in.StableNames} />
 
-            <If on={$ctx.unwrap_stable_names.isNotNull}>
-                <Call module="../names/analyze" in={$ctx.unwrap_stable_names} />
-
-                <Call fn="analysis_tagged/lowering/wrap_stable_names" />
-
-                <Return value={$ctx.wrap_stable_names} />
-            </If>
+            <Return value={Result.Response.StableNames($ctx.analyze)} />
         </Case>
 
-        <Case value={Facade.Op.ReferenceGraph}>
-            <Call fn="analysis_tagged/lowering/unwrap_reference_graph" in={$in} />
+        <Case value={Facade.Request.ReferenceGraph}>
+            <Call
+                module="../references/discover"
+                in={$in.ReferenceGraph}
+            />
 
-            <If on={$ctx.unwrap_reference_graph.isNotNull}>
-                <Call
-                    module="../references/discover"
-                    in={$ctx.unwrap_reference_graph}
-                />
-
-                <Call fn="analysis_tagged/lowering/wrap_reference_graph" />
-
-                <Return value={$ctx.wrap_reference_graph} />
-            </If>
+            <Return value={Result.Response.ReferenceGraph($ctx.discover)} />
         </Case>
 
-        <Case value={Facade.Op.ReferenceImports}>
-            <Call fn="analysis_tagged/lowering/unwrap_reference_imports" in={$in} />
+        <Case value={Facade.Request.ReferenceImports}>
+            <Call
+                module="../references/imports"
+                in={$in.ReferenceImports}
+            />
 
-            <If on={$ctx.unwrap_reference_imports.isNotNull}>
-                <Call
-                    module="../references/imports"
-                    in={$ctx.unwrap_reference_imports}
-                />
-
-                <Call fn="analysis_tagged/lowering/wrap_reference_imports" />
-
-                <Return value={$ctx.wrap_reference_imports} />
-            </If>
+            <Return value={Result.Response.ReferenceImports($ctx.imports)} />
         </Case>
+
+        <Default>
+            <Return value={Result.Response.Empty(false)} />
+        </Default>
     </Switch>
-
-    <Call fn="analysis_tagged/empty_response" in={true} />
-
-    <Return value={$ctx.empty_response} />
 </Module>

@@ -8,15 +8,17 @@ export default function (in: Input): Output {
     const [cursor, operand, prior] = in
     const { bindings } = cursor
 
+    const empty_names: u8[][] = []
+
     return {
         ...cursor,
         bindings: {
-            names: bindings.names.push(operand.name).value,
-            values: bindings.values.push(operand.value).value,
-            references: bindings.references.push(operand.reference).value
+            names: empty_names.concat(bindings.names).value.push(operand.name).value,
+            values: copy(bindings.values).push(operand.value).value,
+            references: copy(bindings.references).push(operand.reference).value
         },
         prior: match {
-            cursor.observe => cursor.prior.push(prior).value,
+            cursor.observe => copy(cursor.prior).push(prior).value,
             _ => cursor.prior
         },
         row: cursor.row + 1,

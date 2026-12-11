@@ -6,7 +6,7 @@ export type Input = [Output, ElementStatements, StatementSpan]
 export default function (in: Input): Output {
     const [cursor, element, operand_span] = in
 
-    const spans = cursor.spans.concat([
+    const spans = copy(cursor.spans).concat([
         operand_span,
         element.binding,
         element.body
@@ -15,7 +15,7 @@ export default function (in: Input): Output {
     return {
         ...cursor,
         index: cursor.index + 1,
-        values: cursor.values.push(element.root).value,
+        values: copy(cursor.values).push(element.root).value,
         spans
     }
 }

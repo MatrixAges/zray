@@ -57,7 +57,7 @@ export default function (in: Input): Output {
     if (route == Route.Direct) {
         return {
             ...prior,
-            values: prior.values.push(value).value
+            values: copy(prior.values).push(value).value
         }
     }
 
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
 
         return {
             ...prior,
-            values: prior.values.push(borrowed).value
+            values: copy(prior.values).push(borrowed).value
         }
     }
 
@@ -94,9 +94,10 @@ export default function (in: Input): Output {
     )
 
     return {
-        values: prior.values.push(pointer.root).value,
+        values: copy(prior.values).push(pointer.root).value,
         spans:
-            prior.spans.push(bound.span).value.concat(pointer.parts).value.push(
+            copy(prior.spans).push(bound.span).value.concat(pointer.parts).value
+            .push(
                 pointer.last
             ).value
     }

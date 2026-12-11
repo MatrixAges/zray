@@ -4,71 +4,42 @@
 
     <Args in={Facade.Request} out={Result.Response} />
 
-    <Call fn="analysis_tagged/request_op" in={$in} />
-
-    <Switch on={$ctx.request_op}>
-        <Case value={Facade.Op.UniquenessPrepareProgram}>
+    <Switch on={$in}>
+        <Case value={Facade.Request.UniquenessPrepareProgram}>
             <Call
-                fn="analysis_tagged/uniqueness_visit/unwrap_uniqueness_prepare_program"
-                in={$in}
+                module="../uniqueness/program/prepare"
+                in={$in.UniquenessPrepareProgram}
             />
 
-            <If on={$ctx.unwrap_uniqueness_prepare_program.isNotNull}>
-                <Call
-                    module="../uniqueness/program/prepare"
-                    in={$ctx.unwrap_uniqueness_prepare_program}
-                />
-
-                <Call
-                    fn="analysis_tagged/uniqueness_visit/wrap_uniqueness_prepare_program"
-                />
-
-                <Return value={$ctx.wrap_uniqueness_prepare_program} />
-            </If>
+            <Return
+                value={Result.Response.UniquenessPrepareProgram($ctx.prepare)}
+            />
         </Case>
 
-        <Case value={Facade.Op.UniquenessBodyVisit}>
+        <Case value={Facade.Request.UniquenessBodyVisit}>
             <Call
-                fn="analysis_tagged/uniqueness_visit/unwrap_uniqueness_body_visit"
-                in={$in}
+                module="../uniqueness/program/visit/body"
+                in={$in.UniquenessBodyVisit}
             />
 
-            <If on={$ctx.unwrap_uniqueness_body_visit.isNotNull}>
-                <Call
-                    module="../uniqueness/program/visit/body"
-                    in={$ctx.unwrap_uniqueness_body_visit}
-                />
-
-                <Call
-                    fn="analysis_tagged/uniqueness_visit/wrap_uniqueness_body_visit"
-                />
-
-                <Return value={$ctx.wrap_uniqueness_body_visit} />
-            </If>
+            <Return value={Result.Response.UniquenessBodyVisit($ctx.body)} />
         </Case>
 
-        <Case value={Facade.Op.UniquenessVisitReuse}>
+        <Case value={Facade.Request.UniquenessVisitReuse}>
             <Call
-                fn="analysis_tagged/uniqueness_visit/unwrap_uniqueness_visit_reuse"
-                in={$in}
+                module="../uniqueness/program/visit/reuse"
+                in={$in.UniquenessVisitReuse}
             />
 
-            <If on={$ctx.unwrap_uniqueness_visit_reuse.isNotNull}>
-                <Call
-                    module="../uniqueness/program/visit/reuse"
-                    in={$ctx.unwrap_uniqueness_visit_reuse}
-                />
-
-                <Call
-                    fn="analysis_tagged/uniqueness_visit/wrap_uniqueness_visit_reuse"
-                />
-
-                <Return value={$ctx.wrap_uniqueness_visit_reuse} />
-            </If>
+            <Return
+                value={Result.Response.UniquenessVisitReuse({
+                    value: $ctx.reuse
+                })}
+            />
         </Case>
+
+        <Default>
+            <Return value={Result.Response.Empty(false)} />
+        </Default>
     </Switch>
-
-    <Call fn="analysis_tagged/empty_response" in={true} />
-
-    <Return value={$ctx.empty_response} />
 </Module>

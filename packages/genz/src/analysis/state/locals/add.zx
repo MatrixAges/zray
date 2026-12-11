@@ -18,7 +18,11 @@ export default function (in: Input): Output {
     }
 
     return insert({
-        index: in.index,
+        index: {
+            count: in.index.count,
+            keys: copy(in.index.keys),
+            buckets: copy(in.index.buckets)
+        },
         key: in.symbol
     })
 }

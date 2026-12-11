@@ -3,152 +3,76 @@
 
     <Args in={Facade.Request} out={Facade.Response} />
 
-    <Call fn="emit_tagged/request_op" in={$in} />
+    <Switch on={$in}>
+        <Case value={Facade.Request.NodePayloadImport}>
+            <Call
+                module="../node_headers/payload/validated"
+                in={$in.NodePayloadImport}
+            />
 
-    <Switch on={$ctx.request_op}>
-        <Case value={Facade.Op.NodePayloadImport}>
-            <Call fn="emit_tagged/unwrap_node_payload_import" in={$in} />
-
-            <If on={$ctx.unwrap_node_payload_import.isNotNull}>
-                <Call
-                    module="../node_headers/payload/validated"
-                    in={$ctx.unwrap_node_payload_import}
-                />
-
-                <Call fn="emit_tagged/wrap_node_payload_import" />
-
-                <Return value={$ctx.wrap_node_payload_import} />
-            </If>
+            <Return value={Facade.Response.NodePayloadImport($ctx.validated)} />
         </Case>
 
-        <Case value={Facade.Op.NodePlainAppend}>
-            <Call fn="emit_tagged/unwrap_node_plain_append" in={$in} />
+        <Case value={Facade.Request.NodePlainAppend}>
+            <Call
+                module="../node_headers/plain/append"
+                in={$in.NodePlainAppend}
+            />
 
-            <If on={$ctx.unwrap_node_plain_append.isNotNull}>
-                <Call
-                    module="../node_headers/plain/append"
-                    in={$ctx.unwrap_node_plain_append}
-                />
-
-                <Call fn="emit_tagged/wrap_node_plain_append" />
-
-                <Return value={$ctx.wrap_node_plain_append} />
-            </If>
+            <Return value={Facade.Response.NodePlainAppend($ctx.append)} />
         </Case>
 
-        <Case value={Facade.Op.GatewayHost}>
-            <Call fn="emit_tagged/unwrap_gateway_host" in={$in} />
+        <Case value={Facade.Request.GatewayHost}>
+            <Call module="../gateway/host/build" in={$in.GatewayHost} />
 
-            <If on={$ctx.unwrap_gateway_host.isNotNull}>
-                <Call
-                    module="../gateway/host/build"
-                    in={$ctx.unwrap_gateway_host}
-                />
-
-                <Call fn="emit_tagged/wrap_gateway_host" />
-
-                <Return value={$ctx.wrap_gateway_host} />
-            </If>
+            <Return
+                value={Facade.Response.GatewayHost({ value: $ctx.build })}
+            />
         </Case>
 
-        <Case value={Facade.Op.LibraryBuild}>
-            <Call fn="emit_tagged/unwrap_library_build" in={$in} />
+        <Case value={Facade.Request.LibraryBuild}>
+            <Call module="../host/library/build" in={$in.LibraryBuild} />
 
-            <If on={$ctx.unwrap_library_build.isNotNull}>
-                <Call
-                    module="../host/library/build"
-                    in={$ctx.unwrap_library_build}
-                />
-
-                <Call fn="emit_tagged/wrap_library_build" />
-
-                <Return value={$ctx.wrap_library_build} />
-            </If>
+            <Return value={Facade.Response.LibraryBuild($ctx.build)} />
         </Case>
 
-        <Case value={Facade.Op.CliHost}>
-            <Call fn="emit_tagged/unwrap_cli_host" in={$in} />
+        <Case value={Facade.Request.CliHost}>
+            <Call module="../host/cli/build" in={$in.CliHost} />
 
-            <If on={$ctx.unwrap_cli_host.isNotNull}>
-                <Call module="../host/cli/build" in={$ctx.unwrap_cli_host} />
-
-                <Call fn="emit_tagged/wrap_cli_host" />
-
-                <Return value={$ctx.wrap_cli_host} />
-            </If>
+            <Return value={Facade.Response.CliHost({ value: $ctx.build })} />
         </Case>
 
-        <Case value={Facade.Op.NodeNapi}>
-            <Call fn="emit_tagged/unwrap_node_napi" in={$in} />
+        <Case value={Facade.Request.NodeNapi}>
+            <Call module="../host/node/napi/module/render" in={$in.NodeNapi} />
 
-            <If on={$ctx.unwrap_node_napi.isNotNull}>
-                <Call
-                    module="../host/node/napi/module/render"
-                    in={$ctx.unwrap_node_napi}
-                />
-
-                <Call fn="emit_tagged/wrap_node_napi" />
-
-                <Return value={$ctx.wrap_node_napi} />
-            </If>
+            <Return value={Facade.Response.NodeNapi($ctx.render)} />
         </Case>
 
-        <Case value={Facade.Op.NodeHost}>
-            <Call fn="emit_tagged/unwrap_node_host" in={$in} />
+        <Case value={Facade.Request.NodeHost}>
+            <Call module="../host/node/render" in={$in.NodeHost} />
 
-            <If on={$ctx.unwrap_node_host.isNotNull}>
-                <Call module="../host/node/render" in={$ctx.unwrap_node_host} />
-
-                <Call fn="emit_tagged/wrap_node_host" />
-
-                <Return value={$ctx.wrap_node_host} />
-            </If>
+            <Return value={Facade.Response.NodeHost({ value: $ctx.render })} />
         </Case>
 
-        <Case value={Facade.Op.WasmHost}>
-            <Call fn="emit_tagged/unwrap_wasm_host" in={$in} />
+        <Case value={Facade.Request.WasmHost}>
+            <Call module="../host/wasm/build" in={$in.WasmHost} />
 
-            <If on={$ctx.unwrap_wasm_host.isNotNull}>
-                <Call module="../host/wasm/build" in={$ctx.unwrap_wasm_host} />
-
-                <Call fn="emit_tagged/wrap_wasm_host" />
-
-                <Return value={$ctx.wrap_wasm_host} />
-            </If>
+            <Return value={Facade.Response.WasmHost({ value: $ctx.build })} />
         </Case>
 
-        <Case value={Facade.Op.NodeBlockCollect}>
-            <Call fn="emit_tagged/unwrap_node_block_collect" in={$in} />
+        <Case value={Facade.Request.NodeBlockCollect}>
+            <Call
+                module="../node_headers/block/collect/run"
+                in={$in.NodeBlockCollect}
+            />
 
-            <If on={$ctx.unwrap_node_block_collect.isNotNull}>
-                <Call
-                    module="../node_headers/block/collect/run"
-                    in={$ctx.unwrap_node_block_collect}
-                />
-
-                <Call fn="emit_tagged/wrap_node_block_collect" />
-
-                <Return value={$ctx.wrap_node_block_collect} />
-            </If>
+            <Return value={Facade.Response.NodeBlockCollect($ctx.run)} />
         </Case>
 
-        <Case value={Facade.Op.PartitionGroups}>
-            <Call fn="emit_tagged/unwrap_partition_groups" in={$in} />
+        <Case value={Facade.Request.PartitionGroups}>
+            <Call module="../partition/plan" in={$in.PartitionGroups} />
 
-            <If on={$ctx.unwrap_partition_groups.isNotNull}>
-                <Call
-                    module="../partition/plan"
-                    in={$ctx.unwrap_partition_groups}
-                />
-
-                <Call fn="emit_tagged/wrap_partition_groups" />
-
-                <Return value={$ctx.wrap_partition_groups} />
-            </If>
+            <Return value={Facade.Response.PartitionGroups($ctx.plan)} />
         </Case>
     </Switch>
-
-    <Call fn="emit_tagged/empty_response" in={true} />
-
-    <Return value={$ctx.empty_response} />
 </Module>

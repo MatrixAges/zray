@@ -4,53 +4,29 @@
 
     <Args in={Facade.Request} out={Result.Response} />
 
-    <Call fn="analysis_tagged/request_op" in={$in} />
+    <Switch on={$in}>
+        <Case value={Facade.Request.AbiDefinitions}>
+            <Call module="../types/definitions/build" in={$in.AbiDefinitions} />
 
-    <Switch on={$ctx.request_op}>
-        <Case value={Facade.Op.AbiDefinitions}>
-            <Call fn="analysis_tagged/types/unwrap_abi_definitions" in={$in} />
-
-            <If on={$ctx.unwrap_abi_definitions.isNotNull}>
-                <Call
-                    module="../types/definitions/build"
-                    in={$ctx.unwrap_abi_definitions}
-                />
-
-                <Call fn="analysis_tagged/types/wrap_abi_definitions" />
-
-                <Return value={$ctx.wrap_abi_definitions} />
-            </If>
+            <Return
+                value={Result.Response.AbiDefinitions({ value: $ctx.build })}
+            />
         </Case>
 
-        <Case value={Facade.Op.AbiTypeNames}>
-            <Call fn="analysis_tagged/types/unwrap_abi_type_names" in={$in} />
+        <Case value={Facade.Request.AbiTypeNames}>
+            <Call module="../abi/names/build" in={$in.AbiTypeNames} />
 
-            <If on={$ctx.unwrap_abi_type_names.isNotNull}>
-                <Call
-                    module="../abi/names/build"
-                    in={$ctx.unwrap_abi_type_names}
-                />
-
-                <Call fn="analysis_tagged/types/wrap_abi_type_names" />
-
-                <Return value={$ctx.wrap_abi_type_names} />
-            </If>
+            <Return value={Result.Response.AbiTypeNames($ctx.build)} />
         </Case>
 
-        <Case value={Facade.Op.AbiView}>
-            <Call fn="analysis_tagged/types/unwrap_abi_view" in={$in} />
+        <Case value={Facade.Request.AbiView}>
+            <Call module="../abi/view/build" in={$in.AbiView} />
 
-            <If on={$ctx.unwrap_abi_view.isNotNull}>
-                <Call module="../abi/view/build" in={$ctx.unwrap_abi_view} />
-
-                <Call fn="analysis_tagged/types/wrap_abi_view" />
-
-                <Return value={$ctx.wrap_abi_view} />
-            </If>
+            <Return value={Result.Response.AbiView($ctx.build)} />
         </Case>
+
+        <Default>
+            <Return value={Result.Response.Empty(false)} />
+        </Default>
     </Switch>
-
-    <Call fn="analysis_tagged/empty_response" in={true} />
-
-    <Return value={$ctx.empty_response} />
 </Module>
