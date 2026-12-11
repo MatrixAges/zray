@@ -82,8 +82,8 @@ export default function (in: Input): Output {
                 } else {
                     const tail = integers.widen(state.tails[first])
 
-                    state.next = state.next.splice(tail, 1, [position])[0]
-                    state.tails = state.tails.splice(first, 1, [position])[0]
+                    state.next = state.next.with(tail, position)
+                    state.tails = state.tails.with(first, position)
                 }
             }
 

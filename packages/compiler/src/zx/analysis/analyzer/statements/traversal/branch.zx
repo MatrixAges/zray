@@ -48,11 +48,11 @@ export default function (in: Input): Output {
             block: statement.second
         })
 
-        const branches = body.branches.splice(position, 1, [{
+        const branches = body.branches.with(position, {
             ...frame,
             condition: body.expression.value,
             mark: before
-        }])[0]
+        })
 
         return {
             ...body,
@@ -93,10 +93,10 @@ export default function (in: Input): Output {
             refinement: refinement
         }
 
-        const branches = body.branches.splice(position, 1, [{
+        const branches = body.branches.with(position, {
             ...frame,
             yes: body.value
-        }])[0]
+        })
 
         const actions = body.actions.push(Action.No)[0]
 

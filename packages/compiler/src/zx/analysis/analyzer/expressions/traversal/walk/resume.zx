@@ -47,12 +47,12 @@ export default function (in: Input): Output {
             phase: Phase.Evaluate,
             frames: {
                 ...in.frames,
-                walks: in.frames.walks.splice(position, 1, [{
+                walks: in.frames.walks.with(position, {
                     ...frame,
                     stage: WalkStage.Node,
                     state_expr: in.value,
                     state_type: type_id
-                }])[0],
+                }),
                 actions: in.frames.actions.push(Action.Walk)[0]
             }
         }
@@ -83,12 +83,12 @@ export default function (in: Input): Output {
             phase: Phase.Evaluate,
             frames: {
                 ...in.frames,
-                walks: in.frames.walks.splice(position, 1, [{
+                walks: in.frames.walks.with(position, {
                     ...frame,
                     stage: WalkStage.Context,
                     node_expr: in.value,
                     node_type: type_id
-                }])[0],
+                }),
                 actions: in.frames.actions.push(Action.Walk)[0]
             }
         }
@@ -119,12 +119,12 @@ export default function (in: Input): Output {
             phase: Phase.Evaluate,
             frames: {
                 ...in.frames,
-                walks: in.frames.walks.splice(position, 1, [{
+                walks: in.frames.walks.with(position, {
                     ...frame,
                     stage: WalkStage.Local,
                     context_expr: in.value,
                     context_type: type_id
-                }])[0],
+                }),
                 actions: in.frames.actions.push(Action.Walk)[0]
             }
         }
@@ -152,12 +152,12 @@ export default function (in: Input): Output {
             ...in,
             frames: {
                 ...in.frames,
-                walks: in.frames.walks.splice(position, 1, [{
+                walks: in.frames.walks.with(position, {
                     ...frame,
                     stage: WalkStage.Limit,
                     local_expr: in.value,
                     local_type: type_id
-                }])[0]
+                })
             }
         }
 
@@ -201,10 +201,10 @@ export default function (in: Input): Output {
         ...in,
         frames: {
             ...in.frames,
-            walks: in.frames.walks.splice(position, 1, [{
+            walks: in.frames.walks.with(position, {
                 ...frame,
                 limit_expr: in.value
-            }])[0]
+            })
         }
     })
 }

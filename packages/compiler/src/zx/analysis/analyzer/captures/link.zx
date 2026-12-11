@@ -26,14 +26,10 @@ export default function (in: Input): Output {
             first:
                 match {
                     previous ==
-                        null => in.captures.frames.first.splice(
-                            frame,
-                            1,
-                            [link]
-                        )[0],
+                        null => in.captures.frames.first.with(frame, link),
                     _ => in.captures.frames.first
                 },
-            last: in.captures.frames.last.splice(frame, 1, [link])[0]
+            last: in.captures.frames.last.with(frame, link)
         },
         bindings: {
             sources: in.captures.bindings.sources.push(in.source)[0],
@@ -42,11 +38,7 @@ export default function (in: Input): Output {
             next:
                 match {
                     previous !=
-                        null => next.splice(
-                            integers.widen(previous),
-                            1,
-                            [link]
-                        )[0],
+                        null => next.with(integers.widen(previous), link),
                     _ => next
                 }
         }

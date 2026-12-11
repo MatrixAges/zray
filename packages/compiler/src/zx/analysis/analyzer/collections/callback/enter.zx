@@ -102,13 +102,9 @@ export default function (in: Input): Output {
                 }
 
                 current.state.local.symbols.ownership =
-                    current.state.local.symbols.ownership.splice(
-                        integers.widen(
-                            binding.id
-                        ),
-                        1,
-                        [ownership]
-                    )[0]
+                    current.state.local.symbols.ownership.with(integers.widen(
+                        binding.id
+                    ), ownership)
                 current.parameters = current.parameters.push(binding.id)[0]
             }
 

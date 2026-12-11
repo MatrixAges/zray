@@ -51,11 +51,11 @@ export default function (in: Input): Output {
             expected: null
         })
 
-        const branches = work.frames.branches.splice(position, 1, [{
+        const branches = work.frames.branches.with(position, {
             ...frame,
             condition: work.value,
             mark: before
-        }])[0]
+        })
 
         return {
             ...work,
@@ -99,10 +99,10 @@ export default function (in: Input): Output {
             }
         }
 
-        const branches = work.frames.branches.splice(position, 1, [{
+        const branches = work.frames.branches.with(position, {
             ...frame,
             yes: work.value
-        }])[0]
+        })
 
         const frames = {
             ...work.frames,

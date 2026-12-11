@@ -77,10 +77,10 @@ export default function (in: Input): Output {
                     ...body.expression,
                     state: folded.state
                 },
-                selections: body.selections.splice(position, 1, [{
+                selections: body.selections.with(position, {
                     ...frame,
                     pending_lo: folded.value
-                }])[0]
+                })
             },
             node: val_node.second,
             expected,
@@ -153,14 +153,14 @@ export default function (in: Input): Output {
     const lo_opt: u32? = frame.pending_lo
     const hi_opt: u32? = folded.value
 
-    const selections = body.selections.splice(position, 1, [{
+    const selections = body.selections.with(position, {
         ...frame,
         has_range: true,
         values: frame.values.push(lo_opt)[0],
         range_lo: frame.range_lo.push(lo_opt)[0],
         range_hi: frame.range_hi.push(hi_opt)[0],
         intervals: checked.intervals
-    }])[0]
+    })
 
     return {
         ...body,

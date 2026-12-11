@@ -55,10 +55,10 @@ export default function (in: Input): Output {
             ...work,
             scopes: {
                 ...work.scopes,
-                frames: work.scopes.frames.splice(position, 1, [{
+                frames: work.scopes.frames.with(position, {
                     ...frame,
                     result: work.value
-                }])[0]
+                })
             },
             phase: Phase.ScopeNext
         }

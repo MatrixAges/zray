@@ -68,12 +68,12 @@ export default function (in: Input): Output {
             phase: Phase.Evaluate,
             context: {
                 ...work.context,
-                pipelines: work.context.pipelines.splice(index, 1, [{
+                pipelines: work.context.pipelines.with(index, {
                     ...frame,
                     input: work.value,
                     symbol: binding.symbol,
                     active: true
-                }])[0]
+                })
             },
             frames: {
                 ...work.frames,

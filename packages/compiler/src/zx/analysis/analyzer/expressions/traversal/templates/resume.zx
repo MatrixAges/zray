@@ -38,11 +38,11 @@ export default function (in: Input): Output {
         }
     }
 
-    const templates = in.frames.templates.splice(position, 1, [{
+    const templates = in.frames.templates.with(position, {
         ...frame,
         index: frame.index + 1,
         values: frame.values.push(in.value)[0]
-    }])[0]
+    })
 
     return next({
         ...in,

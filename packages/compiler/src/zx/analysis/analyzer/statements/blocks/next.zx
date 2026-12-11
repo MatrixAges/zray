@@ -56,10 +56,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const frames = in.blocks.frames.splice(index, 1, [{
+    const frames = in.blocks.frames.with(index, {
         ...frame,
         next: frame.next + 1
-    }])[0]
+    })
 
     return {
         blocks: {

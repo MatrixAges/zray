@@ -35,12 +35,12 @@ export default function (in: Input): Output {
         }
     }
 
-    const transforms = in.frames.transforms.splice(position, 1, [{
+    const transforms = in.frames.transforms.with(position, {
         ...frame,
         capture_frame: entered.frame,
         parameters: entered.parameters,
         result_type: selected.result
-    }])[0]
+    })
 
     return {
         ...in,

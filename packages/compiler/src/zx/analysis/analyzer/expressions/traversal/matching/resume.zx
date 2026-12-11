@@ -104,14 +104,14 @@ export default function (in: Input): Output {
             frames: {
                 ...work.frames,
                 actions: work.frames.actions.push(Action.MatchResult)[0],
-                selections: work.frames.selections.splice(position, 1, [{
+                selections: work.frames.selections.with(position, {
                     ...frame,
                     conditions: frame.conditions.push(checked.value)[0],
                     range_lo: frame.range_lo.push(no_opt)[0],
                     range_hi: frame.range_hi.push(no_opt)[0],
                     intervals: checked.intervals,
                     branch_mark: before
-                }])[0]
+                })
             }
         }
     }
@@ -135,12 +135,12 @@ export default function (in: Input): Output {
             _ => restored
         }
 
-        const selections = work.frames.selections.splice(position, 1, [{
+        const selections = work.frames.selections.with(position, {
             ...frame,
             expected: type_id,
             index: frame.index + 1,
             results: frame.results.push(work.value)[0]
-        }])[0]
+        })
 
         const active = match {
             frame.is_union =>

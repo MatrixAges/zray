@@ -17,12 +17,12 @@ export default function (in: Input): Output {
             in.value
         )]
 
-    const sequences = in.frames.sequences.splice(position, 1, [{
+    const sequences = in.frames.sequences.with(position, {
         ...frame,
         element: element,
         index: frame.index + 1,
         values: frame.values.push(in.value)[0]
-    }])[0]
+    })
 
     return next({
         ...in,

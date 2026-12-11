@@ -143,7 +143,7 @@ flowchart TD
 - [ ] **低垂果实清理（[方案](zx_low_hanging_cleanup_plan.md)；不需要新 `stage0`，可在任意两波之间插入；与 P0 / ABI / 性能波分离）**
     - [ ] 内容完全相同的重复文件清零（25 组 / 26 个，刻意保留项标注）
     - [ ] 无意义转换清理（`integers.narrow(0)` 等字面量转换、窄宽来回转换）
-    - [ ] 用已有的 `.with(i, v)` 替换 `splice(i, 1, [v])[0]` 单元素替换
+    - [x] 用已有的 `.with(i, v)` 替换 `splice(i, 1, [v])[0]` 单元素替换
     - [ ] `std:bytes` 新增 `readU16` 与原生端序读取，改写 6 个列/行读取热点，去掉运行时 `os.endianness() == "LE"` 字符串比较
     - [ ] 内建 `Map`/`Set` 替换手写线性探测哈希表：`hardware/construction/dag` 与 `pkgs/workspace/edges` 试点无回退
     - [ ] 其余模块私有探测表替换完成（保留 `core` 共享驻留池；热路径保留项写明理由）
@@ -170,7 +170,7 @@ flowchart TD
     - [ ] S4：在现有三纪元回收（`promote_T` / `evacuate_T`，Carbon S3-A1 已实现）基础上增强：按 slice 独立记账与疏散、可选暂存区整块收编；位置局部状态 `useState(initial)` / `useReducer` / `useMemo`（身份 = RX `<Call>` 位置 + hook 序号，`{ key, capacity }` 基于内建 `Map` 的 LRU）；10⁶ 次更新 RSS 平台测试不高于现有 promote 路径
     - [ ] S5：保留现有无锁快照读，`Parallel` 由“一律禁止 setter”改为按 effect 行判定冲突；flat combining 仅在基准有收益时启用；`createListener` / `useEffect`（提交后执行，编译期检测监听环）/ `Emit` 订阅调度；Gateway `useRequest` / `useSignal` / `useDeadline`；线程数超过 `MAX_READER_SLOTS = 128` 时报错；HTTP Gateway 多线程基准
     - [ ] S6：一次性迁移存量 47 个 `.store.rx`（cli 29 / pkgs 1 / test 17）与全部 `$store` / `setter`，删除旧 Store 语法；同步修订 AGENTS.md 红线、`audit_wave.py` / `check_repo_rules.py` 门禁（`.state.zx` 计入原 `.store.rx` 防退化项）、`rx_design_doc.md`、`zx_design_doc.md`、`rules/RX开发约定.md`、`packages/skills/rx/编码约定.md`，归档 `2026-10-05/Store设计.md`；Tier 2 全量验收一次
-- [ ] **ZX 管道表达式 lint 推广与基于管道的存量改写（[方案](zx_pipeline_lint_plan.md)；不需要新 `stage0`，可在任意两波之间插入；与 P0 / ABI / 性能波分离；P0 是形式化证明 V3 的前置）**
+- [ ] **ZX 管道表达式 lint 推广与基于管道的存量改写（[方案](zx_pipeline_lint_plan.md)；不需要新 `stage0`，可在任意两波之间插入；与 P0 / ABI / 性能波分离）**
     - [x] 取消管道 30 列限制，每步宽度按常规 90 列换行（`rules/代码规范.md` + `packages/lint/src/condition/check.zx` 删除 `wide_pipeline`；“至少 3 步”“每步单行”保留）
     - [ ] P0：`packages/test` 管道回归套件（运行时 / 求值顺序 / 错误传播 / 元组 Input / `_` 作用域反例 / `zxc fmt` 幂等 / 现有三条 lint / 所有权与零复制 / 管道版与具名 `const` 版生成 Zig 等价）
     - [ ] P1：`packages/lint/src/semantic/pipeline/` 实现 `prefer-pipeline-nested-call`、`prefer-pipeline-const-chain`、`pipeline-redundant-stage`（warning，全仓零误报）
@@ -181,18 +181,6 @@ flowchart TD
     - [ ] P3-4：`cli` + `pkgs` 基于管道改写
     - [ ] P3-5：`test` 自有源码基于管道改写（不改任何断言）
     - [ ] P3-6：同步修订 `rules/代码规范.md` pipeline 条款（推荐场景与反规则）与 `packages/skills/rx/编码约定.md` 示例（换成 ≥ 3 步合规示例）
-- [ ] **ZX 形式化证明 zray Proof（[方案](zx_formal_verification_plan.md)；求解器只用 Z3；前置：`todos_diagnosis.md` 全部完成；每阶段独立功能波、先 1–2 模块试点；新语法在对应新 `stage0` 晋升前自举源码严禁使用；V9 依赖 State 与 Hooks S1）**
-    - [ ] V0：证明义务语料、证明缓存 / 信任账本格式、`zxc verify` 与 `zxc build` 分工兼容性确认（方案 §10.3）
-    - [ ] V1：默认 Silver 安全义务（含列表下标与长度）、`loop` 终止度量推断、平凡消解与化简前处理 + 按理论选择 Z3 tactic、文本版 `--explain`
-    - [ ] V2：契约调用纯函数、`transparent`、`where` 精化类型、`invariant` / `decreases` 语法
-    - [ ] V3：`law` / `law rewrite`、定律证明体（`match` + 事实语句 + 管道推导链，不引入 `proof` / `by`）、接口定律、property 预检
-    - [ ] V4：`cost(O(...))` 复杂度推断与检查、隐性 O(n²) 等性能隐患告警
-    - [ ] V5：内存精确上限 `memory(peak / alloc / retained)` + `copies`（资源语义表、AARA + LP 推断、分配点翻译检查、计数分配器动态校验、整程序 RSS 对账）
-    - [ ] V6：RX `<Assert>` / `<Assume>` / `<Loop invariant>`、事实流可视化、`--emit-tests`（先修订 RX 逻辑属性例外规则）
-    - [ ] V7：`refines` 规格 / 快实现、`law rewrite` 进入优化器（仅平凡消解或人工确认定律的结论）
-    - [ ] V8：Z3 证书选型 + ZX 小内核复核 + 证书事实驱动去检查优化
-    - [ ] V9：State 不变式归纳证明、`--explore` 有界探索、State 内存契约
-    - [ ] V10：zxc 自证（各包 Silver → Gold、逐函数翻译验证试点）
 
 ---
 

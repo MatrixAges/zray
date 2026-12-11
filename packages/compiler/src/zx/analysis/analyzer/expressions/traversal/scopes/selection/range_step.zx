@@ -72,10 +72,10 @@ export default function (in: Input): Output {
             frames: {
                 ...work.frames,
                 actions: work.frames.actions.push(Action.StateRangeHi)[0],
-                switches: work.frames.switches.splice(position, 1, [{
+                switches: work.frames.switches.with(position, {
                     ...frame,
                     pending_lo: folded.value
-                }])[0]
+                })
             }
         }
     }
@@ -142,14 +142,14 @@ export default function (in: Input): Output {
     const lo_opt: u32? = frame.pending_lo
     const hi_opt: u32? = folded.value
 
-    const switches = work.frames.switches.splice(position, 1, [{
+    const switches = work.frames.switches.with(position, {
         ...frame,
         has_range: true,
         conditions: frame.conditions.push(frame.pending_lo)[0],
         range_lo: frame.range_lo.push(lo_opt)[0],
         range_hi: frame.range_hi.push(hi_opt)[0],
         intervals: checked.intervals
-    }])[0]
+    })
 
     return {
         ...work,

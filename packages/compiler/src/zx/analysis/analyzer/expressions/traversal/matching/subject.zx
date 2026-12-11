@@ -77,12 +77,12 @@ export default function (in: Input): Output {
         ...work,
         frames: {
             ...work.frames,
-            selections: work.frames.selections.splice(position, 1, [{
+            selections: work.frames.selections.with(position, {
                 ...frame,
                 subject: work.value,
                 subject_type: in.type_id,
                 is_union
-            }])[0]
+            })
         }
     })
 }

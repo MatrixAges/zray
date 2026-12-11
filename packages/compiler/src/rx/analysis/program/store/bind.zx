@@ -49,9 +49,9 @@ export default function (in: Input): Output {
                 state.compatible = false
             } else {
                 state.readable =
-                    state.readable.splice(row, 1, [resolved.readable])[0]
+                    state.readable.with(row, resolved.readable)
                 state.writable =
-                    state.writable.splice(row, 1, [resolved.writable])[0]
+                    state.writable.with(row, resolved.writable)
                 state.mapping = state.mapping.push(integers.narrow(row))[0]
             }
 

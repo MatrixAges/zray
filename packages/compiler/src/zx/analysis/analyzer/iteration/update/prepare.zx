@@ -100,11 +100,11 @@ export default function (in: Input): Output {
                     })
 
                     current.state.local.expressions = value.table
-                    current.places = current.places.splice(position, 1, [{
+                    current.places = current.places.with(position, {
                         value: value.id,
                         kind,
                         index: saved.value
-                    }])[0]
+                    })
                 }
             } else if (
                 kind == ExpressionKind.Field ||
@@ -121,11 +121,11 @@ export default function (in: Input): Output {
                 })
 
                 current.state.local.expressions = value.table
-                current.places = current.places.splice(position, 1, [{
+                current.places = current.places.with(position, {
                     value: value.id,
                     kind,
                     index
-                }])[0]
+                })
             }
 
             if (frame.read_value && current.state.diagnostic.message == "") {
@@ -139,10 +139,10 @@ export default function (in: Input): Output {
                 current.scopes = saved.scopes
                 current.state.local = saved.local
                 current.state.diagnostic = saved.diagnostic
-                current.places = current.places.splice(position, 1, [{
+                current.places = current.places.with(position, {
                     ...place,
                     value: saved.value
-                }])[0]
+                })
             }
         }
     })

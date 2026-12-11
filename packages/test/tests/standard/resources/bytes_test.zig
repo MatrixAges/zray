@@ -35,6 +35,23 @@ test "bytes.readU32Le and readU64Le handle boundaries and little-endian decoding
     try std.testing.expectError(error.IndexOutOfBounds, bytes.readU64Le(&raw, 2));
 }
 
+test "bytes.readU16, readU16Le, and readU*Native handle endianness and boundaries" {
+    const raw = [_]u8{ 0x78, 0x56, 0x34, 0x12, 0xef, 0xcd, 0xab, 0x90, 0x01 };
+    const native = @import("builtin").target.cpu.arch.endian();
+
+    try std.testing.expectEqual(@as(u16, 0x5678), try bytes.readU16(&raw, 0, true));
+    try std.testing.expectEqual(@as(u16, 0x7856), try bytes.readU16(&raw, 0, false));
+    try std.testing.expectEqual(@as(u16, 0x5678), try bytes.readU16Le(&raw, 0));
+    try std.testing.expectEqual(std.mem.readInt(u16, raw[0..2], native), try bytes.readU16Native(&raw, 0));
+    try std.testing.expectEqual(std.mem.readInt(u32, raw[0..4], native), try bytes.readU32Native(&raw, 0));
+    try std.testing.expectEqual(std.mem.readInt(u64, raw[0..8], native), try bytes.readU64Native(&raw, 0));
+    try std.testing.expectError(error.IndexOutOfBounds, bytes.readU16(&raw, 8, true));
+    try std.testing.expectError(error.IndexOutOfBounds, bytes.readU16Le(&raw, 8));
+    try std.testing.expectError(error.IndexOutOfBounds, bytes.readU16Native(&raw, 8));
+    try std.testing.expectError(error.IndexOutOfBounds, bytes.readU32Native(&raw, 6));
+    try std.testing.expectError(error.IndexOutOfBounds, bytes.readU64Native(&raw, 2));
+}
+
 test "bytes.concatAll releases allocations on success and OOM" {
     try allocation_testing.checkAllAllocationFailures(std.testing.allocator, struct {
         fn run(allocator: std.mem.Allocator) !void {

@@ -46,11 +46,11 @@ export default function (in: Input): Output {
 
         const target = prepared.places[prepared.places.length - 1].value
 
-        const updates = work.frames.updates.splice(position, 1, [{
+        const updates = work.frames.updates.with(position, {
             ...frame,
             places: prepared.places,
             target
-        }])[0]
+        })
 
         return {
             ...work,

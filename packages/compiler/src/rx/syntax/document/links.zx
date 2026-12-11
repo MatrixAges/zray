@@ -21,7 +21,7 @@ export default function (in: Input): Output {
 
     return loop({
         row: 0,
-        first: zeros,
+        first: copy(zeros),
         next: zeros
     }, {
         while: state => state.row < in.nodes.length,
@@ -35,14 +35,14 @@ export default function (in: Input): Output {
                 next: inner => {
                     const child = inner.remaining - 1
 
-                    inner.next = inner.next.splice(child, 1, [inner.head])[0]
+                    inner.next = inner.next.with(child, inner.head)
                     inner.head = inner.remaining
                     inner.remaining = in.nodes[child].previous_sibling
                 }
             })
 
             state.next = reversed.next
-            state.first = state.first.splice(state.row, 1, [reversed.head])[0]
+            state.first = state.first.with(state.row, reversed.head)
             state.row += 1
         },
         return: state => state.omit("row")

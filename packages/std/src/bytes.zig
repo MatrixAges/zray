@@ -13,8 +13,13 @@ const reader = @import("bytes/reader.zig");
 pub const readU8s = reader.readU8s;
 pub const readU32sLe = reader.readU32sLe;
 pub const readU64sLe = reader.readU64sLe;
+pub const readU16 = reader.readU16;
+pub const readU16Le = reader.readU16Le;
+pub const readU16Native = reader.readU16Native;
 pub const readU32Le = reader.readU32Le;
+pub const readU32Native = reader.readU32Native;
 pub const readU64Le = reader.readU64Le;
+pub const readU64Native = reader.readU64Native;
 
 pub fn repeat(allocator: std.mem.Allocator, count_value: u64, value: u8) std.mem.Allocator.Error![]const u8 {
     const length = std.math.cast(usize, count_value) orelse return error.OutOfMemory;

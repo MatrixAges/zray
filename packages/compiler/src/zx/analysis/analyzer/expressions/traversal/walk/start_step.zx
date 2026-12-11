@@ -88,7 +88,7 @@ export default function (in: Input): Output {
         phase: Phase.Evaluate,
         frames: {
             ...in.frames,
-            walks: in.frames.walks.splice(position, 1, [updated_frame])[0],
+            walks: in.frames.walks.with(position, updated_frame),
             actions: in.frames.actions.push(Action.Walk)[0]
         }
     }

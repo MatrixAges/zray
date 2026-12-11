@@ -46,10 +46,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const frames = result.scopes.frames.splice(index, 1, [{
+    const frames = result.scopes.frames.with(index, {
         ...frame,
         state_symbol: result.symbol
-    }])[0]
+    })
 
     return {
         scopes: {

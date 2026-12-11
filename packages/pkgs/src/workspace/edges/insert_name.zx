@@ -31,7 +31,7 @@ export default function (in: Input): Output {
             const entry = state.buckets[state.slot]
 
             if (entry == 0) {
-                state.buckets = state.buckets.splice(state.slot, 1, [edge + 1])[0]
+                state.buckets = state.buckets.with(state.slot, edge + 1)
                 state.done = true
             } else if (keys[entry - 1].name == name) {
                 state.duplicate = true

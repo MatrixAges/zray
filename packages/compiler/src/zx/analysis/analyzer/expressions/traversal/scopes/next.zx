@@ -28,10 +28,10 @@ export default function (in: Input): Output {
 
     const scopes = {
         ...in.scopes,
-        frames: in.scopes.frames.splice(position, 1, [{
+        frames: in.scopes.frames.with(position, {
             ...frame,
             next: frame.next + 1
-        }])[0]
+        })
     }
 
     const work: Work = {

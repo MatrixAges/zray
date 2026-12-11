@@ -1,35 +1,37 @@
-# ZX 形式化证明方案（zray Proof）
+# zray 形式化证明方案（PX / zray Proof）
 
 > **目标读者**：后续负责实施的主控会话，以及面向应用开发者编写文档的人
 > **创建日期**：2026-12-11
-> **状态**：**设计定案，待实施**。下文所有新语法和新命令均未落地；实施前仓库继续按现行契约与证明规则执行，自举源码在对应阶段的新 `stage0` 晋升前严禁使用新语法。
-> **登记位置**：[todos_self_hosted.md](todos_self_hosted.md)「语言能力补齐专项」；按 AGENTS.md，[todos_diagnosis.md](todos_diagnosis.md) 全部完成前不启动。
-> **关联方案**：[管道表达式 lint 方案](zx_pipeline_lint_plan.md)（证明链复用 `->` 语法）、[State 与 Hooks 重设计](zx_state_hooks_plan.md)（effect 行与 State 不变式）。
+> **状态**：**设计定案，暂不排期**（未登记到 [todos_self_hosted.md](todos_self_hosted.md)，后续由用户自行决定启动时机）。下文所有 `.px` 语法与新命令均未落地；实施前仓库继续按现行契约与证明规则执行。
+> **关联方案**：[管道表达式 lint 方案](zx_pipeline_lint_plan.md)（`.px` 证明链复用 `->` 语法）、[State 与 Hooks 重设计](zx_state_hooks_plan.md)（effect 行与 State 不变式）。
 >
 > **用户定案（2026-12-11）**：
 >
-> 1. 证明草图使用 ZX 的 `match` 加**管道写法**，用管道代替 Lean 的 `calc`；证明写成定律的函数体，**事实是语句，推导是管道**，不使用 `proof` / `by` 关键字（§5.6）；
-> 2. 由 `zxc verify` 启动证明；
-> 3. 前期信任 Z3，后续由自研的小内核复核；
-> 4. 时间契约只证明复杂度量级；**内存要证明精确上限**（“这是真正的价值所在，越难越有价值”）；
-> 5. 求解器**只使用 Z3**，不自研求解器（2026-12-11 修订，移除原“长期规划自研求解器”）。自研部分只有证明义务生成、化简前处理和 V8 的证书检查器，它们都不是求解器。
+> 1. **无侵入式 `.px` 伴随文件**：形成 **RX（编排）/ ZX（逻辑）/ PX（证明）** 三支柱；所有新增形式化能力（`spec`、`law`、推导链、`cost`/`memory`/`copies`、`loop` 不变式、`refines`、RX 步骤断言、State 不变式、精化约束）全在 `.px` 中编写，`.zx` / `.rx` / `.state.zx` **零新增语法、零侵入**；`.zx` 仅保留既有内联 `requires`/`ensures` 兼容存量测试（不再扩展）；
+> 2. **证明写法**：证明写成定律的函数体，使用 `match` + 管道推导链代替 Lean 的 `calc`；**事实是语句、推导是管道**，不使用 `proof` / `by` 关键字（§5.8）；
+> 3. **触发方式**：由 `zxc verify` 启动证明；`zxc build` 不启动求解器（仅读取证明缓存）；
+> 4. **可信基路线**：前期信任 Z3（仅用于诊断 / 报告，不驱动优化），后续由自研小内核复核 Z3 证书后才驱动优化；
+> 5. **性能契约**：时间只证明复杂度量级 `cost(O(...))`；**内存必须证明精确字节上限** `memory(peak / alloc / retained)` + `copies`（“这是真正的价值所在，越难越有价值”）；
+> 6. **求解器**：只使用 Z3，不自研求解器；自研部分仅限证明义务生成、平凡消解 / 化简前处理和 V8 的证书检查器；
+> 7. **排期**：暂不安排排期。
 >
-> **定位**：既让 zxc 给自己做形式化证明，也给不喜欢 Lean 的应用开发者使用；比 Lean **更简洁、更快**。
+> **定位**：既让 zxc 给自己做形式化证明，也给不喜欢 Lean 的应用开发者使用；比 Lean **更简洁、更快、对现有代码零侵入**。
 
 ---
 
 ## 0. 一句话与设计信条
 
-**一句话**：用普通 ZX 写规格，用 RX 数据流和管道写证明，`zxc verify` 自动扫除运行时错误和性能隐患，并给出可审计的内存精确上限；证明在编译期全部擦除，产物零运行时。
+**一句话**：用普通 ZX 写代码，用配套 `.px` 写规格、资源契约与管道推导证明，`zxc verify` 自动扫除运行时错误和性能隐患并给出精确内存上限；`.px` 不参与运行时构建，产物零运行时开销。
 
-| 信条             | 含义                                                               |
-| ---------------- | ------------------------------------------------------------------ |
-| 写代码就是写规格 | 纯 ZX 函数直接在契约里调用，不另学规格语言                         |
-| 不写注解也有收益 | 默认证明“无运行时错误”，只报告证不出来的地方                       |
-| 证明是数据流     | 事实沿 RX 边和管道阶段流动，等式链用 `->` 书写，不引入 tactic 语言 |
-| 性能是证明义务   | 复杂度量级 + 内存精确上限 + 零复制，和正确性同等对待               |
-| 快且稳           | 模块化、按内容摘要缓存、证书回放、确定性生成，CI 不依赖运气        |
-| 可审计           | 所有假设、原生公理、未复核的求解结果都进入信任账本                 |
+| 信条              | 含义                                                               |
+| ----------------- | ------------------------------------------------------------------ |
+| 无侵入解耦        | RX（编排）/ ZX（逻辑）/ PX（证明）各司其职，业务源码零证明语法污染 |
+| 写代码就是写规格  | 纯 ZX 函数直接在 `.px` 契约里调用，不另学一门逻辑语言              |
+| 不写 `.px` 也受益 | 默认证明“无运行时错误”，只报告证不出来的地方                       |
+| 证明是数据流      | 事实沿 RX 边和管道阶段流动，等式链用 `->` 书写，不引入 tactic 语言 |
+| 性能是证明义务    | 复杂度量级 + 内存精确上限 + 零复制，和正确性同等对待               |
+| 快且稳            | 模块化、按内容摘要缓存、证书回放、确定性生成，CI 不依赖运气        |
+| 可审计            | 所有假设、原生公理、未复核的求解结果都进入信任账本                 |
 
 ---
 
@@ -40,15 +42,16 @@
 1. **扫除 bug**：越界、溢出、除零、空值、`match` 遗漏、循环不终止、错误漏处理、比较器 / 哈希违反定律、State 不变式被破坏。
 2. **扫除性能隐患**：非预期的 O(n²)、循环内复制、废弃扩容缓冲留在 arena 中、State 每次 action 无界增长、违反零复制契约。
 3. **给出内存精确上限**：每个公开函数都有关于输入规模的字节上界（按目标平台），并能与 `smoke_stage1.py` 的 RSS 红线对账。
-4. **自证**：zxc 自举源码逐步达到“无运行时错误”，关键算法证明定律，最终做逐函数翻译验证。
-5. **对外可用**：应用开发者不需要学依赖类型和 tactic，就能写出有证明的程序。
+4. **自证**：通过只增 `.px` 文件，让 zxc 自举源码逐步达到“无运行时错误”、关键算法证明定律，最终做逐函数翻译验证。
+5. **对外可用**：应用开发者不需要学依赖类型和 tactic，也不需要改乱现有业务文件，就能补全形式化证明。
 
 ### 1.2 非目标
 
+- 不在 `.zx` / `.rx` 业务源码中堆叠证明注解、新关键字或逻辑标签；
 - 完整依赖类型、宇宙层级、类型类搜索、通用 tactic 元编程、Mathlib 式数学库；
-- 证明任意业务意图（只证明写出来的契约和定律）；
+- 证明任意业务意图（只证明默认安全义务和 `.px` 中写出的契约 / 定律）；
 - 时间的精确常数上界（只证量级）；
-- 第一阶段就证明操作系统、线程调度和原生 I/O 的行为（这些由 `.d.zx` 契约作为公理，进入信任账本）。
+- 第一阶段就证明操作系统、线程调度和原生 I/O 的行为（这些由 `.d.zx` 及其配套 `.px` 契约作为公理，进入信任账本）。
 
 ---
 
@@ -73,7 +76,8 @@
 4. 没有可复用的定理（引理）和证明结构；
 5. Z3 的结论被直接信任，没有证书；
 6. 资源（时间 / 内存 / 复制）完全不在证明范围内；
-7. 当前 `zxc build` 遇到形式化契约会直接调用求解器（与定案 2 的分工需要调整，见 §10.3）。
+7. 当前 `zxc build` 遇到形式化契约会直接调用求解器（与定案 3 的分工需要调整，见 §10.3）；
+8. 现行 `.zx` 内联 `requires`/`ensures` 保留只读兼容以护住存量测试，所有新增证明能力全部移入 `.px`。
 
 ---
 
@@ -83,54 +87,106 @@
 
 Lean 的根本优势是“程序即逻辑项”。zray 有一个独特前提：**红线要求 ZX 函数纯、原子化、无副作用**；State/Hooks 落地后，“不调用 hook、不接收能力句柄”的函数由编译器保证是纯函数。所以：
 
-- **纯 ZX 函数自动成为逻辑函数**，规格直接调用业务函数；
+- **纯 ZX 函数自动成为逻辑函数**，`.px` 中的规格直接调用业务函数；
 - **值不可变**，所以不需要 Dafny 的 `old(x)`，也不需要 separation logic 的堆断言（复合值的共享 / 借用由所有权分析负责，证明层只看值语义）；
-- 对 `loop` / `walk` 写成的函数，逻辑层通过“定义展开 + 终止度量”或“契约抽象”两种方式使用（§5.2）。
+- 对 `loop` / `walk` 写成的函数，逻辑层通过“定义展开 + 终止度量”或“契约抽象”两种方式使用（§5.5）。
 
 ### 3.2 RX 是证明图，管道是证明链
 
-- RX 是无环数据流图：每个 `<Call>` 是一个 Hoare 三元组，每条边携带“已知事实”，`<If>`/`<Switch>` 在分支里添加路径条件。
+- RX 是无环数据流图：每个 `<Call>` 是一个 Hoare 三元组，每条边携带“已知事实”，`<If>`/`<Switch>` 在分支里添加路径条件；`.px` 通过步骤名把断言挂到边上，而不改动 `.rx`。
 - 等式推理是线性链，正好对应管道：`a -> b -> c` 读作“a 等于 b，再等于 c”，每一步由编译器自动证明。
 
 ### 3.3 事实是语句
 
 引用一条定律，就是在块里写一条调用语句：`sumConcat(tail, b)` 把“`sum([...tail, ...b]) == sum(tail) + sum(b)`”加入当前块，后面的推导都可以使用。用户写证明的方式就是“先调用需要的定律，再写推导”，与写普通 ZX 一样；这些语句只在验证时存在，编译期擦除。
 
-### 3.4 effect 行即 frame
+### 3.4 零侵入与单向依赖
 
-编译器推断出的读写集合直接给出 frame 条件：effect 行里没有写到的 State 自动保持不变，用户不写 `modifies`。
+- **RX / ZX / PX 三层正交**：`.zx` 只管算法，`.rx` 只管编排，`.px` 只管规格与证明。
+- **依赖严格单向**：`.px` 读取源码；**源码严禁导入或感知 `.px`**。删除所有 `.px` 文件，程序语义完全不变（除显式开启由证明驱动的编译优化外）。
 
-### 3.5 证明全部擦除
+### 3.5 effect 行即 frame
 
-契约、定律、证明、精化类型、证据类型只在编译期存在；`genz` 输出的 Zig 不含任何证明相关代码，不引入运行库（运行时检查是否保留由 §7 的策略决定，与现状一致或更少）。
+编译器推断出的读写集合直接给出 frame 条件：effect 行里没有写到的 State 自动保持不变，用户不需要在 `.px` 里手写 `modifies`。
+
+### 3.6 证明全部擦除
+
+`.px` 仅由 `zxc verify`（以及 `zxc lint` / `zxc fmt`）读取；`genz` 输出的 Zig 不含任何来自 `.px` 的符号或代码，不引入运行库。
 
 ---
 
 ## 4. 从 Lean 拿什么、不拿什么
 
-| Lean                                                | zray Proof                                               | 取舍理由                            |
-| --------------------------------------------------- | -------------------------------------------------------- | ----------------------------------- |
-| 小可信内核                                          | 小证书检查器（§8，V8 阶段）                              | 用户无感知                          |
-| `decide` / `omega` / `bv_decide` / `simp` / `grind` | 自动证明流程（§9.4）：平凡消解 + 化简 + Z3，默认 `auto`  | 不需要背 tactic 名；求解全部交给 Z3 |
-| `theorem` + `@[simp]`                               | `law`；`law rewrite` 同时供化简器和优化器使用            | 一个声明两份收益                    |
-| `calc`                                              | **管道推导链** `->`（定案 1），每步自动证明、不写旁注    | 复用已有语法                        |
-| `induction` / `cases`                               | `match` 分支 + 递归调用定律本身作为归纳假设              | 复用已有语法                        |
-| `have`                                              | 事实语句：在块里写 `定律(...)`                           | 与普通 ZX 调用一致                  |
-| `termination_by` / GuessLex                         | `loop` 的 `decreases` 自动推断                           | 绝大多数循环零注解                  |
-| 子类型 `{x // p x}`                                 | 精化类型 `T where ...`、证据类型                         | TS 风格                             |
-| `@[csimp]` / `implemented_by`                       | `refines`：简单规格 + 快实现，证明等价后编译器使用快实现 | 直接服务性能                        |
-| `#print axioms` / `sorry`                           | `zxc verify --audit` 信任账本                            | 可接入门禁                          |
-| `Std.Do` / `mvcgen`                                 | State action 不变式归纳证明                              | Redux 单向数据流天然好证            |
-| `.olean` 增量                                       | 内容摘要缓存 + 证书回放                                  | CI 免求解器                         |
-| **不拿**                                            | 依赖类型、宇宙、类型类搜索、tactic 元编程、数学库        | 这些是 Lean 难学、慢的根源          |
+| Lean                                                | zray Proof（PX）                                               | 取舍理由                             |
+| --------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------ |
+| 小可信内核                                          | 小证书检查器（§8，V8 阶段）                                    | 用户无感知                           |
+| `decide` / `omega` / `bv_decide` / `simp` / `grind` | 自动证明流程（§9.4）：平凡消解 + 化简 + Z3，默认 `auto`        | 不需要背 tactic 名；求解全部交给 Z3  |
+| `theorem` + `@[simp]`                               | `law`；`law rewrite` 同时供化简器和优化器使用                  | 一个声明两份收益                     |
+| `calc`                                              | **管道推导链** `->`（定案 2），每步自动证明、不写旁注          | 复用已有语法                         |
+| `induction` / `cases`                               | `match` 分支 + 递归调用定律本身作为归纳假设                    | 复用已有语法                         |
+| `have`                                              | 事实语句：在块里写 `定律(...)`                                 | 与普通 ZX 调用一致                   |
+| `termination_by` / GuessLex                         | `loop` 的 `decreases` 自动推断                                 | 绝大多数循环零注解                   |
+| 子类型 `{x // p x}`                                 | 在 `.px` 中定义 `refine` 精化约束与证据谓词，不侵入 `.zx` 语法 | TS 风格，保持 `.zx` ABI 与语法零改动 |
+| `@[csimp]` / `implemented_by`                       | `.px` 内声明 `refines`：简单规格 + 快实现，证明等价后替换      | 直接服务性能，不改业务源码           |
+| `#print axioms` / `sorry`                           | `zxc verify --audit` 信任账本                                  | 可接入门禁                           |
+| `Std.Do` / `mvcgen`                                 | State action 不变式归纳证明（写于 `*.state.zx` 配对 `.px`）    | Redux 单向数据流天然好证             |
+| `.olean` 增量                                       | 内容摘要缓存 + 证书回放                                        | CI 免求解器                          |
+| **不拿**                                            | 依赖类型、宇宙、类型类搜索、tactic 元编程、数学库              | 这些是 Lean 难学、慢的根源           |
 
 ---
 
-## 5. 语言设计
+## 5. `.px` 伴随文件与语言设计
 
-### 5.1 默认安全义务（Silver 级，零注解）
+### 5.1 文件配对与目录约定（RX / ZX / PX）
 
-`zxc verify` 为每个 ZX 函数和 RX 模块自动生成以下证明义务。能证明的静默通过，不能证明的报告反例：
+zray“一文件一公开函数 / 一模块”的设计天然适合无侵入伴随文件：
+
+| 形态                   | 规则                                                                                        | 说明                                                                                  |
+| ---------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| **同目录同名自动配对** | `a.px` 自动绑定同目录的 `a.zx`、`a.rx`、`a.state.zx` 或 `a.d.zx`                            | 最常见形态；`spec default` 自动指向该目标，无需重复抄签名                             |
+| **同名消歧**           | 同目录同时存在 `a.zx` 和 `a.rx` 时，`.px` 首行必须写 `target "./a.zx"` 或 `target "./a.rx"` | 也可以另起文件名如 `a_flow.px` 并写 `target "./a.rx"`；未写 `target` 时报错           |
+| **独立跨模块 `.px`**   | 没有同名源文件且未声明 `target`（如 `laws.px`、`roundtrip.px`）                             | 只写跨模块定律、`contract` 接口定律，不可写 `spec default` 或 `loop` 锚点             |
+| **原生公理伴随**       | `foo.d.px` 配对 `foo.d.zx`（或 `foo.px` 配对 `foo.d.zx`）                                   | 为原生 FFI 函数声明 `requires` / `ensures` / `cost` / `memory` 公理，全部记入信任账本 |
+
+### 5.2 单向依赖红线、友元可见性与构建隔离
+
+- **严格单向依赖**：
+    - `.px` 可以 `import` `.zx`、`.rx`、`.state.zx`、`.d.zx` 及其他 `.px`；
+    - **`.zx` / `.rx` / `.state.zx` / `.d.zx` 严禁 `import` `.px`**（编译期硬错误 `px/reverse-import`）。
+- **友元可见性**：
+    - 与 `a.zx` 配对的 `a.px` 是 `a.zx` 的**友元**，可直接引用其默认导出、类型、私有纯函数、`const` 绑定与具名循环；
+    - 其他 `.px`（以及跨包消费者）**只能**看到 `a.zx` 的公开导出、`a.px` 中 `spec default` 的对外契约、`export law` 与 `export contract`，看不到私有函数和内部 `loop` 锚点。
+- **构建与自举零冲击**：
+    - `zxc build` 默认**不解析 `.px`**（仅当配置读取证明缓存用于优化时，读 `.zxc/proof/` 产物）；修改或新增 `.px` **不会**改变 `.zx` 的 IR 指纹、不会触发重新生成 Zig；
+    - 因为 `.zx` / `.rx` **零新增语法**，除了极少数优化阶段外，推进验证与自举源码加证明**无需等待新的 `stage0` 语法晋升**。
+- **协作安全边界**：
+    - 执行“补形式化证明”任务时，可通过 `--owns '**/*.px'` 物理锁定只允许写 `.px`，彻底杜绝补证明时意外改坏业务代码。
+
+### 5.3 语义锚定机制（无侵入定位内部循环与步骤）
+
+外部证明文件定位内部结构**严禁使用行号**（格式化、增删空行或注释都会导致漂移），统一使用编译期可校验的**语义名字锚点**：
+
+| 目标代码（`.zx` / `.rx`）                              | `.px` 中的锚点写法                                      | 绑定语义                                                                             |
+| ------------------------------------------------------ | ------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| 文件默认导出 `export default function` / RX `<Module>` | `spec default { ... }`                                  | 绑定默认入口，自动继承 `in`/`out`（或 `$in`/`$out`）及类型                           |
+| 私有纯函数 `function helper(...)`                      | `spec helper { ... }`                                   | 为 `a.zx` 内部私有函数补充前置/后置、资源契约、内部循环不变式                        |
+| `const total = loop(...)`                              | `loop total { invariant(...); decreases(...) }`         | 锚定绑定给 `total` 的循环；回调参数 `state` 自动沿用循环状态类型                     |
+| `const { parts } = loop(...)`                          | `loop parts { ... }`                                    | 按解构绑定名锚定（若同函数内同一解构名多次绑定 `loop` 导致歧义，报错要求拆分或改名） |
+| `return loop(...)` 或函数体内唯一 `loop`               | `loop { ... }`                                          | 仅当目标函数体内恰好只有一个 `loop` 时可用；多个时强制具名                           |
+| `const res = walk(...)`                                | `walk res { invariant(...); decreases(...) }`           | 锚定 `walk` 结构化遍历（同样支持唯一匿名 `walk { ... }`）                            |
+| 私有函数内循环                                         | `spec helper { loop acc { ... } }`                      | 嵌套在对应 `spec` 块内                                                               |
+| ZX 中途断言（`const x = ...` 之后）                    | `after x { assert(...); assume(..., "reason") }`        | 紧接 `x` 绑定完成之后插入校验点，此时 `x` 已在作用域内                               |
+| RX 步骤后断言（`<Call fn="discount">` 等）             | `after discount { assert(...); assume(..., "reason") }` | 按 `<Call>` / `<Task>` 名称或 `$ctx.<name>` 锚定                                     |
+| RX `<Loop>`                                            | `loop stepName { invariant(...); decreases(...) }`      | 按 `<Loop>` 名称或绑定结果名锚定                                                     |
+
+**防漂移硬检查**：
+
+- 重构改名导致 `.px` 锚定的函数、循环绑定名或 RX 步骤名在目标文件中不存在时，`zxc verify` 立即报错（`px/stale-anchor`），并提示目标中存在的候选名称，**绝不静默跳过**；
+- 一个 `.px` 中禁止对同一个目标（如两个 `loop total`）重复定义冲突的块。
+
+### 5.4 默认安全义务（Silver 级，零 `.px` 文件也有收益）
+
+即使完全不写 `.px`，对任何 `.zx` / `.rx` 运行 `zxc verify` 也会自动生成并检查以下安全义务，证不出来的才报告反例：
 
 | 类别 | 义务                                                                                                                                 |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------ |
@@ -138,72 +194,79 @@ Lean 的根本优势是“程序即逻辑项”。zray 有一个独特前提：*
 | 算术 | 定宽整数加减乘不溢出（显式 wrapping 运算除外）；除数 / 模数非零；移位量小于位宽；`narrow` / `tryU32` 等收窄不丢值（`try*` 变体除外） |
 | 空值 | 可空值在使用前已收窄                                                                                                                 |
 | 分派 | `match` / RX `<Switch>` 穷尽（已有编译期检查，纳入同一报告）                                                                         |
-| 终止 | `loop` / `walk` 终止（度量自动推断，§5.4）                                                                                           |
+| 终止 | `loop` / `walk` 终止（度量自动推断，§5.7）                                                                                           |
 | 错误 | `throws` 声明的错误都被处理或继续声明；`try` 成功分支的结果使用合法                                                                  |
 | 集合 | `Map.get` 等返回可空的操作在使用前已检查；`append` 不触发 `TableFull`（若有容量契约）                                                |
-| 原生 | 调用 `.d.zx` 声明的原生函数时满足其 `requires`                                                                                       |
+| 原生 | 调用 `.d.zx` 声明的原生函数时满足其配对 `.px` 中的 `requires`                                                                        |
 
 > 分级借鉴 SPARK Ada：Stone（语法）→ Bronze（数据流 / 初始化）→ **Silver（无运行时错误，默认目标）** → Gold（关键性质 + 资源契约）→ Platinum（完整功能正确 / 翻译验证）。
 
-### 5.2 契约扩展：调用纯函数
+### 5.5 `spec` 契约与纯函数调用
+
+`discount.zx` **保持完全干净，不写任何证明关键字**：
 
 ```zx
+export type Input = { prices: u32[], off: u8 }
+export type Output = u64
+
+export default function (in: Input): Output {
+    ...
+}
+```
+
+同目录 `discount.px`：
+
+```px
 import sum from "./sum"
 import isSorted from "./is_sorted"
 
-export default function (in: Input): Output
-    requires(in.items.isNotEmpty)
-    ensures(out <= sum(in.items))
-    ensures(isSorted(out.ranked))
-{
-    ...
+spec default {
+    requires(in.prices.isNotEmpty)
+    requires(in.off <= 100)
+    ensures(out <= sum(in.prices))
 }
 ```
 
 **规则**：
 
-- 契约里可以调用**纯** ZX 函数（不调用 hook、不接收能力句柄、不访问 State）；在 State/Hooks 落地前，判定口径为“不调用 `.d.zx` 中带 `io`/`process` 隐式参数的函数，且不经过 `setter`”。
+- `spec` 中的 `requires` / `ensures` 可以调用**纯** ZX 函数（不调用 hook、不接收能力句柄、不访问 State；State/Hooks 落地前口径为“不调用 `.d.zx` 中带 `io`/`process` 隐式参数的函数，且不经过 `setter`”）。
 - 被调函数进入逻辑的方式有两种：
-    - **契约抽象（默认）**：只使用被调函数的 `requires`/`ensures`，不展开函数体。改函数体不会让调用方的证明失效，这是证明模块化和缓存的基础。
-    - **定义展开**：被调函数标注 `transparent`，或者体量很小（无 `loop`、≤ N 个表达式节点，阈值由实现定），逻辑层直接展开定义。含 `loop` 的函数展开时，按其 `decreases` 生成递归定义，并同时生成“展开等式”供自动证明和推导链使用。
+    - **契约抽象（默认）**：只使用被调方配对 `.px` 中 `spec default` 的 `requires`/`ensures`，不展开函数体。改函数体不会让调用方的证明失效，这是证明模块化和缓存的基础。
+    - **定义展开**：在被调方 `.px` 的 `spec` 中标注 `transparent`，或者函数体量很小（无 `loop`、≤ N 个表达式节点，阈值由实现定），逻辑层直接展开定义。含 `loop` 的函数展开时，按其 `decreases` 生成递归定义，并同时生成“展开等式”供自动证明和推导链使用。
 - 契约本身必须**全定义**：契约中的下标、除法等同样生成义务（例如 `requires(in.items.isNotEmpty)` 保护后面的 `in.items.first`）。
+- **与存量内联 `requires`/`ensures` 兼容**：若某 `.zx` 已存在旧版内联 `requires`/`ensures` 且同时存在 `.px`，两者合取；`zxc lint` 可提示将旧内联契约迁入 `.px`。
 
-### 5.3 精化类型 `where`
+### 5.6 精化约束与证据谓词（`.px` 内定义）
 
-```zx
-export type Percent = u8 where value <= 100
+不在 `.zx` 类型系统中新增依赖子类型语法，而是在 `.px` 中定义精化谓词并在 `spec` / `law` 里约束：
 
-export type Window = {
-    start: u64,
-    end: u64 where end >= start
-}
+```px
+// 在 discount.px 或 shared_refines.px 中
+export refine Percent = u8 where value <= 100
+export refine Sorted<T> = T[] where isSorted(value)
 
-function at<T>(xs: T[], i: u64 where i < xs.length): T {
-    return xs[i]
+// 依赖关系也可写成参数化精化谓词
+export refine ValidIndex<T>(xs: T[]) = u64 where value < xs.length
+
+spec default {
+    requires(in.off is Percent)
+    ensures(out is Sorted)
 }
 ```
 
-- **语义**：`T where P` 是 `T` 的子集。从精化类型到基础类型隐式转换；从基础类型到精化类型，在转换点生成证明义务。
-- **依赖前面的参数或字段**：`i where i < xs.length`、`end where end >= start`。只允许引用**前面**声明的参数或同一对象中前面的字段，避免循环依赖。
-- **返回值精化** = `ensures`；两种写法等价，lint 推荐简单约束写在类型上。
-- **擦除**：精化类型与基础类型的 ABI、布局完全相同。
-- **证据类型**：`type Sorted<T> = T[] where isSorted(value)` 可以在函数签名中传递“已排序”这一事实，避免重复检查（例如 `binarySearch(xs: Sorted<i64>, key)`）。
+- **语义**：`refine` 只是逻辑谓词缩写，展开后就是普通 `requires` / `ensures` / `invariant` 条件；支持通过 `export refine` 在 `.px` 之间复用。
+- **零侵入与零 ABI 影响**：`.zx` 中的类型仍是普通 `u8`、`T[]`、`u64`，结构体布局、Zig 签名与零复制契约完全不变。
+- **证据复用**：对已经写明 `ensures(out is Sorted)` 的调用结果，下游 `.px` 在推导 `binarySearch` 的前提时可以直接使用 `isSorted` 事实，无需重复验证。
 
-### 5.4 `loop`：不变式与终止
+### 5.7 循环不变式与终止
 
-```zx
-const total = loop(
-    { index: 0, total: 0 },
-    {
-        while: state => state.index < xs.length,
-        next: state => {
-            state.total += xs[state.index]
-            state.index += 1
-        },
-        invariant: state => state.total == sum(xs.slice(0, state.index)),
-        return: state => state.total
+```px
+spec default {
+    loop total {
+        invariant(state => state.total == sum(in.prices.slice(0, state.index)))
+        // decreases 省略：自动推断为 in.prices.length - state.index
     }
-)
+}
 ```
 
 - `invariant`：可选。在进入循环前、每次 `next` 后检查；循环结束后 `invariant && !while` 作为已知事实。
@@ -219,12 +282,15 @@ const total = loop(
 
 - **资源契约复用**：循环度量同时是迭代次数上界，直接供 §6 的复杂度和内存推断使用。
 
-### 5.5 `law`：定律
+### 5.8 `law` 定律与三档证明体（定案 2）
 
-```zx
+所有定律与证明均写在 `.px` 中：
+
+```px
+// sum.px（配对 sum.zx）
 law reverseTwice<T>(xs: T[]): xs.reverse().reverse() == xs
 
-law sumConcat(a: i64[], b: i64[]): sum([...a, ...b]) == sum(a) + sum(b)
+export law sumConcat(a: i64[], b: i64[]): sum([...a, ...b]) == sum(a) + sum(b)
 
 export law rewrite mapFusion<A, B, C>(xs: A[], f: (A) => B, g: (B) => C):
     xs.map(f).map(g) == xs.map(x => g(f(x)))
@@ -232,25 +298,22 @@ export law rewrite mapFusion<A, B, C>(xs: A[], f: (A) => B, g: (B) => C):
 
 - **含义**：参数是全称量词；冒号后是一个布尔表达式（可以用 `=>` 蕴含、`<=>` 等价）。
 - **命名**：与 ZX 可调用符号一致，使用 camelCase。
-- **证明**：定律后面不写证明体时自动证明；自动证明失败时要求写证明体（§5.6）。
-- **位置**：可以写在函数所在文件中（定律不是函数，不违反“一文件一公开函数”），也可以按职责写在同目录的 `laws.zx` 中；`export law` 才能被其他模块引用。
+- **位置与导出**：写在配对 `.px` 或独立的跨模块 `.px` 中；`export law` 才能被其他 `.px` 引用。
 - **`law rewrite`**：左边到右边的定向重写规则，同时进入化简器和优化器（§7.2）。要求右边的复杂度不高于左边（由 §6 的成本推断检查），避免“优化”变成劣化。
 - **先测试再证明**：定律在证明前先用随机输入做 property 测试（编译期运行纯函数，毫秒级），找到反例就直接报告，不浪费求解器时间。
 
-### 5.6 证明：事实是语句，推导是管道（定案 1）
-
-证明就是定律的函数体，写法和普通 ZX 函数一致；**没有 `proof`、`by` 等新关键字**。按需要写的多少分三档：
+**证明体写法：事实是语句，推导是管道**（没有 `proof`、`by` 等关键字，按需分三档）：
 
 **第一档：不写证明体**（最常见）。自动证明先展开定义交给 Z3，失败后对列表 / 联合参数自动尝试一次结构归纳。
 
-```zx
-law sumConcat(a: i64[], b: i64[]): sum([...a, ...b]) == sum(a) + sum(b)
+```px
+export law sumConcat(a: i64[], b: i64[]): sum([...a, ...b]) == sum(a) + sum(b)
 ```
 
 **第二档：只引用关键事实**。在 `match` 分支里递归调用定律自己，就是使用归纳假设，和写递归函数一样。
 
-```zx
-law sumConcat(a: i64[], b: i64[]): sum([...a, ...b]) == sum(a) + sum(b) {
+```px
+export law sumConcat(a: i64[], b: i64[]): sum([...a, ...b]) == sum(a) + sum(b) {
     return match a {
         [] => auto,
         [head, ...tail] => sumConcat(tail, b)
@@ -260,8 +323,8 @@ law sumConcat(a: i64[], b: i64[]): sum([...a, ...b]) == sum(a) + sum(b) {
 
 **第三档：写出完整推导链**（Z3 证不出时）。事实作为语句写在前面，推导链里只写项。
 
-```zx
-law sumConcat(a: i64[], b: i64[]): sum([...a, ...b]) == sum(a) + sum(b) {
+```px
+export law sumConcat(a: i64[], b: i64[]): sum([...a, ...b]) == sum(a) + sum(b) {
     return match a {
         [] => auto,
         [head, ...tail] => {
@@ -278,7 +341,7 @@ law sumConcat(a: i64[], b: i64[]): sum([...a, ...b]) == sum(a) + sum(b) {
 
 某一步需要特定事实时，把链拆成两段，把事实写在中间（下例中 `reorder` 代表另一条定律）：
 
-```zx
+```px
         [head, ...tail] => {
             sumConcat(tail, b)
 
@@ -307,92 +370,119 @@ law sumConcat(a: i64[], b: i64[]): sum([...a, ...b]) == sum(a) + sum(b) {
 | `-> <= t`、`-> < t`、`-> >= t`  | 链中换成序关系；关系按传递性组合（`==` 与 `<=` 组合得 `<=`，`<` 与 `<=` 组合得 `<`），结果必须蕴含待证关系                |
 | `const name = 推导链`           | 保存链的当前末项，稍后用 `name -> ...` 接着推导；用于在链中间插入事实语句                                                 |
 
-一句话：**事实是语句，推导是管道**，管道里不夹注解。
+**与 `.zx` 代码管道的区别**：
 
-**与代码管道的区别**：
-
-- 代码管道中 `->` 表示“把上一步的值送入下一步”，`_` 是占位符；证明链中 `->` 表示“等于（或给定关系）”，每一步写完整的项，**不使用 `_`**。两者靠上下文区分：只有 `law` 函数体里的管道是证明链。解析器复用同一个 Pipeline AST 节点，只增加可选的关系前缀。
-- **lint 口径**（证明模式）：每步单行、遵守 90 列，至少 2 步；不套用代码管道的“≥ 3 步”。一步写不下时，抽出一个中间定律，这和代码管道“写不下就提取函数”是同一思路。
+- `.zx` 代码管道中 `->` 表示“把上一步的值送入下一步”，`_` 是占位符；`.px` 定律证明链中 `->` 表示“等于（或给定关系）”，每一步写完整的项，**不使用 `_`**（两者物理分处不同文件类型，上下文完全不混淆，解析器可复用同一个 Pipeline AST 节点并增加可选关系前缀）。
+- **lint 口径**（`.px` 推导链）：每步单行、遵守 90 列，至少 2 步；不套用代码管道的“≥ 3 步”。一步写不下时，抽出一个中间定律。
 - **诊断**：某一步证不出时，报告精确到这一步（两侧的项 + 当前块内可用的事实 + 反例），提示“添加一条事实语句或拆分这一步”。
 
-### 5.7 接口定律
+### 5.9 接口定律（`contract`）
 
-```zx
-export interface Ordering<T> {
-    compare(a: T, b: T): Order
-    law antisymmetric(a: T, b: T): compare(a, b) == Order.Less <=> compare(b, a) == Order.Greater
+在 `.px` 中定义代数 / 行为契约，不侵入 `.zx` 的类型或接口语法：
+
+```px
+// ordering.px
+export contract Ordering<T> {
+    requires compare(a: T, b: T): Order
+    law antisymmetric(a: T, b: T):
+        compare(a, b) == Order.Less <=> compare(b, a) == Order.Greater
     law transitive(a: T, b: T, c: T):
         compare(a, b) == Order.Less && compare(b, c) == Order.Less => compare(a, c) == Order.Less
 }
 
-export interface Keyed<T> {
+export contract Keyed<T> {
+    requires hash(x: T): u64
     law hashConsistent(a: T, b: T): a == b => hash(a) == hash(b)
 }
 
-export interface Monoid<T> {
+export contract Monoid<T> {
+    requires combine(a: T, b: T): T
     law associative(a: T, b: T, c: T): combine(combine(a, b), c) == combine(a, combine(b, c))
 }
 ```
 
-- `sort` 要求比较器满足 `Ordering`；`Map`/`Set`、缓存键要求满足 `Keyed`；`reduce` 满足 `Monoid` 时允许并行归约（性能收益）。
+- 在具体模块的 `.px` 中用 `satisfies Ordering(compareFn)` 或 `satisfies Keyed(hashFn)` 证明其满足对应接口定律；
+- `sort` 要求比较器满足 `Ordering`；`Map`/`Set`、缓存键要求满足 `Keyed`；`reduce` 满足 `Monoid` 时允许并行归约（性能收益）；
 - zxc 自身的摘要缓存、`call_cache`、驻留池都直接受益：哈希与相等不一致这类 bug 在编译期就能拦住。
 
-### 5.8 `refines`：简单规格 + 快实现
+### 5.10 `refines`：简单规格 + 快实现
 
-```zx
-// count_distinct.zx：简单、显然正确的规格
-export default function (xs: u32[]): u64 {
-    return xs.sort().dedup().length
-}
+两个 `.zx` 文件均无需改动，只需在快实现的配对 `.px` 中声明 `refines`：
 
-// count_distinct_fast.zx：位图实现
-import spec from "./count_distinct"
+```px
+// count_distinct_fast.px（配对 count_distinct_fast.zx）
+import specModel from "./count_distinct"
 
-export default function (xs: u32[]): u64 refines(spec) {
-    ...
+spec default {
+    refines(specModel)
 }
 ```
 
-- **义务**：对所有满足 `spec` 前置条件的输入，`fast(in) == spec(in)`；通常需要用户提供一条定律来完成归纳。
-- **使用**：调用方按 `spec` 推理（证明更简单）；代码生成在**证明通过后**把对 `spec` 的调用替换为 `fast`。在 V8 之前，这一替换只依据平凡消解的结论或经过人工确认的定律，避免求解器 bug 变成错误编译（§7）。
+- **义务**：对所有满足规格前置条件的输入，`fast(in) == specModel(in)`；通常在同一个 `.px` 里附带一条定律完成归纳。
+- **使用**：调用方按 `specModel` 推理（证明更简单）；代码生成在**证明通过后**把对 `specModel` 的调用替换为 `fast`。在 V8 之前，这一替换只依据平凡消解的结论或经过人工确认的定律，避免求解器 bug 变成错误编译（§7）。
 
-### 5.9 RX 侧
+### 5.11 RX 数据流证明（零 RX 标签扩展）
 
-| 标签 / 属性                              | 含义                                                       |
-| ---------------------------------------- | ---------------------------------------------------------- |
-| `<Assert that={...} />`                  | 中途检查点：必须由流入的事实推出；同时帮求解器拆分问题     |
-| `<Assume that={...} reason="..." />`     | 假设，`reason` 必填，进入信任账本                          |
-| `<Loop invariant={...} decreases={...}>` | 与 ZX `loop` 一致                                          |
-| `<Call>`                                 | 调用点检查被调方 `requires`，被调方 `ensures` 成为流出事实 |
-| `<If>` / `<Switch>`                      | 分支内追加路径条件，汇合点取各分支事实的析取               |
-| `<Parallel>`                             | 各分支事实合取（纯分支已有证明）                           |
+`checkout.rx` **无需新增 `<Assert>` 或 `<Assume>` 等标签，也无需放宽“RX 属性禁止函数调用”的红线**。所有流动断言、假设与循环不变式都写在 `checkout.px`：
 
-> [!IMPORTANT]
-> **需要修订的红线解释**：RX 属性“禁止普通函数调用”。`that` / `invariant` / `decreases` 是**逻辑属性**，只在验证时求值、从不执行、在代码生成前擦除，因此允许调用纯 ZX 函数。实施 V6 前必须先在 `rules/RX开发约定.md` 中写明这一例外，并由 lint 保证逻辑属性不进入运行时降级。
+```px
+// checkout.px（配对 checkout.rx）
+import sum from "./sum"
 
-### 5.10 State 不变式（State/Hooks 落地后）
+spec default {
+    requires($in.items.isNotEmpty)
+    ensures($out.total <= sum($in.items))
 
-```zx
-export default createState({
-    initial: { count: 0, items: [] },
-    invariant: state => state.count == state.items.length,
-    ...
-})
+    after discount {
+        assert($ctx.discount <= sum($in.items))
+    }
+
+    loop batch {
+        invariant(state => state.processed <= $in.items.length)
+    }
+}
 ```
 
-- **归纳证明**：`initial` 满足不变式，每个 reducer / updater 在不变式成立时保持不变式，由此对任意 action 序列成立；
+| 机制 / 锚点                                        | 含义                                                                              |
+| -------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `<Call>` / `<Task>`（自动传播）                    | 调用点检查被调方配对 `.px` 的 `requires`，其 `ensures` 自动成为流出边上的已知事实 |
+| `<If>` / `<Switch>`（自动传播）                    | 分支内追加路径条件，汇合点取各分支事实的析取                                      |
+| `<Parallel>`（自动传播）                           | 各分支事实合取（纯分支已有证明）                                                  |
+| `after <步骤名> { assert(...) }`                   | 中途检查点：必须由流入该步骤之后边上的事实推出；同时帮求解器拆分问题              |
+| `after <步骤名> { assume(..., "理由") }`           | 假设，`reason` 必填，进入信任账本                                                 |
+| `loop <步骤名> { invariant(...); decreases(...) }` | 锚定 RX `<Loop>` 节点                                                             |
+
+### 5.12 State 不变式（配对 `*.state.zx`）
+
+State 定义文件 `cart.state.zx` 零改动，证明写在同目录 `cart.px`：
+
+```px
+// cart.px（配对 cart.state.zx）
+spec default {
+    invariant(state => state.count == state.items.length)
+    memory(retained <= 64 * state.items.length + 128)
+}
+```
+
+- **归纳证明**：`initialState` 满足不变式，每个 reducer / updater 在不变式成立时保持不变式，由此对任意 action 序列成立；
 - **frame 条件**：effect 行没有写到的 slice 自动不变；
 - **有界探索**：`zxc verify --explore 6` 枚举长度 ≤ 6 的 action 序列，给出违反不变式的最短轨迹（监听环、事务回滚等时序 bug）；
 - **内存**：`memory(retained <= ...)` 约束每个 action 后 State 的保留字节（§6.4），用于检测类似泄漏的无界增长。
+
+### 5.13 库发布与跨包消费
+
+- 发布源码库或预编译库时，将公开导出模块配对 `.px` 的**外部契约部分**（`spec default` 的 `requires` / `ensures` / `cost` / `memory` / `copies` / `refines`、`export law`、`export contract`、`export refine`）以及对应的证明缓存 / 证书随包元数据一并发布；
+- 内部 `spec helper`、`loop` 不变式、推导链正文保持私有，不暴露实现细节，也不污染公开 ABI。
 
 ---
 
 ## 6. 资源契约（核心价值）
 
-### 6.1 语法
+### 6.1 语法（全部写在 `.px` 的 `spec` 中）
 
-```zx
-export default function (in: Input): Output
+```px
+// process.px（配对 process.zx）
+spec default {
     requires(in.items.isNotEmpty)
     ensures(out.length == in.items.length)
     cost(O(in.items.length * log(in.items.length)))
@@ -401,14 +491,12 @@ export default function (in: Input): Output
         retained <= 16 * in.items.length + 64
     )
     copies(0)
-{
-    ...
 }
 ```
 
 | 契约                    | 含义                                               | 精度                           |
 | ----------------------- | -------------------------------------------------- | ------------------------------ |
-| `cost(O(f))`            | 抽象步数的渐进上界                                 | **只证量级**（定案 4）         |
+| `cost(O(f))`            | 抽象步数的渐进上界                                 | **只证量级**（定案 5）         |
 | `memory(peak <= f)`     | 调用期间**额外**占用的堆字节峰值（不含借用的输入） | **精确字节上界**，按目标平台   |
 | `memory(alloc <= f)`    | 调用期间申请的总字节（arena 只增不减时等于峰值）   | 精确                           |
 | `memory(retained <= f)` | 调用结束后从输出可达的新分配字节                   | 精确                           |
@@ -417,13 +505,13 @@ export default function (in: Input): Output
 
 **规模变量**：`x.length`、字符串的 `x.bytes`、`sizeof(T)`（按目标平台求值的布局大小），以及纯函数表达的嵌套规模，例如 `in.files.reduce((n, f) => n + f.source.length, 0)`。为了好写，标准库提供纯函数 `sizes.total(xs, f)`。
 
-**未写资源契约时**：`zxc verify --resources` 照样**推断**并报告每个函数的复杂度量级和内存公式。写了契约就要证明“推断值 ≤ 契约”。
+**未写资源契约时**：`zxc verify --resources` 照样**推断**并报告每个函数的复杂度量级和内存公式。在 `.px` 里写了契约就要证明“推断值 ≤ 契约”。
 
 ### 6.2 时间：复杂度量级
 
 - **成本模型**：每个 IR 节点 1 个抽象步；`loop` = 迭代上界（来自 `decreases`）× 循环体成本；调用 = 被调方 `cost` 契约（或推断值）代入实参规模；内建集合操作使用固定成本表（`map`/`filter`/`find` 为 O(n)，`sort` 为 O(n log n)，`push`/`append` **唯一持有时**均摊 O(1)，**非唯一持有时** O(n)（需要复制））。
 - **量级比较**：成本表达式是“多项式 × 对数”形式的规模变量组合，渐进支配关系可判定（比较各变量的次数和对数次数），不需要求解器。
-- **隐患告警**：循环内对非唯一持有的列表 `push`/`concat`（隐性 O(n²)）、嵌套循环度量同源（`n × n`）、在循环里调用 O(n) 函数，即使没写 `cost` 契约也报告。
+- **隐患告警**：循环内对非唯一持有的列表 `push`/`concat`（隐性 O(n²)）、嵌套循环度量同源（`n × n`）、在循环里调用 O(n) 函数，即使没写 `.px` 也照样报告。
 
 ### 6.3 内存：精确上限的模型
 
@@ -442,7 +530,7 @@ export default function (in: Input): Output
 | scratch arena 每轮重置（循环私有缓冲）                 | 峰值取 `外层 + max(单轮)`，而不是累加                                                                                              |
 | 作用域 arena 释放                                      | 峰值取作用域内最大值；`retained` 只计逃逸部分                                                                                      |
 | `Parallel`                                             | 各分支峰值相加                                                                                                                     |
-| Store / State 写入                                     | 计入 `retained`，跨调用累积，由 §5.10 的 State 内存契约约束                                                                        |
+| Store / State 写入                                     | 计入 `retained`，跨调用累积，由 §5.12 的 State 内存契约约束                                                                        |
 | 分配器开销                                             | arena 块粒度与头部开销作为常数项（来自运行时配置，单一来源）                                                                       |
 
 **单一事实来源**：扩容系数、arena 块大小、对齐规则等常量必须从 genz / 运行时配置的同一份 `const.zx` 读取，并配一个“模型 == 实现”的回归测试，防止模型与实现漂移。
@@ -453,7 +541,7 @@ export default function (in: Input): Output
 2. **循环与递归**：迭代上界来自 `decreases`，每轮资源 × 上界；scratch 每轮重置时取单轮最大值。
 3. **调用组合**：被调方的 `memory` 契约（或推断结果）代入实参规模；返回值的 `retained` 成为调用方的规模来源（例如被调方返回的列表长度 ≤ `n`，由 `ensures` 给出）。
 4. **检查**：契约公式 − 推断公式 ≥ 0 对所有满足前置条件的规模成立。系数非负时逐项比较即可；否则交给 SMT（规模变量单项式作为原子，避免非线性算术）。
-5. **推断失败时**：数据相关的增长（例如结果大小取决于内容）要求用户在 `ensures` 中给出规模关系（例如 `out.length <= in.length`），否则报告 `unknown`，不会静默通过。
+5. **推断失败时**：数据相关的增长（例如结果大小取决于内容）要求用户在配对 `.px` 的 `ensures` 中给出规模关系（例如 `out.length <= in.length`），否则报告 `unknown`，不会静默通过。
 
 ### 6.5 可靠性保障：模型与生成代码对账
 
@@ -467,7 +555,7 @@ export default function (in: Input): Output
 - **热点排名**：按“对总上界的贡献”排出前 N 个函数，这就是性能隐患清单。在 `uniqueness Settle` RSS 尖峰这类问题中，可以先用静态上界定位，而不必只靠事后采样。
 - **栈上界（后期）**：递归深度 × 帧大小。帧大小需要后端信息（LLVM 的 stack-size section 或 Zig 编译产物分析），列为 V5 的扩展项，首发不做。
 
-### 6.7 不写契约也会报告的性能隐患
+### 6.7 不写 `.px` 也会报告的性能隐患
 
 | 告警                       | 依据                                                   |
 | -------------------------- | ------------------------------------------------------ |
@@ -482,7 +570,7 @@ export default function (in: Input): Output
 
 ## 7. 证明驱动的优化
 
-### 7.1 信任分级（配合定案 3）
+### 7.1 信任分级（配合定案 4）
 
 | 阶段              | 事实来源                             | 允许的用途                                                                                                                            |
 | ----------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
@@ -511,7 +599,7 @@ export default function (in: Input): Output
 
 ```mermaid
 flowchart LR
-    VC["证明义务（ZX IR 生成）"] --> Pre["平凡消解与化简"]
+    VC["证明义务（ZX IR + .px 生成）"] --> Pre["平凡消解与化简"]
     Pre -->|"平凡义务"| Internal["直接成立"]
     Pre -->|"其余义务"| Z3["Z3"]
     Z3 -->|"V1–V7 直接信任"| Ledger["信任账本"]
@@ -523,30 +611,30 @@ flowchart LR
 
 - **V1–V7**：记录求解器版本、查询摘要、结果和耗时，进入账本，标为 `trusted-solver`。
 - **V8**：让 Z3 输出证书。候选：Z3 的证明对象（`produce-proofs` / `get-proof`），或新版 Z3 的子句化证明日志。**V8 启动前先做选型调研**，标准是检查器实现规模、证书体积和对仓库证明义务语料的覆盖率；Z3 不能输出证书的义务保持 `trusted-solver`。
-- **检查器**：只复核证书，不搜索证明，因此不是求解器。用 RX/ZX 编写，自身带契约，随三阶段自举达到不动点。
-- **信任账本** `zxc verify --audit`：列出 `Assume`、`.d.zx` 原生契约（公理）、`trusted-solver` 结果、超时 / `unknown` 项，按包统计。可接入 `audit_wave.py`，规则为“信任项零新增且存量净减少”（是否启用由用户决定）。
+- **检查器**：只复核证书，不搜索证明，因此不是求解器。用 RX/ZX 编写，自身配对 `.px` 带契约，随三阶段自举达到不动点。
+- **信任账本** `zxc verify --audit`：列出 `.px` 中的 `assume`、`.d.zx` 及其配对 `.px` 的原生契约（公理）、`trusted-solver` 结果、超时 / `unknown` 项，按包统计。可接入 `audit_wave.py`，规则为“信任项零新增且存量净减少”（是否启用由用户决定）。
 - **超时 = unknown = 失败**，绝不静默通过。
 
 ---
 
 ## 9. 证明本身的性能
 
-| 手段         | 说明                                                                                         |
-| ------------ | -------------------------------------------------------------------------------------------- |
-| 模块化       | 调用点只用契约，不展开函数体（`transparent` 除外）；改函数体只重证它自己                     |
-| 内容摘要缓存 | 缓存键 = 函数 IR 摘要 + 所依赖契约 / 定律的摘要 + 求解器版本；复用 `verification/call_cache` |
-| 证书回放     | V8 起缓存中保存证书，CI 和发布只运行检查器，不需要 Z3                                        |
-| 自动证明流程 | 见 §9.4                                                                                      |
-| 并行         | 证明义务彼此独立，按 CPU 核数并行；求解器进程池复用 `solver/session.zig`                     |
-| 确定性       | 证明义务生成顺序、变量命名、求解器种子全部固定                                               |
-| 稳定性检查   | `--stability N` 用 N 个不同种子重跑，找出偶尔才过的证明                                      |
-| 预算         | 单个义务默认超时（建议 2 s，可配置）；`--profile` 报告最慢的义务                             |
+| 手段         | 说明                                                                                                         |
+| ------------ | ------------------------------------------------------------------------------------------------------------ |
+| 模块化       | 调用点只用 `.px` 的对外契约，不展开函数体（`transparent` 除外）；改函数体只重证它自己                        |
+| 内容摘要缓存 | 缓存键 = 函数 IR 摘要 + 配对 `.px` 摘要 + 所依赖契约 / 定律摘要 + 求解器版本；复用 `verification/call_cache` |
+| 证书回放     | V8 起缓存中保存证书，CI 和发布只运行检查器，不需要 Z3                                                        |
+| 自动证明流程 | 见 §9.4                                                                                                      |
+| 并行         | 证明义务彼此独立，按 CPU 核数并行；求解器进程池复用 `solver/session.zig`                                     |
+| 确定性       | 证明义务生成顺序、变量命名、求解器种子全部固定                                                               |
+| 稳定性检查   | `--stability N` 用 N 个不同种子重跑，找出偶尔才过的证明                                                      |
+| 预算         | 单个义务默认超时（建议 2 s，可配置）；`--profile` 报告最慢的义务                                             |
 
 ### 9.4 自动证明流程（`auto` 的内部顺序）
 
 求解只交给 Z3；编译器自己只做求解前后的处理：
 
-1. **平凡消解**（不调用 Z3）：常量折叠后为真、上下文中已有同一事实、类型本身已保证（例如精化类型、已收窄的可空值）；
+1. **平凡消解**（不调用 Z3）：常量折叠后为真、上下文中已有同一事实、类型或精化约束本身已保证（例如已收窄的可空值）；
 2. **规范化化简**：`law rewrite` 规则 + 定义展开 + 算术规范化，得到更小的查询（相当于 `simp` 的前处理作用）；
 3. **Z3 求解**：按义务所属理论选择逻辑与 Z3 tactic（整数线性算术用 `QF_LIA`，定宽整数用 `QF_BV`，列表用序列 / 数组理论，契约函数用未解释函数加展开等式），固定种子和超时；
 4. **结构归纳**：Z3 失败且参数是列表或联合时，自动按 `match` 拆成基础情况和归纳情况，分别生成 Z3 查询（相当于 `grind` 的一小部分）。
@@ -569,16 +657,19 @@ flowchart LR
 zxc verify [路径|pkg.yaml] [--level silver|gold|platinum] [--resources]
            [--explain] [--emit-tests DIR] [--audit] [--stability N]
            [--jobs N] [--solver /path/to/z3] [--profile] [--explore N]
+           [--init-px FILE] [--show FILE]
 ```
 
-| 选项           | 作用                                                                             |
-| -------------- | -------------------------------------------------------------------------------- |
-| `--level`      | 默认 `silver`；`gold` 额外检查资源契约与全部定律                                 |
-| `--resources`  | 推断并报告复杂度量级、内存公式、复制次数                                         |
-| `--explain`    | 反例回放：把反例的具体值标在 RX 图的每条边和管道的每个阶段上（文本树或 mermaid） |
-| `--emit-tests` | 每个反例生成一个可运行的回归测试                                                 |
-| `--audit`      | 输出信任账本                                                                     |
-| `--explore N`  | State action 序列有界探索                                                        |
+| 选项             | 作用                                                                                   |
+| ---------------- | -------------------------------------------------------------------------------------- |
+| `--level`        | 默认 `silver`；`gold` 额外检查资源契约与全部定律                                       |
+| `--resources`    | 推断并报告复杂度量级、内存公式、复制次数                                               |
+| `--explain`      | 反例回放：把反例的具体值标在 RX 图的每条边和管道的每个阶段上（文本树或 mermaid）       |
+| `--emit-tests`   | 每个反例生成一个可运行的回归测试                                                       |
+| `--audit`        | 输出信任账本                                                                           |
+| `--explore N`    | State action 序列有界探索                                                              |
+| `--init-px FILE` | 为指定的 `.zx` / `.rx` / `.state.zx` 自动生成带默认 `spec` 与 `loop` 锚点的 `.px` 骨架 |
+| `--show FILE`    | 在终端叠加显示某个 `.zx` / `.rx` 关联的 `.px` 契约、证明状态与推断资源摘要             |
 
 ### 10.2 诊断示例
 
@@ -590,25 +681,28 @@ error[verify/index]: xs[i] 可能越界
    |                  ^^^^^ 需要 i < xs.length
    = 反例: xs.length = 0, i = 0
    = 来源: i 来自 in.cursor (step.zx:30)，没有经过长度检查
+   = 建议: 可在 src/scan/step.px 的 spec default 中补充 requires(in.cursor < in.xs.length)
    = 回放: zxc verify src/scan/step.zx --explain --emit-tests tests/regress
 ```
 
-### 10.3 `zxc verify` 与 `zxc build` 的分工（定案 2）
+### 10.3 `zxc verify` 与 `zxc build` 的分工（定案 3）
 
-- **`zxc verify` 是唯一启动求解器的命令**：安全义务、契约、定律、资源契约都在这里证明，结果写入证明缓存 / 账本（`.zxc/proof/`，`.gitignore` 排除）。
-- **`zxc build` 不启动求解器**：
-    - 读取证明缓存，已证明的事实用于 §7 允许的优化；
-    - 对于**已有的** `requires`/`ensures` 形式化契约，保持“未证明不得构建 / 发布”的外部契约：缓存中没有对应证明时报错，提示先运行 `zxc verify`。
+- **`zxc verify` 是唯一启动求解器的命令**：加载 `.zx`/`.rx` 与其配对 `.px`，证明安全义务、契约、定律和资源契约，结果写入证明缓存 / 账本（`.zxc/proof/`，`.gitignore` 排除）。
+- **`zxc build` 不解析 `.px`、不启动求解器**：
+    - 仅在启用基于证明的优化时读取证明缓存，已复核的事实用于 §7 允许的优化；
+    - 对于带有对外契约（配对 `.px` 中有 `spec default` 或存量 `.zx` 内联 `requires`/`ensures`）的模块，保持“未证明不得构建 / 发布”的外部契约：缓存中没有对应有效摘要的证明时报错，提示先运行 `zxc verify`。
     - 这是对当前行为（build 内部直接调用求解器）的**兼容性调整**，涉及 `packages/test/tests/library_publish/contract_test.ts` 等测试改为先 verify 再 build。V0 阶段先确认，不放宽任何断言。
 - **`pkg.yaml` 可选配置** `verify: { level: silver, resources: true }`，供 CI 使用 `zxc verify pkg.yaml` 统一执行。
 
 ### 10.4 面向应用开发者的文档
 
-V3 之后在 `packages/skills/rx/` 新增“形式化证明”用户文档：从零注解 Silver 开始，然后是契约、`where`、`law`、管道证明链、资源契约；**不写**内部实现。内部规范写入 `rules/`，遵守 [文档分工](../rules/文档分工.md)。
+V3 之后在 `packages/skills/rx/` 新增“形式化证明（PX）”用户文档：从零 `.px` 的 Silver 安全验证开始，再到 `--init-px`、`spec`、`refine`、`law`、管道推导链、资源契约；**不写**内部实现。内部规范写入 `rules/`，遵守 [文档分工](../rules/文档分工.md)。
 
 ---
 
 ## 11. zxc 自证路线
+
+通过**只新增 `.px` 文件**推进，零修改编译器业务 `.zx` 即可逐步积累全仓证明：
 
 | 级别     | 目标                                         | 示例                                                                                     |
 | -------- | -------------------------------------------- | ---------------------------------------------------------------------------------------- |
@@ -625,69 +719,66 @@ V3 之后在 `packages/skills/rx/` 新增“形式化证明”用户文档：从
 
 ## 12. 红线对齐
 
-| 红线                | 本方案的做法                                                                                                                             |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| 零运行时            | 证明、幽灵值、精化类型全部擦除；计数分配器只存在于测试宿主                                                                               |
-| 结构化 Zig 生成     | 证明相关优化通过 genz 原语表达；SMT 文本属于证明产物，不是 Zig，沿用现有 SMT 输出路径                                                    |
-| 正向自举            | 证明义务生成、平凡消解与化简、资源分析、证书检查器全部用 RX/ZX 实现；Z3 进程交互保留在已有的宿主边界（`solver/session.zig`、`pipe.zig`） |
-| ZX 纯函数           | 规格只调用纯函数，这正是方案的基础                                                                                                       |
-| RX 属性禁止函数调用 | 逻辑属性例外，需要先修订规则（§5.9）                                                                                                     |
-| 越界写法            | 不新增任何 `memory.*` 写入、原子原语或手动内存生命周期操作                                                                               |
-| 先试点再扩面        | 每个阶段都有试点范围与性能验收（§14）                                                                                                    |
+| 红线                | 本方案的做法                                                                                                         |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| 零运行时            | `.px` 不进入产物，证明与幽灵值全部擦除；计数分配器只存在于测试宿主                                                   |
+| 结构化 Zig 生成     | 证明相关优化通过 genz 原语表达；SMT 文本属于证明产物，不是 Zig，沿用现有 SMT 输出路径                                |
+| 正向自举            | `.px` 解析、锚点绑定、证明义务生成、平凡消解与化简、资源分析、证书检查器全部用 RX/ZX 实现；Z3 进程交互保留在宿主边界 |
+| ZX 纯函数           | 规格只调用纯函数，这正是方案的基础                                                                                   |
+| RX 属性禁止函数调用 | **无须任何红线例外**：RX 断言 / 假设 / 循环不变式全部写进配对 `.px`，`.rx` 保持零新标签与纯值属性                    |
+| 单向依赖            | `.px` 读取 `.zx`/`.rx`；`.zx`/`.rx` 严禁 `import` `.px`                                                              |
+| 越界写法            | 不新增任何 `memory.*` 写入、原子原语或手动内存生命周期操作                                                           |
+| 先试点再扩面        | 每个阶段都有试点范围与性能验收（§14）                                                                                |
 
 ---
 
 ## 13. 风险与对策
 
-| 风险                             | 对策                                                                                   |
-| -------------------------------- | -------------------------------------------------------------------------------------- |
-| 求解器脆弱（Dafny 的老问题）     | 确定性生成、先平凡消解与化简再交给 Z3、按理论固定 Z3 tactic、`--stability`、超时即失败 |
-| 内存模型与生成器漂移             | 单一事实来源常量 + “模型 == 实现”测试 + 分配点翻译检查 + 动态交叉校验                  |
-| 非线性内存公式难以求解           | 规模单项式作为原子 + 线性规划模板，避免一般非线性 SMT                                  |
-| 用户证明负担                     | 默认 Silver 零注解；定律先做 property 测试；`auto` 覆盖大多数情况                      |
-| 全仓验证太慢                     | 模块化 + 缓存 + 并行 + 平凡消解，§9.5 设预算                                           |
-| V1–V7 信任缺口                   | 求解器结论不驱动优化；账本完整记录                                                     |
-| 与 State/Hooks、生成器等方案交叉 | V9 依赖 State/Hooks；其余阶段只依赖现有语法；每个阶段都是独立功能波                    |
+| 风险                         | 对策                                                                                    |
+| ---------------------------- | --------------------------------------------------------------------------------------- |
+| 求解器脆弱（Dafny 的老问题） | 确定性生成、先平凡消解与化简再交给 Z3、按理论固定 Z3 tactic、`--stability`、超时即失败  |
+| 重构改名导致 `.px` 锚点漂移  | 禁用行号锚定；改名使锚点缺失时 `px/stale-anchor` 硬报错并提示候选名，绝不静默跳过       |
+| 看 `.zx` 时看不到契约        | 提供 `zxc verify --show <file>` 叠加视图，后续由 LSP 在 `.zx` 顶部渲染摘要提示          |
+| 内存模型与生成器漂移         | 单一事实来源常量 + “模型 == 实现”测试 + 分配点翻译检查 + 动态交叉校验                   |
+| 非线性内存公式难以求解       | 规模单项式作为原子 + 线性规划模板，避免一般非线性 SMT                                   |
+| 用户证明负担                 | 默认 Silver 零 `.px`；`--init-px` 生成骨架；定律先做 property 测试；`auto` 覆盖多数情况 |
+| 全仓验证太慢                 | 模块化 + 缓存 + 并行 + 平凡消解，§9.5 设预算                                            |
+| V1–V7 信任缺口               | Z3 结论不驱动优化；账本完整记录                                                         |
 
 ---
 
-## 14. 分期实施规划
+## 14. 参考实现阶段拆解（暂不排期）
 
-> 每个阶段都是**独立功能波**，不与 P0 / ABI / 性能波混合；**先在 1–2 个模块试点**，确认正确性、`zxc verify` 耗时、峰值 RSS 无回退后再扩面；新语法在对应新 `stage0` 晋升前不进入自举源码。
+> **本方案暂不排期，未列入 [todos_self_hosted.md](todos_self_hosted.md)**。以下 V0–V10 仅为技术依赖与实施顺序参考，待用户后续决定启动时再排入；实施时每个阶段保持独立功能波、先 1–2 个模块试点、实测无回退后再扩面。
+>
+> 由于采用无侵入 `.px` 设计，**全流程无需为 `.zx` / `.rx` 新增语法而等待新的 `stage0` 晋升**。
 
-| 阶段                | 内容                                                                                                                                                    | 试点                                         | 验收                                        | 前置              | 需要新 `stage0`          |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | ------------------------------------------- | ----------------- | ------------------------ |
-| **V0 准备**         | 证明义务语料收集；证明缓存 / 账本格式；`verify` 与 `build` 分工（§10.3）的兼容性确认；管道回归套件（[管道方案](zx_pipeline_lint_plan.md) P0）           | 现有 `tests/verification`、`library_publish` | 现有证明测试全绿；分工方案定稿              | 诊断清单完成      | 否                       |
-| **V1 Silver 基础**  | 默认安全义务（整数、布尔、静态对象、**列表下标和长度**的序列理论）；`loop` 终止度量推断；平凡消解与化简前处理、按理论选择 Z3 tactic；`--explain` 文本版 | 2 个 `compiler/src/zx/frontend/lexer` 模块   | 试点模块 Silver 通过；冷 / 热验证耗时基线   | V0                | 否（只改分析，不改语法） |
-| **V2 契约增强**     | 契约调用纯函数；`transparent`；`where` 精化类型；`invariant`/`decreases` 语法                                                                           | genz printer 1 个模块                        | 正反例套件；精化类型 ABI 不变               | V1                | 是（新语法）             |
-| **V3 定律与证明**   | `law` / `law rewrite`；定律证明体（`match` + 事实语句 + 管道推导链）；接口定律；property 预检                                                           | `parse(print(x)) == x` 一条定律              | 证明链正反例；lint 证明模式                 | V2、管道 P0       | 是                       |
-| **V4 复杂度**       | `cost(O(...))` 推断与检查；隐性 O(n²) 等告警                                                                                                            | 1 个热点循环模块                             | 推断结果与人工分析一致                      | V1                | 是（`cost` 语法）        |
-| **V5 内存精确上限** | 资源语义表；AARA + LP 推断；`memory(peak/alloc/retained)`、`copies`；分配点翻译检查；计数分配器动态校验；整程序 RSS 对账报告                            | 1 个热路径函数 → `main.json` 局部链路        | 实测 ≤ 上界（100%）；紧致度报告；RSS 对账表 | V4                | 是                       |
-| **V6 RX 证明**      | `<Assert>`/`<Assume>`/`<Loop invariant>`；RX 图事实流；mermaid 版 `--explain`；`--emit-tests`                                                           | 1 个 RX 模块                                 | 规则修订（§5.9）先行                        | V2                | 是                       |
-| **V7 规格与快实现** | `refines`；`law rewrite` 进入优化器（只用平凡消解或人工确认定律的结论）                                                                                 | 1 对 spec / fast                             | 生成物等价；性能有收益                      | V3                | 是                       |
-| **V8 内核复核**     | Z3 证书选型；ZX 检查器；账本 `trusted-solver` 清零路径；证书事实驱动优化（去掉边界检查等）                                                              | 定宽整数（`QF_BV`）义务先行                  | 检查器自举不动点；去检查后性能收益实测      | V1–V7             | 视实现而定               |
-| **V9 State 不变式** | `createState` 的 `invariant`；归纳证明；`--explore`；State 内存契约                                                                                     | 1 个 `*.state.zx`                            | 时序反例可回放                              | State/Hooks S1 起 | 是                       |
-| **V10 自证战役**    | 各包 Silver → Gold；翻译验证试点                                                                                                                        | `core` 包 Silver；1 个 lowering 入口翻译验证 | 账本净减少；证明耗时预算                    | V1–V8             | 否                       |
+| 阶段                 | 内容                                                                                                                                                                            | 试点                                         | 验收                                           | 前置              | 修改 `.zx`/`.rx` 语法 |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | ---------------------------------------------- | ----------------- | --------------------- |
+| **V0 准备**          | 证明义务语料收集；证明缓存 / 账本格式；`verify` 与 `build` 分工（§10.3）兼容性确认；管道回归套件（[管道方案](zx_pipeline_lint_plan.md) P0）                                     | 现有 `tests/verification`、`library_publish` | 现有证明测试全绿；分工方案定稿                 | 诊断清单完成      | 否                    |
+| **V1 Silver 基础**   | 默认安全义务（整数、布尔、静态对象、**列表下标和长度**的序列理论）；`loop` 终止度量推断；平凡消解与化简前处理、按理论选择 Z3 tactic；`--explain` 文本版                         | 2 个 `compiler/src/zx/frontend/lexer` 模块   | 试点模块 Silver 通过；冷 / 热验证耗时基线      | V0                | 否                    |
+| **V2 `.px` 契约层**  | `.px` 装载与配对（`target` 消歧、单向依赖校验）；`spec default` / `spec helper`；纯函数契约、`transparent`、`refine`、`loop`/`walk` 锚定与 `stale-anchor`；`--init-px`/`--show` | genz printer 1 个模块                        | 正反例与漂移报错套件；`.zx` ABI 与生成物零变化 | V1                | 否                    |
+| **V3 定律与证明**    | `law` / `law rewrite`；定律证明体（`match` + 事实语句 + 管道推导链）；`contract` 接口定律；property 预检                                                                        | `parse(print(x)) == x` 一条定律              | 证明链正反例；`.px` lint 证明模式              | V2、管道 P0       | 否                    |
+| **V4 复杂度**        | `cost(O(...))` 推断与检查；隐性 O(n²) 等告警                                                                                                                                    | 1 个热点循环模块                             | 推断结果与人工分析一致                         | V2                | 否                    |
+| **V5 内存精确上限**  | 资源语义表；AARA + LP 推断；`memory(peak/alloc/retained)`、`copies`；分配点翻译检查；计数分配器动态校验；整程序 RSS 对账报告                                                    | 1 个热路径函数 → `main.json` 局部链路        | 实测 ≤ 上界（100%）；紧致度报告；RSS 对账表    | V4                | 否                    |
+| **V6 RX `.px` 证明** | RX 配对 `.px`（`after <step>` / `loop <step>`）；RX 图事实流；mermaid 版 `--explain`；`--emit-tests`                                                                            | 1 个 RX 模块                                 | 零 `.rx` 语法/红线修改，证明与反例回放全绿     | V2                | 否                    |
+| **V7 规格与快实现**  | `refines`；`law rewrite` 进入优化器（只用平凡消解或人工确认定律的结论）                                                                                                         | 1 对 spec / fast                             | 生成物等价；性能有收益                         | V3                | 否                    |
+| **V8 内核复核**      | Z3 证书选型；ZX 检查器；账本 `trusted-solver` 清零路径；证书事实驱动优化（去掉边界检查等）                                                                                      | 定宽整数（`QF_BV`）义务先行                  | 检查器自举不动点；去检查后性能收益实测         | V1–V7             | 否                    |
+| **V9 State 不变式**  | `*.state.zx` 配对 `.px` 中的 `invariant`；归纳证明；`--explore`；State 内存契约                                                                                                 | 1 个 `*.state.zx`                            | 时序反例可回放                                 | State/Hooks S1 起 | 否                    |
+| **V10 自证战役**     | 为自举各包补 `.px`（Silver → Gold）；翻译验证试点                                                                                                                               | `core` 包 Silver；1 个 lowering 入口翻译验证 | 业务 `.zx` 零改动；账本净减少；证明耗时达标    | V1–V8             | 否                    |
 
 ---
 
 ## 15. 端到端示例
 
-```zx
-import sum from "./sum"
+**业务源码 `discount.zx`（零改动、无任何证明关键字）**：
 
-export type Input = { prices: u32[], off: u8 where off <= 100 }
+```zx
+export type Input = { prices: u32[], off: u8 }
 
 export type Output = u64
 
-law sumBound(xs: u32[]): sum(xs) <= 4294967295 * xs.length
-
-export default function (in: Input): Output
-    requires(in.prices.length <= 1000000)
-    ensures(out <= sum(in.prices))
-    cost(O(in.prices.length))
-    memory(peak <= 0)
-{
+export default function (in: Input): Output {
     const total = loop(
         { index: 0, total: 0 },
         {
@@ -696,7 +787,6 @@ export default function (in: Input): Output
                 state.total += in.prices[state.index]
                 state.index += 1
             },
-            invariant: state => state.total == sum(in.prices.slice(0, state.index)),
             return: state => state.total
         }
     )
@@ -705,10 +795,51 @@ export default function (in: Input): Output
 }
 ```
 
-`zxc verify --level gold --resources` 的预期结果：
+**伴随证明文件 `discount.px`（同目录自动绑定 `discount.zx`）**：
+
+```px
+import sum from "./sum"
+
+refine Percent = u8 where value <= 100
+
+law sumBound(xs: u32[]): sum(xs) <= 4294967295 * xs.length
+
+spec default {
+    requires(in.off is Percent)
+    requires(in.prices.length <= 1000000)
+    ensures(out <= sum(in.prices))
+    cost(O(in.prices.length))
+    memory(peak <= 0)
+    copies(0)
+
+    loop total {
+        invariant(state => state.total == sum(in.prices.slice(0, state.index)))
+    }
+}
+```
+
+**`sum.px`（配对 `sum.zx`，展示三档证明中的管道推导链）**：
+
+```px
+export law sumConcat(a: i64[], b: i64[]): sum([...a, ...b]) == sum(a) + sum(b) {
+    return match a {
+        [] => auto,
+        [head, ...tail] => {
+            sumConcat(tail, b)
+
+            return sum([head, ...tail, ...b])
+                -> head + sum([...tail, ...b])
+                -> head + sum(tail) + sum(b)
+                -> sum(a) + sum(b)
+        }
+    }
+}
+```
+
+运行 `zxc verify discount.zx --level gold --resources` 的预期结果：
 
 ```text
-discount.zx
+discount.zx (paired with discount.px)
   safety      ok   index ×1, overflow ×3 [sumBound + requires], division ×1,
                    termination ×1 (decreases = prices.length - index, inferred)
   contract    ok   ensures(out <= sum(prices))          [Z3: total × (100 - off) / 100 ≤ total]
@@ -725,4 +856,4 @@ discount.zx
 1. §10.3 `zxc build` 改为只读取证明缓存，对现有“build 内部证明”测试的改造范围（V0 确认）。
 2. 信任账本是否接入 `audit_wave.py` 作为硬门禁（V8 前后再定）。
 3. 内存契约默认验证哪些目标平台（建议 `aarch64-macos` + `x86_64-linux`）。
-4. RX 逻辑属性例外的规则修订文本（V6 前）。
+4. 存量 `.zx` 中的旧版内联 `requires`/`ensures` 是长期保留只读兼容，还是在 V2 之后统一迁入配对 `.px`。

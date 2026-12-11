@@ -35,12 +35,12 @@ export default function (in: Input): Output {
             }
         }
 
-        const spread_objects = in.frames.objects.splice(position, 1, [{
+        const spread_objects = in.frames.objects.with(position, {
             ...frame,
             index: frame.index + 1,
             entries: spreaded.entries,
             evaluation: frame.evaluation.push(in.value)[0]
-        }])[0]
+        })
 
         return next({
             ...in,
@@ -90,12 +90,12 @@ export default function (in: Input): Output {
         }
     }
 
-    const objects = in.frames.objects.splice(position, 1, [{
+    const objects = in.frames.objects.with(position, {
         ...frame,
         index: frame.index + 1,
         entries: result.entries,
         evaluation: frame.evaluation.push(in.value)[0]
-    }])[0]
+    })
 
     return next({
         ...in,

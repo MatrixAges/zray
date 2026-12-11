@@ -10,11 +10,11 @@ export default function (in: Input): Output {
     const position = in.frames.lists.length - 1
     const frame = in.frames.lists[position]
 
-    const lists = in.frames.lists.splice(position, 1, [{
+    const lists = in.frames.lists.with(position, {
         ...frame,
         index: frame.index + 1,
         values: frame.values.push(in.value)[0]
-    }])[0]
+    })
 
     return next({
         ...in,

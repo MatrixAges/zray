@@ -65,11 +65,11 @@ export default function (in: Input): Output {
             frames: {
                 ...work.frames,
                 actions: work.frames.actions.push(Action.Yes)[0],
-                conditionals: work.frames.conditionals.splice(position, 1, [{
+                conditionals: work.frames.conditionals.with(position, {
                     ...frame,
                     condition: work.value,
                     mark: before
-                }])[0]
+                })
             }
         }
     }
@@ -110,10 +110,10 @@ export default function (in: Input): Output {
             frames: {
                 ...work.frames,
                 actions: work.frames.actions.push(Action.No)[0],
-                conditionals: work.frames.conditionals.splice(position, 1, [{
+                conditionals: work.frames.conditionals.with(position, {
                     ...frame,
                     yes: work.value
-                }])[0]
+                })
             }
         }
     }

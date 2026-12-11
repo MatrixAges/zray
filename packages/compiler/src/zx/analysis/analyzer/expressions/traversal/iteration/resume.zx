@@ -63,13 +63,13 @@ export default function (in: Input): Output {
             updating: true
         })
 
-        const iterations = work.frames.iterations.splice(position, 1, [{
+        const iterations = work.frames.iterations.with(position, {
             ...frame,
             condition: body.value,
             condition_captures: captures,
             parameter: entered.parameter,
             context: entered.context
-        }])[0]
+        })
 
         return {
             ...work,
@@ -102,13 +102,13 @@ export default function (in: Input): Output {
             phase: Phase.Evaluate,
             frames: {
                 ...work.frames,
-                iterations: work.frames.iterations.splice(position, 1, [{
+                iterations: work.frames.iterations.with(position, {
                     ...frame,
                     step_body: body.value,
                     step_captures: captures,
                     result_parameter: entered.parameter,
                     context: entered.context
-                }])[0],
+                }),
                 actions: work.frames.actions.push(Action.IterationReturn)[0]
             }
         }

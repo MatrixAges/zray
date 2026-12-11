@@ -211,10 +211,10 @@ export default function (in: Input): Output {
             frames: {
                 ...work.frames,
                 actions: work.frames.actions.push(Action.IndexValue)[0],
-                indices: work.frames.indices.splice(position, 1, [{
+                indices: work.frames.indices.with(position, {
                     ...frame,
                     target: work.value
-                }])[0]
+                })
             }
         }
     }

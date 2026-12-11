@@ -43,11 +43,11 @@ export default function (in: Input): Output {
             frames: {
                 ...work.frames,
                 actions: work.frames.actions.push(Action.BinaryRight)[0],
-                binaries: work.frames.binaries.splice(position, 1, [{
+                binaries: work.frames.binaries.with(position, {
                     ...frame,
                     left: result.left,
                     mark: before
-                }])[0]
+                })
             }
         }
     }

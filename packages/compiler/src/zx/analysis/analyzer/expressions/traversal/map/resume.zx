@@ -91,14 +91,14 @@ export default function (in: Input): Output {
         _ => frame.type_id
     }
 
-    const maps = in.frames.maps.splice(position, 1, [{
+    const maps = in.frames.maps.with(position, {
         ...frame,
         type_id: next_type,
         key: next_key,
         value: next_value,
         index: frame.index + 1,
         values: frame.values.push(in.value)[0]
-    }])[0]
+    })
 
     return next({
         ...in,

@@ -188,10 +188,10 @@ export default function (in: Input): Output {
                     indices: match {
                         hint.projection == null => in.frames.indices,
                         _ =>
-                            in.frames.indices.splice(in.frames.indices.length - 1, 1, [{
+                            in.frames.indices.with(in.frames.indices.length - 1, {
                                 ...in.frames.indices[in.frames.indices.length - 1],
                                 target: max_u32
-                            }])[0]
+                            })
                     }
                 }
             },

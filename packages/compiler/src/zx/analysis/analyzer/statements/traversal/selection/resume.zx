@@ -75,10 +75,10 @@ export default function (in: Input): Output {
 
         return {
             ...body,
-            selections: body.selections.splice(position, 1, [{
+            selections: body.selections.with(position, {
                 ...frame,
                 subject: value
-            }])[0],
+            }),
             phase: Phase.Selection
         }
     }
@@ -121,14 +121,14 @@ export default function (in: Input): Output {
 
         const no_opt: u32? = null
 
-        const selections = body.selections.splice(position, 1, [{
+        const selections = body.selections.with(position, {
             ...frame,
             labels: frame.labels.push(checked.value)[0],
             values: frame.values.push(checked.value)[0],
             range_lo: frame.range_lo.push(no_opt)[0],
             range_hi: frame.range_hi.push(no_opt)[0],
             intervals: checked.intervals
-        }])[0]
+        })
 
         return {
             ...body,
@@ -145,11 +145,11 @@ export default function (in: Input): Output {
 
     return {
         ...body,
-        selections: body.selections.splice(position, 1, [{
+        selections: body.selections.with(position, {
             ...frame,
             index: frame.index + 1,
             bodies: frame.bodies.push(body.value)[0]
-        }])[0],
+        }),
         phase: Phase.Selection
     }
 }

@@ -13,20 +13,40 @@ pub fn readU64sLe(allocator: std.mem.Allocator, source: []const u8, start: u64, 
     return read(u64, allocator, source, start, end);
 }
 
+pub fn readU16(source: []const u8, offset: u64, little_endian: bool) error{IndexOutOfBounds}!u16 {
+    return if (little_endian) readScalar(u16, source, offset, .little) else readScalar(u16, source, offset, .big);
+}
+
+pub fn readU16Le(source: []const u8, offset: u64) error{IndexOutOfBounds}!u16 {
+    return readScalar(u16, source, offset, .little);
+}
+
+pub fn readU16Native(source: []const u8, offset: u64) error{IndexOutOfBounds}!u16 {
+    return readScalar(u16, source, offset, @import("builtin").target.cpu.arch.endian());
+}
+
 pub fn readU32Le(source: []const u8, offset: u64) error{IndexOutOfBounds}!u32 {
-    return readLeScalar(u32, source, offset);
+    return readScalar(u32, source, offset, .little);
+}
+
+pub fn readU32Native(source: []const u8, offset: u64) error{IndexOutOfBounds}!u32 {
+    return readScalar(u32, source, offset, @import("builtin").target.cpu.arch.endian());
 }
 
 pub fn readU64Le(source: []const u8, offset: u64) error{IndexOutOfBounds}!u64 {
-    return readLeScalar(u64, source, offset);
+    return readScalar(u64, source, offset, .little);
 }
 
-fn readLeScalar(comptime T: type, source: []const u8, offset: u64) error{IndexOutOfBounds}!T {
+pub fn readU64Native(source: []const u8, offset: u64) error{IndexOutOfBounds}!u64 {
+    return readScalar(u64, source, offset, @import("builtin").target.cpu.arch.endian());
+}
+
+fn readScalar(comptime T: type, source: []const u8, offset: u64, comptime endian: std.builtin.Endian) error{IndexOutOfBounds}!T {
     const width = @sizeOf(T);
 
     if (offset > source.len or source.len - offset < width) return error.IndexOutOfBounds;
 
-    return std.mem.readInt(T, source[@intCast(offset)..][0..width], .little);
+    return std.mem.readInt(T, source[@intCast(offset)..][0..width], endian);
 }
 
 fn read(comptime T: type, allocator: std.mem.Allocator, source: []const u8, start: u64, end: u64) Error![]const T {

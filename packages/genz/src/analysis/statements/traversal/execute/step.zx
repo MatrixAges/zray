@@ -49,7 +49,7 @@ export default function (in: Input): Output {
             child,
             state: {
                 ...state,
-                scope_conditions: state.scope_conditions.splice(scope, 1, [cond])[0]
+                scope_conditions: state.scope_conditions.with(scope, cond)
             }
         }
     }
@@ -63,9 +63,9 @@ export default function (in: Input): Output {
             state: {
                 ...state,
                 scope_yes_starts:
-                    state.scope_yes_starts.splice(scope, 1, [yes.start])[0],
+                    state.scope_yes_starts.with(scope, yes.start),
                 scope_yes_counts:
-                    state.scope_yes_counts.splice(scope, 1, [yes.count])[0]
+                    state.scope_yes_counts.with(scope, yes.count)
             }
         }
     }
@@ -129,7 +129,7 @@ export default function (in: Input): Output {
             state: {
                 ...state,
                 selection_fallbacks:
-                    state.selection_fallbacks.splice(placement, 1, [fallback])[0]
+                    state.selection_fallbacks.with(placement, fallback)
             }
         }
     }

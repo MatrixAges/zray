@@ -169,10 +169,10 @@ export default function (in: Input): Output {
             phase: Phase.Complete,
             context: {
                 ...in.context,
-                pipelines: in.context.pipelines.splice(index, 1, [{
+                pipelines: in.context.pipelines.with(index, {
                     ...frame,
                     uses: frame.uses + 1
-                }])[0]
+                })
             }
         }
     }

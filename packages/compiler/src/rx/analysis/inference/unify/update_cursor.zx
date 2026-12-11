@@ -8,10 +8,10 @@ export default function (in: Input): Output {
     const top = cursor.frames.length - 1
     const row = cursor.frames[top]
 
-    const advanced = cursor.frames.splice(top, 1, [{
+    const advanced = cursor.frames.with(top, {
         ...row,
         position
-    }])[0]
+    })
 
     return {
         ...cursor,
