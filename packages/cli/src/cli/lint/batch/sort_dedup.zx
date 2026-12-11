@@ -16,17 +16,17 @@ export default function (in: Input): Output {
         while: s => s.i < s.items.length,
         next: s => {
             const key = s.items[s.i]
-            const key_bytes = bytes.fromText(key)
+            const key_bytes = key.bytes
 
             const pos = loop({
                 j: s.i,
                 items: s.items
             }, {
                 while: it =>
-                    it.j > 0 &&
+                    it.j.isPositive &&
                     bytes.lessThan(
                         key_bytes,
-                        bytes.fromText(it.items[it.j - 1])
+                        it.items[it.j - 1].bytes
                     ),
                 next: it => {
                     it.items = it.items.with(it.j, it.items[it.j - 1])
@@ -50,10 +50,10 @@ export default function (in: Input): Output {
         next: s => {
             const candidate = sorted[s.idx]
             const is_dup =
-                s.items.length > 0 && s.items[s.items.length - 1] == candidate
+                s.items.isNotEmpty && s.items[s.items.length - 1] == candidate
 
             if (!is_dup) {
-                s.items = s.items.push(candidate)[0]
+                s.items = s.items.push(candidate).value
             }
 
             s.idx += 1

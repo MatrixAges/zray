@@ -14,11 +14,11 @@ export default function (in: Input): Output {
     const { native, includes, bundle, modules, dependencies, bundled_files } = in
     const { name, header } = native
 
-    if (bundle == null) {
+    if (bundle.isNull) {
         const dependency: Dependency = {
             name,
             header,
-            c_imports: header != null,
+            c_imports: header.isNotNull,
             dynamic_resources: false,
             include_relocations: []
         }
@@ -28,8 +28,8 @@ export default function (in: Input): Output {
                 path: native.path,
                 includes,
                 bundle_files: native.bundle_files
-            })[0],
-            dependencies: dependencies.push(dependency)[0],
+            }).value,
+            dependencies: dependencies.push(dependency).value,
             bundled_files
         }
     }
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
     }
 
     const files = match {
-        header != null => bundle.files.map(file => file.path)[0],
+        header.isNotNull => bundle.files.map(file => file.path).value,
         _ => native.bundle_files
     }
 
@@ -52,8 +52,8 @@ export default function (in: Input): Output {
             path: bundle.entry,
             includes: bundle.includes,
             bundle_files: files
-        })[0],
-        dependencies: dependencies.push(dependency)[0],
-        bundled_files: bundled_files.concat(bundle.files)[0]
+        }).value,
+        dependencies: dependencies.push(dependency).value,
+        bundled_files: bundled_files.concat(bundle.files).value
     }
 }

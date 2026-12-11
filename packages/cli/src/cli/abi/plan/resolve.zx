@@ -26,7 +26,7 @@ export default function (in: Input): Output {
                 current.aliases = current.aliases.push({
                     name: alias.name,
                     identity
-                })[0]
+                }).value
             }
 
             current.index += 1
@@ -43,11 +43,11 @@ export default function (in: Input): Output {
         while: current => current.status == Status.Valid &&
             current.index < current.modules.specifiers.length,
         next: current => {
-            if (current.modules.identities[current.index] == null) {
+            if (current.modules.identities[current.index].isNull) {
                 const name = current.modules.specifiers[current.index]
                 const matches = loop({
                     aliases: current.aliases,
-                    name: bytes.fromText(name),
+                    name: name.bytes,
                     index: 0,
                     found: false,
                     status: Status.Valid
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
 
                         if (
                             bytes.equals(
-                                bytes.fromText(alias.name),
+                                alias.name.bytes,
                                 other.name
                             )
                         ) {
@@ -67,9 +67,7 @@ export default function (in: Input): Output {
 
                             if (
                                 !bytes.equals(
-                                    bytes.fromText(
-                                        alias.identity
-                                    ),
+                                    alias.identity.bytes,
                                     other.name
                                 )
                             ) {
@@ -87,7 +85,7 @@ export default function (in: Input): Output {
                     current.aliases = current.aliases.push({
                         name,
                         identity: name
-                    })[0]
+                    }).value
                 }
             }
 

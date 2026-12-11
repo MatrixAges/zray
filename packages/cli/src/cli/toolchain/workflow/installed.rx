@@ -11,10 +11,10 @@
         />
     </If>
 
-    <If on={$in.executable != null}>
+    <If on={$in.executable.isNotNull}>
         <Call module="library" in={$in.executable} />
 
-        <If on={$ctx.library == null}>
+        <If on={$ctx.library.isNull}>
             <Return
                 value={{
                     status: Toolchain.Status.ZxcZigLibraryNotFound

@@ -26,7 +26,7 @@ export default function (in: Input): Output {
     const next = delimiter({
         source,
         offset: in.offset,
-        first: seen == 0,
+        first: seen.isZero,
         closing: 125
     })
 
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
 
     const mask = integers.bitMask(index)
 
-    if (integers.andBits(mask, seen) != 0) {
+    if (integers.andBits(mask, seen).isNotZero) {
         return {
             offset: key.after,
             done: true,
@@ -99,10 +99,10 @@ export default function (in: Input): Output {
     }
 
     return {
-        offset: error_name == null ? colon + 1 : colon,
+        offset: error_name.isNull ? colon + 1 : colon,
         index,
         seen: integers.orBits(seen, mask),
-        done: error_name != null,
+        done: error_name.isNotNull,
         error_name
     }
 }

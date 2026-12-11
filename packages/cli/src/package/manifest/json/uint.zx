@@ -31,12 +31,12 @@ export default function (in: Input): Output {
 
     const { text } = item
 
-    const raw = bytes.fromText(text)
+    const raw = text.bytes
 
     const point = bytes.indexOfScalar(raw, 0, 46)
     const upper = bytes.indexOfScalar(raw, 0, 69)
     const lower = bytes.indexOfScalar(raw, 0, 101)
-    const floating = point != null || upper != null || lower != null
+    const floating = point.isNotNull || upper.isNotNull || lower.isNotNull
 
     if (floating) {
         return {
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const first = text.length == 0 ? 0 : text[0]
+    const first = text.isEmpty ? 0 : text[0]
     const start = first == 43 || first == 45 ? 1 : 0
 
     if (start >= text.length) {
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
         value: 0,
         error_name
     }, {
-        while: state => state.offset < text.length && state.error_name == null,
+        while: state => state.offset < text.length && state.error_name.isNull,
         next: state => {
             const byte = text[state.offset]
 
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
                 const digit_byte: u64 = byte
                 const digit = digit_byte - 48
                 const maximum = in.maximum
-                const negative = first == 45 && digit != 0
+                const negative = first == 45 && digit.isNotZero
 
                 const overflow = match {
                     digit > maximum => true,
@@ -102,7 +102,7 @@ export default function (in: Input): Output {
 
     return {
         after: item.after,
-        value: parsed.error_name == null ? parsed.value : null,
+        value: parsed.error_name.isNull ? parsed.value : null,
         error_name: parsed.error_name
     }
 }

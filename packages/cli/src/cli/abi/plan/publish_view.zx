@@ -8,7 +8,7 @@ export default function (in: Input): Output {
     const index = state.index + 1
     const view = selected.view
 
-    if (view == null) {
+    if (view.isNull) {
         return {
             ...state,
             status: selected.status,
@@ -17,7 +17,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const views = state.views.push(view)[0]
+    const views = state.views.push(view).value
 
     const defaults = loop({
         state: state.defaults,

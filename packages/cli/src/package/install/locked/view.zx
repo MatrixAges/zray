@@ -13,15 +13,15 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < origins.count,
         next: state => {
-            if (origins.local[state.index] == 0) {
-                state.paths = state.paths.push(null)[0]
+            if (origins.local[state.index].isZero) {
+                state.paths = state.paths.push(null).value
             } else {
                 const path = readText([
                     origins.workspace_paths,
                     state.index
                 ])
 
-                state.paths = state.paths.push(path)[0]
+                state.paths = state.paths.push(path).value
             }
 
             state.index += 1

@@ -39,7 +39,7 @@ export default function (in: Input): Output {
         fields,
         error_name: initial_error
     }, {
-        while: state => !state.done && state.error_name == null,
+        while: state => !state.done && state.error_name.isNull,
         next: state => {
             const field = member({
                 source: in.source,
@@ -59,13 +59,13 @@ export default function (in: Input): Output {
                     offset: field.offset
                 }
 
-                switch (field.name ?? "") {
+                switch (field.name.orEmpty) {
                     case "path":
                         const parsed = byteValue(item)
 
                         state.offset = parsed.after
                         state.error_name = match {
-                            state.fields.path != null => "DuplicateField",
+                            state.fields.path.isNotNull => "DuplicateField",
                             _ => parsed.error_name
                         }
                         state.fields.path = parsed.value
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
 
                         state.offset = parsed.after
                         state.error_name = match {
-                            state.fields.sha256 != null => "DuplicateField",
+                            state.fields.sha256.isNotNull => "DuplicateField",
                             _ => parsed.error_name
                         }
                         state.fields.sha256 = parsed.value
@@ -89,8 +89,8 @@ export default function (in: Input): Output {
 
                         state.offset = parsed.after
                         state.error_name = match {
-                            state.fields.executable != null => "DuplicateField",
-                            value == null => "UnexpectedToken",
+                            state.fields.executable.isNotNull => "DuplicateField",
+                            value.isNull => "UnexpectedToken",
                             _ => null
                         }
                         state.fields.executable = value
@@ -101,7 +101,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (result.error_name != null) {
+    if (result.error_name.isNotNull) {
         return {
             after: result.offset,
             error_name: result.error_name
@@ -110,7 +110,7 @@ export default function (in: Input): Output {
 
     const { path, sha256, executable } = result.fields
 
-    const missing = path == null || sha256 == null || executable == null
+    const missing = path.isNull || sha256.isNull || executable.isNull
 
     if (missing) {
         return {
@@ -122,9 +122,9 @@ export default function (in: Input): Output {
     return {
         after: result.offset,
         value: {
-            path: path ?? [],
-            sha256: sha256 ?? "",
-            executable: executable ?? false
+            path,
+            sha256,
+            executable
         }
     }
 }

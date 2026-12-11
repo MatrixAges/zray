@@ -26,23 +26,23 @@
         />
     </If>
 
-    <If on={$in.node && $in.node_sources == null}>
+    <If on={$in.node && $in.node_sources.isNull}>
         <Return
             value={{
                 phase: Backend.Phase.RenderResources,
-                stateful: $in.command.state != null
+                stateful: $in.command.state.isNotNull
             }}
         />
     </If>
 
-    <If on={$in.target != null}>
+    <If on={$in.target.isNotNull}>
         <Call fn="target" in={$in.target} />
 
         <Call
             fn="runner_plan"
             in={{
                 node: $in.node,
-                runner_supplied: $in.bundled_runner != null,
+                runner_supplied: $in.bundled_runner.isNotNull,
                 has_signature: $in.has_signature,
                 wasm: $ctx.target.wasm
             }}
@@ -86,7 +86,7 @@
             value={{
                 phase: Backend.Phase.RenderWorkspace,
                 runner: $ctx.runner_plan.kind,
-                stateful: $in.command.state != null,
+                stateful: $in.command.state.isNotNull,
                 result_json: $in.cli_options.result == CLI.ResultMode.json,
                 abi: $ctx.run,
                 cache_options: $ctx.options,

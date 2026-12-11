@@ -5,7 +5,7 @@
 
     <Store from="../cache/staging" as="staging" />
 
-    <If on={$in.result.archive != null}>
+    <If on={$in.result.archive.isNotNull}>
         <Call
             fn="nonce"
             in={[
@@ -38,7 +38,7 @@
 
         <Call fn="cache_error" in={$ctx.materialize_archive.status} />
 
-        <If on={$ctx.materialize_archive.package != null && $ctx.cache_error == null}>
+        <If on={$ctx.materialize_archive.package.isNotNull && $ctx.cache_error.isNull}>
             <Call
                 module="../../package/install/resume"
                 in={{

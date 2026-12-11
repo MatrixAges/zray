@@ -24,7 +24,7 @@ export default function (in: Input): Output {
         {
             index: start_index,
             parts: [
-                bytes.fromText(identity_domain)
+                identity_domain.bytes
             ]
         },
         {
@@ -47,13 +47,13 @@ export default function (in: Input): Output {
 
                 const { parts } = loop({
                     index: 0,
-                    parts: current.parts.push(size)[0]
+                    parts: current.parts.push(size).value
                 }, {
                     while: field_state => field_state.index < field.length,
                     next: field_state => {
-                        const part = bytes.fromText(field[field_state.index])
+                        const part = field[field_state.index].bytes
 
-                        field_state.parts = field_state.parts.push(part)[0]
+                        field_state.parts = field_state.parts.push(part).value
                         field_state.index += 1
                     }
                 })

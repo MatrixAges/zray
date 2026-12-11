@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import { inventory_name } from "../../library/publication/const"
 import { Status } from "../target/model"
 
@@ -26,12 +24,12 @@ export default function (in: Input): Output {
         return {
             ...step,
             manifest: target,
-            prefix: bytes.fromText(target).length - bytes.fromText(relative).length
+            prefix: target.bytes.length - relative.bytes.length
         }
     }
 
     return {
         ...step,
-        targets: step.targets.push(target)[0]
+        targets: step.targets.push(target).value
     }
 }

@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import { Status } from "compilation_host"
 
 import explicitLayout from "../configuration/explicit_layout"
@@ -30,7 +29,7 @@ export default function (in: Input): Output {
         project_path: options.project ?? manifest_name,
         lint: match {
             options.linting => {
-                input_path: bytes.fromText(options.input),
+                input_path: options.input.bytes,
                 explicit_kind: explicitLayout(options.config_kind),
                 workspace: options.workspace_lint,
                 semantic: options.semantic_lint
@@ -38,7 +37,7 @@ export default function (in: Input): Output {
             _ => null
         },
         input: options.input,
-        explicit_config: options.config_kind != null,
+        explicit_config: options.config_kind.isNotNull,
         stage: Status.Initial,
         accepted: false
     }

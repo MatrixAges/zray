@@ -20,12 +20,12 @@
                 ...$in,
                 owner: $ctx.resolveOwner,
                 index: 0,
-                running: $in.request.references.count != 0
+                running: $in.request.references.count.isNotZero
             }}
         />
     </Loop>
 
-    <If on={$ctx.references.ownership != null}>
+    <If on={$ctx.references.ownership.isNotNull}>
         <Return
             value={{
                 files: [],

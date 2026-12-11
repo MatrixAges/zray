@@ -52,7 +52,7 @@ export default function (in: Input): Output {
             kind: Kind.Unc,
             end: server_end,
             prefix: `\\\\${server}`,
-            needs_separator: server != ""
+            needs_separator: server.isNotEmpty
         }
     }
 
@@ -82,11 +82,11 @@ export default function (in: Input): Output {
     return {
         kind: Kind.Unc,
         end: match {
-            share == "" => server_end + 1,
+            share.isEmpty => server_end + 1,
             trailing => share_end + 1,
             _ => share_end
         },
         prefix: `\\\\${server}\\${share}${suffix}`,
-        needs_separator: share != "" && !trailing
+        needs_separator: share.isNotEmpty && !trailing
     }
 }

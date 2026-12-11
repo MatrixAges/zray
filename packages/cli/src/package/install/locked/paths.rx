@@ -11,7 +11,7 @@
         }}
     />
 
-    <If on={$ctx.workspace_path != null}>
+    <If on={$ctx.workspace_path.isNotNull}>
         <Call fn="../effects.realpath" in={$ctx.workspace_path} />
 
         <Call
@@ -25,7 +25,7 @@
         <Return value={$ctx.append} />
     </If>
 
-    <If on={$in.fetched != null}>
+    <If on={$in.fetched.isNotNull}>
         <Call fn="../effects.realpath" in={$in.fetched} />
 
         <Call fn="../../workspace/paths/manifest" />
@@ -39,7 +39,7 @@
 
         <Call fn="../../manifest/input/index.readPackageFile" />
 
-        <If on={$ctx.readPackageFile.bytes == null}>
+        <If on={$ctx.readPackageFile.bytes.isNull}>
             <If on={$ctx.readPackageFile.error_name == "FileNotFound"}>
                 <Return
                     value={{
@@ -59,10 +59,10 @@
 
         <Call
             fn="../../manifest/input/index.parseBytes"
-            in={$ctx.readPackageFile.bytes ?? []}
+            in={$ctx.readPackageFile.bytes.orEmpty}
         />
 
-        <If on={$ctx.parseBytes.data == null}>
+        <If on={$ctx.parseBytes.data.isNull}>
             <Return
                 value={{
                     ...$in,

@@ -13,7 +13,7 @@ export type Output = {
 export default function (in: Input): Output {
     const decoded = readBytes(in)
 
-    if (decoded.value == null) {
+    if (decoded.value.isNull) {
         return {
             after: decoded.after,
             error_name: decoded.error_name
@@ -25,6 +25,6 @@ export default function (in: Input): Output {
     return {
         after: decoded.after,
         value,
-        error_name: failure == null ? null : "InvalidUtf8"
+        error_name: failure.isNull ? null : "InvalidUtf8"
     }
 }

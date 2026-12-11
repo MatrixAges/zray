@@ -22,14 +22,14 @@ export default function (in: Input): Output {
 
     const decimal = integers.parseDecimalU32(in.text)
 
-    if (decimal != null) {
+    if (decimal.isNotNull) {
         return decimal
     }
 
-    const raw = bytes.fromText(in.text)
-    const fraction = bytes.indexOfScalar(raw, 0, 46) != null
-    const exponent = bytes.indexOfScalar(raw, 0, 69) != null
-    const lowercase_exponent = bytes.indexOfScalar(raw, 0, 101) != null
+    const raw = in.text.bytes
+    const fraction = bytes.indexOfScalar(raw, 0, 46).isNotNull
+    const exponent = bytes.indexOfScalar(raw, 0, 69).isNotNull
+    const lowercase_exponent = bytes.indexOfScalar(raw, 0, 101).isNotNull
     const floating = fraction || exponent || lowercase_exponent
 
     if (!floating) {
@@ -38,15 +38,15 @@ export default function (in: Input): Output {
 
     const parsed = floats.parse64(raw)
 
-    if (parsed == null) {
+    if (parsed.isNull) {
         return null
     }
 
-    if (parsed == 0) {
+    if (parsed.isZero) {
         return 0
     }
 
-    const bits = floats.bits(parsed)
+    const bits = parsed.bits
 
     if (bits >= ieee_sign) {
         return null
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
     const divisor = integers.bitMask(fraction_bits)
     const significand = ieee_significand + bits % ieee_significand
 
-    if (significand % divisor != 0) {
+    if ((significand % divisor).isNotZero) {
         return null
     }
 

@@ -23,7 +23,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const relative = readTextColumn(in.source_paths, in.index, false) ?? ""
+    const relative = readTextColumn(in.source_paths, in.index, false).orEmpty
 
     const key = resolvePlatform([
         [
@@ -35,10 +35,10 @@ export default function (in: Input): Output {
 
     const existing = get({
         index: in.cached_sources,
-        key: bytes.fromText(key)
+        key: key.bytes
     })
 
-    if (existing != null) {
+    if (existing.isNotNull) {
         return {
             key
         }

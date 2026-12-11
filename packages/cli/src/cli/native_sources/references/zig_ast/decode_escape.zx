@@ -151,7 +151,7 @@ export default function (in: Input): Output {
             )
         })
 
-        const valid_uni = u_scan.done && !u_scan.bad && u_scan.digits > 0
+        const valid_uni = u_scan.done && !u_scan.bad && u_scan.digits.isPositive
         const in_range = u_scan.code <= 1114111
         const is_surr = u_scan.code >= 55296 && u_scan.code <= 57343
         const ok_uni = valid_uni && in_range && !is_surr

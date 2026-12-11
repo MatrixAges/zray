@@ -4,7 +4,7 @@
 
     <Args in={Scopes.Input} out={Scopes.Input} />
 
-    <If on={$in.phase == Scopes.Phase.Open && $in.window != null}>
+    <If on={$in.phase == Scopes.Phase.Open && $in.window.isNotNull}>
         <Call
             fn="../library/consumption/native_artifact"
             in={{
@@ -15,7 +15,7 @@
             }}
         />
 
-        <If on={$ctx.native_artifact != null}>
+        <If on={$ctx.native_artifact.isNotNull}>
             <Call
                 fn="index.resolvePath"
                 in={[
@@ -35,7 +35,7 @@
         </If>
     </If>
 
-    <If on={$in.manifest != null && $in.window != null}>
+    <If on={$in.manifest.isNotNull && $in.window.isNotNull}>
         <Call fn="index.checkExternals" in={$in.manifest.externals} />
 
         <If on={$ctx.checkExternals != Host.Admission.Valid}>
@@ -56,7 +56,7 @@
                     ...$in.window,
                     scope: {
                         ...$in.window.scope,
-                        compiled: $in.library != null
+                        compiled: $in.library.isNotNull
                     }
                 }
             }}

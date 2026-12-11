@@ -24,11 +24,11 @@ export default function (in: Input): Output {
         return Status.OutOfMemory
     }
 
-    if (failure != null || marker == null) {
+    if (failure.isNotNull) {
         return Status.IncompleteToolchainCache
     }
 
-    const matches = bytes.equals(marker, bytes.fromText(in.expected_marker))
+    const matches = bytes.equals(marker, in.expected_marker.bytes)
 
     if (marker.length > marker_limit || !matches) {
         return Status.IncompleteToolchainCache

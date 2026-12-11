@@ -5,7 +5,7 @@
 
     <Call fn="../cache/root" in={$in.cache_config} />
 
-    <If on={$ctx.root.path != null}>
+    <If on={$ctx.root.path.isNotNull}>
         <Call
             fn="marker"
             in={$in.pick("override", "standard_digest", "bundle_digest")}
@@ -16,7 +16,7 @@
             in={{
                 base: $ctx.root.path,
                 digest: $ctx.marker,
-                resources_only: $in.override != null,
+                resources_only: $in.override.isNotNull,
                 zig_source_directory: $in.zig_source_directory
             }}
         />

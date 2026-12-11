@@ -3,20 +3,20 @@
 
     <Args in={Ownership.Input} out={Ownership.Status} />
 
-    <If on={$in.root == null && $in.allow_missing == true}>
+    <If on={$in.root.isNull && $in.allow_missing == true}>
         <Return value={Ownership.Status.Valid} />
     </If>
 
-    <If on={$in.root != null}>
+    <If on={$in.root.isNotNull}>
         <Call
             fn="index.resolvePublicationPath"
             in={[
                 $in.path,
-                $in.allow_missing ?? false
+                $in.allow_missing.orFalse
             ]}
         />
 
-        <If on={$ctx.resolvePublicationPath == ""}>
+        <If on={$ctx.resolvePublicationPath.isEmpty}>
             <Return value={Ownership.Status.Missing} />
         </If>
 
@@ -26,7 +26,7 @@
 
         <Call fn="../paths/parent" in={$in.path} />
 
-        <If on={$ctx.parent != null}>
+        <If on={$ctx.parent.isNotNull}>
             <Call
                 module="scan"
                 in={{

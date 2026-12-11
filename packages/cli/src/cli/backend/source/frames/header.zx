@@ -19,7 +19,7 @@ export type Output = Header?
 export default function (in: Input): Output {
     const { offset, finished } = in
 
-    const stream = bytes.fromText(in.bytes)
+    const stream = in.bytes.bytes
     const remaining = stream.length - offset
 
     if (finished || remaining < frame_header_size) {

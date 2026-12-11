@@ -23,14 +23,14 @@ export default function (in: Input): Output {
         while: state => state.index < exports.count,
         next: state => {
             const name =
-                (memory.readTextColumn(exports.names, state.index, false) ?? "")
+                (memory.readTextColumn(exports.names, state.index, false).orEmpty)
             const module: string? = name
 
             state.items = state.items.push({
                 path: name,
                 module,
                 source: ""
-            })[0]
+            }).value
             state.index += 1
         },
         return: state => state.items
@@ -40,8 +40,8 @@ export default function (in: Input): Output {
 
     return {
         package: {
-            name: name == "" ? legacy_module : name,
-            version: version == "" ? default_version : version
+            name: name.isEmpty ? legacy_module : name,
+            version: version.isEmpty ? default_version : version
         },
         exports: items
     }

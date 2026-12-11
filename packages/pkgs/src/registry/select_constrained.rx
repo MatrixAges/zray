@@ -8,7 +8,7 @@
         in={$in.pick("name", "rows")}
     />
 
-    <If on={$ctx.find == null}>
+    <If on={$ctx.find.isNull}>
         <Return
             value={{
                 status: Index.Status.Valid
@@ -20,7 +20,7 @@
         fn="highest_constrained"
         in={{
             rows: $in.rows,
-            row: $ctx.find ?? 0,
+            row: $ctx.find.orZero,
             ranges: $in.ranges,
             track: $in.track
         }}

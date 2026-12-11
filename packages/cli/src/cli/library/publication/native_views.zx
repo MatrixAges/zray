@@ -24,7 +24,7 @@ export default function (in: Input): Output {
                 row: in.views.length,
                 path: absent
             }, {
-                while: search => search.row > 0 && search.path == null,
+                while: search => search.row.isPositive && search.path.isNull,
                 next: search => {
                     search.row -= 1
 
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
                 return: search => search.path
             })
 
-            state.bindings = state.bindings.push(view)[0]
+            state.bindings = state.bindings.push(view).value
             state.index += 1
         },
         return: state => state.bindings

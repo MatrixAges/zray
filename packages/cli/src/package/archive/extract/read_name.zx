@@ -20,7 +20,7 @@ export default function (in: Input): Output {
     const [archive, long_name] = in
     const { source, names, offset, maximum_name } = archive
 
-    if (long_name != null && long_name != "") {
+    if (long_name.isNotNull && long_name.isNotEmpty) {
         return long_name
     }
 
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
     const ustar = bytes.startsWithText(source, offset + ustar_offset, "ustar") &&
         (terminator == ascii_null || terminator == ascii_space)
 
-    if (ustar && prefix != "") {
+    if (ustar && prefix.isNotEmpty) {
         return `${prefix}/${name}`
     }
 

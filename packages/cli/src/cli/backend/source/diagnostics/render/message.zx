@@ -46,16 +46,16 @@ export default function (in: Input): Output {
 
     const parts = in.parts.push({
         spaces: indent
-    })[0]
+    }).value
 
-    if (source == null) {
+    if (source.isNull) {
         return parts.push({
             text: `${severity}: `
-        })[0].push({
+        }).value.push({
             text: message
-        })[0].push({
+        }).value.push({
             text: suffix
-        })[0]
+        }).value
     }
 
     const location = coordinate({
@@ -70,14 +70,14 @@ export default function (in: Input): Output {
         indent: indent + prefix.length,
         parts: parts.push({
             text: prefix
-        })[0]
+        }).value
     }).push({
         text: suffix
-    })[0]
+    }).value
 
     const line_offset: u64 = words[source + source_line_text]
 
-    if (line_offset == 0) {
+    if (line_offset.isZero) {
         return headline
     }
 
@@ -96,19 +96,19 @@ export default function (in: Input): Output {
 
     return headline.push({
         spaces: indent
-    })[0].push({
+    }).value.push({
         text: line
-    })[0].push({
+    }).value.push({
         text: "\n"
-    })[0].push({
+    }).value.push({
         spaces: indent + column - before
-    })[0].push({
+    }).value.push({
         tildes: before
-    })[0].push({
+    }).value.push({
         text: "^"
-    })[0].push({
+    }).value.push({
         tildes: after
-    })[0].push({
+    }).value.push({
         text: "\n"
-    })[0]
+    }).value
 }

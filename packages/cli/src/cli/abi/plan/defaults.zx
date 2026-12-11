@@ -22,7 +22,7 @@ export default function (
     }, {
         while: current => current.index < current.modules.specifiers.length,
         next: current => {
-            if (current.modules.identities[current.index] == null) {
+            if (current.modules.identities[current.index].isNull) {
                 const name = current.modules.specifiers[current.index]
 
                 current.state = append({
@@ -40,7 +40,7 @@ export default function (
 
     const scope = in.scope
 
-    if (scope == null) {
+    if (scope.isNull) {
         return defaults.state
     }
 

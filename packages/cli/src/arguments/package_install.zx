@@ -37,13 +37,13 @@ export default function (in: Input): Output {
                     state.valid = !state.frozen
                     state.frozen = true
                 case flag_index:
-                    if (state.index != null || state.cursor == in.length) {
+                    if (state.index.isNotNull || state.cursor == in.length) {
                         state.valid = false
                     } else {
                         const value = in[state.cursor]
 
-                        state.valid = value.length > 0 && !bytes.startsWithText(
-                            bytes.fromText(value),
+                        state.valid = value.isNotEmpty && !bytes.startsWithText(
+                            value.bytes,
                             0,
                             option_prefix
                         )
@@ -51,13 +51,13 @@ export default function (in: Input): Output {
                         state.cursor += 1
                     }
                 default:
-                    const positional = arg.length > 0 && !bytes.startsWithText(
-                        bytes.fromText(arg),
+                    const positional = arg.isNotEmpty && !bytes.startsWithText(
+                        arg.bytes,
                         0,
                         option_prefix
                     )
 
-                    state.valid = state.path == null && positional
+                    state.valid = state.path.isNull && positional
                     state.path = arg
             }
         }

@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     const source = children.source
 
     const inherited = match {
-        source != null => get({
+        source.isNotNull => get({
             index: metrics,
             key: bytes.encodeU64Le(source)
         }) ?? visiting,
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
                 index: state.index
             })
 
-            if (next != null) {
+            if (next.isNotNull) {
                 const value = get({
                     index: metrics,
                     key: bytes.encodeU64Le(next)

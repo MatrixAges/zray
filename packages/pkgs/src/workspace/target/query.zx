@@ -20,8 +20,8 @@ export default function (in: Input): Output {
 
     const path = spec.path
 
-    if (path != null) {
-        if (root == null) {
+    if (path.isNotNull) {
+        if (root.isNull) {
             return {
                 kind: Key.CheckedRelativePath,
                 value: path,
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
             }
         }
 
-        const base = root ?? ""
+        const base = root
 
         const from = resolve({
             root: base,
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
 
     return {
         kind: Key.Name,
-        value: spec.name ?? "",
+        value: spec.name.orEmpty,
         owner,
         range: spec.range
     }

@@ -5,13 +5,13 @@
 
     <Args in={Semantic.Input} out={Semantic.Step} />
 
-    <If on={$in.project != null && $in.gateway_entry != null}>
+    <If on={$in.project.isNotNull && $in.gateway_entry.isNotNull}>
         <Call
             module="../../rx/execution/gateway/analyze"
             in={{
                 root: $in.project.root,
                 entry: $in.gateway_entry,
-                has_library: $in.project.has_library ?? false,
+                has_library: $in.project.has_library.orFalse,
                 phase: match {
                     $in.stage == Semantic.Stage.GatewayStart =>
                         Gateway.AnalysisPhase.Start,

@@ -4,7 +4,7 @@
 
     <Args in={Execution.Exchange} out={Execution.EntryOutcome} />
 
-    <If on={$in.text == null}>
+    <If on={$in.text.isNull}>
         <Return
             value={{
                 status: IO.Status.failed
@@ -12,7 +12,7 @@
         />
 
         <Else>
-            <If on={$in.settings.output == null}>
+            <If on={$in.settings.output.isNull}>
                 <Return
                     value={{
                         status: IO.Status.success,

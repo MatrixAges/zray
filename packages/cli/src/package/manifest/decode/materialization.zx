@@ -17,7 +17,7 @@ export type Output = ManifestData.Omit("workspace") & {
 
 export default function (in: Input): Output {
     const workspace: Workspace? = match {
-        in.workspace != null => ({
+        in.workspace.isNotNull => ({
             packages: in.workspace
         }),
         _ => null

@@ -27,11 +27,11 @@ export default function (in: Input): Output {
         stack,
         error_name
     }, {
-        while: state => state.stack.length != 0 && state.error_name == null,
+        while: state => state.stack.isNotEmpty && state.error_name.isNull,
         next: state => {
             const offset = state.offset
             const next = state.stack[state.stack.length - 1]
-            const rest = state.stack.pop()[0]
+            const rest = state.stack.pop().value
             const item = token({
                 source: in.source,
                 offset: state.offset
@@ -44,9 +44,9 @@ export default function (in: Input): Output {
                 case Next.Value:
                     switch (item.kind) {
                         case Kind.OpenArray:
-                            state.stack = rest.push(Next.ArrayStart)[0]
+                            state.stack = rest.push(Next.ArrayStart).value
                         case Kind.OpenObject:
-                            state.stack = rest.push(Next.ObjectStart)[0]
+                            state.stack = rest.push(Next.ObjectStart).value
                         default:
                             const scalar = match item.kind {
                                 Kind.Text => true,
@@ -65,38 +65,38 @@ export default function (in: Input): Output {
                     if (item.kind != Kind.CloseArray) {
                         state.offset = offset
                         state.stack =
-                            rest.push(Next.ArrayEnd)[0].push(Next.Value)[0]
+                            rest.push(Next.ArrayEnd).value.push(Next.Value).value
                     }
                 case Next.ArrayEnd:
                     if (item.kind == Kind.Comma) {
                         state.stack =
-                            rest.push(Next.ArrayEnd)[0].push(Next.Value)[0]
+                            rest.push(Next.ArrayEnd).value.push(Next.Value).value
                     } else if (item.kind != Kind.CloseArray) {
                         state.error_name = "SyntaxError"
                     }
                 case Next.ObjectStart:
                     if (item.kind == Kind.Text) {
                         state.stack =
-                            rest.push(Next.ObjectEnd)[0].push(Next.Colon)[0]
+                            rest.push(Next.ObjectEnd).value.push(Next.Colon).value
                     } else if (item.kind != Kind.CloseObject) {
                         state.error_name = "SyntaxError"
                     }
                 case Next.ObjectEnd:
                     if (item.kind == Kind.Comma) {
                         state.stack =
-                            rest.push(Next.ObjectEnd)[0].push(Next.Key)[0]
+                            rest.push(Next.ObjectEnd).value.push(Next.Key).value
                     } else if (item.kind != Kind.CloseObject) {
                         state.error_name = "SyntaxError"
                     }
                 case Next.Key:
                     if (item.kind == Kind.Text) {
-                        state.stack = rest.push(Next.Colon)[0]
+                        state.stack = rest.push(Next.Colon).value
                     } else {
                         state.error_name = "SyntaxError"
                     }
                 case Next.Colon:
                     if (item.kind == Kind.Colon) {
-                        state.stack = rest.push(Next.Value)[0]
+                        state.stack = rest.push(Next.Value).value
                     } else {
                         state.error_name = "SyntaxError"
                     }

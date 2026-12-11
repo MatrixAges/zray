@@ -21,13 +21,13 @@ export default function (in: Input): Output {
     ]
 
     const with_target: string[] = match {
-        spec.target == null => base,
-        _ => base.push(target_flag)[0].push(spec.target)[0]
+        spec.target.isNull => base,
+        _ => base.push(target_flag).value.push(spec.target).value
     }
 
-    if (spec.cpu == null) {
+    if (spec.cpu.isNull) {
         return with_target
     }
 
-    return with_target.push(cpu_flag)[0].push(spec.cpu)[0]
+    return with_target.push(cpu_flag).value.push(spec.cpu).value
 }

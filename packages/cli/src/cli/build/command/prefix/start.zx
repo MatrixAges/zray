@@ -28,20 +28,20 @@ export default function (in: Input): Output {
     ]
 
     if (spec.node) {
-        return base.push(dynamic_flag)[0].push(
+        return base.push(dynamic_flag).value.push(
             spec.node_library ?? allow_undefined_flag
-        )[0]
+        ).value
     }
 
     const with_mode: string[] = match {
-        spec.wasm => base.push(no_entry_flag)[0].push(export_memory_flag)[0].push(
+        spec.wasm => base.push(no_entry_flag).value.push(export_memory_flag).value.push(
             dynamic_symbols_flag
-        )[0],
+        ).value,
         _ => base
     }
 
     if (spec.optimize == "small") {
-        return with_mode.push(strip_flag)[0].push(no_unwind_tables_flag)[0]
+        return with_mode.push(strip_flag).value.push(no_unwind_tables_flag).value
     }
 
     return with_mode

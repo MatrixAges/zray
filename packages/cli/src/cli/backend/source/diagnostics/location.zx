@@ -25,7 +25,7 @@ export default function (in: Input): Output {
 
     const index = in.key - source_key
 
-    if (index == 0 || index > words.length) {
+    if (index.isZero || index > words.length) {
         return Status.InvalidBackendProtocol
     }
 
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
 
     const text = words[index + source_line_text]
 
-    if (text != 0) {
+    if (text.isNotZero) {
         if (!validString({
             strings,
             index: text

@@ -25,7 +25,7 @@ export default function (in: Input): Output {
         while: s => s.valid && s.row < length,
         next: s => {
             const row = s.row
-            if (local.length == 0 || local[row] != 0) {
+            if (local.isEmpty || local[row].isNotZero) {
                 const position = member({
                     paths,
                     count,
@@ -36,13 +36,13 @@ export default function (in: Input): Output {
                     ])
                 })
 
-                if (position == null) {
+                if (position.isNull) {
                     s.valid = false
                 } else {
                     s.valid = matches({
                         manifests,
                         locked,
-                        member: position ?? 0,
+                        member: position,
                         package: row,
                         archive: false,
                         has_workspace: false

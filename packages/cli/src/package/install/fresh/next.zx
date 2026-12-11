@@ -15,7 +15,7 @@ export default function (in: Input): Output {
     const path = archive.path
     const target = archive.target
 
-    if (target == null) {
+    if (target.isNull) {
         return dependency
     }
 
@@ -25,7 +25,7 @@ export default function (in: Input): Output {
         target
     })
 
-    if (path == null) {
+    if (path.isNull) {
         return {
             ...dependency,
             cursor: advance.cursor + 1,
@@ -40,6 +40,6 @@ export default function (in: Input): Output {
         batches,
         fetched: null,
         count: target + 1,
-        paths: dependency.paths.push(path)[0]
+        paths: dependency.paths.push(path).value
     }
 }

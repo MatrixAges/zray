@@ -17,7 +17,7 @@
         setter={[$store.disk_imports.seen]}
     />
 
-    <If on={$ctx.admit_native == null}>
+    <If on={$ctx.admit_native.isNull}>
         <Return
             value={{
                 ...$in,
@@ -29,12 +29,12 @@
     <Call
         fn="../../sources/read_file"
         in={[
-            $ctx.admit_native ?? "",
+            $ctx.admit_native.orEmpty,
             $in.maximum_file_size
         ]}
     />
 
-    <If on={$ctx.read_file.bytes != null}>
+    <If on={$ctx.read_file.bytes.isNotNull}>
         <Return
             value={{
                 ...$in,

@@ -3,7 +3,7 @@
 
     <Args in={Cache.Input} out={Cache.Next} />
 
-    <If on={$in.response != null && $in.response.error_name != null}>
+    <If on={$in.response.isNotNull && $in.response.error_name.isNotNull}>
         <Return
             value={{
                 effect: {
@@ -13,15 +13,15 @@
         />
     </If>
 
-    <If on={$in.read_count != null}>
+    <If on={$in.read_count.isNotNull}>
         <Call fn="read_entries" in={$in} />
 
-        <Loop on={$in.index < $in.count && $in.pending == null}>
+        <Loop on={$in.index < $in.count && $in.pending.isNull}>
             <Call module="read_entry" />
         </Loop>
 
-        <If on={$ctx.read_entry.pending != null}>
-            <If on={$ctx.read_entry.error_name != null}>
+        <If on={$ctx.read_entry.pending.isNotNull}>
+            <If on={$ctx.read_entry.error_name.isNotNull}>
                 <Return
                     value={{
                         effect: {
@@ -49,18 +49,18 @@
         />
     </If>
 
-    <If on={$in.write == null || !$in.write.is_native}>
+    <If on={$in.write.isNull || !$in.write.is_native}>
         <Call
             module="write_batch"
             in={{
                 is_native: false,
                 dirty: $in.source_dirty,
                 keys: $in.source_keys,
-                index: $in.write == null ? 0 : $in.write.index
+                index: $in.write.isNull ? 0 : $in.write.index
             }}
         />
 
-        <If on={$ctx.write_batch.pending != null}>
+        <If on={$ctx.write_batch.pending.isNotNull}>
             <Return
                 value={{
                     effect: $ctx.write_batch.pending,
@@ -74,7 +74,7 @@
 
     <Call module="write_batch" />
 
-    <If on={$ctx.write_batch.pending != null}>
+    <If on={$ctx.write_batch.pending.isNotNull}>
         <Return
             value={{
                 effect: $ctx.write_batch.pending,

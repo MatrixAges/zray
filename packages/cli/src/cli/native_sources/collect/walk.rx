@@ -5,7 +5,7 @@
 
     <Store from="state" as="collection" />
 
-    <If on={$in.loaded != null}>
+    <If on={$in.loaded.isNotNull}>
         <Call module="finish_item" in={$in.loaded} />
 
         <Return
@@ -53,7 +53,7 @@
         }}
     />
 
-    <If on={$ctx.item.request != null}>
+    <If on={$ctx.item.request.isNotNull}>
         <Return
             value={{
                 ...$in,

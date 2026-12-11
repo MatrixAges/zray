@@ -13,7 +13,7 @@
         out={Toolchain.ArchiveResult}
     />
 
-    <If on={$in.zig_archive != null}>
+    <If on={$in.zig_archive.isNotNull}>
         <Call
             module="unpack_zig"
             in={{
@@ -37,7 +37,7 @@
 
     <Call fn="index.readFileOptional" />
 
-    <If on={$ctx.readFileOptional != null}>
+    <If on={$ctx.readFileOptional.isNotNull}>
         <Call
             module="unpack_zig"
             in={{

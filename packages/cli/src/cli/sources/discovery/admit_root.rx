@@ -4,7 +4,7 @@
 
     <Args in={Discovery.Root} out={Scope.Decision} />
 
-    <If on={$in.registration != null}>
+    <If on={$in.registration.isNotNull}>
         <Call
             module="../../observation/add"
             in={{
@@ -30,7 +30,7 @@
         <Return value={$ctx.scoped_source} />
     </If>
 
-    <If on={$in.registration != null && !$in.recorded}>
+    <If on={$in.registration.isNotNull && !$in.recorded}>
         <Call
             module="../../observation/register_file"
             in={{

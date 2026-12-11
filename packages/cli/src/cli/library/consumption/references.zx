@@ -17,13 +17,13 @@ export default function (in: Input): Output {
             const entry = in[state.index]
             const { module } = entry
 
-            if (module == null) {
+            if (module.isNull) {
                 state.valid = false
             } else {
                 state.items = state.items.push({
                     name: entry.path,
                     module
-                })[0]
+                }).value
                 state.index += 1
             }
         },

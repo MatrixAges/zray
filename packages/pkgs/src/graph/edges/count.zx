@@ -11,11 +11,11 @@ export default function (in: Input): Output {
 
     const values = rows.values
 
-    if (values != null) {
+    if (values.isNotNull) {
         return values[owner].length
     }
 
     const native = rows.native
 
-    return native == null ? 0 : memory.listLength(native, owner)
+    return native.isNull ? 0 : memory.listLength(native, owner)
 }

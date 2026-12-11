@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     const original = module.path
 
     const path: string? = match {
-        original != null => resolve([
+        original.isNotNull => resolve([
             root,
             original
         ]),
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
         dependencies: module.dependencies
     })
 
-    if (dependencies == null) {
+    if (dependencies.isNull) {
         return null
     }
 

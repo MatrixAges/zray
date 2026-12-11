@@ -9,7 +9,7 @@
 
     <Call fn="prepare_module" in={$in} />
 
-    <If on={$ctx.prepare_module != null}>
+    <If on={$ctx.prepare_module.isNotNull}>
         <Call
             module="module_aliases"
             in={{
@@ -65,7 +65,7 @@
                     index: $in.row,
                     compiled: $in.binding.window.scope.compiled,
                     implicit_aliases:
-                        $in.manifest.native_modules[$in.row].abi_aliases == null,
+                        $in.manifest.native_modules[$in.row].abi_aliases.isNull,
                     prepared: $ctx.prepare_module,
                     alias_names: $ctx.module_aliases.names,
                     alias_specifiers: $ctx.module_aliases.specifiers

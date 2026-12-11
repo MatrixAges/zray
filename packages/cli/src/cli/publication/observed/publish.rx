@@ -39,7 +39,7 @@
         />
     </If>
 
-    <If on={$in.assembly_target != null}>
+    <If on={$in.assembly_target.isNotNull}>
         <Task name="assembly" out={$ctx.check}>
             <Call
                 module="../target/check"
@@ -75,7 +75,7 @@
         </If>
     </If>
 
-    <If on={$in.bindings != null}>
+    <If on={$in.bindings.isNotNull}>
         <Task name="bindings" out={$ctx.check}>
             <Call
                 fn="../bindings/check"
@@ -172,7 +172,7 @@
         />
     </If>
 
-    <If on={$in.bindings != null}>
+    <If on={$in.bindings.isNotNull}>
         <Call
             module="../../workspace_files/write_artifact"
             in={{
@@ -190,8 +190,8 @@
         />
     </If>
 
-    <If on={$in.assembly_source != null}>
-        <If on={$in.assembly_target != null}>
+    <If on={$in.assembly_source.isNotNull}>
+        <If on={$in.assembly_target.isNotNull}>
             <Call
                 fn="../index.copyPublishedFile"
                 in={[
@@ -203,7 +203,7 @@
         </If>
     </If>
 
-    <If on={$in.binary_source != null}>
+    <If on={$in.binary_source.isNotNull}>
         <Call
             fn="../index.copyPublishedFile"
             in={[

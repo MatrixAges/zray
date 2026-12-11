@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import memory from "memory"
 
 import contains from "../../../compiler_rules/project/target/scope/contains"
@@ -20,12 +19,12 @@ export type Owner = {
 export type Output = Owner?
 
 export default function (in: Input): Output {
-    const path = bytes.fromText(in.path)
+    const path = in.path.bytes
     const index: u64? = null
     const column = in.roots_column
 
     const count = match {
-        column != null => column.count,
+        column.isNotNull => column.count,
         _ => in.roots.length
     }
 
@@ -37,11 +36,11 @@ export default function (in: Input): Output {
         while: state => state.row < count,
         next: state => {
             const root = match {
-                column != null =>
-                    (memory.readTextColumn(column, state.row, false) ?? ""),
+                column.isNotNull =>
+                    (memory.readTextColumn(column, state.row, false).orEmpty),
                 _ => in.roots[state.row]
             }
-            const preferred = state.index == null || root.length > state.root.length
+            const preferred = state.index.isNull || root.length > state.root.length
 
             if (preferred && contains({
                 path,
@@ -58,7 +57,7 @@ export default function (in: Input): Output {
             const row = state.index
 
             return match {
-                row != null => {
+                row.isNotNull => {
                     index: row,
                     root: state.root
                 },

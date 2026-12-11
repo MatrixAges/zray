@@ -81,7 +81,7 @@
         </Case>
 
         <Case value={Discovery.Phase.SelectFile}>
-            <If on={$in.path != null}>
+            <If on={$in.path.isNotNull}>
                 <Call module="accept_file" in={$in} />
 
                 <Return value={$ctx.accept_file} />
@@ -89,7 +89,7 @@
         </Case>
 
         <Case value={Discovery.Phase.ReadText}>
-            <If on={$in.valid && $in.path != null}>
+            <If on={$in.valid && $in.path.isNotNull}>
                 <Call
                     fn="record_seen"
                     in={{

@@ -12,9 +12,9 @@ export default function (in: Input): Output {
     const point = first.value
     const end = first.after
 
-    const invalid = point != null && point >= 56320 && point < 57344
+    const invalid = point.isNotNull && point >= 56320 && point < 57344
 
-    if (point == null || invalid) {
+    if (point.isNull || invalid) {
         return {
             after: first.after - (invalid ? 1 : 0)
         }
@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     const supplementary = point >= 55296 && point < 56320
 
     if (supplementary) {
-        if (!bytes.startsWithText(bytes.fromText(source), end, "\\u")) {
+        if (!bytes.startsWithText(source.bytes, end, "\\u")) {
             const truncated = end + 1 == source.length && source[end] == 92
 
             return {
@@ -37,11 +37,11 @@ export default function (in: Input): Output {
         })
 
         const low = second.value
-        const paired = low != null && low >= 56320 && low < 57344
+        const paired = low.isNotNull && low >= 56320 && low < 57344
 
-        if (low == null || !paired) {
+        if (low.isNull || !paired) {
             return {
-                after: low == null ? second.after : second.after - 1
+                after: low.isNull ? second.after : second.after - 1
             }
         }
 

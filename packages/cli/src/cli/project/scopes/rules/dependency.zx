@@ -16,7 +16,7 @@ export type Output = string[]?
 export default function (in: Input): Output {
     const { registry, dependencies } = in
 
-    if (dependencies.length == 0) {
+    if (dependencies.isEmpty) {
         return dependencies
     }
 
@@ -31,8 +31,8 @@ export default function (in: Input): Output {
         next: current => {
             const value = dependencies[current.index]
             const separator =
-                bytes.indexOfScalar(bytes.fromText(value), 0, ascii_equals)
-            const first: u64 = separator == null ? 0 : separator + 1
+                bytes.indexOfScalar(value.bytes, 0, ascii_equals)
+            const first: u64 = separator.isNull ? 0 : separator + 1
             const size = value.length
             const target = borrowText({
                 source: value,
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
                 value: target
             })
 
-            if (resolved == null) {
+            if (resolved.isNull) {
                 current.valid = false
             } else {
                 const alias = borrowText({
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
                 })
 
                 current.items =
-                    current.items.push(`${alias}=${registry.names[resolved]}`)[0]
+                    current.items.push(`${alias}=${registry.names[resolved]}`).value
             }
 
             current.index += 1

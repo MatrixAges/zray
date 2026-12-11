@@ -37,18 +37,18 @@ export default function (in: Input): Output {
         kind: checked_path ? Key.RelativePath : in.kind
     })
 
-    if (position == null) {
+    if (position.isNull) {
         return {
             status: Status.Missing,
             row: 0
         }
     }
 
-    const row = position ?? 0
-    const absolute = row + (in.base ?? 0)
+    const row = position
+    const absolute = row + (in.base.orZero)
     const range = in.range
 
-    if (range == null) {
+    if (range.isNull) {
         return {
             status: Status.Found,
             row: absolute
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
         status: version({
             versions: in.versions,
             row,
-            range: range ?? "",
+            range,
             limit: in.limit
         }),
         row: absolute

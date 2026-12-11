@@ -37,42 +37,52 @@ export default function (in: Input): Output {
         const artifact = surface.artifact
 
         const path = match {
-            artifact == null => "",
+            artifact.isNull => "",
             _ => strings.copy(artifact)
         }
 
         const packages: Package[] = match {
-            artifact == null => surface.rows.map(entry => ({
-                specifier: entry.specifier,
-                entry: strings.copy(entry.source)
-            }))[0],
-            _ => surface.rows.map(entry => ({
-                specifier: entry.specifier,
-                entry: "",
-                compiled: {
-                    instance: root,
-                    artifact: path,
-                    name: strings.copy(entry.module ?? "")
+            artifact.isNull => surface.rows.map(entry => {
+                const item: Package = {
+                    specifier: entry.specifier,
+                    entry: strings.copy(entry.source)
                 }
-            }))[0]
+
+                return item
+            }).value,
+            _ => surface.rows.map(entry => {
+                const item: Package = {
+                    specifier: entry.specifier,
+                    entry: "",
+                    compiled: {
+                        instance: root,
+                        artifact: path,
+                        name: strings.copy(entry.module.orEmpty)
+                    }
+                }
+
+                return item
+            }).value
         }
 
-        return {
+        const scope: Scope = {
             root,
             packages
         }
-    })[0]
+
+        return scope
+    }).value
 
     const scopes = groups.map((scope, row) => ({
         root: scope.root,
         packages: in.plans[row].map(entry => ({
             ...groups[entry.target].packages[entry.row],
             specifier: strings.copy(entry.specifier)
-        }))[0]
-    }))[0]
+        })).value
+    })).value
 
     return {
         scopes,
-        manifests: in.manifests.map(manifest => ownManifest(manifest))[0]
+        manifests: in.manifests.map(manifest => ownManifest(manifest)).value
     }
 }

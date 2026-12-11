@@ -12,7 +12,7 @@ export default function (in: Input): Output {
     const { row, workspace } = in
 
     const manifest = workspace.manifests[row]
-    const root = memory.readTextColumn(workspace.roots, row, false) ?? ""
+    const root = memory.readTextColumn(workspace.roots, row, false).orEmpty
 
     return {
         ...in,

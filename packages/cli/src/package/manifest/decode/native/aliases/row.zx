@@ -25,7 +25,7 @@ export default function (in: Input): Output {
         name: empty_text,
         specifier: empty_text
     }, {
-        while: pair => pair.problem == null && pair.index < pairs.length,
+        while: pair => pair.problem.isNull && pair.index < pairs.length,
         next: pair => {
             const key = nodeAt({
                 document,
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
 
             pair.problem = parsed[1]
 
-            if (pair.problem == null) {
+            if (pair.problem.isNull) {
                 const selected = field({
                     mapping: Mapping.AbiAlias,
                     key: (key.scalar ?? empty_text)
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (data.problem != null) {
+    if (data.problem.isNotNull) {
         return [
             null,
             data.problem

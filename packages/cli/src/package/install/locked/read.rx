@@ -15,7 +15,7 @@
 
     <Call module="../../manifest/input/observed_file" />
 
-    <If on={$ctx.observed_file.bytes == null}>
+    <If on={$ctx.observed_file.bytes.isNull}>
         <Return
             value={{
                 has_lock: false,
@@ -24,7 +24,10 @@
         />
     </If>
 
-    <Call fn="../../graph/effects/index.decodeUtf8" in={$ctx.observed_file.bytes ?? []} />
+    <Call
+        fn="../../graph/effects/index.decodeUtf8"
+        in={$ctx.observed_file.bytes.orEmpty}
+    />
 
     <Call
         module="../../graph/lock_document/validate"
@@ -34,7 +37,7 @@
         ]}
     />
 
-    <If on={$ctx.validate.origins != null}>
+    <If on={$ctx.validate.origins.isNotNull}>
         <Call
             fn="../../graph/effects/index.compare"
             in={{
@@ -49,7 +52,7 @@
             }}
         />
 
-        <If on={$ctx.compare == null || $ctx.compare != $in.count}>
+        <If on={$ctx.compare.isNull || $ctx.compare != $in.count}>
             <Return
                 value={{
                     has_lock: true

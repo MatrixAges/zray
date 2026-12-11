@@ -1,92 +1,133 @@
 import strings from "std:string"
 
-import type { ManifestData } from "package_workspace_host"
+import type {
+    ManifestData,
+    YamlAbiAlias,
+    YamlDependency,
+    YamlExport,
+    YamlExternal,
+    YamlNativeInterface,
+    YamlNativeModule
+} from "package_workspace_host"
 
 export type Input = ManifestData
 
 export type Output = ManifestData
 
 export default function (in: Input): Output {
+    const none_text: string? = null
+    const none_texts: string[]? = null
+    const none_aliases: YamlAbiAlias[]? = null
+
     return {
         name: strings.copy(in.name),
         version: strings.copy(in.version),
         entry: match {
-            in.entry != null => strings.copy(in.entry),
+            in.entry.isNotNull => strings.copy(in.entry),
             _ => null
         },
         library: match {
-            in.library != null => strings.copy(in.library),
+            in.library.isNotNull => strings.copy(in.library),
             _ => null
         },
-        exports: in.exports.map(value => ({
-            path: strings.copy(value.path),
-            source: strings.copy(value.source),
-            module: match {
-                value.module != null => strings.copy(value.module),
-                _ => null
-            }
-        }))[0],
-        private: in.private,
-        dependencies: in.dependencies.map(value => ({
-            name: strings.copy(value.name),
-            requirement: strings.copy(value.requirement)
-        }))[0],
-        dev_dependencies: in.dev_dependencies.map(value => ({
-            name: strings.copy(value.name),
-            requirement: strings.copy(value.requirement)
-        }))[0],
-        workspace: match {
-            in.workspace != null => strings.copyList(in.workspace),
-            _ => null
-        },
-        native_interfaces: in.native_interfaces.map(value => ({
-            specifier: strings.copy(value.specifier),
-            path: strings.copy(value.path),
-            module: strings.copy(value.module),
-            namespace: strings.copyList(value.namespace)
-        }))[0],
-        externals: in.externals.map(value => ({
-            specifier: strings.copy(value.specifier),
-            signature: strings.copy(value.signature),
-            export_name: match {
-                value.export_name != null => strings.copy(value.export_name),
-                _ => null
-            },
-            implementation: {
-                ...value.implementation,
-                module: strings.copy(value.implementation.module),
-                member: strings.copy(value.implementation.member),
-                errors: match {
-                    value.implementation.errors != null =>
-                        strings.copyList(value.implementation.errors),
-                    _ => null
+        exports: in.exports.map(value => {
+            const row: YamlExport = {
+                path: strings.copy(value.path),
+                source: strings.copy(value.source),
+                module: match {
+                    value.module.isNotNull => strings.copy(value.module),
+                    _ => none_text
                 }
             }
-        }))[0],
-        native_modules: in.native_modules.map(value => ({
-            name: strings.copy(value.name),
-            path: match {
-                value.path != null => strings.copy(value.path),
-                _ => null
-            },
-            header: match {
-                value.header != null => strings.copy(value.header),
-                _ => null
-            },
-            dependencies: strings.copyList(value.dependencies),
-            bundle_files: strings.copyList(value.bundle_files),
-            include_paths: match {
-                value.include_paths != null => strings.copyList(value.include_paths),
-                _ => null
-            },
-            abi_aliases: match {
-                value.abi_aliases != null => value.abi_aliases.map(alias => ({
-                    name: strings.copy(alias.name),
-                    specifier: strings.copy(alias.specifier)
-                }))[0],
-                _ => null
+
+            return row
+        }).value,
+        private: in.private,
+        dependencies: in.dependencies.map(value => {
+            const row: YamlDependency = {
+                name: strings.copy(value.name),
+                requirement: strings.copy(value.requirement)
             }
-        }))[0],
+
+            return row
+        }).value,
+        dev_dependencies: in.dev_dependencies.map(value => {
+            const row: YamlDependency = {
+                name: strings.copy(value.name),
+                requirement: strings.copy(value.requirement)
+            }
+
+            return row
+        }).value,
+        workspace: match {
+            in.workspace.isNotNull => strings.copyList(in.workspace),
+            _ => null
+        },
+        native_interfaces: in.native_interfaces.map(value => {
+            const row: YamlNativeInterface = {
+                specifier: strings.copy(value.specifier),
+                path: strings.copy(value.path),
+                module: strings.copy(value.module),
+                namespace: strings.copyList(value.namespace)
+            }
+
+            return row
+        }).value,
+        externals: in.externals.map(value => {
+            const row: YamlExternal = {
+                specifier: strings.copy(value.specifier),
+                signature: strings.copy(value.signature),
+                export_name: match {
+                    value.export_name.isNotNull => strings.copy(value.export_name),
+                    _ => none_text
+                },
+                implementation: {
+                    ...value.implementation,
+                    module: strings.copy(value.implementation.module),
+                    member: strings.copy(value.implementation.member),
+                    errors: match {
+                        value.implementation.errors.isNotNull =>
+                            strings.copyList(value.implementation.errors),
+                        _ => none_texts
+                    }
+                }
+            }
+
+            return row
+        }).value,
+        native_modules: in.native_modules.map(value => {
+            const row: YamlNativeModule = {
+                name: strings.copy(value.name),
+                path: match {
+                    value.path.isNotNull => strings.copy(value.path),
+                    _ => none_text
+                },
+                header: match {
+                    value.header.isNotNull => strings.copy(value.header),
+                    _ => none_text
+                },
+                dependencies: strings.copyList(value.dependencies),
+                bundle_files: strings.copyList(value.bundle_files),
+                include_paths: match {
+                    value.include_paths.isNotNull =>
+                        strings.copyList(value.include_paths),
+                    _ => none_texts
+                },
+                abi_aliases: match {
+                    value.abi_aliases.isNotNull => value.abi_aliases.map(alias => {
+                        const row: YamlAbiAlias = {
+                            name: strings.copy(alias.name),
+                            specifier: strings.copy(alias.specifier)
+                        }
+
+                        return row
+                    }).value,
+                    _ => none_aliases
+                }
+            }
+
+            return row
+        }).value,
         libraries: strings.copyList(in.libraries),
         include_paths: strings.copyList(in.include_paths),
         library_paths: strings.copyList(in.library_paths)

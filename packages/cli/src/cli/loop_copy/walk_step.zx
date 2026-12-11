@@ -20,16 +20,16 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    if (in.dirs.length == 0) {
+    if (in.dirs.isEmpty) {
         return in
     }
 
     const dir_path = in.dirs[in.dirs.length - 1]
-    const rest_dirs = in.dirs.pop()[0]
+    const rest_dirs = in.dirs.pop().value
 
     const [err, entries] = try readdirMetadata(dir_path)
 
-    if (err != null) {
+    if (err.isNotNull) {
         return {
             dirs: rest_dirs,
             files: in.files
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
                 dir_path == "." => entry.name,
                 _ => `${dir_path}/${entry.name}`
             }
-            const raw = bytes.fromText(entry.name)
+            const raw = entry.name.bytes
             const has_zx = raw.length >= 3 &&
                 bytes.startsWithText(raw, raw.length - 3, ".zx")
             const has_rx = raw.length >= 3 &&
@@ -69,10 +69,10 @@ export default function (in: Input): Output {
                 }
 
                 if (!skip) {
-                    s.dirs = s.dirs.push(child)[0]
+                    s.dirs = s.dirs.push(child).value
                 }
             } else if (is_file && is_src) {
-                s.files = s.files.push(child)[0]
+                s.files = s.files.push(child).value
             }
 
             s.idx += 1

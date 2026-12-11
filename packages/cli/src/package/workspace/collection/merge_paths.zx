@@ -14,14 +14,14 @@ export default function (in: Input): Output {
         next: state => {
             const left_item = in.source[state.left]
             const right_item = in.source[state.right]
-            const left_bytes = bytes.fromText(left_item)
-            const right_bytes = bytes.fromText(right_item)
+            const left_bytes = left_item.bytes
+            const right_bytes = right_item.bytes
 
             if (bytes.lessThan(left_bytes, right_bytes)) {
-                state.out = state.out.push(left_item)[0]
+                state.out = state.out.push(left_item).value
                 state.left += 1
             } else {
-                state.out = state.out.push(right_item)[0]
+                state.out = state.out.push(right_item).value
                 state.right += 1
             }
         },
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
     }, {
         while: tail => tail.pos < in.mid,
         next: tail => {
-            tail.out = tail.out.push(in.source[tail.pos])[0]
+            tail.out = tail.out.push(in.source[tail.pos]).value
             tail.pos += 1
         },
         return: tail => tail.out
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
     }, {
         while: tail => tail.pos < in.end,
         next: tail => {
-            tail.out = tail.out.push(in.source[tail.pos])[0]
+            tail.out = tail.out.push(in.source[tail.pos]).value
             tail.pos += 1
         },
         return: tail => tail.out

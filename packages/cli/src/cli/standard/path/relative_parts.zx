@@ -19,7 +19,7 @@ export default function (in: Input): Output {
         count: selected.count,
         items: empty
     }, {
-        while: state => state.count > 0,
+        while: state => state.count.isPositive,
         next: state => {
             state.count -= 1
             state.items = append([
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
         return: state => state.items
     })
 
-    if (parts.length == 0 && !absolute) {
+    if (parts.isEmpty && !absolute) {
         return ["."]
     }
 

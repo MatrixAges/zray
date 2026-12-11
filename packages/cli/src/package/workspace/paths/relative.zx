@@ -17,7 +17,7 @@ export default function (in: Input): Output {
     const { text } = in
 
     const workspace = in.kind == Kind.Workspace
-    const negated = workspace && text.length > 0 && text[0] == ascii_bang
+    const negated = workspace && text.isNotEmpty && text[0] == ascii_bang
     const start = negated ? 1 : 0
 
     if (start == text.length || text[start] == ascii_slash) {

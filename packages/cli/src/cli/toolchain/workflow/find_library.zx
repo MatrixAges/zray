@@ -21,7 +21,7 @@ export default function (in: Input): Output {
         index: 0,
         found: absent
     }, {
-        while: state => state.found == null && state.index < candidates.length,
+        while: state => state.found.isNull && state.index < candidates.length,
         next: state => {
             const candidate = resolve([
                 in,
@@ -35,7 +35,7 @@ export default function (in: Input): Output {
 
             const [failure, _] = try stat(path)
 
-            if (failure == null) {
+            if (failure.isNull) {
                 state.found = candidate
             }
 

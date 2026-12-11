@@ -27,7 +27,7 @@ export type Input = Signature?
 export type Output = bool
 
 export default function (in: Input): Output {
-    if (in == null) {
+    if (in.isNull) {
         return false
     }
 
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
             }
 
             state.found = contains && (row == input || row == output)
-            state.marked = marked.push(contains)[0]
+            state.marked = marked.push(contains).value
             state.index += 1
         },
         return: state => state.found

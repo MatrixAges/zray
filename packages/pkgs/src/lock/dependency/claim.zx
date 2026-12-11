@@ -22,7 +22,7 @@ export type Output = {
 export default function (in: Input): Output {
     const { edges, name, row, edge, mask } = in
 
-    const hash = bytes.hash(bytes.fromText(name))
+    const hash = bytes.hash(name.bytes)
 
     return loop({
         slot: integers.andBits(hash, mask),
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
         while: s => !s.done,
         next: s => {
             const entry = s.slots[s.slot]
-            if (entry == 0) {
+            if (entry.isZero) {
                 s.slots = s.slots.with(s.slot, integers.narrow(edge + 1))
                 s.inserted = true
                 s.done = true

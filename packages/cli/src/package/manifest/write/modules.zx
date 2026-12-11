@@ -12,7 +12,7 @@ export type Input = YamlNativeModule[]
 export type Output = string
 
 export default function (in: Input): Output {
-    if (in.length == 0) {
+    if (in.isEmpty) {
         return ""
     }
 
@@ -26,7 +26,7 @@ export default function (in: Input): Output {
         bundle_files: row.bundle_files,
         includes: row.include_paths,
         alias: configured(row.abi_aliases)
-    }))[0]
+    })).value
 
-    return strings.join("", heading.concat(lines)[0])
+    return strings.join("", heading.concat(lines).value)
 }

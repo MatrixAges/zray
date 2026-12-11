@@ -19,14 +19,14 @@ export default function (in: Input, {
 
     const tagged = claim({
         index: cache.index,
-        key: bytes.fromText(strings.copy(in.path)),
+        key: strings.copy(in.path).bytes,
         value: integers.narrow(row)
     })
 
     $store.texts.files = {
         content: {
             index: tagged.index,
-            texts: cache.texts.push(source)[0]
+            texts: cache.texts.push(source).value
         }
     }
 

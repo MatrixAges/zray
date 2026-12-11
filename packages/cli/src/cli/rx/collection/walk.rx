@@ -15,18 +15,18 @@
         }}
     />
 
-    <If on={$ctx.pending_path != null}>
+    <If on={$ctx.pending_path.isNotNull}>
         <Call
             fn="index.resolvePathParts"
             in={[
                 $in.root,
-                $in.index == 0 ? $in.entry : $ctx.pending_path.path
+                $in.index.isZero ? $in.entry : $ctx.pending_path.path
             ]}
         />
 
         <Call fn="kind" />
 
-        <If on={$ctx.pending_path.owner != null && $ctx.kind != IO.Kind.Zx}>
+        <If on={$ctx.pending_path.owner.isNotNull && $ctx.kind != IO.Kind.Zx}>
             <Call
                 fn="files/type_reference_issue"
                 in={{
@@ -51,7 +51,7 @@
                 waiting: true,
                 candidate: $ctx.resolvePathParts,
                 reference: $ctx.pending_path,
-                select_zx: $ctx.kind == IO.Kind.Zx && $ctx.pending_path.owner == null,
+                select_zx: $ctx.kind == IO.Kind.Zx && $ctx.pending_path.owner.isNull,
                 selected: null,
                 kind: null,
                 physical: null,

@@ -21,7 +21,7 @@
 
     <Call module="@/workspace_files/build" in={$in.workspace} />
 
-    <If on={$in.resources != null}>
+    <If on={$in.resources.isNotNull}>
         <If on={$ctx.target.node == IO.NodeTarget.UnsupportedNodeTarget}>
             <Return
                 value={{
@@ -49,7 +49,7 @@
         }}
     />
 
-    <If on={$in.resources != null}>
+    <If on={$in.resources.isNotNull}>
         <Call
             module="@/workspace_files/host_resources"
             in={{
@@ -62,7 +62,7 @@
 
     <Call fn="destination" in={$in.files} />
 
-    <If on={$ctx.destination != null}>
+    <If on={$ctx.destination.isNotNull}>
         <Call module="staged_parents" in={$ctx.destination} />
     </If>
 
@@ -74,7 +74,7 @@
             cache: $ctx.cache,
             files: $ctx.destination,
             node_library: $ctx.node_library,
-            assembly: $in.assembly != null
+            assembly: $in.assembly.isNotNull
         }}
     />
 
@@ -101,7 +101,7 @@
         }}
     />
 
-    <If on={$in.registration != null}>
+    <If on={$in.registration.isNotNull}>
         <Call
             module="observed"
             in={{
@@ -117,7 +117,7 @@
         <Return value={$ctx.observed} />
     </If>
 
-    <If on={$in.files != null}>
+    <If on={$in.files.isNotNull}>
         <Call
             module="staged"
             in={{

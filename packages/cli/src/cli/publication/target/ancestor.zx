@@ -20,13 +20,13 @@ export default function (in: Input): Output {
                 true
             ])
 
-            if (physical.length != 0) {
+            if (physical.isNotEmpty) {
                 state.physical = physical
                 state.searching = false
             } else {
                 const parent = pathParent(state.logical)
 
-                if (parent == null) {
+                if (parent.isNull) {
                     state.searching = false
                 } else {
                     state.logical = parent

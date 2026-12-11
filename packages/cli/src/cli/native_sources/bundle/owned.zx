@@ -31,39 +31,42 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const none_text: string? = null
     const include = in.includes
     const entry = in.entry
 
     const includes = match {
-        include != null => strings.copyList(include.paths),
+        include.isNotNull => strings.copyList(include.paths),
         _ => []
     }
 
     const files: File[] = in.files.map(file => {
         const referenced = file.referenced_from
 
-        return {
+        const owned: File = {
             path: strings.copy(file.path),
             kind: file.asset ? Kind.Asset : Kind.Zig,
             sha256: strings.copy(file.sha256),
             referenced_from: match {
-                referenced != null => strings.copy(referenced),
-                _ => null
+                referenced.isNotNull => strings.copy(referenced),
+                _ => none_text
             }
         }
-    })[0]
+
+        return owned
+    }).value
 
     const include_relocations: Include[] = match {
-        include != null => include.relocations.map(row => ({
+        include.isNotNull => include.relocations.map(row => ({
             source: strings.copy(row.source),
             destination: includes[row.index]
-        }))[0],
+        })).value,
         _ => []
     }
 
     return {
         entry: match {
-            entry != null => strings.copy(entry),
+            entry.isNotNull => strings.copy(entry),
             _ => null
         },
         includes,

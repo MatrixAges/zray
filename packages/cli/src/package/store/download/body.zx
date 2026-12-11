@@ -13,7 +13,7 @@ export type Output = {
 
 export default function (in: Input): Output {
     const accepted = in.ok && in.identity
-    const oversized = in.length != null && in.length > maximum_archive
+    const oversized = in.length.isNotNull && in.length > maximum_archive
 
     return {
         read: accepted && !oversized,

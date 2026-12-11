@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         while: state => state.index < libraries.length,
         next: state => {
             state.out =
-                state.out.push(`${library_prefix}${libraries[state.index]}`)[0]
+                state.out.push(`${library_prefix}${libraries[state.index]}`).value
             state.index += 1
         },
         return: state => state.out
@@ -42,5 +42,5 @@ export default function (in: Input): Output {
         return combined
     }
 
-    return combined.push(libc_flag)[0]
+    return combined.push(libc_flag).value
 }

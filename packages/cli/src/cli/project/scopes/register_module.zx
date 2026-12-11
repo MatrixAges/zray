@@ -18,11 +18,11 @@ export default function (in: Input, {
 }): Output {
     const claimed = claim({
         index: in.modules.index,
-        key: bytes.fromText(in.name),
+        key: in.name.bytes,
         value: 0
     })
 
-    if (claimed.previous != null) {
+    if (claimed.previous.isNotNull) {
         return false
     }
 

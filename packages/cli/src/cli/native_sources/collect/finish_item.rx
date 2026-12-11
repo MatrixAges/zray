@@ -6,7 +6,7 @@
 
     <Store from="state" as="collection" />
 
-    <If on={$in.request.item.registration != null}>
+    <If on={$in.request.item.registration.isNotNull}>
         <Call fn="../index.fromText" in={$in.content} />
 
         <Call
@@ -62,7 +62,7 @@
         in={$in.builtins}
     />
 
-    <If on={$ctx.read.issue != null}>
+    <If on={$ctx.read.issue.isNotNull}>
         <Return
             value={{
                 ...$in.request.item.flags,
@@ -81,7 +81,7 @@
         }}
     />
 
-    <If on={$ctx.scan.valid && $ctx.read.paths.length != 0}>
+    <If on={$ctx.scan.valid && $ctx.read.paths.isNotEmpty}>
         <Loop on={$in.running}>
             <Call
                 module="enqueue_refs"
@@ -99,7 +99,7 @@
             />
         </Loop>
 
-        <If on={$ctx.enqueue_refs.issue != null}>
+        <If on={$ctx.enqueue_refs.issue.isNotNull}>
             <Return
                 value={{
                     ...$ctx.scan,

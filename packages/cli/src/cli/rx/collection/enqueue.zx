@@ -23,13 +23,13 @@ export default function (in: Input, {
         while: state => state.index < in.paths.length,
         next: state => {
             const entry = in.paths[state.index]
-            const key = bytes.fromText(entry.path)
-            const required = entry.owner != null
+            const key = entry.path.bytes
+            const required = entry.owner.isNotNull
 
             if (get({
                 index: state.work.required,
                 key
-            }) == null) {
+            }).isNull) {
                 if (required) {
                     const claimed = claim({
                         index: state.work.required,
@@ -39,8 +39,8 @@ export default function (in: Input, {
 
                     state.work.required = claimed.index
 
-                    if (claimed.previous == null) {
-                        state.work.paths = state.work.paths.push(entry)[0]
+                    if (claimed.previous.isNull) {
+                        state.work.paths = state.work.paths.push(entry).value
                     }
                 } else {
                     const claimed = claim({
@@ -51,8 +51,8 @@ export default function (in: Input, {
 
                     state.work.seen = claimed.index
 
-                    if (claimed.previous == null) {
-                        state.work.paths = state.work.paths.push(entry)[0]
+                    if (claimed.previous.isNull) {
+                        state.work.paths = state.work.paths.push(entry).value
                     }
                 }
             }

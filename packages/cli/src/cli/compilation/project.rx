@@ -4,7 +4,7 @@
 
     <Args in={Compile.Request} out={Compile.Outcome} />
 
-    <If on={$in.project_error != null}>
+    <If on={$in.project_error.isNotNull}>
         <Call
             fn="stage_diagnostic"
             in={{
@@ -21,7 +21,7 @@
         />
     </If>
 
-    <If on={$in.project_diagnostic != null}>
+    <If on={$in.project_diagnostic.isNotNull}>
         <Return
             value={{
                 status: IO.Status.Failed,

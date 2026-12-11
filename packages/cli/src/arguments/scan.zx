@@ -106,58 +106,58 @@ export default function (in: Input): Output {
                             maximum: in.maximum
                         })
 
-                        state.valid = state.max_lines != null
+                        state.valid = state.max_lines.isNotNull
                     } else {
                         state.valid = false
                     }
 
                     state.cursor += 1
                 case flag_kind:
-                    state.valid = next < args.length && state.kind == 0
+                    state.valid = next < args.length && state.kind.isZero
                     state.kind = next
                     state.cursor += 1
                 case flag_output:
-                    state.valid = next < args.length && state.output == 0
+                    state.valid = next < args.length && state.output.isZero
                     state.output = next
                     state.cursor += 1
                 case flag_project:
-                    state.valid = next < args.length && state.project == 0
+                    state.valid = next < args.length && state.project.isZero
                     state.project = next
                     state.cursor += 1
                 case flag_mode:
-                    state.valid = next < args.length && state.mode == 0
+                    state.valid = next < args.length && state.mode.isZero
                     state.mode = next
                     state.cursor += 1
                 case flag_node_library:
-                    state.valid = next < args.length && state.node_library == 0
+                    state.valid = next < args.length && state.node_library.isZero
                     state.node_library = next
                     state.cursor += 1
                 case flag_host:
-                    state.valid = next < args.length && state.host == 0
+                    state.valid = next < args.length && state.host.isZero
                     state.host = next
                     state.cursor += 1
                 case flag_result:
-                    state.valid = next < args.length && state.result == 0
+                    state.valid = next < args.length && state.result.isZero
                     state.result = next
                     state.cursor += 1
                 case flag_solver:
-                    state.valid = next < args.length && state.solver == 0
+                    state.valid = next < args.length && state.solver.isZero
                     state.solver = next
                     state.cursor += 1
                 case flag_assembly:
-                    state.valid = next < args.length && state.assembly == 0
+                    state.valid = next < args.length && state.assembly.isZero
                     state.assembly = next
                     state.cursor += 1
                 case flag_target:
-                    state.valid = next < args.length && state.target == 0
+                    state.valid = next < args.length && state.target.isZero
                     state.target = next
                     state.cursor += 1
                 case flag_cpu:
-                    state.valid = next < args.length && state.cpu == 0
+                    state.valid = next < args.length && state.cpu.isZero
                     state.cpu = next
                     state.cursor += 1
                 case flag_optimize:
-                    state.valid = next < args.length && state.optimize == 0
+                    state.valid = next < args.length && state.optimize.isZero
                     state.optimize = next
                     state.cursor += 1
                 default:
@@ -165,13 +165,13 @@ export default function (in: Input): Output {
                         state.command == Command.Format ||
                         state.command == Command.Lint
                     const is_option = bytes.startsWithText(
-                        bytes.fromText(option),
+                        option.bytes,
                         0,
                         option_prefix
                     )
 
                     if (style && !is_option) {
-                        state.inputs = state.inputs.push(option)[0]
+                        state.inputs = state.inputs.push(option).value
                     } else {
                         state.valid = false
                     }

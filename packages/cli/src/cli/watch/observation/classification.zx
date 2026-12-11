@@ -26,7 +26,7 @@ export default function (in: Input): Output {
     const { native_kind } = observed
 
     const kind = match {
-        native_kind == null => PathKind.Missing,
+        native_kind.isNull => PathKind.Missing,
         native_kind == "file" => PathKind.File,
         native_kind == "directory" => PathKind.Directory,
         native_kind == "sym_link" && !follow_symlinks => PathKind.Symlink,

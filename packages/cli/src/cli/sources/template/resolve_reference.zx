@@ -28,11 +28,11 @@ export default function (in: Input): Output {
         path: owner
     })
 
-    if (roots.length != 0 && scope == null) {
+    if (roots.length.isPositive && scope.isNull) {
         return null
     }
 
-    const data = bytes.fromText(path)
+    const data = path.bytes
     const suffix = ".tpl"
 
     if (data.length < suffix.length) {
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
     }
 
     const scope_root: string? = match {
-        scope != null => memory.readTextColumn(roots.items, scope, false),
+        scope.isNotNull => memory.readTextColumn(roots.items, scope, false),
         _ => null
     }
 
@@ -80,11 +80,11 @@ export default function (in: Input): Output {
         _ => ""
     }
 
-    if (target == "") {
+    if (target.isEmpty) {
         return null
     }
 
-    if (scope != null && scopeOwner({
+    if (scope.isNotNull && scopeOwner({
         roots,
         path: target
     }) != scope) {

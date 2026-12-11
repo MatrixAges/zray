@@ -9,9 +9,9 @@
 
     <If on={$ctx.settle_response.show_stats}>
         <If
-            on={$ctx.settle_response.effect != null &&
-                $ctx.settle_response.response != null &&
-                $ctx.settle_response.response.access != null}
+            on={$ctx.settle_response.effect.isNotNull &&
+                $ctx.settle_response.response.isNotNull &&
+                $ctx.settle_response.response.access.isNotNull}
         >
             <Call
                 fn="record_access"
@@ -22,7 +22,7 @@
                         native:
                             $ctx.settle_response.effect.operation ==
                             Cache.Operation.Native ||
-                            ($ctx.settle_response.effect.is_native ?? false)
+                            ($ctx.settle_response.effect.is_native.orFalse)
                     }
                 }}
                 setter={[$store.effects.counts]}
@@ -43,7 +43,7 @@
     <If
         on={$ctx.plan.effect.operation == Cache.Operation.Done &&
             $ctx.settle_response.show_stats &&
-            $ctx.settle_response.read_count == null}
+            $ctx.settle_response.read_count.isNull}
     >
         <Call fn="counter_view" in={$store.effects.counts} />
 

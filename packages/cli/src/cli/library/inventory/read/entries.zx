@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         values,
         error_name
     }, {
-        while: state => !state.done && state.error_name == null,
+        while: state => !state.done && state.error_name.isNull,
         next: state => {
             const field = member({
                 source: in.source,
@@ -61,8 +61,8 @@ export default function (in: Input): Output {
                 state.offset = item.after
                 state.error_name = item.error_name
 
-                if (item.value != null) {
-                    state.values = state.values.push(item.value)[0]
+                if (item.value.isNotNull) {
+                    state.values = state.values.push(item.value).value
                 }
             }
         }
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
 
     return {
         after: result.offset,
-        values: result.error_name == null ? result.values : null,
+        values: result.error_name.isNull ? result.values : null,
         error_name: result.error_name
     }
 }

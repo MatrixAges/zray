@@ -9,13 +9,13 @@ export default function (in: Input): Output {
 
     const workspace = graph.workspace
 
-    if (workspace != null) {
+    if (workspace.isNotNull) {
         return workspace.offsets[owner + 1] - workspace.offsets[owner]
     }
 
     const locked = graph.locked
 
-    if (locked == null) {
+    if (locked.isNull) {
         return 0
     }
 

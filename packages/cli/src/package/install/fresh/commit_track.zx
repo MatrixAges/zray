@@ -24,7 +24,7 @@ export default function (in: Input, {
 
     const value = selected.value
 
-    if (value == null || selected.status != Registry.Valid) {
+    if (value.isNull || selected.status != Registry.Valid) {
         const status = match selected.status {
             Registry.Valid => Status.PackageVersionNotFound,
             Registry.InvalidRange => Status.InvalidRange,
@@ -67,14 +67,14 @@ export default function (in: Input, {
                         track: item.track,
                         ranges: in.ranges,
                         pinned: true
-                    })[0]
+                    }).value
                 } else if (item.pinned) {
                     s.out = s.out.push({
                         name: item.name,
                         track: item.track,
                         ranges: item.ranges,
                         pinned: true
-                    })[0]
+                    }).value
                 }
 
                 s.i += 1

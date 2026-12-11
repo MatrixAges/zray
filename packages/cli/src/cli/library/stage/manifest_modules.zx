@@ -18,7 +18,7 @@ export type Output = string
 export default function (in: Input): Output {
     const { modules, native } = in
 
-    if (modules.length == 0) {
+    if (modules.isEmpty) {
         return ""
     }
 
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
             dependencies: definition.dependencies,
             alias: aliasField(definition.abi_aliases)
         })
-    })[0]
+    }).value
 
-    return strings.join("", heading.concat(lines)[0])
+    return strings.join("", heading.concat(lines).value)
 }

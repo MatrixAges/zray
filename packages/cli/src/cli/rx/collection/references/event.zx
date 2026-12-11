@@ -23,7 +23,7 @@ export default function (in: Input): Output {
         ...in.omit("role"),
         path: strings.copy(in.path),
         member: match {
-            in.member != null => strings.copy(in.member),
+            in.member.isNotNull => strings.copy(in.member),
             _ => null
         },
         type_import: in.role == ReferenceRole.TypeImport,

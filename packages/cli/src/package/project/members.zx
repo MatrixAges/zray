@@ -20,9 +20,9 @@ export default function (in: Input): Output {
         while: state => state.index < in.members.paths.length,
         next: state => {
             const index = state.index
-            state.paths = state.paths.push(in.members.paths[index])[0]
+            state.paths = state.paths.push(in.members.paths[index]).value
             state.manifests =
-                state.manifests.push(in.members.manifests[index].manifest)[0]
+                state.manifests.push(in.members.manifests[index].manifest).value
             state.index += 1
         },
         return: state => ({

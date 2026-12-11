@@ -12,7 +12,7 @@ export type Output = Request
 export default function (in: Input): Output {
     return {
         ...in.pick("output", "clocked", "ir_version"),
-        proof_required: in.has_contracts || in.solver != null,
+        proof_required: in.has_contracts || in.solver.isNotNull,
         stage: Stage.Start,
         accepted: false
     }

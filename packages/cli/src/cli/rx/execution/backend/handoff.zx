@@ -45,7 +45,7 @@ export default function (in: Input): Output {
         Phase.CompletePublication => {
             ...previous,
             phase: Phase.ObservedPublished,
-            observed_published: step.publication != null && step.publication.published,
+            observed_published: step.publication.isNotNull && step.publication.published,
             publication_input: null
         },
         _ => previous
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
     const { status } = step
 
     const completed: CommandStatus? = match {
-        status == null => null,
+        status.isNull => null,
         status == Status.Success => CommandStatus.success,
         status == Status.Failed => CommandStatus.failed,
         status == Status.Retry => CommandStatus.retry,

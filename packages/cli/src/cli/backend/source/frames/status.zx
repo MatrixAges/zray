@@ -13,15 +13,15 @@ export type Output = Status
 export default function (in: Input): Output {
     const { diagnostics, digest, inputs } = in.selection
 
-    if (!in.exited || digest == null) {
+    if (!in.exited || digest.isNull) {
         return Status.BackendFailed
     }
 
-    if (diagnostics != null && diagnostics.words.length != 0) {
-        if (diagnostics.words[root_length] != 0) {
+    if (diagnostics.isNotNull && diagnostics.words.isNotEmpty) {
+        if (diagnostics.words[root_length].isNotZero) {
             return Status.BackendFailed
         }
     }
 
-    return inputs != null ? Status.SuccessWithInputs : Status.Success
+    return inputs.isNotNull ? Status.SuccessWithInputs : Status.Success
 }

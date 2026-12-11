@@ -10,7 +10,7 @@ export type Input = {
 export type Output = Observation?
 
 export default function (in: Input): Output {
-    const target = bytes.fromText(in.path)
+    const target = in.path.bytes
 
     const pos = loop({
         start: 0,
@@ -19,7 +19,7 @@ export default function (in: Input): Output {
         while: span => span.start < span.end,
         next: span => {
             const row = span.start + (span.end - span.start) / 2
-            const path = bytes.fromText(in.rows[row].path)
+            const path = in.rows[row].path.bytes
 
             if (bytes.lessThan(path, target)) {
                 span.start = row + 1

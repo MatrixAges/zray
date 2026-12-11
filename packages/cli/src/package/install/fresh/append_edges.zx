@@ -11,11 +11,11 @@ export type Output = Edge[][]
 export default function (in: Input): Output {
     const { batches, batch, target } = in
 
-    if (batch.length == 0) {
+    if (batch.isEmpty) {
         return batches
     }
 
-    if (target != null) {
+    if (target.isNotNull) {
         const index = batch.length - 1
 
         const accepted = {
@@ -23,8 +23,8 @@ export default function (in: Input): Output {
             target
         }
 
-        return batches.push(batch.with(index, accepted))[0]
+        return batches.push(batch.with(index, accepted)).value
     }
 
-    return batches.push(batch)[0]
+    return batches.push(batch).value
 }

@@ -18,9 +18,9 @@ export default function (in: Input): Output {
         index: 0,
         result: empty
     }, {
-        while: state => state.index < in.count && (in.last || state.result == null),
+        while: state => state.index < in.count && (in.last || state.result.isNull),
         next: state => {
-            const name = (memory.readTextColumn(in.names, state.index, false) ?? "")
+            const name = (memory.readTextColumn(in.names, state.index, false).orEmpty)
 
             if (name == in.name) {
                 state.result = state.index

@@ -36,8 +36,8 @@ export default function (in: Input): Output {
         const parsed = version(item.pick("kind", "text"))
 
         const error_name: string? = match {
-            inventory.format_version != null => "DuplicateField",
-            parsed == null => "InvalidNumber",
+            inventory.format_version.isNotNull => "DuplicateField",
+            parsed.isNull => "InvalidNumber",
             _ => null
         }
 
@@ -79,8 +79,8 @@ export default function (in: Input): Output {
         })
 
         const duplicate = match {
-            legacy => inventory.public_modules != null,
-            bundled => inventory.bundled_files != null,
+            legacy => inventory.public_modules.isNotNull,
+            bundled => inventory.bundled_files.isNotNull,
             _ => false
         }
 

@@ -19,19 +19,19 @@ export default function (in: Input): Output {
     })
 
     const public_modules = block({
-        items: in.public_modules.map(item => moduleRow(item))[0],
+        items: in.public_modules.map(item => moduleRow(item)).value,
         indent: "  ",
         array: true
     })
 
     const initializers = block({
-        items: in.store_initializers.map(item => initializer(item))[0],
+        items: in.store_initializers.map(item => initializer(item)).value,
         indent: "  ",
         array: true
     })
 
     const bundled_files = block({
-        items: in.bundled_files.map(item => file(item))[0],
+        items: in.bundled_files.map(item => file(item)).value,
         indent: "  ",
         array: true
     })
@@ -40,19 +40,19 @@ export default function (in: Input): Output {
         items: in.managed_paths.map((path, row) => managed([
             path,
             in.managed_digests[row]
-        ]))[0],
+        ])).value,
         indent: "  ",
         array: true
     })
 
     const native_dependencies = block({
-        items: in.native_dependencies.map(item => dependency(item))[0],
+        items: in.native_dependencies.map(item => dependency(item)).value,
         indent: "  ",
         array: true
     })
 
     const generated_modules = block({
-        items: in.generated_modules.map(item => moduleRow(item))[0],
+        items: in.generated_modules.map(item => moduleRow(item)).value,
         indent: "  ",
         array: true
     })
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
         array: false
     })
 
-    const bundled = in.bundled_files.length != 0 ? "true" : "false"
+    const bundled = in.bundled_files.isNotEmpty ? "true" : "false"
 
     return block({
         items: [

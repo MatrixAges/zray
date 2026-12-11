@@ -29,10 +29,10 @@ export default function (in: Input): Output {
 
     const row = get({
         index: entries.index,
-        key: bytes.fromText(release.sha256)
+        key: release.sha256.bytes
     })
 
-    if (row != null) {
+    if (row.isNotNull) {
         const index: u64 = row
         const prior = entries.identities[index]
 

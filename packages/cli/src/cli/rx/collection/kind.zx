@@ -14,7 +14,7 @@ export default function (in: Input): Output {
     if (length >= zx_suffix.length) {
         const tail = encoding.sliceBytes(in, length - zx_suffix.length, length)
 
-        if (bytes.equals(bytes.fromText(tail), bytes.fromText(zx_suffix))) {
+        if (bytes.equals(tail.bytes, zx_suffix.bytes)) {
             return Kind.Zx
         }
     }
@@ -23,8 +23,8 @@ export default function (in: Input): Output {
         const tail = encoding.sliceBytes(in, length - gateway_suffix.length, length)
 
         if (bytes.equals(
-            bytes.fromText(tail),
-            bytes.fromText(gateway_suffix)
+            tail.bytes,
+            gateway_suffix.bytes
         )) {
             return Kind.Gateway
         }
@@ -34,8 +34,8 @@ export default function (in: Input): Output {
         const tail = encoding.sliceBytes(in, length - store_suffix.length, length)
 
         if (bytes.equals(
-            bytes.fromText(tail),
-            bytes.fromText(store_suffix)
+            tail.bytes,
+            store_suffix.bytes
         )) {
             return Kind.Store
         }

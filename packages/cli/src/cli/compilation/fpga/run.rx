@@ -37,7 +37,7 @@
         </Case>
 
         <Case value={Fpga.Stage.Lower}>
-            <If on={$in.lowering_issue != null}>
+            <If on={$in.lowering_issue.isNotNull}>
                 <Return
                     value={{
                         stage: Fpga.Stage.Done,
@@ -54,7 +54,7 @@
         </Case>
 
         <Case value={Fpga.Stage.Artifacts}>
-            <If on={$in.evidence_json != null}>
+            <If on={$in.evidence_json.isNotNull}>
                 <Call
                     fn="publication"
                     in={$in.pick("output", "clocked", "ir_version")}
@@ -82,7 +82,7 @@
                     value={{
                         stage: Fpga.Stage.Done,
                         notice: $ctx.publish,
-                        published: $ctx.publish != null
+                        published: $ctx.publish.isNotNull
                     }}
                 />
             </If>

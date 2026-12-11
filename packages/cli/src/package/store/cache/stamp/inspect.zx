@@ -31,7 +31,7 @@ export default function (in: Input): Output {
 
     const [dir_err, root_entries] = try readdirMetadata(in)
 
-    if (dir_err != null) {
+    if (dir_err.isNotNull) {
         return {
             root: in,
             pending: empty_pending,
@@ -94,7 +94,7 @@ export default function (in: Input): Output {
         max_bytes: maximum_unpacked
     })
 
-    if (read_err != null) {
+    if (read_err.isNotNull) {
         return {
             root: in,
             pending: empty_pending,
@@ -107,10 +107,10 @@ export default function (in: Input): Output {
     }
 
     const seed = empty_chunks
-        .push(bytes.encodeU64Le(receipt_bytes.length))[0]
+        .push(bytes.encodeU64Le(receipt_bytes.length)).value
         .push(
             receipt_bytes
-        )[0]
+        ).value
 
     return {
         root: in,

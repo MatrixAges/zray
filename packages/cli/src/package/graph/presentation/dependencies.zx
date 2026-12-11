@@ -28,20 +28,20 @@ export default function (in: Input): Output {
         while: state => state.index < in.end,
         next: state => {
             const edge: Edge = match {
-                in.locked.length != 0 =>
+                in.locked.isNotEmpty =>
                     in.locked[state.index].omit("requirement"),
                 _ => in.workspace[state.index]
             }
 
             if (state.index != in.start) {
-                state.parts = state.parts.push(",\n      ")[0]
+                state.parts = state.parts.push(",\n      ").value
             }
 
-            state.parts = state.parts.push(render(edge))[0]
+            state.parts = state.parts.push(render(edge)).value
             state.index += 1
         },
         return: state => state.parts
     })
 
-    return strings.join("", rendered.push("\n    ]")[0])
+    return strings.join("", rendered.push("\n    ]").value)
 }

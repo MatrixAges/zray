@@ -28,8 +28,8 @@ export type Output = {
 export default function (in: Input): Output {
     const { name, requirement } = in
 
-    const text = bytes.fromText(requirement)
-    const body = bytes.fromText(scheme).length
+    const text = requirement.bytes
+    const body = scheme.bytes.length
 
     if (!bytes.startsWithText(text, 0, scheme)) {
         return {
@@ -49,11 +49,11 @@ export default function (in: Input): Output {
 
     const separator = bytes.lastIndexOfScalar(text, ascii_at)
     const at = separator ?? requirement.length
-    const range = separator == null ? body : at + 1
+    const range = separator.isNull ? body : at + 1
 
     const kind = match {
-        at == body && separator != null => Kind.Invalid,
-        separator != null => Kind.Alias,
+        at == body && separator.isNotNull => Kind.Invalid,
+        separator.isNotNull => Kind.Alias,
         _ => Kind.Name
     }
 

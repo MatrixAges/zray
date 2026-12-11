@@ -5,7 +5,7 @@
 
     <Store from="state" as="collection" />
 
-    <If on={$in.continuation != null}>
+    <If on={$in.continuation.isNotNull}>
         <Return
             value={{
                 ...$in.continuation,
@@ -14,7 +14,7 @@
         />
     </If>
 
-    <If on={$in.entry_path != null}>
+    <If on={$in.entry_path.isNotNull}>
         <Call
             module="observe_path"
             in={{
@@ -32,7 +32,7 @@
         ]}
     />
 
-    <If on={$in.entry_path != null}>
+    <If on={$in.entry_path.isNotNull}>
         <Call
             fn="enqueue_one"
             in={{
@@ -46,7 +46,7 @@
         />
     </If>
 
-    <If on={$in.bundle_files.length != 0}>
+    <If on={$in.bundle_files.isNotEmpty}>
         <Loop on={$in.running}>
             <Call
                 module="seed_bundle"
@@ -62,7 +62,7 @@
             />
         </Loop>
 
-        <If on={$ctx.seed_bundle.issue != null}>
+        <If on={$ctx.seed_bundle.issue.isNotNull}>
             <Return
                 value={{
                     registration: $in.registration,
@@ -89,7 +89,7 @@
             root: $in.root,
             separator: $in.separator,
             canonical_root: $ctx.resolvePublicationPath,
-            has_bundle: $in.bundle_files.length != 0,
+            has_bundle: $in.bundle_files.isNotEmpty,
             index: 0,
             running: true,
             flags: {

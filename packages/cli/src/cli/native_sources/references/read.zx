@@ -23,14 +23,14 @@ export default function (in: Input): Output {
         sources: empty_sources,
         issue
     }, {
-        while: state => state.index < in.length && state.issue == null,
+        while: state => state.index < in.length && state.issue.isNull,
         next: state => {
             const item = in[state.index]
 
             const action = classify({
                 name: item.name,
                 arguments: item.arguments,
-                literal: item.literal != null
+                literal: item.literal.isNotNull
             })
 
             switch (action) {
@@ -45,16 +45,16 @@ export default function (in: Input): Output {
                 case Action.Zig:
                     const source_literal = item.literal
 
-                    if (source_literal != null) {
-                        state.literals = state.literals.push(source_literal)[0]
-                        state.sources = state.sources.push(true)[0]
+                    if (source_literal.isNotNull) {
+                        state.literals = state.literals.push(source_literal).value
+                        state.sources = state.sources.push(true).value
                     }
                 case Action.Asset:
                     const asset_literal = item.literal
 
-                    if (asset_literal != null) {
-                        state.literals = state.literals.push(asset_literal)[0]
-                        state.sources = state.sources.push(false)[0]
+                    if (asset_literal.isNotNull) {
+                        state.literals = state.literals.push(asset_literal).value
+                        state.sources = state.sources.push(false).value
                     }
                 default:
             }

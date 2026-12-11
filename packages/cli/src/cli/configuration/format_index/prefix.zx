@@ -9,7 +9,7 @@ export default function (in: Input): Output {
 
     const { parts, frames } = render
 
-    if (frames.length == 0) {
+    if (frames.isEmpty) {
         return render
     }
 
@@ -18,7 +18,7 @@ export default function (in: Input): Output {
 
     if (frame.expecting_value) {
         return {
-            parts: parts.push(": ")[0],
+            parts: parts.push(": ").value,
             frames: frames.with(index, {
                 ...frame,
                 expecting_value: false
@@ -28,11 +28,11 @@ export default function (in: Input): Output {
 
     const separated = match {
         frame.first => parts,
-        _ => parts.push(",")[0]
+        _ => parts.push(",").value
     }
 
     return {
-        parts: separated.push("\n")[0].push(frame.indent)[0],
+        parts: separated.push("\n").value.push(frame.indent).value,
         frames: frames.with(index, {
             ...frame,
             first: false,

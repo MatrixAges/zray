@@ -15,8 +15,8 @@ export default function (in: Input): Output {
         next: row => {
             const entry = in[row.index]
 
-            if (entry != null) {
-                row.paths = row.paths.push(entry.path)[0]
+            if (entry.isNotNull) {
+                row.paths = row.paths.push(entry.path).value
             }
 
             row.index += 1

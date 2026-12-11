@@ -11,8 +11,8 @@ export default function (in: Input): Output {
     const { packages, native } = rows
 
     return match {
-        native != null => (memory.readTextColumn(native.names, row, false) ?? ""),
-        packages != null => packages[row].name,
+        native.isNotNull => (memory.readTextColumn(native.names, row, false).orEmpty),
+        packages.isNotNull => packages[row].name,
         _ => ""
     }
 }

@@ -4,7 +4,7 @@
     <Args in={Analysis.Input} out={Analysis.Step} />
 
     <If on={$in.phase == Analysis.Phase.Start}>
-        <If on={$in.export_count == 0}>
+        <If on={$in.export_count.isZero}>
             <Return
                 value={{
                     phase: Analysis.Phase.Done,
@@ -15,7 +15,7 @@
             />
         </If>
 
-        <If on={$in.compiled != null && $in.artifact != null}>
+        <If on={$in.compiled.isNotNull && $in.artifact.isNotNull}>
             <Call module="../consumption/manifest" in={$in.compiled} />
 
             <Call
@@ -53,7 +53,7 @@
         />
     </If>
 
-    <Loop on={$in.request == null && $in.index < $in.count}>
+    <Loop on={$in.request.isNull && $in.index < $in.count}>
         <Call
             module="entries"
             in={{
@@ -65,7 +65,7 @@
         />
     </Loop>
 
-    <If on={$ctx.entries.request != null}>
+    <If on={$ctx.entries.request.isNotNull}>
         <Return value={$ctx.entries.request} />
     </If>
 

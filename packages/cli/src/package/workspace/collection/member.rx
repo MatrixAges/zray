@@ -10,11 +10,11 @@
         in={$in}
     />
 
-    <If on={$ctx.read_member.diagnostic != null}>
+    <If on={$ctx.read_member.diagnostic.isNotNull}>
         <Return value={$ctx.read_member.diagnostic} />
     </If>
 
-    <If on={$ctx.read_member.data != null}>
+    <If on={$ctx.read_member.data.isNotNull}>
         <Call
             fn="register_name"
             in={{
@@ -25,7 +25,7 @@
             setter={[$store.state.seen]}
         />
 
-        <If on={$ctx.register_name != null}>
+        <If on={$ctx.register_name.isNotNull}>
             <Call
                 fn="duplicate_member"
                 in={{

@@ -5,7 +5,7 @@
 
     <Call fn="references" in={$in.source} />
 
-    <If on={$ctx.references == null}>
+    <If on={$ctx.references.isNull}>
         <Return
             value={{
                 valid: false,
@@ -15,14 +15,14 @@
         />
     </If>
 
-    <If on={$in.preserve_legacy && $in.source.length == 1}>
+    <If on={$in.preserve_legacy && $in.source.isSingle}>
         <Call fn="legacy_candidate" in={$in.source} />
 
         <Return
             value={{
                 valid: true,
                 legacy: $ctx.legacy_candidate,
-                references: $ctx.references ?? []
+                references: $ctx.references.orEmpty
             }}
         />
     </If>
@@ -31,7 +31,7 @@
         value={{
             valid: true,
             legacy: false,
-            references: $ctx.references ?? []
+            references: $ctx.references.orEmpty
         }}
     />
 </Module>

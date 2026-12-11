@@ -14,11 +14,11 @@ export type Output = Report
 export default function (in: Input): Output {
     const { result, path } = in
 
-    if (result.error_name == null && result.status == Status.Installed) {
+    if (result.error_name.isNull && result.status == Status.Installed) {
         return {
             success: true,
             body:
-                `Installed ${result.count ?? 0} packages; pkg.lock.json is up to date.\n`
+                `Installed ${result.count.orZero} packages; pkg.lock.json is up to date.\n`
         }
     }
 

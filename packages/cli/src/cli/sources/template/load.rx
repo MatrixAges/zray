@@ -11,7 +11,7 @@
         in={$in.omit("registration")}
     />
 
-    <If on={$ctx.resolve_reference != null}>
+    <If on={$ctx.resolve_reference.isNotNull}>
         <Call
             fn="admit_path"
             in={{
@@ -22,7 +22,7 @@
         />
 
         <If on={$ctx.admit_path}>
-            <If on={$in.registration != null}>
+            <If on={$in.registration.isNotNull}>
                 <Call
                     module="../../observation/add"
                     in={{
@@ -56,7 +56,7 @@
 
             <Call fn="index.readFile" />
 
-            <If on={$in.registration != null}>
+            <If on={$in.registration.isNotNull}>
                 <Call
                     module="../../observation/register_file"
                     in={{

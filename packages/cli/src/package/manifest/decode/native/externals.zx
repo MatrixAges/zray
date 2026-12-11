@@ -18,7 +18,7 @@ export default function (in: Input): Output {
         out: empty,
         problem
     }, {
-        while: state => state.problem == null && state.row < items.length,
+        while: state => state.problem.isNull && state.row < items.length,
         next: state => {
             const [item, row_issue] = readRow({
                 document,
@@ -30,8 +30,8 @@ export default function (in: Input): Output {
 
             state.problem = row_issue
 
-            if (item != null) {
-                state.out = state.out.push(item)[0]
+            if (item.isNotNull) {
+                state.out = state.out.push(item).value
             }
 
             state.row += 1

@@ -78,7 +78,7 @@ export default function (in: Input): Output {
                 if (ch == 10 || ch == 13) {
                     s.invalid = true
                 } else {
-                    s.out = s.out.push(ch)[0]
+                    s.out = s.out.push(ch).value
                     s.idx += 1
                 }
             } else {
@@ -97,7 +97,7 @@ export default function (in: Input): Output {
                     }, {
                         while: copy => copy.k < step.bytes.length,
                         next: copy => {
-                            copy.buf = copy.buf.push(step.bytes[copy.k])[0]
+                            copy.buf = copy.buf.push(step.bytes[copy.k]).value
                             copy.k += 1
                         },
                         return: copy => copy.buf
@@ -122,7 +122,7 @@ export default function (in: Input): Output {
 
     const [utf_err, text] = try encoding.decodeUtf8(parsed.out)
 
-    if (utf_err != null) {
+    if (utf_err.isNotNull) {
         return {
             raw,
             decoded: no_decoded,

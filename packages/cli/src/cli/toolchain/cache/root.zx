@@ -13,7 +13,7 @@ import { Status } from "./model"
 import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    if (in.configured != null) {
+    if (in.configured.isNotNull) {
         if (!path.isAbsolute(in.configured)) {
             return {
                 status: Status.InvalidZxcCacheDirectory
@@ -32,9 +32,9 @@ export default function (in: Input): Output {
     const system_cache = windows || mac
     const xdg: string? = system_cache ? null : in.xdg
     const home: string? = windows ? in.local_app_data : in.home
-    const base: string? = xdg == null ? home : xdg
+    const base: string? = xdg.isNull ? home : xdg
 
-    if (base == null) {
+    if (base.isNull) {
         return {
             status: Status.MissingUserCacheDirectory
         }
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
             mac_caches,
             app_name
         ]),
-        xdg == null => path.join([
+        xdg.isNull => path.join([
             base,
             user_cache,
             app_name

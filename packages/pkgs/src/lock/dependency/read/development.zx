@@ -11,13 +11,13 @@ export default function (in: Input): Output {
 
     const rows = edges.targets.values
 
-    if (rows != null) {
+    if (rows.isNotNull) {
         return rows[owner][offset].development
     }
 
     const column = edges.development
 
-    return column != null && readListBool({
+    return column.isNotNull && readListBool({
         column,
         row: owner,
         member: offset

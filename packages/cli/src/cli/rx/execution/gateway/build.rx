@@ -21,13 +21,13 @@
                 />
             </If>
 
-            <If on={$in.loaded != null && $in.loaded.entry != null}>
+            <If on={$in.loaded.isNotNull && $in.loaded.entry.isNotNull}>
                 <Call
                     module="analyze"
                     in={{
                         root: $in.loaded.root,
                         entry: $in.loaded.entry,
-                        has_library: $in.loaded.has_library ?? false,
+                        has_library: $in.loaded.has_library.orFalse,
                         phase: Gateway.AnalysisPhase.Start
                     }}
                 />
@@ -42,7 +42,7 @@
         </Case>
 
         <Case value={Execution.Phase.GatewayLoad}>
-            <If on={$in.loaded != null && $in.loaded.entry != null}>
+            <If on={$in.loaded.isNotNull && $in.loaded.entry.isNotNull}>
                 <Call
                     module="analyze"
                     in={{
@@ -93,7 +93,7 @@
         </Case>
 
         <Case value={Execution.Phase.GatewayLink}>
-            <If on={$in.loaded != null}>
+            <If on={$in.loaded.isNotNull}>
                 <Call
                     fn="@/compilation/cache/generation_path"
                     in={{

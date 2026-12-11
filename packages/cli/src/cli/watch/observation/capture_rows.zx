@@ -20,9 +20,9 @@ export default function (in: Input): Output {
         next: state => {
             const entry = in[state.index]
 
-            if (entry != null) {
-                state.entries = state.entries.push(entry)[0]
-                state.paths = state.paths.push(entry.path)[0]
+            if (entry.isNotNull) {
+                state.entries = state.entries.push(entry).value
+                state.paths = state.paths.push(entry.path).value
             }
 
             state.index += 1

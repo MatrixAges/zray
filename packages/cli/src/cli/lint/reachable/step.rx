@@ -5,7 +5,7 @@
 
     <Call module="check" in={$in} />
 
-    <If on={$ctx.check.failure != null}>
+    <If on={$ctx.check.failure.isNotNull}>
         <Return
             value={{
                 ...$in,
@@ -15,11 +15,11 @@
         />
     </If>
 
-    <If on={$ctx.check.pending != null}>
+    <If on={$ctx.check.pending.isNotNull}>
         <Call module="../source/run" in={$ctx.check.pending} />
 
-        <If on={$ctx.run.result != null}>
-            <If on={$ctx.run.result.diagnostic != null}>
+        <If on={$ctx.run.result.isNotNull}>
+            <If on={$ctx.run.result.diagnostic.isNotNull}>
                 <Return
                     value={{
                         ...$in,

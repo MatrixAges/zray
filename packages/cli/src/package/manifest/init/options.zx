@@ -14,10 +14,10 @@ export default function (in: Input): Output {
     }
 
     const name = in[1]
-    const version = options.version == 0 ? "0.1.0" : in[options.version]
+    const version = options.version.isZero ? "0.1.0" : in[options.version]
 
     const entry: string? = match {
-        options.entry != 0 => in[options.entry],
+        options.entry.isNotZero => in[options.entry],
         _ => null
     }
 

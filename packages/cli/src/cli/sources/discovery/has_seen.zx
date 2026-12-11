@@ -5,12 +5,12 @@ import type { HasSeenInput as Input } from "./model"
 export type Output = bool
 
 export default function (in: Input): Output {
-    const wanted = bytes.fromText(in.path)
+    const wanted = in.path.bytes
 
     return loop(0, {
         while: i =>
             i < in.paths.length &&
-            !bytes.equals(bytes.fromText(in.paths[i]), wanted),
+            !bytes.equals(in.paths[i].bytes, wanted),
         next: i => {
             i += 1
         },

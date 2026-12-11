@@ -17,19 +17,19 @@ export type Input = string
 export type Output = string?
 
 export default function (in: Input): Output {
-    const raw = bytes.fromText(in)
+    const raw = in.bytes
 
     if (
-        raw.length == 0 || bytes.startsWithText(raw, raw.length - 1, trailing_slash)
+        raw.isEmpty || bytes.startsWithText(raw, raw.length - 1, trailing_slash)
     ) {
         return null
     }
 
     const base = path.basename(in)
-    const name = bytes.fromText(base)
+    const name = base.bytes
     const dot = bytes.lastIndexOfScalar(name, ascii_dot) ?? name.length
 
-    if (dot == 0 || dot >= name.length) {
+    if (dot.isZero || dot >= name.length) {
         return null
     }
 

@@ -16,7 +16,7 @@
         }}
     />
 
-    <If on={$ctx.matches == null}>
+    <If on={$ctx.matches.isNull}>
         <Return
             value={{
                 status: Index.Status.InvalidRange
@@ -29,7 +29,7 @@
         in={$in.pick("name", "rows")}
     />
 
-    <If on={$ctx.find == null}>
+    <If on={$ctx.find.isNull}>
         <Return
             value={{
                 status: Index.Status.Valid
@@ -41,7 +41,7 @@
         fn="highest"
         in={{
             ...$in.pick("rows", "range"),
-            row: $ctx.find ?? 0
+            row: $ctx.find.orZero
         }}
     />
 

@@ -18,7 +18,7 @@ export type Output = {
 export default function (in: Input): Output {
     const [location, known, logical] = in
 
-    if (location == null) {
+    if (location.isNull) {
         return {
             action: Action.Missing,
             physical: logical
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
 
     const action = match {
         !within => Action.Escaped,
-        known != null && known.path == logical && known.physical == physical =>
+        known.isNotNull && known.path == logical && known.physical == physical =>
             Action.Known,
         _ => Action.Read
     }

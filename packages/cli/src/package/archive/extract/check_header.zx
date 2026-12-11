@@ -17,7 +17,7 @@ export default function (in: Input): Output {
         width: checksum_width
     })
 
-    if (expected == null) {
+    if (expected.isNull) {
         return Status.TarHeader
     }
 
@@ -31,5 +31,5 @@ export default function (in: Input): Output {
         return Status.TarHeaderChksum
     }
 
-    return expected == 0 ? null : Status.Valid
+    return expected.isZero ? null : Status.Valid
 }

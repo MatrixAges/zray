@@ -24,7 +24,7 @@ export default function (in: Input): Output {
     const sep = in.separator
 
     if (
-        target != null &&
+        target.isNotNull &&
             resolvePathParts([
                 "",
                 in.binary
@@ -38,18 +38,19 @@ export default function (in: Input): Output {
 
     const directory = `${pending_directory}${slash}${in.nonce}`
     const primary = pathBasename(in.binary)
-    const binary_sep = primary == "" ? "" : sep
+    const binary_sep = primary.isEmpty ? "" : sep
     const binary = `${directory}${sep}${binary_directory}${binary_sep}${primary}`
 
     const name = match {
-        target != null => pathBasename(target),
+        target.isNotNull => pathBasename(target),
         _ => ""
     }
 
-    const assembly_sep = name == "" ? "" : sep
+    const assembly_sep = name.isEmpty ? "" : sep
 
     const assembly: string? = match {
-        target != null => `${directory}${sep}${assembly_directory}${assembly_sep}${name}`,
+        target.isNotNull =>
+            `${directory}${sep}${assembly_directory}${assembly_sep}${name}`,
         _ => null
     }
 

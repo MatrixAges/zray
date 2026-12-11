@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import {
     max_expanded,
     root_compile_log,
@@ -17,11 +15,11 @@ export type Output = Status
 export default function (in: Input): Output {
     const { words, strings } = in
 
-    if (words.length < root_words || strings.length == 0) {
+    if (words.length < root_words || strings.isEmpty) {
         return Status.InvalidBackendProtocol
     }
 
-    if (bytes.fromText(strings)[0] != 0) {
+    if (strings.bytes[0].isNotZero) {
         return Status.InvalidBackendProtocol
     }
 

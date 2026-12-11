@@ -18,7 +18,7 @@ export default function (in: Input): Output {
 
     const items = node.items
 
-    if (items == null) {
+    if (items.isNull) {
         return [
             [],
             issue([
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
         out: empty,
         problem: no_issue
     }, {
-        while: state => state.problem == null && state.row < items.length,
+        while: state => state.problem.isNull && state.row < items.length,
         next: state => {
             const item = nodeAt({
                 document,
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
                 node: item
             })
 
-            if (problem != null) {
+            if (problem.isNotNull) {
                 state.problem = problem
             } else if (workspace && !relative({
                 text: value,
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
                     workspace_path
                 ])
             } else {
-                state.out = state.out.push(value)[0]
+                state.out = state.out.push(value).value
             }
 
             state.row += 1

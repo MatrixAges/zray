@@ -35,12 +35,12 @@ export default function (in: Input): Output {
         values,
         error_name
     }, {
-        while: state => !state.done && state.error_name == null,
+        while: state => !state.done && state.error_name.isNull,
         next: state => {
             const next = delimiter({
                 source: in.source,
                 offset: state.offset,
-                first: state.values.length == 0,
+                first: state.values.isEmpty,
                 closing: 93
             })
 
@@ -59,13 +59,13 @@ export default function (in: Input): Output {
 
                 const value = item.value
 
-                if (value != null) {
-                    state.values = state.values.push(value)[0]
+                if (value.isNotNull) {
+                    state.values = state.values.push(value).value
                 }
             }
         },
         return: state => ({
-            value: state.error_name == null ? state.values : null,
+            value: state.error_name.isNull ? state.values : null,
             after: state.offset,
             error_name: state.error_name
         })

@@ -6,7 +6,7 @@ export type Input = Graph
 export type Output = Report
 
 export default function (in: Input): Output {
-    if (in.diagnostic != null) {
+    if (in.diagnostic.isNotNull) {
         return {
             success: false,
             diagnostic: `${in.diagnostic}\n`,
@@ -17,6 +17,6 @@ export default function (in: Input): Output {
     return {
         success: true,
         body: in.body,
-        graph: in.body == null ? in : null
+        graph: in.body.isNull ? in : null
     }
 }

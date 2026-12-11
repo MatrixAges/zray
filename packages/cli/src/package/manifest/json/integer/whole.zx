@@ -47,9 +47,9 @@ export default function (in: Input): Output {
     })
 
     const base = match {
-        parsed.fourth != 0 => 96,
-        parsed.third != 0 => 64,
-        parsed.second != 0 => 32,
+        parsed.fourth.isNotZero => 96,
+        parsed.third.isNotZero => 64,
+        parsed.second.isNotZero => 32,
         _ => 0
     }
 
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
         value: top,
         count: base
     }, {
-        while: state => state.value != 0,
+        while: state => state.value.isNotZero,
         next: state => {
             state.value = state.value / 2
             state.count += 1

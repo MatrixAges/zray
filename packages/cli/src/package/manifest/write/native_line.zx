@@ -34,38 +34,38 @@ export default function (in: Input): Output {
     const base: string[] = [name_field]
 
     const with_path = match {
-        path == null => base,
+        path.isNull => base,
         _ => base.push(textField({
             key: path_key,
             value: path
-        }))[0]
+        })).value
     }
 
     const with_header = match {
-        header == null => with_path,
+        header.isNull => with_path,
         _ => with_path.push(textField({
             key: header_key,
             value: header
-        }))[0]
+        })).value
     }
 
     const with_lists = with_header.push(stringsField({
         key: dependencies_key,
         values: dependencies
-    }))[0].push(stringsField({
+    })).value.push(stringsField({
         key: bundle_files_key,
         values: bundle_files
-    }))[0]
+    })).value
 
     const with_includes = match {
-        includes == null => with_lists,
+        includes.isNull => with_lists,
         _ => with_lists.push(stringsField({
             key: include_paths_key,
             values: includes
-        }))[0]
+        })).value
     }
 
-    const fields = alias == null ? with_includes : with_includes.push(alias)[0]
+    const fields = alias.isNull ? with_includes : with_includes.push(alias).value
 
     return `${list_item}${object(fields)}${line_end}`
 }

@@ -24,8 +24,8 @@ export type Output = string
 export default function (in: Input): Output {
     const { path, code, message, position, source } = in
 
-    if (code != null) {
-        if (position != null) {
+    if (code.isNotNull) {
+        if (position.isNotNull) {
             return issueText({
                 path,
                 issue: {
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
             })
         }
 
-        if (source != null) {
+        if (source.isNotNull) {
             const rendered = outputIssue({
                 path,
                 code,
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
                 offset: source.offset
             })
 
-            if (rendered != null) {
+            if (rendered.isNotNull) {
                 return rendered
             }
         }

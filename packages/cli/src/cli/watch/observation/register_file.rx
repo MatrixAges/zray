@@ -32,7 +32,7 @@
         in={{
             bytes: $in.bytes,
             physical_path: $ctx.observe.physical_path,
-            failure: $ctx.observe.failure ?? 0,
+            failure: $ctx.observe.failure.orZero,
             backend_preloaded: $ctx.locate.slot.backend_preloaded,
             prior: $ctx.locate.slot.consumed ? $ctx.locate.slot.prior : null
         }}
@@ -48,7 +48,7 @@
         setter={[$store.observation.registry]}
     />
 
-    <If on={$ctx.publish != null}>
+    <If on={$ctx.publish.isNotNull}>
         <Call
             fn="index.reportFailure"
             in={{

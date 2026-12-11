@@ -3,7 +3,7 @@
 
     <Args in={Lint.SourceInput} out={Lint.SourceStep} />
 
-    <If on={$in.read_diagnostic != null}>
+    <If on={$in.read_diagnostic.isNotNull}>
         <Return
             value={{
                 stage: Lint.SourceStage.Done,
@@ -15,7 +15,7 @@
         />
     </If>
 
-    <If on={$in.issue != null}>
+    <If on={$in.issue.isNotNull}>
         <Call
             fn="issue_text"
             in={{
@@ -55,7 +55,7 @@
         />
     </If>
 
-    <If on={$in.formatted != null}>
+    <If on={$in.formatted.isNotNull}>
         <Call module="formatted" in={$in} />
 
         <Return value={$ctx.formatted} />

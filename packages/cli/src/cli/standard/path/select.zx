@@ -36,7 +36,7 @@ export default function (in: Input): Output {
         drive_parts: 0,
         done: false
     }, {
-        while: state => state.index > 0 && !state.done,
+        while: state => state.index.isPositive && !state.done,
         next: state => {
             state.index -= 1
 
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
                     state.parts = state.parts.push({
                         path,
                         root
-                    })[0]
+                    }).value
                 }
             } else if (root.kind == Kind.Rooted) {
                 if (!state.rooted) {
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
                     state.parts = state.parts.push({
                         path,
                         root
-                    })[0]
+                    }).value
                 }
 
                 state.done = !windows
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
             ) {
                 const drive =
                     bytes.startsWithText(
-                        bytes.fromText(root.prefix),
+                        root.prefix.bytes,
                         0,
                         state.root.prefix
                     )
@@ -97,7 +97,7 @@ export default function (in: Input): Output {
                         state.parts = state.parts.push({
                             path,
                             root
-                        })[0]
+                        }).value
                         state.drive_parts = state.parts.length
                         state.done = root.kind == Kind.DriveAbsolute
                     }
@@ -107,7 +107,7 @@ export default function (in: Input): Output {
                     state.parts = state.parts.push({
                         path,
                         root
-                    })[0]
+                    }).value
                 }
 
                 state.root = root

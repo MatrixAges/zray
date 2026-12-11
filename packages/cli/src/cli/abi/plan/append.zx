@@ -23,16 +23,16 @@ export default function (in: Input): Output {
 
             if (
                 bytes.equals(
-                    bytes.fromText(previous.name),
-                    bytes.fromText(current.alias.name)
+                    previous.name.bytes,
+                    current.alias.name.bytes
                 )
             ) {
                 current.found = true
 
                 if (
                     !bytes.equals(
-                        bytes.fromText(previous.identity),
-                        bytes.fromText(current.alias.identity)
+                        previous.identity.bytes,
+                        current.alias.identity.bytes
                     )
                 ) {
                     current.state.conflicts[current.index] = true
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        aliases: result.state.aliases.push(result.alias)[0],
-        conflicts: result.state.conflicts.push(false)[0]
+        aliases: result.state.aliases.push(result.alias).value,
+        conflicts: result.state.conflicts.push(false).value
     }
 }

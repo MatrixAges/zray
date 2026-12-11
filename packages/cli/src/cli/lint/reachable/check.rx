@@ -6,7 +6,7 @@
 
     <Store from="seen" as="seen" />
 
-    <If on={$in.pending != null}>
+    <If on={$in.pending.isNotNull}>
         <Return
             value={{
                 pending: $in.pending
@@ -29,7 +29,7 @@
         <Return value={{}} />
     </If>
 
-    <If on={$ctx.item.source != null}>
+    <If on={$ctx.item.source.isNotNull}>
         <Return
             value={{
                 pending: {
@@ -51,7 +51,7 @@
         ]}
     />
 
-    <If on={$ctx.readInput.bytes != null}>
+    <If on={$ctx.readInput.bytes.isNotNull}>
         <Return
             value={{
                 pending: {

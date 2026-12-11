@@ -14,7 +14,7 @@ export default function (in: Input): Output {
 
     const [err, rows] = try readdirMetadata(in)
 
-    if (err != null) {
+    if (err.isNotNull) {
         return {
             entries: no_entries,
             failed: true
@@ -41,8 +41,8 @@ export default function (in: Input): Output {
                 _ => other_tag
             }
 
-            s.names = s.names.push(row.name)[0]
-            s.tags = s.tags.push(tag)[0]
+            s.names = s.names.push(row.name).value
+            s.tags = s.tags.push(tag).value
             s.idx += 1
         },
         return: s => ({

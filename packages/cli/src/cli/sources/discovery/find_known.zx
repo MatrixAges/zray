@@ -14,16 +14,16 @@ export type Output = u8[]?
 export default function (in: Input): Output {
     const known = in.known
 
-    if (known == null) {
+    if (known.isNull) {
         return null
     }
 
     const row = get({
         index: known.index,
-        key: bytes.fromText(in.path)
+        key: in.path.bytes
     })
 
-    if (row == null) {
+    if (row.isNull) {
         return null
     }
 

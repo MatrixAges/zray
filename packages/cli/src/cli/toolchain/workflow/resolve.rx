@@ -3,10 +3,10 @@
 
     <Args in={Toolchain.Input} out={Toolchain.Output} />
 
-    <If on={$in.override != null}>
+    <If on={$in.override.isNotNull}>
         <Call fn="executable" in={$in.override} />
 
-        <If on={$ctx.executable == null}>
+        <If on={$ctx.executable.isNull}>
             <Return
                 value={{
                     status: Toolchain.Status.ZxcZigNotFound

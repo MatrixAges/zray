@@ -11,7 +11,7 @@
         }}
     />
 
-    <If on={$in.origins.local[$in.index] == 0}>
+    <If on={$in.origins.local[$in.index].isZero}>
         <Call
             module="archive"
             in={{
@@ -23,7 +23,7 @@
             }}
         />
 
-        <If on={$ctx.archive.row == null}>
+        <If on={$ctx.archive.row.isNull}>
             <Return
                 value={{
                     ...$in,
@@ -58,7 +58,7 @@
         }}
     />
 
-    <If on={$ctx.member.row == null}>
+    <If on={$ctx.member.row.isNull}>
         <Return
             value={{
                 ...$in,

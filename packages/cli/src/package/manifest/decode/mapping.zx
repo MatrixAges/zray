@@ -18,7 +18,7 @@ export default function (in: Input): Output {
 
     const pairs = node.pairs
 
-    if (pairs == null) {
+    if (pairs.isNull) {
         return {
             pairs: [],
             problem: issue([
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (pairs.length == 0) {
+    if (pairs.isEmpty) {
         return {
             pairs
         }
@@ -51,14 +51,14 @@ export default function (in: Input): Output {
 
     const zero: u64 = 0
     const no_issue: Diagnostic? = null
-    const slots = bytes.repeat(pairs.length, 0).map(byte => zero)[0]
+    const slots = bytes.repeat(pairs.length, 0).map(byte => zero).value
 
     const checked = loop({
         index: 0,
         problem: no_issue,
         slots
     }, {
-        while: state => state.problem == null && state.index < pairs.length,
+        while: state => state.problem.isNull && state.index < pairs.length,
         next: state => {
             const key = nodeAt({
                 document,
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
                 node: key
             })
 
-            if (problem != null) {
+            if (problem.isNotNull) {
                 state.problem = problem
             } else {
                 const slot = locate({
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
                     key: value
                 })
 
-                if (state.slots[slot] == 0) {
+                if (state.slots[slot].isZero) {
                     state.slots[slot] = state.index + 1
                 } else {
                     state.problem = issue([

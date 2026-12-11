@@ -73,7 +73,7 @@ export default function (in: Input): Output {
                         first: value.pre_start,
                         count: value.pre_end - value.pre_start
                     })
-                    const prerelease = pre.length > 0
+                    const prerelease = pre.isNotEmpty
 
                     const check = loop({
                         j: 0,
@@ -90,9 +90,9 @@ export default function (in: Input): Output {
                                 limit
                             })
 
-                            if (accepted == null) {
+                            if (accepted.isNull) {
                                 r.invalid = true
-                            } else if (!(accepted ?? false)) {
+                            } else if (!accepted) {
                                 r.matched = false
                             }
 

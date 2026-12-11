@@ -5,7 +5,7 @@
 
     <Store from="../fresh/lock" as="lock" />
 
-    <If on={$in.previous != null}>
+    <If on={$in.previous.isNotNull}>
         <Call
             module="revalidate"
             in={[
@@ -30,7 +30,7 @@
         ]}
     />
 
-    <If on={$ctx.validate.origins != null}>
+    <If on={$ctx.validate.origins.isNotNull}>
         <Call
             module="revalidate"
             in={[

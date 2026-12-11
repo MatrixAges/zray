@@ -3,7 +3,7 @@
 
     <Args in={Lint.SourceInput} out={Lint.SourceStep} />
 
-    <If on={$in.formatted != null}>
+    <If on={$in.formatted.isNotNull}>
         <If on={$in.stage == Lint.SourceStage.FormatRx}>
             <Call
                 fn="same_text"
@@ -80,7 +80,7 @@
             }}
         />
 
-        <If on={$ctx.length_diagnostic != null}>
+        <If on={$ctx.length_diagnostic.isNotNull}>
             <Return
                 value={{
                     stage: Lint.SourceStage.Done,

@@ -31,7 +31,7 @@ export default function (in: Input): Output {
         row
     ])
 
-    const hash = bytes.hash(bytes.fromText(key))
+    const hash = bytes.hash(key.bytes)
 
     const version = match {
         compound => readText([
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
     }
 
     const seed = match {
-        compound => bytes.hashSeeded(hash, bytes.fromText(version)),
+        compound => bytes.hashSeeded(hash, version.bytes),
         _ => hash
     }
 
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
             const bucket = offset + s.slot
             const entry = s.slots[bucket]
 
-            if (entry == 0) {
+            if (entry.isZero) {
                 s.slots = s.slots.with(bucket, integers.narrow(row + 1))
                 s.inserted = true
                 s.done = true

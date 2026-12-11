@@ -3,11 +3,11 @@
 
     <Args in={Step.State} out={Step.State} />
 
-    <If on={$in.pending.length == 0 || $in.corrupt || $in.failed}>
+    <If on={$in.pending.isEmpty || $in.corrupt || $in.failed}>
         <Return value={$in} />
     </If>
 
-    <Loop on={$in.pending.length > 0 && !$in.corrupt && !$in.failed}>
+    <Loop on={$in.pending.isNotEmpty && !$in.corrupt && !$in.failed}>
         <Call fn="walk_step" in={$in} />
     </Loop>
 

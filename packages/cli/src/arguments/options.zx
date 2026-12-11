@@ -99,7 +99,7 @@ export default function (in: Input): Output {
 
     const [spellings, _] = indices.map(
         index => {
-            const value: string? = index == 0 ? null : args[index]
+            const value: string? = index.isZero ? null : args[index]
 
             return value
         }
@@ -107,7 +107,7 @@ export default function (in: Input): Output {
 
     const kind = spellings[0]
 
-    const kind_name = kind ?? ""
+    const kind_name = kind.orEmpty
 
     const config: ConfigKind? = match kind_name {
         "manifest" => ConfigKind.manifest,
@@ -154,20 +154,20 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    if (kind != null && config == null) {
+    if (kind.isNotNull && config.isNull) {
         return null
     }
 
-    if (mode == null || host == null) {
+    if (mode.isNull || host.isNull) {
         return null
     }
 
-    if (result == null || optimization == null) {
+    if (result.isNull || optimization.isNull) {
         return null
     }
 
     const tail: string[] = match {
-        state.tail == 0 => [],
+        state.tail.isZero => [],
         _ => borrowStringRange(args, state.tail, args.length - state.tail)
     }
 
@@ -176,7 +176,7 @@ export default function (in: Input): Output {
 
     const resolved_inputs: string[] = match {
         !style => [args[state.input]],
-        state.inputs.length == 0 => ["."],
+        state.inputs.isEmpty => ["."],
         _ => state.inputs
     }
 

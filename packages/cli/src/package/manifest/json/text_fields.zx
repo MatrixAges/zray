@@ -24,7 +24,7 @@ export default function (in: Input): Output {
         offset: in.offset
     })
 
-    const values = in.names.map(name => "")[0]
+    const values = in.names.map(name => "").value
 
     if (open.kind != Kind.OpenObject) {
         return {
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
         values,
         error_name
     }, {
-        while: state => !state.done && state.error_name == null,
+        while: state => !state.done && state.error_name.isNull,
         next: state => {
             const next = field({
                 ...in,
@@ -65,8 +65,8 @@ export default function (in: Input): Output {
                 state.offset = value.after
                 state.error_name = value.error_name
                 state.values = state.values.with(
-                    next.index ?? 0,
-                    value.value ?? ""
+                    next.index.orZero,
+                    value.value.orEmpty
                 )
             }
         }
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
         values: parsed.values,
         after: parsed.offset,
         error_name: match {
-            parsed.error_name != null => parsed.error_name,
+            parsed.error_name.isNotNull => parsed.error_name,
             !complete => "MissingField",
             _ => null
         }

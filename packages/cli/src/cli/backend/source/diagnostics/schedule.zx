@@ -13,9 +13,9 @@ export type Output = u64[]
 export default function (in: Input): Output {
     const { words, key, children } = in
 
-    const finish = in.pending.push(key + finish_key)[0]
+    const finish = in.pending.push(key + finish_key).value
     const source = children.source
-    const pending = source == null ? finish : finish.push(source)[0]
+    const pending = source.isNull ? finish : finish.push(source).value
 
     return loop({
         pending,
@@ -29,8 +29,8 @@ export default function (in: Input): Output {
                 index: state.index
             })
 
-            if (next != null) {
-                state.pending = state.pending.push(next)[0]
+            if (next.isNotNull) {
+                state.pending = state.pending.push(next).value
             }
 
             state.index += 1

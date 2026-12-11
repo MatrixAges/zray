@@ -28,11 +28,11 @@ export default function (in: Input): Output {
     }
 
     const parent = match {
-        in.current_path != null => pathParent(in.current_path),
+        in.current_path.isNotNull => pathParent(in.current_path),
         _ => root
     }
 
-    if (parent == null) {
+    if (parent.isNull) {
         return {
             path: spelling,
             issue: Issue.InvalidPath

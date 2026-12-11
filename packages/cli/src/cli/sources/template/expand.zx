@@ -44,7 +44,7 @@ export default function (in: Input): Output {
                 roots: request.roots
             })
 
-            if (target == null) {
+            if (target.isNull) {
                 state.valid = false
             } else {
                 const index = loop(0, {
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
 
                 const existing: TemplateFile? = index < files.length ? files[index] : null
 
-                if (existing == null || !validBoundary(existing.source)) {
+                if (existing.isNull || !validBoundary(existing.source)) {
                     state.valid = false
                 } else {
                     const prefix = borrowU8Range(
@@ -67,14 +67,14 @@ export default function (in: Input): Output {
                     const start = state.size + prefix.length + 1
                     const end = start + existing.source.length
 
-                    state.parts = state.parts.push(prefix)[0]
-                        .push(backtick)[0]
+                    state.parts = state.parts.push(prefix).value
+                        .push(backtick).value
                         .push(
                             existing.source
-                        )[0]
+                        ).value
                         .push(
                             backtick
-                        )[0]
+                        ).value
                     state.origins = state.origins.push({
                         path: target.path,
                         source: existing.source,
@@ -83,7 +83,7 @@ export default function (in: Input): Output {
                             start,
                             end
                         }
-                    })[0]
+                    }).value
 
                     state.offset = reference.span.end
                     state.size = end + 1
@@ -110,7 +110,7 @@ export default function (in: Input): Output {
         files,
         expanded: {
             origins: expanded.origins,
-            source: bytes.join([], expanded.parts.push(suffix)[0])
+            source: bytes.join([], expanded.parts.push(suffix).value)
         }
     }
 }

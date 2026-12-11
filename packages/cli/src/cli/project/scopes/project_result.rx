@@ -4,7 +4,7 @@
 
     <Args in={Discovery.Outcome} out={Project.Result} />
 
-    <If on={$in.diagnostic != null}>
+    <If on={$in.diagnostic.isNotNull}>
         <Call fn="index.ownText" in={$in.diagnostic} />
 
         <Return
@@ -16,8 +16,8 @@
         />
     </If>
 
-    <If on={$in.owner != null && $in.bindings != null && $in.manifests != null}>
-        <If on={$in.entry != null}>
+    <If on={$in.owner.isNotNull && $in.bindings.isNotNull && $in.manifests.isNotNull}>
+        <If on={$in.entry.isNotNull}>
             <Call
                 fn="../package/project/scope/own"
                 in={{

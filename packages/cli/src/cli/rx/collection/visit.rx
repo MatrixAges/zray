@@ -4,14 +4,14 @@
 
     <Args in={Collection.Input} out={Collection.Input} />
 
-    <If on={$in.file != null && $in.selected != null && $in.kind != null}>
-        <If on={$in.file.problem != ""}>
+    <If on={$in.file.isNotNull && $in.selected.isNotNull && $in.kind.isNotNull}>
+        <If on={$in.file.problem.isNotEmpty}>
             <Call
                 module="files/unavailable"
                 in={{
                     kind: $in.kind,
-                    first: $in.index == 0,
-                    required: $in.reference != null && $in.reference.owner != null,
+                    first: $in.index.isZero,
+                    required: $in.reference.isNotNull && $in.reference.owner.isNotNull,
                     problem: $in.file.problem
                 }}
             />

@@ -10,7 +10,7 @@ export type Output = Report
 export default function (in: Input): Output {
     const { path, result } = in
 
-    if (result.error_name != null) {
+    if (result.error_name.isNotNull) {
         return {
             valid: false,
             diagnostic: `${path}: configuration: ${result.error_name}\n`

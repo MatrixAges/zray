@@ -14,7 +14,7 @@ export type Output = string
 
 export default function (in: Input): Output {
     const initial_chunks: u8[][] = [
-        bytes.fromText("zxc.modules.blake3.v1"),
+        "zxc.modules.blake3.v1".bytes,
         bytes.encodeU64Le(in.length)
     ]
 
@@ -25,8 +25,8 @@ export default function (in: Input): Output {
         while: s => s.idx < in.length,
         next: s => {
             const mod = in[s.idx]
-            const mod_name = bytes.fromText(mod.name)
-            const source_digest = crypto.blake3(bytes.fromText(mod.source))
+            const mod_name = mod.name.bytes
+            const source_digest = crypto.blake3(mod.source.bytes)
             const prefix = bytes.concatAll([
                 bytes.encodeU64Le(mod_name.length),
                 mod_name,
@@ -34,19 +34,19 @@ export default function (in: Input): Output {
                 bytes.encodeU64Le(mod.imports.length)
             ])
 
-            const with_mod = s.chunks.push(prefix)[0]
+            const with_mod = s.chunks.push(prefix).value
             s.chunks = loop({
                 imp_idx: 0,
                 chunks: with_mod
             }, {
                 while: it => it.imp_idx < mod.imports.length,
                 next: it => {
-                    const imp = bytes.fromText(mod.imports[it.imp_idx])
+                    const imp = mod.imports[it.imp_idx].bytes
                     const chunk = bytes.concatAll([
                         bytes.encodeU64Le(imp.length),
                         imp
                     ])
-                    it.chunks = it.chunks.push(chunk)[0]
+                    it.chunks = it.chunks.push(chunk).value
                     it.imp_idx += 1
                 },
                 return: it => it.chunks

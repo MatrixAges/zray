@@ -6,7 +6,10 @@
 
     <Call module="@/publication/library/verify_inputs" in={$in.publication} />
 
-    <If on={$ctx.verify_inputs.scan != null && $ctx.verify_inputs.scan.failure != null}>
+    <If
+        on={$ctx.verify_inputs.scan.isNotNull &&
+            $ctx.verify_inputs.scan.failure.isNotNull}
+    >
         <Return
             value={{
                 observation_error: $ctx.verify_inputs.scan.failure
@@ -24,7 +27,7 @@
 
     <If
         on={$ctx.verify_inputs.status == Publication.StatusCode.Retirement &&
-            $ctx.verify_inputs.scan != null}
+            $ctx.verify_inputs.scan.isNotNull}
     >
         <Call
             fn="@/library/retirement/inventory_source"
@@ -40,7 +43,7 @@
         />
 
         <If
-            on={$ctx.read_file.error_name != "" &&
+            on={$ctx.read_file.error_name.isNotEmpty &&
                 $ctx.read_file.error_name != "FileNotFound"}
         >
             <Call
@@ -69,7 +72,7 @@
             }}
         />
 
-        <If on={$ctx.read.failure != null}>
+        <If on={$ctx.read.failure.isNotNull}>
             <Return
                 value={{
                     failure: $ctx.read.failure

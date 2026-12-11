@@ -15,11 +15,11 @@ export default function (in: Input): Output {
 
     const index = step.index + 1
 
-    if (relative == null) {
+    if (relative.isNull) {
         return {
             ...step,
             index,
-            paths: step.paths.push(absolute)[0]
+            paths: step.paths.push(absolute).value
         }
     }
 
@@ -31,10 +31,10 @@ export default function (in: Input): Output {
     return {
         ...step,
         index,
-        paths: step.paths.push(destination)[0],
+        paths: step.paths.push(destination).value,
         relocations: step.relocations.push({
             source: relative,
             index: step.index
-        })[0]
+        }).value
     }
 }

@@ -11,11 +11,11 @@ export default function (in: Input): Output {
 
     const rows = column.rows
 
-    if (rows != null) {
+    if (rows.isNotNull) {
         return rows[row].length
     }
 
     const native = column.native
 
-    return native == null ? 0 : memory.listLength(native, row)
+    return native.isNull ? 0 : memory.listLength(native, row)
 }

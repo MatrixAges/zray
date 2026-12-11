@@ -17,10 +17,10 @@ export default function (in: Input): Output {
         next: state => {
             const path = resolvePathParts([
                 in.root,
-                memory.readTextColumn(in.paths, state.row, false) ?? ""
+                memory.readTextColumn(in.paths, state.row, false).orEmpty
             ])
 
-            state.paths = state.paths.push(path)[0]
+            state.paths = state.paths.push(path).value
             state.row += 1
         },
         return: state => state.paths

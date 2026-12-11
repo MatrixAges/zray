@@ -23,17 +23,17 @@ export default function (in: Input, {
 }): Output {
     const path = resolve([
         in.root,
-        memory.readTextColumn(in.paths, in.row, false) ?? ""
+        memory.readTextColumn(in.paths, in.row, false).orEmpty
     ])
 
     const index = insert({
         index: in.registered.index,
-        key: bytes.fromText(path),
+        key: path.bytes,
         value: integers.narrow(in.row)
     })
 
     $store.known.registered = {
-        paths: in.registered.paths.push(path)[0],
+        paths: in.registered.paths.push(path).value,
         index
     }
 }

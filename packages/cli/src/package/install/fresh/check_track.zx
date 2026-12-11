@@ -38,7 +38,7 @@ export default function (in: Input, {
         limit
     })
 
-    if (parsed == null) {
+    if (parsed.isNull) {
         return {
             action: Action.Use,
             release,
@@ -79,7 +79,7 @@ export default function (in: Input, {
 
         $store.cache.tracks = {
             ...tracks,
-            items: tracks.items.push(entry)[0]
+            items: tracks.items.push(entry).value
         }
 
         return {
@@ -104,12 +104,12 @@ export default function (in: Input, {
 
     const merged = match {
         exists => existing.ranges,
-        _ => existing.ranges.push(range)[0]
+        _ => existing.ranges.push(range).value
     }
 
     const current = existing.selected
 
-    if (current != null) {
+    if (current.isNotNull) {
         const decision = accepts({
             version: current.version,
             range,

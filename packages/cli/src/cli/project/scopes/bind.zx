@@ -41,7 +41,7 @@ export default function (in: Input): Output {
 
     const { identity } = result
 
-    if (identity == null) {
+    if (identity.isNull) {
         return {
             status: result.status
         }
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
     })
 
     const resolved = match {
-        known != null => binding.registry.names[known],
+        known.isNotNull => binding.registry.names[known],
         _ => backend({
             scope,
             value: module

@@ -7,10 +7,10 @@ export default function (in: Input): Output {
         count: in.children.length,
         pending: in.stack
     }, {
-        while: state => state.count != 0,
+        while: state => state.count.isNotZero,
         next: state => {
             state.count -= 1
-            state.pending = state.pending.push(in.children[state.count])[0]
+            state.pending = state.pending.push(in.children[state.count]).value
         },
         return: state => state.pending
     })

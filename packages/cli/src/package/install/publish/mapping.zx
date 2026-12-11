@@ -14,10 +14,10 @@ export default function (in: Input): Output {
     const encoded = in.paths.map(path => encodeSlice({
         value: path,
         indent: "    "
-    }))[0]
+    })).value
 
     const paths = match {
-        encoded.length == 0 => "[]",
+        encoded.isEmpty => "[]",
         _ => `[\n    ${strings.join(",\n    ", encoded)}\n  ]`
     }
 

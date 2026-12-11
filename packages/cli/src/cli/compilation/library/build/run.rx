@@ -8,7 +8,7 @@
 
     <Switch on={$in.stage}>
         <Case value={Library.Stage.Start}>
-            <If on={!$in.has_exports && $in.fallback_entry == null}>
+            <If on={!$in.has_exports && $in.fallback_entry.isNull}>
                 <Return
                     value={{
                         stage: Library.Stage.Done,
@@ -17,7 +17,7 @@
                 />
             </If>
 
-            <If on={!$in.has_exports && $in.fallback_entry != null}>
+            <If on={!$in.has_exports && $in.fallback_entry.isNotNull}>
                 <Return
                     value={{
                         stage: Library.Stage.Analyze,
@@ -74,7 +74,7 @@
         </Case>
 
         <Case value={Library.Stage.ReadGeneration}>
-            <If on={$in.generation_stats != null}>
+            <If on={$in.generation_stats.isNotNull}>
                 <Call fn="../../cache/generation_report" in={$in.generation_stats} />
 
                 <Return
@@ -94,7 +94,7 @@
         </Case>
 
         <Case value={Library.Stage.ResolveProject}>
-            <If on={$in.random != null}>
+            <If on={$in.random.isNotNull}>
                 <Call
                     fn="staging"
                     in={{

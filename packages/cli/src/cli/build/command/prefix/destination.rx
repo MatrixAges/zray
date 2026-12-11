@@ -3,7 +3,7 @@
 
     <Args in={Prefix.Input} out={string[]} />
 
-    <If on={$in.spec.server != null}>
+    <If on={$in.spec.server.isNotNull}>
         <Call
             fn="listen"
             in={{
@@ -14,7 +14,7 @@
         <Return value={$ctx.listen} />
     </If>
 
-    <If on={$in.spec.files != null}>
+    <If on={$in.spec.files.isNotNull}>
         <Call
             fn="output"
             in={{

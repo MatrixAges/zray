@@ -16,14 +16,14 @@ export default function (in: Input): Output {
 
     const installed = resolved.installed
 
-    if (installed == null) {
+    if (installed.isNull) {
         return {
             manifests: in.manifests,
             surfaces: in.manifests.map((manifest, index) => surface({
                 manifest,
                 root,
                 path: in.paths[index]
-            }))[0],
+            })).value,
             workspace: resolved.workspace
         }
     }
@@ -41,17 +41,17 @@ export default function (in: Input): Output {
             const row = installed[state.index]
             const member = row.member
             const manifest = match {
-                member != null => in.manifests[member],
+                member.isNotNull => in.manifests[member],
                 _ => row.manifest
             }
 
-            if (manifest != null) {
-                state.manifests = state.manifests.push(manifest)[0]
+            if (manifest.isNotNull) {
+                state.manifests = state.manifests.push(manifest).value
                 state.surfaces = state.surfaces.push(surface({
                     manifest,
                     root,
                     path: row.path
-                }))[0]
+                })).value
             }
 
             state.index += 1

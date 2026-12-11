@@ -16,18 +16,18 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    const done = in.pending.length == 0 || in.corrupt || in.failed
+    const done = in.pending.isEmpty || in.corrupt || in.failed
 
     if (done) {
         return in
     }
 
     const dir_rel = in.pending[in.pending.length - 1]
-    const rest = in.pending.pop()[0]
+    const rest = in.pending.pop().value
 
     const [err, raw_entries] = try readdirMetadata(`${in.root}/${dir_rel}`)
 
-    if (err != null) {
+    if (err.isNotNull) {
         return {
             root: in.root,
             pending: [],
@@ -38,14 +38,14 @@ export default function (in: Input): Output {
     }
 
     const entries = sortEntries(raw_entries)
-    const dir_bytes = bytes.fromText(dir_rel)
+    const dir_bytes = dir_rel.bytes
 
     const with_dir = in.chunks.push(bytes.concatAll([
-        bytes.fromText("D"),
+        "D".bytes,
         bytes.encodeU64Le(dir_bytes.length),
         dir_bytes,
         bytes.encodeU64Le(entries.length)
-    ]))[0]
+    ])).value
 
     return loop({
         idx: 0,
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
             if (entry.kind == Kind.SymbolicLink) {
                 s.corrupt = true
             } else {
-                const name_bytes = bytes.fromText(entry.name)
+                const name_bytes = entry.name.bytes
                 const kind_code = match entry.kind {
                     Kind.File => "F",
                     Kind.Directory => "D",
@@ -71,25 +71,25 @@ export default function (in: Input): Output {
                     Kind.Socket => "S",
                     _ => "U"
                 }
-                const m_hi = entry.mtime_ns != null ? entry.mtime_ns.high : 0
-                const m_lo = entry.mtime_ns != null ? entry.mtime_ns.low : 0
-                const c_hi = entry.ctime_ns != null ? entry.ctime_ns.high : 0
-                const c_lo = entry.ctime_ns != null ? entry.ctime_ns.low : 0
+                const m_hi = entry.mtime_ns.isNotNull ? entry.mtime_ns.high : 0
+                const m_lo = entry.mtime_ns.isNotNull ? entry.mtime_ns.low : 0
+                const c_hi = entry.ctime_ns.isNotNull ? entry.ctime_ns.high : 0
+                const c_lo = entry.ctime_ns.isNotNull ? entry.ctime_ns.low : 0
                 const meta =
-                    bytes.fromText(`:${kind_code}:${m_hi}:${m_lo}:${c_hi}:${c_lo}:`)
+                    (`:${kind_code}:${m_hi}:${m_lo}:${c_hi}:${c_lo}:`).bytes
                 const chunk = bytes.concatAll([
-                    bytes.fromText("E"),
+                    "E".bytes,
                     bytes.encodeU64Le(name_bytes.length),
                     name_bytes,
                     meta,
-                    bytes.encodeU64Le(entry.size ?? 0),
-                    bytes.encodeU64Le(entry.inode ?? 0)
+                    bytes.encodeU64Le(entry.size.orZero),
+                    bytes.encodeU64Le(entry.inode.orZero)
                 ])
 
-                s.chunks = s.chunks.push(chunk)[0]
+                s.chunks = s.chunks.push(chunk).value
 
                 if (entry.kind == Kind.Directory) {
-                    s.pending = s.pending.push(`${dir_rel}/${entry.name}`)[0]
+                    s.pending = s.pending.push(`${dir_rel}/${entry.name}`).value
                 }
             }
 

@@ -1,18 +1,26 @@
-import bytes from "std:bytes"
-
 import skip from "./skip"
 import slice from "./slice"
 
 import type { Part } from "./select"
 
-export type Input = [string[], Part, bool, bool]
+export type Input = [
+    string[],
+    Part,
+    bool,
+    bool
+]
 
 export type Output = string[]
 
 export default function (in: Input): Output {
-    const [items, part, windows, absolute] = in
+    const [
+        items,
+        part,
+        windows,
+        absolute
+    ] = in
 
-    const data = bytes.fromText(part.path)
+    const data = part.path.bytes
 
     return loop({
         items,
@@ -41,13 +49,13 @@ export default function (in: Input): Output {
             if (component == "..") {
                 const count = state.items.length
 
-                if (count != 0 && state.items[count - 1] != "..") {
-                    state.items = state.items.pop()[0]
+                if (count.isNotZero && state.items[count - 1] != "..") {
+                    state.items = state.items.pop().value
                 } else if (!absolute) {
-                    state.items = state.items.push(component)[0]
+                    state.items = state.items.push(component).value
                 }
-            } else if (component != "" && component != ".") {
-                state.items = state.items.push(component)[0]
+            } else if (component.isNotEmpty && component != ".") {
+                state.items = state.items.push(component).value
             }
 
             state.offset = end

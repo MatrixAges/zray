@@ -9,11 +9,11 @@ export type Input = {
 export type Output = string?
 
 export default function (in: Input): Output {
-    if (in.response != null && in.response.error_name != null) {
+    if (in.response.isNotNull && in.response.error_name.isNotNull) {
         return in.response.error_name
     }
 
-    if (in.read != null) {
+    if (in.read.isNotNull) {
         return in.read.error_name
     }
 

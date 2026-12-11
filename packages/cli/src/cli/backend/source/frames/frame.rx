@@ -56,7 +56,7 @@
         <Case value={Protocol.Tag.Inputs}>
             <Call fn="paths" in={$in.body} />
 
-            <If on={$ctx.paths != null}>
+            <If on={$ctx.paths.isNotNull}>
                 <Return
                     value={{
                         status: Protocol.Status.Success,
@@ -82,11 +82,11 @@
                 in={{
                     body: $in.body,
                     size: $in.digest_size,
-                    seen: $in.selection.digest != null
+                    seen: $in.selection.digest.isNotNull
                 }}
             />
 
-            <If on={$ctx.digest != null}>
+            <If on={$ctx.digest.isNotNull}>
                 <Return
                     value={{
                         status: Protocol.Status.Success,
@@ -110,7 +110,7 @@
         <Case value={Protocol.Tag.Diagnostics}>
             <Call fn="bundle" in={$in.body} />
 
-            <If on={$ctx.bundle != null}>
+            <If on={$ctx.bundle.isNotNull}>
                 <Call
                     module="../diagnostics/validate"
                     in={$ctx.bundle}

@@ -10,20 +10,20 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    if (in.stack.length == 0) {
+    if (in.stack.isEmpty) {
         return in
     }
 
     const top = in.stack.length - 1
     const dir = in.stack[top]
     const expanded = in.visited[top]
-    const rest_stack = in.stack.pop()[0]
-    const rest_visited = in.visited.pop()[0]
+    const rest_stack = in.stack.pop().value
+    const rest_visited = in.visited.pop().value
 
     if (expanded) {
         const [rm_err, _] = try rmdir(dir)
 
-        const ok = rm_err == null
+        const ok = rm_err.isNull
 
         if (ok || !ok) {
             return {
@@ -35,7 +35,7 @@ export default function (in: Input): Output {
 
     const [rd_err, entries] = try readdirMetadata(dir)
 
-    if (rd_err != null) {
+    if (rd_err.isNotNull) {
         return {
             stack: rest_stack,
             visited: rest_visited
@@ -54,10 +54,10 @@ export default function (in: Input): Output {
             const child = `${dir}/${entry.name}`
 
             if (entry.kind == Kind.Directory) {
-                s.dirs = s.dirs.push(child)[0]
+                s.dirs = s.dirs.push(child).value
             } else {
                 const [ul_err, _] = try unlinkIfExists(child)
-                const ignored = ul_err == null
+                const ignored = ul_err.isNull
 
                 if (ignored) {
                     s.dirs = s.dirs
@@ -69,10 +69,10 @@ export default function (in: Input): Output {
         return: s => s.dirs
     })
 
-    if (scanned.length == 0) {
+    if (scanned.isEmpty) {
         const [rm_err, _] = try rmdir(dir)
 
-        const ok = rm_err == null
+        const ok = rm_err.isNull
 
         if (ok || !ok) {
             return {
@@ -84,13 +84,13 @@ export default function (in: Input): Output {
 
     return loop({
         idx: 0,
-        stack: rest_stack.push(dir)[0],
-        visited: rest_visited.push(true)[0]
+        stack: rest_stack.push(dir).value,
+        visited: rest_visited.push(true).value
     }, {
         while: s => s.idx < scanned.length,
         next: s => {
-            s.stack = s.stack.push(scanned[s.idx])[0]
-            s.visited = s.visited.push(false)[0]
+            s.stack = s.stack.push(scanned[s.idx]).value
+            s.visited = s.visited.push(false).value
             s.idx += 1
         },
         return: s => ({

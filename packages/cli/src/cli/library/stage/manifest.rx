@@ -3,7 +3,7 @@
 
     <Args in={Stage.Input} out={void} />
 
-    <If on={$in.plan != null}>
+    <If on={$in.plan.isNotNull}>
         <Call
             fn="../../package/manifest/write/identity"
             in={{
@@ -18,7 +18,7 @@
             fn="../../package/manifest/write/visibility"
             in={{
                 private: $in.private,
-                has_exports: $in.plan.exports.length != 0
+                has_exports: $in.plan.exports.isNotEmpty
             }}
         />
 

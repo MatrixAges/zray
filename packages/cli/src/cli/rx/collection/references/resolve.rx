@@ -3,8 +3,8 @@
 
     <Args in={Collection.Input} out={Collection.Input} />
 
-    <If on={$in.reference_target != null}>
-        <If on={$in.reference_target.diagnostic != null}>
+    <If on={$in.reference_target.isNotNull}>
+        <If on={$in.reference_target.diagnostic.isNotNull}>
             <Task name="unresolved" out={$ctx.reject}>
                 <Call
                     module="reject"
@@ -24,13 +24,15 @@
             <Call
                 fn="../compiled_reference_issue"
                 in={{
-                    type_import: $in.reference_owner != null && $ctx.current.type_import,
-                    module_call: $in.reference_owner != null && $ctx.current.module_call,
+                    type_import:
+                        $in.reference_owner.isNotNull && $ctx.current.type_import,
+                    module_call:
+                        $in.reference_owner.isNotNull && $ctx.current.module_call,
                     executable: $in.reference_target.executable
                 }}
             />
 
-            <If on={$ctx.compiled_reference_issue != null}>
+            <If on={$ctx.compiled_reference_issue.isNotNull}>
                 <Call
                     module="reject"
                     in={{

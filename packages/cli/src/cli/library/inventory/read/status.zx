@@ -14,7 +14,7 @@ export type Input = string?
 export type Output = Status
 
 export default function (in: Input): Output {
-    return match in ?? "" {
+    return match in.orEmpty {
         "" => Status.Ready,
         "DuplicateField" => Status.DuplicateField,
         "InvalidNumber" => Status.InvalidNumber,

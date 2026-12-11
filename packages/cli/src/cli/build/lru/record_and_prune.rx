@@ -8,13 +8,13 @@
         out={bool}
     />
 
-    <If on={$in.max_entries == 0}>
+    <If on={$in.max_entries.isZero}>
         <Return value={false} />
     </If>
 
     <Call fn="extract_digest" in={$in.argv} />
 
-    <If on={$ctx.extract_digest != null}>
+    <If on={$ctx.extract_digest.isNotNull}>
         <Call fn="read_manifest" in={$in.build_root} />
 
         <Call

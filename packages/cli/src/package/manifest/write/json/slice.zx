@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import encoding from "std:encoding"
 import strings from "std:string"
 
@@ -14,17 +13,17 @@ export type Output = string
 export default function (in: Input): Output {
     const { value, indent } = in
 
-    const raw = bytes.fromText(value)
+    const raw = value.bytes
 
     const [failure, _] = try encoding.decodeUtf8(raw)
 
-    if (failure == null) {
+    if (failure.isNull) {
         return quote(value)
     }
 
-    const values = raw.map(byte => `${byte}`)[0]
+    const values = raw.map(byte => `${byte}`).value
 
-    if (indent != null) {
+    if (indent.isNotNull) {
         const child = `\n${indent}  `
         const separator = `,${child}`
         const body = strings.join(separator, values)

@@ -22,7 +22,7 @@ export type Output = {
 export default function (in: Input): Output {
     const [failure, source] = try encoding.decodeUtf8(in.bytes)
 
-    if (failure != null || source == null) {
+    if (failure.isNotNull) {
         return {
             error_name: "SyntaxError"
         }
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
         inventory,
         error_name
     }, {
-        while: state => !state.done && state.error_name == null,
+        while: state => !state.done && state.error_name.isNull,
         next: state => {
             const row = member({
                 source,
@@ -82,7 +82,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (result.error_name != null) {
+    if (result.error_name.isNotNull) {
         return {
             error_name: result.error_name
         }
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.form == Form.Retirement && result.inventory.format_version == null) {
+    if (in.form == Form.Retirement && result.inventory.format_version.isNull) {
         return {
             error_name: "MissingField"
         }

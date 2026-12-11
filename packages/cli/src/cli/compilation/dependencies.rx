@@ -4,7 +4,7 @@
 
     <Args in={Compile.Request} out={Compile.Outcome} />
 
-    <If on={$in.dependency_error != null}>
+    <If on={$in.dependency_error.isNotNull}>
         <Call
             fn="source_failure"
             in={{
@@ -21,7 +21,7 @@
         />
     </If>
 
-    <If on={$in.dependencies != null}>
+    <If on={$in.dependencies.isNotNull}>
         <If on={$in.dependencies.has_rx}>
             <Return
                 value={{

@@ -9,7 +9,7 @@ export type Input = string[]
 export type Output = Index
 
 export default function (in: Input): Output {
-    if (in.length == 0) {
+    if (in.isEmpty) {
         return {
             keys: [],
             values: [],
@@ -25,7 +25,7 @@ export default function (in: Input): Output {
         next: state => {
             state.index = claim({
                 index: state.index,
-                key: bytes.fromText(in[state.row]),
+                key: in[state.row].bytes,
                 value: 0
             }).index
 

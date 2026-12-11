@@ -6,7 +6,7 @@
 
     <Call fn="entry_kind" in={$in.project.entry} />
 
-    <If on={$ctx.entry_kind != Lint.Entry.Ordinary && $in.project.entry != null}>
+    <If on={$ctx.entry_kind != Lint.Entry.Ordinary && $in.project.entry.isNotNull}>
         <Call
             fn="../../standard/path/resolve"
             in={[
@@ -46,7 +46,7 @@
         />
     </If>
 
-    <If on={$ctx.export_override.entry != null}>
+    <If on={$ctx.export_override.entry.isNotNull}>
         <Return
             value={{
                 stage: Semantic.Stage.AnalyzeLibrary,

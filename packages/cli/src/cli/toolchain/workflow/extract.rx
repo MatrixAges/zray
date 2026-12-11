@@ -12,7 +12,7 @@
             }}
         />
 
-        <If on={$in.cache.override == null}>
+        <If on={$in.cache.override.isNull}>
             <Call
                 module="zig_archive"
                 in={$in.cache.pick(
@@ -25,7 +25,7 @@
                 )}
             />
 
-            <If on={$ctx.zig_archive.request != null}>
+            <If on={$ctx.zig_archive.request.isNotNull}>
                 <Return
                     value={{
                         ...$in,
@@ -81,7 +81,7 @@
 
     <Call module="standard" in={$in.cache} />
 
-    <If on={$ctx.standard.request != null}>
+    <If on={$ctx.standard.request.isNotNull}>
         <Return
             value={{
                 ...$in,

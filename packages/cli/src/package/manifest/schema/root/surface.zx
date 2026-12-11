@@ -5,7 +5,7 @@ import type { Surface as Input } from "./model"
 export type Output = string?
 
 export default function (in: Input): Output {
-    const has_exports = in.exports != 0
+    const has_exports = in.exports.isNotZero
 
     if (in.entry && has_exports) {
         return entry_and_exports
@@ -19,7 +19,7 @@ export default function (in: Input): Output {
 
     const valid = match in.library {
         true => in.compiled_exports == in.exports,
-        _ => in.compiled_exports == 0
+        _ => in.compiled_exports.isZero
     }
 
     return valid ? null : mixed_exports

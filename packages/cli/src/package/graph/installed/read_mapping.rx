@@ -18,7 +18,7 @@
 
     <Call module="../../manifest/input/observed_file" />
 
-    <If on={$ctx.observed_file.bytes == null}>
+    <If on={$ctx.observed_file.bytes.isNull}>
         <If on={$ctx.observed_file.error_name == "FileNotFound"}>
             <Return
                 value={{
@@ -35,11 +35,11 @@
         />
     </If>
 
-    <Call fn="../effects.decodeUtf8" in={$ctx.observed_file.bytes ?? []} />
+    <Call fn="../effects.decodeUtf8" in={$ctx.observed_file.bytes.orEmpty} />
 
     <Call fn="decode_mapping" />
 
-    <If on={$ctx.decode_mapping.mapping == null}>
+    <If on={$ctx.decode_mapping.mapping.isNull}>
         <Return
             value={{
                 status: Project.Status.InvalidPackageInstallation,

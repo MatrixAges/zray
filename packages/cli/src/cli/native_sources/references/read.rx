@@ -6,7 +6,7 @@
 
     <Call fn="read" in={$in} />
 
-    <If on={$ctx.read.issue != null}>
+    <If on={$ctx.read.issue.isNotNull}>
         <Return
             value={{
                 ...$ctx.read.pick("dynamic_resources", "c_imports", "issue"),
@@ -16,7 +16,7 @@
         />
     </If>
 
-    <If on={$ctx.read.literals.length != 0}>
+    <If on={$ctx.read.literals.isNotEmpty}>
         <Loop on={$in.running}>
             <Call
                 module="decode_step"

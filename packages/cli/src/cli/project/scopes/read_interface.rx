@@ -3,7 +3,7 @@
 
     <Args in={Source.Request} out={Source.Loaded} />
 
-    <If on={$in.registration != null}>
+    <If on={$in.registration.isNotNull}>
         <Call
             module="../observation/add"
             in={{
@@ -19,7 +19,7 @@
 
     <Call fn="index.readFile" />
 
-    <If on={$in.registration != null}>
+    <If on={$in.registration.isNotNull}>
         <Call
             module="../observation/register_file"
             in={{

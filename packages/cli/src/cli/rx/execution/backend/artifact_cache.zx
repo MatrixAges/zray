@@ -34,12 +34,12 @@ export type Output = {
 
 export default function (in: Input): Output {
     const target = in.target
-    const target_os: string? = target != null ? (target.os ?? target.host_os) : null
+    const target_os: string? = target.isNotNull ? (target.os ?? target.host_os) : null
     const binary_path = `${in.directory}${in.separator}${cached_binary_name}`
     const stamp_path = `${in.directory}${in.separator}${cached_signature_name}`
     const supported_flags = !in.has_assembly && !in.has_bindings && !in.node
-    const cacheable = in.cache && in.native_count == 0 && in.library_count == 0
-    const supported_target = target_os != null && target_os != windows
+    const cacheable = in.cache && in.native_count.isZero && in.library_count.isZero
+    const supported_target = target_os.isNotNull && target_os != windows
     const eligible = cacheable && supported_flags && supported_target
 
     if (!eligible) {
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
                 state.index += 1
 
                 if (!string.startsWith(arg, binary_prefix)) {
-                    state.parts = state.parts.push(arg)[0]
+                    state.parts = state.parts.push(arg).value
                 }
             }
         }

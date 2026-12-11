@@ -6,8 +6,8 @@
 
     <Store from="seen" as="seen" />
 
-    <If on={$in.resolved != null && $in.resolved.target != IO.Target.Deferred}>
-        <If on={$in.resolved.compiled != null}>
+    <If on={$in.resolved.isNotNull && $in.resolved.target != IO.Target.Deferred}>
+        <If on={$in.resolved.compiled.isNotNull}>
             <Return
                 value={{
                     ...$in,

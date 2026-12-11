@@ -12,11 +12,11 @@ export default function (in: Input): Output {
     const { previous, step } = in
     const { special, outcome } = step
 
-    const continuation = special == null ? step.continuation : special.continuation
+    const continuation = special.isNull ? step.continuation : special.continuation
 
     const syntax: SyntaxRequest? = match {
-        continuation == null => null,
-        continuation.pending == null || continuation.effect == null => null,
+        continuation.isNull => null,
+        continuation.pending.isNull || continuation.effect.isNull => null,
         _ => {
             source: continuation.pending,
             effect: continuation.effect

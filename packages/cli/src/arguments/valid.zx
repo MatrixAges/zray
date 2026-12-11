@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     const hardware = state.command == Command.Hardware
     const needs_output = hardware || state.command == Command.Build
 
-    if (needs_output && state.output == 0) {
+    if (needs_output && state.output.isZero) {
         return false
     }
 
@@ -26,14 +26,14 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (format && state.project != 0) {
+    if (format && state.project.isNotZero) {
         return false
     }
 
     const cache = state.no_cache || state.cache_stats
-    const compiler_option = cache || state.solver != 0 || state.output != 0
+    const compiler_option = cache || state.solver.isNotZero || state.output.isNotZero
     const check_command = state.command == Command.Check
-    const disallowed_check_opt = state.solver != 0 || state.output != 0
+    const disallowed_check_opt = state.solver.isNotZero || state.output.isNotZero
 
     if (check_command && disallowed_check_opt) {
         return false

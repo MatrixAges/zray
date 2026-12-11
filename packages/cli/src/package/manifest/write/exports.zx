@@ -11,12 +11,12 @@ export type Input = YamlExport[]
 export type Output = string
 
 export default function (in: Input): Output {
-    if (in.length == 0) {
+    if (in.isEmpty) {
         return ""
     }
 
     const heading: string[] = [section(exports_key)]
-    const lines = in.map(row => exportLine(row))[0]
+    const lines = in.map(row => exportLine(row)).value
 
-    return strings.join("", heading.concat(lines)[0])
+    return strings.join("", heading.concat(lines).value)
 }

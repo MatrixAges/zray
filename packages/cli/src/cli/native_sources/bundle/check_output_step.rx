@@ -12,7 +12,7 @@
         }}
     />
 
-    <If on={$ctx.resolve.issue != null}>
+    <If on={$ctx.resolve.issue.isNotNull}>
         <Return
             value={{
                 ...$in,
@@ -42,7 +42,7 @@
         />
     </If>
 
-    <If on={$in.physical_output != ""}>
+    <If on={$in.physical_output.isNotEmpty}>
         <Call
             module="../collect/observe_path"
             in={{

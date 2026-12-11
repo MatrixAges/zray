@@ -3,7 +3,7 @@
 
     <Args in={Workspace.Input} out={Workspace.Output} />
 
-    <If on={$in.registration != null}>
+    <If on={$in.registration.isNotNull}>
         <Call
             module="@/observation/add"
             in={{
@@ -29,7 +29,7 @@
         }}
     />
 
-    <If on={$ctx.root_manifest.diagnostic != null}>
+    <If on={$ctx.root_manifest.diagnostic.isNotNull}>
         <Return
             value={{
                 diagnostic: $ctx.root_manifest.diagnostic
@@ -37,7 +37,7 @@
         />
     </If>
 
-    <If on={$ctx.root_manifest.data != null}>
+    <If on={$ctx.root_manifest.data.isNotNull}>
         <Call
             module="collect"
             in={{
@@ -45,12 +45,12 @@
                 root: $ctx.realpath,
                 registration: $in.registration,
                 known: $in.member,
-                patterns: $ctx.root_manifest.data.manifest.workspace ?? [],
+                patterns: $ctx.root_manifest.data.manifest.workspace.orEmpty,
                 root_name: $ctx.root_manifest.data.manifest.name
             }}
         />
 
-        <If on={$ctx.collect.diagnostic != null}>
+        <If on={$ctx.collect.diagnostic.isNotNull}>
             <Return
                 value={{
                     diagnostic: $ctx.collect.diagnostic

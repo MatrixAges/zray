@@ -3,7 +3,7 @@
 
     <Args in={Installation.FetchResume} out={Installation.Result} />
 
-    <If on={$in.next.fresh != null}>
+    <If on={$in.next.fresh.isNotNull}>
         <Call
             module="fresh/resume"
             in={[
@@ -15,7 +15,7 @@
         <Return value={$ctx.resume} />
     </If>
 
-    <If on={$in.next.locked != null}>
+    <If on={$in.next.locked.isNotNull}>
         <Call
             module="locked/replay"
             in={{

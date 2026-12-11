@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import os from "std:os"
 
 import driveWidth from "./drive_width"
@@ -9,9 +8,9 @@ export type Input = string
 export type Output = bool
 
 export default function (in: Input): Output {
-    const data = bytes.fromText(in)
+    const data = in.bytes
 
-    if (data.length == 0) {
+    if (data.isEmpty) {
         return false
     }
 
@@ -31,7 +30,7 @@ export default function (in: Input): Output {
     const width = driveWidth(data)
     const after_colon = width + 1
 
-    return width != 0 && after_colon < data.length && separator([
+    return width.isNotZero && after_colon < data.length && separator([
         data[after_colon],
         true
     ])

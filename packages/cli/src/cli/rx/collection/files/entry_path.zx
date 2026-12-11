@@ -22,16 +22,17 @@ export default function (in: Input): Output {
         return path
     }
 
-    const text = bytes.fromText(path)
+    const text = path.bytes
 
-    if (text.length == 0) {
+    if (text.isEmpty) {
         return null
     }
 
     const rooted = text[0] == ascii_slash || text[text.length - 1] == ascii_slash
 
-    const invalid = bytes.count(text, ascii_backslash) != 0 ||
-        bytes.count(text, ascii_colon) != 0 || bytes.count(text, ascii_null) != 0
+    const invalid = bytes.count(text, ascii_backslash).isNotZero ||
+        bytes.count(text, ascii_colon).isNotZero ||
+        bytes.count(text, ascii_null).isNotZero
 
     if (rooted || invalid) {
         return null
@@ -40,7 +41,7 @@ export default function (in: Input): Output {
     const slash = bytes.lastIndexOfScalar(text, ascii_slash)
 
     const start: u64 = match {
-        slash != null => slash + 1,
+        slash.isNotNull => slash + 1,
         _ => 0
     }
 
@@ -76,7 +77,7 @@ export default function (in: Input): Output {
         false
     ])
 
-    if (parts.length > 0 && parts[0] == parent_component) {
+    if (parts.isNotEmpty && parts[0] == parent_component) {
         return null
     }
 

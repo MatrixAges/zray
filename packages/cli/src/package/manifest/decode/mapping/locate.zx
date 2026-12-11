@@ -17,7 +17,7 @@ export type Output = u64
 export default function (in: Input): Output {
     const { document, pairs, slots, key } = in
 
-    const start = bytes.hash(bytes.fromText(key)) % slots.length
+    const start = bytes.hash(key.bytes) % slots.length
 
     return loop({
         slot: start,
@@ -27,7 +27,7 @@ export default function (in: Input): Output {
         next: current => {
             const entry = slots[current.slot]
 
-            if (entry == 0) {
+            if (entry.isZero) {
                 current.found = true
             } else {
                 const candidate = nodeAt({

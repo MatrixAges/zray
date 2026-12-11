@@ -31,7 +31,7 @@
         />
     </Task>
 
-    <If on={$ctx.task.public == null}>
+    <If on={$ctx.task.public.isNull}>
         <Return
             value={{
                 package: $ctx.manifest.package,
@@ -48,8 +48,8 @@
             package: $ctx.manifest.package,
             valid: true,
             exports: $ctx.manifest.exports,
-            generated: $ctx.task.generated ?? [],
-            public: $ctx.task.public ?? []
+            generated: $ctx.task.generated.orEmpty,
+            public: $ctx.task.public.orEmpty
         }}
     />
 </Module>

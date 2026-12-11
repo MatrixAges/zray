@@ -14,7 +14,7 @@ export type Output = Part[]
 export default function (in: Input): Output {
     const { message, indent, parts } = in
 
-    const raw = bytes.fromText(message)
+    const raw = message.bytes
     const start: u64 = 0
 
     return loop({
@@ -25,19 +25,19 @@ export default function (in: Input): Output {
         while: state => state.running,
         next: state => {
             const newline = bytes.indexOfScalar(raw, state.start, 10)
-            const end: u64 = newline == null ? message.length : newline + 1
+            const end: u64 = newline.isNull ? message.length : newline + 1
 
             state.parts = state.parts.push({
                 text: encoding.sliceBytes(message, state.start, end)
-            })[0]
+            }).value
 
-            if (newline != null) {
+            if (newline.isNotNull) {
                 state.parts = state.parts.push({
                     spaces: indent
-                })[0]
+                }).value
             }
 
-            state.running = newline != null
+            state.running = newline.isNotNull
             state.start = end
         },
         return: state => state.parts

@@ -12,7 +12,7 @@ export type Input = {
 export default function (in: Input): Output {
     const message = match {
         in.trailing => "pkg.yaml must contain exactly one document",
-        in.problem != null => strings.copy(in.problem),
+        in.problem.isNotNull => strings.copy(in.problem),
         _ => "invalid YAML"
     }
 

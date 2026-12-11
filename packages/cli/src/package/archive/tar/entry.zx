@@ -18,16 +18,18 @@ export type Output = Status
 export default function (in: Input): Output {
     const { kind, length, payload, source } = in
 
+    const directory_status = length.isZero ? Status.Next : Status.InvalidPackageDirectory
+
     if (kind != long_name_entry) {
         return match kind {
             ascii_null => Status.Next,
             regular_file => Status.Next,
-            directory_entry => length == 0 ? Status.Next : Status.InvalidPackageDirectory,
+            directory_entry => directory_status,
             _ => Status.UnsupportedPackageTarEntry
         }
     }
 
-    const bad_length = length == 0 || length > in.maximum_name
+    const bad_length = length.isZero || length > in.maximum_name
 
     if (in.long_name || bad_length) {
         return Status.InvalidPackageLongName

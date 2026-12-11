@@ -13,7 +13,7 @@
         </Case>
 
         <Case value={Check.Phase.Load}>
-            <If on={$in.load_issue != null}>
+            <If on={$in.load_issue.isNotNull}>
                 <Call
                     fn="@/compilation/stage_diagnostic"
                     in={{
@@ -32,7 +32,7 @@
                 />
             </If>
 
-            <If on={$in.root != null && $in.cwd != null && $in.path != null}>
+            <If on={$in.root.isNotNull && $in.cwd.isNotNull && $in.path.isNotNull}>
                 <Call
                     fn="../../collection/index.resolvePathParts"
                     in={[
@@ -59,11 +59,11 @@
         </Case>
 
         <Case value={Check.Phase.Documents}>
-            <If on={$in.documents != null}>
+            <If on={$in.documents.isNotNull}>
                 <Call fn="check_rows" in={$in.documents} />
                 <Call fn="empty_calls" in={$ctx.check_rows.source_count} />
 
-                <If on={$ctx.check_rows.gateway && $ctx.check_rows.roots.length == 0}>
+                <If on={$ctx.check_rows.gateway && $ctx.check_rows.roots.isEmpty}>
                     <Return
                         value={{
                             phase: Check.Phase.Store,
@@ -113,7 +113,7 @@
         </Case>
 
         <Case value={Check.Phase.FunctionProject}>
-            <If on={$in.load_issue != null}>
+            <If on={$in.load_issue.isNotNull}>
                 <Return
                     value={{
                         phase: Check.Phase.Done,
@@ -125,7 +125,7 @@
                 />
             </If>
 
-            <If on={$in.function_error != null}>
+            <If on={$in.function_error.isNotNull}>
                 <Return
                     value={{
                         phase: Check.Phase.Done,
@@ -138,7 +138,7 @@
                 />
             </If>
 
-            <If on={$in.root != null}>
+            <If on={$in.root.isNotNull}>
                 <Return
                     value={{
                         phase: Check.Phase.FunctionSources

@@ -14,7 +14,7 @@ export default function (in: Input): Output {
         count: surfaces[owner].rows.length,
         missing
     }, {
-        while: state => state.edge < edges && state.missing == null,
+        while: state => state.edge < edges && state.missing.isNull,
         next: state => {
             const edge = edgeAt({
                 routes: in,
@@ -23,7 +23,7 @@ export default function (in: Input): Output {
             const target = edge.target
             const count = surfaces[target].rows.length
 
-            if (count == 0) {
+            if (count.isZero) {
                 state.missing = state.edge
             } else {
                 state.count += count

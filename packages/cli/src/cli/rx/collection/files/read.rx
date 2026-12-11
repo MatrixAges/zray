@@ -6,14 +6,14 @@
 
     <Store from="../physical" as="physical" />
 
-    <If on={$in.physical != null && $in.selected != null && $in.kind != null}>
-        <If on={$in.physical.problem != ""}>
+    <If on={$in.physical.isNotNull && $in.selected.isNotNull && $in.kind.isNotNull}>
+        <If on={$in.physical.problem.isNotEmpty}>
             <Call
                 module="unavailable"
                 in={{
                     kind: $in.kind,
-                    first: $in.index == 0,
-                    required: $in.reference != null && $in.reference.owner != null,
+                    first: $in.index.isZero,
+                    required: $in.reference.isNotNull && $in.reference.owner.isNotNull,
                     problem: $in.physical.problem
                 }}
             />
@@ -40,7 +40,7 @@
 
         <Call fn="escape_diagnostic" />
 
-        <If on={$ctx.escape_diagnostic != null}>
+        <If on={$ctx.escape_diagnostic.isNotNull}>
             <Call
                 fn="../complete"
                 in={{

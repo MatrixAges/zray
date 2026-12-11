@@ -21,7 +21,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.row < count && !s.found,
         next: s => {
-            if (local.length == 0 || local[s.row] != 0) {
+            if (local.isEmpty || local[s.row].isNotZero) {
                 const key = readText([
                     keys,
                     s.row
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
                         target: key
                     }),
                     Key.HostPath => samePath({
-                        owner: key.length > 0 && key[0] == ascii_slash ? "" : owner,
+                        owner: key.isNotEmpty && key[0] == ascii_slash ? "" : owner,
                         path: key,
                         target: value
                     }),

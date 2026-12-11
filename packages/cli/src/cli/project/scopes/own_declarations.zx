@@ -45,11 +45,11 @@ export default function (in: Input): Output {
             const { local_module, module } = binding
 
             const value = match {
-                local_module != null => names[local_module],
+                local_module.isNotNull => names[local_module],
                 _ => strings.copy(module)
             }
 
-            state.values = state.values.push(value)[0]
+            state.values = state.values.push(value).value
             state.row += 1
         },
         return: state => state.values
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
         path: entry.source.path,
         module: modules[row],
         namespace: entry.source.namespace
-    }))[0]
+    })).value
 
     const native = declarations.map((entry, row) => {
         const identity: string? = entry.specifier
@@ -71,24 +71,32 @@ export default function (in: Input): Output {
             identity,
             source: plan.declarations[row].source.source
         }
-    })[0]
+    }).value
 
-    const externals: YamlExternal[] = configured.map((entry, row) => ({
-        ...entry,
-        identity: strings.copy(plan.externals[row]),
-        implementation: {
-            ...entry.implementation,
-            module: modules[plan.declarations.length + row]
+    const externals: YamlExternal[] = configured.map((entry, row) => {
+        const ext: YamlExternal = {
+            ...entry,
+            identity: strings.copy(plan.externals[row]),
+            implementation: {
+                ...entry.implementation,
+                module: modules[plan.declarations.length + row]
+            }
         }
-    }))[0]
+
+        return ext
+    }).value
 
     const empty_identity: string? = null
 
-    const published_externals: YamlExternal[] = externals.map(entry => ({
-        ...entry,
-        specifier: entry.identity ?? entry.specifier,
-        identity: empty_identity
-    }))[0]
+    const published_externals: YamlExternal[] = externals.map(entry => {
+        const ext: YamlExternal = {
+            ...entry,
+            specifier: entry.identity ?? entry.specifier,
+            identity: empty_identity
+        }
+
+        return ext
+    }).value
 
     return {
         names,

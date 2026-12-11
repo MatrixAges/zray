@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import os from "std:os"
 import strings from "std:string"
 
@@ -25,9 +24,9 @@ export default function (in: Input): Output {
         while: state => state.index < paths.length,
         next: state => {
             const current = paths[state.index]
-            const data = bytes.fromText(current)
+            const data = current.bytes
 
-            if (data.length != 0) {
+            if (data.isNotEmpty) {
                 const leading = separator([
                     data[0],
                     windows
@@ -39,16 +38,16 @@ export default function (in: Input): Output {
                             current,
                             1,
                             data.length
-                        ]))[0]
+                        ])).value
                     } else {
                         if (!state.trailing && !leading) {
-                            state.parts = state.parts.push(delimiter)[0]
+                            state.parts = state.parts.push(delimiter).value
                         }
 
-                        state.parts = state.parts.push(current)[0]
+                        state.parts = state.parts.push(current).value
                     }
                 } else {
-                    state.parts = state.parts.push(current)[0]
+                    state.parts = state.parts.push(current).value
                     state.started = true
                 }
 

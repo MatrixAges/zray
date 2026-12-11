@@ -5,7 +5,7 @@
 
     <Call fn="options" in={$in} />
 
-    <If on={$ctx.options.identity != null}>
+    <If on={$ctx.options.identity.isNotNull}>
         <Call fn="../write/identity" in={$ctx.options.identity} />
 
         <Call
@@ -29,7 +29,7 @@
 
         <Call fn="../input/index.parsePackageManifest" />
 
-        <If on={$ctx.parsePackageManifest.diagnostic != null}>
+        <If on={$ctx.parsePackageManifest.diagnostic.isNotNull}>
             <Return
                 value={{
                     valid: true,

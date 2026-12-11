@@ -17,7 +17,7 @@ export default function (in: Input): Output {
     if (in.follow_symlinks) {
         const [dir_err, dir_info] = try stat(in.directory)
 
-        if (dir_err != null || dir_info.kind != Kind.Directory) {
+        if (dir_err.isNotNull || dir_info.kind != Kind.Directory) {
             return {
                 opened: false,
                 file_size: no_size
@@ -26,7 +26,7 @@ export default function (in: Input): Output {
     } else {
         const [dir_err, dir_info] = try lstat(in.directory)
 
-        if (dir_err != null || dir_info.kind != Kind.Directory) {
+        if (dir_err.isNotNull || dir_info.kind != Kind.Directory) {
             return {
                 opened: false,
                 file_size: no_size
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.file == null) {
+    if (in.file.isNull) {
         return {
             opened: true,
             file_size: no_size
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
 
     const [file_err, file_info] = try stat(`${in.directory}/${in.file}`)
 
-    if (file_err != null || file_info.kind != Kind.File) {
+    if (file_err.isNotNull || file_info.kind != Kind.File) {
         return {
             opened: true,
             file_size: no_size

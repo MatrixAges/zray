@@ -48,13 +48,13 @@ export default function (in: Input): Output {
         ...parsed.pick("major", "minor", "patch"),
         text: range,
         pre,
-        prerelease: pre.length != 0,
+        prerelease: pre.isNotEmpty,
         limit
     })
 
-    if (accepted == null) {
+    if (accepted.isNull) {
         return Decision.InvalidRange
     }
 
-    return (accepted ?? false) ? Decision.Accepted : Decision.Rejected
+    return accepted ? Decision.Accepted : Decision.Rejected
 }

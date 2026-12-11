@@ -15,12 +15,12 @@ export type Input = string
 export type Output = bool
 
 export default function (in: Input): Output {
-    const first = in.length > 0 && in[0] == ascii_bang ? 1 : 0
+    const first = in.isNotEmpty && in[0] == ascii_bang ? 1 : 0
 
     return loop({
         i: first,
         start: first,
-        valid: in.length > 0
+        valid: in.isNotEmpty
     }, {
         while: s => s.valid && s.i < in.length,
         next: s => {

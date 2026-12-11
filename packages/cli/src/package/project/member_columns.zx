@@ -29,10 +29,10 @@ export default function (in: Input): Output {
         next: state => {
             const manifest = manifests[state.index]
 
-            state.names = state.names.push(manifest.name)[0]
-            state.versions = state.versions.push(manifest.version)[0]
-            state.production = state.production.push(manifest.dependencies)[0]
-            state.development = state.development.push(manifest.dev_dependencies)[0]
+            state.names = state.names.push(manifest.name).value
+            state.versions = state.versions.push(manifest.version).value
+            state.production = state.production.push(manifest.dependencies).value
+            state.development = state.development.push(manifest.dev_dependencies).value
             state.index += 1
         }
     })

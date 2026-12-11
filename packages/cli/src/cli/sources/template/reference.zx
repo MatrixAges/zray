@@ -15,7 +15,7 @@ export default function (in: Input): Output {
     const { references, row } = in
 
     return {
-        path: memory.readTextColumn(references.paths, row, false) ?? "",
+        path: memory.readTextColumn(references.paths, row, false).orEmpty,
         span: {
             start: offset({
                 column: references.starts,

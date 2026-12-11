@@ -15,9 +15,9 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < in.count,
         next: state => {
-            const value = memory.readTextColumn(in, state.row, false) ?? ""
+            const value = memory.readTextColumn(in, state.row, false).orEmpty
 
-            state.values = state.values.push(value)[0]
+            state.values = state.values.push(value).value
             state.row += 1
         },
         return: state => state.values

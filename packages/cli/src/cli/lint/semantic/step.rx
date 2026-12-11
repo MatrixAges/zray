@@ -12,7 +12,7 @@
         </Case>
 
         <Case value={Semantic.Stage.Load}>
-            <If on={$in.project != null}>
+            <If on={$in.project.isNotNull}>
                 <Call
                     module="loaded"
                     in={{
@@ -86,7 +86,7 @@
         </Case>
 
         <Case value={Semantic.Stage.CheckSpecial}>
-            <If on={$in.special != null}>
+            <If on={$in.special.isNotNull}>
                 <Call module="../special/run" in={$in.special} />
 
                 <Return value={$ctx.run} />

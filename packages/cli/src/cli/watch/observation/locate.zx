@@ -13,10 +13,10 @@ export default function (in: Input): Output {
         path: request.path
     })
 
-    const exact_entry: Entry? = exact == null ? null : registry.entries[exact]
+    const exact_entry: Entry? = exact.isNull ? null : registry.entries[exact]
 
     const path = match {
-        exact_entry != null => exact_entry.path,
+        exact_entry.isNotNull => exact_entry.path,
         _ => resolve([
             [
                 request.registration.cwd,
@@ -27,27 +27,27 @@ export default function (in: Input): Output {
     }
 
     const row: u64? = match {
-        exact_entry != null => exact,
+        exact_entry.isNotNull => exact,
         _ => index({
             observation_index: registry.observation_index,
             path
         })
     }
 
-    const entry: Entry? = row == null ? null : registry.entries[row]
+    const entry: Entry? = row.isNull ? null : registry.entries[row]
 
     const old: Observation? = match {
-        entry == null && !request.directory_entries => previous({
+        entry.isNull && !request.directory_entries => previous({
             path,
             rows: request.registration.previous
         }),
         _ => null
     }
 
-    const verified: FileVersion? = old == null ? null : old.verified
+    const verified: FileVersion? = old.isNull ? null : old.verified
 
     const reusable: Prior? = match {
-        old != null && verified != null => {
+        old.isNotNull && verified.isNotNull => {
             request: {
                 previous: verified,
                 physical_path: old.fact.physical_path
@@ -61,11 +61,11 @@ export default function (in: Input): Output {
         index: row,
         slot: {
             path,
-            consumed: entry != null && entry.consumed,
-            directory_entries: entry != null && entry.directory_entries,
-            backend_preloaded: entry != null && entry.backend_preloaded,
+            consumed: entry.isNotNull && entry.consumed,
+            directory_entries: entry.isNotNull && entry.directory_entries,
+            backend_preloaded: entry.isNotNull && entry.backend_preloaded,
             consistent: registry.consistent,
-            prior: entry == null ? null : entry.fact,
+            prior: entry.isNull ? null : entry.fact,
             reusable
         }
     }

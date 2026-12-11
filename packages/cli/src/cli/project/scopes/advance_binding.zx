@@ -10,7 +10,7 @@ export default function (in: Input): Output {
     const { walk, result } = in
     const { resolved } = result
 
-    if (resolved == null) {
+    if (resolved.isNull) {
         return {
             ...walk,
             status: result.status
@@ -20,6 +20,6 @@ export default function (in: Input): Output {
     return {
         ...walk,
         index: walk.index + 1,
-        resolved: walk.resolved.push(resolved)[0]
+        resolved: walk.resolved.push(resolved).value
     }
 }

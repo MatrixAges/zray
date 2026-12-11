@@ -20,8 +20,8 @@ export default function (in: Input): Output {
         while: row => row.index < order.length,
         next: row => {
             const item = order[row.index]
-            const name = bytes.fromText(in.collected.names[item])
-            const with_name = row.items.push(name)[0]
+            const name = in.collected.names[item].bytes
+            const with_name = row.items.push(name).value
 
             if (in.all_entries) {
                 const tagged: u8[] = [
@@ -29,9 +29,9 @@ export default function (in: Input): Output {
                     in.collected.tags[item]
                 ]
 
-                row.items = with_name.push(tagged)[0]
+                row.items = with_name.push(tagged).value
             } else {
-                row.items = with_name.push(bare_suffix)[0]
+                row.items = with_name.push(bare_suffix).value
             }
 
             row.index += 1

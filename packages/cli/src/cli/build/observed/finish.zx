@@ -25,7 +25,7 @@ export type Output = {
 export default function (in: Input): Output {
     const { scan, status } = in.result
 
-    if (scan != null && scan.failure != null) {
+    if (scan.isNotNull && scan.failure.isNotNull) {
         return {
             published: false,
             failure: scan.failure
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
     const published = status == StatusCode.Published
 
     const retain_updates: Update[]? = match {
-        in.versioned && published && scan != null => scan.updates,
+        in.versioned && published && scan.isNotNull => scan.updates,
         _ => null
     }
 

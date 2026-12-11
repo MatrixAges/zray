@@ -6,13 +6,13 @@
     <Store from="state" as="watch_state" />
 
     <Loop
-        on={$in.request == null && $in.phase != Driver.Phase.Compile &&
+        on={$in.request.isNull && $in.phase != Driver.Phase.Compile &&
             $in.phase != Driver.Phase.Done}
     >
         <Call module="poll" in={$in} />
     </Loop>
 
-    <If on={$ctx.poll.phase == Driver.Phase.Compile && $ctx.poll.poll != null}>
+    <If on={$ctx.poll.phase == Driver.Phase.Compile && $ctx.poll.poll.isNotNull}>
         <If on={$ctx.poll.poll.changed}>
             <Call
                 fn="clear_diagnostic"

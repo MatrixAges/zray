@@ -23,7 +23,7 @@
             in={$ctx.project_paths.owner}
         />
 
-        <If on={$ctx.escape_diagnostic != null}>
+        <If on={$ctx.escape_diagnostic.isNotNull}>
             <Return
                 value={{
                     outcome: Gateway.AnalysisOutcome.Rejected,
@@ -40,10 +40,10 @@
         />
     </If>
 
-    <If on={$in.routes != null}>
+    <If on={$in.routes.isNotNull}>
         <Call fn="exports" in={$in.routes} />
 
-        <If on={$ctx.exports.length == 0}>
+        <If on={$ctx.exports.isEmpty}>
             <Return
                 value={{
                     outcome: Gateway.AnalysisOutcome.Valid

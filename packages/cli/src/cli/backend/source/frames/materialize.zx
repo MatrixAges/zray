@@ -9,7 +9,7 @@ export type Input = Layout?
 export default function (in: Input): Output {
     const rows: InputPath[] = []
 
-    if (in == null) {
+    if (in.isNull) {
         return {
             rows,
             length: 0
@@ -27,7 +27,7 @@ export default function (in: Input): Output {
         while: state => state.rows.length < count,
         next: state => {
             const start = loop(state.at, {
-                while: at => data[at] == 0,
+                while: at => data[at].isZero,
                 next: at => {
                     at += 1
                 }
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
             state.rows = state.rows.push({
                 kind: integer.narrowByte(prefix - 1),
                 path: encoding.decodeUtf8(bytes.slice(body, first, end))
-            })[0]
+            }).value
 
             state.at = end + 1
         },

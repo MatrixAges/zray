@@ -14,7 +14,7 @@ export default function (in: Input): Output {
 
     const entry = in.entry
 
-    if (entry != null) {
+    if (entry.isNotNull) {
         return {
             root,
             rows: [{
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
 
     const library = in.library
 
-    if (library != null) {
+    if (library.isNotNull) {
         return {
             root,
             rows: in.exports,
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
             item.source
         ]),
         module: item.module
-    }))[0]
+    })).value
 
     return {
         root,

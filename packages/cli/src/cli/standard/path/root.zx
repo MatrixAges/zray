@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import driveWidth from "./drive_width"
 import { Kind } from "./root_model"
 import separator from "./separator"
@@ -15,9 +13,9 @@ export type Output = Root
 export default function (in: Input): Output {
     const [path, windows] = in
 
-    const data = bytes.fromText(path)
+    const data = path.bytes
 
-    if (data.length == 0) {
+    if (data.isEmpty) {
         return {
             kind: Kind.Relative,
             end: 0,
@@ -55,7 +53,7 @@ export default function (in: Input): Output {
         _ => 0
     }
 
-    if (width != 0) {
+    if (width.isNotZero) {
         const after_colon = width + 1
 
         const absolute = data.length > after_colon && separator([

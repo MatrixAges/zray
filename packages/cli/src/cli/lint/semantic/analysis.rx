@@ -13,7 +13,7 @@
         />
     </If>
 
-    <If on={$in.items != null}>
+    <If on={$in.items.isNotNull}>
         <Call
             module="../reachable/run"
             in={{
@@ -24,7 +24,7 @@
             }}
         />
 
-        <If on={$ctx.run.effect != null}>
+        <If on={$ctx.run.effect.isNotNull}>
             <Return
                 value={{
                     stage: Semantic.Stage.CheckSource,
@@ -34,7 +34,7 @@
             />
         </If>
 
-        <If on={$ctx.run.failure != null}>
+        <If on={$ctx.run.failure.isNotNull}>
             <Return
                 value={{
                     stage: Semantic.Stage.Done,

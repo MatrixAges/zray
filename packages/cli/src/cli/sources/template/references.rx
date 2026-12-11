@@ -17,7 +17,7 @@
         in={{
             registration: $in.registration,
             owner: $in.owner,
-            path: $ctx.readTextColumn ?? "",
+            path: $ctx.readTextColumn.orEmpty,
             root: $in.request.root,
             roots: $in.request.roots
         }}
@@ -27,7 +27,7 @@
         value={{
             ...$in,
             index: $in.index + 1,
-            running: $ctx.load == null && $in.index + 1 < $in.request.references.count,
+            running: $ctx.load.isNull && $in.index + 1 < $in.request.references.count,
             ownership: $ctx.load
         }}
     />

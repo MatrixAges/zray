@@ -19,12 +19,12 @@ export default function (in: Input): Output {
     const configured = entry.abi_aliases
 
     const aliases = match {
-        configured == null => "null",
+        configured.isNull => "null",
         _ => array([
             configured.map(alias => renderAlias([
                 alias,
                 alias_indent
-            ]))[0],
+            ])).value,
             child
         ])
     }

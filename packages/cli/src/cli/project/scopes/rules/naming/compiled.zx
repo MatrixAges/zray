@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     const { binding, requested } = in
     const { library } = binding
 
-    if (library == null) {
+    if (library.isNull) {
         return {
             status: Admission.UnknownNativeAbiAlias
         }
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
 
     const identity = found.identity
 
-    if (identity == null) {
+    if (identity.isNull) {
         return {
             status: Admission.UnknownNativeAbiAlias
         }

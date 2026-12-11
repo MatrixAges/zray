@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     const data = row.manifest
 
     const manifest = match {
-        data != null => manifestText({
+        data.isNotNull => manifestText({
             manifest: data,
             indent: "    "
         }),
@@ -29,12 +29,12 @@ export default function (in: Input): Output {
     ]
 
     const members = match {
-        row.dependencies != null =>
-            fields.push(`"dependencies": ${row.dependencies}`)[0],
+        row.dependencies.isNotNull =>
+            fields.push(`"dependencies": ${row.dependencies}`).value,
         _ => fields
     }
 
-    const first = in.index == 0 ? "[\n  " : ",\n  "
+    const first = in.index.isZero ? "[\n  " : ",\n  "
     const last = in.index + 1 == in.count ? "\n]\n" : ""
 
     return `${first}${object([members, "  "])}${last}`

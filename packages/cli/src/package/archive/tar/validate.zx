@@ -34,7 +34,7 @@ export default function (in: Input): Output {
             const offset = s.offset
             const remaining = source.length - offset
 
-            if (remaining == 0) {
+            if (remaining.isZero) {
                 s.status = Status.InvalidPackageTarEnd
             } else if (remaining < block_size) {
                 s.status = Status.TruncatedPackageTar
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
 
                 if (empty) {
                     const short = remaining < end_marker_size
-                    const unaligned = source.length % block_size != 0
+                    const unaligned = (source.length % block_size).isNotZero
                     const incomplete = s.long_name || short || unaligned
 
                     if (incomplete) {
@@ -74,11 +74,11 @@ export default function (in: Input): Output {
                         source,
                         start: offset + size_offset
                     })
-                    const length = decoded ?? 0
+                    const length = decoded.orZero
                     const padding = (block_size - length % block_size) % block_size
                     const available = source.length - payload
 
-                    if (decoded == null) {
+                    if (decoded.isNull) {
                         s.status = Status.InvalidPackageTarSize
                     } else if (length > available || padding > available - length) {
                         s.status = Status.TruncatedPackageTar

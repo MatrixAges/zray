@@ -5,8 +5,8 @@
 
     <Args in={Execution.Exchange} out={Execution.Step} />
 
-    <If on={$in.loaded != null}>
-        <If on={$in.loaded.entry != null}>
+    <If on={$in.loaded.isNotNull}>
+        <If on={$in.loaded.entry.isNotNull}>
             <Call fn="../collection/kind" in={$in.loaded.entry} />
 
             <If on={$ctx.kind == Collection.Kind.Gateway}>

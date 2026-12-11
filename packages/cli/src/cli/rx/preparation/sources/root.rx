@@ -5,7 +5,7 @@
 
     <Store from="known" as="known" />
 
-    <If on={$in.function_rows != null && $in.index < $in.function_rows.length}>
+    <If on={$in.function_rows.isNotNull && $in.index < $in.function_rows.length}>
         <Call
             fn="root_values"
             in={{
@@ -45,7 +45,7 @@
             }}
         />
 
-        <If on={$ctx.validate_path != null}>
+        <If on={$ctx.validate_path.isNotNull}>
             <Return
                 value={{
                     ...$in,

@@ -39,7 +39,7 @@ export default function (in: Input): Output {
     }
 
     const data = loop(initial, {
-        while: pair => pair.problem == null && pair.index < pairs.length,
+        while: pair => pair.problem.isNull && pair.index < pairs.length,
         next: pair => {
             const key = nodeAt({
                 document,
@@ -90,7 +90,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (data.problem != null) {
+    if (data.problem.isNotNull) {
         return [
             null,
             data.problem
@@ -99,13 +99,9 @@ export default function (in: Input): Output {
 
     const parsed = data.implementation
 
-    const missing = (
-        - data.specifier == empty_text
-        - or data.signature == empty_text
-        - or parsed == null
-    )
+    const missing = data.specifier == empty_text || data.signature == empty_text
 
-    if (missing || parsed == null) {
+    if (missing || parsed.isNull) {
         return [
             null,
             issue([

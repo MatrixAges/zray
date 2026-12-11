@@ -34,7 +34,7 @@ export default function (in: Input): Output {
                         in,
                         row
                     ])
-                    const argument: u64 = info.first ?? 0
+                    const argument: u64 = info.first.orZero
                     const literal_argument = info.count == 1 &&
                         in.node_tags[argument] == tags.string_literal
 
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
                             }),
                             _ => null
                         }
-                    })[0]
+                    }).value
                 }
             }
 

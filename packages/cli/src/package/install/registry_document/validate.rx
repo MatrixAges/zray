@@ -5,7 +5,7 @@
 
     <Call fn="decode" in={$in[0]} />
 
-    <If on={$ctx.decode.value != null}>
+    <If on={$ctx.decode.value.isNotNull}>
         <Call
             fn="rows"
             in={[
@@ -17,7 +17,7 @@
         <Call fn="../../../package_rules/registry/validate_rows" />
         <Call fn="../../../package_rules/registry/status_name" />
 
-        <If on={$ctx.status_name != null}>
+        <If on={$ctx.status_name.isNotNull}>
             <Return
                 value={{
                     error_name: $ctx.status_name

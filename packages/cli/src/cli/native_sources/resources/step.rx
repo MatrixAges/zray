@@ -5,7 +5,7 @@
 
     <If
         on={$in.entries[$in.index].kind == Resource.ResourceKind.Directory &&
-            $in.registration == null}
+            $in.registration.isNull}
     >
         <Return
             value={{
@@ -23,7 +23,7 @@
         ]}
     />
 
-    <If on={$in.registration != null}>
+    <If on={$in.registration.isNotNull}>
         <Call
             module="../../observation/add"
             in={{

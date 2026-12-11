@@ -42,7 +42,7 @@ export default function (in: Input): Output {
                 const rendered =
                     `        {\n          "name": ${name},\n          "requirement": ${requirement},\n          "development": ${development},\n          "target": ${edge.target}\n        }`
 
-                state.parts = state.parts.push(separator)[0].push(rendered)[0]
+                state.parts = state.parts.push(separator).value.push(rendered).value
                 state.edge += 1
                 state.first = false
             }
@@ -52,5 +52,5 @@ export default function (in: Input): Output {
 
     const close = rendered.first ? "[]" : "\n      ]"
 
-    return rendered.parts.push(close)[0]
+    return rendered.parts.push(close).value
 }

@@ -3,7 +3,7 @@
 
     <Args in={Preparation.PathCheck} out={Preparation.PathFailure?} />
 
-    <If on={$in.registration != null}>
+    <If on={$in.registration.isNotNull}>
         <Call
             module="../../observation/add"
             in={{
@@ -34,7 +34,7 @@
 
     <Call fn="../collection/files/escape_diagnostic" />
 
-    <If on={$ctx.escape_diagnostic != null}>
+    <If on={$ctx.escape_diagnostic.isNotNull}>
         <Return value={Preparation.PathFailure.RxSourceOutsideProject} />
     </If>
 

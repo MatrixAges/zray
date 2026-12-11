@@ -12,6 +12,6 @@ export type Output = {
 export default function (in: Input): Output {
     return {
         path: in.modules[in.index].path,
-        source: (readTextColumn(in.sources, in.index, false) ?? "")
+        source: (readTextColumn(in.sources, in.index, false).orEmpty)
     }
 }

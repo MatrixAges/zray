@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import encoding from "std:encoding"
 import { ascii_upper_f } from "core/ascii/const"
 import { ascii_upper_first } from "core/const"
@@ -10,7 +9,7 @@ export type Input = Release
 export type Output = Release
 
 export default function (in: Input): Output {
-    const digest = bytes.fromText(in.sha256)
+    const digest = in.sha256.bytes
 
     const uppercase = digest.some(
         byte => byte >= ascii_upper_first && byte <= ascii_upper_f

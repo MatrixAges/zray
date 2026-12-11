@@ -21,7 +21,7 @@ export default function (in: Input): Output {
     const strings: u64 = bytes.readU32(data, word_size, true)
     const size = error_bundle_header_size + extra * word_size + strings
 
-    const invalid_root = extra != 0 && extra < root_words
+    const invalid_root = extra.isNotZero && extra < root_words
 
     if (size != data.length || invalid_root) {
         return null

@@ -45,7 +45,7 @@
         }}
     />
 
-    <If on={$ctx.source_path == null}>
+    <If on={$ctx.source_path.isNull}>
         <Call
             module="translate"
             in={{
@@ -55,12 +55,12 @@
                 options: $in.options,
                 settings: $in.settings,
                 name: $in.modules[$in.index].name,
-                header: $in.modules[$in.index].header ?? "",
+                header: $in.modules[$in.index].header.orEmpty,
                 includes: $ctx.includes
             }}
         />
 
-        <If on={$ctx.translate == null}>
+        <If on={$ctx.translate.isNull}>
             <Return value={null} />
 
             <Else>

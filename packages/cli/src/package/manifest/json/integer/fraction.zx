@@ -47,12 +47,12 @@ export default function (in: Input): Output {
             const remaining = places - state.position - 1
             const limb = remaining / 9
             const boundary = match {
-                radix == 2 => remaining == 0 ? 1 : 0,
+                radix == 2 => remaining.isZero ? 1 : 0,
                 limb < limbs.length => limbs[limb] / powers[remaining % 9] % 10,
                 _ => 0
             }
             const threshold = match {
-                upper => radix - 1 - boundary + (remaining == 0 ? 1 : 0),
+                upper => radix - 1 - boundary + (remaining.isZero ? 1 : 0),
                 _ => boundary
             }
             const zero = state.position < leading_fraction

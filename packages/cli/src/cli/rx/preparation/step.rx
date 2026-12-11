@@ -18,7 +18,7 @@
                 in={$ctx.project_paths.owner}
             />
 
-            <If on={$ctx.escape_diagnostic != null}>
+            <If on={$ctx.escape_diagnostic.isNotNull}>
                 <Return
                     value={{
                         ...$in,
@@ -40,7 +40,7 @@
         </Case>
 
         <Case value={Preparation.Phase.Documents}>
-            <If on={$in.paths != null}>
+            <If on={$in.paths.isNotNull}>
                 <Call
                     fn="index.physicalRoot"
                     in={[
@@ -68,7 +68,7 @@
         </Case>
 
         <Case value={Preparation.Phase.Types}>
-            <If on={$in.source_columns != null}>
+            <If on={$in.source_columns.isNotNull}>
                 <Call module="sources/prepare" in={$in} />
 
                 <Return value={$ctx.prepare} />
@@ -84,8 +84,8 @@
         </Case>
 
         <Case value={Preparation.Phase.LoadRoot}>
-            <If on={$in.discovered != null}>
-                <If on={$in.scope_roots.count > 0}>
+            <If on={$in.discovered.isNotNull}>
+                <If on={$in.scope_roots.count.isPositive}>
                     <Return
                         value={{
                             ...$in,
@@ -115,7 +115,7 @@
         </Case>
 
         <Case value={Preparation.Phase.Infer}>
-            <If on={$in.valid && $in.paths != null}>
+            <If on={$in.valid && $in.paths.isNotNull}>
                 <Call
                     fn="evidence"
                     in={{

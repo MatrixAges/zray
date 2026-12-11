@@ -17,7 +17,7 @@ export type Output = bool
 export default function (in: Input): Output {
     const { name, start, end } = in
 
-    if (name.length > 0 && name[0] == ascii_slash) {
+    if (name.isNotEmpty && name[0] == ascii_slash) {
         return false
     }
 
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
                 const two_dots = length == 2 && name[s.component] == ascii_dot &&
                     name[s.component + 1] == ascii_dot
 
-                s.valid = length != 0 && !one_dot && !two_dots
+                s.valid = length.isNotZero && !one_dot && !two_dots
                 s.component = s.i + 1
             } else {
                 s.valid = match name[s.i] {

@@ -28,10 +28,10 @@ export default function (in: Input): Output {
     }
 
     const native = paths.native
-    const target = bytes.fromText(path)
+    const target = path.bytes
 
     const position = match {
-        native != null => sorted({
+        native.isNotNull => sorted({
             path,
             count,
             paths: native
@@ -43,10 +43,10 @@ export default function (in: Input): Output {
             while: state => state.low < state.high,
             next: state => {
                 const center = state.low + (state.high - state.low) / 2
-                const candidate = bytes.fromText(readText([
+                const candidate = readText([
                     paths,
                     center
-                ]))
+                ]).bytes
 
                 if (bytes.lessThan(candidate, target)) {
                     state.low = center + 1
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (position != null) {
+    if (position.isNotNull) {
         const row = position ?? count
 
         if (row < count && readText([

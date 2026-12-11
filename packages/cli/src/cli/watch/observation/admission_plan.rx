@@ -33,7 +33,7 @@
         />
     </If>
 
-    <If on={$in.slot.reusable != null}>
+    <If on={$in.slot.reusable.isNotNull}>
         <Call
             module="classify_reuse"
             in={{
@@ -42,7 +42,7 @@
             }}
         />
 
-        <If on={$ctx.classify_reuse.failure != null}>
+        <If on={$ctx.classify_reuse.failure.isNotNull}>
             <Call
                 fn="probe_fact"
                 in={$ctx.classify_reuse.pick("kind", "tag", "failure")}

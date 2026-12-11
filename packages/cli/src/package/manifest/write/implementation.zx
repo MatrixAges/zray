@@ -55,17 +55,17 @@ export default function (in: Input): Output {
     const errors = in.errors
 
     const with_errors: string[] = match {
-        errors == null => base,
+        errors.isNull => base,
         _ => base.push(stringsField({
             key: errors_key,
             values: errors
-        }))[0]
+        })).value
     }
 
     const fields = with_errors.push(boolField({
         key: concurrent_key,
         value: in.concurrent
-    }))[0]
+    })).value
 
     return `${quote(implementation_key)}:${object(fields)}`
 }

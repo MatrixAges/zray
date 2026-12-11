@@ -3,12 +3,22 @@ import { ascii_null } from "core/ascii/const"
 import borrowText from "core/bytes/borrow_text"
 import memory from "memory"
 
-export type Input = [string, u8[], u64, u64]
+export type Input = [
+    string,
+    u8[],
+    u64,
+    u64
+]
 
 export type Output = string
 
 export default function (in: Input): Output {
-    const [names, source, start, width] = in
+    const [
+        names,
+        source,
+        start,
+        width
+    ] = in
 
     const field = memory.borrowU8Range(source, start, width)
     const end = bytes.indexOfScalar(field, 0, ascii_null) ?? width

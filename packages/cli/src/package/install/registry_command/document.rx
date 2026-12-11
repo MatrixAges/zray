@@ -13,13 +13,13 @@
         ]}
     />
 
-    <If on={$ctx.validate.rows != null}>
-        <If on={$in.name == null}>
+    <If on={$ctx.validate.rows.isNotNull}>
+        <If on={$in.name.isNull}>
             <Call
                 fn="index_json"
                 in={{
                     format_version: $ctx.validate.rows.format,
-                    packages: $ctx.validate.rows.packages ?? []
+                    packages: $ctx.validate.rows.packages.orEmpty
                 }}
             />
 
@@ -33,8 +33,8 @@
         <Call
             module="../../../package_rules/registry/select_rows"
             in={{
-                name: $in.name ?? "",
-                range: $in.range ?? "",
+                name: $in.name.orEmpty,
+                range: $in.range.orEmpty,
                 rows: $ctx.validate.rows
             }}
         />
@@ -43,8 +43,8 @@
             fn="result"
             in={{
                 ...$ctx.select_rows,
-                name: $in.name ?? "",
-                range: $in.range ?? ""
+                name: $in.name.orEmpty,
+                range: $in.range.orEmpty
             }}
         />
 

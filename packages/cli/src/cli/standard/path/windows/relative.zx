@@ -96,13 +96,13 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < left.length,
         next: state => {
-            state.items = state.items.push("..")[0]
+            state.items = state.items.push("..").value
             state.index += 1
         },
         return: state => state.items
     })
 
-    const remainder = right.splice(0, common, [])[0]
+    const remainder = right.splice(0, common, []).value
 
-    return strings.join("\\", parents.concat(remainder)[0])
+    return strings.join("\\", parents.concat(remainder).value)
 }

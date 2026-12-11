@@ -25,10 +25,10 @@ export default function (in: Input): Output {
             const path = in.inputs[s.idx]
             const [err, info] = try stat(path)
 
-            if (err == null && info.kind == Kind.Directory) {
-                s.dirs = s.dirs.push(path)[0]
+            if (err.isNull && info.kind == Kind.Directory) {
+                s.dirs = s.dirs.push(path).value
             } else {
-                s.files = s.files.push(path)[0]
+                s.files = s.files.push(path).value
             }
 
             s.idx += 1

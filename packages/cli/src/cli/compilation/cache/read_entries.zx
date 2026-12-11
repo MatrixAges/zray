@@ -1,9 +1,9 @@
 import type { Input, ReadWalk as Output } from "./model"
 
 export default function (in: Input): Output {
-    if (in.read == null) {
+    if (in.read.isNull) {
         return {
-            count: in.read_count ?? 0,
+            count: in.read_count.orZero,
             index: 0,
             key_index: 0,
             loaded: false,
@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     const response = in.response
 
     const keys = match {
-        response != null => response.native_keys ?? previous.keys,
+        response.isNotNull => response.native_keys ?? previous.keys,
         _ => previous.keys
     }
 

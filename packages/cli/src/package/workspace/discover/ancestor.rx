@@ -27,7 +27,7 @@
 
     <Call fn="remember" in={$in.nearest} setter={[$store.search.state]} />
 
-    <If on={$ctx.run.diagnostic != null}>
+    <If on={$ctx.run.diagnostic.isNotNull}>
         <Return
             value={{
                 diagnostic: $ctx.run.diagnostic
@@ -35,10 +35,10 @@
         />
     </If>
 
-    <If on={$ctx.run.snapshot != null}>
+    <If on={$ctx.run.snapshot.isNotNull}>
         <Call fn="../paths/parent" in={$in.nearest.path} />
 
-        <If on={$ctx.parent != null}>
+        <If on={$ctx.parent.isNotNull}>
             <Call
                 fn="@/standard/path/relative_from"
                 in={[

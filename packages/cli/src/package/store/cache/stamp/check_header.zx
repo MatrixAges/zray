@@ -29,7 +29,7 @@ export default function (in: Input): Output {
         max_bytes: stamp_len
     })
 
-    if (read_err != null) {
+    if (read_err.isNotNull) {
         return {
             ok: false,
             fp_hex: ""
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
 
     const [dec_err, text] = try encoding.decodeUtf8(raw)
 
-    if (dec_err != null) {
+    if (dec_err.isNotNull) {
         return {
             ok: false,
             fp_hex: ""

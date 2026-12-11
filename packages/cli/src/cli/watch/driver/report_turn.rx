@@ -5,8 +5,8 @@
 
     <Store from="state" as="watch_state" />
 
-    <If on={$in.response.compilation != null}>
-        <If on={$in.response.compilation.backend_paths != null}>
+    <If on={$in.response.compilation.isNotNull}>
+        <If on={$in.response.compilation.backend_paths.isNotNull}>
             <Call
                 fn="record_backend"
                 in={{
@@ -37,7 +37,7 @@
             }}
         />
 
-        <If on={$ctx.diagnostic_key != null}>
+        <If on={$ctx.diagnostic_key.isNotNull}>
             <Return
                 value={{
                     ...$in,

@@ -27,7 +27,7 @@ export default function (in: Input): Output {
 
         return {
             after: text.after,
-            value: text.kind == Kind.Text ? bytes.fromText(text.text) : null,
+            value: text.kind == Kind.Text ? text.text.bytes : null,
             error_name: text.kind == Kind.Text ? null : tokenProblem(text.kind)
         }
     }
@@ -75,8 +75,8 @@ export default function (in: Input): Output {
 
                 const value = byte.value
 
-                if (value != null) {
-                    state.bytes = state.bytes.push(integers.narrowByte(value))[0]
+                if (value.isNotNull) {
+                    state.bytes = state.bytes.push(integers.narrowByte(value)).value
                 } else {
                     state.done = true
                 }
@@ -86,7 +86,7 @@ export default function (in: Input): Output {
 
     return {
         after: decoded.after,
-        value: decoded.error_name == null ? decoded.bytes : null,
+        value: decoded.error_name.isNull ? decoded.bytes : null,
         error_name: decoded.error_name
     }
 }

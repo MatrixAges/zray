@@ -50,7 +50,7 @@ export default function (in: Input): Output {
     }
 
     const path: Path? = match {
-        tag.index == 0 => readText(cursor),
+        tag.index.isNotNull && tag.index.isZero => readText(cursor),
         _ => null
     }
 
@@ -60,18 +60,18 @@ export default function (in: Input): Output {
     }
 
     const after = match {
-        path != null => path.after,
-        archive != null => archive.after,
+        path.isNotNull => path.after,
+        archive.isNotNull => archive.after,
         _ => tag.offset
     }
 
     const error_name: string? = match {
-        path != null => path.error_name,
-        archive != null => archive.error_name,
+        path.isNotNull => path.error_name,
+        archive.isNotNull => archive.error_name,
         _ => null
     }
 
-    if (error_name != null) {
+    if (error_name.isNotNull) {
         return {
             after,
             error_name
@@ -86,9 +86,9 @@ export default function (in: Input): Output {
     return {
         after: close.after,
         value: match {
-            close.error_name == null => {
-                workspace: path != null ? path.value : null,
-                archive: archive != null ? archive.value : null
+            close.error_name.isNull => {
+                workspace: path.isNotNull ? path.value : null,
+                archive: archive.isNotNull ? archive.value : null
             },
             _ => null
         },

@@ -26,7 +26,7 @@ export default function (in: Input): Output {
     const packages = manifest.workspace
 
     const workspace = match {
-        packages != null => object([
+        packages.isNotNull => object([
             [`"packages": ${textArray([packages, item])}`],
             child
         ]),
@@ -36,32 +36,32 @@ export default function (in: Input): Output {
     const exports = manifest.exports.map(entry => renderExport([
         entry,
         item
-    ]))[0]
+    ])).value
 
     const dependencies = manifest.dependencies.map(entry => renderDependency([
         entry,
         item
-    ]))[0]
+    ])).value
 
     const development = manifest.dev_dependencies.map(entry => renderDependency([
         entry,
         item
-    ]))[0]
+    ])).value
 
     const interfaces = manifest.native_interfaces.map(entry => renderInterface([
         entry,
         item
-    ]))[0]
+    ])).value
 
     const externals = manifest.externals.map(entry => renderExternal([
         entry,
         item
-    ]))[0]
+    ])).value
 
     const modules = manifest.native_modules.map(entry => renderModule([
         entry,
         item
-    ]))[0]
+    ])).value
 
     const visibility = manifest.private ? "true" : "false"
 

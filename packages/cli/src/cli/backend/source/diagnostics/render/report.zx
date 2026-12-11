@@ -35,7 +35,7 @@ export default function (in: Input): Output {
         text: stderr
     }]
 
-    if (bundle == null || bundle.words.length == 0) {
+    if (bundle.isNull || bundle.words.isEmpty) {
         return initial
     }
 
@@ -55,16 +55,16 @@ export default function (in: Input): Output {
         frames,
         parts: initial
     }, {
-        while: state => state.frames.length != 0,
+        while: state => state.frames.isNotEmpty,
         next: state => {
             const frame = state.frames[state.frames.length - 1]
 
-            state.frames = state.frames.pop()[0]
+            state.frames = state.frames.pop().value
 
             if (frame.index < frame.end) {
                 const index: u64 = words[frame.index]
                 const location: u64 = words[index + message_source]
-                const source: u64? = location == 0 ? null : location
+                const source: u64? = location.isZero ? null : location
 
                 state.parts = renderMessage({
                     bundle,
@@ -80,18 +80,18 @@ export default function (in: Input): Output {
                 state.frames = state.frames.push({
                     ...frame,
                     index: frame.index + 1
-                })[0].push({
+                }).value.push({
                     index: first,
                     end: first + words[index + message_notes],
-                    indent: source == null ? frame.indent + 4 : frame.indent,
+                    indent: source.isNull ? frame.indent + 4 : frame.indent,
                     trace_indent: frame.indent,
                     trace_source: source,
                     root: false
-                })[0]
+                }).value
             } else {
                 const source = frame.trace_source
 
-                if (source != null) {
+                if (source.isNotNull) {
                     state.parts = renderTrace({
                         bundle,
                         source,
@@ -109,13 +109,13 @@ export default function (in: Input): Output {
         start: words[root_compile_log]
     })
 
-    if (log.length == 0) {
+    if (log.isEmpty) {
         return rendered
     }
 
     return rendered.push({
         text: "\nCompile Log Output:\n"
-    })[0].push({
+    }).value.push({
         text: log
-    })[0]
+    }).value
 }

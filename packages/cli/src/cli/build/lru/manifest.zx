@@ -18,7 +18,7 @@ export type Output = {
 
 export default function (in: Input): Output {
     const cap = in.max_entries < max_cap ? in.max_entries : max_cap
-    const magic_bytes = bytes.fromText(magic)
+    const magic_bytes = magic.bytes
     const header_len = magic_bytes.length + 4
     const empty_bytes: u8[] = []
     const data = in.existing ?? empty_bytes
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
     }
 
     const entries = match {
-        stored > 0 => loop({
+        stored.isPositive => loop({
             idx: 0,
             entries: seeded
         }, {
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
                 const slice = bytes.slice(data, start, start + digest_hex_len)
                 const [err, entry] = try encoding.decodeUtf8(slice)
 
-                if (err == null && isHexDigest(entry)) {
+                if (err.isNull && isHexDigest(entry)) {
                     const dup = loop({
                         j: 0,
                         seen: false
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
                     })
 
                     if (!dup) {
-                        s.entries = s.entries.push(entry)[0]
+                        s.entries = s.entries.push(entry).value
                     }
                 }
 
@@ -86,7 +86,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.idx < entries.length,
         next: s => {
-            s.chunks = s.chunks.push(bytes.fromText(entries[s.idx]))[0]
+            s.chunks = s.chunks.push(entries[s.idx].bytes).value
             s.idx += 1
         },
         return: s => s.chunks

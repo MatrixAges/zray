@@ -14,7 +14,7 @@ export type Output = Status
 export default function (in: Input): Output {
     return match {
         in.format != format_version => Status.UnsupportedLockVersion,
-        in.count == 0 || in.count > in.maximum => Status.InvalidLockPackageCount,
+        in.count.isZero || in.count > in.maximum => Status.InvalidLockPackageCount,
         in.root != root_path => Status.MissingLockWorkspaceRoot,
         _ => Status.Valid
     }

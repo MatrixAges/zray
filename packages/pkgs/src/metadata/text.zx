@@ -16,11 +16,11 @@ export default function (in: Input): Output {
 
     const values = column.values
 
-    if (values != null) {
+    if (values.isNotNull) {
         return values[row]
     }
 
     const native = column.native
 
-    return native == null ? "" : (memory.readTextColumn(native, row, false) ?? "")
+    return native.isNull ? "" : (memory.readTextColumn(native, row, false).orEmpty)
 }

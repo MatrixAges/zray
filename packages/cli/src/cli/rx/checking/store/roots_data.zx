@@ -10,7 +10,7 @@ export type Output = Input
 export default function (in: Input): Output {
     const path = resolve([
         in.root,
-        memory.readTextColumn(in.paths, in.index, false) ?? ""
+        memory.readTextColumn(in.paths, in.index, false).orEmpty
     ])
 
     if (hasSeen({

@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import { chmod, writeFileAtomic } from "std:fs"
 
 import { digest_width, verified_stamp_file } from "../../const"
@@ -14,11 +13,11 @@ export type Input = {
 export type Output = Status
 
 export default function (in: Input): Output {
-    if (bytes.fromText(in.expected).length != digest_width || in.failed) {
+    if (in.expected.bytes.length != digest_width || in.failed) {
         return Status.InvalidPackageReceipt
     }
 
-    if (in.fingerprint == null) {
+    if (in.fingerprint.isNull) {
         return Status.InvalidPackageReceipt
     }
 
@@ -26,12 +25,12 @@ export default function (in: Input): Output {
     const payload = `${in.expected}\n${in.fingerprint}\n`
 
     const [write_err, _] = try writeFileAtomic({
-        path: bytes.fromText(stamp_path),
-        data: bytes.fromText(payload),
+        path: stamp_path.bytes,
+        data: payload.bytes,
         make_path: false
     })
 
-    if (write_err != null) {
+    if (write_err.isNotNull) {
         return Status.InvalidPackageReceipt
     }
 
@@ -42,7 +41,7 @@ export default function (in: Input): Output {
         mode: stamp_mode
     })
 
-    if (chmod_err != null) {
+    if (chmod_err.isNotNull) {
         return Status.InvalidPackageReceipt
     }
 

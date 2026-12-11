@@ -11,7 +11,7 @@ export default function (in: Input): Output {
 
     const { packages } = in
 
-    if (packages.length == 0) {
+    if (packages.isEmpty) {
         return `${prefix}[]\n}\n`
     }
 
@@ -25,13 +25,13 @@ export default function (in: Input): Output {
         next: state => {
             const item = packages[state.index]
 
-            if (state.index != 0) {
-                state.parts = state.parts.push(",\n")[0]
+            if (state.index.isNotZero) {
+                state.parts = state.parts.push(",\n").value
             }
 
             const name = quote(item.name)
             const start = `    {\n      "name": ${name},\n      "versions": [\n`
-            state.parts = state.parts.push(start)[0]
+            state.parts = state.parts.push(start).value
 
             state.parts = loop({
                 row: 0,
@@ -41,8 +41,8 @@ export default function (in: Input): Output {
                 next: entries => {
                     const release = item.versions[entries.row]
 
-                    if (entries.row != 0) {
-                        entries.parts = entries.parts.push(",\n")[0]
+                    if (entries.row.isNotZero) {
+                        entries.parts = entries.parts.push(",\n").value
                     }
 
                     const version = quote(release.version)
@@ -51,17 +51,17 @@ export default function (in: Input): Output {
                     const json =
                         `        {\n          "version": ${version},\n          "archive": ${archive},\n          "sha256": ${digest}\n        }`
 
-                    entries.parts = entries.parts.push(json)[0]
+                    entries.parts = entries.parts.push(json).value
                     entries.row += 1
                 },
                 return: entries => entries.parts
             })
 
-            state.parts = state.parts.push("\n      ]\n    }")[0]
+            state.parts = state.parts.push("\n      ]\n    }").value
             state.index += 1
         },
         return: state => state.parts
     })
 
-    return strings.join("", rows.push("\n  ]\n}\n")[0])
+    return strings.join("", rows.push("\n  ]\n}\n").value)
 }

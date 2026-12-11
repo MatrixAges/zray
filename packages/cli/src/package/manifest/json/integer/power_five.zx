@@ -12,7 +12,7 @@ export default function (in: Input): Output {
         remaining: in,
         limbs: initial
     }, {
-        while: state => state.remaining != 0,
+        while: state => state.remaining.isNotZero,
         next: state => {
             const full = state.remaining >= 13
             const count: u64 = full ? 13 : state.remaining
@@ -23,7 +23,7 @@ export default function (in: Input): Output {
                     remaining: count,
                     value: 1
                 }, {
-                    while: step => step.remaining != 0,
+                    while: step => step.remaining.isNotZero,
                     next: step => {
                         step.remaining -= 1
                         step.value *= 5
@@ -48,9 +48,9 @@ export default function (in: Input): Output {
 
             state.limbs = match {
                 converted.carry >= limb_base =>
-                    converted.limbs.push(converted.carry % limb_base)[0]
-                    .push(converted.carry / limb_base)[0],
-                converted.carry != 0 => converted.limbs.push(converted.carry)[0],
+                    converted.limbs.push(converted.carry % limb_base).value
+                    .push(converted.carry / limb_base).value,
+                converted.carry.isNotZero => converted.limbs.push(converted.carry).value,
                 _ => converted.limbs
             }
             state.remaining -= count

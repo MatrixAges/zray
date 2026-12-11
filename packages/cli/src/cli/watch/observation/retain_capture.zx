@@ -21,7 +21,7 @@ export default function (in: Input): Output {
             _ => text.copy(previous.physical_path)
         }
 
-        return {
+        const observation: Observation = {
             path,
             directory_entries: entry.directory_entries,
             fact: {
@@ -30,5 +30,7 @@ export default function (in: Input): Output {
                 digest: bytes.join([], [previous.digest])
             }
         }
-    })[0]
+
+        return observation
+    }).value
 }

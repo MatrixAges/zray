@@ -14,14 +14,18 @@ export type Plan = {
 }
 
 export default function (in: Input): Output {
-    if (in.additions.length == 0) {
+    if (in.additions.isEmpty) {
         return in.configured
     }
 
-    const additions: YamlNativeModule[] = in.additions.map(addition => ({
-        ...addition,
-        bundle_files: []
-    }))[0]
+    const additions: YamlNativeModule[] = in.additions.map(addition => {
+        const module: YamlNativeModule = {
+            ...addition,
+            bundle_files: []
+        }
 
-    return in.configured.concat(additions)[0]
+        return module
+    }).value
+
+    return in.configured.concat(additions).value
 }

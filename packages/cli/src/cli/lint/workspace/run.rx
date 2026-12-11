@@ -4,7 +4,7 @@
 
     <Args in={Workspace.Input} out={Workspace.Step} />
 
-    <Loop on={$in.index < $in.plan.members.length && $in.pending == null}>
+    <Loop on={$in.index < $in.plan.members.length && $in.pending.isNull}>
         <Call
             module="members"
             in={{
@@ -12,12 +12,12 @@
                 plan: $in.plan,
                 configuration: $in.configuration,
                 index: $in.index,
-                valid: $in.valid && ($in.member_valid ?? true)
+                valid: $in.valid && ($in.member_valid.orTrue)
             }}
         />
     </Loop>
 
-    <If on={$ctx.members.pending != null}>
+    <If on={$ctx.members.pending.isNotNull}>
         <Return
             value={{
                 ...$ctx.members.pending,

@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import resolvePathParts from "@/standard/path/resolve"
 
 import mappingPath from "../../graph/installed/mapping_path"
@@ -30,14 +28,14 @@ export default function (in: Input): Output {
                 root,
                 digest: in.digest
             }),
-            data: bytes.fromText(in.mapping)
+            data: in.mapping.bytes
         },
         lock: {
             path: resolvePathParts([
                 root,
                 "pkg.lock.json"
             ]),
-            data: bytes.fromText(in.lock)
+            data: in.lock.bytes
         }
     }
 }

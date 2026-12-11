@@ -23,16 +23,16 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    if (in.dirs.length == 0) {
+    if (in.dirs.isEmpty) {
         return in
     }
 
     const dir_path = in.dirs[in.dirs.length - 1]
-    const rest_dirs = in.dirs.pop()[0]
+    const rest_dirs = in.dirs.pop().value
 
     const [err, entries] = try readdirMetadata(dir_path)
 
-    if (err != null) {
+    if (err.isNotNull) {
         return {
             dirs: rest_dirs,
             files: in.files,
@@ -65,13 +65,13 @@ export default function (in: Input): Output {
                 }
 
                 if (!skip) {
-                    s.dirs = s.dirs.push(child)[0]
+                    s.dirs = s.dirs.push(child).value
                 }
             } else {
                 const is_file = entry.kind == Kind.File || entry.kind == Kind.SymbolicLink
 
                 if (is_file) {
-                    const raw = bytes.fromText(entry.name)
+                    const raw = entry.name.bytes
                     const is_zx =
                         raw.length >= 3 &&
                         bytes.startsWithText(raw, raw.length - 3, ".zx")
@@ -84,7 +84,7 @@ export default function (in: Input): Output {
                     const supported = is_zx || is_rx || is_pkg
 
                     if (supported) {
-                        s.files = s.files.push(child)[0]
+                        s.files = s.files.push(child).value
                     }
                 }
             }

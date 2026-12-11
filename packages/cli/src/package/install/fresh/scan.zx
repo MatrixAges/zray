@@ -15,7 +15,7 @@ export default function (in: Input): Output {
     const pending: Pending? = null
 
     const production = match {
-        archive == null => count([
+        archive.isNull => count([
             workspace.production_names,
             owner
         ]),
@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     }
 
     const total = match {
-        archive != null => archive.length,
+        archive.isNotNull => archive.length,
         _ => production + count([
             workspace.development_names,
             owner
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
     }, {
         while: state => {
             return state.cursor < total && state.status == Status.Installed &&
-                state.pending == null
+                state.pending.isNull
         },
         next: state => {
             if (state.cursor == in.remaining) {
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
                     state.edges = state.edges.push({
                         ...row,
                         target: 0
-                    })[0]
+                    }).value
                     state.pending = {
                         name: row.name,
                         range: row.requirement
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
                         members: in.members,
                         owner,
                         spec,
-                        installed_archive: archive != null,
+                        installed_archive: archive.isNotNull,
                         limit: in.limit
                     })
 
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
                         state.edges = state.edges.push({
                             ...row,
                             target: target.target
-                        })[0]
+                        }).value
                     }
 
                     state.cursor += 1

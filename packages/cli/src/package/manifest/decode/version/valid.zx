@@ -15,7 +15,7 @@ export type Output = bool
 export default function (in: Input): Output {
     const { text, limit } = in
 
-    const source = bytes.fromText(text)
+    const source = text.bytes
     const build = bytes.indexOfScalar(source, 0, ascii_plus) ?? text.length
     const dash = bytes.indexOfScalar(source, 0, ascii_minus) ?? text.length
     const pre = dash < build ? dash : build

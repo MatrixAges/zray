@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import crypto from "std:crypto"
 import encoding from "std:encoding"
 
@@ -18,7 +17,7 @@ export default function (in: Input): Output {
         index: in.index
     })
 
-    const digest = encoding.encodeHex(crypto.sha256(bytes.fromText(source)))
+    const digest = encoding.encodeHex(crypto.sha256(source.bytes))
 
     const path = `${modules_root}/${name}/${digest}${zig_extension}`
 
@@ -30,7 +29,7 @@ export default function (in: Input): Output {
         next: {
             ...in,
             index: in.index + 1,
-            paths: in.paths.push(path)[0]
+            paths: in.paths.push(path).value
         }
     }
 }

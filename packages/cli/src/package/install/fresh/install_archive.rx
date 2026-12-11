@@ -8,7 +8,7 @@
         out={Installation.ArchiveOutcome}
     />
 
-    <If on={$in.fetched != null}>
+    <If on={$in.fetched.isNotNull}>
         <Call fn="../../workspace/paths/manifest" in={$in.fetched} />
 
         <Call
@@ -20,7 +20,7 @@
 
         <Call fn="../../manifest/input/index.readPackageFile" />
 
-        <If on={$ctx.readPackageFile.bytes == null}>
+        <If on={$ctx.readPackageFile.bytes.isNull}>
             <If on={$ctx.readPackageFile.error_name == "FileNotFound"}>
                 <Return
                     value={{
@@ -38,10 +38,10 @@
 
         <Call
             fn="../../manifest/input/index.parseBytes"
-            in={$ctx.readPackageFile.bytes ?? []}
+            in={$ctx.readPackageFile.bytes.orEmpty}
         />
 
-        <If on={$ctx.parseBytes.data != null}>
+        <If on={$ctx.parseBytes.data.isNotNull}>
             <Call
                 module="accept_archive"
                 in={{

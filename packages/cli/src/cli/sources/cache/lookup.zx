@@ -9,10 +9,10 @@ export type Output = Read?
 export default function (in: Input): Output {
     const index = get({
         index: in.cache.index,
-        key: bytes.fromText(in.path)
+        key: in.path.bytes
     })
 
-    if (index == null) {
+    if (index.isNull) {
         return null
     }
 

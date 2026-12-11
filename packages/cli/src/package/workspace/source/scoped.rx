@@ -3,7 +3,7 @@
 
     <Args in={Ownership.Scoped} out={Ownership.Status} />
 
-    <If on={$in.roots.count == 0}>
+    <If on={$in.roots.count.isZero}>
         <Return value={Ownership.Status.Valid} />
     </If>
 
@@ -17,7 +17,7 @@
         }}
     />
 
-    <If on={$ctx.owning != null}>
+    <If on={$ctx.owning.isNotNull}>
         <Call
             module="check"
             in={{

@@ -62,8 +62,8 @@ export default function (in: Input): Output {
                 end
             })
 
-            s.valid = result != null
-            s.matched = s.matched && (result ?? false)
+            s.valid = result.isNotNull
+            s.matched = s.matched && (result.orFalse)
             s.prerelease = s.prerelease || admitted(input)
             s.start = next.start
             s.stop = next.end

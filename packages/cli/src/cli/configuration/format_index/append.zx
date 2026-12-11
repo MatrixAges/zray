@@ -30,11 +30,11 @@ export default function (in: Input): Output {
 
         const suffix = match {
             frame.first => parts,
-            _ => parts.push("\n")[0].push(parent_indent)[0]
+            _ => parts.push("\n").value.push(parent_indent).value
         }
 
         return {
-            parts: suffix.push(close)[0],
+            parts: suffix.push(close).value,
             frames: remaining
         }
     }
@@ -48,10 +48,10 @@ export default function (in: Input): Output {
         _ => token.text
     }
 
-    const with_value = advanced.parts.push(next)[0]
+    const with_value = advanced.parts.push(next).value
 
     if (opening) {
-        const parent_indent = depth == 0 ? "" : advanced.frames[depth - 1].indent
+        const parent_indent = depth.isZero ? "" : advanced.frames[depth - 1].indent
         const object = token.kind == JsonKind.OpenObject
 
         return {
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
                 first: true,
                 expecting_value: false,
                 indent: `${parent_indent}    `
-            })[0]
+            }).value
         }
     }
 

@@ -13,11 +13,11 @@ export type Output = u64?
 export default function (in: Input): Output {
     const found = lookup({
         index: in.registry.index,
-        key: bytes.fromText(in.value)
+        key: in.value.bytes
     })
 
     return match {
-        found != null => found,
+        found.isNotNull => found,
         _ => null
     }
 }

@@ -4,7 +4,7 @@
 
     <Args in={Backend.Invocation} out={Backend.Step} />
 
-    <If on={$in.registration != null}>
+    <If on={$in.registration.isNotNull}>
         <Call
             fn="preload_dependencies"
             in={{
@@ -50,7 +50,7 @@
         />
     </If>
 
-    <If on={$ctx.plan.paths != null && $in.declaration == null}>
+    <If on={$ctx.plan.paths.isNotNull && $in.declaration.isNull}>
         <Return
             value={{
                 phase: Backend.Phase.RenderBindings
@@ -66,7 +66,7 @@
         }}
     />
 
-    <If on={$ctx.create != null}>
+    <If on={$ctx.create.isNotNull}>
         <Call
             module="bindings/check"
             in={{
@@ -95,7 +95,7 @@
         }}
     />
 
-    <If on={$ctx.open_staged == null}>
+    <If on={$ctx.open_staged.isNull}>
         <Return
             value={{
                 phase: Backend.Phase.Done,

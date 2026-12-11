@@ -7,7 +7,7 @@
 
     <Call module="step" in={$in} />
 
-    <If on={$ctx.step.selected != null || $ctx.step.diagnostic != null}>
+    <If on={$ctx.step.selected.isNotNull || $ctx.step.diagnostic.isNotNull}>
         <Return
             value={{
                 ...$in,
@@ -19,7 +19,7 @@
 
     <Call fn="../paths/parent" in={$in.directory} />
 
-    <If on={$ctx.parent != null}>
+    <If on={$ctx.parent.isNotNull}>
         <Return
             value={{
                 ...$in,
@@ -30,7 +30,7 @@
 
     <Call fn="current" in={$store.search.state} />
 
-    <If on={$ctx.current != null}>
+    <If on={$ctx.current.isNotNull}>
         <Return
             value={{
                 ...$in,

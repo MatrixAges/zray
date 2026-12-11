@@ -11,11 +11,11 @@ export type Input = YamlAbiAlias[]?
 export type Output = string?
 
 export default function (in: Input): Output {
-    if (in == null) {
+    if (in.isNull) {
         return null
     }
 
-    const items = in.map(entry => alias(entry))[0]
+    const items = in.map(entry => alias(entry)).value
 
     return `${quote(abi_aliases_key)}:[${strings.join(",", items)}]`
 }

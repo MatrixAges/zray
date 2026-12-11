@@ -15,7 +15,7 @@ export type Output = bool
 export default function (in: Input): Output {
     const { directory, file, windows } = in
 
-    if (directory == current_path || directory.length == 0) {
+    if (directory == current_path || directory.isEmpty) {
         return true
     }
 
@@ -30,5 +30,5 @@ export default function (in: Input): Output {
     const separated =
         separator == in.primary_separator || (windows && separator == ascii_slash)
 
-    return separated && bytes.startsWithText(bytes.fromText(file), 0, directory)
+    return separated && bytes.startsWithText(file.bytes, 0, directory)
 }

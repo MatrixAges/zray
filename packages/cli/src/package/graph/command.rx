@@ -16,7 +16,7 @@
         }}
     />
 
-    <If on={$ctx.run.snapshot != null}>
+    <If on={$ctx.run.snapshot.isNotNull}>
         <Call fn="../project/members" in={$ctx.run.snapshot} />
 
         <If on={$in.graph}>
@@ -60,7 +60,7 @@
                     members: $ctx.members,
                     loaded: $ctx.load,
                     row_count: $ctx.count,
-                    body: $ctx.count == 0 ? "[]\n" : null,
+                    body: $ctx.count.isZero ? "[]\n" : null,
                     diagnostic: $ctx.graph_diagnostic
                 }}
             />
@@ -70,7 +70,7 @@
             value={{
                 members: $ctx.members,
                 row_count: $ctx.members.paths.length,
-                body: $ctx.members.paths.length == 0 ? "[]\n" : null
+                body: $ctx.members.paths.isEmpty ? "[]\n" : null
             }}
         />
     </If>

@@ -4,7 +4,7 @@
 
     <Args in={[Flow.Prepared, State.Tracker?]} out={Flow.Outcome} />
 
-    <If on={$in[0].source.schedule.first_test != null}>
+    <If on={$in[0].source.schedule.first_test.isNotNull}>
         <Call
             fn="continuation/make_step"
             in={{
@@ -22,7 +22,7 @@
                     rename: $in[0].source.seed_name,
                     restore_name: $in[0].source.name,
                     child: {
-                        id: $in[0].source.schedule.first_test ?? 0,
+                        id: $in[0].source.schedule.first_test.orZero,
                         layout: false
                     },
                     continuation: $ctx.make_step

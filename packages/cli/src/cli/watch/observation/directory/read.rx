@@ -8,7 +8,7 @@
 
     <Call fn="list" in={$in.path} />
 
-    <If on={!$ctx.list.failed && $ctx.list.entries != null}>
+    <If on={!$ctx.list.failed && $ctx.list.entries.isNotNull}>
         <Call
             fn="../index.resolve"
             in={{
@@ -17,7 +17,7 @@
             }}
         />
 
-        <If on={$ctx.resolve.physical_path != null}>
+        <If on={$ctx.resolve.physical_path.isNotNull}>
             <Call
                 module="digest"
                 in={{

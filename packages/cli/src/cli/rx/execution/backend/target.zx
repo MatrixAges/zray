@@ -13,7 +13,7 @@ export type Output = {
 export default function (in: Input): Output {
     const arch = in.arch ?? in.host_arch
     const os = in.os ?? in.host_os
-    const arch_bytes = bytes.fromText(arch)
+    const arch_bytes = arch.bytes
 
     const is_wasm_arch =
         bytes.startsWithText(arch_bytes, 0, wasm32) ||
@@ -23,7 +23,7 @@ export default function (in: Input): Output {
 
     const node = match {
         is_wasm_arch => NodeTarget.UnsupportedNodeTarget,
-        os == windows && in.node_library == null => NodeTarget.NodeImportLibraryRequired,
+        os == windows && in.node_library.isNull => NodeTarget.NodeImportLibraryRequired,
         _ => NodeTarget.Ready
     }
 

@@ -17,7 +17,7 @@ export default function (in: Input): Output {
     const { document, node } = in
     const { pairs, problem } = mapping(in)
 
-    if (pairs.length == 0 && problem == null) {
+    if (pairs.isEmpty && problem.isNull) {
         return {
             rows: [],
             compiled_exports: 0,
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
         compiled_exports: 0,
         problem
     }, {
-        while: state => state.problem == null && state.offset < pairs.length,
+        while: state => state.problem.isNull && state.offset < pairs.length,
         next: state => {
             const [item, row_issue] = readRow({
                 document,
@@ -52,9 +52,9 @@ export default function (in: Input): Output {
 
             state.problem = row_issue
 
-            if (item != null && row_issue == null) {
-                state.rows = state.rows.push(item)[0]
-                state.compiled_exports += item.module == null ? 0 : 1
+            if (item.isNotNull && row_issue.isNull) {
+                state.rows = state.rows.push(item).value
+                state.compiled_exports += item.module.isNull ? 0 : 1
             }
 
             state.offset += mapping_size

@@ -7,7 +7,7 @@ export type Output = string?
 export default function (in: Input, {
     $store
 }): Output {
-    const wanted = bytes.fromText(in.name)
+    const wanted = in.name.bytes
     const count = in.seen.names.length
 
     const existing = loop({
@@ -17,7 +17,7 @@ export default function (in: Input, {
     }, {
         while: row => !row.found && row.index < count,
         next: row => {
-            const current = bytes.fromText(in.seen.names[row.index])
+            const current = in.seen.names[row.index].bytes
 
             if (bytes.equals(current, wanted)) {
                 row.found = true
@@ -34,8 +34,8 @@ export default function (in: Input, {
     }
 
     $store.state.seen = {
-        names: in.seen.names.push(in.name)[0],
-        locations: in.seen.locations.push(in.location)[0]
+        names: in.seen.names.push(in.name).value,
+        locations: in.seen.locations.push(in.location).value
     }
 
     return null

@@ -13,17 +13,17 @@ export type Output = string?
 export default function (in: Input): Output {
     const { path, result } = in
 
-    if (result.diagnostic != null) {
+    if (result.diagnostic.isNotNull) {
         return result.diagnostic
     }
 
-    if (result.error_name != null) {
+    if (result.error_name.isNotNull) {
         return `${path}: ${result.error_name}`
     }
 
     const receipt = result.receipt
 
-    if (receipt != null) {
+    if (receipt.isNotNull) {
         const receipt_name = match receipt {
             ReceiptStatus.InvalidPackageReceipt => "InvalidPackageReceipt",
             ReceiptStatus.InvalidPackageArchivePath => "InvalidPackageArchivePath",
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
             _ => ""
         }
 
-        if (receipt_name != "") {
+        if (receipt_name.isNotEmpty) {
             return `${path}: ${receipt_name}`
         }
     }
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
         _ => ""
     }
 
-    if (error_name == "") {
+    if (error_name.isEmpty) {
         return null
     }
 

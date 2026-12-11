@@ -26,6 +26,8 @@ export type Settings = {
 }
 
 export default function (in: Input): Output {
+    const none_text: string? = null
+
     const declarations = ownDeclarations({
         plan: in.declarations,
         configured: in.manifest.externals
@@ -50,26 +52,28 @@ export default function (in: Input): Output {
                 _ => name
             },
             specifier: strings.copy(alias_specifiers[index])
-        }))[0]
+        })).value
 
-        return {
+        const module: YamlNativeModule = {
             ...original,
             name: declarations.names[row.index],
             path: match {
-                path != null => strings.copy(path),
-                _ => null
+                path.isNotNull => strings.copy(path),
+                _ => none_text
             },
             dependencies: strings.copyList(prepared.dependencies),
             include_paths: strings.copyList(prepared.includes),
             abi_aliases: aliases
         }
-    })[0]
+
+        return module
+    }).value
 
     const settings = in.settings.map((setting, row) => ({
         name: declarations.names[row],
         root: setting.root,
         include_paths: setting.includes
-    }))[0]
+    })).value
 
     return {
         declarations,

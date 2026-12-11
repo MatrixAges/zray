@@ -16,10 +16,10 @@ export type Output = string?
 export default function (in: Input): Output {
     const { message, windows } = in
 
-    const text = bytes.fromText(message)
+    const text = message.bytes
     const prefix = windows ? windows_backend_temporary : unix_backend_temporary
     const separator = windows ? ascii_backslash : ascii_slash
-    const prefix_length = bytes.fromText(prefix).length
+    const prefix_length = prefix.bytes.length
     const parts: string[] = []
 
     const normalized = loop({
@@ -32,13 +32,13 @@ export default function (in: Input): Output {
         next: state => {
             const found = bytes.indexOfText(text, state.search, prefix)
 
-            if (found == null) {
+            if (found.isNull) {
                 state.done = true
             } else {
                 const start = found + prefix_length
                 const end = bytes.indexOfScalar(text, start, separator)
 
-                if (end == null) {
+                if (end.isNull) {
                     state.done = true
                 } else {
                     if (hexName({
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
                         const before =
                             encoding.sliceBytes(message, state.written, start)
 
-                        state.parts = state.parts.push(before)[0].push("*")[0]
+                        state.parts = state.parts.push(before).value.push("*").value
                         state.written = end
                     }
 
@@ -63,11 +63,11 @@ export default function (in: Input): Output {
         })
     })
 
-    if (normalized.written == 0) {
+    if (normalized.written.isZero) {
         return null
     }
 
     const tail = encoding.sliceBytes(message, normalized.written, text.length)
 
-    return strings.join("", normalized.parts.push(tail)[0])
+    return strings.join("", normalized.parts.push(tail).value)
 }

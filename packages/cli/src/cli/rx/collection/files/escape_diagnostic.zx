@@ -24,8 +24,8 @@ export default function (in: Input): Output {
     const first = encoding.sliceBytes(in, 0, width)
 
     if (!bytes.equals(
-        bytes.fromText(first),
-        bytes.fromText(parent_component)
+        first.bytes,
+        parent_component.bytes
     )) {
         return null
     }
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
         return escaped_root
     }
 
-    const text = bytes.fromText(in)
+    const text = in.bytes
     const separator = text[width]
     const escaped = separator == ascii_slash || separator == ascii_backslash
 

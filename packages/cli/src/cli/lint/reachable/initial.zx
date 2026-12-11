@@ -3,7 +3,7 @@ import type { Input, Walk as Output } from "./model"
 export default function (in: Input): Output {
     const continuation = in.continuation
 
-    if (continuation != null) {
+    if (continuation.isNotNull) {
         return {
             ...continuation,
             effect: null,
@@ -14,6 +14,6 @@ export default function (in: Input): Output {
     return {
         ...in.omit("continuation"),
         index: 0,
-        running: in.items.length != 0
+        running: in.items.isNotEmpty
     }
 }

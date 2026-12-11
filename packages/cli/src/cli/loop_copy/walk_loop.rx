@@ -7,11 +7,11 @@
         out={string[]}
     />
 
-    <If on={$in.dirs.length == 0}>
+    <If on={$in.dirs.isEmpty}>
         <Return value={$in.files} />
     </If>
 
-    <Loop on={$in.dirs.length > 0}>
+    <Loop on={$in.dirs.isNotEmpty}>
         <Call fn="walk_step" in={$in} />
     </Loop>
 

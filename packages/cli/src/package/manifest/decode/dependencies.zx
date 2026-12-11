@@ -20,7 +20,7 @@ export default function (in: Input): Output {
         out: empty,
         problem
     }, {
-        while: state => state.problem == null && state.offset < pairs.length,
+        while: state => state.problem.isNull && state.offset < pairs.length,
         next: state => {
             const [dependency, name_issue] = name({
                 document,
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
                 })
             })
 
-            if (name_issue != null) {
+            if (name_issue.isNotNull) {
                 state.problem = name_issue
             } else {
                 const [requirement, text_issue] = text({
@@ -41,13 +41,13 @@ export default function (in: Input): Output {
                     })
                 })
 
-                if (text_issue != null) {
+                if (text_issue.isNotNull) {
                     state.problem = text_issue
                 } else {
                     state.out = state.out.push({
                         name: dependency,
                         requirement
-                    })[0]
+                    }).value
                 }
             }
 

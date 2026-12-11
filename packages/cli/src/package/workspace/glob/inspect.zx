@@ -13,7 +13,7 @@ export type Input = {
 export default function (in: Input): Output {
     const { pattern, path } = in
 
-    const excluded = pattern.length > 0 && pattern[0] == ascii_bang
+    const excluded = pattern.isNotEmpty && pattern[0] == ascii_bang
 
     return loop({
         p: excluded ? 1 : 0,
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
                 }
             } else if (part.start == part.end) {
                 s.matched = rule.start == rule.end
-                s.descendants = s.anchor != 0 || !s.matched
+                s.descendants = s.anchor.isNotZero || !s.matched
                 s.done = true
             } else {
                 const consume = rule.start != rule.end && segment({
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
                 if (consume) {
                     s.p = rule.end
                     s.t = part.end
-                } else if (s.anchor != 0) {
+                } else if (s.anchor.isNotZero) {
                     const retry = component({
                         text: path,
                         from: s.retry,

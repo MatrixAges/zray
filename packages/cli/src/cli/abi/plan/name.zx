@@ -17,7 +17,7 @@ export default function (in: Input): Output {
 
     const natives = loop({
         source: in.source.natives,
-        name: bytes.fromText(name),
+        name: name.bytes,
         index: 0,
         conflict: false
     }, {
@@ -25,7 +25,7 @@ export default function (in: Input): Output {
         next: current => {
             current.conflict =
                 bytes.equals(
-                    bytes.fromText(current.source[current.index].name),
+                    current.source[current.index].name.bytes,
                     current.name
                 )
             current.index += 1
@@ -34,8 +34,8 @@ export default function (in: Input): Output {
 
     const files = loop({
         source: in.source.files,
-        name: bytes.fromText(name),
-        module: bytes.fromText(in.module),
+        name: name.bytes,
+        module: in.module.bytes,
         index: 0,
         count: in.source.files.count,
         conflict: natives.conflict
@@ -43,15 +43,11 @@ export default function (in: Input): Output {
         while: current => !current.conflict && current.index < current.count,
         next: current => {
             const candidate =
-                bytes.fromText(
-                    (
-                        memory.readTextColumn(
-                            current.source,
-                            current.index,
-                            false
-                        ) ?? ""
-                    )
-                )
+                memory.readTextColumn(
+                    current.source,
+                    current.index,
+                    false
+                ).orEmpty.bytes
 
             current.conflict = bytes.equals(candidate, current.name) ||
                 bytes.equals(candidate, current.module)

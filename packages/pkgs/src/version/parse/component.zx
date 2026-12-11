@@ -82,8 +82,8 @@ export default function (in: Input): Output {
             const width = s.stop - start
             const wildcard = width == 1 && marker
             const zero = width > 1 && first == ascii_digit_first
-            const trailing = width > 0 && text[s.stop - 1] == ascii_underscore
-            const bad = width == 0 || first == ascii_underscore
+            const trailing = width.isPositive && text[s.stop - 1] == ascii_underscore
+            const bad = width.isZero || first == ascii_underscore
             const status = match {
                 wildcard && !separators => ParseStatus.Valid,
                 bad || zero || trailing => ParseStatus.InvalidVersion,

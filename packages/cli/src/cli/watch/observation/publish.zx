@@ -14,15 +14,15 @@ export default function (in: Input, {
 }): Output {
     const { registry, located, publication } = in
 
-    if (publication.failure != null) {
+    if (publication.failure.isNotNull) {
         return publication.failure
     }
 
     const { path, prior } = located.slot
 
-    const fact: Fact? = publication.fact == null ? prior : publication.fact
+    const fact: Fact? = publication.fact.isNull ? prior : publication.fact
 
-    if (fact == null) {
+    if (fact.isNull) {
         return null
     }
 
@@ -35,9 +35,9 @@ export default function (in: Input, {
     }
 
     const index = located.index
-    const only_marked = publication.fact == null
+    const only_marked = publication.fact.isNull
 
-    if (index != null) {
+    if (index.isNotNull) {
         $store.observation.registry = {
             ...registry,
             entries: registry.entries.with(index, entry),
@@ -47,10 +47,10 @@ export default function (in: Input, {
         $store.observation.registry = {
             observation_index: insert({
                 index: registry.observation_index,
-                key: bytes.fromText(path),
+                key: path.bytes,
                 value: integers.narrow(registry.entries.length)
             }),
-            entries: registry.entries.push(entry)[0],
+            entries: registry.entries.push(entry).value,
             consistent: registry.consistent && publication.consistent
         }
     }

@@ -15,7 +15,7 @@
         }}
     />
 
-    <If on={$ctx.resolve.issue != null}>
+    <If on={$ctx.resolve.issue.isNotNull}>
         <Return
             value={{
                 ...$in,
@@ -35,7 +35,7 @@
         }}
     />
 
-    <If on={$ctx.physical.issue != null}>
+    <If on={$ctx.physical.issue.isNotNull}>
         <Return
             value={{
                 ...$in,
@@ -63,7 +63,7 @@
         />
     </If>
 
-    <If on={$ctx.discover.paths.length != 0}>
+    <If on={$ctx.discover.paths.isNotEmpty}>
         <Call
             fn="enqueue_batch"
             in={{

@@ -3,7 +3,7 @@
 
     <Args in={Manifest.Observed} out={Manifest.Member} />
 
-    <If on={$in.registration != null}>
+    <If on={$in.registration.isNotNull}>
         <Call
             module="@/observation/add"
             in={{
@@ -23,7 +23,7 @@
         ]}
     />
 
-    <If on={$ctx.resolvePublicationPath != ""}>
+    <If on={$ctx.resolvePublicationPath.isNotEmpty}>
         <Call
             module="../../manifest/input/read"
             in={{

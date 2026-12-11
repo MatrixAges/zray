@@ -11,7 +11,7 @@
         }}
     />
 
-    <If on={$in.slot.prior != null}>
+    <If on={$in.slot.prior.isNotNull}>
         <If on={$ctx.read.fact.kind != Snapshot.FactKind.Failed}>
             <Call
                 module="compare_prior"
@@ -30,7 +30,7 @@
         value={{
             directory_entries: $in.directory_entries,
             consumed: false,
-            consistent: $in.slot.prior == null,
+            consistent: $in.slot.prior.isNull,
             backend_preloaded: $in.slot.backend_preloaded && !$in.backend_input,
             fact: $ctx.read.fact
         }}

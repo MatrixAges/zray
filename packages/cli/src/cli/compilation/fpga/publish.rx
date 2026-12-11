@@ -3,7 +3,9 @@
 
     <Args in={Fpga.PublishInput} out={string?} />
 
-    <If on={$in.verilog != null && $in.manifest != null && $in.publication != null}>
+    <If
+        on={$in.verilog.isNotNull && $in.manifest.isNotNull && $in.publication.isNotNull}
+    >
         <Task name="verilog">
             <Call
                 module="../../workspace_files/write_artifact"

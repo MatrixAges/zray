@@ -9,8 +9,8 @@ export type Output = u64?
 export default function (in: Input): Output {
     const index = get({
         index: in.observation_index,
-        key: bytes.fromText(in.path)
+        key: in.path.bytes
     })
 
-    return index == null ? null : index
+    return index.isNull ? null : index
 }

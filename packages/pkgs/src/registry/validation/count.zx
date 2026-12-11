@@ -11,8 +11,8 @@ export default function (in: Input): Output {
     const { packages, native } = rows
 
     return match {
-        native != null => memory.listLength(native.versions, row),
-        packages != null => packages[row].versions.length,
+        native.isNotNull => memory.listLength(native.versions, row),
+        packages.isNotNull => packages[row].versions.length,
         _ => 0
     }
 }

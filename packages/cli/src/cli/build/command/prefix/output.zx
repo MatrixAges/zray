@@ -14,8 +14,8 @@ export default function (in: Input): Output {
     const assembly = files.assembly
     const base: string[] = [`${binary_prefix}${files.binary}`]
 
-    if (assembly != null) {
-        return base.push(`${assembly_prefix}${assembly}`)[0]
+    if (assembly.isNotNull) {
+        return base.push(`${assembly_prefix}${assembly}`).value
     }
 
     return base

@@ -47,14 +47,14 @@ export default function (in: Input): Output {
         _ => ""
     }
 
-    if (literal != "") {
+    if (literal.isNotEmpty) {
         const kind = match byte {
             116 => Kind.True,
             102 => Kind.False,
             _ => Kind.Null
         }
 
-        if (bytes.startsWithText(bytes.fromText(source), offset, literal)) {
+        if (bytes.startsWithText(source.bytes, offset, literal)) {
             return {
                 kind,
                 text: literal,

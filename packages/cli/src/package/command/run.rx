@@ -5,7 +5,7 @@
 
     <Switch on={$in.action}>
         <Case value={Package.Action.PackageInstall}>
-            <If on={$in.install != null}>
+            <If on={$in.install.isNotNull}>
                 <If on={$in.install.valid}>
                     <Call
                         module="../../store/install/run"
@@ -35,7 +35,7 @@
             <Call module="../manifest/init/render" in={$in.args} />
 
             <If on={$ctx.render.valid}>
-                <If on={$ctx.render.body != null}>
+                <If on={$ctx.render.body.isNotNull}>
                     <Call
                         fn="write_manifest"
                         in={[
@@ -74,7 +74,7 @@
         <Return
             value={{
                 ...$ctx.resolve,
-                success: $ctx.resolve.body != null
+                success: $ctx.resolve.body.isNotNull
             }}
         />
     </If>

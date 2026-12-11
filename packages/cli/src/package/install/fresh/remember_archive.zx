@@ -21,12 +21,12 @@ export default function (in: Input, {
     $store.cache.entries = {
         index: insert({
             index: entries.index,
-            key: bytes.fromText(release.sha256),
+            key: release.sha256.bytes,
             value: integers.narrow(entries.identities.length)
         }),
         identities: entries.identities.push({
             name: release.name,
             version: release.version
-        })[0]
+        }).value
     }
 }

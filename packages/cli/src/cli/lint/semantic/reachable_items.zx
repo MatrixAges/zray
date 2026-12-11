@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import memory from "memory"
 
 import resolve from "../../standard/path/resolve"
@@ -38,14 +37,12 @@ export default function (in: Input): Output {
                     if (part.row < sources) {
                         part.items = part.items.push({
                             path: memory.readListText(in.paths, row, part.row),
-                            source: bytes.fromText(
-                                memory.readListText(
-                                    in.contents,
-                                    row,
-                                    part.row
-                                )
-                            )
-                        })[0]
+                            source: memory.readListText(
+                                in.contents,
+                                row,
+                                part.row
+                            ).bytes
+                        }).value
                     } else {
                         const relative =
                             memory.readListText(in.stores, row, part.row - sources)
@@ -56,7 +53,7 @@ export default function (in: Input): Output {
 
                         part.items = part.items.push({
                             path
-                        })[0]
+                        }).value
                     }
 
                     part.row += 1

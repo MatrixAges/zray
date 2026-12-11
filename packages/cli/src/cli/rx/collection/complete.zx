@@ -26,7 +26,7 @@ export default function (in: Input): Output {
     const { selected } = walk
     const { problem } = visit
 
-    if (selected == null || problem == null) {
+    if (selected.isNull || problem.isNull) {
         return {
             ...walk,
             phase: Phase.Done
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
     const reference = walk.reference
 
     const issue = match {
-        reference != null && reference.owner != null => typeReferenceIssue({
+        reference.isNotNull && reference.owner.isNotNull => typeReferenceIssue({
             reference,
             problem
         }),

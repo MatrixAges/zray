@@ -37,10 +37,10 @@ export default function (in: Input): Output {
                 next: s => {
                     const entry = entries[s.idx]
 
-                    if (entry.path.length != 0) {
+                    if (entry.path.isNotEmpty) {
                         if (in.include_files) {
-                            s.items = s.items.push(entry.path)[0]
-                            const text_bytes = bytes.fromText(entry.path)
+                            s.items = s.items.push(entry.path).value
+                            const text_bytes = entry.path.bytes
                             const has_sep = loop({
                                 k: 0,
                                 found: false
@@ -61,18 +61,18 @@ export default function (in: Input): Output {
                             if (has_sep) {
                                 const parent = path.dirname(entry.path)
 
-                                if (parent.length != 0) {
-                                    s.items = s.items.push(parent)[0]
+                                if (parent.isNotEmpty) {
+                                    s.items = s.items.push(parent).value
                                 }
                             }
                         } else if (entry.directory_entries) {
-                            s.items = s.items.push(entry.path)[0]
+                            s.items = s.items.push(entry.path).value
                         } else {
                             const parent = path.dirname(entry.path)
 
                             s.items = s.items.push(
-                                parent.length != 0 ? parent : "."
-                            )[0]
+                                parent.isNotEmpty ? parent : "."
+                            ).value
                         }
                     }
 
@@ -97,17 +97,17 @@ export default function (in: Input): Output {
         while: s => s.i < s.items.length,
         next: s => {
             const key = s.items[s.i]
-            const key_bytes = bytes.fromText(key)
+            const key_bytes = key.bytes
 
             const pos = loop({
                 j: s.i,
                 items: s.items
             }, {
                 while: it =>
-                    it.j > 0 &&
+                    it.j.isPositive &&
                     bytes.lessThan(
                         key_bytes,
-                        bytes.fromText(it.items[it.j - 1])
+                        it.items[it.j - 1].bytes
                     ),
                 next: it => {
                     it.items = it.items.with(it.j, it.items[it.j - 1])
@@ -131,10 +131,10 @@ export default function (in: Input): Output {
         next: s => {
             const candidate = sorted[s.idx]
             const is_dup =
-                s.items.length > 0 && s.items[s.items.length - 1] == candidate
+                s.items.isNotEmpty && s.items[s.items.length - 1] == candidate
 
             if (!is_dup) {
-                s.items = s.items.push(candidate)[0]
+                s.items = s.items.push(candidate).value
             }
 
             s.idx += 1

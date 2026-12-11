@@ -22,11 +22,11 @@ export default function (in: Input): Output {
             const manifest = in.manifests[state.index]
             const row = {
                 path: in.paths[state.index],
-                entry: manifest.entry != null,
-                has_exports: manifest.exports.length != 0
+                entry: manifest.entry.isNotNull,
+                has_exports: manifest.exports.isNotEmpty
             }
 
-            state.items = state.items.push(row)[0]
+            state.items = state.items.push(row).value
             state.index += 1
         },
         return: state => state.items

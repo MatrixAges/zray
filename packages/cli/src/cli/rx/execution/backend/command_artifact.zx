@@ -16,7 +16,7 @@ export type Output = {
 export default function (in: Input): Output {
     const path = `${in.directory}${slash}${command_manifest}`
 
-    if (in.arguments.length == 0) {
+    if (in.arguments.isEmpty) {
         return {
             path,
             source: "[]"
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
         next: state => {
             const value = argument(in.arguments[state.index])
 
-            state.values = state.values.push(value)[0]
+            state.values = state.values.push(value).value
             state.index += 1
         },
         return: state => state.values

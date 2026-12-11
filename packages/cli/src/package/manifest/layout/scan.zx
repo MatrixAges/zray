@@ -68,7 +68,7 @@ export default function (in: Input): Output {
                     start: state.start,
                     end: state.end,
                     preserve_trailing: state.preserve_trailing
-                })[0]
+                }).value
             }
 
             if (starts_field) {
@@ -81,7 +81,7 @@ export default function (in: Input): Output {
             }
 
             if (kind == Token.BlockOpen || kind == Token.FlowOpen) {
-                if (state.depth == 0) {
+                if (state.depth.isZero) {
                     state.root_block = token == block_mapping_start
                 }
 

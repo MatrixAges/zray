@@ -34,18 +34,18 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (in.kind != 0 && !style_command) {
+    if (in.kind.isNotZero && !style_command) {
         return false
     }
 
-    const lint_only = in.workspace || in.semantic || in.max_lines != null
+    const lint_only = in.workspace || in.semantic || in.max_lines.isNotNull
 
     if (!lint) {
         return !lint_only
     }
 
-    const has_project = in.project != 0
-    const has_kind = in.kind != 0
+    const has_project = in.project.isNotZero
+    const has_kind = in.kind.isNotZero
 
     const per_file = has_project || has_kind
 

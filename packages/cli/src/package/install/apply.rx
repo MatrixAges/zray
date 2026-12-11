@@ -14,7 +14,7 @@
         }}
     />
 
-    <If on={$ctx.read.unreadable == true || $ctx.read.error_name != null}>
+    <If on={$ctx.read.unreadable == true || $ctx.read.error_name.isNotNull}>
         <Return
             value={{
                 status: Installation.Status.LockFileUnreadable,
@@ -23,7 +23,7 @@
         />
     </If>
 
-    <If on={$ctx.read.reuse != null}>
+    <If on={$ctx.read.reuse.isNotNull}>
         <Call
             fn="locked/begin"
             in={{
@@ -59,7 +59,7 @@
         />
     </If>
 
-    <If on={$in.index != null}>
+    <If on={$in.index.isNotNull}>
         <Call fn="fresh/index_request" in={$in.index} />
 
         <Call fn="effects.readFile" />

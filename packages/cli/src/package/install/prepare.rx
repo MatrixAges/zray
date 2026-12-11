@@ -34,10 +34,10 @@
         setter={[$store.review.phase]}
     />
 
-    <If on={$ctx.run.snapshot != null}>
+    <If on={$ctx.run.snapshot.isNotNull}>
         <Call fn="../../toolchain/cache/root" in={$in.cache_environment} />
 
-        <If on={$ctx.root.path != null}>
+        <If on={$ctx.root.path.isNotNull}>
             <Call fn="../project/members" in={$ctx.run.snapshot} />
 
             <Call

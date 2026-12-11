@@ -7,12 +7,12 @@ export type Output = bool
 export default function (in: Input, {
     $store
 }): Output {
-    const wanted = bytes.fromText(in.path)
+    const wanted = in.path.bytes
 
     const existing = loop(0, {
         while: i =>
             i < in.loaded.paths.length &&
-            !bytes.equals(bytes.fromText(in.loaded.paths[i]), wanted),
+            !bytes.equals(in.loaded.paths[i].bytes, wanted),
         next: i => {
             i += 1
         },
@@ -25,7 +25,7 @@ export default function (in: Input, {
 
     $store.seen.loaded = {
         ...in.loaded,
-        paths: in.loaded.paths.push(in.path)[0]
+        paths: in.loaded.paths.push(in.path).value
     }
 
     return true

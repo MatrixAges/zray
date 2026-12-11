@@ -23,7 +23,7 @@
         }}
     />
 
-    <If on={$ctx.admission.publication != null}>
+    <If on={$ctx.admission.publication.isNotNull}>
         <Call
             fn="publish"
             in={{
@@ -34,7 +34,7 @@
             setter={[$store.observation.registry]}
         />
 
-        <If on={$ctx.publish != null}>
+        <If on={$ctx.publish.isNotNull}>
             <Call
                 fn="index.observe"
                 in={{

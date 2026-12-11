@@ -8,7 +8,7 @@
         in={$in.pick("configuration", "previous")}
     />
 
-    <If on={$ctx.source == null}>
+    <If on={$ctx.source.isNull}>
         <Return
             value={{
                 status: Installation.Status.WorkspaceChangedDuringInstall
@@ -18,7 +18,7 @@
 
     <Call
         fn="../../graph/installed/lock_digest"
-        in={$ctx.source ?? ""}
+        in={$ctx.source.orEmpty}
     />
 
     <Call
@@ -49,7 +49,7 @@
         fn="artifacts"
         in={{
             root: $in.root,
-            lock: $ctx.source ?? "",
+            lock: $ctx.source.orEmpty,
             mapping: $ctx.mapping,
             digest: $ctx.lock_digest
         }}
@@ -60,7 +60,7 @@
         in={$ctx.artifacts.mapping}
     />
 
-    <If on={$in.previous != null}>
+    <If on={$in.previous.isNotNull}>
         <Call fn="lock_read" in={$ctx.artifacts.lock.path} />
 
         <Call fn="../effects.readFile" />

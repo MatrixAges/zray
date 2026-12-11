@@ -26,7 +26,7 @@ export default function (in: Input): Output {
 
     const count: u64 = words[source + source_trace_length]
 
-    if (count == 0) {
+    if (count.isZero) {
         return in.parts
     }
 
@@ -34,9 +34,9 @@ export default function (in: Input): Output {
         index: 0,
         parts: in.parts.push({
             spaces: indent
-        })[0].push({
+        }).value.push({
             text: "referenced by:\n"
-        })[0]
+        }).value
     }, {
         while: state => state.index < count,
         next: state => {
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
             const location: u64 = words[at + trace_source]
 
             const detail = match {
-                location != 0 =>
+                location.isNotZero =>
                     `    ${bundleText({
                     table: strings,
                     start: name
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
                     ...bundle,
                     source: location
                 })}\n`,
-                name != 0 =>
+                name.isNotZero =>
                     `    ${name} reference(s) hidden; use '-freference-trace=${name + count - 1}' to see all references\n`,
                 _ =>
                     "    remaining reference traces hidden; use '-freference-trace' to see all reference traces\n"
@@ -61,9 +61,9 @@ export default function (in: Input): Output {
 
             state.parts = state.parts.push({
                 spaces: indent
-            })[0].push({
+            }).value.push({
                 text: detail
-            })[0]
+            }).value
             state.index += 1
         },
         return: state => state.parts

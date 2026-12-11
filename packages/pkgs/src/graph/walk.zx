@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     const limit = in.limit ?? dependency_depth_limit
 
     const marks = match {
-        initial_marks != null => copy(initial_marks),
+        initial_marks.isNotNull => copy(initial_marks),
         _ => bytes.repeat(in.count, workspace_root)
     }
 
@@ -38,12 +38,12 @@ export default function (in: Input): Output {
         owner: 0
     }, {
         while: s => {
-            const more = s.root < in.count || s.nodes.length != 0
+            const more = s.root < in.count || s.nodes.isNotEmpty
 
             return more && s.status == Status.Valid
         },
         next: s => {
-            if (s.nodes.length == 0) {
+            if (s.nodes.isEmpty) {
                 const row = s.root
                 const mark = s.marks[row]
                 s.root += 1
@@ -65,10 +65,10 @@ export default function (in: Input): Output {
                 if (edge == length) {
                     s.marks = s.marks.with(owner, finished)
                     s.completed += 1
-                    s.nodes = s.nodes.pop()[0]
-                    s.cursors = s.cursors.pop()[0]
+                    s.nodes = s.nodes.pop().value
+                    s.cursors = s.cursors.pop().value
 
-                    if (ranked && frame != 0) {
+                    if (ranked && frame.isNotZero) {
                         const parent = s.nodes[frame - 1]
                         const height = s.heights[owner]
 
@@ -110,8 +110,8 @@ export default function (in: Input): Output {
                     } else {
                         s.cursors = s.cursors.with(frame, edge + 1)
                         s.marks = s.marks.with(target, visiting)
-                        s.nodes = s.nodes.push(target)[0]
-                        s.cursors = s.cursors.push(0)[0]
+                        s.nodes = s.nodes.push(target).value
+                        s.cursors = s.cursors.push(0).value
                     }
                 }
             }

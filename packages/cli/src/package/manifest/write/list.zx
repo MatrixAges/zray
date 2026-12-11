@@ -14,7 +14,7 @@ export type Output = string
 export default function (in: Input): Output {
     const { key, values } = in
 
-    if (values.length == 0) {
+    if (values.isEmpty) {
         return ""
     }
 
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
         next: state => {
             const line = `${list_item}${quote(values[state.index])}${line_end}`
 
-            state.out = state.out.push(line)[0]
+            state.out = state.out.push(line).value
             state.index += 1
         },
         return: state => state.out

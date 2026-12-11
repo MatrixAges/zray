@@ -20,7 +20,7 @@ export default function (in: Input): Output {
 
     const additions: Addition[] = []
 
-    if (required.length == 0) {
+    if (required.isEmpty) {
         return {
             status: Status.Selected,
             additions
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
             state.index < catalog.count && state.plan.status == Status.Selected,
         next: state => {
             const name =
-                (memory.readTextColumn(catalog.names, state.index, false) ?? "")
+                (memory.readTextColumn(catalog.names, state.index, false).orEmpty)
 
             const required_root = loop({
                 index: 0,
@@ -58,7 +58,11 @@ export default function (in: Input): Output {
                 name
             })) {
                 const path =
-                    (memory.readTextColumn(catalog.paths, state.index, false) ?? "")
+                    (memory.readTextColumn(
+                        catalog.paths,
+                        state.index,
+                        false
+                    ).orEmpty)
 
                 if (name == standard_module) {
                     const reserved = existing({
@@ -81,26 +85,26 @@ export default function (in: Input): Output {
                                 sha256_backend,
                                 bytes_dependency
                             ]
-                        })[0]
+                        }).value
 
                         state.plan.additions = state.plan.additions.push({
                             name: sha256_backend,
                             path: sha256_path,
                             dependencies: []
-                        })[0]
+                        }).value
 
                         state.plan.additions = state.plan.additions.push({
                             name: bytes_backend,
                             path: bytes_path,
                             dependencies: []
-                        })[0]
+                        }).value
                     }
                 } else {
                     state.plan.additions = state.plan.additions.push({
                         name,
                         path,
                         dependencies: []
-                    })[0]
+                    }).value
                 }
             }
 
