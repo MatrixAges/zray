@@ -15,7 +15,7 @@
 
     <Call fn="../modules" in={$in.modules} />
 
-    <If on={$ctx.modules == null}>
+    <If on={$ctx.modules.isNull}>
         <Return
             value={{
                 status: Rebind.Status.Invalid
@@ -27,7 +27,7 @@
         <Call module="../functions/bindings" in={$in.bindings} />
     </Task>
 
-    <If on={$ctx.task.imports == null}>
+    <If on={$ctx.task.imports.isNull}>
         <Return
             value={{
                 status: Rebind.Status.Invalid
@@ -39,11 +39,11 @@
         module="../functions/bindings"
         in={{
             ...$in.members,
-            mapping: $ctx.task.imports ?? []
+            mapping: $ctx.task.imports.orEmpty
         }}
     />
 
-    <If on={$ctx.bindings == null}>
+    <If on={$ctx.bindings.isNull}>
         <Return
             value={{
                 status: Rebind.Status.Invalid
@@ -51,13 +51,13 @@
         />
     </If>
 
-    <If on={$in.signatures.previous.files.length != 0}>
+    <If on={$in.signatures.previous.files.isNotEmpty}>
         <Call
             fn="../functions/signatures"
             in={{
                 ...$in.signatures,
-                functions: $ctx.bindings ?? [],
-                modules: $ctx.modules ?? []
+                functions: $ctx.bindings.orEmpty,
+                modules: $ctx.modules.orEmpty
             }}
         />
 

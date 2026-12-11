@@ -92,7 +92,7 @@ export default function (in: Input): Output {
                 type_id: t_ids.values[state.index]
             }
 
-            state.items = state.items.push(row)[0]
+            state.items = state.items.push(row).value
             state.index += 1
         },
         return: state => state.items
@@ -116,7 +116,7 @@ export default function (in: Input): Output {
                 _ => false
             }
 
-            if (!valid_scalar || k == null) {
+            if (!valid_scalar || k.isNull) {
                 state.ok = false
             } else {
                 const row: ConstantRow = {
@@ -133,7 +133,7 @@ export default function (in: Input): Output {
                     }
                 }
 
-                state.items = state.items.push(row)[0]
+                state.items = state.items.push(row).value
                 state.index += 1
             }
         }
@@ -162,7 +162,7 @@ export default function (in: Input): Output {
                     intrinsic
                 }
 
-                state.items = state.items.push(row)[0]
+                state.items = state.items.push(row).value
                 state.index += 1
             }
         }

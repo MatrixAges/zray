@@ -23,8 +23,8 @@ export default function (in: Input): Output {
     const [target, indices, values] = in
 
     const evaluation_count = integers.narrow(values.length)
-    const order = [evaluation_count].concat(indices)[0]
-    const fields = order.concat(values)[0]
+    const order = [evaluation_count].concat(indices).value
+    const fields = order.concat(values).value
 
     return {
         root: integers.narrow(target.expression),
@@ -33,6 +33,6 @@ export default function (in: Input): Output {
         rhs: integers.narrow(indices.length),
         type_id: target.type_id,
         evaluation_count,
-        extra_words: fields.concat(values)[0]
+        extra_words: fields.concat(values).value
     }
 }

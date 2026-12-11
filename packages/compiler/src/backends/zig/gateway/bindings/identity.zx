@@ -5,8 +5,8 @@ import type { Member as Input } from "./model"
 export type Output = bool
 
 export default function (in: Input): Output {
-    return in.function_id != null && bytes.equals(
-        bytes.fromText(in.export_name),
-        bytes.fromText(in.name)
+    return in.function_id.isNotNull && bytes.equals(
+        in.export_name.bytes,
+        in.name.bytes
     )
 }

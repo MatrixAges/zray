@@ -22,13 +22,13 @@ export default function (in: Input): Output {
         stores: in.stores
     }
 
-    if (in.contracts.kinds.length != 0) {
+    if (in.contracts.kinds.isNotEmpty) {
         return root_active
     }
 
     const rb = in.root_block
 
-    if (rb == null) {
+    if (rb.isNull) {
         return root_active
     }
 
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
     const payload: u64 = in.control.statement_payloads[first]
     const eid = in.control.results[payload]
 
-    if (eid == null) {
+    if (eid.isNull) {
         return root_active
     }
 
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
 
     const target = in.expressions.extra[base]
 
-    if (in.functions.contracts[target].kinds.length == 0) {
+    if (in.functions.contracts[target].kinds.isEmpty) {
         return root_active
     }
 

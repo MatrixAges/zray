@@ -11,10 +11,10 @@ export type Output = {
 
 export default function (in: Input): Output {
     const zero: u64 = 0
-    const counted = in.keys.map(key => zero)[0]
+    const counted = in.keys.map(key => zero).value
 
     const counts = loop({
-        offsets: counted.push(zero)[0],
+        offsets: counted.push(zero).value,
         edge: 0
     }, {
         while: state => state.edge < in.sources.length,
@@ -43,14 +43,14 @@ export default function (in: Input): Output {
 
     return loop({
         offsets: ends,
-        dependents: in.sources.map(source => zero)[0],
+        dependents: in.sources.map(source => zero).value,
         rule: in.sizes.length,
         edge: in.sources.length,
         remaining: 0
     }, {
-        while: state => state.rule != 0 || state.remaining != 0,
+        while: state => state.rule.isNotZero || state.remaining.isNotZero,
         next: state => {
-            if (state.remaining == 0) {
+            if (state.remaining.isZero) {
                 state.rule -= 1
                 state.remaining = in.sizes[state.rule]
             } else {

@@ -5,11 +5,17 @@
     <Type from="../workflow" as="Workflow" />
 
     <Args
-        in={[Effect.Input, bool, Workflow.Walk, Model.Batch, Operation.Reply?]}
+        in={[
+            Effect.Input,
+            bool,
+            Workflow.Walk,
+            Model.Batch,
+            Operation.Reply?
+        ]}
         out={Workflow.Outcome}
     />
 
-    <If on={$in[0].returns != null}>
+    <If on={$in[0].returns.isNotNull}>
         <Call module="infer" in={$in} />
 
         <Return value={$ctx.infer} />
@@ -17,7 +23,7 @@
 
     <Call fn="read_finished" in={$in[4]} />
 
-    <If on={$ctx.read_finished != null}>
+    <If on={$ctx.read_finished.isNotNull}>
         <Call fn="publish" in={$ctx.read_finished.truth} />
 
         <Call

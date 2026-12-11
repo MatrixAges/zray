@@ -33,7 +33,7 @@ export default function (in: Input): Output {
     const zero: u32 = 0
 
     const func_map = loop({
-        map: source.files.map(value => zero)[0],
+        map: source.files.map(value => zero).value,
         index: 0
     }, {
         while: it => it.index < fns.length,
@@ -98,71 +98,71 @@ export default function (in: Input): Output {
             const out_type = type_map[source.output_types[gid]]
             const ext_slot = source.externals[gid]
 
-            it.files = it.files.push(source.files[gid])[0]
-            it.input_types = it.input_types.push(in_type)[0]
-            it.output_types = it.output_types.push(out_type)[0]
-            it.ownership = it.ownership.push(source.ownership[gid])[0]
-            it.store_modes = it.store_modes.push(source.store_modes[gid])[0]
+            it.files = it.files.push(source.files[gid]).value
+            it.input_types = it.input_types.push(in_type).value
+            it.output_types = it.output_types.push(out_type).value
+            it.ownership = it.ownership.push(source.ownership[gid]).value
+            it.store_modes = it.store_modes.push(source.store_modes[gid]).value
 
-            if (ext_slot == null) {
-                it.externals = it.externals.push(null)[0]
+            if (ext_slot.isNull) {
+                it.externals = it.externals.push(null).value
             } else {
                 const ext: u64 = ext_slot
                 const next_ext = integers.narrow(it.ext_modules.length)
                 const mapped_nat =
                     native_map[source.external.modules[ext]]
 
-                it.externals = it.externals.push(next_ext)[0]
+                it.externals = it.externals.push(next_ext).value
                 it.ext_inputs =
-                    it.ext_inputs.push(source.external.inputs[ext])[0]
-                it.ext_modules = it.ext_modules.push(mapped_nat)[0]
+                    it.ext_inputs.push(source.external.inputs[ext]).value
+                it.ext_modules = it.ext_modules.push(mapped_nat).value
                 it.ext_members =
-                    it.ext_members.push(source.external.members[ext])[0]
+                    it.ext_members.push(source.external.members[ext]).value
                 it.ext_exports =
-                    it.ext_exports.push(source.external.exports[ext])[0]
+                    it.ext_exports.push(source.external.exports[ext]).value
                 it.ext_allocators =
-                    it.ext_allocators.push(source.external.allocators[ext])[0]
-                it.ext_io = it.ext_io.push(source.external.io[ext])[0]
+                    it.ext_allocators.push(source.external.allocators[ext]).value
+                it.ext_io = it.ext_io.push(source.external.io[ext]).value
                 it.ext_process =
-                    it.ext_process.push(source.external.process[ext])[0]
+                    it.ext_process.push(source.external.process[ext]).value
                 it.ext_tuples =
-                    it.ext_tuples.push(source.external.tuples[ext])[0]
+                    it.ext_tuples.push(source.external.tuples[ext]).value
                 it.ext_fallible =
-                    it.ext_fallible.push(source.external.fallible[ext])[0]
+                    it.ext_fallible.push(source.external.fallible[ext]).value
                 it.ext_errors =
-                    it.ext_errors.push(source.external.errors[ext])[0]
+                    it.ext_errors.push(source.external.errors[ext]).value
                 it.ext_concurrent =
-                    it.ext_concurrent.push(source.external.concurrent[ext])[0]
+                    it.ext_concurrent.push(source.external.concurrent[ext]).value
             }
 
-            if (body_gid != null && body_gid == raw_gid) {
+            if (body_gid.isNotNull && body_gid == raw_gid) {
                 it.symbols = it.symbols.push(remapSymbols({
                     source: source.symbols[gid],
                     type_map
-                }))[0]
+                })).value
                 it.expressions = it.expressions.push(remapExprs({
                     source: source.expressions[gid],
                     type_map,
                     func_map
-                }))[0]
+                })).value
                 it.contracts = it.contracts.push(remapContracts({
                     source: source.contracts[gid],
                     type_map,
                     func_map
-                }))[0]
-                it.control = it.control.push(source.control[gid])[0]
-                it.roots = it.roots.push(source.roots[gid])[0]
+                })).value
+                it.control = it.control.push(source.control[gid]).value
+                it.roots = it.roots.push(source.roots[gid]).value
                 it.stores = it.stores.push(remapStores({
                     source: source.stores[gid],
                     type_map
-                }))[0]
+                })).value
             } else {
-                it.symbols = it.symbols.push(empty.symbols)[0]
-                it.expressions = it.expressions.push(empty.expressions)[0]
-                it.contracts = it.contracts.push(empty.contracts)[0]
-                it.control = it.control.push(empty.control)[0]
-                it.roots = it.roots.push(null)[0]
-                it.stores = it.stores.push(empty.stores)[0]
+                it.symbols = it.symbols.push(empty.symbols).value
+                it.expressions = it.expressions.push(empty.expressions).value
+                it.contracts = it.contracts.push(empty.contracts).value
+                it.control = it.control.push(empty.control).value
+                it.roots = it.roots.push(null).value
+                it.stores = it.stores.push(empty.stores).value
             }
 
             it.index += 1

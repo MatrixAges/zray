@@ -60,9 +60,9 @@ export default function (in: Input): Output {
             first: list_base,
             count: node.count,
             span
-        })[0]
+        }).value
     }, {
-        while: s => s.pos > 0,
+        while: s => s.pos.isPositive,
         next: s => {
             s.pos -= 1
 
@@ -71,12 +71,12 @@ export default function (in: Input): Output {
             s.frames = s.frames.push({
                 ...emptyFrame(FrameKind.ListElem),
                 node: item_idx
-            })[0]
+            }).value
             s.frames = s.frames.push({
                 ...emptyFrame(FrameKind.Eval),
                 node: item_idx,
                 flag: true
-            })[0]
+            }).value
         },
         return: s => s.frames
     })
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
         state: added.state,
         spans: {
             ...spans,
-            nodes: spans.nodes.push(span)[0]
+            nodes: spans.nodes.push(span).value
         },
         seq: added.id,
         stack: pushed

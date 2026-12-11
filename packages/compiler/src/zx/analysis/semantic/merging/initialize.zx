@@ -11,9 +11,9 @@ export default function (in: Input): Output {
 
     const suffix = source.kinds.map(
         (kind, index) => index + source_first < first ? integers.narrow(index) : 0
-    )[0]
+    ).value
 
-    if (source_first == 0) {
+    if (source_first.isZero) {
         return suffix
     }
 
@@ -25,9 +25,9 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < source_first,
         next: state => {
-            state.mapping = state.mapping.push(integers.narrow(state.index))[0]
+            state.mapping = state.mapping.push(integers.narrow(state.index)).value
             state.index += 1
         },
-        return: state => state.mapping.concat(suffix)[0]
+        return: state => state.mapping.concat(suffix).value
     })
 }

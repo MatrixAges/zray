@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import crypto from "std:crypto"
 import encoding from "std:encoding"
 
@@ -13,7 +12,7 @@ export type Input = {
 export type Output = string
 
 export default function (in: Input): Output {
-    const digest = crypto.sha256(bytes.fromText(scope(in)))
+    const digest = crypto.sha256(scope(in).bytes)
     const hex = encoding.sliceBytes(encoding.encodeHex(digest), 0, digest_hex_length)
 
     return `${library_native_prefix}${hex}`

@@ -43,10 +43,10 @@ export default function (in: Input): Output {
                             memory.readListText(dependencies.paths, owner, offset)
                         const target = locate([
                             index,
-                            bytes.fromText(path)
+                            path.bytes
                         ])
 
-                        member.targets = member.targets.push(target ?? count)[0]
+                        member.targets = member.targets.push(target ?? count).value
                     }
 
                     member.offset += 1
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
             })
 
             state.owner += 1
-            state.offsets = state.offsets.push(state.targets.length)[0]
+            state.offsets = state.offsets.push(state.targets.length).value
         },
         return: state => ({
             offsets: state.offsets,
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
         offsets: built.offsets,
         targets: built.targets,
         issues: [],
-        root: root ?? 0,
+        root: root.orZero,
         roots: null,
         ranked: false
     }

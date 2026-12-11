@@ -17,7 +17,7 @@
         />
     </If>
 
-    <If on={$ctx.mode.standalone && $in.syntax.imports.length > 0}>
+    <If on={$ctx.mode.standalone && $in.syntax.imports.isNotEmpty}>
         <Return
             value={{
                 code: "module",
@@ -29,7 +29,7 @@
         />
     </If>
 
-    <If on={$in.context.type_base.kinds.length > 0}>
+    <If on={$in.context.type_base.kinds.isNotEmpty}>
         <Call
             module="../semantic/validate_types"
             in={{

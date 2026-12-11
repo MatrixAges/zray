@@ -3,7 +3,7 @@
 
     <Args in={Ap.ApplyState} out={Ap.ApplyState} />
 
-    <If on={$in.outcome.expect != null}>
+    <If on={$in.outcome.expect.isNotNull}>
         <Call
             fn="seq_in"
             in={{
@@ -25,7 +25,7 @@
                     }}
                 />
 
-                <If on={$ctx.known.reject != null}>
+                <If on={$ctx.known.reject.isNotNull}>
                     <Return
                         value={{
                             ...$in,

@@ -15,7 +15,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    if (in.context.walks.length == 0) {
+    if (in.context.walks.isEmpty) {
         return {
             handled: false,
             work: in
@@ -114,12 +114,12 @@ export default function (in: Input): Output {
             phase: Phase.Evaluate,
             frames: {
                 ...in.frames,
-                actions: in.frames.actions.push(Action.UnionPayload)[0],
+                actions: in.frames.actions.push(Action.UnionPayload).value,
                 union_values: in.frames.union_values.push({
                     node: in.node,
                     type_id: active.step_union_type,
                     variant: visit ? 0 : 1
-                })[0]
+                }).value
             }
         }
     }

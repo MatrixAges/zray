@@ -33,11 +33,11 @@ export default function (in: Input): Output {
 
     const abi_alias: u8[]? = null
     const sig_alias: u8[]? = null
-    const abi = bytes.fromText("zxc_abi")
-    const signatures = bytes.fromText("zxc_signatures")
-    const standard = bytes.fromText("zxc_standard")
-    const import_builtin = bytes.fromText("@import")
-    const empty_bytes = bytes.fromText("")
+    const abi = "zxc_abi".bytes
+    const signatures = "zxc_signatures".bytes
+    const standard = "zxc_standard".bytes
+    const import_builtin = "@import".bytes
+    const empty_bytes = "".bytes
 
     return loop({
         row: first,
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
                 if (state.rescan) {
                     state.rescan = false
                 } else {
-                    state.source = bytes.fromText(files[state.row])
+                    state.source = files[state.row].bytes
                     state.row += 1
                     state.abi_alias = null
                     state.sig_alias = null
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
                     const abi_ref = state.abi_alias
                     const sig_ref = state.sig_alias
 
-                    if (abi_ref != null && bytes.equals(spelling, abi_ref)) {
+                    if (abi_ref.isNotNull && bytes.equals(spelling, abi_ref)) {
                         if (!state.abi_whole) {
                             const hit = mark({
                                 index: sources.abi,
@@ -108,13 +108,13 @@ export default function (in: Input): Output {
 
                             if (hit.whole) {
                                 state.abi_whole = true
-                            } else if (hit.target != null) {
+                            } else if (hit.target.isNotNull) {
                                 state.abi_used[hit.target] = true
                             }
                         }
                     }
 
-                    if (sig_ref != null && bytes.equals(spelling, sig_ref)) {
+                    if (sig_ref.isNotNull && bytes.equals(spelling, sig_ref)) {
                         if (!state.sig_whole) {
                             const hit = mark({
                                 index: sources.signatures,
@@ -123,7 +123,7 @@ export default function (in: Input): Output {
 
                             if (hit.whole) {
                                 state.sig_whole = true
-                            } else if (hit.target != null) {
+                            } else if (hit.target.isNotNull) {
                                 state.sig_used[hit.target] = true
                             }
                         }
@@ -134,7 +134,7 @@ export default function (in: Input): Output {
                 ) {
                     const call = imported(after)
 
-                    if (call != null) {
+                    if (call.isNotNull) {
                         const has_eq = source[previous.start] == ascii_equals
                         const at_binding =
                             before.kind == Kind.Identifier && has_eq
@@ -149,8 +149,8 @@ export default function (in: Input): Output {
                         })
 
                         if (bytes.equals(call.module, abi)) {
-                            if (selected == null && binding != null) {
-                                if (state.abi_alias == null && state.saw_dot) {
+                            if (selected.isNull && binding.isNotNull) {
+                                if (state.abi_alias.isNull && state.saw_dot) {
                                     state.rescan = true
                                 }
 
@@ -163,13 +163,13 @@ export default function (in: Input): Output {
 
                                 if (hit.whole) {
                                     state.abi_whole = true
-                                } else if (hit.target != null) {
+                                } else if (hit.target.isNotNull) {
                                     state.abi_used[hit.target] = true
                                 }
                             }
                         } else if (bytes.equals(call.module, signatures)) {
-                            if (selected == null && binding != null) {
-                                if (state.sig_alias == null && state.saw_dot) {
+                            if (selected.isNull && binding.isNotNull) {
+                                if (state.sig_alias.isNull && state.saw_dot) {
                                     state.rescan = true
                                 }
 
@@ -182,7 +182,7 @@ export default function (in: Input): Output {
 
                                 if (hit.whole) {
                                     state.sig_whole = true
-                                } else if (hit.target != null) {
+                                } else if (hit.target.isNotNull) {
                                     state.sig_used[hit.target] = true
                                 }
                             }
@@ -192,19 +192,19 @@ export default function (in: Input): Output {
                         ) {
                             const native = mark({
                                 index: sources.abi,
-                                member: bytes.fromText("native")
+                                member: "native".bytes
                             })
 
-                            if (native.target != null) {
+                            if (native.target.isNotNull) {
                                 state.abi_used[native.target] = true
                             }
 
                             const layouts = mark({
                                 index: sources.abi,
-                                member: bytes.fromText("layouts")
+                                member: "layouts".bytes
                             })
 
-                            if (layouts.target != null) {
+                            if (layouts.target.isNotNull) {
                                 state.abi_used[layouts.target] = true
                             }
                         }

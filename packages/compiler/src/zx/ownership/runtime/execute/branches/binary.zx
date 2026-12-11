@@ -28,7 +28,7 @@ export default function (in: Input): Output {
                 - current.active
                 - and current.complete
                 - and !current.failed
-                - and actions.length != 0
+                - and actions.isNotEmpty
             )
 
             return match {
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
                 })
 
                 current.snapshots = captured.stack
-                current.values = current.values.push(current.value)[0]
+                current.values = current.values.push(current.value).value
                 current.work = push({
                     work: current.work,
                     frame: {
@@ -116,7 +116,7 @@ export default function (in: Input): Output {
                     forest: combined.forest
                 }
                 current.value = combined.fact
-                current.values = current.values.pop()[0]
+                current.values = current.values.pop().value
             }
         }
     })

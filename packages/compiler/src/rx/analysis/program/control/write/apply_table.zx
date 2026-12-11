@@ -52,32 +52,32 @@ export default function (in: Input): Output {
     }, {
         while: state => !state.done,
         next: state => {
-            if (statement != null) {
+            if (statement.isNotNull) {
                 const { header } = statement
                 const row: u64 = header.row
                 const stmt: u64 = header.statement
 
                 if (header.kind == StatementKind.Evaluate) {
-                    if (statement.value != null) {
+                    if (statement.value.isNotNull) {
                         state.evaluations[row] = statement.value
                     }
                 } else if (header.kind == StatementKind.Constant) {
-                    if (statement.value != null && statement.symbol != null) {
+                    if (statement.value.isNotNull && statement.symbol.isNotNull) {
                         state.constant_values[row] = statement.value
                         state.constant_symbols[row] = statement.symbol
                     }
                 } else if (header.kind == StatementKind.Result) {
                     state.results[row] = statement.value
                 } else if (header.kind == StatementKind.Parallel) {
-                    if (statement.first != null && statement.count != null) {
+                    if (statement.first.isNotNull && statement.count.isNotNull) {
                         state.parallel_first[row] = statement.first
                         state.parallel_count[row] = statement.count
                     }
                 } else if (header.kind == StatementKind.Switch) {
                     const has_bounds =
-                        statement.first != null && statement.count != null
+                        statement.first.isNotNull && statement.count.isNotNull
                     const has_meta =
-                        statement.value != null && statement.exhaustive != null
+                        statement.value.isNotNull && statement.exhaustive.isNotNull
 
                     if (has_bounds && has_meta) {
                         state.selection_subjects[row] = statement.value
@@ -93,20 +93,20 @@ export default function (in: Input): Output {
                 state.cursors[base + header.lane] = header.next_row
 
                 if (
-                    statement.member_lane != null && statement.next_member != null
+                    statement.member_lane.isNotNull && statement.next_member.isNotNull
                 ) {
                     state.cursors[base + statement.member_lane] = statement.next_member
                 }
             }
 
-            if (member != null) {
+            if (member.isNotNull) {
                 const pos: u64 = member.position
 
                 state.parallel_symbols[pos] = member.symbol
                 state.parallel_values[pos] = member.value
             }
 
-            if (case_member != null) {
+            if (case_member.isNotNull) {
                 const pos: u64 = case_member.position
 
                 state.case_values[pos] = case_member.label

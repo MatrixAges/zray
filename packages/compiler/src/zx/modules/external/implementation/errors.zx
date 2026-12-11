@@ -18,7 +18,7 @@ export type Output = Diagnostic
 export default function (in: Input): Output {
     const names = in.errors
 
-    if (names == null) {
+    if (names.isNull) {
         return {
             code: "",
             message: "",
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
         message: ""
     }, {
         while: current =>
-            current.message == "" && current.index < current.names.length,
+            current.message.isEmpty && current.index < current.names.length,
         next: current => {
             const name = current.names[current.index]
 

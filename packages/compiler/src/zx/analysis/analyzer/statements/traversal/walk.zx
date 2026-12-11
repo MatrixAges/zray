@@ -12,7 +12,7 @@ export type Output = Body
 export default function (in: Input): Output {
     return loop(in, {
         while: current =>
-            current.expression.state.diagnostic.message == "" &&
+            current.expression.state.diagnostic.message.isEmpty &&
             current.phase != Phase.Done && current.phase != Phase.Expression,
         next: current => {
             current = match current.phase {

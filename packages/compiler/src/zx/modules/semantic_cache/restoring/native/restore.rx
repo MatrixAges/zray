@@ -7,7 +7,7 @@
 
     <Call fn="prepare_validation" in={$in} />
 
-    <If on={$in.admission != null}>
+    <If on={$in.admission.isNotNull}>
         <Call
             module="admit"
             in={{
@@ -43,7 +43,7 @@
         }}
     />
 
-    <If on={$ctx.merge.value != null}>
+    <If on={$ctx.merge.value.isNotNull}>
         <Call
             module="publish"
             in={{

@@ -28,16 +28,16 @@ export default function (in: Input): Output {
         while: state => state.row < getters.count,
         next: state => {
             const row = state.row
-            const name = memory.readTextColumn(getters.names, row, false) ?? ""
+            const name = memory.readTextColumn(getters.names, row, false).orEmpty
             const type_id = readU32({
                 ...getters.types,
                 row
             })
 
-            state.columns.names.values = state.columns.names.values.push(name)[0]
-            state.columns.types = state.columns.types.push(type_id)[0]
-            state.columns.span_start = state.columns.span_start.push(span.start)[0]
-            state.columns.span_end = state.columns.span_end.push(span.end)[0]
+            state.columns.names.values = state.columns.names.values.push(name).value
+            state.columns.types = state.columns.types.push(type_id).value
+            state.columns.span_start = state.columns.span_start.push(span.start).value
+            state.columns.span_end = state.columns.span_end.push(span.end).value
 
             state.row += 1
         }

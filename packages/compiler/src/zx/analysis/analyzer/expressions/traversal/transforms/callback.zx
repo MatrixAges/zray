@@ -28,7 +28,7 @@ export default function (in: Input): Output {
         types: selected.parameters
     })
 
-    if (entered.state.diagnostic.message != "") {
+    if (entered.state.diagnostic.message.isNotEmpty) {
         return {
             ...in,
             state: entered.state
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
         frames: {
             ...in.frames,
             transforms: transforms,
-            actions: in.frames.actions.push(Action.TransformBody)[0]
+            actions: in.frames.actions.push(Action.TransformBody).value
         }
     }
 }

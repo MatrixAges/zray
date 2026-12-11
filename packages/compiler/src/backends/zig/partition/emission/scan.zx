@@ -37,10 +37,10 @@ export default function (in: Input): Output {
                 next: cursor => {
                     const callee = get({
                         index: in.index,
-                        key: bytes.fromText(row_imports[cursor.pos])
+                        key: row_imports[cursor.pos].bytes
                     })
 
-                    if (callee != null) {
+                    if (callee.isNotNull) {
                         const callee_variants = in.variants[callee]
 
                         const added = loop({
@@ -50,12 +50,10 @@ export default function (in: Input): Output {
                         }, {
                             while: item => item.v < callee_variants.length,
                             next: item => {
-                                item.callees = item.callees.push(callee)[0]
+                                item.callees = item.callees.push(callee).value
                                 item.variants = item.variants.push(
-                                    bytes.fromText(
-                                        callee_variants[item.v]
-                                    )
-                                )[0]
+                                    callee_variants[item.v].bytes
+                                ).value
                                 item.v += 1
                             }
                         })
@@ -69,12 +67,12 @@ export default function (in: Input): Output {
             })
 
             const inlined = in.inline_names[state.row].map(
-                name => bytes.fromText(name)
-            )[0]
+                name => name.bytes
+            ).value
 
-            state.callees = state.callees.push(resolved.callees)[0]
-            state.variants = state.variants.push(resolved.variants)[0]
-            state.inline_names = state.inline_names.push(inlined)[0]
+            state.callees = state.callees.push(resolved.callees).value
+            state.variants = state.variants.push(resolved.variants).value
+            state.inline_names = state.inline_names.push(inlined).value
             state.row += 1
         },
         return: state => state.pick("callees", "variants", "inline_names")

@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     const depth = in.control.depth
 
     const tokens = match {
-        in.control.stream == 0 => in.prepared.lexical.lexed.tokens,
+        in.control.stream.isZero => in.prepared.lexical.lexed.tokens,
         _ =>
             in.prepared.lexical.interpolations[in.control.stream -
                 1].lexed.tokens
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
         depth
     })
 
-    const frames = in.frames.push(continuation)[0]
+    const frames = in.frames.push(continuation).value
 
     const stepped = consume({
         state: {

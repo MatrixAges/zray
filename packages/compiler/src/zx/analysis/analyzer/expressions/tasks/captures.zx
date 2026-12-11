@@ -33,7 +33,7 @@ export default function (in: Input): Output {
     }, {
         while: current =>
             current.index < current.state.local.expressions.kinds.length &&
-            current.state.diagnostic.message == "",
+            current.state.diagnostic.message.isEmpty,
         next: current => {
             const expressions = current.state.local.expressions
             const kind = expressions.kinds[current.index]
@@ -86,7 +86,7 @@ export default function (in: Input): Output {
                         })
 
                         if (!found.found) {
-                            current.captures = found.values.push(symbol)[0]
+                            current.captures = found.values.push(symbol).value
                         } else {
                             current.captures = found.values
                         }

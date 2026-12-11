@@ -5,7 +5,7 @@
 
     <Call fn="prepare_one" in={$in.state} />
 
-    <If on={$ctx.prepare_one.body.expression.state.diagnostic.message != ""}>
+    <If on={$ctx.prepare_one.body.expression.state.diagnostic.message.isNotEmpty}>
         <Call
             fn="fail_one"
             in={{
@@ -19,7 +19,7 @@
 
     <Call module="../../statements/traversal/advance" in={$ctx.prepare_one.body} />
 
-    <If on={$ctx.advance.expression.state.diagnostic.message != ""}>
+    <If on={$ctx.advance.expression.state.diagnostic.message.isNotEmpty}>
         <Call
             fn="fail_one"
             in={{
@@ -42,7 +42,7 @@
         }}
     />
 
-    <If on={$ctx.finish.state.diagnostic.message != ""}>
+    <If on={$ctx.finish.state.diagnostic.message.isNotEmpty}>
         <Call
             fn="fail_one"
             in={{

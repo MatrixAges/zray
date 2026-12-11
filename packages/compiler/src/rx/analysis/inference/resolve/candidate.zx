@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.offset < in.count,
         next: state => {
-            state.items = state.items.push(in.values[in.used + state.offset])[0]
+            state.items = state.items.push(in.values[in.used + state.offset]).value
             state.offset += 1
         },
         return: state => state.items
@@ -34,13 +34,13 @@ export default function (in: Input): Output {
     const fields = kind == Kind.Object ? storage[index] : null
 
     const names: string[] = match {
-        fields != null => fields.names.slice(0, in.count),
+        fields.isNotNull => fields.names.slice(0, in.count),
         _ => []
     }
 
     return {
         kind,
-        first: in.completed ?? 0,
+        first: in.completed.orZero,
         second: 0,
         label: "",
         children: kind == Kind.Tuple ? members : empty,

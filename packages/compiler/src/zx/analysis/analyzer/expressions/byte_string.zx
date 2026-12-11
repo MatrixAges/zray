@@ -29,7 +29,7 @@ export default function (in: Input): Output {
 
     const [utf_err, text] = try encoding.decodeUtf8(raw)
 
-    if (utf_err != null) {
+    if (utf_err.isNotNull) {
         return {
             state: {
                 ...in.state,
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (list_type.state.diagnostic.message != "") {
+    if (list_type.state.diagnostic.message.isNotEmpty) {
         return {
             state: list_type.state,
             value: 0

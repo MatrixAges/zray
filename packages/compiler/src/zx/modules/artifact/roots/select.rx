@@ -6,7 +6,7 @@
     <If on={$in.record.has_body}>
         <Call fn="body_function" in={$in.record} />
 
-        <If on={$ctx.body_function == null}>
+        <If on={$ctx.body_function.isNull}>
             <Call
                 fn="entry_source"
                 in={{
@@ -45,7 +45,7 @@
                     in={{
                         path: $in.record.path,
                         functions: $in.functions,
-                        index: $ctx.body_function ?? 0
+                        index: $ctx.body_function
                     }}
                 />
 
@@ -54,7 +54,7 @@
                         fn="function_body"
                         in={{
                             functions: $in.functions,
-                            index: $ctx.body_function ?? 0
+                            index: $ctx.body_function
                         }}
                     />
 

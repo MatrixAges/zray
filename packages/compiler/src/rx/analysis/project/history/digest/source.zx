@@ -35,8 +35,8 @@ export default function (in: Input): Output {
                 _ => null
             }
 
-            state.data = state.data.concat(digest ?? missing)[0]
-            state.present = state.present.push(digest != null)[0]
+            state.data = state.data.concat(digest ?? missing).value
+            state.present = state.present.push(digest.isNotNull).value
             state.row += 1
         },
         return: state => ({

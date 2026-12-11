@@ -38,12 +38,12 @@ export default function (in: Input): Output {
 
     const zero: u8 = 0
     const one: u8 = 1
-    const has_compiled: u8 = in.compiled_context_digest == null ? zero : one
-    const has_fn: u8 = in.function == null ? zero : one
+    const has_compiled: u8 = in.compiled_context_digest.isNull ? zero : one
+    const has_fn: u8 = in.function.isNull ? zero : one
     const compiled = in.compiled_context_digest
 
     const init_cols = match {
-        compiled == null => [in.source_digest],
+        compiled.isNull => [in.source_digest],
         _ => [
             in.source_digest,
             compiled
@@ -143,7 +143,7 @@ export default function (in: Input): Output {
     const fn_value = in.function
 
     const c9 = match {
-        fn_value == null => c8,
+        fn_value.isNull => c8,
         _ => encodeFunction({
             into: c8,
             fn_value

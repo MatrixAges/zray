@@ -1,28 +1,38 @@
 import type { File, Headers, Partition, PublicOutput } from "./model"
 
-export type Input = [Headers, PublicOutput, File[], Partition?]
+export type Input = [
+    Headers,
+    PublicOutput,
+    File[],
+    Partition?
+]
 
 export type Output = File[]
 
 export default function (in: Input): Output {
-    const [headers, public, support, partition] = in
+    const [
+        headers,
+        public,
+        support,
+        partition
+    ] = in
 
     const first: File[] = [headers.types_file]
-    const adapters = first.concat(public.adapters)[0]
-    const supported = adapters.concat(support)[0]
-    const files = supported.concat(public.public_files)[0]
+    const adapters = first.concat(public.adapters).value
+    const supported = adapters.concat(support).value
+    const files = supported.concat(public.public_files).value
 
     const root: File = {
         path: headers.root_path,
         source: ""
     }
 
-    if (partition == null) {
-        return files.push(root)[0]
+    if (partition.isNull) {
+        return files.push(root).value
     }
 
-    const partitioned = files.push(partition.signatures_file)[0]
-    const originals = partitioned.concat(partition.originals)[0]
+    const partitioned = files.push(partition.signatures_file).value
+    const originals = partitioned.concat(partition.originals).value
 
     return originals.concat([
         {
@@ -30,5 +40,5 @@ export default function (in: Input): Output {
             source: ""
         },
         root
-    ])[0]
+    ]).value
 }

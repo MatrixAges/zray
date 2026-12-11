@@ -102,7 +102,7 @@ export default function (in: Input): Output {
     }
 
     if (in.kind == ExpressionKind.CancelTask) {
-        return in.type_id == 0 && kind(table.kinds[child_type_index]) == Kind.Task
+        return in.type_id.isZero && kind(table.kinds[child_type_index]) == Kind.Task
     }
 
     const type_index: u64 = in.type_id
@@ -125,7 +125,7 @@ export default function (in: Input): Output {
     }
 
     return match {
-        child_type == 0 => result == 0,
+        child_type.isZero => result.isZero,
         _ => kind(
             table.kinds[result]
         ) == Kind.Optional && typed({

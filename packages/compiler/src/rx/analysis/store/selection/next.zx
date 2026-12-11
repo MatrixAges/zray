@@ -32,7 +32,7 @@ export default function (in: Input): Output {
             })
 
             const choice = match {
-                entry != null => Choice.Needed,
+                entry.isNotNull => Choice.Needed,
                 _ => publicMembers({
                     members: in.members,
                     identity
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
                 state.items = state.items.push({
                     definition: in.definition,
                     object: state.next
-                })[0]
+                }).value
             }
 
             state.valid = choice != Choice.InvalidMember

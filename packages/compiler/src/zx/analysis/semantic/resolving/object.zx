@@ -16,7 +16,7 @@ export type Output = State
 export default function (in: Input): Output {
     const previous = current(in.frames)
 
-    if (previous.waiting && in.result == 0) {
+    if (previous.waiting && in.result.isZero) {
         return fail({
             state: in,
             code: "type_mismatch",
@@ -30,8 +30,8 @@ export default function (in: Input): Output {
             state: {
                 ...in,
                 scratch: {
-                    types: in.scratch.types.push(in.result)[0],
-                    names: in.scratch.names.push(previous.name.text)[0]
+                    types: in.scratch.types.push(in.result).value,
+                    names: in.scratch.names.push(previous.name.text).value
                 }
             },
             frame: {
@@ -90,6 +90,6 @@ export default function (in: Input): Output {
 
     return {
         ...waiting,
-        frames: waiting.frames.push(child)[0]
+        frames: waiting.frames.push(child).value
     }
 }

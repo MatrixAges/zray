@@ -30,7 +30,7 @@ export default function (in: Input): Output {
                 - current.active
                 - and current.complete
                 - and !current.failed
-                - and actions.length != 0
+                - and actions.isNotEmpty
             )
 
             return match {
@@ -86,7 +86,7 @@ export default function (in: Input): Output {
                     )
                 const call: u64 = current.program.control.parallel_values[invocation]
 
-                if (symbol != null) {
+                if (symbol.isNotNull) {
                     current.memory = place({
                         types: current.program.types,
                         layout: current.layout.tree,
@@ -124,7 +124,7 @@ export default function (in: Input): Output {
                 const base = current.program.functions.base
                 const suffix = current.program.functions.suffix
                 const prefix_count = base.ownership.length
-                const in_suffix = suffix != null && function_index >= prefix_count
+                const in_suffix = suffix.isNotNull && function_index >= prefix_count
                 const functions = in_suffix ? (suffix ?? base) : base
                 const row = in_suffix ? function_index - prefix_count : function_index
                 const ownership = functions.ownership[row]

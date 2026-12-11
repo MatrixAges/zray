@@ -11,15 +11,15 @@ export type Output = File[]
 export default function (in: Input): Output {
     const [head, facade, ref_files] = in
 
-    const expected = bytes.fromText(types_file)
+    const expected = types_file.bytes
 
     const replaced = head.map(file => match {
-        bytes.equals(bytes.fromText(file.path), expected) => {
+        bytes.equals(file.path.bytes, expected) => {
             path: file.path,
             source: facade
         },
         _ => file
-    })[0]
+    }).value
 
-    return replaced.concat(ref_files)[0]
+    return replaced.concat(ref_files).value
 }

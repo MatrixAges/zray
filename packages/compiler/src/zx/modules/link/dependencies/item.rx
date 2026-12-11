@@ -14,13 +14,13 @@
             }}
         />
 
-        <If on={$ctx.find != null}>
+        <If on={$ctx.find.isNotNull}>
             <Call
                 fn="member"
                 in={{
                     request: $in.request,
                     local: $in.local,
-                    row: $ctx.find ?? 0
+                    row: $ctx.find
                 }}
             />
 
@@ -30,7 +30,7 @@
 
     <If
         on={$in.request.dependency.kind == Link.Kind.Enumeration &&
-            $in.request.provider.constants.count != 0}
+            $in.request.provider.constants.count.isNotZero}
     >
         <Call
             fn="@/zx/analysis/constants/bindings/borrowed"

@@ -5,7 +5,7 @@ import memory from "memory"
 import type { Input, Selection as Output } from "./model"
 
 export default function (in: Input): Output {
-    if (in.slots.length == 0) {
+    if (in.slots.isEmpty) {
         return {}
     }
 
@@ -22,16 +22,16 @@ export default function (in: Input): Output {
 
             const same_shape = same_pkg && slot.prior.count == in.current.count
             const count = in.current.count
-            const same_first = !same_shape || count == 0 || readIndirectText({
+            const same_first = !same_shape || count.isZero || readIndirectText({
                 column: slot.prior.paths,
                 index: 0
             })
-            == (memory.readTextColumn(in.current.paths, 0, false) ?? "")
-            const same_last = !same_shape || count == 0 || readIndirectText({
+            == (memory.readTextColumn(in.current.paths, 0, false).orEmpty)
+            const same_last = !same_shape || count.isZero || readIndirectText({
                 column: slot.prior.paths,
                 index: count - 1
             })
-            == (memory.readTextColumn(in.current.paths, count - 1, false) ?? "")
+            == (memory.readTextColumn(in.current.paths, count - 1, false).orEmpty)
             const exact = same_shape && same_first && same_last
 
             if (exact) {
@@ -45,20 +45,16 @@ export default function (in: Input): Output {
                 }, {
                     while: scan => scan.i < slot.prior.count && scan.j < in.current.count,
                     next: scan => {
-                        const old_path = bytes.fromText(
-                            readIndirectText({
-                                column: slot.prior.paths,
-                                index: scan.i
-                            })
-                        )
+                        const old_path = readIndirectText({
+                            column: slot.prior.paths,
+                            index: scan.i
+                        }).bytes
 
-                        const new_path = bytes.fromText(
-                            memory.readTextColumn(
-                                in.current.paths,
-                                scan.j,
-                                false
-                            ) ?? ""
-                        )
+                        const new_path = memory.readTextColumn(
+                            in.current.paths,
+                            scan.j,
+                            false
+                        ).orEmpty.bytes
 
                         if (bytes.equals(old_path, new_path)) {
                             scan.total += 2

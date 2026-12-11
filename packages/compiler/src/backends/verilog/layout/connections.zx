@@ -32,16 +32,16 @@ export default function (in: Input): Output {
                 row: state.row
             })
             const name =
-                (memory.readTextColumn(outputs.names, state.row, false) ?? "")
+                (memory.readTextColumn(outputs.names, state.row, false).orEmpty)
             const line = `${wire_range}${width - 1}${core_range}${name}${statement_end}`
 
-            state.parts = state.parts.push(line)[0]
+            state.parts = state.parts.push(line).value
             state.row += 1
         },
         return: state => state.parts
     })
 
-    const with_instance = with_wires.push(`\n${core_name} core(\n`)[0]
+    const with_instance = with_wires.push(`\n${core_name} core(\n`).value
 
     const with_inputs = loop({
         row: 0,
@@ -49,10 +49,10 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < inputs.count,
         next: state => {
-            const name = (memory.readTextColumn(inputs.names, state.row, false) ?? "")
+            const name = (memory.readTextColumn(inputs.names, state.row, false).orEmpty)
             const line = `${port_binding}${name}${open_paren}${name}${binding_end}`
 
-            state.parts = state.parts.push(line)[0]
+            state.parts = state.parts.push(line).value
             state.row += 1
         },
         return: state => state.parts
@@ -65,10 +65,10 @@ export default function (in: Input): Output {
         while: state => state.row < outputs.count,
         next: state => {
             const name =
-                (memory.readTextColumn(outputs.names, state.row, false) ?? "")
+                (memory.readTextColumn(outputs.names, state.row, false).orEmpty)
             const line = `${port_binding}${name}${core_binding}${name}${binding_end}`
 
-            state.parts = state.parts.push(line)[0]
+            state.parts = state.parts.push(line).value
             state.row += 1
         },
         return: state => state.parts

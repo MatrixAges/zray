@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     const count: u64 = control.parallel_count[in.frame.a]
     const first: u64 = control.parallel_first[in.frame.a]
 
-    if (count == 0) {
+    if (count.isZero) {
         return {
             state: in.state,
             valid: false
@@ -29,14 +29,14 @@ export default function (in: Input): Output {
         first,
         index: count
     }, {
-        while: current => current.index != 0,
+        while: current => current.index.isNotZero,
         next: current => {
             current.index -= 1
 
             const position = current.first + current.index
             const symbol = current.control.parallel_symbols[position]
 
-            if (symbol != null) {
+            if (symbol.isNotNull) {
                 current.state = schedule({
                     state: current.state,
                     frame: {
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
         first,
         index: count
     }, {
-        while: current => current.result.valid && current.index != 0,
+        while: current => current.result.valid && current.index.isNotZero,
         next: current => {
             current.index -= 1
 

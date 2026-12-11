@@ -12,7 +12,7 @@
         out={M.LoopState}
     />
 
-    <If on={$in.loop.env.attr.tree != null}>
+    <If on={$in.loop.env.attr.tree.isNotNull}>
         <Call
             fn="head/eval_span"
             in={[
@@ -42,7 +42,7 @@
             }}
         />
 
-        <If on={$ctx.eval_ref.require_message != null}>
+        <If on={$ctx.eval_ref.require_message.isNotNull}>
             <Call
                 fn="stack/fail_state"
                 in={[
@@ -60,7 +60,7 @@
             <Return value={$ctx.fail_state} />
         </If>
 
-        <If on={$ctx.eval_ref.candidates != null}>
+        <If on={$ctx.eval_ref.candidates.isNotNull}>
             <Call
                 fn="push_lookup"
                 in={{
@@ -101,7 +101,7 @@
             <Return value={$ctx.finish_direct} />
         </If>
 
-        <If on={$ctx.eval_ref.value != null}>
+        <If on={$ctx.eval_ref.value.isNotNull}>
             <Call
                 fn="head/push_post"
                 in={[
@@ -136,7 +136,7 @@
             ]}
         />
 
-        <If on={$in.frame.expected != null}>
+        <If on={$in.frame.expected.isNotNull}>
             <Call
                 module="../graph/optional"
                 in={{
@@ -147,7 +147,7 @@
                 }}
             />
 
-            <If on={$ctx.optional.reject != null}>
+            <If on={$ctx.optional.reject.isNotNull}>
                 <Return
                     value={{
                         ...$in.loop.omit("state", "running", "reject"),

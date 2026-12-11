@@ -12,7 +12,7 @@ export type Input = {
 export type Output = bool
 
 export default function (in: Input): Output {
-    if (in.unit.body.expressions.kinds.length == 0) {
+    if (in.unit.body.expressions.kinds.isEmpty) {
         return true
     }
 
@@ -93,7 +93,7 @@ export default function (in: Input): Output {
                 const first: u64 = table.first[error_id]
                 const count: u64 = table.second[error_id]
 
-                if (members == null) {
+                if (members.isNull) {
                     current.valid = false
                 } else {
                     current.valid = members.length == count

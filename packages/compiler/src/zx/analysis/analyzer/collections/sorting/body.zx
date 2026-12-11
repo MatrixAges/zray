@@ -20,7 +20,7 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    if (in.captures.targets.length == 0) {
+    if (in.captures.targets.isEmpty) {
         return {
             state: in.state,
             value: in.body
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
         next: current => {
             const target = bound_scope.captures.targets[current.index]
             const projected = match {
-                bound_scope.direct ?? false => {
+                bound_scope.direct.orFalse => {
                     table: current.expressions,
                     id: bound_scope.context
                 },
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
                     },
                     target: bound_scope.context,
                     index: match {
-                        bound_scope.indices == null => integers.narrow(current.index),
+                        bound_scope.indices.isNull => integers.narrow(current.index),
                         _ => bound_scope.indices[current.index]
                     },
                     tuple: true
@@ -77,9 +77,9 @@ export default function (in: Input): Output {
 
 
             current.expressions = projected.table
-            current.values = current.values.push(projected.id)[0]
-            current.symbols = current.symbols.push(target)[0]
-            current.borrows = current.borrows.push(true)[0]
+            current.values = current.values.push(projected.id).value
+            current.symbols = current.symbols.push(target).value
+            current.borrows = current.borrows.push(true).value
             current.index += 1
         }
     })

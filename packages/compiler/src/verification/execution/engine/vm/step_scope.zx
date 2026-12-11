@@ -23,8 +23,8 @@ export default function (in: Input): Output {
     const first: u64 = exprs.lhs[row]
     const count: u64 = exprs.rhs[row]
 
-    if (f.stage == 0) {
-        if (count == 0) {
+    if (f.stage.isZero) {
+        if (count.isZero) {
             return {
                 ...vm,
                 stack: vm.stack
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
                         expr_id: exprs.extra[first],
                         depth: f.depth + 1,
                         call_depth: f.call_depth
-                    }))[0]
+                    })).value
             }
         }
 
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
                     expr_id: exprs.extra[first + 1 + count],
                     depth: f.depth + 1,
                     call_depth: f.call_depth
-                }))[0]
+                })).value
         }
     }
 
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
 
     const vm1: Vm = {
         ...vm,
-        evals: vm.evals.pop()[0]
+        evals: vm.evals.pop().value
     }
 
     if (f.stage == 1) {
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
                     _ => unset_binding
                 }
 
-                s.items = s.items.push(elem)[0]
+                s.items = s.items.push(elem).value
                 s.index += 1
             },
             return: s => s.items
@@ -120,7 +120,7 @@ export default function (in: Input): Output {
                         expr_id: exprs.extra[first + 1 + count + next_idx],
                         depth: f.depth + 1,
                         call_depth: f.call_depth
-                    }))[0]
+                    })).value
             }
         }
 
@@ -139,19 +139,19 @@ export default function (in: Input): Output {
                     expr_id: exprs.extra[first],
                     depth: f.depth + 1,
                     call_depth: f.call_depth
-                }))[0]
+                })).value
         }
     }
 
     return {
         ...vm1,
-        stack: vm1.stack.pop()[0],
+        stack: vm1.stack.pop().value,
         evals: vm1.evals.push({
             value: got.value,
             safe: conjoin({
                 left: f.safe_a,
                 right: got.safe
             })
-        })[0]
+        }).value
     }
 }

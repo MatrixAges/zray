@@ -20,7 +20,7 @@ export type Output = Traversal
 export default function (in: Input): Output {
     const { loop_state, state, root, ownership } = in
 
-    if (state.diagnostic.message != "") {
+    if (state.diagnostic.message.isNotEmpty) {
         return {
             state: {
                 ...loop_state,
@@ -72,30 +72,30 @@ export default function (in: Input): Output {
     }
 
     const privates: Complete = {
-        files: loop_state.privates.files.concat(row_privates.files)[0],
+        files: loop_state.privates.files.concat(row_privates.files).value,
         input_types:
-            loop_state.privates.input_types.concat(row_privates.input_types)[0],
+            loop_state.privates.input_types.concat(row_privates.input_types).value,
         output_types:
             loop_state.privates.output_types.concat(
                 row_privates.output_types
-            )[0],
+            ).value,
         ownership:
-            loop_state.privates.ownership.concat(row_privates.ownership)[0],
+            loop_state.privates.ownership.concat(row_privates.ownership).value,
         store_modes:
             loop_state.privates.store_modes.concat(
                 row_privates.store_modes
-            )[0],
+            ).value,
         contracts:
-            loop_state.privates.contracts.concat(row_privates.contracts)[0],
+            loop_state.privates.contracts.concat(row_privates.contracts).value,
         externals:
-            loop_state.privates.externals.concat(row_privates.externals)[0],
+            loop_state.privates.externals.concat(row_privates.externals).value,
         external: loop_state.privates.external,
-        symbols: loop_state.privates.symbols.concat(row_privates.symbols)[0],
+        symbols: loop_state.privates.symbols.concat(row_privates.symbols).value,
         expressions:
-            loop_state.privates.expressions.concat(row_privates.expressions)[0],
-        control: loop_state.privates.control.concat(row_privates.control)[0],
-        roots: loop_state.privates.roots.concat(row_privates.roots)[0],
-        stores: loop_state.privates.stores.concat(row_privates.stores)[0]
+            loop_state.privates.expressions.concat(row_privates.expressions).value,
+        control: loop_state.privates.control.concat(row_privates.control).value,
+        roots: loop_state.privates.roots.concat(row_privates.roots).value,
+        stores: loop_state.privates.stores.concat(row_privates.stores).value
     }
 
     const bindings = loop_state.bindings.push({
@@ -103,10 +103,10 @@ export default function (in: Input): Output {
         id: fn_id,
         input_type: sig.input_type,
         output_type: sig.output_type
-    })[0]
+    }).value
 
-    const tuples = loop_state.tuples.push(sig.params.length > 1)[0]
-    const spans = loop_state.spans.push(sig.name_span)[0]
+    const tuples = loop_state.tuples.push(sig.params.length > 1).value
+    const spans = loop_state.spans.push(sig.name_span).value
     const next_pos = loop_state.pos + 1
 
     return {

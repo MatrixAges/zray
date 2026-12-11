@@ -5,7 +5,7 @@
 
     <Args in={Plan.Input} out={Plan.Plan?} />
 
-    <If on={$in.current_constants.count != 0}>
+    <If on={$in.current_constants.count.isNotZero}>
         <Call
             fn="@/zx/analysis/constants/validation/rows"
             in={{
@@ -67,7 +67,7 @@
         </If>
     </If>
 
-    <If on={$in.current_constants.count != 0}>
+    <If on={$in.current_constants.count.isNotZero}>
         <Task name="previous" out={$ctx.borrowed_values}>
             <Call
                 fn="@/zx/analysis/constants/borrowed_values"

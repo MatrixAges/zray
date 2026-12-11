@@ -17,7 +17,7 @@ export type Output = Input.Omit("types", "functions")
 export default function (in: Input): Output {
     const { name, namespace, id, input_type, output_type } = in
 
-    const missing_port = id == null || input_type == null || output_type == null
+    const missing_port = id.isNull || input_type.isNull || output_type.isNull
 
     if (missing_port) {
         return {

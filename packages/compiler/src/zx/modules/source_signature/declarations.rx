@@ -5,7 +5,7 @@
 
     <Call module="../../analysis/analyzer/declarations" in={$in.declarations} />
 
-    <If on={$ctx.declarations.diagnostic.message == ""}>
+    <If on={$ctx.declarations.diagnostic.message.isEmpty}>
         <Call
             module="../../analysis/analyzer/signature"
             in={{
@@ -14,7 +14,7 @@
             }}
         />
 
-        <If on={$ctx.signature.diagnostic.message == ""}>
+        <If on={$ctx.signature.diagnostic.message.isEmpty}>
             <Call
                 fn="../../analysis/analyzer/exports"
                 in={{
@@ -25,7 +25,7 @@
                 }}
             />
 
-            <If on={$ctx.exports.state.diagnostic.message == ""}>
+            <If on={$ctx.exports.state.diagnostic.message.isEmpty}>
                 <Call
                     fn="../../analysis/constants/borrowed_values"
                     in={$in.constant_rows}
@@ -52,7 +52,7 @@
                             constant_scope: $ctx.analyze.scope,
                             constant_first: $ctx.analyze.first
                         },
-                        type_only: $in.declarations.syntax.body == null,
+                        type_only: $in.declarations.syntax.body.isNull,
                         has_store: $in.declarations.syntax.has_store,
                         diagnostic: $ctx.analyze.diagnostic
                     }}
@@ -71,7 +71,7 @@
                         constant_scope: null,
                         constant_first: 0
                     },
-                    type_only: $in.declarations.syntax.body == null,
+                    type_only: $in.declarations.syntax.body.isNull,
                     has_store: $in.declarations.syntax.has_store,
                     diagnostic: $ctx.exports.state.diagnostic
                 }}
@@ -90,7 +90,7 @@
                             constant_scope: null,
                             constant_first: 0
                         },
-                        type_only: $in.declarations.syntax.body == null,
+                        type_only: $in.declarations.syntax.body.isNull,
                         has_store: $in.declarations.syntax.has_store,
                         diagnostic: $ctx.signature.diagnostic
                     }}

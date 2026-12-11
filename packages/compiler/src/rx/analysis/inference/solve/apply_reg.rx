@@ -4,7 +4,7 @@
 
     <Args in={Ap.ApplyState} out={Ap.ApplyState} />
 
-    <If on={$in.outcome.register != null}>
+    <If on={$in.outcome.register.isNotNull}>
         <Switch on={$in.outcome.register.mode}>
             <Case value={Solve.RegisterMode.Payload}>
                 <Call
@@ -17,7 +17,7 @@
                     }}
                 />
 
-                <If on={$ctx.known.reject == null}>
+                <If on={$ctx.known.reject.isNull}>
                     <Return
                         value={{
                             ...$in,
@@ -25,7 +25,7 @@
                             reply: {
                                 registered: {
                                     id: $ctx.known.value,
-                                    remaining: $ctx.known.remaining ?? 0
+                                    remaining: $ctx.known.remaining.orZero
                                 }
                             }
                         }}
@@ -53,7 +53,7 @@
                     }}
                 />
 
-                <If on={$ctx.known.reject == null}>
+                <If on={$ctx.known.reject.isNull}>
                     <Return
                         value={{
                             ...$in,

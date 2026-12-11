@@ -63,7 +63,7 @@ export default function (in: Input): Output {
         diagnostic
     }, {
         while: current =>
-            current.index < current.values.length && current.diagnostic.message == "",
+            current.index < current.values.length && current.diagnostic.message.isEmpty,
         next: current => {
             const id = current.values[current.index]
             const value = current.source.tree.nodes[id]
@@ -93,7 +93,7 @@ export default function (in: Input): Output {
                         end: value.span.end
                     }
                 } else {
-                    current.names = current.names.push(name)[0]
+                    current.names = current.names.push(name).value
                 }
             }
 

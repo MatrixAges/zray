@@ -4,7 +4,7 @@
 
     <Args in={Prepare.Request} out={Prepare.Result} />
 
-    <If on={$in.constants != null}>
+    <If on={$in.constants.isNotNull}>
         <Call module="@/zx/analysis/constants/validation/pair" in={$in.constants} />
 
         <If on={!$ctx.pair}>
@@ -36,7 +36,7 @@
 
     <Call module="../roots" in={$in.source} />
 
-    <If on={$ctx.roots == null}>
+    <If on={$ctx.roots.isNull}>
         <Return
             value={{
                 status: Planning.Status.Invalid,
@@ -49,7 +49,7 @@
         fn="prepare_request"
         in={[
             $in,
-            $ctx.roots ?? []
+            $ctx.roots.orEmpty
         ]}
     />
 

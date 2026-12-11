@@ -45,7 +45,7 @@ export default function (in: Input): Output {
         end: in.control.opening.end
     }
 
-    if (in.control.count == 0 && !in.control.wildcard) {
+    if (in.control.count.isZero && !in.control.wildcard) {
         return fail({
             state: in,
             span: opening,
@@ -83,7 +83,7 @@ export default function (in: Input): Output {
         count: in.control.count
     }
 
-    const imports = in.imports.push(item)[0]
+    const imports = in.imports.push(item).value
 
     return begin({
         ...in,

@@ -20,7 +20,7 @@ export type Output = u8[]
 export default function (in: Input): Output {
     const default_raw = in.default_end
 
-    if (default_raw == null) {
+    if (default_raw.isNull) {
         return in.source
     }
 
@@ -53,14 +53,14 @@ export default function (in: Input): Output {
 
             state.total_added += edit.replacement.length
             state.total_removed += edit.end - edit.start
-            state.added = state.added.push(state.total_added)[0]
-            state.removed = state.removed.push(state.total_removed)[0]
+            state.added = state.added.push(state.total_added).value
+            state.removed = state.removed.push(state.total_removed).value
             state.index += 1
         },
         return: state => state
     })
 
-    const has_edits = in.edits.length != 0
+    const has_edits = in.edits.isNotEmpty
 
     const spans: Span[] = match {
         has_edits => remapSpans({
@@ -84,8 +84,8 @@ export default function (in: Input): Output {
     }
 
     const nl_idx = bytes.indexOfScalar(in.source, 0, 10)
-    const crlf = nl_idx != null && nl_idx > 0 && in.source[nl_idx - 1] == 13
-    const sep = crlf ? bytes.fromText("\r\n\r\n") : bytes.fromText("\n\n")
+    const crlf = nl_idx.isNotNull && nl_idx.isPositive && in.source[nl_idx - 1] == 13
+    const sep = crlf ? "\r\n\r\n".bytes : "\n\n".bytes
     const empty_u8: u8[] = []
     const empty_chunks: u8[][] = []
     const empty_edits: Edit[] = []
@@ -102,12 +102,12 @@ export default function (in: Input): Output {
                 const span = spans[state.row]
                 const slice = borrowU8Range(in.source, span.start, span.end - span.start)
 
-                state.chunks = state.chunks.push(sep)[0]
-                state.chunks = state.chunks.push(slice)[0]
+                state.chunks = state.chunks.push(sep).value
+                state.chunks = state.chunks.push(slice).value
 
                 const back = loop({
                     pos: span.start,
-                    active: span.start != 0
+                    active: span.start.isNotZero
                 }, {
                     while: cur => cur.active,
                     next: cur => {
@@ -123,7 +123,7 @@ export default function (in: Input): Output {
 
                         if (space) {
                             cur.pos -= 1
-                            cur.active = cur.pos != 0
+                            cur.active = cur.pos.isNotZero
                         } else {
                             cur.active = false
                         }
@@ -171,7 +171,7 @@ export default function (in: Input): Output {
                     start: del_start,
                     end: del_end,
                     replacement: empty_u8
-                })[0]
+                }).value
                 state.prev_end = del_end
             }
 
@@ -184,7 +184,7 @@ export default function (in: Input): Output {
         start: default_end,
         end: default_end,
         replacement: bytes.concatAll(collected.chunks)
-    })[0]
+    }).value
 
     return applyEdits([
         in.source,

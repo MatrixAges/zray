@@ -20,7 +20,7 @@ export type Input = ObjectStepInput
 export default function (in: Input): Output {
     const { request, cursor, outcome } = in
 
-    if (outcome == null) {
+    if (outcome.isNull) {
         return {
             running: true,
             action: Action.Step,
@@ -28,10 +28,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const in_construction = cursor.construction != null
+    const in_construction = cursor.construction.isNotNull
     const objects = request.pending.objects
-    const construction_row = cursor.construction != null ? cursor.construction.first : 0
-    const selection_row = cursor.selection != null ? cursor.selection.row : 0
+    const construction_row = cursor.construction.isNotNull ? cursor.construction.first : 0
+    const selection_row = cursor.selection.isNotNull ? cursor.selection.row : 0
 
     const default_site: SpanSite = {
         source: in_construction ? SpanSource.Construction : SpanSource.Selection,
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
         _ => objects.selection_results[selection_row]
     }
 
-    const row_offset = outcome.row ?? 0
+    const row_offset = outcome.row.orZero
 
     const part_row = match {
         in_construction => objects.part_first[construction_row] + row_offset,
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
     const batch = outcome.expectations
 
     const expectations: FieldExpectations? = match {
-        batch != null => {
+        batch.isNotNull => {
             sources: batch.sources,
             targets: batch.targets,
             site: default_site
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
     const diag = outcome.diagnostic
 
     const reject_site = match {
-        diag != null => spanSite([
+        diag.isNotNull => spanSite([
             diag.spans,
             diag.row
         ]),
@@ -173,7 +173,7 @@ export default function (in: Input): Output {
                 type_construction: false,
                 code: "type_mismatch",
                 message: outcome.message,
-                site: outcome.row != null ? part_site : default_site
+                site: outcome.row.isNotNull ? part_site : default_site
             }
         },
         ObjectAction.RejectField => {
@@ -193,8 +193,11 @@ export default function (in: Input): Output {
             cursor,
             reject: {
                 type_construction: false,
-                code: diag != null && diag.unsupported ? "unsupported" : "type_mismatch",
-                message: diag != null ? diag.message : outcome.message,
+                code: match {
+                    diag.isNotNull && diag.unsupported => "unsupported",
+                    _ => "type_mismatch"
+                },
+                message: diag.isNotNull ? diag.message : outcome.message,
                 site: reject_site
             }
         },

@@ -30,20 +30,20 @@ export default function (in: Input): Output {
             const tag = in.ast.declarations.tags[state.row]
             const slot: u64 = in.ast.declarations.offsets[state.row]
 
-            state.decls = state.decls.push(integers.narrow(state.row))[0]
+            state.decls = state.decls.push(integers.narrow(state.row)).value
 
             if (tag == DeclarationsKind.Constant) {
                 state.shadows = state.shadows.push(
                     in.ast.declarations.constant_name[slot]
-                )[0]
+                ).value
             } else if (tag == DeclarationsKind.Variable) {
                 state.shadows = state.shadows.push(
                     in.ast.declarations.variable_name[slot]
-                )[0]
+                ).value
             } else if (tag == DeclarationsKind.Function) {
                 state.shadows = state.shadows.push(
                     in.ast.declarations.function_name[slot]
-                )[0]
+                ).value
             }
 
             state.row += 1

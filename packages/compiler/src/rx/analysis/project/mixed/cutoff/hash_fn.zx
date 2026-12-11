@@ -23,7 +23,7 @@ export default function (in: Input): Output {
         return bytes.encodeU64Le(index)
     }
 
-    const name = bytes.fromText(functions.files[index])
+    const name = functions.files[index].bytes
 
     const in_h = hashType({
         types,
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
 
     const ext_id = functions.externals[index]
 
-    if (ext_id == null) {
+    if (ext_id.isNull) {
         return crypto.blake3FinalHex(
             crypto.blake3Init(
                 bytes.concatAll([
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
 
     const ext: u64 = ext_id
     const module_id = functions.external_modules[ext]
-    const exp = bytes.fromText(functions.external_exports[ext] ?? "")
+    const exp = functions.external_exports[ext].orEmpty.bytes
 
     return crypto.blake3FinalHex(
         crypto.blake3Init(

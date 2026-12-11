@@ -24,13 +24,13 @@ export default function (in: Input): Output {
         while: state => state.row < fields.count,
         next: state => {
             const row = state.row
-            const path = (memory.readTextColumn(fields.paths, row, false) ?? "")
-            const prefix = (memory.readTextColumn(fields.prefixes, row, false) ?? "")
+            const path = (memory.readTextColumn(fields.paths, row, false).orEmpty)
+            const prefix = (memory.readTextColumn(fields.prefixes, row, false).orEmpty)
 
             state.items = state.items.push({
                 path,
                 prefix
-            })[0]
+            }).value
 
             state.row += 1
         },

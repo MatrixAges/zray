@@ -20,7 +20,7 @@ export default function (in: Input): Output {
         ...target,
         edge: in.edge,
         ports: match {
-            in.route == CallRoute.Compiled && in.compiled != null =>
+            in.route == CallRoute.Compiled && in.compiled.isNotNull =>
                 in.compiled.pick("input_type", "output_type"),
             _ => null
         },

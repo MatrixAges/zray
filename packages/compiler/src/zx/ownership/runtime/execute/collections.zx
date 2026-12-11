@@ -32,7 +32,7 @@ export default function (in: Input): Output {
                 - current.active
                 - and current.complete
                 - and !current.failed
-                - and actions.length != 0
+                - and actions.isNotEmpty
             )
 
             return match {
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
                         uniform(
                             borrowed ? State.Borrowed : State.Owned
                         )
-                    )[0]
+                    ).value
                 current.work = push({
                     work: current.work,
                     frame: {
@@ -116,7 +116,7 @@ export default function (in: Input): Output {
                     })
                 } else {
                     current.value = current.values[current.values.length - 1]
-                    current.values = current.values.pop()[0]
+                    current.values = current.values.pop().value
 
                     if (summary({
                         forest: current.memory.forest,
@@ -165,7 +165,7 @@ export default function (in: Input): Output {
                     op == CollectionKind.MapSet && target_row.kind == Kind.Map =>
                         referenceType({
                             types: current.program.types,
-                            id: frame.index == 0 ? target_row.first : target_row.second
+                            id: frame.index.isZero ? target_row.first : target_row.second
                         }),
                     op == CollectionKind.SetAdd && target_row.kind == Kind.Set =>
                         referenceType({

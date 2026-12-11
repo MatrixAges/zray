@@ -26,8 +26,8 @@ export default function (in: Input): Output {
             const a = readBorrowedRowText(left, offset, nullable)
             const b = readBorrowedRowText(right, offset, nullable)
 
-            if (a == null || b == null) {
-                state.equal = a == null && b == null
+            if (a.isNull || b.isNull) {
+                state.equal = a.isNull && b.isNull
             } else {
                 state.equal = strings.sameStorage(a, b)
             }

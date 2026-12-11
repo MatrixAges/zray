@@ -5,7 +5,14 @@ import { Kind } from "../../unification/model"
 import type { State } from "../../graph/model"
 import type { CollectSpans, Span } from "../../graph/span_model"
 
-export type Input = [State, CollectSpans, u32, u64?, Span, Span]
+export type Input = [
+    State,
+    CollectSpans,
+    u32,
+    u64?,
+    Span,
+    Span
+]
 
 export type Output = {
     state: State,
@@ -14,7 +21,14 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const [state, spans, target, pos, span, index_span] = in
+    const [
+        state,
+        spans,
+        target,
+        pos,
+        span,
+        index_span
+    ] = in
 
     const empty_u32: u32[] = []
 
@@ -39,18 +53,18 @@ export default function (in: Input): Output {
             pending: {
                 ...added.state.pending,
                 indexes: {
-                    targets: prev_idx.targets.push(target)[0],
-                    values: prev_idx.values.push(added.id)[0],
-                    resolved: prev_idx.resolved.push(false)[0],
-                    positions: prev_idx.positions.push(pos)[0]
+                    targets: prev_idx.targets.push(target).value,
+                    values: prev_idx.values.push(added.id).value,
+                    resolved: prev_idx.resolved.push(false).value,
+                    positions: prev_idx.positions.push(pos).value
                 }
             }
         },
         spans: {
             ...spans,
-            nodes: spans.nodes.push(span)[0],
-            indexes: spans.indexes.push(span)[0],
-            index_positions: spans.index_positions.push(index_span)[0]
+            nodes: spans.nodes.push(span).value,
+            indexes: spans.indexes.push(span).value,
+            index_positions: spans.index_positions.push(index_span).value
         },
         id: added.id
     }

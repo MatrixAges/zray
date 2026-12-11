@@ -42,7 +42,7 @@ export default function (in: Input): Output {
     const node = state.pool.nodes[operand.value]
     const text = node.scalar
 
-    if (text == null) {
+    if (text.isNull) {
         return {
             state: {
                 ...state,
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (res.value == null) {
+    if (res.value.isNull) {
         return {
             state: {
                 ...state,

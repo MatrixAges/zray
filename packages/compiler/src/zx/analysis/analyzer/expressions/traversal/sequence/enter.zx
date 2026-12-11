@@ -25,22 +25,22 @@ export default function (in: Input): Output {
             base: in.state.types.context.base,
             delta: in.state.types.delta
         },
-        id: hint ?? 0
+        id: hint.orZero
     })
 
-    const tuple = hint != null && target.kind == Kind.Tuple
+    const tuple = hint.isNotNull && target.kind == Kind.Tuple
 
     const message = match {
         tuple && target.second != node.count =>
             "tuple arity does not match the declared type",
-        hint != null && !tuple && target.kind != Kind.List =>
+        hint.isNotNull && !tuple && target.kind != Kind.List =>
             "a list literal requires a list or tuple type",
-        hint == null && node.count == 0 =>
+        hint.isNull && node.count.isZero =>
             "an empty list requires a declared element type",
         _ => "",
     }
 
-    if (message != "") {
+    if (message.isNotEmpty) {
         return {
             ...in,
             state: {
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
     const frame: Sequence = {
         node: in.node,
         tuple: tuple ? hint : null,
-        element: hint != null && !tuple ? target.first : null,
+        element: hint.isNotNull && !tuple ? target.first : null,
         items: items({
             extra_data: in.source.tree.extra_data,
             head: node.head,
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
         ...in,
         frames: {
             ...in.frames,
-            sequences: in.frames.sequences.push(frame)[0]
+            sequences: in.frames.sequences.push(frame).value
         }
     })
 }

@@ -29,7 +29,7 @@ export default function (in: Input): Output {
     }, {
         while: it => it.index < scalars,
         next: it => {
-            it.items = it.items.push(integers.narrow(it.index))[0]
+            it.items = it.items.push(integers.narrow(it.index)).value
             it.index += 1
         },
         return: it => it.items
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
     }, {
         while: it => it.index < ext_types.length,
         next: it => {
-            it.items = it.items.push(ext_types[it.index])[0]
+            it.items = it.items.push(ext_types[it.index]).value
             it.index += 1
         },
         return: it => it.items
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
     }, {
         while: it => it.index < type_end,
         next: it => {
-            it.items = it.items.push(integers.narrow(it.index))[0]
+            it.items = it.items.push(integers.narrow(it.index)).value
             it.index += 1
         },
         return: it => it.items
@@ -84,11 +84,11 @@ export default function (in: Input): Output {
                 next: inner => {
                     const r: u64 = inner.row
 
-                    inner.ids = inner.ids.push(mapped)[0]
-                    inner.kinds = inner.kinds.push(source.kinds[r])[0]
-                    inner.owners = inner.owners.push(source.owners[r])[0]
-                    inner.members = inner.members.push(source.members[r])[0]
-                    inner.names = inner.names.push(source.names[r])[0]
+                    inner.ids = inner.ids.push(mapped).value
+                    inner.kinds = inner.kinds.push(source.kinds[r]).value
+                    inner.owners = inner.owners.push(source.owners[r]).value
+                    inner.members = inner.members.push(source.members[r]).value
+                    inner.names = inner.names.push(source.names[r]).value
                     inner.row = origin_index.next[r]
                 },
                 return: inner => ({

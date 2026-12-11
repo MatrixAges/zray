@@ -11,7 +11,7 @@ export default function (in: Input): Output {
     const { state, result } = in
     const { index } = state
 
-    if (result.diagnostic != null) {
+    if (result.diagnostic.isNotNull) {
         return {
             ...state,
             failure: {
@@ -22,12 +22,12 @@ export default function (in: Input): Output {
     }
 
     const editions = match {
-        result.origins.length == 0 => state.editions,
+        result.origins.isEmpty => state.editions,
         _ => state.editions.push({
             index,
             source: result.source,
             origins: result.origins
-        })[0]
+        }).value
     }
 
     return {

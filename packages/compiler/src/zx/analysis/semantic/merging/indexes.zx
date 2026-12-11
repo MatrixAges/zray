@@ -34,8 +34,8 @@ export default function (in: Input): Output {
     const large_merge = count >= 16 && count * 16 >= base_count
 
     const base: TypeHashIndex? = match {
-        cached != null && cached.hashes.length == base_count => cached,
-        base_count >= 64 && (cached != null || large_merge) => prepare([
+        cached.isNotNull && cached.hashes.length == base_count => cached,
+        base_count >= 64 && (cached.isNotNull || large_merge) => prepare([
             request.base,
             cached ?? empty({})
         ]),

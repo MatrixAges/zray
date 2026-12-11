@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import memory from "memory"
 
 import templateMessage from "./template_message"
@@ -19,14 +18,14 @@ export default function (in: Input): Output {
     const { state, span, path, template } = in
     const { content, diagnostic } = template
 
-    if (diagnostic != null) {
+    if (diagnostic.isNotNull) {
         const start = diagnostic.start
 
         const message = match {
             template.located => templateMessage({
                 path,
                 content,
-                offset: start == 0 ? 0 : start - 1,
+                offset: start.isZero ? 0 : start - 1,
                 message: diagnostic.message
             }),
             _ => diagnostic.message
@@ -52,12 +51,12 @@ export default function (in: Input): Output {
 
     const start = state.expanded_end + prefix.length + 1
     const end = start + content.length
-    const delimiter = bytes.fromText("`")
+    const delimiter = "`".bytes
 
-    const before = state.segments.push(prefix)[0]
-    const opened = before.push(delimiter)[0]
-    const body = opened.push(content)[0]
-    const segments = body.push(delimiter)[0]
+    const before = state.segments.push(prefix).value
+    const opened = before.push(delimiter).value
+    const body = opened.push(content).value
+    const segments = body.push(delimiter).value
 
     return {
         ...state,
@@ -73,6 +72,6 @@ export default function (in: Input): Output {
             reference: span,
             path,
             source: content
-        })[0]
+        }).value
     }
 }

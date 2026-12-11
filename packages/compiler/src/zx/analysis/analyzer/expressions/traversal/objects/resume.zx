@@ -28,7 +28,7 @@ export default function (in: Input): Output {
             span: in.source.tree.nodes[field.value].span
         })
 
-        if (spreaded.state.diagnostic.message != "") {
+        if (spreaded.state.diagnostic.message.isNotEmpty) {
             return {
                 ...in,
                 state: spreaded.state
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
             ...frame,
             index: frame.index + 1,
             entries: spreaded.entries,
-            evaluation: frame.evaluation.push(in.value)[0]
+            evaluation: frame.evaluation.push(in.value).value
         })
 
         return next({
@@ -59,10 +59,10 @@ export default function (in: Input): Output {
     })
 
     const is_dotted = bytes.indexOfScalar(
-        bytes.fromText(name.text),
+        name.text.bytes,
         0,
         ascii_dot
-    ) != null
+    ).isNotNull
 
     const result = match {
         is_dotted => updateNested({
@@ -83,7 +83,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (result.state.diagnostic.message != "") {
+    if (result.state.diagnostic.message.isNotEmpty) {
         return {
             ...in,
             state: result.state
@@ -94,7 +94,7 @@ export default function (in: Input): Output {
         ...frame,
         index: frame.index + 1,
         entries: result.entries,
-        evaluation: frame.evaluation.push(in.value)[0]
+        evaluation: frame.evaluation.push(in.value).value
     })
 
     return next({

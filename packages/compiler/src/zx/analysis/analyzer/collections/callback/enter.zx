@@ -34,7 +34,7 @@ export default function (in: Input): Output {
         _ => "",
     }
 
-    if (message != "") {
+    if (message.isNotEmpty) {
         return {
             state: {
                 ...in.state,
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
     }, {
         while: current =>
             current.index < node.count &&
-            current.state.diagnostic.message == "",
+            current.state.diagnostic.message.isEmpty,
         next: current => {
             const name = readName({
                 source: current.source,
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
             current.state.local = binding.local
             current.state.diagnostic = binding.diagnostic
 
-            if (binding.diagnostic.message == "") {
+            if (binding.diagnostic.message.isEmpty) {
                 const ownership = match {
                     contains({
                         tables: {
@@ -100,7 +100,7 @@ export default function (in: Input): Output {
 
                 current.state.local.symbols.ownership =
                     current.state.local.symbols.ownership.with(binding.id, ownership)
-                current.parameters = current.parameters.push(binding.id)[0]
+                current.parameters = current.parameters.push(binding.id).value
             }
 
             current.index += 1

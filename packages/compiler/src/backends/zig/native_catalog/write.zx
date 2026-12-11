@@ -16,10 +16,10 @@ export default function (in: Input): Output {
             const imported = in.import_names[state.row]
             const identity = in.identities[state.row]
 
-            state.parts = state.parts.push(specifier)[0].push(imported)[0]
+            state.parts = state.parts.push(specifier).value.push(imported).value
 
-            if (identity != null) {
-                state.parts = state.parts.push(identity)[0]
+            if (identity.isNotNull) {
+                state.parts = state.parts.push(identity).value
             }
 
             state.row += 1
@@ -51,21 +51,21 @@ export default function (in: Input): Output {
             const specifier = encoding.sliceBytes(owned, state.offset, specifier_end)
             const imported = encoding.sliceBytes(owned, specifier_end, import_end)
 
-            state.specifiers = state.specifiers.push(specifier)[0]
-            state.import_names = state.import_names.push(imported)[0]
-            state.type_ids = state.type_ids.push([])[0]
-            state.type_names = state.type_names.push([])[0]
+            state.specifiers = state.specifiers.push(specifier).value
+            state.import_names = state.import_names.push(imported).value
+            state.type_ids = state.type_ids.push([]).value
+            state.type_names = state.type_names.push([]).value
 
             const identity = in.identities[state.row]
 
-            if (identity == null) {
-                state.identities = state.identities.push(null)[0]
+            if (identity.isNull) {
+                state.identities = state.identities.push(null).value
                 state.offset = import_end
             } else {
                 const identity_end = import_end + identity.length
                 const wrapper = encoding.sliceBytes(owned, import_end, identity_end)
 
-                state.identities = state.identities.push(wrapper)[0]
+                state.identities = state.identities.push(wrapper).value
                 state.offset = identity_end
             }
 

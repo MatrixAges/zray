@@ -54,7 +54,7 @@ export default function (in: Input): Output {
         _ => ""
     }
 
-    if (message != "") {
+    if (message.isNotEmpty) {
         return {
             ...in,
             state: {
@@ -134,7 +134,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const valid_text_2 = name.text == method_sort && node.count != 0
+    const valid_text_2 = name.text == method_sort && node.count.isNotZero
 
     const condition_2 = (
         - name.text == method_map
@@ -183,9 +183,9 @@ export default function (in: Input): Output {
                 ...in,
                 frames: {
                     ...in.frames,
-                    methods: in.frames.methods.pop()[0],
+                    methods: in.frames.methods.pop().value,
                     indices: match {
-                        hint.projection == null => in.frames.indices,
+                        hint.projection.isNull => in.frames.indices,
                         _ =>
                             in.frames.indices.with(in.frames.indices.length - 1, {
                                 ...in.frames.indices[in.frames.indices.length - 1],
@@ -213,7 +213,7 @@ export default function (in: Input): Output {
         element: list == type_id_string ? type_id_u8 : target.first
     })
 
-    if (planned.message != "") {
+    if (planned.message.isNotEmpty) {
         return {
             ...in,
             state: {
@@ -250,8 +250,8 @@ export default function (in: Input): Output {
         ...in,
         frames: {
             ...in.frames,
-            methods: in.frames.methods.pop()[0],
-            lists: in.frames.lists.push(call)[0]
+            methods: in.frames.methods.pop().value,
+            lists: in.frames.lists.push(call).value
         }
     })
 }

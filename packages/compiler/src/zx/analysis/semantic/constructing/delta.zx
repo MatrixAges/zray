@@ -25,32 +25,32 @@ export default function (in: Input): Output {
     })
 
     return {
-        kinds: in.delta.kinds.push(row.kind)[0],
-        first: in.delta.first.push(row.first)[0],
-        second: in.delta.second.push(row.second)[0],
-        labels: in.delta.labels.push(in.candidate.label)[0],
+        kinds: in.delta.kinds.push(row.kind).value,
+        first: in.delta.first.push(row.first).value,
+        second: in.delta.second.push(row.second).value,
+        labels: in.delta.labels.push(in.candidate.label).value,
         children:
             match {
                 in.candidate.kind ==
                     Kind.Tuple => in.delta.children.concat(
                         in.candidate.children
-                    )[0],
+                    ).value,
                 _ => in.delta.children
             },
         field_types:
             match {
                 fields => in.delta.field_types.concat(
                     in.candidate.fields.types
-                )[0],
+                ).value,
                 _ => in.delta.field_types
             },
         field_names:
             match {
                 fields => in.delta.field_names.concat(
                     in.candidate.fields.names
-                )[0],
+                ).value,
                 _ => in.delta.field_names
             },
-        names: named ? in.delta.names.concat(in.candidate.names)[0] : in.delta.names
+        names: named ? in.delta.names.concat(in.candidate.names).value : in.delta.names
     }
 }

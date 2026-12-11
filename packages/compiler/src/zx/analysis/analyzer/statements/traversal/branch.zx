@@ -64,7 +64,7 @@ export default function (in: Input): Output {
             },
             blocks,
             branches: branches,
-            actions: body.actions.push(Action.Yes)[0],
+            actions: body.actions.push(Action.Yes).value,
             phase: Phase.Next
         }
     }
@@ -97,9 +97,9 @@ export default function (in: Input): Output {
             yes: body.value
         })
 
-        const actions = body.actions.push(Action.No)[0]
+        const actions = body.actions.push(Action.No).value
 
-        if (statement.third == 0) {
+        if (statement.third.isZero) {
             const result = empty({
                 blocks: body.blocks,
                 local
@@ -189,7 +189,7 @@ export default function (in: Input): Output {
             ...body.blocks,
             pending: pending
         },
-        branches: body.branches.pop()[0],
+        branches: body.branches.pop().value,
         phase: Phase.Next
     }
 }

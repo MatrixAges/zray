@@ -40,7 +40,7 @@ export default function (in: Input): Output {
             })
 
             current.state = value.state
-            current.frame.values = current.frame.values.push(value.value)[0]
+            current.frame.values = current.frame.values.push(value.value).value
             current.frame.index += 1
         }
     })
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
             phase: Phase.Complete,
             frames: {
                 ...in.frames,
-                templates: in.frames.templates.pop()[0]
+                templates: in.frames.templates.pop().value
             }
         }
     }
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
         phase: Phase.Evaluate,
         frames: {
             ...in.frames,
-            actions: in.frames.actions.push(Action.Template)[0],
+            actions: in.frames.actions.push(Action.Template).value,
             templates: in.frames.templates.with(position, text.frame)
         }
     }

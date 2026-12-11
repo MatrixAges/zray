@@ -29,7 +29,7 @@ export default function (in: Input): Output {
         const condition = (
             - activity.declared[in.symbol]
             - or type_id != in.type_id
-            - or type_id == 0
+            - or type_id.isZero
         )
 
         if (condition) {
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (in.mode == Declaration.Scope && type_id == 0) {
+        if (in.mode == Declaration.Scope && type_id.isZero) {
             return {
                 state: in.state,
                 valid: false

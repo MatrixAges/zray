@@ -32,17 +32,17 @@ export default function (in: Input): Output {
                 state.type_parts = state.type_parts.push(typeKey({
                     prefix,
                     id: stores.types[state.index]
-                }))[0]
+                })).value
 
                 state.index += 1
             }
         }
     )
 
-    const store_types = bytes.join(bytes.fromText(""), type_parts)
+    const store_types = bytes.join("".bytes, type_parts)
 
     return bytes.join(
-        bytes.fromText(""),
+        "".bytes,
         [
             strings(stores.handles),
             strings(stores.paths),

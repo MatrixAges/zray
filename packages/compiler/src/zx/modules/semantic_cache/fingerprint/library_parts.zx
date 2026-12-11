@@ -58,7 +58,7 @@ export default function (in: Input): Output {
     const root_val = unit.body.root
 
     const root_meta: u8[] = match {
-        root_val == null => [zero],
+        root_val.isNull => [zero],
         _ => bytes.concatAll([
             [one],
             bytes.encodeU32Le(root_val)
@@ -137,7 +137,7 @@ export default function (in: Input): Output {
     const const_src = program.constant_exports
 
     const exp_consts = match {
-        const_src == null => empty_consts,
+        const_src.isNull => empty_consts,
         _ => ownedConstants({
             source: const_src,
             types: identity,
@@ -165,7 +165,7 @@ export default function (in: Input): Output {
 
     const empty_parts: u8[][] = []
 
-    const with_meta = empty_parts.push(bytes.concatAll(c11.meta))[0]
+    const with_meta = empty_parts.push(bytes.concatAll(c11.meta)).value
 
     const with_strings = loop({
         index: 0,
@@ -173,11 +173,11 @@ export default function (in: Input): Output {
     }, {
         while: s => s.index < c11.strings.length,
         next: s => {
-            const raw = bytes.fromText(c11.strings[s.index])
+            const raw = c11.strings[s.index].bytes
 
             s.parts = s.parts
-                .push(bytes.encodeU64Le(raw.length))[0]
-                .push(raw)[0]
+                .push(bytes.encodeU64Le(raw.length)).value
+                .push(raw).value
             s.index += 1
         },
         return: s => s.parts
@@ -192,8 +192,8 @@ export default function (in: Input): Output {
             const col = c11.cols[s.index]
 
             s.parts = s.parts
-                .push(bytes.encodeU64Le(col.length))[0]
-                .push(col)[0]
+                .push(bytes.encodeU64Le(col.length)).value
+                .push(col).value
             s.index += 1
         },
         return: s => s.parts

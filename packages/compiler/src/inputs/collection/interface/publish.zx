@@ -31,7 +31,7 @@ export default function (in: Input): Output {
         while: state => state.row < in.declarations.length,
         next: state => {
             const declaration = in.declarations[state.row]
-            const needle = bytes.fromText(declaration.path)
+            const needle = declaration.path.bytes
             const position = loop({
                 first: 0,
                 last: in.sources.length
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
                 while: state => state.first < state.last,
                 next: state => {
                     const middle = state.first + (state.last - state.first) / 2
-                    const previous = bytes.fromText(in.sources[middle].path)
+                    const previous = in.sources[middle].path.bytes
 
                     if (bytes.lessThan(previous, needle)) {
                         state.first = middle + 1
@@ -60,14 +60,14 @@ export default function (in: Input): Output {
             state.rows = state.rows.push({
                 declaration,
                 source
-            })[0]
+            }).value
 
-            if (source == null) {
+            if (source.isNull) {
                 state.files = state.files.push({
                     path: declaration.path,
                     relative: declaration.path,
                     retain: true
-                })[0]
+                }).value
             }
 
             state.row += 1

@@ -16,7 +16,7 @@ export type Output = ConstructionOutput
 export default function (in: Input): Output {
     const issue = validate(in)
 
-    if (issue.message != "") {
+    if (issue.message.isNotEmpty) {
         return {
             delta: in.tables.delta,
             delta_index: in.delta_index,
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
     const normalized = normalize(in.candidate)
 
     const key = match {
-        in.base_index == null && in.delta_index == null => 0,
+        in.base_index.isNull && in.delta_index.isNull => 0,
         _ => hash(entry(normalized))
     }
 
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
 
     return {
         delta_index: match {
-            index == null => null,
+            index.isNull => null,
             _ => insert([
                 index,
                 key

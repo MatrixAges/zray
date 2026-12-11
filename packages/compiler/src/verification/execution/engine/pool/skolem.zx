@@ -51,7 +51,7 @@ export default function (in: Input): Output {
         ],
         results: empty_u32
     }, {
-        while: s => !s.st.failed && s.stack.length > 0,
+        while: s => !s.st.failed && s.stack.isNotEmpty,
         next: s => {
             const top = s.stack.length - 1
             const f = s.stack[top]
@@ -61,21 +61,21 @@ export default function (in: Input): Output {
                 const k = types.kinds[row]
                 const is_agg = k == 1 || k == 4 || k == 9
 
-                if (k == 0) {
-                    s.stack = s.stack.pop()[0]
+                if (k.isZero) {
+                    s.stack = s.stack.pop().value
 
-                    if (types.first[row] == 0) {
+                    if (types.first[row].isZero) {
                         const res = pushUnit(s.st.pool)
 
                         s.st = {
                             ...s.st,
                             pool: res.pool
                         }
-                        s.results = s.results.push(res.id)[0]
+                        s.results = s.results.push(res.id).value
                     } else {
                         const w = scalarWidth(types.first[row])
 
-                        if (w == null) {
+                        if (w.isNull) {
                             s.st = {
                                 ...s.st,
                                 failed: true,
@@ -90,11 +90,11 @@ export default function (in: Input): Output {
                             })
 
                             s.st = res.state
-                            s.results = s.results.push(res.id)[0]
+                            s.results = s.results.push(res.id).value
                         }
                     }
                 } else if (k == 7) {
-                    s.stack = s.stack.pop()[0]
+                    s.stack = s.stack.pop().value
                     const members: u64 = types.second[row]
                     const res = emitLeaf({
                         state: s.st,
@@ -103,7 +103,7 @@ export default function (in: Input): Output {
                     })
 
                     s.st = res.state
-                    s.results = s.results.push(res.id)[0]
+                    s.results = s.results.push(res.id).value
                 } else if (k == 2) {
                     const tag = emitLeaf({
                         state: s.st,
@@ -125,7 +125,7 @@ export default function (in: Input): Output {
                     s.stack = s.stack.push({
                         ...base_frame,
                         tid: types.first[row]
-                    })[0]
+                    }).value
                 } else if (is_agg) {
                     const n: u64 = types.second[row]
                     const base: u64 = types.first[row]
@@ -150,8 +150,8 @@ export default function (in: Input): Output {
                         _ => empty_u32
                     }
 
-                    if (n == 0) {
-                        s.stack = s.stack.pop()[0]
+                    if (n.isZero) {
+                        s.stack = s.stack.pop().value
                         const res = pushAggregate({
                             pool: s.st.pool,
                             items: init_elems
@@ -161,7 +161,7 @@ export default function (in: Input): Output {
                             ...s.st,
                             pool: res.pool
                         }
-                        s.results = s.results.push(res.id)[0]
+                        s.results = s.results.push(res.id).value
                     } else {
                         const child_tid =
                             k == 4 ? types.children[base] : types.field_types[base]
@@ -178,7 +178,7 @@ export default function (in: Input): Output {
                         s.stack = s.stack.push({
                             ...base_frame,
                             tid: child_tid
-                        })[0]
+                        }).value
                     }
                 } else {
                     s.st = {
@@ -191,8 +191,8 @@ export default function (in: Input): Output {
             } else {
                 const elem = s.results[s.results.length - 1]
 
-                s.results = s.results.pop()[0]
-                const elems = f.elems.push(elem)[0]
+                s.results = s.results.pop().value
+                const elems = f.elems.push(elem).value
 
                 if (f.next < f.count) {
                     const child_tid = match f.kind {
@@ -208,9 +208,9 @@ export default function (in: Input): Output {
                     s.stack = s.stack.push({
                         ...base_frame,
                         tid: child_tid
-                    })[0]
+                    }).value
                 } else {
-                    s.stack = s.stack.pop()[0]
+                    s.stack = s.stack.pop().value
                     const res = pushAggregate({
                         pool: s.st.pool,
                         items: elems
@@ -220,13 +220,13 @@ export default function (in: Input): Output {
                         ...s.st,
                         pool: res.pool
                     }
-                    s.results = s.results.push(res.id)[0]
+                    s.results = s.results.push(res.id).value
                 }
             }
         },
         return: s => ({
             state: s.st,
-            id: s.results.length > 0 ? s.results[0] : 0
+            id: s.results.isNotEmpty ? s.results[0] : 0
         })
     })
 }

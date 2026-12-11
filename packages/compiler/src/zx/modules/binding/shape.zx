@@ -5,11 +5,11 @@ export type Input = PortShape
 export type Output = bool
 
 export default function (in: Input): Output {
-    const id = in.id != null
-    const input = in.input_type != null
-    const output = in.output_type != null
+    const id = in.id.isNotNull
+    const input = in.input_type.isNotNull
+    const output = in.output_type.isNotNull
 
-    if (in.intrinsic == null) {
+    if (in.intrinsic.isNull) {
         return id && input && output
     }
 

@@ -50,8 +50,8 @@ export default function (in: Input): Output {
                     const child: u64 = match kind {
                         StatementKind.Branch =>
                             match {
-                                current.edge ==
-                                    0 => current.control.branch_yes[payload],
+                                current.edge.isZero =>
+                                    current.control.branch_yes[payload],
                                 _ => current.control.branch_no[payload]
                             },
                         _ =>

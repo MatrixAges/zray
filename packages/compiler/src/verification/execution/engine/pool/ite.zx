@@ -65,7 +65,7 @@ export default function (in: Input): Output {
         stack: init_stack,
         results: empty_u32
     }, {
-        while: s => s.stack.length > 0,
+        while: s => s.stack.isNotEmpty,
         next: s => {
             const top = s.stack.length - 1
             const f = s.stack[top]
@@ -74,12 +74,12 @@ export default function (in: Input): Output {
                 const yn = s.pool.nodes[f.yes]
                 const nn = s.pool.nodes[f.no]
 
-                if (yn.scalar != null) {
-                    s.stack = s.stack.pop()[0]
-                    const ns = nn.scalar ?? ""
+                if (yn.scalar.isNotNull) {
+                    s.stack = s.stack.pop().value
+                    const ns = nn.scalar.orEmpty
 
                     if (yn.scalar == ns) {
-                        s.results = s.results.push(f.yes)[0]
+                        s.results = s.results.push(f.yes).value
                     } else {
                         const term = strings.join("", [
                             "(ite ",
@@ -96,11 +96,11 @@ export default function (in: Input): Output {
                         })
 
                         s.pool = res.pool
-                        s.results = s.results.push(res.id)[0]
+                        s.results = s.results.push(res.id).value
                     }
-                } else if (yn.count == 0) {
-                    s.stack = s.stack.pop()[0]
-                    s.results = s.results.push(f.yes)[0]
+                } else if (yn.count.isZero) {
+                    s.stack = s.stack.pop().value
+                    s.results = s.results.push(f.yes).value
                 } else {
                     s.stack[top] = {
                         ...f,
@@ -119,13 +119,13 @@ export default function (in: Input): Output {
                         count: 0,
                         next: 0,
                         elems: empty_u32
-                    })[0]
+                    }).value
                 }
             } else {
                 const elem = s.results[s.results.length - 1]
 
-                s.results = s.results.pop()[0]
-                const elems = f.elems.push(elem)[0]
+                s.results = s.results.pop().value
+                const elems = f.elems.push(elem).value
 
                 if (f.next < f.count) {
                     s.stack[top] = {
@@ -142,16 +142,16 @@ export default function (in: Input): Output {
                         count: 0,
                         next: 0,
                         elems: empty_u32
-                    })[0]
+                    }).value
                 } else {
-                    s.stack = s.stack.pop()[0]
+                    s.stack = s.stack.pop().value
                     const res = pushAggregate({
                         pool: s.pool,
                         items: elems
                     })
 
                     s.pool = res.pool
-                    s.results = s.results.push(res.id)[0]
+                    s.results = s.results.push(res.id).value
                 }
             }
         },

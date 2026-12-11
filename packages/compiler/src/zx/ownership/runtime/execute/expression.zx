@@ -34,7 +34,7 @@ export default function (in: Input): Output {
                 - current.active
                 - and current.complete
                 - and !current.failed
-                - and actions.length != 0
+                - and actions.isNotEmpty
             )
 
             return match {
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
 
                 if (located.found) {
                     const moving = match {
-                        current.memory.memo[frame.subject] != 0 ||
+                        current.memory.memo[frame.subject].isNotZero ||
                             kind == ExpressionKind.Reference => frame.moving,
                         _ => container && frame.moving
                     }
@@ -117,7 +117,7 @@ export default function (in: Input): Output {
                         })
                     }
 
-                    if (current.memory.memo[frame.subject] == 0 && !container) {
+                    if (current.memory.memo[frame.subject].isZero && !container) {
                         current.value = uniform(State.Copy)
                     }
                 } else {

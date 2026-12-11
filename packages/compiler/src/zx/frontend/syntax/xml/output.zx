@@ -36,7 +36,7 @@ export default function (in: Input): Output {
             name: "out"
         })
 
-        if (out == null) {
+        if (out.isNull) {
             return null
         }
 
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
             name: "name"
         })
 
-        if (raw == null) {
+        if (raw.isNull) {
             return null
         }
 
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
     }
 
     const target = match {
-        name == "Loop" && first != 0 => tree.nodes[first - 1],
+        name == "Loop" && first.isNotZero => tree.nodes[first - 1],
         _ => node
     }
 
@@ -77,7 +77,7 @@ export default function (in: Input): Output {
     })
 
     const path = match {
-        target_fn != null => target_fn,
+        target_fn.isNotNull => target_fn,
         _ => attribute({
             source,
             node: target,
@@ -86,23 +86,23 @@ export default function (in: Input): Output {
         })
     }
 
-    if (path == null) {
+    if (path.isNull) {
         return null
     }
 
-    const path_bytes = bytes.fromText(path)
+    const path_bytes = path.bytes
     const slash = bytes.lastIndexOfScalar(path_bytes, ascii_slash)
     const backslash = bytes.lastIndexOfScalar(path_bytes, ascii_backslash)
-    const from_slash: u64 = slash == null ? 0 : slash + 1
-    const from_backslash: u64 = backslash == null ? 0 : backslash + 1
+    const from_slash: u64 = slash.isNull ? 0 : slash + 1
+    const from_backslash: u64 = backslash.isNull ? 0 : backslash + 1
     const start = from_slash > from_backslash ? from_slash : from_backslash
 
     const basename = encoding.sliceBytes(path, start, path_bytes.length)
-    const basename_bytes = bytes.fromText(basename)
+    const basename_bytes = basename.bytes
     const dot = bytes.lastIndexOfScalar(basename_bytes, ascii_dot)
 
     const suffix = match {
-        dot == null => "",
+        dot.isNull => "",
         _ => encoding.sliceBytes(basename, dot, basename.length)
     }
 
@@ -114,8 +114,8 @@ export default function (in: Input): Output {
     }
 
     const stem = encoding.sliceBytes(basename, 0, basename.length - width)
-    const part = target_fn == null ? null : member(stem)
-    const output_name = encoding.sliceBytes(stem, part ?? 0, stem.length)
+    const part = target_fn.isNull ? null : member(stem)
+    const output_name = encoding.sliceBytes(stem, part.orZero, stem.length)
 
     return match validName(output_name) {
         true => {

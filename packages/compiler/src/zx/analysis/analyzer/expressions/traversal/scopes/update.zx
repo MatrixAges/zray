@@ -35,7 +35,7 @@ export default function (in: Input): Output {
             read_value: statement.operator != Operator.None
         })
 
-        if (prepared.state.diagnostic.message != "") {
+        if (prepared.state.diagnostic.message.isNotEmpty) {
             return {
                 ...work,
                 state: prepared.state,
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
             frames: {
                 ...work.frames,
                 updates: updates,
-                actions: work.frames.actions.push(Action.StateValue)[0]
+                actions: work.frames.actions.push(Action.StateValue).value
             }
         }
     }
@@ -139,7 +139,7 @@ export default function (in: Input): Output {
         phase: Phase.ScopeNext,
         frames: {
             ...work.frames,
-            updates: work.frames.updates.pop()[0]
+            updates: work.frames.updates.pop().value
         }
     }
 }

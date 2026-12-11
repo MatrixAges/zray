@@ -41,7 +41,7 @@ export default function (in: Input): Output {
         deferred,
         conflict_row
     }, {
-        while: state => state.conflict_row == null && state.row < incoming.names.length,
+        while: state => state.conflict_row.isNull && state.row < incoming.names.length,
         next: state => {
             const row = state.row
             const right = incoming.values[row]
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
                     row,
                     left: pair.left,
                     right
-                })[0]
+                }).value
                 state.next = pair.next
             }
         },

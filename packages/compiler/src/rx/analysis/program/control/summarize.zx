@@ -14,7 +14,7 @@ export default function (in: Input): Output {
     return loop({
         unit: 0,
         rows,
-        capture_count: in.capture == null ? 0 : in.capture.types.length
+        capture_count: in.capture.isNull ? 0 : in.capture.types.length
     }, {
         while: state => state.unit < count,
         next: state => {
@@ -24,7 +24,7 @@ export default function (in: Input): Output {
                 unit: state.unit
             })
 
-            state.rows = state.rows.push(row)[0]
+            state.rows = state.rows.push(row).value
             state.unit += 1
         },
         return: state => state.omit("unit")

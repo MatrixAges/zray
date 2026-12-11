@@ -14,10 +14,10 @@ export type Output = {
 export default function (in: Input): Output {
     const single = in.single ? floats.parse32(in.bytes) : null
 
-    const widened: f64? = single != null ? floats.widen(single) : null
+    const widened: f64? = single.isNotNull ? single.toF64 : null
     const value = in.single ? widened : floats.parse64(in.bytes)
 
-    if (value == null) {
+    if (value.isNull) {
         return {
             value: 0,
             message: "invalid floating-point literal"
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
     return {
         value: signed,
         message: match {
-            floats.isFinite(signed) => "",
+            signed.isFinite => "",
             _ => "floating-point literal is outside the target range"
         }
     }

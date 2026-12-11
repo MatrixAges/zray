@@ -29,9 +29,9 @@ export default function (in: Input): Output {
     }
 
     return loop(first, {
-        while: state => state.count < count && state.message == null,
+        while: state => state.count < count && state.message.isNull,
         next: state => {
-            if (invalid_name != null && invalid_name == state.count) {
+            if (invalid_name.isNotNull && invalid_name == state.count) {
                 state.message = invalid_export_name
             } else if (!compiled[memory.readColumnIndex(
                 roots,

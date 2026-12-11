@@ -20,13 +20,15 @@ export default function (in: Input): Output {
     return {
         frame: in.stack.state_first.length,
         stack: {
-            facts: states ? in.stack.facts.concat(in.memory.facts)[0] : in.stack.facts,
-            state_first: in.stack.state_first.push(in.stack.facts.length)[0],
+            facts: states ? in.stack.facts.concat(in.memory.facts).value : in.stack.facts,
+            state_first: in.stack.state_first.push(in.stack.facts.length).value,
             state_count:
                 in.stack.state_count.push(
                     states ? in.memory.facts.length : 0
-                )[0],
-            memo_first: in.stack.memo_first.push(in.memory.memo_history.length)[0]
+                ).value,
+            memo_first: in.stack.memo_first.push(
+                in.memory.memo_history.length
+            ).value
         }
     }
 }

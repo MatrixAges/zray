@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     const pat = in.source.tree.nodes[arm.condition]
     const resolved = unionPattern(in)
 
-    if (resolved.diagnostic.message != "") {
+    if (resolved.diagnostic.message.isNotEmpty) {
         return {
             ...in,
             state: {
@@ -55,8 +55,8 @@ export default function (in: Input): Output {
         const updated = {
             ...frame,
             active_floor,
-            variants: frame.variants.push(variant_id)[0],
-            symbols: frame.symbols.push(null)[0]
+            variants: frame.variants.push(variant_id).value,
+            symbols: frame.symbols.push(null).value
         }
 
         return {
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
             phase: Phase.Evaluate,
             frames: {
                 ...in.frames,
-                actions: in.frames.actions.push(Action.MatchResult)[0],
+                actions: in.frames.actions.push(Action.MatchResult).value,
                 selections: in.frames.selections.with(position, updated)
             }
         }
@@ -138,8 +138,8 @@ export default function (in: Input): Output {
             ...frame,
             active_floor,
             arm_symbol: none_sym,
-            variants: frame.variants.push(variant_id)[0],
-            symbols: frame.symbols.push(null)[0]
+            variants: frame.variants.push(variant_id).value,
+            symbols: frame.symbols.push(null).value
         }
 
         return {
@@ -149,7 +149,7 @@ export default function (in: Input): Output {
             phase: Phase.Evaluate,
             frames: {
                 ...in.frames,
-                actions: in.frames.actions.push(Action.MatchResult)[0],
+                actions: in.frames.actions.push(Action.MatchResult).value,
                 selections: in.frames.selections.with(position, updated)
             }
         }
@@ -162,7 +162,7 @@ export default function (in: Input): Output {
         scope_start: in.state.local.scope_floor
     })
 
-    if (added.diagnostic.message != "") {
+    if (added.diagnostic.message.isNotEmpty) {
         return {
             ...in,
             state: {
@@ -179,8 +179,8 @@ export default function (in: Input): Output {
         ...frame,
         active_floor,
         arm_symbol: symbol_id,
-        variants: frame.variants.push(variant_id)[0],
-        symbols: frame.symbols.push(symbol_id)[0]
+        variants: frame.variants.push(variant_id).value,
+        symbols: frame.symbols.push(symbol_id).value
     }
 
     return {
@@ -194,7 +194,7 @@ export default function (in: Input): Output {
         phase: Phase.Evaluate,
         frames: {
             ...in.frames,
-            actions: in.frames.actions.push(Action.MatchResult)[0],
+            actions: in.frames.actions.push(Action.MatchResult).value,
             selections: in.frames.selections.with(position, updated)
         }
     }

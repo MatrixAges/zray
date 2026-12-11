@@ -32,7 +32,7 @@ export default function (in: Input): Output {
             current.fields =
                 current.fields.push(
                     current.types[current.values[current.index]]
-                )[0]
+                ).value
             current.index += 1
         },
         return: state => state.fields
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
         span: in.span
     })
 
-    if (constructed.state.diagnostic.message != "") {
+    if (constructed.state.diagnostic.message.isNotEmpty) {
         return {
             state: constructed.state,
             value: 0
@@ -104,11 +104,11 @@ export default function (in: Input): Output {
                     integers.narrow(
                         current.index
                     )
-                )[0]
+                ).value
             current.values =
                 current.values.push(
                     current.fields.values[found.index]
-                )[0]
+                ).value
             current.index += 1
         }
     })

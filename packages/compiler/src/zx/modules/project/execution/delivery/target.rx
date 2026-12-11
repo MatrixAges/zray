@@ -3,7 +3,7 @@
 
     <Args in={Delivery.TargetRequest} out={Delivery.Outcome} />
 
-    <If on={$in.file && $in.delivery.file != null}>
+    <If on={$in.file && $in.delivery.file.isNotNull}>
         <Call
             module="file"
             in={{
@@ -21,7 +21,7 @@
         <Return value={$ctx.file} />
     </If>
 
-    <If on={$in.delivery.file != null}>
+    <If on={$in.delivery.file.isNotNull}>
         <Call
             module="package"
             in={{

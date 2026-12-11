@@ -14,7 +14,7 @@ export default function (in: Input): Output {
         next: parents => {
             const id = integers.narrow(parents.length)
 
-            parents = parents.push(id)[0]
+            parents = parents.push(id).value
         },
         return: parents => parents
     })
@@ -25,7 +25,7 @@ export default function (in: Input): Output {
     const initial_ranks = loop(empty_ranks, {
         while: ranks => ranks.length < in.count,
         next: ranks => {
-            ranks = ranks.push(zero_rank)[0]
+            ranks = ranks.push(zero_rank).value
         },
         return: ranks => ranks
     })

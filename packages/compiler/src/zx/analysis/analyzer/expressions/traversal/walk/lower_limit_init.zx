@@ -32,7 +32,7 @@ export type Output = {
 export default function (in: Input): Output {
     const limit_expr = in.limit_expr
 
-    if (limit_expr == null) {
+    if (limit_expr.isNull) {
         return {
             state: in.state,
             items: in.items,
@@ -111,9 +111,9 @@ export default function (in: Input): Output {
 
     return {
         state,
-        items: in.items.push(r_lim_env.value)[0],
-        syms: in.syms.push(sym_lim.symbol)[0].push(sym_lim_z.symbol)[0],
-        vals: in.vals.push(limit_expr)[0].push(g_z.id)[0],
-        borrows: in.borrows.push(false)[0].push(false)[0]
+        items: in.items.push(r_lim_env.value).value,
+        syms: in.syms.push(sym_lim.symbol).value.push(sym_lim_z.symbol).value,
+        vals: in.vals.push(limit_expr).value.push(g_z.id).value,
+        borrows: in.borrows.push(false).value.push(false).value
     }
 }

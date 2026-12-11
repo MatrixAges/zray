@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     const initial = in.linking.initial
     const linked = in.linking.linked
 
-    if (initial == null || linked == null) {
+    if (initial.isNull || linked.isNull) {
         return {
             builder: in.builder,
             expr_id: 0
@@ -26,12 +26,12 @@ export default function (in: Input): Output {
     }
 
     const sym_rows = match {
-        in.linking.publication != null => in.linking.publication.symbols,
+        in.linking.publication.isNotNull => in.linking.publication.symbols,
         _ => null
     }
 
     const builder = match {
-        sym_rows != null => loop({
+        sym_rows.isNotNull => loop({
             idx: 0,
             builder: in.builder
         }, {
@@ -39,17 +39,17 @@ export default function (in: Input): Output {
             next: s => {
                 const i = s.idx
                 s.builder.sym_text.names =
-                    s.builder.sym_text.names.push(sym_rows.names.values[i])[0]
+                    s.builder.sym_text.names.push(sym_rows.names.values[i]).value
                 s.builder.sym_text.borrowed =
-                    s.builder.sym_text.borrowed.push(sym_rows.names.borrowed)[0]
+                    s.builder.sym_text.borrowed.push(sym_rows.names.borrowed).value
                 s.builder.sym_text.ownership =
-                    s.builder.sym_text.ownership.push(sym_rows.ownership[i])[0]
+                    s.builder.sym_text.ownership.push(sym_rows.ownership[i]).value
                 s.builder.sym_loc.types =
-                    s.builder.sym_loc.types.push(sym_rows.types[i])[0]
+                    s.builder.sym_loc.types.push(sym_rows.types[i]).value
                 s.builder.sym_loc.span_start =
-                    s.builder.sym_loc.span_start.push(sym_rows.span_start[i])[0]
+                    s.builder.sym_loc.span_start.push(sym_rows.span_start[i]).value
                 s.builder.sym_loc.span_end =
-                    s.builder.sym_loc.span_end.push(sym_rows.span_end[i])[0]
+                    s.builder.sym_loc.span_end.push(sym_rows.span_end[i]).value
                 s.idx += 1
             },
             return: s => s.builder
@@ -72,11 +72,11 @@ export default function (in: Input): Output {
                 while: it => it.pos < range.end,
                 next: it => {
                     const p = it.pos
-                    it.exprs.kinds = it.exprs.kinds.push(in.table.kinds[p])[0]
-                    it.exprs.types = it.exprs.types.push(in.table.types[p])[0]
+                    it.exprs.kinds = it.exprs.kinds.push(in.table.kinds[p]).value
+                    it.exprs.types = it.exprs.types.push(in.table.types[p]).value
                     it.exprs.spans = it.exprs.spans
-                        .push(in.table.spans[p * 2])[0]
-                        .push(in.table.spans[p * 2 + 1])[0]
+                        .push(in.table.spans[p * 2]).value
+                        .push(in.table.spans[p * 2 + 1]).value
                     it.pos += 1
                 },
                 return: it => it.exprs
@@ -94,8 +94,8 @@ export default function (in: Input): Output {
         while: s => s.idx < linked.lhs.length,
         next: s => {
             const i = s.idx
-            s.exprs.lhs = s.exprs.lhs.push(linked.lhs[i])[0]
-            s.exprs.rhs = s.exprs.rhs.push(linked.rhs[i])[0]
+            s.exprs.lhs = s.exprs.lhs.push(linked.lhs[i]).value
+            s.exprs.rhs = s.exprs.rhs.push(linked.rhs[i]).value
             s.idx += 1
         },
         return: s => s.exprs
@@ -107,7 +107,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.idx < linked.extra.length,
         next: s => {
-            s.tail.extra = s.tail.extra.push(linked.extra[s.idx])[0]
+            s.tail.extra = s.tail.extra.push(linked.extra[s.idx]).value
             s.idx += 1
         },
         return: s => s.tail
@@ -119,9 +119,9 @@ export default function (in: Input): Output {
     }, {
         while: s => s.idx < linked.strings.length,
         next: s => {
-            s.tail.strings = s.tail.strings.push(linked.strings[s.idx])[0]
+            s.tail.strings = s.tail.strings.push(linked.strings[s.idx]).value
             s.tail.string_borrowed =
-                s.tail.string_borrowed.push(in.borrow_text)[0]
+                s.tail.string_borrowed.push(in.borrow_text).value
             s.idx += 1
         },
         return: s => s.tail

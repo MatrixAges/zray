@@ -4,7 +4,7 @@
 
     <Args in={Publication.State} out={Publication.Bound} />
 
-    <If on={$in.render_only != null}>
+    <If on={$in.render_only.isNotNull}>
         <Call module="render_state" in={$in.render_only} />
 
         <Return
@@ -20,7 +20,7 @@
         />
     </If>
 
-    <If on={$in.availability != null}>
+    <If on={$in.availability.isNotNull}>
         <Call module="../available" in={$in.availability} />
 
         <If on={$ctx.available != Bindings.Status.Ready}>
@@ -33,7 +33,7 @@
         </If>
     </If>
 
-    <If on={$in.bindings != null}>
+    <If on={$in.bindings.isNotNull}>
         <Call module="../build" in={$in.bindings} />
 
         <If on={$ctx.build.status != Bindings.Status.Ready}>

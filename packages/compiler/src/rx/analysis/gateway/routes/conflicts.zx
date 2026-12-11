@@ -36,16 +36,16 @@ export default function (in: Input): Output {
                 const path = in.paths[state.row]
                 const method = in.methods[state.row]
                 const mask: u64 = match {
-                    method == null => max_u16,
+                    method.isNull => max_u16,
                     _ => integers.bitMask(method)
                 }
                 const previous = state.names.get(path)
 
-                if (previous != null) {
+                if (previous.isNotNull) {
                     const index: u64 = previous
                     const existing = state.masks[index]
 
-                    if (integers.andBits(existing, mask) != 0) {
+                    if (integers.andBits(existing, mask).isNotZero) {
                         state.issue = Issue.Overlap
                     } else {
                         state.masks[index] = integers.orBits(existing, mask)
@@ -54,34 +54,34 @@ export default function (in: Input): Output {
                     state.names = state.names.set(
                         path,
                         integers.narrow(state.masks.length)
-                    )[0]
-                    state.masks = state.masks.push(mask)[0]
+                    ).value
+                    state.masks = state.masks.push(mask).value
                 }
 
                 if (state.issue == Issue.None) {
                     const service = in.services[state.row]
 
-                    if (service == null) {
+                    if (service.isNull) {
                         state.issue = Issue.Service
                     } else {
                         const found = state.catalog.get(service)
 
-                        if (found == null) {
+                        if (found.isNull) {
                             const proposed: u32 =
                                 integers.narrow(state.service_routes.length)
 
-                            state.catalog = state.catalog.set(service, proposed)[0]
+                            state.catalog = state.catalog.set(service, proposed).value
                             state.service_routes =
                                 state.service_routes.push(
                                     integers.narrow(
                                         state.route_services.length
                                     )
-                                )[0]
+                                ).value
                             state.route_services =
-                                state.route_services.push(proposed)[0]
+                                state.route_services.push(proposed).value
                         } else {
                             state.route_services =
-                                state.route_services.push(found)[0]
+                                state.route_services.push(found).value
                         }
                     }
                 }

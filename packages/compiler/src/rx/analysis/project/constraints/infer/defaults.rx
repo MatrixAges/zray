@@ -10,7 +10,7 @@
         out={M.CollectState}
     />
 
-    <If on={$in.collect.reject != null || $in.collect.ports.unused == 0}>
+    <If on={$in.collect.reject.isNotNull || $in.collect.ports.unused.isZero}>
         <Return value={$in.collect} />
 
         <Else>
@@ -35,9 +35,9 @@
             />
 
             <If
-                on={$ctx.run.default_inputs != null &&
-                    $ctx.run.default_inputs.length > 0 &&
-                    $ctx.run.default_type != null}
+                on={$ctx.run.default_inputs.isNotNull &&
+                    $ctx.run.default_inputs.isNotEmpty &&
+                    $ctx.run.default_type.isNotNull}
             >
                 <Call
                     module="@/rx/analysis/inference/graph/known"
@@ -71,7 +71,7 @@
                     }}
                 />
 
-                <If on={$ctx.resolve_graph_reject.reject != null}>
+                <If on={$ctx.resolve_graph_reject.reject.isNotNull}>
                     <Return
                         value={{
                             ...$in.collect.omit("state", "spans", "reject"),
@@ -83,7 +83,7 @@
 
                     <Else>
                         <Loop
-                            on={$in.collect.reject == null && $in.idx < $in.inputs.length}
+                            on={$in.collect.reject.isNull && $in.idx < $in.inputs.length}
                         >
                             <Call
                                 module="defaults_step"

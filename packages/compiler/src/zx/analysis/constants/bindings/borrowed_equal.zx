@@ -27,8 +27,8 @@ export default function (in: Input): Output {
     const b = memory.borrowScalarPayload(current, right)
 
     if (kind == scalar_string) {
-        return (readBorrowedRowText(a, 0, false) ?? "") ==
-            (readBorrowedRowText(b, 0, false) ?? "")
+        return (readBorrowedRowText(a, 0, false).orEmpty) ==
+            (readBorrowedRowText(b, 0, false).orEmpty)
     }
 
     return bytes.equals(a, b)

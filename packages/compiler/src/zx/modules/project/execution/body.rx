@@ -3,7 +3,7 @@
 
     <Args in={Execution.Body} out={Execution.BodyResult} />
 
-    <If on={$in.cache != null}>
+    <If on={$in.cache.isNotNull}>
         <Call module="cache/context" in={$in.cache} />
 
         <Call
@@ -23,8 +23,8 @@
         />
     </If>
 
-    <If on={$in.facts != null && $in.options != null}>
-        <If on={$in.merge != null && $in.installation != null}>
+    <If on={$in.facts.isNotNull && $in.options.isNotNull}>
+        <If on={$in.merge.isNotNull && $in.installation.isNotNull}>
             <Call
                 fn="body_plan"
                 in={[
@@ -45,7 +45,7 @@
 
             <Call module="body_exports/publish" />
 
-            <If on={$ctx.publish.duplicate != null}>
+            <If on={$ctx.publish.duplicate.isNotNull}>
                 <Return
                     value={{
                         duplicate: $ctx.publish.duplicate,
@@ -66,7 +66,7 @@
                 fn="body_install/capacity"
                 in={{
                     records: $in.installation.records,
-                    cache: $ctx.register_cache != null ? $in.installation.cache : null
+                    cache: $ctx.register_cache.isNotNull ? $in.installation.cache : null
                 }}
             />
 

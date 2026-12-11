@@ -8,7 +8,7 @@ export type Output = FunctionBinding.Pick("namespace", "name")
 export default function (in: Input): Output {
     const { columns, locals } = in.imports
 
-    if (columns == null || in.index < locals.length) {
+    if (columns.isNull || in.index < locals.length) {
         return locals[in.index].pick("namespace", "name")
     }
 
@@ -16,6 +16,6 @@ export default function (in: Input): Output {
 
     return {
         namespace: memory.readTextColumn(columns.namespace, row, true),
-        name: (memory.readTextColumn(columns.name, row, false) ?? "")
+        name: (memory.readTextColumn(columns.name, row, false).orEmpty)
     }
 }

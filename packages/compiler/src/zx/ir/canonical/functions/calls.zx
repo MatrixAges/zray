@@ -15,7 +15,7 @@ export type Input = {
 export type Output = bool
 
 export default function (in: Input): Output {
-    const allow_stores = in.readonly_stores ?? false
+    const allow_stores = in.readonly_stores.orFalse
 
     return loop({
         expressions: in.expressions,
@@ -60,10 +60,10 @@ export default function (in: Input): Output {
                         .extra[current.expressions.lhs[payload]]
 
                     const stores_ok =
-                        current.allow_stores || current.expressions.rhs[payload] == 0
+                        current.allow_stores || current.expressions.rhs[payload].isZero
                     const self_call = match {
                         !stores_ok => false,
-                        current.self_function == null => false,
+                        current.self_function.isNull => false,
                         _ => target == current.self_function
                     }
 
@@ -75,7 +75,7 @@ export default function (in: Input): Output {
                         self_call => true,
                         target >= current.limit => false,
                         target < prefix_count => current.allowed[target],
-                        suffix != null => suffix[target - prefix_count],
+                        suffix.isNotNull => suffix[target - prefix_count],
                         _ => false
                     }
                 }

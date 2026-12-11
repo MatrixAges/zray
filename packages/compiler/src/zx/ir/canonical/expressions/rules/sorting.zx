@@ -23,12 +23,12 @@ export default function (in: Input): Output {
 
     const valid = (
         - source_kind == Kind.List
-        - and initial != null
+        - and initial.isNotNull
         - and expressions.rhs[row] == 3
         - and in.type_id == source
     )
 
-    if (!valid || initial == null) {
+    if (!valid) {
         return false
     }
 

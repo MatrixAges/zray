@@ -33,7 +33,7 @@ export default function (in: Input): Output {
             }, {
                 while: s => s.row < end,
                 next: s => {
-                    s.items = s.items.push(integers.narrow(s.row))[0]
+                    s.items = s.items.push(integers.narrow(s.row)).value
                     s.row += 1
                 },
                 return: s => s.items
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
             }, {
                 while: s => s.row < end,
                 next: s => {
-                    s.items = s.items.push(integers.narrow(s.row))[0]
+                    s.items = s.items.push(integers.narrow(s.row)).value
                     s.row += 1
                 },
                 return: s => s.items
@@ -72,16 +72,16 @@ export default function (in: Input): Output {
             _ => stmts.variable_value[slot]
         }
 
-        if (type_expr == null) {
+        if (type_expr.isNull) {
             return {
                 ...work,
-                exprs: work.exprs.push(value_expr)[0]
+                exprs: work.exprs.push(value_expr).value
             }
         }
 
         return {
             ...work,
-            exprs: work.exprs.push(type_expr)[0].push(value_expr)[0]
+            exprs: work.exprs.push(type_expr).value.push(value_expr).value
         }
     }
 
@@ -91,14 +91,14 @@ export default function (in: Input): Output {
 
         return {
             ...work,
-            exprs: work.exprs.push(stmts.for_loop_iterable[slot])[0],
+            exprs: work.exprs.push(stmts.for_loop_iterable[slot]).value,
             stmts: loop({
                 row: first,
                 items: work.stmts
             }, {
                 while: s => s.row < end,
                 next: s => {
-                    s.items = s.items.push(integers.narrow(s.row))[0]
+                    s.items = s.items.push(integers.narrow(s.row)).value
                     s.row += 1
                 },
                 return: s => s.items
@@ -112,14 +112,14 @@ export default function (in: Input): Output {
 
         return {
             ...work,
-            exprs: work.exprs.push(stmts.while_loop_condition[slot])[0],
+            exprs: work.exprs.push(stmts.while_loop_condition[slot]).value,
             stmts: loop({
                 row: first,
                 items: work.stmts
             }, {
                 while: s => s.row < end,
                 next: s => {
-                    s.items = s.items.push(integers.narrow(s.row))[0]
+                    s.items = s.items.push(integers.narrow(s.row)).value
                     s.row += 1
                 },
                 return: s => s.items
@@ -139,7 +139,7 @@ export default function (in: Input): Output {
         }, {
             while: s => s.row < yes_end,
             next: s => {
-                s.items = s.items.push(integers.narrow(s.row))[0]
+                s.items = s.items.push(integers.narrow(s.row)).value
                 s.row += 1
             },
             return: s => s.items
@@ -147,14 +147,14 @@ export default function (in: Input): Output {
 
         return {
             ...work,
-            exprs: work.exprs.push(stmts.branch_condition[slot])[0],
+            exprs: work.exprs.push(stmts.branch_condition[slot]).value,
             stmts: loop({
                 row: no_start,
                 items: with_yes
             }, {
                 while: s => s.row < no_end,
                 next: s => {
-                    s.items = s.items.push(integers.narrow(s.row))[0]
+                    s.items = s.items.push(integers.narrow(s.row)).value
                     s.row += 1
                 },
                 return: s => s.items
@@ -165,46 +165,46 @@ export default function (in: Input): Output {
     if (tag == StatementsKind.Result) {
         const value = stmts.result[slot]
 
-        if (value == null) {
+        if (value.isNull) {
             return work
         }
 
         return {
             ...work,
-            exprs: work.exprs.push(value)[0]
+            exprs: work.exprs.push(value).value
         }
     }
 
     return match tag {
         StatementsKind.DeferExpression => {
             ...work,
-            exprs: work.exprs.push(stmts.defer_expression[slot])[0]
+            exprs: work.exprs.push(stmts.defer_expression[slot]).value
         },
         StatementsKind.ErrdeferExpression => {
             ...work,
-            exprs: work.exprs.push(stmts.errdefer_expression[slot])[0]
+            exprs: work.exprs.push(stmts.errdefer_expression[slot]).value
         },
         StatementsKind.DiscardError => {
             ...work,
-            exprs: work.exprs.push(stmts.discard_error[slot])[0]
+            exprs: work.exprs.push(stmts.discard_error[slot]).value
         },
         StatementsKind.Assignment => {
             ...work,
-            exprs: work.exprs.push(stmts.assignment_target[slot])[0].push(
+            exprs: work.exprs.push(stmts.assignment_target[slot]).value.push(
                 stmts.assignment_value[slot]
-            )[0]
+            ).value
         },
         StatementsKind.BreakValue => {
             ...work,
-            exprs: work.exprs.push(stmts.break_value_value[slot])[0]
+            exprs: work.exprs.push(stmts.break_value_value[slot]).value
         },
         StatementsKind.Discard => {
             ...work,
-            exprs: work.exprs.push(stmts.discard[slot])[0]
+            exprs: work.exprs.push(stmts.discard[slot]).value
         },
         StatementsKind.Expression => {
             ...work,
-            exprs: work.exprs.push(stmts.expression[slot])[0]
+            exprs: work.exprs.push(stmts.expression[slot]).value
         },
         _ => work
     }

@@ -43,7 +43,7 @@ export default function (in: Input): Output {
             frames: in.state.frames,
             number: in.state.number,
             tokens: in.state.tokens,
-            comments: in.state.comments.push(span)[0],
+            comments: in.state.comments.push(span).value,
             diagnostic: in.state.diagnostic
         }
     }
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
             symbol: in.state.symbol,
             start: in.start,
             end: in.end,
-            line_break: in.state.tokens.length != 0 && in.state.line_break,
+            line_break: in.state.tokens.isNotEmpty && in.state.line_break,
             dollar: in.state.dollar
         }
     })

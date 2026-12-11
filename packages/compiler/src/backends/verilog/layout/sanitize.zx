@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import encoding from "std:encoding"
 
 export type Input = string?
@@ -9,14 +8,14 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    if (in == null || in == "") {
+    if (in.isNull || in.isEmpty) {
         return {
             core_name: "zxc_core",
             kernel_name: "zxc_kernel"
         }
     }
 
-    const raw = bytes.fromText(in)
+    const raw = in.bytes
     const init: u8[] = []
 
     const cleaned = loop({
@@ -33,13 +32,13 @@ export default function (in: Input): Output {
             const is_ident = is_digit || is_alpha || ch == 95
 
             if (is_ident) {
-                if (s.out.length == 0 && is_digit) {
-                    s.out = s.out.push(95)[0]
+                if (s.out.isEmpty && is_digit) {
+                    s.out = s.out.push(95).value
                 }
 
-                s.out = s.out.push(ch)[0]
-            } else if (s.out.length > 0 && s.out[s.out.length - 1] != 95) {
-                s.out = s.out.push(95)[0]
+                s.out = s.out.push(ch).value
+            } else if (s.out.isNotEmpty && s.out[s.out.length - 1] != 95) {
+                s.out = s.out.push(95).value
             }
 
             s.index += 1
@@ -50,14 +49,14 @@ export default function (in: Input): Output {
     const trimmed = loop({
         arr: cleaned
     }, {
-        while: s => s.arr.length > 0 && s.arr[s.arr.length - 1] == 95,
+        while: s => s.arr.isNotEmpty && s.arr[s.arr.length - 1] == 95,
         next: s => {
-            s.arr = s.arr.pop()[0]
+            s.arr = s.arr.pop().value
         },
         return: s => s.arr
     })
 
-    if (trimmed.length == 0) {
+    if (trimmed.isEmpty) {
         return {
             core_name: "zxc_core",
             kernel_name: "zxc_kernel"

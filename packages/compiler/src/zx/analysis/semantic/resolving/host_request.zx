@@ -34,7 +34,7 @@ export default function (in: Input): Output {
                     }
                 },
                 aliases: {
-                    rows: in.alias_rows.count == 0 ? null : in.alias_rows,
+                    rows: in.alias_rows.count.isZero ? null : in.alias_rows,
                     row_count: in.alias_rows.count,
                     names: [],
                     ids: []
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
                 ids: []
             },
             initialize: in.initialize,
-            named: in.name != null,
+            named: in.name.isNotNull,
             name: in.name ?? {
                 text: "",
                 start: 0,
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
             },
             reference: in.reference
         },
-        shared: in.origin != null,
+        shared: in.origin.isNotNull,
         origins: in.origins,
         origin: in.origin ?? {
             kind: 0,

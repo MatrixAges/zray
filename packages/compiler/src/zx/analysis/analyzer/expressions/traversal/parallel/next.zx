@@ -27,7 +27,7 @@ export default function (in: Input): Output {
     const condition = (
         - field.spread
         - or not_lambda
-        - or callback.count != 0
+        - or callback.count.isNotZero
     )
 
     if (condition) {
@@ -82,7 +82,7 @@ export default function (in: Input): Output {
 
     const updated = {
         ...frame,
-        names: frame.names.push(name.text)[0],
+        names: frame.names.push(name.text).value,
         first: in.state.local.expressions.kinds.length,
         symbol_count: in.state.local.symbols.names.length
     }
@@ -95,7 +95,7 @@ export default function (in: Input): Output {
         frames: {
             ...in.frames,
             parallels: in.frames.parallels.with(position, updated),
-            actions: in.frames.actions.push(Action.ParallelBody)[0]
+            actions: in.frames.actions.push(Action.ParallelBody).value
         }
     }
 }

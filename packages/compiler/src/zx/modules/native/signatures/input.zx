@@ -12,14 +12,14 @@ export type Input = {
 export type Output = State
 
 export default function (in: Input): Output {
-    if (in.resolution.diagnostic.message != "") {
+    if (in.resolution.diagnostic.message.isNotEmpty) {
         return in.resolution
     }
 
     if (in.types.length < 2) {
         return {
             ...in.resolution,
-            result: in.types.length == 0 ? 0 : in.types[0]
+            result: in.types.isEmpty ? 0 : in.types[0]
         }
     }
 

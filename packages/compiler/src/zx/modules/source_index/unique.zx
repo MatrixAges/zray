@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import memory from "memory"
 
 import probe from "./probe"
@@ -25,7 +24,7 @@ export default function (in: Input): Output {
     const buckets = loop(empty, {
         while: items => items.length < capacity,
         next: items => {
-            items = items.push(0)[0]
+            items = items.push(0).value
         }
     })
 
@@ -40,17 +39,19 @@ export default function (in: Input): Output {
         next: state => {
             const row = state.keys.length
             const key =
-                bytes.fromText((
-                    memory.readTextColumn(source, row, false) ?? ""
-                ))
+                memory.readTextColumn(
+                    source,
+                    row,
+                    false
+                ).orEmpty.bytes
             const slot = probe({
                 keys: state.keys,
                 buckets: state.buckets,
                 key
             })
 
-            if (state.buckets[slot] == 0) {
-                state.keys = state.keys.push(key)[0]
+            if (state.buckets[slot].isZero) {
+                state.keys = state.keys.push(key).value
                 state.buckets = state.buckets.with(slot, row + 1)
             } else {
                 state.duplicate = true

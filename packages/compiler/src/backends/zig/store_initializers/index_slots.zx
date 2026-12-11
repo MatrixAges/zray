@@ -27,7 +27,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.items.length < capacity,
         next: state => {
-            state.items = state.items.push(zero)[0]
+            state.items = state.items.push(zero).value
         },
         return: state => state.items
     })
@@ -38,14 +38,14 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < in.count,
         next: state => {
-            const key = (memory.readTextColumn(in.keys, state.row, false) ?? "")
+            const key = (memory.readTextColumn(in.keys, state.row, false).orEmpty)
             const slot = probe({
                 keys: in.keys,
                 buckets: state.buckets,
                 key
             })
 
-            if (slot.row == null) {
+            if (slot.row.isNull) {
                 state.buckets[slot.index] = state.row + 1
             }
 

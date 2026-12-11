@@ -25,13 +25,13 @@ export default function (in: Input): Output {
     if (tag == ExpressionsKind.ReturnValue) {
         const val = exprs.return_value[slot]
 
-        if (val == null) {
+        if (val.isNull) {
             return work
         }
 
         return {
             ...work,
-            exprs: work.exprs.push(val)[0]
+            exprs: work.exprs.push(val).value
         }
     }
 
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
             }, {
                 while: s => s.row < end,
                 next: s => {
-                    s.items = s.items.push(integers.narrow(s.row))[0]
+                    s.items = s.items.push(integers.narrow(s.row)).value
                     s.row += 1
                 },
                 return: s => s.items
@@ -61,14 +61,14 @@ export default function (in: Input): Output {
 
         return {
             ...work,
-            exprs: work.exprs.push(exprs.catch_scope_value[slot])[0],
+            exprs: work.exprs.push(exprs.catch_scope_value[slot]).value,
             stmts: loop({
                 row: start,
                 items: work.stmts
             }, {
                 while: s => s.row < end,
                 next: s => {
-                    s.items = s.items.push(integers.narrow(s.row))[0]
+                    s.items = s.items.push(integers.narrow(s.row)).value
                     s.row += 1
                 },
                 return: s => s.items
@@ -81,30 +81,30 @@ export default function (in: Input): Output {
         const start = exprs.slice_start[slot]
         const end = exprs.slice_end[slot]
 
-        if (start == null) {
-            if (end == null) {
+        if (start.isNull) {
+            if (end.isNull) {
                 return {
                     ...work,
-                    exprs: work.exprs.push(target)[0]
+                    exprs: work.exprs.push(target).value
                 }
             }
 
             return {
                 ...work,
-                exprs: work.exprs.push(target)[0].push(end)[0]
+                exprs: work.exprs.push(target).value.push(end).value
             }
         }
 
-        if (end == null) {
+        if (end.isNull) {
             return {
                 ...work,
-                exprs: work.exprs.push(target)[0].push(start)[0]
+                exprs: work.exprs.push(target).value.push(start).value
             }
         }
 
         return {
             ...work,
-            exprs: work.exprs.push(target)[0].push(start)[0].push(end)[0]
+            exprs: work.exprs.push(target).value.push(start).value.push(end).value
         }
     }
 
@@ -114,17 +114,17 @@ export default function (in: Input): Output {
 
         const with_arms = loop({
             row: start,
-            items: work.exprs.push(exprs.selection_subject[slot])[0]
+            items: work.exprs.push(exprs.selection_subject[slot]).value
         }, {
             while: s => s.row < end,
             next: s => {
                 const val = ast.arms.value[s.row]
 
-                if (val != null) {
-                    s.items = s.items.push(val)[0]
+                if (val.isNotNull) {
+                    s.items = s.items.push(val).value
                 }
 
-                s.items = s.items.push(ast.arms.result[s.row])[0]
+                s.items = s.items.push(ast.arms.result[s.row]).value
                 s.row += 1
             },
             return: s => s.items
@@ -141,7 +141,7 @@ export default function (in: Input): Output {
         const start = exprs.object_fields_start[slot]
         const len = exprs.object_fields_len[slot]
 
-        if (type_expr == null) {
+        if (type_expr.isNull) {
             return {
                 ...work,
                 exprs: pushFields({
@@ -159,7 +159,7 @@ export default function (in: Input): Output {
                 ast,
                 start,
                 len,
-                exprs: work.exprs.push(type_expr)[0]
+                exprs: work.exprs.push(type_expr).value
             })
         }
     }
@@ -167,47 +167,47 @@ export default function (in: Input): Output {
     return match tag {
         ExpressionsKind.TryValue => {
             ...work,
-            exprs: work.exprs.push(exprs.try_value[slot])[0]
+            exprs: work.exprs.push(exprs.try_value[slot]).value
         },
         ExpressionsKind.ComptimeValue => {
             ...work,
-            exprs: work.exprs.push(exprs.comptime_value[slot])[0]
+            exprs: work.exprs.push(exprs.comptime_value[slot]).value
         },
         ExpressionsKind.CatchValue => {
             ...work,
-            exprs: work.exprs.push(exprs.catch_value_value[slot])[0].push(
+            exprs: work.exprs.push(exprs.catch_value_value[slot]).value.push(
                 exprs.catch_value_result[slot]
-            )[0]
+            ).value
         },
         ExpressionsKind.Index => {
             ...work,
-            exprs: work.exprs.push(exprs.index_target[slot])[0].push(
+            exprs: work.exprs.push(exprs.index_target[slot]).value.push(
                 exprs.index_index[slot]
-            )[0]
+            ).value
         },
         ExpressionsKind.Range => {
             ...work,
-            exprs: work.exprs.push(exprs.range_start[slot])[0].push(
+            exprs: work.exprs.push(exprs.range_start[slot]).value.push(
                 exprs.range_end[slot]
-            )[0]
+            ).value
         },
         ExpressionsKind.Array => {
             ...work,
-            exprs: work.exprs.push(exprs.array_element_type[slot])[0].concat(
+            exprs: work.exprs.push(exprs.array_element_type[slot]).value.concat(
                 exprs.array_values[slot]
-            )[0]
+            ).value
         },
         ExpressionsKind.Tuple => {
             ...work,
-            exprs: work.exprs.concat(exprs.tuple[slot])[0]
+            exprs: work.exprs.concat(exprs.tuple[slot]).value
         },
         ExpressionsKind.Conditional => {
             ...work,
-            exprs: work.exprs.push(exprs.conditional_condition[slot])[0].push(
+            exprs: work.exprs.push(exprs.conditional_condition[slot]).value.push(
                 exprs.conditional_yes[slot]
-            )[0].push(
+            ).value.push(
                 exprs.conditional_no[slot]
-            )[0]
+            ).value
         },
         _ => work
     }

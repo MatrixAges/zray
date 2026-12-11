@@ -25,19 +25,19 @@ export default function (in: Input): Output {
             })
 
             const id: u32? = match {
-                port.intrinsic == null && port.id != null =>
+                port.intrinsic.isNull && port.id.isNotNull =>
                     in.func_map[port.id],
                 _ => port.id
             }
 
             const input_type: u32? = match {
-                port.input_type != null =>
+                port.input_type.isNotNull =>
                     in.type_map[port.input_type],
                 _ => null
             }
 
             const output_type: u32? = match {
-                port.output_type != null =>
+                port.output_type.isNotNull =>
                     in.type_map[port.output_type],
                 _ => null
             }
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
                 input_type,
                 output_type,
                 intrinsic: port.intrinsic
-            })[0]
+            }).value
             state.row += 1
         },
         return: state => state.items

@@ -17,7 +17,7 @@ export type Output = Status
 export default function (in: Input): Output {
     const { imports, linked, row } = in
 
-    if (memory.readColumnOptionalU8(imports.intrinsics, row) != null) {
+    if (memory.readColumnOptionalU8(imports.intrinsics, row).isNotNull) {
         return Status.Ready
     }
 
@@ -25,17 +25,17 @@ export default function (in: Input): Output {
     const input = memory.readColumnOptionalU32(imports.inputs, row)
     const output = memory.readColumnOptionalU32(imports.outputs, row)
 
-    if (id == null || input == null) {
+    if (id.isNull || input.isNull) {
         return Status.Invalid
     }
 
-    if (output == null) {
+    if (output.isNull) {
         return Status.Invalid
     }
 
     const mapped = in.functions[id]
 
-    if (mapped == null) {
+    if (mapped.isNull) {
         return Status.Invalid
     }
 

@@ -10,7 +10,7 @@ import type { Lookup as Input, Selection as Output } from "./model"
 export default function (in: Input): Output {
     const { key } = in
 
-    if (key.length == 0 || key[0] != ascii_open_paren) {
+    if (key.isEmpty || key[0] != ascii_open_paren) {
         return {
             action: Action.Atom,
             position: 0,
@@ -20,7 +20,7 @@ export default function (in: Input): Output {
 
     const located = locate(in.omit("widths", "width", "count"))
 
-    if (located.entry != 0) {
+    if (located.entry.isNotZero) {
         const position = located.entry - 1
         const same = in.widths[position] == in.width
 

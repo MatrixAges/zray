@@ -38,7 +38,7 @@ export default function (in: Input): Output {
         active: true,
         root: false
     }, {
-        while: current => current.active && current.remaining != 0,
+        while: current => current.active && current.remaining.isNotZero,
         next: current => {
             const source = current.source
             const node = source.tree.nodes[current.node]
@@ -104,12 +104,12 @@ export default function (in: Input): Output {
     })
 
     const symbol = match {
-        in.context.pipeline != null => pipelineSymbol({
+        in.context.pipeline.isNotNull => pipelineSymbol({
             context: in.context,
             node: path.node
         }),
         _ => match {
-            binding.symbol != null => binding.symbol,
+            binding.symbol.isNotNull => binding.symbol,
             source.tree.nodes[path.node].kind == ExprKind.Identifier => lookup({
                 active: local.active,
                 names: local.symbols.names,
@@ -124,7 +124,7 @@ export default function (in: Input): Output {
         }
     }
 
-    return symbol != null &&
+    return symbol.isNotNull &&
         symbol ==
         expressions.lhs[path.value]
 }

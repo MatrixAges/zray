@@ -10,7 +10,7 @@
 
     <Switch on={$in.op}>
         <Case value={Facade.Operation.SemanticCacheDiscovery}>
-            <If on={$in.semantic_cache_discovery != null}>
+            <If on={$in.semantic_cache_discovery.isNotNull}>
                 <Call
                     module="../../semantic_cache/discovery/batch.rx"
                     in={$in.semantic_cache_discovery}
@@ -25,7 +25,7 @@
         </Case>
 
         <Case value={Facade.Operation.SemanticContextEncode}>
-            <If on={$in.semantic_context_encode != null}>
+            <If on={$in.semantic_context_encode.isNotNull}>
                 <Call
                     module="../../semantic_cache/fingerprint/context/encode.rx"
                     in={$in.semantic_context_encode}
@@ -40,7 +40,7 @@
         </Case>
 
         <Case value={Facade.Operation.SemanticCompiledContext}>
-            <If on={$in.semantic_compiled_context != null}>
+            <If on={$in.semantic_compiled_context.isNotNull}>
                 <Call
                     fn="../../semantic_cache/fingerprint/compiled_context"
                     in={$in.semantic_compiled_context}

@@ -13,7 +13,7 @@ export type Input = {
 export type Output = Interpolation
 
 export default function (in: Input): Output {
-    if (in.session.lexer.diagnostic.message != "") {
+    if (in.session.lexer.diagnostic.message.isNotEmpty) {
         const tokens: Token[] = []
         const comments: Span[] = []
         const token_templates: u64[] = []
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
     }
 
     const return_input =
-        in.session.lexer.tokens.length != 0 && in.session.lexer.line_break
+        in.session.lexer.tokens.isNotEmpty && in.session.lexer.line_break
 
     const return_step = in.session.lexer.tokens.push({
         kind: Kind.Eof,
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
         },
         line_break: return_input,
         dollar: false
-    })[0]
+    }).value
 
     return {
         span: {
@@ -57,6 +57,6 @@ export default function (in: Input): Output {
             comments: in.session.lexer.comments,
             diagnostic: in.session.lexer.diagnostic
         },
-        token_templates: in.session.token_templates.push(0)[0]
+        token_templates: in.session.token_templates.push(0).value
     }
 }

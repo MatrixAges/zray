@@ -12,7 +12,7 @@ export type Output = Comparison
 export default function (in: Input): Output {
     const name = in.name
 
-    if (name == null) {
+    if (name.isNull) {
         return Comparison.Different
     }
 
@@ -21,7 +21,7 @@ export default function (in: Input): Output {
         name
     })
 
-    if (previous == null) {
+    if (previous.isNull) {
         return Comparison.Missing
     }
 
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
     })
 
     return match {
-        current != null && literalMatches({
+        current.isNotNull && literalMatches({
             left: previous,
             right: current,
             mapping: in.mapping,

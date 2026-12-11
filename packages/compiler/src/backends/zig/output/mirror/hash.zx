@@ -24,9 +24,9 @@ export default function (in: Input): Output {
                 _ => functions[row - head.length]
             }
 
-            state.paths = state.paths.push(file.path)[0]
+            state.paths = state.paths.push(file.path).value
             state.hashes =
-                state.hashes.push(bytes.hash(bytes.fromText(file.source)))[0]
+                state.hashes.push(bytes.hash(file.source.bytes)).value
             state.row += 1
         },
         return: state => state.pick("paths", "hashes")

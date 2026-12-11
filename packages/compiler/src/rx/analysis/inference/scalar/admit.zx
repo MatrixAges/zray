@@ -8,9 +8,9 @@ export type Input = [Current, u64?]
 export default function (in: Input): Output {
     const [target, intersection] = in
 
-    const allowed = intersection ?? 0
+    const allowed = intersection.orZero
 
-    if (allowed == 0) {
+    if (allowed.isZero) {
         return {
             root: target.root,
             allowed,

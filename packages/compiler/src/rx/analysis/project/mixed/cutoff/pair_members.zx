@@ -40,15 +40,15 @@ export default function (in: Input): Output {
             const old_fn = memory.readColumnOptionalU32(old_members.id, row)
             const new_fn = memory.readColumnOptionalU32(new_members.id, row)
             const pair_fn = (
-                - old_fn != null
-                - and new_fn != null
+                - old_fn.isNotNull
+                - and new_fn.isNotNull
             )
 
             if (pair_fn && old_fn < func_map_len) {
                 cur.funcs = cur.funcs.push({
                     old_id: old_fn,
                     new_id: new_fn
-                })[0]
+                }).value
             }
 
             const old_in = memory.readColumnOptionalU32(
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
                 row
             )
 
-            if (old_in != null && new_in != null) {
+            if (old_in.isNotNull && new_in.isNotNull) {
                 cur.state = pairType({
                     state: cur.state,
                     old_types,
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
                 row
             )
 
-            if (old_out != null && new_out != null) {
+            if (old_out.isNotNull && new_out.isNotNull) {
                 cur.state = pairType({
                     state: cur.state,
                     old_types,

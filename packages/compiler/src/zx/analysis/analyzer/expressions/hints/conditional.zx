@@ -14,7 +14,7 @@ export type Input = {
 export type Output = u32?
 
 export default function (in: Input): Output {
-    if (in.expected != null) {
+    if (in.expected.isNotNull) {
         return in.expected
     }
 
@@ -25,7 +25,7 @@ export default function (in: Input): Output {
         node: node.second
     })
 
-    if (yes != null) {
+    if (yes.isNotNull) {
         return yes
     }
 
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
     }
 
     return match {
-        no != null => no,
+        no.isNotNull => no,
         _ => literal({
             source: in.context.source,
             left: node.second,

@@ -14,13 +14,13 @@ export type Output = LoopState
 export default function (in: Input): Output {
     const [scan, base_functions, step] = in
 
-    const waiting = step.reject || step.prepare_call != null || step.link_call != null
+    const waiting = step.reject || step.prepare_call.isNotNull || step.link_call.isNotNull
 
-    const querying = waiting || step.evaluate_value != null
+    const querying = waiting || step.evaluate_value.isNotNull
 
-    if (querying || step.open_case != null) {
+    if (querying || step.open_case.isNotNull) {
         const constant_count: u32? = match {
-            step.link_call != null => scan.control.writer.cells[constants_lane],
+            step.link_call.isNotNull => scan.control.writer.cells[constants_lane],
             _ => null
         }
 
@@ -83,15 +83,15 @@ export default function (in: Input): Output {
         closing
     })
 
-    const appended = bindings == null ? 0 : bindings.length
-    const published = binding == null ? 0 : 1
+    const appended = bindings.isNull ? 0 : bindings.length
+    const published = binding.isNull ? 0 : 1
     const retained = restore ?? (active + appended)
-    const next_row = offset == null ? row + 1 : row
-    const next_offset = offset ?? 0
+    const next_row = offset.isNull ? row + 1 : row
+    const next_offset = offset.orZero
     const next_active = retained + published
 
-    const has_binding = restore != null || binding != null || bindings != null
-    const paused = has_binding || emit_call != null
+    const has_binding = restore.isNotNull || binding.isNotNull || bindings.isNotNull
+    const paused = has_binding || emit_call.isNotNull
 
     const write: HostWriteEffect? = match {
         paused => {
@@ -104,7 +104,7 @@ export default function (in: Input): Output {
     }
 
     const has_control_write =
-        statement != null || member != null || case_member != null
+        statement.isNotNull || member.isNotNull || case_member.isNotNull
 
     if (has_control_write) {
         const applied = applyEffect({

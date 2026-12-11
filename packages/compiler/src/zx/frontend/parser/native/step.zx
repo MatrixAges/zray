@@ -24,8 +24,8 @@ export default function (in: Input): Output {
             token: token
         })
 
-        const failed = declarations.control.diagnostic.message != "" ||
-            declarations.types.control.diagnostic.message != ""
+        const failed = declarations.control.diagnostic.message.isNotEmpty ||
+            declarations.types.control.diagnostic.message.isNotEmpty
 
         const phase = match {
             (failed) => Phase.Done,

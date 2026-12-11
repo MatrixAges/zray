@@ -34,13 +34,13 @@ export default function (in: Input): Output {
         seen_right: empty_u32,
         ok: true
     }, {
-        while: s => s.ok && s.stack_left.length > 0,
+        while: s => s.ok && s.stack_left.isNotEmpty,
         next: s => {
             const l_u32 = s.stack_left[s.stack_left.length - 1]
             const r_u32 = s.stack_right[s.stack_right.length - 1]
 
-            s.stack_left = s.stack_left.pop()[0]
-            s.stack_right = s.stack_right.pop()[0]
+            s.stack_left = s.stack_left.pop().value
+            s.stack_right = s.stack_right.pop().value
 
             const seen = loop({
                 pos: 0,
@@ -63,13 +63,13 @@ export default function (in: Input): Output {
                     if (l_u32 != r_u32) {
                         s.ok = false
                     }
-                } else if (in.mapping[l] != 0) {
+                } else if (in.mapping[l].isNotZero) {
                     if (in.mapping[l] != r_u32) {
                         s.ok = false
                     }
                 } else {
-                    s.seen_left = s.seen_left.push(l_u32)[0]
-                    s.seen_right = s.seen_right.push(r_u32)[0]
+                    s.seen_left = s.seen_left.push(l_u32).value
+                    s.seen_right = s.seen_right.push(r_u32).value
 
                     const l_local = l - in.source_first
                     const is_delta = r >= base_count
@@ -89,19 +89,19 @@ export default function (in: Input): Output {
                         s.ok = in.source.first[l_local] == r_tbl.first[r_local]
                     } else if (single_child) {
                         s.stack_left =
-                            s.stack_left.push(in.source.first[l_local])[0]
-                        s.stack_right = s.stack_right.push(r_tbl.first[r_local])[0]
+                            s.stack_left.push(in.source.first[l_local]).value
+                        s.stack_right = s.stack_right.push(r_tbl.first[r_local]).value
                     } else if (lk == Kind.Task || lk == Kind.Map) {
                         s.stack_left = s.stack_left
-                            .push(in.source.first[l_local])[0]
+                            .push(in.source.first[l_local]).value
                             .push(
                                 in.source.second[l_local]
-                            )[0]
+                            ).value
                         s.stack_right = s.stack_right
-                            .push(r_tbl.first[r_local])[0]
+                            .push(r_tbl.first[r_local]).value
                             .push(
                                 r_tbl.second[r_local]
-                            )[0]
+                            ).value
                     } else {
                         const l_cnt: u64 = in.source.second[l_local]
                         const r_cnt: u64 = r_tbl.second[r_local]
@@ -157,11 +157,11 @@ export default function (in: Input): Output {
                                     it.stack_left =
                                         it.stack_left.push(
                                             in.source.children[l_fst + it.k]
-                                        )[0]
+                                        ).value
                                     it.stack_right =
                                         it.stack_right.push(
                                             r_tbl.children[r_fst + it.k]
-                                        )[0]
+                                        ).value
                                     it.k += 1
                                 },
                                 return: it => it.pick(
@@ -193,14 +193,14 @@ export default function (in: Input): Output {
                                     } else {
                                         const lf = in.source.field_types[l_fst + it.k]
                                         const rf = r_tbl.field_types[r_fst + it.k]
-                                        const has_zero = lf == 0 || rf == 0
+                                        const has_zero = lf.isZero || rf.isZero
 
                                         if (is_union && has_zero) {
-                                            it.ok = lf == 0 && rf == 0
+                                            it.ok = lf.isZero && rf.isZero
                                         } else {
-                                            it.stack_left = it.stack_left.push(lf)[0]
+                                            it.stack_left = it.stack_left.push(lf).value
                                             it.stack_right =
-                                                it.stack_right.push(rf)[0]
+                                                it.stack_right.push(rf).value
                                         }
                                     }
 

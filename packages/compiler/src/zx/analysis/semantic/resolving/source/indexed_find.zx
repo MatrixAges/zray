@@ -13,13 +13,13 @@ export default function (in: Input): Output {
 
     const row = get({
         index,
-        key: bytes.fromText(name)
+        key: name.bytes
     })
 
-    const found = row != null && row < limit
+    const found = row.isNotNull && row < limit
 
     return {
         found,
-        index: row ?? 0
+        index: row.orZero
     }
 }

@@ -14,15 +14,15 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const key = bytes.fromText(encoding.encodeHex(in.key))
+    const key = encoding.encodeHex(in.key).bytes
 
     return {
         key,
-        path: bytes.join(bytes.fromText(""), [
+        path: bytes.join("".bytes, [
             in.directory,
-            bytes.fromText("/"),
+            "/".bytes,
             key,
-            bytes.fromText(cache_suffix)
+            cache_suffix.bytes
         ])
     }
 }

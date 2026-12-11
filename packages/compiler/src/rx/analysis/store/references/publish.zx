@@ -41,17 +41,17 @@ export default function (in: Input): Output {
         while: state => state.valid && state.row < objects.count,
         next: state => {
             const row = state.row
-            const object = (memory.readTextColumn(objects.names, row, false) ?? "")
+            const object = (memory.readTextColumn(objects.names, row, false).orEmpty)
             const name = objectName({
                 scope,
                 object
             })
 
-            if (name == null) {
+            if (name.isNull) {
                 state.valid = false
             } else {
                 const identity =
-                    (memory.readTextColumn(objects.identities, row, false) ?? "")
+                    (memory.readTextColumn(objects.identities, row, false).orEmpty)
                 const id = readU32({
                     ...objects.ids,
                     row
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
                     name,
                     path: identity,
                     type_id: id
-                })[0]
+                }).value
             }
 
             state.row += 1

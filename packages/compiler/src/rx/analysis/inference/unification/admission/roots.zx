@@ -17,7 +17,7 @@ export type Input = {
 export type Output = Admission
 
 export default function (in: Input): Output {
-    const rooted = in.rooted ?? false
+    const rooted = in.rooted.orFalse
 
     if (!rooted && in.depth >= max_nesting_depth) {
         return {

@@ -13,10 +13,10 @@ export type Output = Cache
 
 export default function (in: Input): Output {
     const grow =
-        in.cache.slots.length == 0 || in.cache.values.length >= in.cache.slots.length / 2
+        in.cache.slots.isEmpty || in.cache.values.length >= in.cache.slots.length / 2
 
     const empty: u64[] = []
-    const capacity = in.cache.slots.length == 0 ? 16 : in.cache.slots.length * 2
+    const capacity = in.cache.slots.isEmpty ? 16 : in.cache.slots.length * 2
 
     return loop({
         cache: {
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
             if (current.grow && current.cache.slots.length < current.capacity) {
                 current.cache = {
                     ...current.cache,
-                    slots: current.cache.slots.push(0)[0]
+                    slots: current.cache.slots.push(0).value
                 }
             } else if (current.grow && current.index < current.cache.values.length) {
                 const location = find({
@@ -56,9 +56,9 @@ export default function (in: Input): Output {
 
                 current.cache.slots[location.slot] = current.cache.values.length + 1
                 current.cache = {
-                    left: current.cache.left.push(current.left)[0],
-                    right: current.cache.right.push(current.right)[0],
-                    values: current.cache.values.push(current.value)[0],
+                    left: current.cache.left.push(current.left).value,
+                    right: current.cache.right.push(current.right).value,
+                    values: current.cache.values.push(current.value).value,
                     slots: current.cache.slots
                 }
                 current.active = false

@@ -27,9 +27,9 @@ export default function (in: Input): Output {
         keys: empty,
         remaining: eligible
     }, {
-        while: state => state.remaining != 0,
+        while: state => state.remaining.isNotZero,
         next: state => {
-            if (integers.andBits(state.remaining, 1) != 0) {
+            if (integers.andBits(state.remaining, 1).isNotZero) {
                 const name = path({
                     paths,
                     row: first + state.row
@@ -39,8 +39,8 @@ export default function (in: Input): Output {
                     name
                 })
                 const key = match {
-                    builtin != null => builtin,
-                    scope.roots.length == 0 => find({
+                    builtin.isNotNull => builtin,
+                    scope.roots.length.isZero => find({
                         registry: fallback,
                         name
                     }),
@@ -51,8 +51,8 @@ export default function (in: Input): Output {
                     })
                 }
 
-                if (key != null) {
-                    state.keys = state.keys.push(key)[0]
+                if (key.isNotNull) {
+                    state.keys = state.keys.push(key).value
                 }
             }
 
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
         return: state => state.keys
     })
 
-    if (internal.length == 0) {
+    if (internal.length.isZero) {
         return native_keys
     }
 
@@ -82,8 +82,8 @@ export default function (in: Input): Output {
                 name
             })
 
-            if (key != null) {
-                state.keys = state.keys.push(key)[0]
+            if (key.isNotNull) {
+                state.keys = state.keys.push(key).value
             }
 
             state.row += 1

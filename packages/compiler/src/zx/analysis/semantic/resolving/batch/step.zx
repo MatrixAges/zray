@@ -19,14 +19,14 @@ export default function (in: Input): Output {
 
     const declaration = input.source.declarations[row]
 
-    if (rules != null && rules.mismatch == row) {
+    if (rules.isNotNull && rules.mismatch == row) {
         const diagnostic = issue({
             store: rules,
             row,
             result: null
         })
 
-        if (diagnostic != null) {
+        if (diagnostic.isNotNull) {
             return {
                 ...in,
                 state: {
@@ -37,10 +37,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const owner: u64? = grouping == null ? null : grouping.owners[row]
+    const owner: u64? = grouping.isNull ? null : grouping.owners[row]
 
     const context = match {
-        grouping != null && owner != in.owner => {
+        grouping.isNotNull && owner != in.owner => {
             ...state.context,
             aliases: {
                 group: {
@@ -72,10 +72,10 @@ export default function (in: Input): Output {
     const found = resolve({
         ...state,
         context,
-        frames: state.frames.push(entry)[0]
+        frames: state.frames.push(entry).value
     })
 
-    if (found.diagnostic.message != "") {
+    if (found.diagnostic.message.isNotEmpty) {
         return {
             ...in,
             owner,
@@ -83,14 +83,14 @@ export default function (in: Input): Output {
         }
     }
 
-    if (rules != null) {
+    if (rules.isNotNull) {
         const diagnostic = issue({
             store: rules,
             row,
             result: found.result
         })
 
-        if (diagnostic != null) {
+        if (diagnostic.isNotNull) {
             return {
                 ...in,
                 owner,
@@ -107,6 +107,6 @@ export default function (in: Input): Output {
         owner,
         row: row + 1,
         state: found,
-        ids: in.ids.push(found.result)[0]
+        ids: in.ids.push(found.result).value
     }
 }

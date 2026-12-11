@@ -16,7 +16,7 @@ export default function (in: Input): Output {
 
     const buckets = loop(empty_buckets, {
         while: values => values.length < capacity,
-        next: values => { values = values.push(0)[0] }
+        next: values => { values = values.push(0).value }
     })
 
     const filled = loop({
@@ -28,12 +28,12 @@ export default function (in: Input): Output {
         next: state => {
             const hash = hashes[state.index]
 
-            if (hash == 0) {
-                state.links = state.links.push(0)[0]
+            if (hash.isZero) {
+                state.links = state.links.push(0).value
             } else {
                 const slot = integers.andBits(hash, capacity - 1)
 
-                state.links = state.links.push(state.buckets[slot])[0]
+                state.links = state.links.push(state.buckets[slot]).value
                 state.buckets[slot] = integers.narrow(state.index + 1)
             }
 

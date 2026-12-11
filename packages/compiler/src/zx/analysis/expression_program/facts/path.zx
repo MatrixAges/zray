@@ -36,7 +36,7 @@ export default function (in: Input): Output {
         pos: 0,
         hash_at: no_pos
     }, {
-        while: scan => scan.hash_at == null && scan.pos < bytes.length,
+        while: scan => scan.hash_at.isNull && scan.pos < bytes.length,
         next: scan => {
             if (bytes[scan.pos] == ascii_hash) {
                 scan.hash_at = scan.pos
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
 
     const symbol = binding.symbol
 
-    if (symbol == null) {
+    if (symbol.isNull) {
         return {
             ...in.state,
             diagnostic: {
@@ -101,7 +101,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (hash_at == null && binding.length == path_len) {
+    if (hash_at.isNull && binding.length == path_len) {
         const facts = add({
             facts: in.state.facts,
             symbol
@@ -142,7 +142,7 @@ export default function (in: Input): Output {
             span: in.span
         }, {
             while: current =>
-                current.diagnostic.message == "" && current.end <= current.path_len,
+                current.diagnostic.message.isEmpty && current.end <= current.path_len,
             next: current => {
                 if (
                     current.end == current.path_len ||
@@ -189,7 +189,7 @@ export default function (in: Input): Output {
         diagnostic: resolved.diagnostic
     }
 
-    if (state.diagnostic.message != "") {
+    if (state.diagnostic.message.isNotEmpty) {
         return {
             ...state,
             diagnostic: {
@@ -201,7 +201,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (hash_at == null) {
+    if (hash_at.isNull) {
         const facts = addValue({
             facts: state.facts,
             expressions: state.expressions,
@@ -235,7 +235,7 @@ export default function (in: Input): Output {
         name: variant_name
     })
 
-    if (found == null) {
+    if (found.isNull) {
         return state
     }
 
@@ -243,8 +243,10 @@ export default function (in: Input): Output {
         ...state,
         facts: {
             ...state.facts,
-            union_targets: state.facts.union_targets.push(resolved.value)[0],
-            union_variants: state.facts.union_variants.push(integers.narrow(found))[0]
+            union_targets: state.facts.union_targets.push(resolved.value).value,
+            union_variants: state.facts.union_variants.push(
+                integers.narrow(found)
+            ).value
         }
     }
 }

@@ -15,14 +15,14 @@ export default function (in: Input): Output {
         index: 0,
         finding
     }, {
-        while: state => state.finding == null && state.index < count,
+        while: state => state.finding.isNull && state.index < count,
         next: state => {
             const visit = {
                 tree,
                 node: state.node
             }
 
-            const misplaced = state.index == 0 || state.index + 1 != count
+            const misplaced = state.index.isZero || state.index + 1 != count
 
             if (misplaced && name(visit) == else_tag) {
                 state.finding = {

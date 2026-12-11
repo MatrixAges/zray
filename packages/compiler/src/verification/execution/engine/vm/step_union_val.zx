@@ -29,7 +29,7 @@ export default function (in: Input): Output {
     const variant: u64 = exprs.lhs[row]
     const payload = exprs.rhs[row]
 
-    if (f.stage == 0 && payload != none_id) {
+    if (f.stage.isZero && payload != none_id) {
         return {
             ...vm,
             stack: vm.stack
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
                     expr_id: payload,
                     depth: f.depth + 1,
                     call_depth: f.call_depth
-                }))[0]
+                })).value
         }
     }
 
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
     const base_vm: Vm = match has_got {
         true => {
             ...vm,
-            evals: vm.evals.pop()[0]
+            evals: vm.evals.pop().value
         },
         _ => vm
     }
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
         while: s => s.i < count,
         next: s => {
             if (s.i == variant && has_got) {
-                s.elems = s.elems.push(got_val)[0]
+                s.elems = s.elems.push(got_val).value
             } else {
                 const dv = defaultVal({
                     pool: s.pool,
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
                 })
 
                 s.pool = dv.pool
-                s.elems = s.elems.push(dv.id)[0]
+                s.elems = s.elems.push(dv.id).value
             }
 
             s.i += 1
@@ -106,10 +106,10 @@ export default function (in: Input): Output {
             ...base_vm.state,
             pool: built.pool
         },
-        stack: base_vm.stack.pop()[0],
+        stack: base_vm.stack.pop().value,
         evals: base_vm.evals.push({
             value: built.id,
             safe: got_safe
-        })[0]
+        }).value
     }
 }

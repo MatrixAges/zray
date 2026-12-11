@@ -16,7 +16,7 @@
         out={M.LinkFulfill}
     />
 
-    <If on={$in.program != null}>
+    <If on={$in.program.isNotNull}>
         <Call
             fn="link_input"
             in={{
@@ -42,9 +42,9 @@
         />
 
         <If
-            on={$ctx.run.rejected != null ||
-                $ctx.run.initial == null ||
-                $ctx.run.linked == null}
+            on={$ctx.run.rejected.isNotNull ||
+                $ctx.run.initial.isNull ||
+                $ctx.run.linked.isNull}
         >
             <Return
                 value={{

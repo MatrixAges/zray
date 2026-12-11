@@ -74,35 +74,35 @@ export default function (in: Input): Output {
                 output: source.output
             })
 
-            state.files = state.files.push(fields.files)[0]
-            state.input_types = state.input_types.push(fields.input_types)[0]
-            state.output_types = state.output_types.push(fields.output_types)[0]
-            state.ownership = state.ownership.push(record.flags.ownership)[0]
+            state.files = state.files.push(fields.files).value
+            state.input_types = state.input_types.push(fields.input_types).value
+            state.output_types = state.output_types.push(fields.output_types).value
+            state.ownership = state.ownership.push(record.flags.ownership).value
 
             const ext = fields.external
 
-            if (ext == null) {
-                state.externals = state.externals.push(null)[0]
+            if (ext.isNull) {
+                state.externals = state.externals.push(null).value
             } else {
                 const next_ext = integers.narrow(state.ext_modules.length)
 
-                state.externals = state.externals.push(next_ext)[0]
-                state.ext_inputs = state.ext_inputs.push(ext.inputs)[0]
-                state.ext_modules = state.ext_modules.push(ext.modules)[0]
-                state.ext_members = state.ext_members.push(ext.members)[0]
-                state.ext_exports = state.ext_exports.push(ext.exports)[0]
+                state.externals = state.externals.push(next_ext).value
+                state.ext_inputs = state.ext_inputs.push(ext.inputs).value
+                state.ext_modules = state.ext_modules.push(ext.modules).value
+                state.ext_members = state.ext_members.push(ext.members).value
+                state.ext_exports = state.ext_exports.push(ext.exports).value
                 state.ext_allocators =
-                    state.ext_allocators.push(ext.allocators)[0]
-                state.ext_io = state.ext_io.push(ext.io)[0]
-                state.ext_process = state.ext_process.push(ext.process)[0]
-                state.ext_tuples = state.ext_tuples.push(ext.tuples)[0]
-                state.ext_fallible = state.ext_fallible.push(ext.fallible)[0]
-                state.ext_errors = state.ext_errors.push(ext.errors)[0]
+                    state.ext_allocators.push(ext.allocators).value
+                state.ext_io = state.ext_io.push(ext.io).value
+                state.ext_process = state.ext_process.push(ext.process).value
+                state.ext_tuples = state.ext_tuples.push(ext.tuples).value
+                state.ext_fallible = state.ext_fallible.push(ext.fallible).value
+                state.ext_errors = state.ext_errors.push(ext.errors).value
                 state.ext_concurrent =
-                    state.ext_concurrent.push(ext.concurrent)[0]
+                    state.ext_concurrent.push(ext.concurrent).value
             }
 
-            state.bindings = state.bindings.push(binding)[0]
+            state.bindings = state.bindings.push(binding).value
             state.row += 1
         },
         return: state => ({

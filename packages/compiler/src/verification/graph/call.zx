@@ -21,7 +21,7 @@ export type Input = {
 export type Output = string?
 
 export default function (in: Input): Output {
-    if (in.stores != 0) {
+    if (in.stores.isNotZero) {
         return store_call_message
     }
 
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
     })
 
     return match {
-        candidate != null => recursive_call_message,
+        candidate.isNotNull => recursive_call_message,
         in.depth >= max_call_depth => call_limit_message,
         _ => null
     }

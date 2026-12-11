@@ -28,12 +28,12 @@ export default function (in: Input): Output {
     const { created, failure } = result
 
     const published = match {
-        created.length == 0 => request.published,
+        created.isEmpty => request.published,
         _ => request.published.push({
             first: request.end,
             root: request.root,
             types: created
-        })[0]
+        }).value
     }
 
     return {
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
         end: request.end + created.length,
         published,
         failure: match {
-            failure == null => null,
+            failure.isNull => null,
             _ => {
                 root: request.root,
                 action: failure

@@ -4,7 +4,7 @@
 
     <Args in={Declaration.Selection} out={Declaration.Decision} />
 
-    <If on={$in.cursor.stores != null}>
+    <If on={$in.cursor.stores.isNotNull}>
         <Call
             fn="store_request"
             in={[
@@ -15,7 +15,7 @@
 
         <Call module="../../store/references/prepare" />
 
-        <If on={$ctx.prepare.message != null}>
+        <If on={$ctx.prepare.message.isNotNull}>
             <Call
                 fn="store_failure"
                 in={{
@@ -37,7 +37,7 @@
                     fn="../../store/references/objects"
                     in={{
                         stores: $in.cursor.stores,
-                        owner: $in.cursor.targets.owners[$in.edge ?? 0],
+                        owner: $in.cursor.targets.owners[$in.edge.orZero],
                         scope: $ctx.prepare.binding.name
                     }}
                 />
@@ -69,7 +69,7 @@
         </If>
 
         <Else>
-            <If on={$in.cursor.signatures != null}>
+            <If on={$in.cursor.signatures.isNotNull}>
                 <Call
                     fn="signature_request"
                     in={[
@@ -80,7 +80,7 @@
 
                 <Call module="../type_imports/select" />
 
-                <If on={$ctx.select.message != null}>
+                <If on={$ctx.select.message.isNotNull}>
                     <Return
                         value={{
                             namespaces: $in.namespaces,
@@ -93,9 +93,9 @@
 
                     <Else>
                         <If
-                            on={$ctx.select.signature != null &&
-                                $in.cursor.exports != null &&
-                                $in.hit.second != null}
+                            on={$ctx.select.signature.isNotNull &&
+                                $in.cursor.exports.isNotNull &&
+                                $in.hit.second.isNotNull}
                         >
                             <Call
                                 fn="import_group"

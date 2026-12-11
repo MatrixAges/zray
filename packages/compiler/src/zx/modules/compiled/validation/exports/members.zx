@@ -51,7 +51,7 @@ export default function (in: Input): Output {
                     )
                 }
 
-                state.names = state.names.push(name)[0]
+                state.names = state.names.push(name).value
                 state.index += 1
             },
             return: state => state.names
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (count == 0) {
+    if (count.isZero) {
         return true
     }
 
@@ -86,16 +86,16 @@ export default function (in: Input): Output {
             const output = memory.readListOptionalU32(members.outputs, row, index)
             const intrinsic = memory.readColumnOptionalU8(intrinsics, index)
 
-            const named = text(name) || (name == "" && intrinsic != null)
+            const named = text(name) || (name.isEmpty && intrinsic.isNotNull)
 
-            current.valid = named && namespace == null
+            current.valid = named && namespace.isNull
 
             if (current.valid) {
-                const complete = id != null && input != null && output != null
+                const complete = id.isNotNull && input.isNotNull && output.isNotNull
 
-                if (intrinsic != null) {
-                    current.valid = id == null && input == null && output == null
-                } else if (complete && id != null) {
+                if (intrinsic.isNotNull) {
+                    current.valid = id.isNull && input.isNull && output.isNull
+                } else if (complete) {
                     const linked: u64 = id
                     const functions = in.functions
 

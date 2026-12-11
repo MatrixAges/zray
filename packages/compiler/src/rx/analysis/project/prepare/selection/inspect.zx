@@ -37,12 +37,12 @@ export default function (in: Input): Output {
     const child_count = children.length / width
 
     const first_child = match {
-        child_count == 0 => 0,
+        child_count.isZero => 0,
         _ => in.last_child + 1 - child_count
     }
 
     return {
-        subject: subject ?? [],
+        subject: subject.orEmpty,
         first_child,
         child_count
     }

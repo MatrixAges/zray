@@ -29,7 +29,7 @@ export default function (in: Input): Output {
                 row: it.index
             })
 
-            if (port.input_type != null) {
+            if (port.input_type.isNotNull) {
                 it.cur = markType({
                     state: it.cur,
                     id: port.input_type,
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
                 })
             }
 
-            if (it.cur.valid && port.output_type != null) {
+            if (it.cur.valid && port.output_type.isNotNull) {
                 it.cur = markType({
                     state: it.cur,
                     id: port.output_type,
@@ -45,8 +45,8 @@ export default function (in: Input): Output {
                 })
             }
 
-            if (it.cur.valid && port.intrinsic == null) {
-                if (port.id != null) {
+            if (it.cur.valid && port.intrinsic.isNull) {
+                if (port.id.isNotNull) {
                     it.cur = markFn({
                         state: it.cur,
                         id: port.id,

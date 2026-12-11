@@ -20,40 +20,40 @@ export default function (in: Input): Output {
     const one: u8 = 1
     const count = bytes.encodeU32Le(integer.narrow(in.dependencies.length))
 
-    const ids: string?[] = in.dependencies.map(d => d.identity)[0]
-    const specs: string[] = in.dependencies.map(d => d.specifier)[0]
-    const names: string[][] = in.dependencies.map(d => d.names)[0]
-    const sources: string[][] = in.dependencies.map(d => d.source_names)[0]
-    const kinds: u8[] = in.dependencies.map(d => d.kind)[0]
-    const exported: u8[] = in.dependencies.map(d => (d.exported ? one : zero))[0]
-    const wildcard: u8[] = in.dependencies.map(d => (d.wildcard ? one : zero))[0]
-    const starts: u64[] = in.dependencies.map(d => d.start)[0]
-    const ends: u64[] = in.dependencies.map(d => d.end)[0]
-    const t_kinds: u8[] = in.dependencies.map(d => d.target.kind)[0]
-    const t_paths: string[] = in.dependencies.map(d => d.target.path)[0]
-    const t_insts: string[] = in.dependencies.map(d => d.target.instance)[0]
-    const t_members: string[] = in.dependencies.map(d => d.target.member)[0]
+    const ids: string?[] = in.dependencies.map(d => d.identity).value
+    const specs: string[] = in.dependencies.map(d => d.specifier).value
+    const names: string[][] = in.dependencies.map(d => d.names).value
+    const sources: string[][] = in.dependencies.map(d => d.source_names).value
+    const kinds: u8[] = in.dependencies.map(d => d.kind).value
+    const exported: u8[] = in.dependencies.map(d => (d.exported ? one : zero)).value
+    const wildcard: u8[] = in.dependencies.map(d => (d.wildcard ? one : zero)).value
+    const starts: u64[] = in.dependencies.map(d => d.start).value
+    const ends: u64[] = in.dependencies.map(d => d.end).value
+    const t_kinds: u8[] = in.dependencies.map(d => d.target.kind).value
+    const t_paths: string[] = in.dependencies.map(d => d.target.path).value
+    const t_insts: string[] = in.dependencies.map(d => d.target.instance).value
+    const t_members: string[] = in.dependencies.map(d => d.target.member).value
 
     const cols = in.into.cols
-        .push(kinds)[0]
-        .push(exported)[0]
-        .push(wildcard)[0]
+        .push(kinds).value
+        .push(exported).value
+        .push(wildcard).value
         .push(
             bytes.encodeU64sLe(
                 starts
             )
-        )[0]
+        ).value
         .push(
             bytes.encodeU64sLe(
                 ends
             )
-        )[0]
+        ).value
         .push(
             t_kinds
-        )[0]
+        ).value
 
     const c0: Chunk = {
-        meta: in.into.meta.push(count)[0],
+        meta: in.into.meta.push(count).value,
         strings: in.into.strings,
         cols
     }

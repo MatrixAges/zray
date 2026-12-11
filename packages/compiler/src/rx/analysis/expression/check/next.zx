@@ -23,7 +23,7 @@ export default function (in: Input): Output {
         items,
         root: true
     }, {
-        while: state => state.node.head != 0 || state.node.rows.length != 0,
+        while: state => state.node.head.isNotZero || state.node.rows.isNotEmpty,
         next: state => {
             const visit = {
                 tree: in.tree,
@@ -39,13 +39,13 @@ export default function (in: Input): Output {
             const sibling = state.root ? empty : next(visit)
             state.root = false
 
-            if (child.head != 0 || child.rows.length != 0) {
-                if (sibling.head != 0 || sibling.rows.length != 0) {
-                    state.pending = state.pending.push(sibling)[0]
+            if (child.head.isNotZero || child.rows.isNotEmpty) {
+                if (sibling.head.isNotZero || sibling.rows.isNotEmpty) {
+                    state.pending = state.pending.push(sibling).value
                 }
 
                 state.node = child
-            } else if (sibling.head != 0 || sibling.rows.length != 0) {
+            } else if (sibling.head.isNotZero || sibling.rows.isNotEmpty) {
                 state.node = sibling
             } else {
                 const popped = state.pending.pop()

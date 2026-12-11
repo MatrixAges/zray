@@ -7,7 +7,8 @@
     <Call module="resolving/resolve" in={$in.request} />
 
     <If
-        on={$in.request.initialize && $in.shared && $ctx.resolve.diagnostic.message == ""}
+        on={$in.request.initialize && $in.shared &&
+            $ctx.resolve.diagnostic.message.isEmpty}
     >
         <Call
             module="normalizing/normalize"
@@ -28,7 +29,7 @@
                 id: $ctx.normalize.id,
                 diagnostic: $ctx.normalize.diagnostic,
                 origins: $ctx.normalize.origins,
-                publish: $ctx.normalize.diagnostic.message == ""
+                publish: $ctx.normalize.diagnostic.message.isEmpty
             }}
         />
 

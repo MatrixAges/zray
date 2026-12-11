@@ -16,7 +16,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    if (in.head == 0) {
+    if (in.head.isZero) {
         return {
             flags: 0,
             facts: in.facts
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
     const has_else =
         integers.andBits(fallback, alternate)
 
-    if (has_else == 0) {
+    if (has_else.isZero) {
         const body = sequence({
             view,
             head: in.head,

@@ -16,11 +16,11 @@ export default function (in: Input): Output {
 
     return loop({
         row: 0,
-        present: in.force || in.root_count != 0
+        present: in.force || in.root_count.isNotZero
     }, {
         while: state => !state.present && state.row < in.functions.length,
         next: state => {
-            state.present = in.functions[state.row].kinds.length != 0
+            state.present = in.functions[state.row].kinds.isNotEmpty
             state.row += 1
         },
         return: state => state.present

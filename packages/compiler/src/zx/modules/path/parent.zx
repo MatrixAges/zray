@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import encoding from "std:encoding"
 import os from "std:os"
 import { ascii_backslash, ascii_slash } from "core/ascii/const"
@@ -10,9 +9,9 @@ export type Input = string
 export type Output = string?
 
 export default function (in: Input): Output {
-    const source = bytes.fromText(in)
+    const source = in.bytes
     const windows = os.platform() == "win32"
-    const rooted = source.length != 0 && source[0] == ascii_slash
+    const rooted = source.isNotEmpty && source[0] == ascii_slash
 
     const root = match {
         windows => windowsRoot(source).end,
@@ -44,7 +43,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (!parent.leaf || parent.end == 0) {
+    if (!parent.leaf || parent.end.isZero) {
         return null
     }
 

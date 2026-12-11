@@ -3,8 +3,8 @@
 
     <Args in={Ap.ApplyState} out={Ap.ApplyState} />
 
-    <If on={$in.outcome.field != null}>
-        <If on={$in.outcome.field.access != null}>
+    <If on={$in.outcome.field.isNotNull}>
+        <If on={$in.outcome.field.access.isNotNull}>
             <Call
                 module="../graph/field"
                 in={{
@@ -16,7 +16,7 @@
                 }}
             />
 
-            <If on={$ctx.field.reject == null}>
+            <If on={$ctx.field.reject.isNull}>
                 <Return
                     value={{
                         ...$in,
@@ -50,7 +50,7 @@
             }}
         />
 
-        <If on={$ctx.field.reject != null}>
+        <If on={$ctx.field.reject.isNotNull}>
             <Return
                 value={{
                     ...$in,

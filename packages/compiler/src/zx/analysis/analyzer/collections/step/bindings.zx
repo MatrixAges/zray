@@ -137,7 +137,7 @@ export default function (in: Input): Output {
     }
 
     const context = match {
-        in.callback.captures.targets.length == 0 => {
+        in.callback.captures.targets.isEmpty => {
             expressions: item.state.local.expressions,
             diagnostic: item.state.diagnostic,
             value: 0
@@ -214,9 +214,9 @@ export default function (in: Input): Output {
     })
 
     const bindings = {
-        symbols: parameters.symbols.push(computed.symbol)[0],
-        values: parameters.values.push(in.callback.body)[0],
-        borrows: parameters.borrows.push(false)[0]
+        symbols: parameters.symbols.push(computed.symbol).value,
+        values: parameters.values.push(in.callback.body).value,
+        borrows: parameters.borrows.push(false).value
     }
 
     return {

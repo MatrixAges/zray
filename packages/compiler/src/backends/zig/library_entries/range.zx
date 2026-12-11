@@ -37,11 +37,11 @@ export type Entry = Output.Pick("first", "end", "constant_only") & Name & Body &
 export default function (in: Input): Output {
     const { ends, index } = in
 
-    const identity = memory.readTextColumn(in.names, index, false) ?? ""
+    const identity = memory.readTextColumn(in.names, index, false).orEmpty
     const function_id = memory.readColumnOptionalU32(in.defaults, index)
 
     return {
-        first: index == 0 ? 0 : ends[index - 1],
+        first: index.isZero ? 0 : ends[index - 1],
         end: ends[index],
         constant_only: in.constant_only[index],
         function_id,

@@ -11,7 +11,7 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
-    const positions = in.exports.callees.map((callee, position) => position)[0]
+    const positions = in.exports.callees.map((callee, position) => position).value
 
     const ordered = positions.sort(
         (left, right) => match {
@@ -22,10 +22,10 @@ export default function (in: Input): Output {
             ) => sort_less,
             _ => sort_greater
         }
-    )[0]
+    ).value
 
     return {
         positions: ordered,
-        callees: ordered.map(position => in.exports.callees[position])[0]
+        callees: ordered.map(position => in.exports.callees[position]).value
     }
 }

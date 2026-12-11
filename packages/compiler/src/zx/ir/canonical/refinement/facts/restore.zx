@@ -10,9 +10,9 @@ export type Output = Facts
 export default function (in: Input): Output {
     return {
         ...in.facts,
-        nonnull: in.facts.nonnull.splice(0, in.mark.nonnull, [])[1],
-        projected: in.facts.projected.splice(0, in.mark.nonnull, [])[1],
-        capture_errors: in.facts.capture_errors.splice(0, in.mark.captures, [])[1],
-        capture_results: in.facts.capture_results.splice(0, in.mark.captures, [])[1]
+        nonnull: in.facts.nonnull.splice(0, in.mark.nonnull, []).part,
+        projected: in.facts.projected.splice(0, in.mark.nonnull, []).part,
+        capture_errors: in.facts.capture_errors.splice(0, in.mark.captures, []).part,
+        capture_results: in.facts.capture_results.splice(0, in.mark.captures, []).part
     }
 }

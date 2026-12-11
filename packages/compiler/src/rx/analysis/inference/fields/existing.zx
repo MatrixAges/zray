@@ -50,7 +50,7 @@ export default function (in: Input): Output {
         name: in.name
     })
 
-    if (index == null) {
+    if (index.isNull) {
         return {
             action: safe ? Action.Append : Action.Field,
             value: 0
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        action: registered == null ? Action.Register : Action.Reuse,
+        action: registered.isNull ? Action.Register : Action.Reuse,
         value: registered ?? value
     }
 }

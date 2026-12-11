@@ -1,9 +1,19 @@
 import type { Plan as Output, Publication, Request, Slot } from "./model"
 
-export type Input = [Request, Slot, Publication, bool]
+export type Input = [
+    Request,
+    Slot,
+    Publication,
+    bool
+]
 
 export default function (in: Input): Output {
-    const [request, slot, publication, recursive] = in
+    const [
+        request,
+        slot,
+        publication,
+        recursive
+    ] = in
 
     const added = slot.append ? 1 : 0
     const hidden = !request.type_only && !recursive ? 1 : 0

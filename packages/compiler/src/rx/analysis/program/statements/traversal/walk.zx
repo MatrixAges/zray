@@ -46,7 +46,7 @@ export default function (in: Input): Output {
                     first: integers.narrow(frame.position),
                     count: integers.narrow(position - frame.position),
                     exhaustive: false
-                })[0]
+                }).value
             }
 
             const event = step({
@@ -72,13 +72,13 @@ export default function (in: Input): Output {
                     frame,
                     event,
                     position
-                }))[0]
+                })).value
 
                 if (opening) {
                     state.parents = state.parents.push({
                         ...frame,
                         position: event.next
-                    })[0]
+                    }).value
                     state.frame = enter({
                         parent: frame,
                         event,
@@ -90,11 +90,11 @@ export default function (in: Input): Output {
 
                     const cases = match frame.region {
                         Region.Case => parent.cases,
-                        Region.Selection => frame.cases + (event.count ?? 0),
+                        Region.Selection => frame.cases + (event.count.orZero),
                         _ => frame.cases
                     }
 
-                    state.parents = state.parents.pop()[0]
+                    state.parents = state.parents.pop().value
                     state.frame = {
                         ...parent,
                         cases

@@ -17,13 +17,13 @@ export default function (in: Input): Output {
     const hdr_diag = in.header.diagnostic
 
     const header_ok = (
-        - lexical.message == ""
-        - and imp_diag.message == ""
+        - lexical.message.isEmpty
+        - and imp_diag.message.isEmpty
         - and !in.prefix.type_diagnostic
-        - and decl_diag.message == ""
-        - and priv_diag.message == ""
-        - and pre_diag.message == ""
-        - and hdr_diag.message == ""
+        - and decl_diag.message.isEmpty
+        - and priv_diag.message.isEmpty
+        - and pre_diag.message.isEmpty
+        - and hdr_diag.message.isEmpty
     )
 
     const body_diag = in.body.control.diagnostic
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
         - in.prefix.present
         - and !hdr_expr_diag
         - and !body_expr_diag
-        - and body_diag.message == ""
+        - and body_diag.message.isEmpty
         - and body_done
     )
 
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
     })
 
     const private_diagnostic = match {
-        in.prefix.private_diagnostic.message != "" => in.prefix.private_diagnostic,
+        in.prefix.private_diagnostic.message.isNotEmpty => in.prefix.private_diagnostic,
         _ => parsed.diagnostic
     }
 

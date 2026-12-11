@@ -27,7 +27,7 @@ export default function (in: Input): Output {
                 row: 0,
                 fact: missing
             }, {
-                while: search => search.fact == null && search.row < source.length,
+                while: search => search.fact.isNull && search.row < source.length,
                 next: search => {
                     const fact = source[search.row]
 
@@ -41,14 +41,14 @@ export default function (in: Input): Output {
             })
 
             const fact: Observation? = match {
-                match_source != null => match_source,
+                match_source.isNotNull => match_source,
                 _ => observe(name)
             }
 
-            if (fact == null) {
+            if (fact.isNull) {
                 state.valid = false
             } else {
-                state.facts = state.facts.push(fact)[0]
+                state.facts = state.facts.push(fact).value
             }
 
             state.row += 1

@@ -16,33 +16,33 @@ export type Output = Chunk
 export default function (in: Input): Output {
     const { expressions } = in
 
-    const kinds: u8[] = expressions.kinds.map(k => encodeKind(k))[0]
+    const kinds: u8[] = expressions.kinds.map(k => encodeKind(k)).value
 
     const cols = in.into.cols
-        .push(kinds)[0]
+        .push(kinds).value
         .push(bytes.encodeU32sLe(
             expressions.types
-        ))[0]
+        )).value
         .push(
             bytes.encodeU32sLe(
                 expressions.lhs
             )
-        )[0]
+        ).value
         .push(
             bytes.encodeU32sLe(
                 expressions.rhs
             )
-        )[0]
+        ).value
         .push(
             bytes.encodeU32sLe(
                 expressions.extra
             )
-        )[0]
+        ).value
         .push(
             bytes.encodeU64sLe(
                 expressions.spans
             )
-        )[0]
+        ).value
 
     return writeStrings({
         into: {

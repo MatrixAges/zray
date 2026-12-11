@@ -7,7 +7,7 @@
 
     <Call module="../bind" />
 
-    <If on={$ctx.bind.message == ""}>
+    <If on={$ctx.bind.message.isEmpty}>
         <Call
             module="../publication/publish"
             in={{
@@ -21,7 +21,7 @@
             }}
         />
 
-        <If on={$in.reexports != null && $ctx.bind.function_names.length != 0}>
+        <If on={$in.reexports.isNotNull && $ctx.bind.function_names.isNotEmpty}>
             <Call
                 fn="../../project/exports/signatures/reexports"
                 in={{

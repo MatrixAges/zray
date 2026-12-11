@@ -23,7 +23,7 @@ export default function (in: Input): Output {
         next: current => {
             const first = current.symbols.length
 
-            current.first = current.first.push(first)[0]
+            current.first = current.first.push(first).value
 
             if (
                 current.program.expressions.kinds[current.index] ==
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
                     while: item => item.index < item.locals.length,
                     next: item => {
                         if (item.locals[item.index]) {
-                            item.symbols = item.symbols.push(item.index)[0]
+                            item.symbols = item.symbols.push(item.index).value
                         }
 
                         item.index += 1
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
                 current.symbols = collected.symbols
             }
 
-            current.count = current.count.push(current.symbols.length - first)[0]
+            current.count = current.count.push(current.symbols.length - first).value
             current.index += 1
         }
     })

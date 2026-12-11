@@ -11,7 +11,7 @@ export type Output = bool
 
 export default function (in: Input): Output {
     const table = in.program.context.table
-    const declared = table.kinds.map(value => false)[0]
+    const declared = table.kinds.map(value => false).value
 
     const origins = loop({
         context: in.program.context,
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
                 })
 
                 current.valid =
-                    actual != null &&
+                    actual.isNotNull &&
                     actual == current.origins.owners[current.index]
             }
 

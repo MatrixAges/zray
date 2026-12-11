@@ -12,10 +12,10 @@
 
     <If
         on={
-        $in.analysis.state.diagnostic.message != "" ||
+        $in.analysis.state.diagnostic.message.isNotEmpty ||
             (
-                $in.module.syntax.constants.length == 0 &&
-                    $in.module.context.constant_imports == null
+                $in.module.syntax.constants.isEmpty &&
+                    $in.module.context.constant_imports.isNull
             )
     }
     >

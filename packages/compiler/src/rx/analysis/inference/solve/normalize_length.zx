@@ -11,7 +11,7 @@ export type Input = [Cursor, LengthOutcome?, WatchUpdate?]
 export default function (in: Input): Output {
     const [cursor, maybe_app, watch_update] = in
 
-    if (maybe_app == null) {
+    if (maybe_app.isNull) {
         return {
             running: true,
             action: Action.Step,
@@ -26,7 +26,7 @@ export default function (in: Input): Output {
         app.site.row
     ])
 
-    if (app.message != null) {
+    if (app.message.isNotNull) {
         return {
             running: false,
             action: Action.Reject,
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
     }
 
     const items: UnifyItem[] = match {
-        app.node != null => [
+        app.node.isNotNull => [
             {
                 left: app.node,
                 right: app.value,

@@ -5,10 +5,10 @@
 
     <Call fn="header" in={$in} />
 
-    <If on={$ctx.header.diagnostic.message == ""}>
+    <If on={$ctx.header.diagnostic.message.isEmpty}>
         <Call fn="annotation" in={$ctx.header} />
 
-        <If on={$ctx.annotation.diagnostic.message == ""}>
+        <If on={$ctx.annotation.diagnostic.message.isEmpty}>
             <Call fn="initializer" in={$ctx.annotation} />
 
             <Call

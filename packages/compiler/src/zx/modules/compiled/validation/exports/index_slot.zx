@@ -21,7 +21,7 @@ export default function (in: Input): Output {
     const mask = buckets.length - 1
 
     return loop({
-        slot: integers.andBits(bytes.hash(bytes.fromText(name)), mask),
+        slot: integers.andBits(bytes.hash(name.bytes), mask),
         entry: 0,
         done: false
     }, {
@@ -30,8 +30,8 @@ export default function (in: Input): Output {
             const entry = buckets[state.slot]
 
             if (
-                entry == 0 ||
-                    (memory.readTextColumn(names, entry - 1, false) ?? "") == name
+                entry.isZero ||
+                    (memory.readTextColumn(names, entry - 1, false).orEmpty) == name
             ) {
                 state.entry = entry
                 state.done = true

@@ -25,10 +25,8 @@ export default function (in: Input): Output {
                 if (selected == in.current_rows.length) {
                     state.equal = false
                 } else {
-                    const earlier = bytes.fromText(in.earlier_paths[row])
-                    const current = bytes.fromText(
-                        in.current_paths[in.current_rows[selected]]
-                    )
+                    const earlier = in.earlier_paths[row].bytes
+                    const current = in.current_paths[in.current_rows[selected]].bytes
 
                     state.equal = bytes.equals(earlier, current)
                     state.selected += 1

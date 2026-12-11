@@ -22,7 +22,7 @@ export type Output = Result
 export default function (in: Input): Output {
     const index = integer({
         state: in.state,
-        value: in.kind == TransformOp.Reduce && in.initial == null ? 1 : 0,
+        value: in.kind == TransformOp.Reduce && in.initial.isNull ? 1 : 0,
         span: in.span
     })
 
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
         in.result
     ]
 
-    if (in.captures.length == 0) {
+    if (in.captures.isEmpty) {
         return object({
             state: index.state,
             fields: {
@@ -55,15 +55,15 @@ export default function (in: Input): Output {
         span: in.span
     })
 
-    if (captures.state.diagnostic.message != "") {
+    if (captures.state.diagnostic.message.isNotEmpty) {
         return captures
     }
 
     return object({
         state: captures.state,
         fields: {
-            names: names.push("captures")[0],
-            values: values.push(captures.value)[0]
+            names: names.push("captures").value,
+            values: values.push(captures.value).value
         },
         span: in.span
     })

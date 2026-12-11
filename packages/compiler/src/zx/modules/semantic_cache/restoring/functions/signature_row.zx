@@ -38,11 +38,11 @@ export default function (in: Input): Output {
     const left_slot = left.externals[previous]
     const right_slot = right.externals[current]
 
-    if (left_slot == null) {
-        return right_slot == null
+    if (left_slot.isNull) {
+        return right_slot.isNull
     }
 
-    if (right_slot == null) {
+    if (right_slot.isNull) {
         return false
     }
 
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (left.external.members[left_ext].length == 0) {
+    if (left.external.members[left_ext].isEmpty) {
         return false
     }
 
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
 
     const mapped = signatures.modules[index]
 
-    if (mapped == null) {
+    if (mapped.isNull) {
         return false
     }
 

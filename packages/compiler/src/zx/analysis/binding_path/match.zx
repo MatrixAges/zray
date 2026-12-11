@@ -18,7 +18,7 @@ export type Input = {
 export type Output = bool
 
 export default function (in: Input): Output {
-    const path = bytes.fromText(in.path)
+    const path = in.path.bytes
 
     const start: u64? = match {
         in.rooted => prefix({
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
         _ => in.node
     }
 
-    if (start == null) {
+    if (start.isNull) {
         return false
     }
 
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
                 const native = in.native_names
                 const span = node.name
                 const name = match {
-                    native != null => bytes.fromText(native[state.index]),
+                    native.isNotNull => native[state.index].bytes,
                     _ => in.source.slice(span.start, span.end)
                 }
 
@@ -61,9 +61,9 @@ export default function (in: Input): Output {
                     if (!bytes.startsWith(path, offset, name)) {
                         state.done = true
                     } else if (node.kind == ExprKind.Identifier) {
-                        state.matches = offset == 0
+                        state.matches = offset.isZero
                         state.done = true
-                    } else if (offset == 0 || path[offset - 1] != ascii_dot) {
+                    } else if (offset.isZero || path[offset - 1] != ascii_dot) {
                         state.done = true
                     } else {
                         state.index = node.first

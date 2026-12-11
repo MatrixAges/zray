@@ -33,7 +33,7 @@ export default function (in: Input): Output {
 
     const places: Place[] = []
 
-    if (source.diagnostic.message != "") {
+    if (source.diagnostic.message.isNotEmpty) {
         return {
             state: {
                 ...in.state,
@@ -51,7 +51,8 @@ export default function (in: Input): Output {
         index: source.frames.length,
         places
     }, {
-        while: current => current.index > 0 && current.state.diagnostic.message == "",
+        while: current =>
+            current.index.isPositive && current.state.diagnostic.message.isEmpty,
         next: current => {
             current.index -= 1
 
@@ -66,7 +67,7 @@ export default function (in: Input): Output {
                 span_end: expressions.spans[row * 2 + 1]
             }
             const parent = match {
-                current.places.length == 0 => frame.expression,
+                current.places.isEmpty => frame.expression,
                 _ => current.places[current.places.length - 1].value
             }
             const initial: Place = {
@@ -75,7 +76,7 @@ export default function (in: Input): Output {
                 index: 0
             }
 
-            current.places = current.places.push(initial)[0]
+            current.places = current.places.push(initial).value
 
             const position = current.places.length - 1
 
@@ -90,7 +91,7 @@ export default function (in: Input): Output {
                 current.state.local = saved.local
                 current.state.diagnostic = saved.diagnostic
 
-                if (saved.diagnostic.message == "") {
+                if (saved.diagnostic.message.isEmpty) {
                     const value = appendIndex({
                         table: saved.local.expressions,
                         metadata,
@@ -127,7 +128,7 @@ export default function (in: Input): Output {
                 })
             }
 
-            if (frame.read_value && current.state.diagnostic.message == "") {
+            if (frame.read_value && current.state.diagnostic.message.isEmpty) {
                 const place = current.places[position]
                 const saved = temporary({
                     scopes: current.scopes,

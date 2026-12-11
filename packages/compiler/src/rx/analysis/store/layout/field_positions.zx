@@ -9,7 +9,7 @@ export type Input = {
 export type Output = u32[]
 
 export default function (in: Input): Output {
-    if (in.source.length == 1 && in.canonical.length == 1) {
+    if (in.source.isSingle && in.canonical.isSingle) {
         return [0]
     }
 
@@ -21,7 +21,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.source.length,
         next: state => {
-            const needle = bytes.fromText(in.source[state.index])
+            const needle = in.source[state.index].bytes
 
             const position = loop({
                 first: 0,
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
                 while: search => search.first < search.end,
                 next: search => {
                     const middle = search.first + (search.end - search.first) / 2
-                    const current = bytes.fromText(in.canonical[middle])
+                    const current = in.canonical[middle].bytes
 
                     if (bytes.lessThan(current, needle)) {
                         search.first = middle + 1
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
                 return: search => integers.narrow(search.first)
             })
 
-            state.positions = state.positions.push(position)[0]
+            state.positions = state.positions.push(position).value
             state.index += 1
         },
         return: state => state.positions

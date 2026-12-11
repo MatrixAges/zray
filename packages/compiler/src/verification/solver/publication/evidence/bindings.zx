@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import array from "./array"
 import text from "./text"
 
@@ -15,17 +13,17 @@ export default function (in: Input): Output {
         const path = text({
             text: binding.path,
             indent,
-            parts: [bytes.fromText("    {\n      \"path\": ")]
+            parts: ["    {\n      \"path\": ".bytes]
         })
         const symbol = text({
             text: binding.symbol,
             indent,
-            parts: path.push(bytes.fromText(",\n      \"symbol\": "))[0]
+            parts: path.push(",\n      \"symbol\": ".bytes).value
         })
         const end = `,\n      \"type_id\": ${binding.type_id}\n    }`
 
-        return symbol.push(bytes.fromText(end))[0]
-    })[0]
+        return symbol.push(end.bytes).value
+    }).value
 
     return array({
         rows,

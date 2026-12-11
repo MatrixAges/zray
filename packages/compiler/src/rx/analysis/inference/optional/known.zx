@@ -21,7 +21,7 @@ export default function (in: Input): Output {
         depth: 0
     }, {
         while: state =>
-            (actual == null || state.expected != actual) &&
+            (actual.isNull || state.expected != actual) &&
             in.types.kinds[state.expected] == kind_optional,
         next: state => {
             state.expected = in.types.children[state.expected]
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
         },
         return: state => ({
             depth: state.depth,
-            accepts: actual != null && state.expected == actual
+            accepts: actual.isNotNull && state.expected == actual
         })
     })
 }

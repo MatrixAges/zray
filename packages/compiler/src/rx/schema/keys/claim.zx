@@ -18,7 +18,7 @@ export default function (in: Input): Output {
 
     const first = secondary ? seen.second : seen.first
 
-    if (first == null) {
+    if (first.isNull) {
         const recorded: Keys = match {
             secondary => ({
                 ...seen,
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
     if (secondary) {
         const prev = seen.secondary.get(key)
 
-        if (prev != null) {
+        if (prev.isNotNull) {
             return {
                 seen,
                 previous: prev
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
         return {
             seen: {
                 ...seen,
-                secondary: seen.secondary.set(key, row)[0]
+                secondary: seen.secondary.set(key, row).value
             },
             previous: null
         }
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
 
     const prev = seen.primary.get(key)
 
-    if (prev != null) {
+    if (prev.isNotNull) {
         return {
             seen,
             previous: prev
@@ -76,7 +76,7 @@ export default function (in: Input): Output {
     return {
         seen: {
             ...seen,
-            primary: seen.primary.set(key, row)[0]
+            primary: seen.primary.set(key, row).value
         },
         previous: null
     }

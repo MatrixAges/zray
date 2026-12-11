@@ -47,10 +47,10 @@ export default function (in: Input): Output {
     }, {
         while: s => s.index < s.values.length,
         next: s => {
-            if (s.values[s.index] == null) {
+            if (s.values[s.index].isNull) {
                 s.fallback_body = s.bodies[s.index]
             } else {
-                s.non_default = s.non_default.push(s.index)[0]
+                s.non_default = s.non_default.push(s.index).value
             }
 
             s.index += 1
@@ -95,7 +95,7 @@ export default function (in: Input): Output {
         bodies: frame.bodies,
         span
     }, {
-        while: s => s.pos > 0,
+        while: s => s.pos.isPositive,
         next: s => {
             const case_idx = s.non_default[s.pos]
 
@@ -116,7 +116,7 @@ export default function (in: Input): Output {
                 subject: subj_ref.value,
                 lo: s.range_lo[case_idx],
                 hi: s.range_hi[case_idx],
-                cond: s.values[case_idx] ?? 0,
+                cond: s.values[case_idx].orZero,
                 span: s.span
             })
 
@@ -148,7 +148,7 @@ export default function (in: Input): Output {
             }
             s.blocks = {
                 ...s.blocks,
-                returns: s.blocks.returns.push(next_returns)[0]
+                returns: s.blocks.returns.push(next_returns).value
             }
             s.cur_no = wrapped.id
             s.cur_returns = next_returns
@@ -175,7 +175,7 @@ export default function (in: Input): Output {
         subject: first_ref.value,
         lo: frame.range_lo[first_idx],
         hi: frame.range_hi[first_idx],
-        cond: frame.values[first_idx] ?? 0,
+        cond: frame.values[first_idx].orZero,
         span
     })
 
@@ -202,7 +202,7 @@ export default function (in: Input): Output {
             ...chain.blocks,
             pending: final_pending
         },
-        selections: in.selections.pop()[0],
+        selections: in.selections.pop().value,
         phase: Phase.Next
     }
 }

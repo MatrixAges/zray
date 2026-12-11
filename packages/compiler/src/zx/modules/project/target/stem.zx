@@ -18,7 +18,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const source = bytes.fromText(in.path)
+    const source = in.path.bytes
     const width = rx_extension.length
     const may_have_rx = in.allow_rx && source.length >= width
 
@@ -38,11 +38,11 @@ export default function (in: Input): Output {
         _ => in.windows_basename ?? path.basename(spelling)
     }
 
-    const dot = bytes.lastIndexOfScalar(bytes.fromText(basename), ascii_dot) ?? 0
+    const dot = bytes.lastIndexOfScalar(basename.bytes, ascii_dot).orZero
 
     const extension = match {
-        rx => path.extname(spelling).length != 0,
-        _ => dot != 0
+        rx => path.extname(spelling).isNotEmpty,
+        _ => dot.isNotZero
     }
 
     return {

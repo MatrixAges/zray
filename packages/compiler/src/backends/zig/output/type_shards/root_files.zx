@@ -14,15 +14,15 @@ export type Input = {
 export type Output = string[]?
 
 export default function (in: Input): Output {
-    if (in.partitions == 0) {
+    if (in.partitions.isZero) {
         return null
     }
 
-    const root_name = bytes.fromText("root.zig")
-    const types_name = bytes.fromText(types_file)
+    const root_name = "root.zig".bytes
+    const types_name = types_file.bytes
 
     const has_root = in.head.some(
-        file => bytes.equals(bytes.fromText(file.path), root_name)
+        file => bytes.equals(file.path.bytes, root_name)
     )
 
     if (!has_root) {
@@ -38,12 +38,12 @@ export default function (in: Input): Output {
         while: state => state.index < in.head.length,
         next: state => {
             const file = in.head[state.index]
-            const path = bytes.fromText(file.path)
-            const top = bytes.indexOfScalar(path, 0, ascii_slash) == null
+            const path = file.path.bytes
+            const top = bytes.indexOfScalar(path, 0, ascii_slash).isNull
             const is_types = bytes.equals(path, types_name)
 
             if (top && !is_types) {
-                state.sources = state.sources.push(file.source)[0]
+                state.sources = state.sources.push(file.source).value
             }
 
             state.index += 1
@@ -58,10 +58,10 @@ export default function (in: Input): Output {
         while: state => state.index < in.functions.length,
         next: state => {
             const file = in.functions[state.index]
-            const path = bytes.fromText(file.path)
+            const path = file.path.bytes
 
-            if (bytes.indexOfScalar(path, 0, ascii_slash) == null) {
-                state.sources = state.sources.push(file.source)[0]
+            if (bytes.indexOfScalar(path, 0, ascii_slash).isNull) {
+                state.sources = state.sources.push(file.source).value
             }
 
             state.index += 1

@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     }
 
     const initial = match {
-        bytes.startsWithText(bytes.fromText(path), 0, directory_separator) => empty,
+        bytes.startsWithText(path.bytes, 0, directory_separator) => empty,
         _ => append({
             state: empty,
             path: root
@@ -35,11 +35,11 @@ export default function (in: Input): Output {
         path
     })
 
-    if (resolved.absolute && resolved.names.length == 0) {
+    if (resolved.absolute && resolved.names.isEmpty) {
         return strings.copy(directory_separator)
     }
 
-    if (resolved.parents == 0 && resolved.names.length == 0) {
+    if (resolved.parents.isZero && resolved.names.isEmpty) {
         return strings.copy(current_directory)
     }
 
@@ -54,11 +54,11 @@ export default function (in: Input): Output {
     }, {
         while: value => value.index < resolved.parents,
         next: value => {
-            value.items = value.items.push(parent_directory)[0]
+            value.items = value.items.push(parent_directory).value
             value.index += 1
         },
         return: value => value.items
     })
 
-    return strings.join(directory_separator, parts.concat(resolved.names)[0])
+    return strings.join(directory_separator, parts.concat(resolved.names).value)
 }

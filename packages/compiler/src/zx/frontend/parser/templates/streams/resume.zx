@@ -19,7 +19,7 @@ export type Output = Session
 export default function (in: Input): Output {
     const parent = in.parent
 
-    if (parent == null || !parent.present) {
+    if (parent.isNull || !parent.present) {
         return session({
             start: 0,
             end: in.length,
@@ -41,10 +41,10 @@ export default function (in: Input): Output {
         line_break: parent.line_break,
         symbol: parent.symbol,
         dollar: parent.dollar,
-        diagnostic: diagnostic != null ? in.diagnostics[diagnostic] : base.diagnostic
+        diagnostic: diagnostic.isNotNull ? in.diagnostics[diagnostic] : base.diagnostic
     }
 
-    if (lexer.diagnostic.message != "") {
+    if (lexer.diagnostic.message.isNotEmpty) {
         return {
             present: true,
             start: parent.session_start,
@@ -65,6 +65,6 @@ export default function (in: Input): Output {
         present: true,
         start: parent.session_start,
         lexer: emitted,
-        token_templates: parent.token_templates.push(in.template)[0]
+        token_templates: parent.token_templates.push(in.template).value
     }
 }

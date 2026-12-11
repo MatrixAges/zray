@@ -68,16 +68,16 @@ export default function (in: Input): Output {
         names: in.context.state.local.symbols.names,
         scope_floor: in.context.state.local.scope_floor,
         name: root_name
-    }) != null) {
+    }).isNotNull) {
         return null
     }
 
-    if (in.context.source.constant_values != null && constant({
+    if (in.context.source.constant_values.isNotNull && constant({
         active: in.context.state.local.active,
         names: in.context.state.local.symbols.names,
         constants: in.context.source.constant_values,
         name: root_name
-    }) != null) {
+    }).isNotNull) {
         return null
     }
 
@@ -98,7 +98,7 @@ export default function (in: Input): Output {
         result: missing
     }, {
         while: current =>
-            current.index < current.imports.count && current.result == null,
+            current.index < current.imports.count && current.result.isNull,
         next: current => {
             const imported = readBinding({
                 imports: current.imports,
@@ -117,7 +117,7 @@ export default function (in: Input): Output {
         return: state => state.result
     })
 
-    if (found != null || !field) {
+    if (found.isNotNull || !field) {
         return found
     }
 

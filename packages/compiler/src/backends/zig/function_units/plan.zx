@@ -9,7 +9,7 @@ export default function (in: Input): Output {
 
     const units: Unit[] = []
 
-    if (count == 0) {
+    if (count.isZero) {
         return units
     }
 
@@ -22,13 +22,13 @@ export default function (in: Input): Output {
             const index = state.index
 
             if (needed[index]) {
-                const marked = regular.length != 0 && regular[index] != 0
+                const marked = regular.isNotEmpty && regular[index].isNotZero
 
                 // Reachable units default to value-only; `.call` is emitted on demand.
                 state.units = state.units.push({
                     id: integers.narrow(index),
                     regular: marked
-                })[0]
+                }).value
             }
 
             state.index += 1

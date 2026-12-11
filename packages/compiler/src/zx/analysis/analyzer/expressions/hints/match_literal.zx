@@ -19,7 +19,7 @@ export default function (in: Input): Output {
         fallback: node.second,
         type_id: missing
     }, {
-        while: current => current.remaining != 0 && current.type_id != 9,
+        while: current => current.remaining.isNotZero && current.type_id != 9,
         next: current => {
             current.remaining -= 1
 
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
                 right: current.fallback
             })
 
-            if (hint != null) {
+            if (hint.isNotNull) {
                 current.type_id = hint
             }
         },

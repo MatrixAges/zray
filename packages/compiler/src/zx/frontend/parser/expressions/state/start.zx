@@ -21,10 +21,10 @@ export type Output = ExprState
 
 export default function (in: Input): Output {
     const frames: ExprFrame[] = []
-    const failed = in.prepared.lexical.lexed.diagnostic.message != ""
+    const failed = in.prepared.lexical.lexed.diagnostic.message.isNotEmpty
 
     const last_end = match {
-        failed || in.start == 0 => 0,
+        failed || in.start.isZero => 0,
         _ => in.prepared.lexical.lexed.tokens[in.start - 1].span.end
     }
 

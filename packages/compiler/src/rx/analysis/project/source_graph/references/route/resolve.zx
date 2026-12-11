@@ -17,14 +17,14 @@ import pathKind from "./path_kind"
 import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    if (in.package_allowed && in.packages.length != 0) {
+    if (in.package_allowed && in.packages.length.isPositive) {
         const found = select({
             specifiers: in.packages,
             name: in.reference,
             check_duplicates: true
         })
 
-        if (found.first != null) {
+        if (found.first.isNotNull) {
             return {
                 kind: Kind.Package,
                 first: found.first,
@@ -35,9 +35,9 @@ export default function (in: Input): Output {
     }
 
     const placement = pathKind(in.target)
-    const ref_bytes = bytes.fromText(in.reference)
+    const ref_bytes = in.reference.bytes
 
-    if (in.package_allowed && in.package_prefixes.length != 0) {
+    if (in.package_allowed && in.package_prefixes.length.isPositive) {
         const matched_prefix = hasPrefix({
             prefixes: in.package_prefixes,
             name: in.reference
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
                 kind: placement.destination,
                 first: null,
                 duplicate: false,
-                path: resolved.spelling ?? "",
+                path: resolved.spelling.orEmpty,
                 package_fallback: in.target == Target.Module
             }
         }
@@ -81,10 +81,10 @@ export default function (in: Input): Output {
         const tail_text =
             encoding.sliceBytes(in.reference, root_prefix.length, ref_bytes.length)
 
-        const tail_bytes = bytes.fromText(tail_text)
+        const tail_bytes = tail_text.bytes
 
         const empty_or_abs =
-            tail_bytes.length == 0 ||
+            tail_bytes.isEmpty ||
             bytes.startsWithText(tail_bytes, 0, directory_separator)
 
         if (empty_or_abs) {
@@ -119,10 +119,10 @@ export default function (in: Input): Output {
             }
         }
 
-        const tail_path = resolved.spelling ?? ""
+        const tail_path = resolved.spelling.orEmpty
 
         const full_path = match {
-            in.root == "" => tail_path,
+            in.root.isEmpty => tail_path,
             _ => resolvePath({
                 root: in.root,
                 path: tail_path
@@ -139,8 +139,8 @@ export default function (in: Input): Output {
 
     const resolved = normalize({
         kind: placement.path,
-        directory: bytes.fromText(in.directory),
-        path: bytes.fromText(in.reference),
+        directory: in.directory.bytes,
+        path: in.reference.bytes,
         suffix: "",
         collect: true,
         spelling: {
@@ -155,6 +155,6 @@ export default function (in: Input): Output {
         kind,
         first: null,
         duplicate: false,
-        path: resolved.spelling ?? ""
+        path: resolved.spelling.orEmpty
     }
 }

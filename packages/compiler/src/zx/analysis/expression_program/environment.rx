@@ -4,7 +4,7 @@
 
     <Args in={Request.Input} out={Model.Analysis} />
 
-    <If on={$in.analysis.program && $in.analysis.state.diagnostic.message == ""}>
+    <If on={$in.analysis.program && $in.analysis.state.diagnostic.message.isEmpty}>
         <Call
             fn="environment/tuple"
             in={{
@@ -13,7 +13,7 @@
             }}
         />
 
-        <If on={$ctx.tuple.state.diagnostic.message == ""}>
+        <If on={$ctx.tuple.state.diagnostic.message.isEmpty}>
             <Call fn="environment/input" in={$ctx.tuple} />
 
             <Return value={$ctx.input} />

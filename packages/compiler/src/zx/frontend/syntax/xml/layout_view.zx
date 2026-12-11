@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import encoding from "std:encoding"
 
 import content from "@/rx/schema/content/text/indexed"
@@ -26,7 +25,7 @@ export default function (in: Input): Output {
             value_offset: attr.value_location.offset,
             raw_len: attr.value.span.end - attr.value.span.start
         }
-    })[0]
+    }).value
 
     const empty: Node[] = []
     const queue: u64[] = [in.document.root]
@@ -46,10 +45,10 @@ export default function (in: Input): Output {
                 head: first[row],
                 queue: state.queue
             }, {
-                while: child => child.head != 0,
+                while: child => child.head.isNotZero,
                 next: child => {
                     const index = child.head - 1
-                    child.queue = child.queue.push(index)[0]
+                    child.queue = child.queue.push(index).value
                     child.head = next[index]
                 },
                 return: child => child.queue
@@ -67,12 +66,12 @@ export default function (in: Input): Output {
                 name: encoding.sliceBytes(source, node.name.start, node.name.end),
                 offset: node.location.offset,
                 column: node.location.column,
-                whitespace_only: unexpected == null,
+                whitespace_only: unexpected.isNull,
                 attr_start: node.attribute_start,
                 attr_count: node.attribute_count,
                 child_start,
                 child_count: node.child_count
-            })[0]
+            }).value
 
             state.cursor += 1
         },
@@ -81,7 +80,7 @@ export default function (in: Input): Output {
 
     return {
         mode: in.mode,
-        source: bytes.fromText(source),
+        source: source.bytes,
         source_text: source,
         width: 0,
         nodes,

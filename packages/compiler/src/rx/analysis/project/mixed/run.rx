@@ -3,7 +3,7 @@
 
     <Args in={Windows.Request} out={Windows.Outcome} />
 
-    <If on={$in.open != null}>
+    <If on={$in.open.isNotNull}>
         <Call fn="windows/open" in={$in.open} />
 
         <Return
@@ -16,7 +16,7 @@
         />
     </If>
 
-    <If on={$in.batch != null}>
+    <If on={$in.batch.isNotNull}>
         <Call fn="windows/batch_end" in={$in.batch} />
 
         <Return
@@ -28,7 +28,7 @@
         />
     </If>
 
-    <If on={$in.prefetch != null}>
+    <If on={$in.prefetch.isNotNull}>
         <Call fn="windows/batch_end" in={$in.prefetch.cursor} />
 
         <Call
@@ -49,7 +49,7 @@
         />
     </If>
 
-    <If on={$in.dispatch != null}>
+    <If on={$in.dispatch.isNotNull}>
         <Call
             fn="windows/dispatch_input"
             in={[
@@ -60,7 +60,7 @@
 
         <Call module="schedule/dispatch/plan" />
 
-        <If on={$ctx.plan.selection != null}>
+        <If on={$ctx.plan.selection.isNotNull}>
             <Call
                 fn="windows/resume"
                 in={[
@@ -100,10 +100,10 @@
         />
     </If>
 
-    <If on={$in.publish != null}>
+    <If on={$in.publish.isNotNull}>
         <Call fn="publication/entry" in={$in.publish.entry} />
 
-        <If on={$in.publish.observations != null}>
+        <If on={$in.publish.observations.isNotNull}>
             <Call fn="publication/observations/restore" in={$in.publish.observations} />
 
             <Return

@@ -25,16 +25,16 @@ export default function (in: Input): Output {
     const { kind, index, count } = in
 
     return match kind {
-        ExpressionKind.Task => index == 0 ? Role.Expression : Role.Symbol,
+        ExpressionKind.Task => index.isZero ? Role.Expression : Role.Symbol,
         ExpressionKind.Parallel => index < count ? Role.Expression : Role.Optional,
-        ExpressionKind.ListOperation => index == 0 ? Role.Collection : Role.Expression,
+        ExpressionKind.ListOperation => index.isZero ? Role.Collection : Role.Expression,
         ExpressionKind.Transform => match index {
             0 => Role.Transform,
             3 => Role.OptionalExpression,
             _ => index < 3 ? Role.Expression : Role.Symbol
         },
         ExpressionKind.Scope => match {
-            index == 0 => Role.Expression,
+            index.isZero => Role.Expression,
             index <= count => Role.OptionalSymbol,
             index <= 2 * count => Role.Expression,
             _ => Role.Flag
@@ -46,14 +46,14 @@ export default function (in: Input): Output {
             _ => Role.Expression
         },
         ExpressionKind.Call => index == 1 ? Role.Expression : Role.Required,
-        ExpressionKind.Match => index == 0 ? Role.OptionalExpression : Role.Expression,
+        ExpressionKind.Match => index.isZero ? Role.OptionalExpression : Role.Expression,
         ExpressionKind.Object => match {
-            index == 0 => Role.Count,
+            index.isZero => Role.Count,
             index <= count => Role.Required,
             _ => Role.Expression
         },
         ExpressionKind.UnionMatch => match {
-            index == 0 => Role.Expression,
+            index.isZero => Role.Expression,
             index == 1 => Role.OptionalExpression,
             index < 2 + count => Role.Required,
             index < 2 + 2 * count => Role.OptionalSymbol,

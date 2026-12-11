@@ -44,16 +44,16 @@ export default function (in: Input): Output {
         finding,
         done: false
     }, {
-        while: state => !state.done && state.finding == null,
+        while: state => !state.done && state.finding.isNull,
         next: state => {
             const node = state.frame.next
 
-            if (node.rows.length == 0 && node.head == 0) {
-                if (state.parents.length == 0) {
+            if (node.rows.isEmpty && node.head.isZero) {
+                if (state.parents.isEmpty) {
                     state.done = true
                 } else {
                     state.frame = state.parents[state.parents.length - 1]
-                    state.parents = state.parents.pop()[0]
+                    state.parents = state.parents.pop().value
                 }
             } else {
                 const visit = {
@@ -74,13 +74,13 @@ export default function (in: Input): Output {
                             tree,
                             node: call,
                             key: argument_attribute
-                        }) != null
+                        }).isNotNull
 
                         if (!has_input && attribute({
                             tree,
                             node: call,
                             key: function_attribute
-                        }) != null) {
+                        }).isNotNull) {
                             state.finding = call
                         }
                     }
@@ -91,15 +91,15 @@ export default function (in: Input): Output {
                         attribute({
                             ...visit,
                             key: output_attribute
-                        }) != null
+                        }).isNotNull
 
                     const nested = children(visit)
 
-                    if (nested.rows.length != 0 || nested.head != 0) {
+                    if (nested.rows.isNotEmpty || nested.head.isNotZero) {
                         const remaining = state.frame.next
 
-                        if (remaining.rows.length != 0 || remaining.head != 0) {
-                            state.parents = state.parents.push(state.frame)[0]
+                        if (remaining.rows.isNotEmpty || remaining.head.isNotZero) {
+                            state.parents = state.parents.push(state.frame).value
                         }
 
                         state.frame = {
@@ -112,7 +112,7 @@ export default function (in: Input): Output {
             }
         },
         return: state => match {
-            state.finding != null => {
+            state.finding.isNotNull => {
                 ...state.finding,
                 message: "Call.fn needs in or a preceding output in the same sequence"
             },

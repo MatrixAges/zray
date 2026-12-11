@@ -28,7 +28,7 @@ export default function (in: Input): Output {
                 index
             ])
             const signature = row.kind == Kind.ZX ? signatures[index] : 0
-            const skip = row.kind == Kind.Store || signature < 0
+            const skip = row.kind == Kind.Store || signature.isNegative
 
             if (skip && !keep_skipped) {
                 state.position += 1

@@ -10,9 +10,11 @@ export type Output = State
 
 export default function (in: Input): Output {
     const kinds = in.table.kinds
-    const mapping: u64[] = kinds.map(item => 0)[0]
-    const order: u32[] = kinds.map(item => 0)[0]
-    const origins: u64[] = kinds.map(item => 0)[0]
+    const zero_u64: u64 = 0
+    const zero_u32: u32 = 0
+    const mapping: u64[] = kinds.map(item => zero_u64).value
+    const order: u32[] = kinds.map(item => zero_u32).value
+    const origins: u64[] = kinds.map(item => zero_u64).value
 
     const initialized = loop({
         mapping,

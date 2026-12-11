@@ -8,7 +8,7 @@ export type Output = Result
 
 export default function (in: Input): Output {
     const result = loop(in, {
-        while: current => current.valid && current.work.nodes.length != 0,
+        while: current => current.valid && current.work.nodes.isNotEmpty,
         next: current => {
             current = step(current)
         }

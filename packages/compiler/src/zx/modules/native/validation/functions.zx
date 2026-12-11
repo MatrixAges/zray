@@ -20,7 +20,7 @@ export default function (in: Input): Output {
         end: 0
     }, {
         while: current =>
-            current.message == "" && current.index < current.input.functions.length,
+            current.message.isEmpty && current.index < current.input.functions.length,
         next: current => {
             const declaration = current.input.functions[current.index]
             const name = text({
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
                         parameter: true
                     })
                     const diagnostic = match {
-                        parameters.message == "" => members({
+                        parameters.message.isEmpty => members({
                             native: current.input,
                             first: declaration.first_error,
                             count: declaration.error_count,

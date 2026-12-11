@@ -22,7 +22,7 @@ export type Output = {
 export default function (in: Input): Output {
     const { syntax, layout, keep_lexical } = in
 
-    if (layout != null) {
+    if (layout.isNotNull) {
         const tables = tableSize({
             syntax: syntax.pick("types", "expressions", "blocks"),
             layout: layout.tables
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
     }
 
     const comments: Span[] = match {
-        keep_lexical => syntax.comments.map(span => copySpan(span))[0],
+        keep_lexical => syntax.comments.map(span => copySpan(span)).value,
         _ => []
     }
 

@@ -76,7 +76,7 @@ export default function (in: Input): Output {
                     expr_id: cond_expr,
                     depth: f.depth + 1,
                     call_depth: f.call_depth
-                }))[0]
+                })).value
         }
     }
 
@@ -100,10 +100,10 @@ export default function (in: Input): Output {
 
     return {
         ...vm,
-        stack: vm.stack.pop()[0],
+        stack: vm.stack.pop().value,
         evals: vm.evals.push({
             value: f.val_a,
             safe: safe2
-        })[0]
+        }).value
     }
 }

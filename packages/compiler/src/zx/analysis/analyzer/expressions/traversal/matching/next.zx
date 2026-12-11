@@ -54,7 +54,7 @@ export default function (in: Input): Output {
             phase: Phase.Evaluate,
             frames: {
                 ...in.frames,
-                actions: in.frames.actions.push(Action.MatchFallback)[0]
+                actions: in.frames.actions.push(Action.MatchFallback).value
             }
         }
     }
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
     const arm_node = in.source.tree.nodes[arm.condition]
 
     if (arm_node.kind == ExprKind.Range) {
-        if (subject == null) {
+        if (subject.isNull) {
             return {
                 ...in,
                 state: {
@@ -105,13 +105,13 @@ export default function (in: Input): Output {
             phase: Phase.Evaluate,
             frames: {
                 ...in.frames,
-                actions: in.frames.actions.push(Action.MatchRangeLo)[0]
+                actions: in.frames.actions.push(Action.MatchRangeLo).value
             }
         }
     }
 
     const expected: u32 = match {
-        subject == null => 1,
+        subject.isNull => 1,
         _ => in.state.local.expressions.types[subject]
     }
 
@@ -122,7 +122,7 @@ export default function (in: Input): Output {
         phase: Phase.Evaluate,
         frames: {
             ...in.frames,
-            actions: in.frames.actions.push(Action.MatchCondition)[0]
+            actions: in.frames.actions.push(Action.MatchCondition).value
         }
     }
 }

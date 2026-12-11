@@ -18,14 +18,14 @@ import lookup from "./lookup"
 import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    if (in.package_allowed && in.packages.length != 0) {
+    if (in.package_allowed && in.packages.length.isPositive) {
         const found = select({
             specifiers: in.packages,
             name: in.reference,
             check_duplicates: false
         })
 
-        if (found.first != null) {
+        if (found.first.isNotNull) {
             return {
                 included: false,
                 target: 0,
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.package_allowed && in.package_prefixes.length != 0) {
+    if (in.package_allowed && in.package_prefixes.length.isPositive) {
         const matched_prefix = hasPrefix({
             prefixes: in.package_prefixes,
             name: in.reference
@@ -49,16 +49,16 @@ export default function (in: Input): Output {
         }
     }
 
-    const ref_bytes = bytes.fromText(in.reference)
+    const ref_bytes = in.reference.bytes
 
     if (bytes.startsWithText(ref_bytes, 0, root_prefix)) {
         const tail =
             encoding.sliceBytes(in.reference, root_prefix.length, ref_bytes.length)
 
-        const tail_bytes = bytes.fromText(tail)
+        const tail_bytes = tail.bytes
 
         const empty_or_abs =
-            tail_bytes.length == 0 ||
+            tail_bytes.isEmpty ||
             bytes.startsWithText(tail_bytes, 0, directory_separator)
 
         if (empty_or_abs) {
@@ -91,10 +91,10 @@ export default function (in: Input): Output {
             }
         }
 
-        const tail_text = normalized.spelling ?? ""
+        const tail_text = normalized.spelling.orEmpty
 
         const target_text = match {
-            in.alias_root == "" => tail_text,
+            in.alias_root.isEmpty => tail_text,
             _ => strings.join(directory_separator, [
                 in.alias_root,
                 tail_text
@@ -103,7 +103,7 @@ export default function (in: Input): Output {
 
         return lookup({
             registry: in.registry,
-            path: bytes.fromText(target_text)
+            path: target_text.bytes
         })
     }
 

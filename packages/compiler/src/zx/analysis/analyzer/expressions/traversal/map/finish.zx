@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     const result = append({
         table: in.state.local.expressions,
         metadata: {
-            type_id: frame.type_id ?? 0,
+            type_id: frame.type_id.orZero,
             span_start: span.start,
             span_end: span.end
         },
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         phase: Phase.Complete,
         frames: {
             ...in.frames,
-            maps: in.frames.maps.pop()[0]
+            maps: in.frames.maps.pop().value
         }
     }
 }

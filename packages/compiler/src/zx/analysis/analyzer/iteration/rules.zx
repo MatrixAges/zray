@@ -89,7 +89,7 @@ export default function (in: Input): Output {
         diagnostic
     }, {
         while: current =>
-            current.index < current.fields.length && current.diagnostic.message == "",
+            current.index < current.fields.length && current.diagnostic.message.isEmpty,
         next: current => {
             const field =
                 current.source.tree.fields[current.fields[current.index]]
@@ -109,7 +109,7 @@ export default function (in: Input): Output {
                     end: span.end
                 }
             } else if (name.text == "while") {
-                if (current.condition != null) {
+                if (current.condition.isNotNull) {
                     current.diagnostic = {
                         code: "name",
                         message: "duplicate loop condition",
@@ -120,7 +120,7 @@ export default function (in: Input): Output {
                     current.condition = field.value
                 }
             } else if (name.text == "next" || name.text == "do") {
-                if (current.step != null) {
+                if (current.step.isNotNull) {
                     current.diagnostic = {
                         code: "name",
                         message: "loop requires exactly one next or do step",
@@ -132,11 +132,11 @@ export default function (in: Input): Output {
                     current.postcondition = name.text == "do"
                 }
             } else if (name.text == "return") {
-                if (current.result_node != null || current.step == null) {
+                if (current.result_node.isNotNull || current.step.isNull) {
                     current.diagnostic = {
                         code: "name",
                         message: match {
-                            current.result_node != null => duplicate_return,
+                            current.result_node.isNotNull => duplicate_return,
                             _ => return_order
                         },
                         start: name.start,
@@ -158,15 +158,15 @@ export default function (in: Input): Output {
         }
     })
 
-    const incomplete = found.diagnostic.message == "" &&
+    const incomplete = found.diagnostic.message.isEmpty &&
         (
-            found.condition == null || found.step == null
+            found.condition.isNull || found.step.isNull
         )
 
     return {
         initial: arguments[0],
-        condition: found.condition ?? 0,
-        step: found.step ?? 0,
+        condition: found.condition.orZero,
+        step: found.step.orZero,
         result_node: found.result_node,
         postcondition: found.postcondition,
         diagnostic: match {

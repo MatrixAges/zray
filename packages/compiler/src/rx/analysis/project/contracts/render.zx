@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import { assignment, declaration, newline } from "./const"
 
 import type { Fields } from "./model"
@@ -15,13 +13,13 @@ export default function (in: Input): Output {
 
     const count = ends.length
 
-    if (count == 0) {
+    if (count.isZero) {
         return []
     }
 
-    const prefix = bytes.fromText(declaration)
-    const equal = bytes.fromText(assignment)
-    const line = bytes.fromText(newline)
+    const prefix = declaration.bytes
+    const equal = assignment.bytes
+    const line = newline.bytes
     const empty: u8[] = []
 
     return loop({
@@ -30,19 +28,21 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < count,
         next: state => {
-            const name = bytes.fromText(names[state.row])
-            const expression = bytes.fromText(expressions[state.row])
+            const name = names[state.row].bytes
+            const expression = expressions[state.row].bytes
 
             state.out = state.out
-                .concat(prefix)[0]
-                .concat(name)[0]
-                .concat(equal)[0]
+                .concat(prefix).value
+                .concat(name).value
+                .concat(
+                    equal
+                ).value
                 .concat(
                     expression
-                )[0]
+                ).value
                 .concat(
                     line
-                )[0]
+                ).value
             state.row += 1
         },
         return: state => state.out

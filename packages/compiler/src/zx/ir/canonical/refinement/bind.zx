@@ -19,7 +19,7 @@ export type Input = {
 export type Output = Facts
 
 export default function (in: Input): Output {
-    if (in.count == 1 && in.err != null) {
+    if (in.count == 1 && in.err.isNotNull) {
         const symbol = in.err
 
         if (in.expressions.types[in.value] == scalar_bool) {
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
                 while: state => state.pending,
                 next: state => {
                     if (state.facts.predicates.length <= state.symbol) {
-                        state.facts.predicates = state.facts.predicates.push(null)[0]
+                        state.facts.predicates = state.facts.predicates.push(null).value
                     } else {
                         state.facts.predicates[state.symbol] = state.value
                         state.pending = false
@@ -55,8 +55,8 @@ export default function (in: Input): Output {
     const condition = (
         - kind == ExpressionKind.Capture
         - and in.count == 2
-        - and err != null
-        - and result != null
+        - and err.isNotNull
+        - and result.isNotNull
     )
 
     if (condition) {

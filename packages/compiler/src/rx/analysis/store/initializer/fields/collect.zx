@@ -25,7 +25,7 @@ export default function (in: Input): Output {
         next: plan.next,
         items
     }, {
-        while: state => state.row < state.end || state.next != null,
+        while: state => state.row < state.end || state.next.isNotNull,
         next: state => {
             if (state.row == state.end) {
                 const range = run({
@@ -44,9 +44,9 @@ export default function (in: Input): Output {
 
                 state.items = state.items.push({
                     index: state.row,
-                    name: pair.first ?? [],
-                    value: pair.second ?? []
-                })[0]
+                    name: pair.first.orEmpty,
+                    value: pair.second.orEmpty
+                }).value
 
                 state.row += 1
             }

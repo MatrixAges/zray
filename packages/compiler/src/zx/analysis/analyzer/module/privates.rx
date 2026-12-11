@@ -12,9 +12,9 @@
 
     <If
         on={
-        $in.analysis.state.diagnostic.message != "" ||
+        $in.analysis.state.diagnostic.message.isNotEmpty ||
             $in.analysis.type_only ||
-            $in.module.syntax.private_functions.length == 0
+            $in.module.syntax.private_functions.isEmpty
     }
     >
         <Return value={$in.analysis} />
@@ -28,7 +28,7 @@
         }}
     />
 
-    <If on={$ctx.resolve.state.diagnostic.message != ""}>
+    <If on={$ctx.resolve.state.diagnostic.message.isNotEmpty}>
         <Return
             value={{
                 ...$in.analysis,
@@ -47,7 +47,7 @@
         }}
     />
 
-    <If on={$ctx.graph.diagnostic.message != ""}>
+    <If on={$ctx.graph.diagnostic.message.isNotEmpty}>
         <Return
             value={{
                 ...$in.analysis,

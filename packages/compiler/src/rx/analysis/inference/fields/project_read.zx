@@ -18,7 +18,7 @@ export default function (in: Input): Output {
 
     const inferred: Inferred? = match {
         kind != Kind.Object => null,
-        storage != null => {
+        storage.isNotNull => {
             names: storage.names.slice(0, members.length),
             values: members,
             capacity: storage.names.length,
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
     return {
         kind,
         argument: arg,
-        restricted: nodes.allowed[index] != null,
+        restricted: nodes.allowed[index].isNotNull,
         inferred_count: kind == Kind.Object ? members.length : 0,
         inferred,
         children,

@@ -55,7 +55,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.idx < walked.borrowed.length,
         next: s => {
-            s.items = s.items.push(encoding.decodeUtf8(walked.borrowed[s.idx]))[0]
+            s.items = s.items.push(encoding.decodeUtf8(walked.borrowed[s.idx])).value
             s.idx += 1
         },
         return: s => s.items
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.idx < walked.rendered.length,
         next: s => {
-            s.items = s.items.push(encoding.decodeUtf8(walked.rendered[s.idx]))[0]
+            s.items = s.items.push(encoding.decodeUtf8(walked.rendered[s.idx])).value
             s.idx += 1
         },
         return: s => s.items
@@ -78,11 +78,11 @@ export default function (in: Input): Output {
         stack: stack.push({
             ...emptyFrame(FrameKind.PopFacts),
             count: saved
-        })[0].push({
+        }).value.push({
             ...emptyFrame(FrameKind.Eval),
             node: operand,
             expected,
             flag: true
-        })[0]
+        }).value
     }
 }

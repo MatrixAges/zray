@@ -38,7 +38,7 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.StoreGet) {
         return {
             state: in.state,
-            valid: frame.c == 0
+            valid: frame.c.isZero
         }
     }
 
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
         const checking_value = frame.c == 1 || frame.c == 3
 
         const condition_2 = match {
-            checking_value => expressions.rhs[payload] != 0,
+            checking_value => expressions.rhs[payload].isNotZero,
             _ => false
         }
 
@@ -132,7 +132,7 @@ export default function (in: Input): Output {
         const initial = decodeOptional(expressions.extra[lhs + 3])
 
         const initialized = match {
-            initial == null => callback,
+            initial.isNull => callback,
             _ => schedule({
                 state: callback,
                 frame: {
@@ -163,7 +163,7 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.UnionValue) {
         const payload_expr = decodeOptional(expressions.rhs[payload])
 
-        if (payload_expr == null) {
+        if (payload_expr.isNull) {
             return {
                 state: in.state,
                 valid: true

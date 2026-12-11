@@ -24,15 +24,15 @@
     <Call fn="files.writeFileAtomic" in={$ctx.artifact_writes.correctness} />
     <Call fn="files.writeFileAtomic" in={$ctx.artifact_writes.feasibility} />
 
-    <If on={$in.proof.evidence.length != 0}>
+    <If on={$in.proof.evidence.isNotEmpty}>
         <Call fn="files.writeFileAtomic" in={$ctx.artifact_writes.source} />
     </If>
 
-    <If on={$in.solved.version.length != 0}>
+    <If on={$in.solved.version.isNotEmpty}>
         <Call fn="files.writeFileAtomic" in={$ctx.artifact_writes.version} />
     </If>
 
-    <If on={$in.solved.pre_status != ""}>
+    <If on={$in.solved.pre_status.isNotEmpty}>
         <Call fn="files.writeFileAtomic" in={$ctx.artifact_writes.conditions} />
     </If>
 

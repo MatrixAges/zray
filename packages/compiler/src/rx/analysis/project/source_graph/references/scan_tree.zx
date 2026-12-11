@@ -41,7 +41,7 @@ export default function (in: Input): Output {
             state.pending = step.pending
             const item = step.reference
 
-            if (item == null) {
+            if (item.isNull) {
                 state.done = true
             } else {
                 const role = match item.role {
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
                     package_allowed: item.package_allowed
                 })
 
-                state.deliveries = state.deliveries.push(delivery)[0]
+                state.deliveries = state.deliveries.push(delivery).value
                 state.done = delivery.kind == DeliveryKind.Diagnostic ||
                     delivery.kind == DeliveryKind.MissingStore
             }

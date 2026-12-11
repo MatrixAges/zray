@@ -38,8 +38,8 @@ export default function (in: Input): Output {
         const fallback = decodeOptional(extra[first + 1])
 
         return {
-            found: index == count && fallback != null,
-            expression: fallback != null ? fallback : 0
+            found: index == count && fallback.isNotNull,
+            expression: fallback.isNotNull ? fallback : 0
         }
     }
 
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
     }
 
     if (permanent && kind == ExpressionKind.Transform) {
-        if (index == 0) {
+        if (index.isZero) {
             return {
                 found: true,
                 expression: extra[first + 1]
@@ -114,17 +114,17 @@ export default function (in: Input): Output {
 
         const found = (
             - index == 1
-            - and initial != null
+            - and initial.isNotNull
             - and (valid_operation)
         )
 
         return {
             found,
-            expression: initial != null ? initial : 0
+            expression: initial.isNotNull ? initial : 0
         }
     }
 
-    if (index != 0) {
+    if (index.isNotZero) {
         return {
             found: false,
             expression: 0
@@ -149,7 +149,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        found: operand != null,
-        expression: operand != null ? operand : 0
+        found: operand.isNotNull,
+        expression: operand.isNotNull ? operand : 0
     }
 }

@@ -54,7 +54,7 @@ export default function (in: Input): Output {
             frames: work.frames.push({
                 operation: operation,
                 node: in.node
-            })[0].push(child)[0]
+            }).value.push(child).value
         }
     }
 
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
                 frames: work.frames.push({
                     operation: Operation.Probe,
                     node: tree.nodes[node.first].first
-                })[0]
+                }).value
             }
         }
 
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
             frames: work.frames.push({
                 operation: Operation.Task,
                 node: in.node
-            })[0].push(child)[0]
+            }).value.push(child).value
         }
     }
 
@@ -82,7 +82,7 @@ export default function (in: Input): Output {
         return match {
             node.flag => {
                 ...work,
-                frames: work.frames.push(child)[0]
+                frames: work.frames.push(child).value
             },
             _ => {
                 ...work,
@@ -98,10 +98,10 @@ export default function (in: Input): Output {
                 frames: work.frames.push({
                     operation: Operation.Optional,
                     node: in.node
-                })[0].push({
+                }).value.push({
                     operation: Operation.Declared,
                     node: node.first
-                })[0]
+                }).value
             }
         }
 
@@ -129,7 +129,7 @@ export default function (in: Input): Output {
                 frames: work.frames.push({
                     operation: Operation.Fallback,
                     node: node.second
-                })[0].push(child)[0]
+                }).value.push(child).value
             }
         }
     }
@@ -140,10 +140,10 @@ export default function (in: Input): Output {
             frames: work.frames.push({
                 operation: Operation.Fallback,
                 node: node.third
-            })[0].push({
+            }).value.push({
                 operation: Operation.Probe,
                 node: node.second
-            })[0]
+            }).value
         }
     }
 
@@ -151,17 +151,17 @@ export default function (in: Input): Output {
         const frames = work.frames.push({
             operation: Operation.MatchLiteral,
             node: in.node
-        })[0].push({
+        }).value.push({
             operation: Operation.Fallback,
             node: node.second
-        })[0]
+        }).value
 
         const scheduled = loop({
             tree,
             frames,
             remaining: node.count
         }, {
-            while: current => current.remaining != 0,
+            while: current => current.remaining.isNotZero,
             next: current => {
                 current.remaining -= 1
 
@@ -173,7 +173,7 @@ export default function (in: Input): Output {
                 current.frames = current.frames.push({
                     operation: Operation.Fallback,
                     node: arm.result
-                })[0]
+                }).value
             }
         })
 

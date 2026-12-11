@@ -24,7 +24,7 @@ export default function (in: Input): Output {
     const visited = loop(empty_bools, {
         while: items => items.length < total,
         next: items => {
-            items = items.push(false)[0]
+            items = items.push(false).value
         }
     })
 
@@ -37,11 +37,11 @@ export default function (in: Input): Output {
         stack,
         valid: true
     }, {
-        while: state => state.valid && state.stack.length > 0,
+        while: state => state.valid && state.stack.isNotEmpty,
         next: state => {
             const cur_id = state.stack[state.stack.length - 1]
 
-            state.stack = state.stack.pop()[0]
+            state.stack = state.stack.pop().value
 
             const idx: u64 = cur_id
 
@@ -92,7 +92,7 @@ export default function (in: Input): Output {
                                 _ => tbl.field_types[start + inner.pos]
                             }
 
-                            inner.stack = inner.stack.push(child)[0]
+                            inner.stack = inner.stack.push(child).value
                             inner.pos += 1
                         },
                         return: inner => inner.stack

@@ -19,7 +19,7 @@ export default function (in: Input): Output {
     const left_fn = bytes.readU32(pair.left.data, fn_offset, pair.little_endian)
     const prefix = pair.function_prefix
 
-    if (prefix != null && left_fn >= prefix) {
+    if (prefix.isNotNull && left_fn >= prefix) {
         return false
     }
 
@@ -44,10 +44,10 @@ export default function (in: Input): Output {
     const identity_offset = start + pair.identity_offset
 
     const left =
-        (memory.readBorrowedRowText(pair.left.data, identity_offset, false) ?? "")
+        (memory.readBorrowedRowText(pair.left.data, identity_offset, false).orEmpty)
 
     const right =
-        (memory.readBorrowedRowText(pair.right.data, identity_offset, false) ?? "")
+        (memory.readBorrowedRowText(pair.right.data, identity_offset, false).orEmpty)
 
     return pair.identity ? strings.sameStorage(left, right) : left == right
 }

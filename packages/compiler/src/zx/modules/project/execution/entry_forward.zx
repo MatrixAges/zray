@@ -19,8 +19,8 @@ export type Output = Forward
 export default function (in: Input): Output {
     const { original, body, function_id } = in
 
-    const input_type = body == null ? original.input_type : body.input_types
-    const output_type = body == null ? original.output_type : body.output_types
+    const input_type = body.isNull ? original.input_type : body.input_types
+    const output_type = body.isNull ? original.output_type : body.output_types
 
     if (in.native) {
         return {
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
     }
 
     return recursive({
-        symbols: body == null ? original.symbols : body.symbols,
+        symbols: body.isNull ? original.symbols : body.symbols,
         input_type,
         output_type,
         function_id

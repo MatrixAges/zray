@@ -12,7 +12,7 @@ export type Output = u32?
 export default function (in: Input): Output {
     const [state, name] = in
 
-    const key = bytes.fromText(name)
+    const key = name.bytes
 
     const completed = get({
         index: state.cache_index,
@@ -22,8 +22,8 @@ export default function (in: Input): Output {
     const index = state.resolved_index
 
     return match {
-        completed != null => completed,
-        index != null => get({
+        completed.isNotNull => completed,
+        index.isNotNull => get({
             index,
             key
         }),

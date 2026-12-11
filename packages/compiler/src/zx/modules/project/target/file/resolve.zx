@@ -77,14 +77,14 @@ export default function (in: Input): Output {
 }
 
 function escapesRoot(tail: string): bool {
-    const source = bytes.fromText(tail)
+    const source = tail.bytes
 
-    if (source.length == 0) {
+    if (source.isEmpty) {
         return false
     }
 
     const starts_slash = source[0] == ascii_slash
-    const has_backslash = bytes.count(source, ascii_backslash) != 0
+    const has_backslash = bytes.count(source, ascii_backslash).isNotZero
 
     if (starts_slash || has_backslash) {
         return true
@@ -109,12 +109,12 @@ function escapesRoot(tail: string): bool {
                 dot_pair && source[state.offset + 1] == ascii_dot
 
             if (is_parent) {
-                if (state.depth == 0) {
+                if (state.depth.isZero) {
                     state.escaped = true
                 } else {
                     state.depth -= 1
                 }
-            } else if (width != 0 && !is_dot) {
+            } else if (width.isNotZero && !is_dot) {
                 state.depth += 1
             }
 

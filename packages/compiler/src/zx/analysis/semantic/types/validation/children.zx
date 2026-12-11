@@ -49,11 +49,11 @@ export default function (in: Input): Output {
 
             if (current.valid && current.object) {
                 const name = current.table.field_names[position]
-                const named_child = child != 0 && name != ""
+                const named_child = child.isNotZero && name.isNotEmpty
 
                 current.valid = match {
                     !named_child => false,
-                    current.index == 0 => true,
+                    current.index.isZero => true,
                     _ => ascending({
                         left: current.table.field_names[position - 1],
                         right: name
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
             } else if (current.valid && current.tagged_union) {
                 const name = current.table.field_names[position]
 
-                if (name == "") {
+                if (name.isEmpty) {
                     current.valid = false
                 } else {
                     const prev = loop({

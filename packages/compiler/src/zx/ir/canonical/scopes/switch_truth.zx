@@ -21,7 +21,7 @@ export default function (in: Input): Output {
 
     const value = control.case_values[in.position]
 
-    if (value != null) {
+    if (value.isNotNull) {
         return (expressions.lhs[value] == 1)
     }
 
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
             const value = current.control
                 .case_values[current.first + current.index]
 
-            if (value != null) {
+            if (value.isNotNull) {
                 const truth =
                     (current.expressions.lhs[value] == 1)
 

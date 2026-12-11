@@ -17,7 +17,7 @@ export default function (in: Input): Output {
     const state = in.reduce((state, byte) => step({
         byte,
         state
-    }), initial)[1]
+    }), initial).part
 
-    return state.valid && state.remaining == 0
+    return state.valid && state.remaining.isZero
 }

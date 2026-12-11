@@ -30,23 +30,23 @@ export default function (in: Input): Output {
 
             const eligible = parents[index] == node &&
                 nodes.kinds[index] == Kind.Unknown &&
-                nodes.allowed[index] == null
+                nodes.allowed[index].isNull
 
             if (eligible) {
                 const group: u64 = classes.groups[index]
                 const payload = classes.representatives[group]
 
-                const blocked = deferred.length != 0 && integers.andBits(
+                const blocked = deferred.isNotEmpty && integers.andBits(
                     deferred[index / unsigned_word_bits],
                     integers.bitMask(index % unsigned_word_bits)
-                ) != 0
+                ).isNotZero
 
-                if (payload != null && !blocked) {
+                if (payload.isNotNull && !blocked) {
                     const layers = depths[index]
-                    const direct = layers == 0
+                    const direct = layers.isZero
 
                     // A zero-layer adoption may change another existing root.
-                    if (direct && state.optionals.length != 0) {
+                    if (direct && state.optionals.isNotEmpty) {
                         state.next = index
                     } else {
                         state.optionals = state.optionals.push({
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
                             node,
                             payload,
                             layers
-                        })[0]
+                        }).value
                     }
 
                     state.stopped = direct

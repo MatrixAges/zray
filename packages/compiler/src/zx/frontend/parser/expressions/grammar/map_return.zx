@@ -21,7 +21,7 @@ export default function (in: Input): Output {
     const depth = in.state.tree.nodes[result].depth
     const maximum = depth > in.frame.maximum ? depth : in.frame.maximum
 
-    const scratch = in.state.control.scratch.push(integers.narrow(result))[0]
+    const scratch = in.state.control.scratch.push(integers.narrow(result)).value
 
     const state: ExprState = {
         prepared: in.state.prepared,
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
             ...in.frame,
             kind: FrameKind.MapValue,
             maximum
-        })[0]
+        }).value
 
         const control: ExprControl = {
             ...state.control,
@@ -76,7 +76,7 @@ export default function (in: Input): Output {
     }
 
     if (state.control.token.symbol == Symbol.Comma) {
-        const frames = state.frames.push(continuation)[0]
+        const frames = state.frames.push(continuation).value
 
         return consume({
             state: {

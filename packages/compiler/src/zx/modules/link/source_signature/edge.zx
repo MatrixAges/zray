@@ -24,11 +24,11 @@ export default function (in: Input): Output {
 
     const count = memory.listLength(providers.ids, target)
 
-    if (count == 0) {
+    if (count.isZero) {
         return Visibility.Missing
     }
 
-    const files = (memory.readTextListColumn(providers.files, target, false) ?? [])
+    const files = (memory.readTextListColumn(providers.files, target, false).orEmpty)
 
     const intrinsics = selectColumn({
         source: providers.intrinsics,
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
             const { row } = state
             const id = memory.readListOptionalU32(providers.ids, target, row)
 
-            if (id != null && shape({
+            if (id.isNotNull && shape({
                 id,
                 input_type: memory.readListOptionalU32(providers.inputs, target, row),
                 output_type: memory.readListOptionalU32(providers.outputs, target, row),

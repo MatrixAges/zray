@@ -43,14 +43,14 @@ export default function (in: Input): Output {
         position,
         step_rows: in.step_rows
     }, {
-        while: state => state.row != 0 && state.position > in.first,
+        while: state => state.row.isNotZero && state.position > in.first,
         next: state => {
             const row = state.row - 1
             const slot = view.slots[row]
             const flags: u64 = in.facts[slot]
             const skipped = integers.andBits(flags, declaration)
 
-            if (skipped == 0 || in.tag == Tag.Parallel) {
+            if (skipped.isZero || in.tag == Tag.Parallel) {
                 state.position -= 1
                 state.step_rows[slot] = integers.narrow(state.position)
             }

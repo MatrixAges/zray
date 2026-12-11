@@ -40,7 +40,7 @@ export default function (in: Input): Output {
         diagnostic
     }, {
         while: current =>
-            current.index < current.count && current.diagnostic.message == "",
+            current.index < current.count && current.diagnostic.message.isEmpty,
         next: current => {
             const name = declaration({
                 source: current.input.source,
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
                 name: name.text
             }).position
 
-            if (selected == null) {
+            if (selected.isNull) {
                 current.diagnostic = {
                     code: "contract",
                     message:
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
                 current.exports = current.exports.push({
                     name: name.text,
                     type_id: current.input.resolved.ids[selected]
-                })[0]
+                }).value
             }
 
             current.index += 1

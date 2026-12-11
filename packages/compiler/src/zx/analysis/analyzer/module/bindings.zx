@@ -24,11 +24,11 @@ export default function (in: Input): Output {
     const privates_count = in.private_bindings.length
 
     const tuples: bool[]? =
-        in.private_tuples.length == 0 ? null : in.private_tuples
+        in.private_tuples.isEmpty ? null : in.private_tuples
 
     const base_privates = copy(in.private_bindings)
 
-    if (span == null) {
+    if (span.isNull) {
         return {
             state: in.state,
             imports: {
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
     const native = in.module.native
 
     const name = match {
-        native != null && native.function_name != null => native.function_name,
+        native.isNotNull && native.function_name.isNotNull => native.function_name,
         _ => text({
             source: in.module.bytes,
             span
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
         output_type: in.state.local.output_type
     }
 
-    const locals = base_privates.push(binding)[0]
+    const locals = base_privates.push(binding).value
 
     return {
         state: {

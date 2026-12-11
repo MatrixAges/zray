@@ -57,18 +57,18 @@ export default function (in: Input): Output {
                         key: type_attribute
                     })
 
-                    if (selected != null) {
+                    if (selected.isNotNull) {
                         const expression = (
                             columns.readBorrowedRowText(
                                 selected,
                                 layout.attribute_value,
                                 false
-                            ) ?? ""
+                            ).orEmpty
                         )
 
-                        inner.expressions = inner.expressions.push(expression)[0]
-                        inner.fields = inner.fields.push(field)[0]
-                        inner.attributes = inner.attributes.push(selected)[0]
+                        inner.expressions = inner.expressions.push(expression).value
+                        inner.fields = inner.fields.push(field).value
+                        inner.attributes = inner.attributes.push(selected).value
                     } else {
                         columns.requireColumnBounds(false)
                     }

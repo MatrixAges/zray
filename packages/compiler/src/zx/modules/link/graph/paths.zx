@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import memory from "memory"
 
 import type { TextColumn } from "memory"
@@ -22,17 +21,13 @@ export default function (in: Input): Output {
         while: state => state.row < count,
         next: state => {
             const path =
-                bytes.fromText(
-                    (
-                        memory.readTextColumn(
-                            source,
-                            state.row,
-                            false
-                        ) ?? ""
-                    )
-                )
+                memory.readTextColumn(
+                    source,
+                    state.row,
+                    false
+                ).orEmpty.bytes
 
-            state.paths = state.paths.push(path)[0]
+            state.paths = state.paths.push(path).value
             state.row += 1
         },
         return: state => state.paths

@@ -13,7 +13,7 @@ export type Output = string[]
 
 export default function (in: Input): Output {
     const empty: string[] = [in.prefix]
-    const first = in.first ?? 0
+    const first = in.first.orZero
     const end = first + in.count
 
     return loop({
@@ -29,9 +29,9 @@ export default function (in: Input): Output {
                             in.modules,
                             state.row,
                             false
-                        ) ?? ""
+                        ).orEmpty
                     )
-                )[0]
+                ).value
             state.row += 1
         },
         return: state => state.items

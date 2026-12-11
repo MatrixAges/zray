@@ -25,13 +25,13 @@ export default function (in: Input): Output {
             state.rows = state.rows.push({
                 name: memory.readListText(source.names, row, index),
                 id: match {
-                    id == null => null,
+                    id.isNull => null,
                     _ => integers.narrow(id + first)
                 },
-                input_type: input == null ? null : mapping[input],
-                output_type: output == null ? null : mapping[output],
+                input_type: input.isNull ? null : mapping[input],
+                output_type: output.isNull ? null : mapping[output],
                 intrinsic: memory.readColumnOptionalU8(in.intrinsics, index)
-            })[0]
+            }).value
             state.index += 1
         },
         return: state => state.rows

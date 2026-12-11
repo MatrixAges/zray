@@ -40,7 +40,7 @@ export default function (in: Input): Output {
         name: "value"
     })
 
-    if (direct != null) {
+    if (direct.isNotNull) {
         return {
             state: in.state,
             value_type: direct
@@ -136,7 +136,7 @@ export default function (in: Input): Output {
                 })
 
                 const tid: u32? = match {
-                    hinted != null => hinted,
+                    hinted.isNotNull => hinted,
                     _ => literal({
                         source: in.source,
                         left: arg,
@@ -144,12 +144,12 @@ export default function (in: Input): Output {
                     }),
                 }
 
-                if (tid == null && node.kind == ExprKind.Number) {
+                if (tid.isNull && node.kind == ExprKind.Number) {
                     c.saw_int = true
-                } else if (tid != null) {
+                } else if (tid.isNotNull) {
                     const cur = c.candidate
 
-                    if (cur == null || widens({
+                    if (cur.isNull || widens({
                         from: cur,
                         to: tid
                     })) {
@@ -172,13 +172,13 @@ export default function (in: Input): Output {
     })
 
     const resolved_base: u32? = match {
-        combined.candidate != null => combined.candidate,
+        combined.candidate.isNotNull => combined.candidate,
         combined.saw_int => scalar_u64,
         _ => null
     }
 
     const is_already_optional =
-        resolved_base != null &&
+        resolved_base.isNotNull &&
         row({
             tables,
             id: resolved_base
@@ -190,7 +190,7 @@ export default function (in: Input): Output {
         keep_symbols: saved_sym_len
     })
 
-    if (resolved_base == null) {
+    if (resolved_base.isNull) {
         return {
             state: {
                 ...restored_state,

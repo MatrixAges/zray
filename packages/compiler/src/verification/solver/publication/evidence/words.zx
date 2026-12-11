@@ -1,15 +1,13 @@
-import bytes from "std:bytes"
-
 export type Input = u32[]
 
 export type Output = u8[][]
 
 export default function (in: Input): Output {
-    if (in.length == 0) {
-        return [bytes.fromText("[]")]
+    if (in.isEmpty) {
+        return ["[]".bytes]
     }
 
-    const first: Output = [bytes.fromText("[")]
+    const first: Output = ["[".bytes]
 
     const parts = loop({
         row: 0,
@@ -17,15 +15,15 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < in.length,
         next: state => {
-            const prefix = state.row == 0 ? "\n      " : ",\n      "
+            const prefix = state.row.isZero ? "\n      " : ",\n      "
             const value = in[state.row]
             const part = `${prefix}${value}`
 
-            state.parts = state.parts.push(bytes.fromText(part))[0]
+            state.parts = state.parts.push(part.bytes).value
             state.row += 1
         },
         return: state => state.parts
     })
 
-    return parts.push(bytes.fromText("\n    ]"))[0]
+    return parts.push("\n    ]".bytes).value
 }

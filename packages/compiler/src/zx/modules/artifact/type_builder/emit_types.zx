@@ -45,7 +45,7 @@ export default function (in: Input): Output {
     }, {
         while: it => it.index < scalars,
         next: it => {
-            it.items = it.items.push(integers.narrow(it.index))[0]
+            it.items = it.items.push(integers.narrow(it.index)).value
             it.index += 1
         },
         return: it => it.items
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
     }, {
         while: it => it.index < ext_types.length,
         next: it => {
-            it.items = it.items.push(ext_types[it.index])[0]
+            it.items = it.items.push(ext_types[it.index]).value
             it.index += 1
         },
         return: it => it.items
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
     }, {
         while: it => it.index < type_end,
         next: it => {
-            it.items = it.items.push(integers.narrow(it.index))[0]
+            it.items = it.items.push(integers.narrow(it.index)).value
             it.index += 1
         },
         return: it => it.items
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
     const own_end = full_order.length
 
     const type_map = loop({
-        map: source.kinds.map(value => zero)[0],
+        map: source.kinds.map(value => zero).value,
         index: 0
     }, {
         while: it => it.index < full_order.length,
@@ -111,7 +111,7 @@ export default function (in: Input): Output {
             const src_first = source.first[gid]
             const src_second = source.second[gid]
 
-            it.kinds = it.kinds.push(kind)[0]
+            it.kinds = it.kinds.push(kind).value
 
             const single_ref = match kind {
                 kind_optional => true,
@@ -121,29 +121,29 @@ export default function (in: Input): Output {
             }
 
             if (kind == kind_scalar) {
-                it.first = it.first.push(src_first)[0]
-                it.second = it.second.push(zero)[0]
-                it.labels = it.labels.push("")[0]
+                it.first = it.first.push(src_first).value
+                it.second = it.second.push(zero).value
+                it.labels = it.labels.push("").value
             } else if (kind == kind_native_reference) {
-                it.first = it.first.push(zero)[0]
-                it.second = it.second.push(zero)[0]
-                it.labels = it.labels.push(source.labels[gid])[0]
+                it.first = it.first.push(zero).value
+                it.second = it.second.push(zero).value
+                it.labels = it.labels.push(source.labels[gid]).value
             } else if (single_ref) {
-                it.first = it.first.push(type_map[src_first])[0]
-                it.second = it.second.push(zero)[0]
-                it.labels = it.labels.push("")[0]
+                it.first = it.first.push(type_map[src_first]).value
+                it.second = it.second.push(zero).value
+                it.labels = it.labels.push("").value
             } else if (kind == kind_task || kind == kind_map) {
-                it.first = it.first.push(type_map[src_first])[0]
+                it.first = it.first.push(type_map[src_first]).value
                 it.second =
-                    it.second.push(type_map[src_second])[0]
-                it.labels = it.labels.push("")[0]
+                    it.second.push(type_map[src_second]).value
+                it.labels = it.labels.push("").value
             } else if (kind == kind_tuple) {
                 const start: u64 = src_first
                 const len: u64 = src_second
 
-                it.first = it.first.push(integers.narrow(it.children.length))[0]
-                it.second = it.second.push(src_second)[0]
-                it.labels = it.labels.push("")[0]
+                it.first = it.first.push(integers.narrow(it.children.length)).value
+                it.second = it.second.push(src_second).value
+                it.labels = it.labels.push("").value
                 it.children = loop({
                     items: it.children,
                     offset: 0
@@ -152,7 +152,7 @@ export default function (in: Input): Output {
                     next: inner => {
                         const child: u64 = source.children[start + inner.offset]
 
-                        inner.items = inner.items.push(type_map[child])[0]
+                        inner.items = inner.items.push(type_map[child]).value
                         inner.offset += 1
                     },
                     return: inner => inner.items
@@ -162,9 +162,9 @@ export default function (in: Input): Output {
                 const len: u64 = src_second
                 const label = kind == kind_tagged_union ? source.labels[gid] : ""
 
-                it.first = it.first.push(integers.narrow(it.field_types.length))[0]
-                it.second = it.second.push(src_second)[0]
-                it.labels = it.labels.push(label)[0]
+                it.first = it.first.push(integers.narrow(it.field_types.length)).value
+                it.second = it.second.push(src_second).value
+                it.labels = it.labels.push(label).value
 
                 const fields = loop({
                     ftypes: it.field_types,
@@ -175,11 +175,11 @@ export default function (in: Input): Output {
                     next: inner => {
                         const ftype: u64 = source.field_types[start + inner.offset]
 
-                        inner.ftypes = inner.ftypes.push(type_map[ftype])[0]
+                        inner.ftypes = inner.ftypes.push(type_map[ftype]).value
                         inner.fnames =
                             inner.fnames.push(
                                 source.field_names[start + inner.offset]
-                            )[0]
+                            ).value
                         inner.offset += 1
                     },
                     return: inner => ({
@@ -195,9 +195,9 @@ export default function (in: Input): Output {
                 const len: u64 = src_second
                 const label = kind == kind_enumeration ? source.labels[gid] : ""
 
-                it.first = it.first.push(integers.narrow(it.names.length))[0]
-                it.second = it.second.push(src_second)[0]
-                it.labels = it.labels.push(label)[0]
+                it.first = it.first.push(integers.narrow(it.names.length)).value
+                it.second = it.second.push(src_second).value
+                it.labels = it.labels.push(label).value
                 it.names = loop({
                     items: it.names,
                     offset: 0
@@ -205,7 +205,9 @@ export default function (in: Input): Output {
                     while: inner => inner.offset < len,
                     next: inner => {
                         inner.items =
-                            inner.items.push(source.names[start + inner.offset])[0]
+                            inner.items.push(
+                                source.names[start + inner.offset]
+                            ).value
                         inner.offset += 1
                     },
                     return: inner => inner.items

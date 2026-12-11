@@ -18,10 +18,10 @@ export default function (in: Input): Output {
 
     const vm1: Vm = {
         ...vm,
-        stack: vm.stack.pop()[0],
-        block_paths: vm.block_paths.pop()[0],
-        block_violations: vm.block_violations.pop()[0],
-        block_returns: vm.block_returns.pop()[0]
+        stack: vm.stack.pop().value,
+        block_paths: vm.block_paths.pop().value,
+        block_violations: vm.block_violations.pop().value,
+        block_returns: vm.block_returns.pop().value
     }
 
     const merged = mergeReturns({
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
         arg: f.arg_val,
         value: merged.eval.value,
         safe: merged.eval.safe
-    })[0]
+    }).value
 
     return {
         ...vm1,
@@ -46,6 +46,6 @@ export default function (in: Input): Output {
             ...merged.state,
             call_cache: next_cache
         },
-        evals: vm1.evals.push(merged.eval)[0]
+        evals: vm1.evals.push(merged.eval).value
     }
 }

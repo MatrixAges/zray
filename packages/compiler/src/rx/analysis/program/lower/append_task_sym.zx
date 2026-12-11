@@ -34,14 +34,14 @@ export default function (in: Input): Output {
         builder: {
             ...builder,
             sym_text: {
-                names: sym_text.names.push(in.name ?? "")[0],
-                borrowed: sym_text.borrowed.push(false)[0],
-                ownership: sym_text.ownership.push(in.copy_tag)[0]
+                names: sym_text.names.push(in.name.orEmpty).value,
+                borrowed: sym_text.borrowed.push(false).value,
+                ownership: sym_text.ownership.push(in.copy_tag).value
             },
             sym_loc: {
-                types: sym_loc.types.push(exprs.types[pos])[0],
-                span_start: sym_loc.span_start.push(exprs.spans[pos * 2])[0],
-                span_end: sym_loc.span_end.push(exprs.spans[pos * 2 + 1])[0]
+                types: sym_loc.types.push(exprs.types[pos]).value,
+                span_start: sym_loc.span_start.push(exprs.spans[pos * 2]).value,
+                span_end: sym_loc.span_end.push(exprs.spans[pos * 2 + 1]).value
             }
         },
         symbol_id: sym_id

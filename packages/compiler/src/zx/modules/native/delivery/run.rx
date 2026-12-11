@@ -12,12 +12,12 @@
                 "source",
                 "namespace_bytes"
             ),
-            $in.types.native_owner ?? "",
+            $in.types.native_owner.orEmpty,
             true
         ]}
     />
 
-    <If on={$ctx.load.diagnostic.message != ""}>
+    <If on={$ctx.load.diagnostic.message.isNotEmpty}>
         <Call
             fn="../diagnostic"
             in={[

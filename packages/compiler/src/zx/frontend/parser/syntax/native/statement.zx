@@ -80,7 +80,7 @@ export default function (in: Input): Output {
     const empty_cases: CaseRow[] = []
 
     const annotation: u64? =
-        node.annotation == 0 ? null : node.annotation - 1
+        node.annotation.isZero ? null : node.annotation - 1
 
     const value: Value = match node.kind {
         StatementKind.Constant => {
@@ -108,7 +108,7 @@ export default function (in: Input): Output {
                         const entry = blocks.names[name_id]
 
                         const hole_span: Span? = match {
-                            second == 0 => null,
+                            second.isZero => null,
                             _ => blocks.names[second - 1].span
                         }
 
@@ -129,25 +129,25 @@ export default function (in: Input): Output {
                             }
                         }
 
-                        state.rows = state.rows.push(row)[0]
+                        state.rows = state.rows.push(row).value
                         state.pos += 1
                     },
                     return: state => state.rows
                 }),
-                pattern: second == 0 ? null : second - 1,
+                pattern: second.isZero ? null : second - 1,
                 value: first
             }
         },
         StatementKind.Result => {
             kind: Kind.result,
-            result: first == 0 ? null : first - 1
+            result: first.isZero ? null : first - 1
         },
         StatementKind.Branch => {
             kind: Kind.branch,
             branch: {
                 condition: first,
                 yes: second,
-                no: third == 0 ? null : third - 1
+                no: third.isZero ? null : third - 1
             }
         },
         StatementKind.Switch => {
@@ -165,13 +165,13 @@ export default function (in: Input): Output {
                         const edge = blocks.cases[case_id]
 
                         const case_val: u64? =
-                            edge.value == 0 ? null : edge.value - 1
+                            edge.value.isZero ? null : edge.value - 1
 
                         state.rows = state.rows.push({
                             value: case_val,
                             body: edge.body,
                             span: edge.span
-                        })[0]
+                        }).value
                         state.pos += 1
                     },
                     return: state => state.rows

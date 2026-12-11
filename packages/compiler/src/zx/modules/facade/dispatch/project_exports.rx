@@ -7,7 +7,7 @@
 
     <Switch on={$in.op}>
         <Case value={Facade.Operation.CompiledImportFind}>
-            <If on={$in.compiled_import_find != null}>
+            <If on={$in.compiled_import_find.isNotNull}>
                 <Call fn="../../compiled/imports/find" in={$in.compiled_import_find} />
 
                 <Return
@@ -21,7 +21,7 @@
         </Case>
 
         <Case value={Facade.Operation.ProjectBindingDelivery}>
-            <If on={$in.project_binding_delivery != null}>
+            <If on={$in.project_binding_delivery.isNotNull}>
                 <Call
                     module="../../binding/delivery/run.rx"
                     in={$in.project_binding_delivery}
@@ -36,7 +36,7 @@
         </Case>
 
         <Case value={Facade.Operation.ProjectPublicExports}>
-            <If on={$in.project_public_exports != null}>
+            <If on={$in.project_public_exports.isNotNull}>
                 <Call fn="../../project/exports/roots" in={$in.project_public_exports} />
 
                 <Return
@@ -50,7 +50,7 @@
         </Case>
 
         <Case value={Facade.Operation.ProjectExportMerge}>
-            <If on={$in.project_export_merge != null}>
+            <If on={$in.project_export_merge.isNotNull}>
                 <Call fn="../../project/exports/merge" in={$in.project_export_merge} />
 
                 <Return

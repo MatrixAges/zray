@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import reserve from "./reserve"
 
 import type { Publication as Input, Table as Output } from "./model"
@@ -25,7 +23,7 @@ export default function (in: Input): Output {
     return {
         count: index + 1,
         names: ready.names.with(index, definition.name),
-        expressions: ready.expressions.with(index, bytes.fromText(expression)),
+        expressions: ready.expressions.with(index, expression.bytes),
         widths: ready.widths.with(index, definition.width),
         files: ready.files.with(index, definition.file),
         starts: ready.starts.with(index, start),

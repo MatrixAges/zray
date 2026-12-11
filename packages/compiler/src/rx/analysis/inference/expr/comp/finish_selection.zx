@@ -5,7 +5,14 @@ import { Kind } from "../../unification/model"
 import type { State } from "../../graph/model"
 import type { CollectSpans, Span } from "../../graph/span_model"
 
-export type Input = [State, CollectSpans, u32, string[], bool, Span]
+export type Input = [
+    State,
+    CollectSpans,
+    u32,
+    string[],
+    bool,
+    Span
+]
 
 export type Output = {
     state: State,
@@ -14,7 +21,14 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const [state, spans, source, keys, omit, span] = in
+    const [
+        state,
+        spans,
+        source,
+        keys,
+        omit,
+        span
+    ] = in
 
     const empty_u32: u32[] = []
 
@@ -40,17 +54,17 @@ export default function (in: Input): Output {
                 ...added.state.pending,
                 objects: {
                     ...prev_obj,
-                    selection_results: prev_obj.selection_results.push(added.id)[0],
-                    selection_sources: prev_obj.selection_sources.push(source)[0],
-                    selection_keys: prev_obj.selection_keys.push(keys)[0],
-                    selection_omit: prev_obj.selection_omit.push(omit)[0]
+                    selection_results: prev_obj.selection_results.push(added.id).value,
+                    selection_sources: prev_obj.selection_sources.push(source).value,
+                    selection_keys: prev_obj.selection_keys.push(keys).value,
+                    selection_omit: prev_obj.selection_omit.push(omit).value
                 }
             }
         },
         spans: {
             ...spans,
-            nodes: spans.nodes.push(span)[0],
-            selections: spans.selections.push(span)[0]
+            nodes: spans.nodes.push(span).value,
+            selections: spans.selections.push(span).value
         },
         id: added.id
     }

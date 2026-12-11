@@ -34,7 +34,7 @@ export default function (in: Input): Output {
     ]
 
     return loop(in.state, {
-        while: current => current.diagnostic.message == "" && current.offset < length,
+        while: current => current.diagnostic.message.isEmpty && current.offset < length,
         next: current => {
             const jumped = skip({
                 source,
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
                 template_breaks
             })
 
-            if (jumped != null) {
+            if (jumped.isNotNull) {
                 current.offset = jumped.offset
                 current.line_break = jumped.line_break
             } else {

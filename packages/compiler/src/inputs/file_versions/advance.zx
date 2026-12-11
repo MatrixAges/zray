@@ -12,7 +12,7 @@ export type Input = {
 export default function (in: Input): Output {
     const { previous, text, clock, counters, borrowable } = in.read
 
-    if (previous != null && in.same) {
+    if (previous.isNotNull && in.same) {
         return {
             reuse: true,
             mark: mark({
@@ -25,18 +25,18 @@ export default function (in: Input): Output {
         }
     }
 
-    const old_size = previous == null ? 0 : previous.text.length
+    const old_size = previous.isNull ? 0 : previous.text.length
 
     const retention: Retention? = match {
-        previous != null => classify({
+        previous.isNotNull => classify({
             mark: previous.mark,
             published: clock.published
         }),
         _ => null
     }
 
-    const keep_for_publish = retention != null && retention.keep_on_publish
-    const keep_for_abort = retention != null && retention.keep_on_abort
+    const keep_for_publish = retention.isNotNull && retention.keep_on_publish
+    const keep_for_abort = retention.isNotNull && retention.keep_on_abort
 
     return {
         reuse: false,

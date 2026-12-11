@@ -3,7 +3,7 @@
 
     <Args in={Sources.Input} out={Sources.Output} />
 
-    <If on={$in.lookup != null}>
+    <If on={$in.lookup.isNotNull}>
         <Call module="../plan" in={$in.lookup} />
 
         <Call
@@ -27,7 +27,7 @@
         />
     </If>
 
-    <If on={$in.publication != null}>
+    <If on={$in.publication.isNotNull}>
         <Call module="../publication/plan" in={$in.publication} />
 
         <Return
@@ -37,7 +37,7 @@
         />
     </If>
 
-    <If on={$in.commit != null}>
+    <If on={$in.commit.isNotNull}>
         <Call fn="../updates/commit" in={$in.commit} />
 
         <Return

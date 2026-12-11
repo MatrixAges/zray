@@ -25,7 +25,7 @@ export type Output = {
 export default function (in: Input): Output {
     const handles = in.bindings.handles
     const paths = in.bindings.paths
-    const handle = (memory.readTextColumn(handles, in.index, false) ?? "")
+    const handle = (memory.readTextColumn(handles, in.index, false).orEmpty)
     const bytes = encoding.encodeUtf8(handle)
 
     if (bytes.length < 2 || bytes[0] != 36) {
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const path = (memory.readTextColumn(paths, in.index, false) ?? "")
+    const path = (memory.readTextColumn(paths, in.index, false).orEmpty)
 
     const duplicate = loop({
         index: 0,
@@ -45,11 +45,11 @@ export default function (in: Input): Output {
         while: current => !current.found && current.index < in.index,
         next: current => {
             const previous =
-                (memory.readTextColumn(handles, current.index, false) ?? "")
+                (memory.readTextColumn(handles, current.index, false).orEmpty)
 
             current.found =
                 previous == handle ||
-                (memory.readTextColumn(paths, current.index, false) ?? "") == path
+                (memory.readTextColumn(paths, current.index, false).orEmpty) == path
             current.index += 1
         }
     })
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
     const name = memory.readTextColumn(in.bindings.type_names, in.index, true)
     const supplied = memory.readColumnOptionalU32(in.bindings.type_ids, in.index)
 
-    if ((name == null) == (supplied == null)) {
+    if ((name.isNull) == (supplied.isNull)) {
         return {
             code: "capability",
             message: "Store bindings require exactly one named type or shared type ID",
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (supplied != null && supplied >= in.type_count) {
+    if (supplied.isNotNull && supplied >= in.type_count) {
         return {
             code: "capability",
             message: "Store type ID must belong to the supplied shared type table",
@@ -82,13 +82,13 @@ export default function (in: Input): Output {
     }
 
     const selected = match {
-        supplied != null => {
+        supplied.isNotNull => {
             found: true,
             id: supplied
         },
         _ => named({
             types: in.types,
-            name: name ?? ""
+            name: name.orEmpty
         })
     }
 

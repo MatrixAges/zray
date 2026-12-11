@@ -16,7 +16,7 @@ export default function (in: Input): Output {
 
     const prepared = match {
         !grown => index,
-        index.buckets.length == 0 => rechain([
+        index.buckets.isEmpty => rechain([
             index.hashes,
             2
         ]),
@@ -26,11 +26,11 @@ export default function (in: Input): Output {
         ])
     }
 
-    if (hash == 0) {
+    if (hash.isZero) {
         return {
             ...prepared,
-            next_in_bucket: prepared.next_in_bucket.push(0)[0],
-            hashes: prepared.hashes.push(0)[0]
+            next_in_bucket: prepared.next_in_bucket.push(0).value,
+            hashes: prepared.hashes.push(0).value
         }
     }
 
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
                 prepared.hashes.length + 1
             )
         ),
-        next_in_bucket: prepared.next_in_bucket.push(placed.head)[0],
-        hashes: prepared.hashes.push(hash)[0]
+        next_in_bucket: prepared.next_in_bucket.push(placed.head).value,
+        hashes: prepared.hashes.push(hash).value
     }
 }

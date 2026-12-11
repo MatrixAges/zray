@@ -76,12 +76,12 @@ export default function (in: Input): Output {
             },
             frames: {
                 ...work.frames,
-                actions: work.frames.actions.push(Action.PipelineStage)[0]
+                actions: work.frames.actions.push(Action.PipelineStage).value
             }
         }
     }
 
-    if (frame.uses == 0) {
+    if (frame.uses.isZero) {
         return fail({
             work,
             code: name_code,
@@ -121,7 +121,7 @@ export default function (in: Input): Output {
         phase: Phase.Complete,
         context: {
             ...work.context,
-            pipelines: work.context.pipelines.pop()[0]
+            pipelines: work.context.pipelines.pop().value
         }
     }
 }

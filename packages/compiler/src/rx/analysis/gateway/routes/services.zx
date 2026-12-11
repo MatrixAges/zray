@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import path from "std:path"
 
 import { Kind } from "@/rx/path_kind/model"
@@ -20,11 +19,11 @@ export default function (in: Input): Output {
         while: services => services.length < in.count,
         next: services => {
             const reference = in.references[services.length]
-            if (reference != null) {
+            if (reference.isNotNull) {
                 const resolved = normalize({
                     kind: Kind.ModuleReference,
-                    directory: bytes.fromText(directory),
-                    path: bytes.fromText(reference),
+                    directory: directory.bytes,
+                    path: reference.bytes,
                     suffix: "",
                     collect: true,
                     spelling: {
@@ -35,9 +34,9 @@ export default function (in: Input): Output {
 
                 const service = resolved.valid ? resolved.spelling : null
 
-                services = services.push(service)[0]
+                services = services.push(service).value
             } else {
-                services = services.push(null)[0]
+                services = services.push(null).value
             }
         }
     })

@@ -8,7 +8,7 @@ export type Output = string
 export default function (in: Input): Output {
     const [aliases, declarations] = in
 
-    const paragraph = bytes.fromText("\n\n")
+    const paragraph = "\n\n".bytes
 
     const chunks = loop({
         row: 0,
@@ -18,10 +18,10 @@ export default function (in: Input): Output {
         next: state => {
             state.chunks =
                 state.chunks.push(
-                    bytes.fromText(declarations[state.row])
-                )[0].push(
+                    declarations[state.row].bytes
+                ).value.push(
                     paragraph
-                )[0]
+                ).value
             state.row += 1
         },
         return: state => state.chunks

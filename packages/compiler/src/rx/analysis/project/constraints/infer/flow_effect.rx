@@ -27,7 +27,7 @@
         }}
     />
 
-    <If on={$in.outcome.evaluate_return != null}>
+    <If on={$in.outcome.evaluate_return.isNotNull}>
         <Call fn="flow/widen_u32" in={$in.outcome.evaluate_return.item} />
 
         <Return
@@ -55,7 +55,7 @@
         />
     </If>
 
-    <If on={$in.outcome.open != null}>
+    <If on={$in.outcome.open.isNotNull}>
         <If on={$in.outcome.open.action == Traversal.Action.OpenSelection}>
             <Call
                 fn="flow/selection_eval"
@@ -107,7 +107,7 @@
     </If>
 
     <If on={$in.outcome.pop && !$in.outcome.merge_bindings}>
-        <If on={$in.outcome.finish_case == null && $in.outcome.bind_task_output == null}>
+        <If on={$in.outcome.finish_case.isNull && $in.outcome.bind_task_output.isNull}>
             <Call fn="flow/pop_selection" in={$ctx.start_effect} />
 
             <Return
@@ -119,7 +119,7 @@
         </If>
     </If>
 
-    <If on={$in.outcome.push_case != null}>
+    <If on={$in.outcome.push_case.isNotNull}>
         <Call
             fn="flow/push_case"
             in={{
@@ -138,7 +138,7 @@
         />
     </If>
 
-    <If on={$in.outcome.finish_case != null}>
+    <If on={$in.outcome.finish_case.isNotNull}>
         <Call
             fn="flow/finish_case"
             in={{
@@ -186,7 +186,7 @@
         />
     </If>
 
-    <If on={$in.outcome.prepare_call != null || $in.outcome.commit_call != null}>
+    <If on={$in.outcome.prepare_call.isNotNull || $in.outcome.commit_call.isNotNull}>
         <Call fn="flow/widen_opt" in={$in.outcome.prepare_call} />
 
         <Call
@@ -205,8 +205,8 @@
     </If>
 
     <If
-        on={$in.outcome.infer_task_output != null ||
-            $in.outcome.bind_task_output != null}
+        on={$in.outcome.infer_task_output.isNotNull ||
+            $in.outcome.bind_task_output.isNotNull}
     >
         <Call
             module="effect_task"
@@ -222,7 +222,7 @@
         <Return value={$ctx.effect_task} />
     </If>
 
-    <If on={$in.outcome.evaluate_label != null}>
+    <If on={$in.outcome.evaluate_label.isNotNull}>
         <Call
             fn="flow/case_attr"
             in={[
@@ -232,7 +232,7 @@
             ]}
         />
 
-        <If on={$ctx.case_attr.attr != null}>
+        <If on={$ctx.case_attr.attr.isNotNull}>
             <Return
                 value={{
                     collect: $in.collect,
@@ -272,7 +272,7 @@
         />
     </If>
 
-    <If on={$in.outcome.read_label != null}>
+    <If on={$in.outcome.read_label.isNotNull}>
         <Call
             fn="flow/case_truth"
             in={{

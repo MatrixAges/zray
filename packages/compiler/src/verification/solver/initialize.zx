@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import { unproved } from "./const"
 
 import type { FileWrite, Proof, Paths } from "./model"
@@ -22,27 +20,27 @@ export default function (in: Input): Output {
 
     return {
         correctness: {
-            path: bytes.fromText(proof.path),
-            data: bytes.fromText(proof.correctness),
+            path: proof.path.bytes,
+            data: proof.correctness.bytes,
             make_path: true
         },
         feasibility: {
-            path: bytes.fromText(paths.feasibility),
-            data: bytes.fromText(proof.feasibility),
+            path: paths.feasibility.bytes,
+            data: proof.feasibility.bytes,
             make_path: true
         },
         source: {
-            path: bytes.fromText(paths.source),
+            path: paths.source.bytes,
             data: proof.evidence,
             make_path: true
         },
         result: {
-            path: bytes.fromText(paths.result),
-            data: bytes.fromText(unproved),
+            path: paths.result.bytes,
+            data: unproved.bytes,
             make_path: true
         },
         model: {
-            path: bytes.fromText(paths.model),
+            path: paths.model.bytes,
             data: [],
             make_path: true
         }

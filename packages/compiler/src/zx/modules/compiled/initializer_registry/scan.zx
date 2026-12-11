@@ -27,7 +27,7 @@ export default function (in: Input): Output {
         next: state => {
             const row = state.next
             const identity =
-                (memory.readTextColumn(source.identity, row, false) ?? "")
+                (memory.readTextColumn(source.identity, row, false).orEmpty)
             const version = readU32({
                 ...source.schema_version,
                 row

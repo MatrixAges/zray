@@ -31,7 +31,7 @@ export default function (in: Input): Output {
             in.state.local.symbols.names[frame.state_symbol]
     })
 
-    if (result.state.diagnostic.message != "") {
+    if (result.state.diagnostic.message.isNotEmpty) {
         return {
             state: result.state,
             scopes: in.scopes
@@ -49,15 +49,15 @@ export default function (in: Input): Output {
                 symbols:
                     current.values.symbols.push(
                         result.bindings.symbols[current.index]
-                    )[0],
-                values: current.values.values.push(value)[0],
+                    ).value,
+                values: current.values.values.push(value).value,
                 borrows:
                     current.values.borrows.push(
                         borrow(
                             result.state.local.expressions
                                 .kinds[value]
                         )
-                    )[0]
+                    ).value
             }
             current.index += 1
         },

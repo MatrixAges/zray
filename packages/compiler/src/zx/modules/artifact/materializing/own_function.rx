@@ -3,7 +3,7 @@
 
     <Args in={Function.Input} out={Function.Owned?} />
 
-    <If on={$in.validate_control != null}>
+    <If on={$in.validate_control.isNotNull}>
         <Call
             module="@/zx/ir/canonical/control/structure"
             in={{
@@ -19,7 +19,7 @@
 
     <Call module="../remapping/admit_body" in={$in.admission} />
 
-    <If on={$ctx.admit_body != null}>
+    <If on={$ctx.admit_body.isNotNull}>
         <Call
             module="stores/optional"
             in={{

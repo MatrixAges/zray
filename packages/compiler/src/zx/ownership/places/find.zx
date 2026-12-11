@@ -26,7 +26,7 @@ export default function (in: Input): Output {
         layout: in.layout,
         memo: in.memo,
         expression: in.expression,
-        trail: in.trail.splice(0, 0, [])[1],
+        trail: in.trail.splice(0, 0, []).part,
         ascending: true,
         active: true,
         found: false,
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
                 const cached = current.memo[current.expression]
                 const kind = current.expressions.kinds[current.expression]
 
-                if (cached != 0) {
+                if (cached.isNotZero) {
                     current.found = true
                     current.position = cached - 1
                     current.ascending = false
@@ -60,12 +60,12 @@ export default function (in: Input): Output {
                     current.trail =
                         current.trail.push(
                             field.index
-                        )[0]
+                        ).value
                     current.expression = field.target
                 } else {
                     current.active = false
                 }
-            } else if (current.trail.length == 0) {
+            } else if (current.trail.isEmpty) {
                 current.active = false
             } else {
                 const field = current.trail[current.trail.length - 1]
@@ -83,7 +83,7 @@ export default function (in: Input): Output {
                     }
                 })
 
-                current.trail = current.trail.pop()[0]
+                current.trail = current.trail.pop().value
 
                 if (child.found) {
                     current.position = child.value
@@ -98,6 +98,6 @@ export default function (in: Input): Output {
     return {
         found: result.found,
         position: result.position,
-        trail: result.trail.splice(0, 0, [])[1]
+        trail: result.trail.splice(0, 0, []).part
     }
 }

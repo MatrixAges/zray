@@ -16,11 +16,11 @@ export type Output = u64?
 export default function (in: Input): Output {
     const rank = in.parallel_rank
 
-    if (rank != null) {
+    if (rank.isNotNull) {
         return (rank + 1) * event_stride + in.slot
     }
 
-    if (in.last_child != 0) {
+    if (in.last_child.isNotZero) {
         return (selection_child_phase_offset + in.last_child) * event_stride + in.slot
     }
 

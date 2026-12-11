@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import child from "std:child_process"
 import { max_u64 } from "core/const"
 
@@ -11,8 +10,8 @@ export type Input = string
 export default function (in: Input): Output {
     return child.spawnSyncBytes({
         argv: [
-            bytes.fromText(in),
-            bytes.fromText(version_arg)
+            in.bytes,
+            version_arg.bytes
         ],
         max_stdout_bytes: max_u64,
         max_stderr_bytes: max_u64

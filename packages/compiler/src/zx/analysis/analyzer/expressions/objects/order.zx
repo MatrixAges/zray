@@ -6,7 +6,7 @@ export type Input = string[]
 export type Output = u32[]
 
 export default function (in: Input): Output {
-    const indices = in.map((name, index) => integers.narrow(index))[0]
+    const indices = in.map((name, index) => integers.narrow(index)).value
 
     if (indices.length < 2) {
         return indices
@@ -16,7 +16,7 @@ export default function (in: Input): Output {
 
     const scratch = loop(empty, {
         while: values => values.length < indices.length,
-        next: values => { values = values.push(0)[0] }
+        next: values => { values = values.push(0).value }
     })
 
     return loop({
@@ -50,12 +50,8 @@ export default function (in: Input): Output {
                                 merge.left == split => false,
                                 merge.right == limit => true,
                                 _ => !bytes.lessThan(
-                                    bytes.fromText(
-                                        in[state.source[merge.right]]
-                                    ),
-                                    bytes.fromText(
-                                        in[state.source[merge.left]]
-                                    )
+                                    in[state.source[merge.right]].bytes,
+                                    in[state.source[merge.left]].bytes
                                 )
                             }
 

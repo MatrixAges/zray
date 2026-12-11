@@ -25,9 +25,9 @@ export default function (in: Input): Output {
     const input = in.input_type
     const output = in.output_type
     const count = in.type_ids.length
-    const outside_function = id != null && id >= in.functions.count
-    const outside_input = input != null && input >= count
-    const outside_output = output != null && output >= count
+    const outside_function = id.isNotNull && id >= in.functions.count
+    const outside_input = input.isNotNull && input >= count
+    const outside_output = output.isNotNull && output >= count
 
     const invalid = (
         - outside_function
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
     }
 
     const function_id: u32? = match {
-        id == null => null,
+        id.isNull => null,
         _ => remap({
             id,
             mapping: in.functions
@@ -48,12 +48,12 @@ export default function (in: Input): Output {
     }
 
     const input_type: u32? = match {
-        input == null => null,
+        input.isNull => null,
         _ => in.type_ids[input]
     }
 
     const output_type: u32? = match {
-        output == null => null,
+        output.isNull => null,
         _ => in.type_ids[output]
     }
 
@@ -62,6 +62,6 @@ export default function (in: Input): Output {
         id: function_id,
         input_type,
         output_type,
-        entry: in.name == "" && !in.intrinsic
+        entry: in.name.isEmpty && !in.intrinsic
     }
 }

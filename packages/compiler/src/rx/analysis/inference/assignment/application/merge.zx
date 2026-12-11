@@ -35,7 +35,7 @@ export default function (in: Input): Output {
     return loop(initial, {
         while: state => state.action == Action.Scan && state.next < classes.groups.length,
         next: state => {
-            const continuing = state.other != null
+            const continuing = state.other.isNotNull
             const other: u32? = match {
                 continuing => state.other,
                 _ => candidate({
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
                 })
             }
 
-            if (other == null) {
+            if (other.isNull) {
                 state.next += 1
             } else {
                 const result = payload({

@@ -7,7 +7,7 @@
 
     <Switch on={$in.op}>
         <Case value={Facade.Operation.ProjectPackageOwner}>
-            <If on={$in.project_package_owner != null}>
+            <If on={$in.project_package_owner.isNotNull}>
                 <Call
                     fn="../../project/target/scope/owner"
                     in={$in.project_package_owner}
@@ -22,7 +22,7 @@
         </Case>
 
         <Case value={Facade.Operation.ProjectPackageBoundary}>
-            <If on={$in.project_package_boundary != null}>
+            <If on={$in.project_package_boundary.isNotNull}>
                 <Call
                     fn="../../project/target/scope/check"
                     in={$in.project_package_boundary}
@@ -37,7 +37,7 @@
         </Case>
 
         <Case value={Facade.Operation.ModuleRecordImport}>
-            <If on={$in.module_record_import != null}>
+            <If on={$in.module_record_import.isNotNull}>
                 <Call
                     fn="../../module_record/import_record"
                     in={$in.module_record_import}
@@ -52,7 +52,7 @@
         </Case>
 
         <Case value={Facade.Operation.CompiledImportResolution}>
-            <If on={$in.compiled_import_resolution != null}>
+            <If on={$in.compiled_import_resolution.isNotNull}>
                 <Call
                     module="../../compiled/resolution/resolve.rx"
                     in={$in.compiled_import_resolution}

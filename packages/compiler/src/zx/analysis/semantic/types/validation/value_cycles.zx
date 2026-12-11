@@ -33,7 +33,7 @@ export default function (in: Input): Output {
                     next: inner => {
                         const child: u64 = table.field_types[inner.pos]
 
-                        if (child != 0 && child >= state.index) {
+                        if (child.isNotZero && child >= state.index) {
                             inner.hit = true
                         }
 
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
     }
 
     const zero_u8: u8 = 0
-    const color: u8[] = table.kinds.map(item => zero_u8)[0]
+    const color: u8[] = table.kinds.map(item => zero_u8).value
     const stack_nodes: u64[] = []
     const stack_edges: u64[] = []
 
@@ -65,17 +65,17 @@ export default function (in: Input): Output {
         valid: true
     }, {
         while: state => state.valid &&
-            (state.root < total || state.stack_nodes.length > 0),
+            (state.root < total || state.stack_nodes.isNotEmpty),
         next: state => {
-            if (state.stack_nodes.length == 0) {
+            if (state.stack_nodes.isEmpty) {
                 const start = state.root
 
                 state.root += 1
 
-                if (state.color[start] == 0) {
+                if (state.color[start].isZero) {
                     state.color[start] = 1
-                    state.stack_nodes = state.stack_nodes.push(start)[0]
-                    state.stack_edges = state.stack_edges.push(0)[0]
+                    state.stack_nodes = state.stack_nodes.push(start).value
+                    state.stack_edges = state.stack_edges.push(0).value
                 }
             } else {
                 const top = state.stack_nodes.length - 1
@@ -93,8 +93,8 @@ export default function (in: Input): Output {
 
                 if (edge >= edge_count) {
                     state.color[node] = 2
-                    state.stack_nodes = state.stack_nodes.pop()[0]
-                    state.stack_edges = state.stack_edges.pop()[0]
+                    state.stack_nodes = state.stack_nodes.pop().value
+                    state.stack_edges = state.stack_edges.pop().value
                 } else {
                     state.stack_edges[top] = edge + 1
 
@@ -105,17 +105,17 @@ export default function (in: Input): Output {
                         _ => table.field_types[first + edge]
                     }
 
-                    const check = target != Kind.TaggedUnion || child != 0
+                    const check = target != Kind.TaggedUnion || child.isNotZero
 
                     if (check) {
                         const c = state.color[child]
 
                         if (c == 1) {
                             state.valid = false
-                        } else if (c == 0) {
+                        } else if (c.isZero) {
                             state.color[child] = 1
-                            state.stack_nodes = state.stack_nodes.push(child)[0]
-                            state.stack_edges = state.stack_edges.push(0)[0]
+                            state.stack_nodes = state.stack_nodes.push(child).value
+                            state.stack_edges = state.stack_edges.push(0).value
                         }
                     }
                 }

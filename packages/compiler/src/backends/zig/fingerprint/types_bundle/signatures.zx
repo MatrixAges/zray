@@ -25,20 +25,20 @@ export default function (in: Input): Output {
             next: state => {
                 const ext = functions.externals[state.index]
 
-                if (ext != null) {
+                if (ext.isNotNull) {
                     state.parts = state.parts
                         .push(
                             typeKey({
                                 prefix,
                                 id: functions.input_types[state.index]
                             })
-                        )[0]
+                        ).value
                         .push(
                             typeKey({
                                 prefix,
                                 id: functions.output_types[state.index]
                             })
-                        )[0]
+                        ).value
                         .push(
                             external({
                                 modules,
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
                                 index: state.index,
                                 optional: false
                             })
-                        )[0]
+                        ).value
                 }
 
                 state.index += 1
@@ -54,5 +54,5 @@ export default function (in: Input): Output {
         }
     )
 
-    return bytes.join(bytes.fromText(""), parts)
+    return bytes.join("".bytes, parts)
 }

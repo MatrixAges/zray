@@ -40,7 +40,7 @@ export default function (in: Input): Output {
 
         const updated: State = {
             ...in,
-            member_types: in.member_types.push(null)[0]
+            member_types: in.member_types.push(null).value
         }
 
         if (updated.control.token.symbol == Symbol.CloseBrace) {
@@ -98,7 +98,7 @@ export default function (in: Input): Output {
 
     const count = in.control.count + 1
 
-    const members = in.members.push(name)[0]
+    const members = in.members.push(name).value
 
     return consume({
         state: {

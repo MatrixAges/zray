@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < count,
         next: current => {
-            current.data = current.data.push(in.scratch[base + current.index])[0]
+            current.data = current.data.push(in.scratch[base + current.index]).value
             current.index += 1
         },
         return: current => current.data
@@ -32,9 +32,9 @@ export default function (in: Input): Output {
         items: in.scratch,
         remaining: count
     }, {
-        while: current => current.remaining > 0,
+        while: current => current.remaining.isPositive,
         next: current => {
-            current.items = current.items.pop()[0]
+            current.items = current.items.pop().value
             current.remaining -= 1
         },
         return: current => current.items

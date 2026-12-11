@@ -13,14 +13,14 @@ export type Output = Publication
 
 export default function (in: Input): Output {
     const declarations = match {
-        in.run.extra_decls.length == 0 => in.plan.declarations,
+        in.run.extra_decls.isEmpty => in.plan.declarations,
         _ => loop({
             i: 0,
             arr: in.plan.declarations
         }, {
             while: s => s.i < in.run.extra_decls.length,
             next: s => {
-                s.arr = s.arr.push(in.run.extra_decls[s.i])[0]
+                s.arr = s.arr.push(in.run.extra_decls[s.i]).value
                 s.i += 1
             },
             return: s => s.arr
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
     }
 
     const assumptions = match {
-        in.run.extra_assumptions.length == 0 => "",
+        in.run.extra_assumptions.isEmpty => "",
         _ => strings.join("", in.run.extra_assumptions)
     }
 

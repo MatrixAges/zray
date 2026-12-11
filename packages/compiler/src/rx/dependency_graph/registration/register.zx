@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import memory from "memory"
 
 import probe from "@/zx/modules/source_index/probe"
@@ -23,16 +22,18 @@ export default function (in: Input): Output {
         buckets,
         issue
     }, {
-        while: state => state.keys.length < count && state.issue == null,
+        while: state => state.keys.length < count && state.issue.isNull,
         next: state => {
             const row = state.keys.length
             const path =
-                bytes.fromText((
-                    memory.readTextColumn(source, row, false) ?? ""
-                ))
+                memory.readTextColumn(
+                    source,
+                    row,
+                    false
+                ).orEmpty.bytes
             const key = normalize(path)
 
-            if (key == null) {
+            if (key.isNull) {
                 state.issue = invalid_path
             } else {
                 const slot = probe({
@@ -41,10 +42,10 @@ export default function (in: Input): Output {
                     key
                 })
 
-                if (state.buckets[slot] != 0) {
+                if (state.buckets[slot].isNotZero) {
                     state.issue = duplicate_path
                 } else {
-                    state.keys = state.keys.push(key)[0]
+                    state.keys = state.keys.push(key).value
                     state.buckets = state.buckets.with(slot, row + 1)
                 }
             }

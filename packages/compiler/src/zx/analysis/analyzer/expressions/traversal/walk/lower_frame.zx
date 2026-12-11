@@ -61,7 +61,7 @@ export default function (in: Input): Output {
     const cap_bound = lowerCaptures({
         state: base_field.state,
         env_sym: in.env_sym,
-        cap_offset: frame.limit_expr != null ? 2 : 1,
+        cap_offset: frame.limit_expr.isNotNull ? 2 : 1,
         captures,
         symbols: [sym_base.symbol],
         values: [base_field.value],
@@ -146,11 +146,11 @@ export default function (in: Input): Output {
         state: frame_arg_obj.state,
         base_sym: sym_base.symbol,
         symbols: cap_bound.symbols
-            .push(sliced.slice_sym)[0]
-            .push(frame.step_param)[0],
+            .push(sliced.slice_sym).value
+            .push(frame.step_param).value,
         values: cap_bound.values
-            .push(sliced.slice_expr)[0]
-            .push(frame_arg_obj.value)[0],
-        borrows: cap_bound.borrows.push(false)[0].push(true)[0]
+            .push(sliced.slice_expr).value
+            .push(frame_arg_obj.value).value,
+        borrows: cap_bound.borrows.push(false).value.push(true).value
     }
 }

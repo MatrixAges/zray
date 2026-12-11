@@ -3,7 +3,7 @@
 
     <Args in={Publication.Input} out={Publication.Output?} />
 
-    <If on={$in.signature != null}>
+    <If on={$in.signature.isNotNull}>
         <Call
             fn="own_signature"
             in={{
@@ -19,16 +19,16 @@
         />
     </If>
 
-    <If on={$in.request != null}>
+    <If on={$in.request.isNotNull}>
         <Call
             module="@/zx/modules/artifact/materializing/own_function"
             in={$in.request.body}
         />
 
-        <If on={$ctx.own_function != null}>
+        <If on={$ctx.own_function.isNotNull}>
             <Call fn="retain" in={$ctx.own_function} />
 
-            <If on={$in.request.append != null}>
+            <If on={$in.request.append.isNotNull}>
                 <Call
                     fn="../../result/publication/row"
                     in={{

@@ -18,11 +18,11 @@ export default function (in: Input): Output {
     const candidates: Candidate[] = []
     const scaled = workers * 8
     const limit = scaled >= parallel_minimum ? scaled : parallel_minimum
-    const recorded = continuation == null ? 0 : continuation.recorded
+    const recorded = continuation.isNull ? 0 : continuation.recorded
     const capacity = limit - recorded
 
     const next = match {
-        continuation != null => continuation.next,
+        continuation.isNotNull => continuation.next,
         end - start < parallel_minimum => end,
         _ => start
     }
@@ -46,13 +46,13 @@ export default function (in: Input): Output {
 
             if (!compiled_dependencies[index]) {
                 const eligible = match {
-                    zx => signatures[index] > 0,
+                    zx => signatures[index].isPositive,
                     index < rx_end => index != entry && local_calls[index - zx_count],
                     _ => false
                 }
 
                 if (eligible) {
-                    const reusable = history != null && probe({
+                    const reusable = history.isNotNull && probe({
                         history,
                         sources,
                         index,
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
                             index,
                             position: state.next,
                             zx
-                        })[0]
+                        }).value
                     }
                 }
             }

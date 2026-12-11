@@ -10,7 +10,7 @@ export type Input = {
 export type Output = Plan
 
 export default function (in: Input): Output {
-    if (in.own_function == null) {
+    if (in.own_function.isNull) {
         return in.plan
     }
 
@@ -18,7 +18,7 @@ export default function (in: Input): Output {
 
     if (
         index >= in.plan.functions.mapping.length ||
-            in.plan.functions.mapping[index] != 0
+            in.plan.functions.mapping[index].isNotZero
     ) {
         return {
             ...in.plan,

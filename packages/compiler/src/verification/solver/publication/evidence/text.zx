@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import jsonParts from "@/backends/zig/state/publication/json_parts"
 import validUtf8 from "@/zx/frontend/lexer/utf8/validate"
 
@@ -16,11 +14,11 @@ export type Output = u8[][]
 export default function (in: Input): Output {
     const text = in.text
 
-    if (text == null) {
-        return in.parts.push(bytes.fromText("null"))[0]
+    if (text.isNull) {
+        return in.parts.push("null".bytes).value
     }
 
-    const raw = bytes.fromText(text)
+    const raw = text.bytes
 
     if (validUtf8(raw)) {
         return jsonParts({
@@ -29,12 +27,12 @@ export default function (in: Input): Output {
         })
     }
 
-    const lines = raw.map(byte => [bytes.fromText(`${in.indent}  ${byte}`)])[0]
+    const lines = raw.map(byte => [(`${in.indent}  ${byte}`).bytes]).value
 
     const rows = array({
         rows: lines,
         indent: in.indent
     })
 
-    return in.parts.concat(rows)[0]
+    return in.parts.concat(rows).value
 }

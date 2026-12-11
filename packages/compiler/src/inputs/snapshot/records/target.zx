@@ -23,25 +23,25 @@ export default function (in: Input): Output {
         generator: in.generator,
         partitions: in.partitions,
         directory: in.cwd,
-        manifest: bytes.fromText(in.manifest)
+        manifest: in.manifest.bytes
     }))
 
     const facts = in.facts.sort(
         (left, right) => match {
             left.path == right.path => sort_equal,
             bytes.lessThan(
-                bytes.fromText(left.path),
-                bytes.fromText(right.path)
+                left.path.bytes,
+                right.path.bytes
             ) =>
                 sort_less,
             _ => sort_greater
         }
-    )[0]
+    ).value
 
     const relative = `input-snapshots${directory_separator}${context}`
 
     const path = match {
-        in.cache.length == 0 => relative,
+        in.cache.isEmpty => relative,
         _ => parentPath({
             root: in.cache,
             relative

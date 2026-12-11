@@ -10,7 +10,7 @@ export type Input = {
 export type Output = Table
 
 export default function (in: Input): Output {
-    if (in.table.kinds.length != 0) {
+    if (in.table.kinds.isNotEmpty) {
         return in.table
     }
 
@@ -39,13 +39,13 @@ export default function (in: Input): Output {
         next: current => {
             current.table = {
                 ...current.table,
-                kinds: current.table.kinds.push(current.scalar)[0],
+                kinds: current.table.kinds.push(current.scalar).value,
                 first:
                     current.table.first.push(integers.narrow(
                         current.index
-                    ))[0],
-                second: current.table.second.push(current.zero)[0],
-                labels: current.table.labels.push("")[0]
+                    )).value,
+                second: current.table.second.push(current.zero).value,
+                labels: current.table.labels.push("").value
             }
             current.index += 1
         },

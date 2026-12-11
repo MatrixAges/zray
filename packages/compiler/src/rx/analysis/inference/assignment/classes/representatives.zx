@@ -14,7 +14,7 @@ export default function (in: Input): Output {
     const representatives = loop(empty, {
         while: items => items.length < parents.length,
         next: items => {
-            items = items.push(absent)[0]
+            items = items.push(absent).value
         },
         return: items => items
     })
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
 
             if (
                 request.nodes.kinds[index] != Kind.Unknown ||
-                    request.nodes.allowed[index] != null
+                    request.nodes.allowed[index].isNotNull
             ) {
                 const parent = parents[index]
 

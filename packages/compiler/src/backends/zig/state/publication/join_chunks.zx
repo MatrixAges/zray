@@ -13,11 +13,11 @@ export default function (in: Input): Output {
     }, {
         while: state => state.group < in.length,
         next: state => {
-            state.chunks = state.chunks.concat(in[state.group])[0]
+            state.chunks = state.chunks.concat(in[state.group]).value
             state.group += 1
         },
         return: state => state.chunks
     })
 
-    return bytes.join(bytes.fromText(""), flat)
+    return bytes.join("".bytes, flat)
 }

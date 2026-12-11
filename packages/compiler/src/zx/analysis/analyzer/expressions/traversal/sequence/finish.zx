@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     const tuple = frame.tuple
 
     const type_id = match {
-        tuple != null => {
+        tuple.isNotNull => {
             state: in.state,
             id: tuple
         },
@@ -26,7 +26,7 @@ export default function (in: Input): Output {
             state: in.state,
             candidate: {
                 kind: Kind.List,
-                first: frame.element ?? 0,
+                first: frame.element.orZero,
                 second: 0,
                 label: "",
                 children: [],
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (type_id.state.diagnostic.message != "") {
+    if (type_id.state.diagnostic.message.isNotEmpty) {
         return {
             ...in,
             state: type_id.state
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
             span_start: span.start,
             span_end: span.end
         },
-        kind: tuple != null ? SequenceKind.Tuple : SequenceKind.List,
+        kind: tuple.isNotNull ? SequenceKind.Tuple : SequenceKind.List,
         values: frame.values
     })
 
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
         phase: Phase.Complete,
         frames: {
             ...in.frames,
-            sequences: in.frames.sequences.pop()[0]
+            sequences: in.frames.sequences.pop().value
         }
     }
 }

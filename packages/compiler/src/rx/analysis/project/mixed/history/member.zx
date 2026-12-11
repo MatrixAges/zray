@@ -18,8 +18,8 @@ export default function (in: Input): Output {
         return false
     }
 
-    const left_name = (memory.readTextColumn(left.name, row, false) ?? "")
-    const right_name = (memory.readTextColumn(right.name, row, false) ?? "")
+    const left_name = (memory.readTextColumn(left.name, row, false).orEmpty)
+    const right_name = (memory.readTextColumn(right.name, row, false).orEmpty)
 
     if (left_name != right_name) {
         return false

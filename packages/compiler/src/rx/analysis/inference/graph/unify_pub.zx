@@ -50,7 +50,7 @@ export default function (in: Input): Output {
     }
 
     const keyed_parent = match {
-        publish.parent_key != null =>
+        publish.parent_key.isNotNull =>
             meta.readiness_keys.with(parent_idx, publish.parent_key),
         _ => meta.readiness_keys
     }
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
     const next_fallback = meta.fallback.with(parent_idx, publish.fallback)
 
     const next_allowed = match {
-        publish.allowed != null => meta.allowed.with(parent_idx, publish.allowed),
+        publish.allowed.isNotNull => meta.allowed.with(parent_idx, publish.allowed),
         _ => meta.allowed
     }
 
@@ -83,14 +83,14 @@ export default function (in: Input): Output {
 
     const with_child_event = match {
         same_root => state.watch.events,
-        _ => state.watch.events.push(publish.child)[0]
+        _ => state.watch.events.push(publish.child).value
     }
 
     const watch_parent = prev_kind != publish.kind &&
         (prev_kind == Kind.Unknown || prev_kind == Kind.Sequence)
 
     const next_events = match {
-        watch_parent => with_child_event.push(publish.parent)[0],
+        watch_parent => with_child_event.push(publish.parent).value,
         _ => with_child_event
     }
 
@@ -135,7 +135,7 @@ export default function (in: Input): Output {
 
     const message = publish.message
 
-    if (message != null) {
+    if (message.isNotNull) {
         return {
             state: next_state,
             reject: {

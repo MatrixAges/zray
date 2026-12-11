@@ -41,7 +41,7 @@ export default function (in: Input): Output {
 
             const top = popped[1]
 
-            if (top == null) {
+            if (top.isNull) {
                 cur.ok = false
             } else {
                 const node_depth = top.max_depth + 1
@@ -75,10 +75,10 @@ export default function (in: Input): Output {
 
                     const child_idx = cur.nodes.length
 
-                    cur.nodes = cur.nodes.push(container_node)[0]
+                    cur.nodes = cur.nodes.push(container_node).value
 
-                    if (cur.frames.length == 0) {
-                        cur.is_list = !is_obj && top.count > 0
+                    if (cur.frames.isEmpty) {
+                        cur.is_list = !is_obj && top.count.isPositive
                         cur.pos = end
                         cur.done = true
                     } else {
@@ -99,14 +99,14 @@ export default function (in: Input): Output {
                                     },
                                     value: child_idx,
                                     spread: false
-                                })[0]
+                                }).value
 
-                                cur.scratch = cur.scratch.push(row)[0]
+                                cur.scratch = cur.scratch.push(row).value
                             }
                         } else {
                             cur.scratch = cur.scratch.push(
                                 integers.narrow(child_idx)
-                            )[0]
+                            ).value
                         }
 
                         if (cur.ok) {

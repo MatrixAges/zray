@@ -20,7 +20,7 @@ export default function (in: Input): Output {
     const native = in.native
 
     const name: Name = match {
-        native != null => {
+        native.isNotNull => {
             text: native.text.constant_names[in.index],
             start: in.constant.name.start,
             end: in.constant.name.end
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
 
     const scope = in.scope
 
-    const duplicate = scope != null && loop({
+    const duplicate = scope.isNotNull && loop({
         names: scope.names,
         name: name.text,
         index: 0,
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
                         members: [],
                         member_types: []
                     },
-                    native: native != null ? native.types : null
+                    native: native.isNotNull ? native.types : null
                 }
             }
         },
@@ -94,7 +94,7 @@ export default function (in: Input): Output {
         },
         reference:
             match {
-                native != null => native.text.type_references[in.constant.annotation],
+                native.isNotNull => native.text.type_references[in.constant.annotation],
                 _ => {
                     enumeration: false,
                     index: in.constant.annotation

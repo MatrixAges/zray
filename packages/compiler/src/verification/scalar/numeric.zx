@@ -15,8 +15,8 @@ export default function (in: Input): Output {
     const { scalar, members } = in
 
     const bits = match {
-        members != null => enumWidth(members),
-        scalar != null => symbolicWidth(scalar),
+        members.isNotNull => enumWidth(members),
+        scalar.isNotNull => symbolicWidth(scalar),
         _ => max_u64
     }
 

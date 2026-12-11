@@ -27,8 +27,8 @@ export default function (in: Input): Output {
     }, {
         while: s => s.k < src_count,
         next: s => {
-            s.ft = s.ft.push(zero_u32)[0]
-            s.fn_names = s.fn_names.push(source.field_names[src_first + s.k])[0]
+            s.ft = s.ft.push(zero_u32).value
+            s.fn_names = s.fn_names.push(source.field_names[src_first + s.k]).value
             s.k += 1
         },
         return: s => ({
@@ -42,10 +42,10 @@ export default function (in: Input): Output {
 
     return {
         ...delta,
-        kinds: delta.kinds.push(source.kinds[index])[0],
-        first: delta.first.push(field_start)[0],
-        second: delta.second.push(source.second[index])[0],
-        labels: delta.labels.push(label)[0],
+        kinds: delta.kinds.push(source.kinds[index]).value,
+        first: delta.first.push(field_start).value,
+        second: delta.second.push(source.second[index]).value,
+        labels: delta.labels.push(label).value,
         field_types: pushed.ft,
         field_names: pushed.fn_names
     }

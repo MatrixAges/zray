@@ -22,7 +22,7 @@ export type Output = {
 export default function (in: Input): Output {
     const { syntax, layout, keep_lexical } = in
 
-    if (layout != null) {
+    if (layout.isNotNull) {
         const columns = layout.tables
 
         const base = tableSize({
@@ -111,12 +111,12 @@ export default function (in: Input): Output {
     const local = syntax.local_span
 
     const function_name: Span? = match {
-        name != null => copySpan(name),
+        name.isNotNull => copySpan(name),
         _ => null
     }
 
     const local_span: Span? = match {
-        local != null => copySpan(local),
+        local.isNotNull => copySpan(local),
         _ => null
     }
 
@@ -126,7 +126,7 @@ export default function (in: Input): Output {
     }
 
     const comments: Span[] = match {
-        keep_lexical => syntax.comments.map(span => copySpan(span))[0],
+        keep_lexical => syntax.comments.map(span => copySpan(span)).value,
         _ => []
     }
 
@@ -140,36 +140,36 @@ export default function (in: Input): Output {
                 ...item,
                 path: copySpan(item.path),
                 span: copySpan(item.span)
-            }))[0],
-            import_names: syntax.import_names.map(span => copySpan(span))[0],
-            import_sources: syntax.import_sources.map(span => copySpan(span))[0],
+            })).value,
+            import_names: syntax.import_names.map(span => copySpan(span)).value,
+            import_sources: syntax.import_sources.map(span => copySpan(span)).value,
             declarations: syntax.declarations.map(item => ({
                 ...item,
                 name: copySpan(item.name),
                 span: copySpan(item.span)
-            }))[0],
+            })).value,
             constants: syntax.constants.map(item => ({
                 ...copyTables(item.pick("types", "expressions", "blocks")),
                 name: copySpan(item.name),
                 span: copySpan(item.span),
                 annotation: item.annotation,
                 value: item.value
-            }))[0],
-            members: syntax.members.map(span => copySpan(span))[0],
+            })).value,
+            members: syntax.members.map(span => copySpan(span)).value,
             member_types: syntax.member_types.slice(),
             contracts: syntax.contracts.map(item => ({
                 ...item,
                 span: copySpan(item.span)
-            }))[0],
+            })).value,
             private_functions: syntax.private_functions.map(item => ({
                 ...item,
                 name: copySpan(item.name),
                 span: copySpan(item.span)
-            }))[0],
+            })).value,
             private_parameters: syntax.private_parameters.map(item => ({
                 ...item,
                 name: copySpan(item.name)
-            }))[0],
+            })).value,
             has_store: syntax.has_store,
             function_start: syntax.function_start,
             function_name,

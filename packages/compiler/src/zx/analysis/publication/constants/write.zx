@@ -27,7 +27,7 @@ export default function (in: Input): Output {
 
     const empty: Row[] = []
 
-    if (scope == null) {
+    if (scope.isNull) {
         return {
             valid: true,
             rows: empty
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
                     text,
                     boolean: value.boolean,
                     enumeration: value.enumeration
-                })[0]
+                }).value
                 state.row += 1
             } else {
                 state.valid = false

@@ -24,7 +24,7 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < current.count,
         next: current => {
-            current.children = current.children.push(fact_copy)[0]
+            current.children = current.children.push(fact_copy).value
             current.index += 1
         }
     })
@@ -35,8 +35,8 @@ export default function (in: Input): Output {
             children: result.children
         },
         builders: {
-            first: in.builders.first.push(first)[0],
-            count: in.builders.count.push(in.count)[0]
+            first: in.builders.first.push(first).value,
+            count: in.builders.count.push(in.count).value
         }
     }
 }

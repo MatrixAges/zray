@@ -25,14 +25,14 @@ export default function (in: Input): Output {
     const kinds = f.active.contracts.kinds
     const count = kinds.length
 
-    if (f.stage == 0 || f.stage == 1) {
+    if (f.stage.isZero || f.stage == 1) {
         const got_val = f.stage == 1 ? vm.evals[vm.evals.length - 1].value : 0
         const got_safe = f.stage == 1 ? vm.evals[vm.evals.length - 1].safe : smt_true
 
         const vm_cur: Vm = match f.stage {
             1 => {
                 ...vm,
-                evals: vm.evals.pop()[0]
+                evals: vm.evals.pop().value
             },
             _ => vm
         }
@@ -95,7 +95,7 @@ export default function (in: Input): Output {
                         expr_id: f.active.contracts.predicates[next_i],
                         depth: 0,
                         call_depth: f.call_depth
-                    }))[0]
+                    })).value
             }
         }
 
@@ -133,7 +133,7 @@ export default function (in: Input): Output {
     const vm_cur: Vm = match f.stage {
         3 => {
             ...vm,
-            evals: vm.evals.pop()[0]
+            evals: vm.evals.pop().value
         },
         _ => vm
     }
@@ -188,7 +188,7 @@ export default function (in: Input): Output {
                     expr_id: f.active.contracts.predicates[next_i],
                     depth: 0,
                     call_depth: f.call_depth
-                }))[0]
+                })).value
         }
     }
 
@@ -202,7 +202,7 @@ export default function (in: Input): Output {
             "\n(assert ",
             axiom,
             ")"
-        ]))[0],
+        ])).value,
         _ => vm_cur.state.extra_assumptions
     }
 
@@ -216,7 +216,7 @@ export default function (in: Input): Output {
         arg: f.arg_val,
         value: f.ret_val,
         safe: final_safe
-    })[0]
+    }).value
 
     return {
         ...vm_cur,
@@ -225,10 +225,10 @@ export default function (in: Input): Output {
             extra_assumptions: next_assumptions,
             call_cache: next_cache
         },
-        stack: vm_cur.stack.pop()[0],
+        stack: vm_cur.stack.pop().value,
         evals: vm_cur.evals.push({
             value: f.ret_val,
             safe: final_safe
-        })[0]
+        }).value
     }
 }

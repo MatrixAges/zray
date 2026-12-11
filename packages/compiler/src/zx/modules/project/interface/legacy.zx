@@ -5,12 +5,12 @@ export type Input = Legacy
 export type Output = Binding
 
 export default function (in: Input): Output {
-    const default_export = in.export_name == null
+    const default_export = in.export_name.isNull
     const exclusive = in.previous_default || default_export
-    const conflict = in.count != 0 && exclusive
+    const conflict = in.count.isNotZero && exclusive
     const valid = !in.duplicate && !conflict
 
-    if (in.export_name == null) {
+    if (in.export_name.isNull) {
         return {
             valid,
             default_export,

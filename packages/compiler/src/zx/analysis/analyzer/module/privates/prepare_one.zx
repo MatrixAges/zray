@@ -41,7 +41,7 @@ export default function (in: Input): Output {
         allow_store: false
     })
 
-    const single = sig.params.length == 1
+    const single = sig.params.isSingle
     const first_param = sig.params[0]
 
     const bound_sym0 = bind({
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
 
     const base_imports = in.module.context.function_imports
 
-    const tuples: bool[]? = in.tuples.length == 0 ? null : in.tuples
+    const tuples: bool[]? = in.tuples.isEmpty ? null : in.tuples
 
     const imports: FunctionImports = {
         columns: base_imports.columns,
@@ -87,7 +87,7 @@ export default function (in: Input): Output {
         block: sig.body
     })
 
-    if (single || prepared_state.diagnostic.message != "") {
+    if (single || prepared_state.diagnostic.message.isNotEmpty) {
         return {
             loop_state: in,
             body: initial_body
@@ -100,7 +100,7 @@ export default function (in: Input): Output {
         blocks: initial_body.blocks
     }, {
         while: cur =>
-            cur.state.diagnostic.message == "" &&
+            cur.state.diagnostic.message.isEmpty &&
             cur.pos < sig.params.length,
         next: cur => {
             const param = sig.params[cur.pos]

@@ -11,7 +11,7 @@ export type Input = [Cursor, MergeRequest?]
 export default function (in: Input): Output {
     const [cursor, maybe_merge] = in
 
-    if (maybe_merge == null) {
+    if (maybe_merge.isNull) {
         return {
             running: true,
             action: Action.Step,

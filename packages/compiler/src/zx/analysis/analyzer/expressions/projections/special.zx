@@ -38,7 +38,7 @@ export default function (in: Input): Output {
 
     if (owner.kind != ExprKind.Identifier) {
         const aliases = in.state.types.context.aliases
-        const same_names = aliases.row_count + aliases.names.length == 0
+        const same_names = (aliases.row_count + aliases.names.length).isZero
 
         const condition = match {
             owner.kind != ExprKind.Field => true,
@@ -95,9 +95,9 @@ export default function (in: Input): Output {
     })
 
     const condition_2 = (
-        - root.text.length != 0
+        - root.text.isNotEmpty
         - and root.text[0] == 36
-        - and binding.symbol == null
+        - and binding.symbol.isNull
         - and !binding.unit
     )
 
@@ -124,18 +124,18 @@ export default function (in: Input): Output {
             names: in.state.local.symbols.names,
             scope_floor: in.state.local.scope_floor,
             name: root.text
-        }) == null
+        }).isNull
     }
 
     const condition_3 = match {
         !builtin_error => false,
-        in.source.constant_values == null => true,
+        in.source.constant_values.isNull => true,
         _ => constant({
             active: in.state.local.active,
             names: in.state.local.symbols.names,
             constants: in.source.constant_values,
             name: root.text
-        }) == null
+        }).isNull
     }
 
     if (condition_3) {
@@ -144,7 +144,7 @@ export default function (in: Input): Output {
             expected: in.expected
         })
 
-        if (expected == null || row({
+        if (expected.isNull || row({
             tables,
             id: expected
         }).kind != Kind.ErrorSet) {

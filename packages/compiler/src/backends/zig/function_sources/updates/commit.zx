@@ -51,13 +51,13 @@ export default function (in: Input): Output {
         next: state => {
             const i = state.index
             const row = in.positions[i]
-            const name = memory.readTextColumn(in.lookup_names, row, false) ?? ""
+            const name = memory.readTextColumn(in.lookup_names, row, false).orEmpty
             const key_start = row * in.lookup_keys.stride + in.lookup_keys.offset
             const key = bytes.slice(in.lookup_keys.bytes, key_start, key_start + 32)
-            const source = memory.readTextColumn(in.generated_sources, i, true) ?? ""
+            const source = memory.readTextColumn(in.generated_sources, i, true).orEmpty
             const batch_slot = state.batch.get(name)
 
-            if (batch_slot != null) {
+            if (batch_slot.isNotNull) {
                 const existing_key = state.keys[batch_slot]
                 const existing_source = state.sources[batch_slot]
 
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
                 ) {
                     const link = in.borrow ? state.heads[batch_slot] : 0
 
-                    state.prev = state.prev.push(link)[0]
+                    state.prev = state.prev.push(link).value
 
                     if (in.borrow) {
                         state.heads[batch_slot] = i + 1
@@ -77,12 +77,12 @@ export default function (in: Input): Output {
                         source: existing_source,
                         save_source: "",
                         save_rows: []
-                    })[0]
+                    }).value
                 } else {
                     const head = in.borrow ? state.heads[batch_slot] : 0
 
                     const save_rows = match {
-                        head != 0 => collectSaveRows({
+                        head.isNotZero => collectSaveRows({
                             positions: in.positions,
                             prev: state.prev,
                             head
@@ -90,7 +90,7 @@ export default function (in: Input): Output {
                         _ => empty_u64
                     }
 
-                    state.prev = state.prev.push(0)[0]
+                    state.prev = state.prev.push(0).value
                     state.keys[batch_slot] = key
                     state.sources[batch_slot] = source
                     state.heads[batch_slot] = in.borrow ? i + 1 : 0
@@ -99,9 +99,9 @@ export default function (in: Input): Output {
                     state.steps = state.steps.push({
                         reuse: false,
                         source: "",
-                        save_source: head != 0 ? existing_source : "",
+                        save_source: head.isNotZero ? existing_source : "",
                         save_rows
-                    })[0]
+                    }).value
                 }
             } else {
                 const cache_row = findCacheRow({
@@ -111,7 +111,7 @@ export default function (in: Input): Output {
                 })
 
                 const matched_existing = match {
-                    cache_row != null =>
+                    cache_row.isNotNull =>
                         bytes.equals(
                             bytes.slice(
                                 in.existing_keys.bytes,
@@ -128,34 +128,37 @@ export default function (in: Input): Output {
                                 in.existing_sources,
                                 cache_row,
                                 false
-                            ) ??
-                                ""
+                            ).orEmpty
                         ) == source,
                     _ => false
                 }
 
                 const next_slot = state.keys.length
 
-                if (matched_existing && cache_row != null) {
+                if (matched_existing && cache_row.isNotNull) {
                     const ex_source =
-                        memory.readTextColumn(in.existing_sources, cache_row, false) ?? ""
+                        memory.readTextColumn(
+                            in.existing_sources,
+                            cache_row,
+                            false
+                        ).orEmpty
 
-                    state.keys = state.keys.push(key)[0]
-                    state.sources = state.sources.push(ex_source)[0]
-                    state.heads = state.heads.push(in.borrow ? i + 1 : 0)[0]
-                    state.prev = state.prev.push(0)[0]
+                    state.keys = state.keys.push(key).value
+                    state.sources = state.sources.push(ex_source).value
+                    state.heads = state.heads.push(in.borrow ? i + 1 : 0).value
+                    state.prev = state.prev.push(0).value
 
                     state.steps = state.steps.push({
                         reuse: true,
                         source: ex_source,
                         save_source: "",
                         save_rows: []
-                    })[0]
+                    }).value
                 } else {
-                    state.keys = state.keys.push(key)[0]
-                    state.sources = state.sources.push(source)[0]
-                    state.heads = state.heads.push(in.borrow ? i + 1 : 0)[0]
-                    state.prev = state.prev.push(0)[0]
+                    state.keys = state.keys.push(key).value
+                    state.sources = state.sources.push(source).value
+                    state.heads = state.heads.push(in.borrow ? i + 1 : 0).value
+                    state.prev = state.prev.push(0).value
                     state.generated += 1
 
                     state.steps = state.steps.push({
@@ -163,10 +166,10 @@ export default function (in: Input): Output {
                         source: "",
                         save_source: "",
                         save_rows: []
-                    })[0]
+                    }).value
                 }
 
-                state.batch = state.batch.set(name, next_slot)[0]
+                state.batch = state.batch.set(name, next_slot).value
             }
 
             state.index += 1

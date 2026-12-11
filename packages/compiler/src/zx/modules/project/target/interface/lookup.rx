@@ -3,7 +3,7 @@
 
     <Args in={Interface.Lookup} out={Interface.Result} />
 
-    <If on={$in.standard.length != 0}>
+    <If on={$in.standard.length.isPositive}>
         <Call
             fn="../select"
             in={{
@@ -22,7 +22,7 @@
             />
         </If>
 
-        <If on={$ctx.select.first != null}>
+        <If on={$ctx.select.first.isNotNull}>
             <Call
                 module="standard"
                 in={{
@@ -44,7 +44,7 @@
         }}
     />
 
-    <If on={$ctx.select.first != null}>
+    <If on={$ctx.select.first.isNotNull}>
         <Return
             value={{
                 selected: {

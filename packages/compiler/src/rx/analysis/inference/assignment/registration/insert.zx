@@ -88,10 +88,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const capacity = buckets == null ? storage.buckets.length : buckets.length
+    const capacity = buckets.isNull ? storage.buckets.length : buckets.length
 
     const next_capacity = match {
-        capacity == 0 => initial_capacity,
+        capacity.isZero => initial_capacity,
         (position + 1) * load_denominator > capacity * load_numerator =>
             capacity * capacity_growth,
         _ => capacity
@@ -103,7 +103,7 @@ export default function (in: Input): Output {
         ...pair,
         slot: current.slot,
         span_index: next
-    })[0]
+    }).value
 
     if (next_capacity != capacity) {
         return {
@@ -125,7 +125,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (buckets != null) {
+    if (buckets.isNotNull) {
         return {
             storage,
             types,

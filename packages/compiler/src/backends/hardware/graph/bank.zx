@@ -29,7 +29,7 @@ export default function (in: Input): Output {
                 column: ports.signed,
                 row: index
             })
-            const name = (memory.readTextColumn(ports.names, index, false) ?? "")
+            const name = (memory.readTextColumn(ports.names, index, false).orEmpty)
 
             state.valid = !(signed && boolean) && matches({
                 text: name,

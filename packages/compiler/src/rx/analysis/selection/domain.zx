@@ -14,11 +14,11 @@ export default function (in: Input): Output {
     const text = in.type_id == type_id_string
 
     const size: u64? = boolean ? bool_domain_size : in.enum_members
-    const complete = size != null && size == in.case_count
+    const complete = size.isNotNull && size == in.case_count
     const scalar = boolean || integer || text
 
     return {
-        valid: scalar || in.enum_members != null,
+        valid: scalar || in.enum_members.isNotNull,
         exhaustive: complete
     }
 }

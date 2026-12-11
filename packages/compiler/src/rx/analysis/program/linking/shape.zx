@@ -25,7 +25,7 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    if (returned == null) {
+    if (returned.isNull) {
         return {
             returned,
             rows: []
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
     }
 
     const placeholder: u32 = 0
-    const rows = in.expressions.kinds.map(kind => placeholder)[0]
+    const rows = in.expressions.kinds.map(kind => placeholder).value
 
     return loop({
         valid: true,
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
                 index: state.index
             })
 
-            if (value == null) {
+            if (value.isNull) {
                 state.valid = false
             } else {
                 state.rows[value] = max_u32

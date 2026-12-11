@@ -3,13 +3,13 @@
 
     <Args in={Traversal.Request} out={Traversal.Walk} />
 
-    <If on={$in.walk.frames.length == 0}>
+    <If on={$in.walk.frames.isEmpty}>
         <Call fn="start" in={$in.opened} />
 
         <Return value={$ctx.start} />
     </If>
 
-    <If on={$in.pending != null}>
+    <If on={$in.pending.isNotNull}>
         <If on={$in.pending.kind == Traversal.PendingKind.PushFrame}>
             <Call
                 fn="descend"

@@ -15,19 +15,19 @@ export default function (in: Input): Output {
         next: state => {
             const position = state.position
             const { path, digest } = in[position]
-            const path_bytes = bytes.fromText(path)
+            const path_bytes = path.bytes
 
-            const row = bytes.join(bytes.fromText(""), [
+            const row = bytes.join("".bytes, [
                 bytes.encodeU64Le(path_bytes.length),
                 path_bytes,
                 digest
             ])
 
-            state.parts = state.parts.push(row)[0]
+            state.parts = state.parts.push(row).value
             state.position += 1
         },
         return: state => state.parts
     })
 
-    return bytes.join(bytes.fromText(""), collected)
+    return bytes.join("".bytes, collected)
 }

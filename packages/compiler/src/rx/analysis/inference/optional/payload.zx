@@ -56,7 +56,7 @@ export default function (in: Input): Output {
                     type_id: result.value
                 })
 
-                if (registered == null) {
+                if (registered.isNull) {
                     state.value = result.value
                     state.action = Action.Register
                 } else {
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
                 }
             } else if (result.route == Route.Boundary) {
                 state.root = match {
-                    in.published != null &&
+                    in.published.isNotNull &&
                         result.value >= parents.length =>
                         result.value,
                     _ => representative({

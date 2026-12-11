@@ -35,7 +35,7 @@ export default function (in: Input): Output {
         done: false,
         diagnostic: in.state.diagnostic
     }, {
-        while: current => !current.done && current.diagnostic.message == "",
+        while: current => !current.done && current.diagnostic.message.isEmpty,
         next: current => {
             const kind = current.expressions.kinds[current.target]
             const payload =
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
             current.frames = current.frames.push({
                 expression: current.target,
                 read_value: current.read_value
-            })[0]
+            }).value
 
             if (kind == ExpressionKind.Reference) {
                 if (

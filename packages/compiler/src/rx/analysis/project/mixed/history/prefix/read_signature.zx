@@ -13,8 +13,8 @@ export type Input = {
 export default function (in: Input): Output {
     const { columns, row } = in
 
-    const first = row == 0 ? 0 : columns.binding_ends[row - 1]
-    const task_first = row == 0 ? 0 : columns.task_ends[row - 1]
+    const first = row.isZero ? 0 : columns.binding_ends[row - 1]
+    const task_first = row.isZero ? 0 : columns.task_ends[row - 1]
     const count = columns.binding_ends[row] - first
     const task_count = columns.task_ends[row] - task_first
 

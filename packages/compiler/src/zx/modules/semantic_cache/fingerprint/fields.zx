@@ -13,14 +13,14 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.length,
         next: state => {
-            const field = bytes.fromText(in[state.index])
+            const field = in[state.index].bytes
 
-            state.parts = state.parts.push(bytes.encodeU64Le(field.length))[0]
-            state.parts = state.parts.push(field)[0]
+            state.parts = state.parts.push(bytes.encodeU64Le(field.length)).value
+            state.parts = state.parts.push(field).value
             state.index += 1
         },
         return: state => state.parts
     })
 
-    return bytes.join(bytes.fromText(""), collected)
+    return bytes.join("".bytes, collected)
 }

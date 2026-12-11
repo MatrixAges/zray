@@ -14,11 +14,11 @@ export default function (in: Input): Output {
     }
 
     if (module.restored) {
-        return module.restored_function != null
+        return module.restored_function.isNotNull
     }
 
     return recursive({
         expressions: module.call_rows,
         candidate
-    }) != null
+    }).isNotNull
 }

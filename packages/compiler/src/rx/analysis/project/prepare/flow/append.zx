@@ -11,32 +11,32 @@ export default function (in: Input): Output {
     const { plan } = cursor
 
     const results = match {
-        result == null => plan.results,
-        _ => plan.results.push(result.attribute)[0]
+        result.isNull => plan.results,
+        _ => plan.results.push(result.attribute).value
     }
 
     const tasks = match {
-        task == null => plan.tasks,
-        _ => plan.tasks.push(task)[0]
+        task.isNull => plan.tasks,
+        _ => plan.tasks.push(task).value
     }
 
     const groups = match {
-        group == null => plan.groups,
-        _ => plan.groups.push(group)[0]
+        group.isNull => plan.groups,
+        _ => plan.groups.push(group).value
     }
 
     const cases = match {
-        selection == null => plan.cases,
-        _ => plan.cases.concat(selection.cases)[0]
+        selection.isNull => plan.cases,
+        _ => plan.cases.concat(selection.cases).value
     }
 
     const selections = match {
-        selection == null => plan.selections,
+        selection.isNull => plan.selections,
         _ => plan.selections.push({
             subject: selection.subject,
             case_start: plan.cases.length,
             case_end: cases.length
-        })[0]
+        }).value
     }
 
     return {

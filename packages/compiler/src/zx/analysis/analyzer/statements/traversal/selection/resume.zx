@@ -100,7 +100,7 @@ export default function (in: Input): Output {
             span: body.expression.source.tree.nodes[source.value - 1].span
         })
 
-        if (checked.state.diagnostic.message != "") {
+        if (checked.state.diagnostic.message.isNotEmpty) {
             return {
                 ...body,
                 expression: {
@@ -122,10 +122,10 @@ export default function (in: Input): Output {
 
         const selections = body.selections.with(position, {
             ...frame,
-            labels: frame.labels.push(checked.value)[0],
-            values: frame.values.push(checked.value)[0],
-            range_lo: frame.range_lo.push(no_opt)[0],
-            range_hi: frame.range_hi.push(no_opt)[0],
+            labels: frame.labels.push(checked.value).value,
+            values: frame.values.push(checked.value).value,
+            range_lo: frame.range_lo.push(no_opt).value,
+            range_hi: frame.range_hi.push(no_opt).value,
             intervals: checked.intervals
         })
 
@@ -137,7 +137,7 @@ export default function (in: Input): Output {
             },
             blocks,
             selections: selections,
-            actions: body.actions.push(Action.Case)[0],
+            actions: body.actions.push(Action.Case).value,
             phase: Phase.Next
         }
     }
@@ -147,7 +147,7 @@ export default function (in: Input): Output {
         selections: body.selections.with(position, {
             ...frame,
             index: frame.index + 1,
-            bodies: frame.bodies.push(body.value)[0]
+            bodies: frame.bodies.push(body.value).value
         }),
         phase: Phase.Selection
     }

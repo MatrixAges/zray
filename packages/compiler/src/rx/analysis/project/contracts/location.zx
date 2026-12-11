@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 export type Input = {
     expressions: string[],
     ends: u64[],
@@ -36,7 +34,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const size = bytes.fromText(in.expressions[entry]).length
+    const size = in.expressions[entry].length
     const start = in.ends[entry] - 1 - size
 
     const relative: u64? = match {

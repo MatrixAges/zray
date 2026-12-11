@@ -5,11 +5,11 @@
 
     <Switch on={$in[0]}>
         <Case value={Body.Source.ZX}>
-            <If on={$in[1] == 0}>
+            <If on={$in[1].isZero}>
                 <Return value={Body.Action.MissingSignature} />
             </If>
 
-            <If on={$in[1] < 0}>
+            <If on={$in[1].isNegative}>
                 <Return value={Body.Action.Skip} />
             </If>
 

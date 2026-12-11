@@ -5,7 +5,7 @@
 
     <Call module="unify_run" in={$in} />
 
-    <If on={$ctx.unify_run.diagnostic != null}>
+    <If on={$ctx.unify_run.diagnostic.isNotNull}>
         <Call
             fn="site"
             in={[
@@ -47,7 +47,7 @@
         />
     </If>
 
-    <If on={$ctx.unify_run.publish != null}>
+    <If on={$ctx.unify_run.publish.isNotNull}>
         <Call
             fn="unify_pub"
             in={{
@@ -60,7 +60,7 @@
             }}
         />
 
-        <If on={$ctx.unify_pub.reject != null}>
+        <If on={$ctx.unify_pub.reject.isNotNull}>
             <Return
                 value={{
                     running: false,
@@ -72,7 +72,7 @@
             />
         </If>
 
-        <If on={$ctx.unify_run.scan != null}>
+        <If on={$ctx.unify_run.scan.isNotNull}>
             <Call
                 module="known"
                 in={{
@@ -84,7 +84,7 @@
                 }}
             />
 
-            <If on={$ctx.known.reject != null}>
+            <If on={$ctx.known.reject.isNotNull}>
                 <Return
                     value={{
                         running: false,
@@ -133,7 +133,7 @@
         />
     </If>
 
-    <If on={$ctx.unify_run.scan != null}>
+    <If on={$ctx.unify_run.scan.isNotNull}>
         <Call
             module="known"
             in={{
@@ -145,7 +145,7 @@
             }}
         />
 
-        <If on={$ctx.known.reject != null}>
+        <If on={$ctx.known.reject.isNotNull}>
             <Return
                 value={{
                     running: false,

@@ -17,16 +17,16 @@ export default function (in: Input): Output {
     const { request, context } = in
     const { entries, path, source } = request
 
-    if (entries.capacity == 0) {
+    if (entries.capacity.isZero) {
         return null
     }
 
     const located = find({
         ...entries.pick("keys", "buckets", "capacity"),
-        key: bytes.fromText(path)
+        key: path.bytes
     })
 
-    if (located.entry == 0) {
+    if (located.entry.isZero) {
         return null
     }
 

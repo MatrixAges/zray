@@ -35,7 +35,7 @@ export default function (in: Input): Output {
         const second = members[right]
 
         const empty_object = route == Route.Object &&
-            (first.length == 0 || second.length == 0)
+            (first.isEmpty || second.isEmpty)
 
         if (empty_object) {
             return {
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
                 left_members: [],
                 right_members: [],
                 action: Action.Adopt,
-                source: first.length == 0 ? right : left,
+                source: first.isEmpty ? right : left,
                 right_names: []
             }
         }
@@ -54,8 +54,8 @@ export default function (in: Input): Output {
             source: left,
             left_operand: 0,
             right_operand: 0,
-            left_members: first.map(item => item)[0],
-            right_members: second.map(item => item)[0],
+            left_members: first.map(item => item).value,
+            right_members: second.map(item => item).value,
             right_names: []
         }
     }

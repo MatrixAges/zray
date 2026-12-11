@@ -11,7 +11,11 @@ export type Output = ExprState
 
 export default function (in: Input): Output {
     const index = in.state.control.index + 1
-    const root_index = in.state.control.stream == 0 ? index : in.state.control.root_index
+
+    const root_index = match {
+        in.state.control.stream.isZero => index,
+        _ => in.state.control.root_index
+    }
 
     const end = in.state.control.token.span.end
 

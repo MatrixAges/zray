@@ -97,7 +97,7 @@ export default function (in: Input): Output {
         name: variant_name.text
     })
 
-    if (found == null) {
+    if (found.isNull) {
         return {
             handled: true,
             work: {
@@ -168,12 +168,12 @@ export default function (in: Input): Output {
             phase: Phase.Evaluate,
             frames: {
                 ...in.frames,
-                actions: in.frames.actions.push(Action.UnionPayload)[0],
+                actions: in.frames.actions.push(Action.UnionPayload).value,
                 union_values: in.frames.union_values.push({
                     node: in.node,
                     type_id: owner.id,
                     variant: integers.narrow(found)
-                })[0]
+                }).value
             }
         }
     }

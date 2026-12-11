@@ -11,7 +11,7 @@ import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
     const side: Side? = match {
-        in.present && in.surface != null => decodeSurface([
+        in.present && in.surface.isNotNull => decodeSurface([
             in.surface,
             in.layout
         ]),
@@ -19,7 +19,7 @@ export default function (in: Input): Output {
     }
 
     const parts: u8[][] = match {
-        side != null => hashSurface({
+        side.isNotNull => hashSurface({
             side,
             initializers: in.initializers,
             types: in.types,
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
 
     const previous = in.previous
 
-    if (previous == null || !bytes.equals(previous.digest, digest)) {
+    if (previous.isNull || !bytes.equals(previous.digest, digest)) {
         return {
             digest,
             changed: true,
@@ -52,9 +52,9 @@ export default function (in: Input): Output {
     }
 
     const missing_surface = (
-        - side == null
+        - side.isNull
         - or !previous.present
-        - or previous.surface == null
+        - or previous.surface.isNull
     )
 
     if (missing_surface) {

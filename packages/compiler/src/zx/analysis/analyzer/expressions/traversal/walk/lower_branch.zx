@@ -204,28 +204,34 @@ export default function (in: Input): Output {
         },
         result: u_match.id,
         symbols: setup.symbols
-            .push(sym_step_out.symbol)[0]
-            .push(sym_next_local.symbol)[0]
+            .push(sym_step_out.symbol).value
+            .push(
+                sym_next_local.symbol
+            ).value
             .push(
                 sym_action.symbol
-            )[0]
+            ).value
             .push(
                 sym_next_state.symbol
-            )[0],
+            ).value,
         values: setup.values
-            .push(in.step_body_expr)[0]
-            .push(next_local_f.id)[0]
+            .push(in.step_body_expr).value
+            .push(
+                next_local_f.id
+            ).value
             .push(
                 next_action_f.id
-            )[0]
+            ).value
             .push(
                 next_state_f.id
-            )[0],
+            ).value,
         borrows: setup.borrows
-            .push(false)[0]
-            .push(false)[0]
-            .push(false)[0]
-            .push(false)[0]
+            .push(false).value
+            .push(false).value
+            .push(false).value
+            .push(
+                false
+            ).value
     })
 
     return {

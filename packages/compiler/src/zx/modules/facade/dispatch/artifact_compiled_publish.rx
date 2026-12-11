@@ -10,7 +10,7 @@
 
     <Switch on={$in.op}>
         <Case value={Facade.Operation.CompiledLibraryPublish}>
-            <If on={$in.compiled_library_publish != null}>
+            <If on={$in.compiled_library_publish.isNotNull}>
                 <Call
                     module="../../compiled/loading/install/publish.rx"
                     in={$in.compiled_library_publish}
@@ -25,7 +25,7 @@
         </Case>
 
         <Case value={Facade.Operation.InitializerRegistryMerge}>
-            <If on={$in.initializer_registry_merge != null}>
+            <If on={$in.initializer_registry_merge.isNotNull}>
                 <Call
                     module="../../compiled/initializer_registry/merge.rx"
                     in={$in.initializer_registry_merge}

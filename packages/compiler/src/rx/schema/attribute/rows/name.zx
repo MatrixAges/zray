@@ -8,8 +8,8 @@ export type Output = string
 export default function (in: Input): Output {
     const names = in.rows.names
 
-    if (names != null) {
-        return (memory.readTextColumn(names, in.row, false) ?? "")
+    if (names.isNotNull) {
+        return (memory.readTextColumn(names, in.row, false).orEmpty)
     }
 
     const span = in.rows.indexed[in.row].name

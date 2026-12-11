@@ -9,15 +9,15 @@ export type Input = {
 export type Output = Table
 
 export default function (in: Input): Output {
-    if (in.existing_count != 0) {
+    if (in.existing_count.isNotZero) {
         return in.delta
     }
 
     return {
         ...in.delta,
-        kinds: copy(in.base.kinds).concat(in.delta.kinds)[0],
-        first: copy(in.base.first).concat(in.delta.first)[0],
-        second: copy(in.base.second).concat(in.delta.second)[0],
-        labels: copy(in.base.labels).concat(in.delta.labels)[0]
+        kinds: copy(in.base.kinds).concat(in.delta.kinds).value,
+        first: copy(in.base.first).concat(in.delta.first).value,
+        second: copy(in.base.second).concat(in.delta.second).value,
+        labels: copy(in.base.labels).concat(in.delta.labels).value
     }
 }

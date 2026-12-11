@@ -47,20 +47,20 @@ export default function (in: Input): Output {
                     sid,
                     scope_start: in.scope_start
                 })
-                b.work_exprs = b.work_exprs.push(stmt.first)[0]
-            } else if (stmt.kind == StatementKind.Result && stmt.first != 0) {
-                b.work_exprs = b.work_exprs.push(stmt.first - 1)[0]
+                b.work_exprs = b.work_exprs.push(stmt.first).value
+            } else if (stmt.kind == StatementKind.Result && stmt.first.isNotZero) {
+                b.work_exprs = b.work_exprs.push(stmt.first - 1).value
             } else if (stmt.kind == StatementKind.Evaluate) {
-                b.work_exprs = b.work_exprs.push(stmt.first)[0]
+                b.work_exprs = b.work_exprs.push(stmt.first).value
             } else if (stmt.kind == StatementKind.Branch) {
-                b.work_exprs = b.work_exprs.push(stmt.first)[0]
-                b.work_blocks = b.work_blocks.push(stmt.second)[0]
+                b.work_exprs = b.work_exprs.push(stmt.first).value
+                b.work_blocks = b.work_blocks.push(stmt.second).value
 
-                if (stmt.third != 0) {
-                    b.work_blocks = b.work_blocks.push(stmt.third - 1)[0]
+                if (stmt.third.isNotZero) {
+                    b.work_blocks = b.work_blocks.push(stmt.third - 1).value
                 }
             } else if (stmt.kind == StatementKind.Switch) {
-                b.work_exprs = b.work_exprs.push(stmt.first)[0]
+                b.work_exprs = b.work_exprs.push(stmt.first).value
 
                 const c_end = stmt.count
 
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
                     next: sc => {
                         const cid: u64 = blocks.extra_data[stmt.head + sc.pos]
 
-                        sc.wb = sc.wb.push(blocks.cases[cid].body)[0]
+                        sc.wb = sc.wb.push(blocks.cases[cid].body).value
                         sc.pos += 1
                     },
                     return: sc => sc.wb

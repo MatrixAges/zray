@@ -13,7 +13,7 @@ export type Input = {
 export type Output = bool
 
 export default function (in: Input): Output {
-    const source = bytes.fromText(in.payload)
+    const source = in.payload.bytes
 
     const { expected } = in
 
@@ -27,7 +27,7 @@ export default function (in: Input): Output {
         expected
     })
 
-    if (outer_end == null) {
+    if (outer_end.isNull) {
         return false
     }
 
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
         start: outer_end + program_ownership_key.length
     })
 
-    if (ownership_end == null) {
+    if (ownership_end.isNull) {
         return false
     }
 
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
         expected
     })
 
-    if (program_end == null || program_end >= source.length) {
+    if (program_end.isNull || program_end >= source.length) {
         return false
     }
 

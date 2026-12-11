@@ -6,7 +6,7 @@
 
     <Call fn="owner" in={$in.owner} />
 
-    <If on={$ctx.owner == ""}>
+    <If on={$ctx.owner.isEmpty}>
         <Call
             fn="reject"
             in={[
@@ -21,7 +21,7 @@
         <Return value={$ctx.reject} />
     </If>
 
-    <If on={$in.protocol != null && $in.protocol != "http"}>
+    <If on={$in.protocol.isNotNull && $in.protocol != "http"}>
         <Call
             fn="reject"
             in={[
@@ -44,7 +44,7 @@
         ]}
     />
 
-    <If on={$ctx.prepare.failure != null}>
+    <If on={$ctx.prepare.failure.isNotNull}>
         <Return
             value={{
                 ...$ctx.prepare,

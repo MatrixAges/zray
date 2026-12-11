@@ -19,7 +19,7 @@ export default function (in: Input): Output {
         const has_body = in.control.token.symbol == Symbol.OpenBrace
 
         const tokens = match {
-            in.control.stream == 0 => in.prepared.lexical.lexed.tokens,
+            in.control.stream.isZero => in.prepared.lexical.lexed.tokens,
             _ => in.prepared.lexical.interpolations[in.control.stream - 1].lexed.tokens
         }
 
@@ -115,13 +115,13 @@ export default function (in: Input): Output {
         }
     }
 
-    const parameters = taken.state.tree.parameters.push(parameter)[0]
-    const scratch = taken.state.control.scratch.push(row)[0]
+    const parameters = taken.state.tree.parameters.push(parameter).value
+    const scratch = taken.state.control.scratch.push(row).value
 
     const frames = taken.state.frames.push({
         ...taken.frame,
         count
-    })[0]
+    }).value
 
     const tree = {
         nodes: taken.state.tree.nodes,

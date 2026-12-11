@@ -22,16 +22,16 @@ export default function (in: Input): Output {
     }
 
     return {
-        files: initializer != null ? initializer.file : body.file,
+        files: initializer.isNotNull ? initializer.file : body.file,
         input_types: body.input_type,
         output_types: body.output_type,
         ownership: body.ownership,
-        store_modes: initializer != null ? initializer.store_mode : body.store_mode,
+        store_modes: initializer.isNotNull ? initializer.store_mode : body.store_mode,
         contracts: body.contracts,
         symbols: body.symbols,
         expressions: body.expressions,
         control: body.control,
         roots: body.root,
-        stores: initializer != null ? empty_stores : body.stores
+        stores: initializer.isNotNull ? empty_stores : body.stores
     }
 }

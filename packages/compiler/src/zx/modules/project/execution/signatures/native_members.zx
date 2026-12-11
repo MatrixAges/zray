@@ -26,7 +26,7 @@ export default function (in: Input): Output {
                 index
             })
 
-            if (member != null) {
+            if (member.isNotNull) {
                 state.members = state.members.push({
                     ...member,
                     name:
@@ -35,9 +35,9 @@ export default function (in: Input): Output {
                                 native_bindings.names,
                                 index,
                                 false
-                            ) ?? ""
+                            ).orEmpty
                         )
-                })[0]
+                }).value
             }
 
             state.row += 1

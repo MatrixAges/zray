@@ -13,7 +13,7 @@ export type Output = u8[][]?
 export default function (in: Input): Output {
     const selection = in.selection
 
-    if (selection == null) {
+    if (selection.isNull) {
         return null
     }
 
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
                     selection.width
                 )
 
-                state.records = state.records.push(record)[0]
+                state.records = state.records.push(record).value
             }
 
             state.position += 1

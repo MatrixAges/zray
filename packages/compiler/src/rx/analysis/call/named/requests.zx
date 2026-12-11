@@ -14,13 +14,13 @@ export default function (in: Input): Output {
         default_call: false,
         rejected
     }, {
-        while: state => state.index < in.calls.count && state.rejected == null,
+        while: state => state.index < in.calls.count && state.rejected.isNull,
         next: state => {
             const name = memory.readTextColumn(in.calls, state.index, true)
 
-            if (name == null) {
+            if (name.isNull) {
                 state.default_call = true
-            } else if (members != null) {
+            } else if (members.isNotNull) {
                 const accepted = available({
                     ...members,
                     name

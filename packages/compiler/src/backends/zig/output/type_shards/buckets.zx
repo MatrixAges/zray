@@ -8,7 +8,13 @@ import type { Source } from "./source/model"
 
 export type Input = {
     components: Components,
-    types: Source.Pick("names", "exported", "dep_targets", "dep_starts", "dep_counts"),
+    types: Source.Pick(
+        "names",
+        "exported",
+        "dep_targets",
+        "dep_starts",
+        "dep_counts"
+    ),
     root_used?: bool[]
 }
 
@@ -25,8 +31,8 @@ export default function (in: Input): Output {
     const { owner, roots } = in.components
     const { names, exported, dep_targets, dep_starts, dep_counts } = in.types
 
-    const isolated = in.root_used != null
-    const root_used: bool[] = in.root_used ?? []
+    const isolated = in.root_used.isNotNull
+    const root_used: bool[] = in.root_used.orEmpty
     const total_buckets = isolated ? bucket_count + 1 : bucket_count
 
     const root_buckets = match {
@@ -34,20 +40,20 @@ export default function (in: Input): Output {
             row => match {
                 root_used[row] => 0,
                 _ => 1 + integers.andBits(
-                    bytes.hash(bytes.fromText(names[row])),
+                    bytes.hash(names[row].bytes),
                     bucket_count - 1
                 )
             }
-        )[0],
+        ).value,
         _ => roots.map(
             row => integers.andBits(
-                bytes.hash(bytes.fromText(names[row])),
+                bytes.hash(names[row].bytes),
                 bucket_count - 1
             )
-        )[0]
+        ).value
     }
 
-    const row_buckets = owner.map(cluster => root_buckets[cluster])[0]
+    const row_buckets = owner.map(cluster => root_buckets[cluster]).value
 
     const initial_counts: u64[] = []
     const initial_indices: u64[] = []
@@ -59,7 +65,7 @@ export default function (in: Input): Output {
     const counts = loop(initial_counts, {
         while: rows => rows.length < total_buckets,
         next: rows => {
-            rows = rows.push(zero)[0]
+            rows = rows.push(zero).value
         }
     })
 
@@ -87,13 +93,13 @@ export default function (in: Input): Output {
         next: state => {
             const count = sizes[state.id]
 
-            state.indices = state.indices.push(state.ids.length)[0]
+            state.indices = state.indices.push(state.ids.length).value
 
-            if (count != 0) {
-                state.ids = state.ids.push(state.id)[0]
-                state.starts = state.starts.push(state.next)[0]
+            if (count.isNotZero) {
+                state.ids = state.ids.push(state.id).value
+                state.starts = state.starts.push(state.next).value
                 state.next += count
-                state.ends = state.ends.push(state.next)[0]
+                state.ends = state.ends.push(state.next).value
             }
 
             state.id += 1
@@ -101,12 +107,12 @@ export default function (in: Input): Output {
     })
 
     const indices = layout.indices
-    const dense = row_buckets.map(id => indices[id])[0]
+    const dense = row_buckets.map(id => indices[id]).value
 
     const members = loop({
         row: 0,
         cursors: layout.starts,
-        rows: owner.map(cluster => zero)[0]
+        rows: owner.map(cluster => zero).value
     }, {
         while: state => state.row < dense.length,
         next: state => {
@@ -122,7 +128,7 @@ export default function (in: Input): Output {
     const shared_private = loop({
         row: 0,
         edge: 0,
-        marked: exported.map(value => false)[0]
+        marked: exported.map(value => false).value
     }, {
         while: state => state.row < dense.length,
         next: state => {

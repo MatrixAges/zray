@@ -28,17 +28,17 @@ export default function (in: Input): Output {
         },
         next: current => {
             if (current.phase == Phase.Next) {
-                if (current.work.length == 0) {
+                if (current.work.isEmpty) {
                     current.active = false
                 } else {
                     const last = current.work.length - 1
 
                     current.expression = current.work[last]
 
-                    if (current.cursors[last] == 0) {
+                    if (current.cursors[last].isZero) {
                         current.cursors[last] = 1
                         current.query = current.expression
-                        current.trail = current.trail.splice(0, 0, [])[1]
+                        current.trail = current.trail.splice(0, 0, []).part
                         current.phase = Phase.Query
                     } else {
                         current.phase = Phase.Expand
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
                 const cached = current.memo[current.query]
                 const kind = current.expressions.kinds[current.query]
 
-                if (cached != 0) {
+                if (cached.isNotZero) {
                     current.position = cached - 1
                     current.phase = Phase.Descend
                 } else if (kind == ExpressionKind.Reference) {
@@ -67,13 +67,13 @@ export default function (in: Input): Output {
                     current.trail =
                         current.trail.push(
                             field.index
-                        )[0]
+                        ).value
                     current.query = field.target
                 } else {
                     current.phase = Phase.Expand
                 }
             } else if (current.phase == Phase.Descend) {
-                if (current.trail.length == 0) {
+                if (current.trail.isEmpty) {
                     current.root = current.position
                     current.phase = Phase.Enter
                 } else {
@@ -92,7 +92,7 @@ export default function (in: Input): Output {
                         }
                     })
 
-                    current.trail = current.trail.pop()[0]
+                    current.trail = current.trail.pop().value
 
                     if (child.found) {
                         current.position = child.value
@@ -111,15 +111,15 @@ export default function (in: Input): Output {
 
                 if (child.found) {
                     current.cursors[last] += 1
-                    current.work = current.work.push(child.expression)[0]
-                    current.cursors = current.cursors.push(0)[0]
+                    current.work = current.work.push(child.expression).value
+                    current.cursors = current.cursors.push(0).value
                     current.phase = Phase.Next
                 } else {
                     current.phase = Phase.Done
                 }
             } else {
-                current.work = current.work.pop()[0]
-                current.cursors = current.cursors.pop()[0]
+                current.work = current.work.pop().value
+                current.cursors = current.cursors.pop().value
                 current.phase = Phase.Next
             }
         }

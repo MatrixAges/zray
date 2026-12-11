@@ -25,7 +25,7 @@ export default function (in: Input): Output {
         next: state => {
             const id = memory.readColumnOptionalU32(entries, state.position)
 
-            if (id != null) {
+            if (id.isNotNull) {
                 state.result = choose({
                     stores,
                     id,
@@ -58,11 +58,14 @@ export default function (in: Input): Output {
             state.position += 1
 
             if (
-                memory.readColumnOptionalU8(bindings.intrinsic, position) == null
+                memory.readColumnOptionalU8(
+                    bindings.intrinsic,
+                    position
+                ).isNull
             ) {
                 const id = memory.readColumnOptionalU32(bindings.id, position)
 
-                if (id == null) {
+                if (id.isNull) {
                     state.result = Choice.InvalidMember
                 } else {
                     state.result = choose({

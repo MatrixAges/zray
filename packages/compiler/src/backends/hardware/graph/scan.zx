@@ -17,7 +17,7 @@ export default function (in: Input): Output {
         index: 0,
         count: initial_count
     }, {
-        while: state => state.count != null && state.index < state.graph.count,
+        while: state => state.count.isNotNull && state.index < state.graph.count,
         next: state => {
             const { graph, nodes, index } = state
             const node = readNode({
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
             })
 
             const added = node.kind == Kind.Input ? 1 : 0
-            const count = state.count ?? 0
+            const count = state.count.orZero
 
             state = {
                 graph,

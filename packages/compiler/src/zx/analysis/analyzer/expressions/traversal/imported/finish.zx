@@ -28,9 +28,9 @@ export default function (in: Input): Output {
     const function_id = imported.id
 
     const condition = (
-        - input == null
-        - or output == null
-        - or function_id == null
+        - input.isNull
+        - or output.isNull
+        - or function_id.isNull
     )
 
     if (condition) {
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
             kind: SequenceKind.Tuple,
             values: frame.values
         }),
-        frame.values.length == 0 => empty({
+        frame.values.isEmpty => empty({
             table: in.state.local.expressions,
             metadata,
             optional: false
@@ -88,7 +88,7 @@ export default function (in: Input): Output {
         phase: Phase.Complete,
         frames: {
             ...in.frames,
-            imported: in.frames.imported.pop()[0]
+            imported: in.frames.imported.pop().value
         }
     }
 }

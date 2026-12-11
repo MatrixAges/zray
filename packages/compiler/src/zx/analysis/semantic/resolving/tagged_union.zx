@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     const previous = current(in.frames)
 
     if (previous.waiting) {
-        if (in.result == 0) {
+        if (in.result.isZero) {
             return fail({
                 state: in,
                 code: "type_mismatch",
@@ -54,8 +54,8 @@ export default function (in: Input): Output {
             state: {
                 ...in,
                 scratch: {
-                    types: in.scratch.types.push(in.result)[0],
-                    names: in.scratch.names.push(previous.name.text)[0]
+                    types: in.scratch.types.push(in.result).value,
+                    names: in.scratch.names.push(previous.name.text).value
                 }
             },
             frame: {
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
 
     const head = current(initial_state.frames)
 
-    if (head.count == 0) {
+    if (head.count.isZero) {
         return fail({
             state: initial_state,
             code: "type_mismatch",
@@ -108,16 +108,16 @@ export default function (in: Input): Output {
                         name: selected.name
                     })
                     item.done = true
-                } else if (selected.value == null) {
+                } else if (selected.value.isNull) {
                     item.state = replace({
                         state: {
                             ...item.state,
                             scratch: {
-                                types: item.state.scratch.types.push(0)[0],
+                                types: item.state.scratch.types.push(0).value,
                                 names:
                                     item.state.scratch.names.push(
                                         selected.name.text
-                                    )[0]
+                                    ).value
                             }
                         },
                         frame: {
@@ -146,7 +146,7 @@ export default function (in: Input): Output {
 
                     item.state = {
                         ...waiting,
-                        frames: waiting.frames.push(child)[0]
+                        frames: waiting.frames.push(child).value
                     }
                     item.pushed_child = true
                     item.done = true
@@ -156,7 +156,7 @@ export default function (in: Input): Output {
         return: item => item
     })
 
-    if (stepped.state.diagnostic.message != "" || stepped.pushed_child) {
+    if (stepped.state.diagnostic.message.isNotEmpty || stepped.pushed_child) {
         return stepped.state
     }
 
@@ -187,7 +187,7 @@ export default function (in: Input): Output {
     }
 
     const constructed = match {
-        done_head.shell_id != null => shellCommit({
+        done_head.shell_id.isNotNull => shellCommit({
             state: resolved_state,
             shell_id: done_head.shell_id,
             candidate,
@@ -205,6 +205,6 @@ export default function (in: Input): Output {
             types: resolved_state.scratch.types.slice(0, done_head.children),
             names: resolved_state.scratch.names.slice(0, done_head.fields)
         },
-        frames: constructed.frames.pop()[0]
+        frames: constructed.frames.pop().value
     }
 }

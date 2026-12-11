@@ -13,8 +13,8 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.length,
         next: state => {
-            if (state.index != 0) {
-                state.output = state.output.push(44)[0]
+            if (state.index.isNotZero) {
+                state.output = state.output.push(44).value
             }
 
             const value: u64 = in[state.index]
@@ -22,20 +22,20 @@ export default function (in: Input): Output {
             if (value >= 100) {
                 const hundreds = integers.narrowByte(48 + value / 100)
 
-                state.output = state.output.push(hundreds)[0]
+                state.output = state.output.push(hundreds).value
             }
 
             if (value >= 10) {
                 const tens = integers.narrowByte(48 + value / 10 % 10)
 
-                state.output = state.output.push(tens)[0]
+                state.output = state.output.push(tens).value
             }
 
             const ones = integers.narrowByte(48 + value % 10)
 
-            state.output = state.output.push(ones)[0]
+            state.output = state.output.push(ones).value
             state.index += 1
         },
-        return: state => state.output.push(93)[0]
+        return: state => state.output.push(93).value
     })
 }

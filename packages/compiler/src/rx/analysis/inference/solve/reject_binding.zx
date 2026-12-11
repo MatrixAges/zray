@@ -10,7 +10,7 @@ export type Input = [Cursor, BindingDiagnostic?]
 export default function (in: Input): Output {
     const [cursor, maybe_diag] = in
 
-    if (maybe_diag == null) {
+    if (maybe_diag.isNull) {
         return {
             running: true,
             action: Action.Step,

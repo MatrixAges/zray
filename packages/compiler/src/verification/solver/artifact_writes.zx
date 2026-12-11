@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import { unproved } from "./const"
 
 import type { FileWrite, Paths, Proof } from "./model"
@@ -24,41 +22,41 @@ export type Output = {
 export default function (in: Input): Output {
     const { proof, paths, solved } = in
 
-    const final_status = solved.status == "" ? unproved : solved.status
+    const final_status = solved.status.isEmpty ? unproved : solved.status
 
     return {
         correctness: {
-            path: bytes.fromText(proof.path),
-            data: bytes.fromText(proof.correctness),
+            path: proof.path.bytes,
+            data: proof.correctness.bytes,
             make_path: true
         },
         feasibility: {
-            path: bytes.fromText(paths.feasibility),
-            data: bytes.fromText(proof.feasibility),
+            path: paths.feasibility.bytes,
+            data: proof.feasibility.bytes,
             make_path: true
         },
         source: {
-            path: bytes.fromText(paths.source),
+            path: paths.source.bytes,
             data: proof.evidence,
             make_path: true
         },
         version: {
-            path: bytes.fromText(paths.version),
+            path: paths.version.bytes,
             data: solved.version,
             make_path: true
         },
         conditions: {
-            path: bytes.fromText(paths.conditions),
-            data: bytes.fromText(solved.pre_status),
+            path: paths.conditions.bytes,
+            data: solved.pre_status.bytes,
             make_path: true
         },
         result: {
-            path: bytes.fromText(paths.result),
-            data: bytes.fromText(final_status),
+            path: paths.result.bytes,
+            data: final_status.bytes,
             make_path: true
         },
         model: {
-            path: bytes.fromText(paths.model),
+            path: paths.model.bytes,
             data: solved.model,
             make_path: true
         }

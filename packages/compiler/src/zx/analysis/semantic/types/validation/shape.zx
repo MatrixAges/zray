@@ -49,10 +49,10 @@ export default function (in: Input): Output {
     }
 
     const prefix = in.prefix
-    const first_row = prefix == null ? 0 : prefix.rows
-    const child_end = prefix == null ? 0 : prefix.children
-    const field_end = prefix == null ? 0 : prefix.fields
-    const name_end = prefix == null ? 0 : prefix.names
+    const first_row = prefix.isNull ? 0 : prefix.rows
+    const child_end = prefix.isNull ? 0 : prefix.children
+    const field_end = prefix.isNull ? 0 : prefix.fields
+    const name_end = prefix.isNull ? 0 : prefix.names
     const child_limit = in.table.children.length
     const field_limit = in.table.field_types.length
     const name_limit = in.table.names.length
@@ -90,7 +90,7 @@ export default function (in: Input): Output {
 
             const condition_2 = match {
                 code > kind_set => true,
-                unnamed => current.table.labels[current.index] != "",
+                unnamed => current.table.labels[current.index].isNotEmpty,
                 _ => false
             }
 
@@ -131,11 +131,11 @@ export default function (in: Input): Output {
                     current.name_end += count
                 }
             } else if (type_kind == Kind.Scalar) {
-                current.valid = first < current.scalar_count && count == 0
+                current.valid = first < current.scalar_count && count.isZero
             } else if (single_child) {
-                current.valid = count == 0
+                current.valid = count.isZero
             } else if (type_kind == Kind.NativeReference) {
-                current.valid = first <= 1 && count == 0
+                current.valid = first <= 1 && count.isZero
             }
 
             current.index += 1

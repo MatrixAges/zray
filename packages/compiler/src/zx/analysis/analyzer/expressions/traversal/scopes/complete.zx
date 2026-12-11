@@ -11,7 +11,7 @@ export type Output = Work
 export default function (in: Input): Output {
     const frame = in.scopes.frames[in.scopes.frames.length - 1]
 
-    if (frame.value_block && frame.result == null) {
+    if (frame.value_block && frame.result.isNull) {
         return {
             ...in,
             state: {

@@ -24,14 +24,14 @@ export default function (in: Input): Output {
         }
     })
 
-    const overflow = result.carry != 0 && result.limbs.length == 32
+    const overflow = result.carry.isNotZero && result.limbs.length == 32
 
     return {
         limbs: match {
-            result.carry == 0 || overflow => result.limbs,
+            result.carry.isZero || overflow => result.limbs,
             _ => result.limbs.push(
                 result.carry
-            )[0]
+            ).value
         },
         overflow
     }

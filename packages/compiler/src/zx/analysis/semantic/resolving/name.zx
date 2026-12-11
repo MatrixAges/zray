@@ -27,11 +27,11 @@ export default function (in: Input): Output {
     const name = head.name.text
     const scalar = builtin(name)
 
-    if (scalar != 0) {
+    if (scalar.isNotZero) {
         return {
             ...in,
             result: integers.narrow(scalar - 1),
-            frames: in.frames.pop()[0]
+            frames: in.frames.pop().value
         }
     }
 
@@ -40,11 +40,11 @@ export default function (in: Input): Output {
         name
     ])
 
-    if (resolved != null) {
+    if (resolved.isNotNull) {
         return {
             ...in,
             result: resolved,
-            frames: in.frames.pop()[0]
+            frames: in.frames.pop().value
         }
     }
 
@@ -56,11 +56,11 @@ export default function (in: Input): Output {
         end: aliases.row_count + aliases.names.length
     })
 
-    if (alias != null) {
+    if (alias.isNotNull) {
         return {
             ...in,
             result: alias,
-            frames: in.frames.pop()[0]
+            frames: in.frames.pop().value
         }
     }
 
@@ -69,11 +69,11 @@ export default function (in: Input): Output {
         name
     })
 
-    if (active_shell != null) {
+    if (active_shell.isNotNull) {
         return {
             ...in,
             result: active_shell,
-            frames: in.frames.pop()[0]
+            frames: in.frames.pop().value
         }
     }
 

@@ -17,7 +17,7 @@ export type Output = Search
 export default function (in: Input): Output {
     const scalar = builtin(in.name)
 
-    if (scalar != 0) {
+    if (scalar.isNotZero) {
         return {
             found: true,
             id: integers.narrow(scalar - 1)
@@ -30,14 +30,14 @@ export default function (in: Input): Output {
     })
 
     const resolved = match {
-        cached != null => cached,
+        cached.isNotNull => cached,
         _ => lookup({
             cache: in.types.context.resolved,
             name: in.name
         })
     }
 
-    if (resolved != null) {
+    if (resolved.isNotNull) {
         return {
             found: true,
             id: resolved
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        found: candidate != null,
-        id: candidate ?? 0
+        found: candidate.isNotNull,
+        id: candidate.orZero
     }
 }

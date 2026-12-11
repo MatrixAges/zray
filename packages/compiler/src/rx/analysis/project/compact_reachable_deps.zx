@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.idx < in.new_len + 1,
         next: s => {
-            s.items = s.items.push(0)[0]
+            s.items = s.items.push(0).value
             s.idx += 1
         },
         return: s => s.items
@@ -35,7 +35,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.idx < in.new_len,
         next: s => {
-            s.items = s.items.push(0)[0]
+            s.items = s.items.push(0).value
             s.idx += 1
         },
         return: s => s.items
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
                     while: t => t.cursor < end,
                     next: t => {
                         t.items =
-                            t.items.push(in.row_map[in.dep_targets[t.cursor]])[0]
+                            t.items.push(in.row_map[in.dep_targets[t.cursor]]).value
                         t.cursor += 1
                     },
                     return: t => t.items

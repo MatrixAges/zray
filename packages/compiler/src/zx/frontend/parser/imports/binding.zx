@@ -39,12 +39,12 @@ export default function (in: Input): Output {
 
     const count = state.control.count + 1
 
-    const names = state.names.push(span)[0]
+    const names = state.names.push(span).value
 
     return {
         ...state,
         names: names,
-        sources: state.sources.push(span)[0],
+        sources: state.sources.push(span).value,
         control: {
             ...state.control,
             phase: phase == Phase.Binding ? Phase.From : Phase.Separator,

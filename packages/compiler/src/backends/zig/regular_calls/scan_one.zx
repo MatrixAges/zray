@@ -16,7 +16,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const raw = bytes.fromText(in.source)
+    const raw = in.source.bytes
     const needle = "\")).call("
     const needle_len: u64 = 8
     const zero: u64 = 0
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
         next: s => {
             const quote_end = bytes.indexOfText(raw, s.cursor, needle)
 
-            if (quote_end != null) {
+            if (quote_end.isNotNull) {
                 const start = quote_end > 256 ? quote_end - 256 : zero
                 const rel_quote = lastQuoteInRange({
                     raw,
@@ -39,12 +39,12 @@ export default function (in: Input): Output {
                     end: quote_end
                 })
 
-                if (rel_quote != null) {
+                if (rel_quote.isNotNull) {
                     const name_start = rel_quote + 1
                     const name = encoding.sliceBytes(in.source, name_start, quote_end)
                     const direct = in.name_to_group.get(name)
                     const group = match {
-                        direct != null => direct,
+                        direct.isNotNull => direct,
                         quote_end >= name_start + 4 &&
                             bytes.startsWithText(raw, quote_end - 4, ".zig") =>
                             in.name_to_group.get(
@@ -57,9 +57,9 @@ export default function (in: Input): Output {
                         _ => none
                     }
 
-                    if (group != null && !s.group_has_call[group]) {
+                    if (group.isNotNull && !s.group_has_call[group]) {
                         s.group_has_call[group] = true
-                        s.pending_groups = s.pending_groups.push(group)[0]
+                        s.pending_groups = s.pending_groups.push(group).value
                     }
                 }
 

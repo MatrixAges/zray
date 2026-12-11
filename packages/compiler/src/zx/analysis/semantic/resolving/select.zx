@@ -45,7 +45,7 @@ export default function (in: Input): Output {
         id: in.result
     })
 
-    if (source == null) {
+    if (source.isNull) {
         return fail({
             state: in,
             code: "type_mismatch",
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
         keys,
         issue: ""
     }, {
-        while: state => state.index < head.count && state.issue == "",
+        while: state => state.index < head.count && state.issue.isEmpty,
         next: state => {
             const literal = keyAt({
                 source: in.context.source,
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
             if (state.keys.some(previous => previous == key)) {
                 state.issue = duplicate_key
             } else {
-                state.keys = state.keys.push(key)[0]
+                state.keys = state.keys.push(key).value
             }
 
             state.position = literal.next
@@ -86,7 +86,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (requested.issue != "") {
+    if (requested.issue.isNotEmpty) {
         return fail({
             state: in,
             code: "name",
@@ -120,9 +120,9 @@ export default function (in: Input): Output {
         state: in,
         fields: {
             names:
-                selected.indices.map(index => source.names[index])[0],
+                selected.indices.map(index => source.names[index]).value,
             types:
-                selected.indices.map(index => source.types[index])[0]
+                selected.indices.map(index => source.types[index]).value
         }
     })
 }

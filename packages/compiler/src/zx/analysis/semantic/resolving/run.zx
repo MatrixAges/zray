@@ -9,7 +9,7 @@ export type Output = State
 export default function (in: Input): Output {
     return loop(in, {
         while: current =>
-            current.frames.length != 0 && current.diagnostic.message == "",
+            current.frames.isNotEmpty && current.diagnostic.message.isEmpty,
         next: current => {
             current = step(current)
         }

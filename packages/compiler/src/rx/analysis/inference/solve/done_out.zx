@@ -21,17 +21,17 @@ export default function (in: Input): Output {
 
     const graph = outcome.graph
     const core_parents = outcome.parents ?? raw_core.parents
-    const core_kinds = graph != null ? graph.kinds : raw_core.kinds
-    const core_arguments = graph != null ? graph.arguments : raw_core.arguments
-    const core_members = graph != null ? graph.members : raw_core.members
-    const core_fields = graph != null ? graph.fields : raw_core.fields
-    const allowed = graph != null ? graph.allowed : raw_meta.allowed
-    const fallback = graph != null ? graph.fallback : raw_meta.fallback
+    const core_kinds = graph.isNotNull ? graph.kinds : raw_core.kinds
+    const core_arguments = graph.isNotNull ? graph.arguments : raw_core.arguments
+    const core_members = graph.isNotNull ? graph.members : raw_core.members
+    const core_fields = graph.isNotNull ? graph.fields : raw_core.fields
+    const allowed = graph.isNotNull ? graph.allowed : raw_meta.allowed
+    const fallback = graph.isNotNull ? graph.fallback : raw_meta.fallback
 
     const resolved = outcome.resolved_nodes
 
     const patched = match {
-        resolved != null => loop({
+        resolved.isNotNull => loop({
             idx: 0,
             kinds: copy(core_kinds),
             arguments: copy(core_arguments)
@@ -77,7 +77,7 @@ export default function (in: Input): Output {
         node_sites,
         tables: outcome.tables ?? in.state.meta.env.tables,
         base_index: match {
-            outcome.base_index != null => outcome.base_index,
+            outcome.base_index.isNotNull => outcome.base_index,
             _ => in.state.meta.env.base_index
         }
     }

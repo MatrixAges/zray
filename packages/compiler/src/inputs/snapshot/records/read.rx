@@ -4,7 +4,7 @@
 
     <Args in={Records.Reading} out={Header.Output} />
 
-    <If on={$in.payload != null}>
+    <If on={$in.payload.isNotNull}>
         <Call
             fn="header"
             in={[
@@ -14,7 +14,7 @@
             ]}
         />
 
-        <If on={$ctx.header == null}>
+        <If on={$ctx.header.isNull}>
             <Return value={null} />
         </If>
 

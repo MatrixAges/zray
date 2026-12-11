@@ -48,7 +48,7 @@ export default function (in: Input): Output {
                 type_kind == Kind.NativeReference ||
                 type_kind == Kind.TaggedUnion
 
-            if (is_nom && request.origin_indices[index] == 0) {
+            if (is_nom && request.origin_indices[index].isZero) {
                 cur.state = {
                     ...cur.state,
                     status: Status.MissingOrigin
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
                 }
                 const label = request.source.labels[index]
                 const nom_hash = match {
-                    is_nom && cur.nominal_index != null => nominalHash([
+                    is_nom && cur.nominal_index.isNotNull => nominalHash([
                         identity,
                         label
                     ]),
@@ -103,7 +103,7 @@ export default function (in: Input): Output {
                         const id = hit_id ?? integers.narrow(
                             request.base.kinds.length + cur.state.delta.kinds.length
                         )
-                        const is_new = hit_id == null
+                        const is_new = hit_id.isNull
 
                         if (is_new) {
                             cur.state.delta = appendShell({
@@ -118,7 +118,7 @@ export default function (in: Input): Output {
                             })
                             const nom_idx = cur.nominal_index
 
-                            if (nom_idx != null) {
+                            if (nom_idx.isNotNull) {
                                 cur.nominal_index = insert([
                                     nom_idx,
                                     nom_hash
@@ -131,7 +131,7 @@ export default function (in: Input): Output {
                             source_index: index,
                             target_id: id,
                             is_new
-                        })[0]
+                        }).value
                     } else {
                         const hit_id = matchObject({
                             source: request.source,
@@ -152,7 +152,7 @@ export default function (in: Input): Output {
                             request.base.kinds.length + cur.state.delta.kinds.length
                         )
 
-                        if (hit_id == null) {
+                        if (hit_id.isNull) {
                             cur.state.delta = appendShell({
                                 source: request.source,
                                 index,
@@ -162,7 +162,7 @@ export default function (in: Input): Output {
                                 source_index: index,
                                 target_id: id,
                                 is_new: true
-                            })[0]
+                            }).value
                         }
 
                         cur.state.mapping = cur.state.mapping.with(self_global, id)

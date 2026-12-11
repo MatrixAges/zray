@@ -49,7 +49,7 @@ export default function (in: Input): Output {
                         expr_id: exprs.extra[base],
                         depth: f.depth + 1,
                         call_depth: f.call_depth
-                    }))[0]
+                    })).value
             }
         }
 
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
                         expr_id: exprs.extra[base + 1],
                         depth: f.depth + 1,
                         call_depth: f.call_depth
-                    }))[0]
+                    })).value
             }
         }
 
@@ -100,11 +100,11 @@ export default function (in: Input): Output {
                 ...vm.state,
                 pool: merged.pool
             },
-            stack: vm.stack.pop()[0],
+            stack: vm.stack.pop().value,
             evals: vm.evals.push({
                 value: merged.id,
                 safe
-            })[0]
+            }).value
         }
     }
 
@@ -149,7 +149,7 @@ export default function (in: Input): Output {
                     expr_id: next_expr,
                     depth: f.depth + 1,
                     call_depth: f.call_depth
-                }))[0]
+                })).value
         }
     }
 
@@ -164,10 +164,10 @@ export default function (in: Input): Output {
             ...vm.state,
             pool: agg.pool
         },
-        stack: vm.stack.pop()[0],
+        stack: vm.stack.pop().value,
         evals: vm.evals.push({
             value: agg.id,
             safe: next_safe
-        })[0]
+        }).value
     }
 }

@@ -1,4 +1,3 @@
-import floats from "std:float"
 import { BinaryOperator } from "core/expression_table/kinds"
 
 export type Input = {
@@ -12,8 +11,8 @@ export type Output = f64
 
 export default function (in: Input): Output {
     if (in.single) {
-        const left = floats.narrow(in.left)
-        const right = floats.narrow(in.right)
+        const left = in.left.toF32
+        const right = in.right.toF32
 
         const value = match in.operator {
             BinaryOperator.Add => left + right,
@@ -23,7 +22,7 @@ export default function (in: Input): Output {
             _ => left % right
         }
 
-        return floats.widen(value)
+        return value.toF64
     }
 
     return match in.operator {

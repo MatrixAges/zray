@@ -86,7 +86,7 @@ export default function (in: Input): Output {
                             )
                         },
                         value: field.value
-                    })[0]
+                    }).value
                 } else if (node.kind == TypeKind.Selection) {
                     const span = types.nodes[target].name
 
@@ -97,9 +97,9 @@ export default function (in: Input): Output {
                             span.start,
                             span.end
                         )
-                    })[0]
+                    }).value
                 } else {
-                    state.items = state.items.push(target)[0]
+                    state.items = state.items.push(target).value
                 }
 
                 state.index += 1
@@ -112,7 +112,7 @@ export default function (in: Input): Output {
             text: encoding.sliceBytes(source, span.start, span.end)
         }
 
-        return match node.kind {
+        const row: Row = match node.kind {
             TypeKind.Named => {
                 kind: Kind.named,
                 named: name
@@ -165,5 +165,7 @@ export default function (in: Input): Output {
                 kind: Kind.group
             }
         }
-    })[0]
+
+        return row
+    }).value
 }

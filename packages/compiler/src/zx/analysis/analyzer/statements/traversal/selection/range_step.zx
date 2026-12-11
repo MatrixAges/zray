@@ -125,7 +125,7 @@ export default function (in: Input): Output {
         span: val_node.span
     })
 
-    if (checked.state.diagnostic.message != "") {
+    if (checked.state.diagnostic.message.isNotEmpty) {
         return {
             ...body,
             expression: {
@@ -149,9 +149,9 @@ export default function (in: Input): Output {
     const selections = body.selections.with(position, {
         ...frame,
         has_range: true,
-        values: frame.values.push(lo_opt)[0],
-        range_lo: frame.range_lo.push(lo_opt)[0],
-        range_hi: frame.range_hi.push(hi_opt)[0],
+        values: frame.values.push(lo_opt).value,
+        range_lo: frame.range_lo.push(lo_opt).value,
+        range_hi: frame.range_hi.push(hi_opt).value,
         intervals: checked.intervals
     })
 
@@ -163,7 +163,7 @@ export default function (in: Input): Output {
         },
         blocks,
         selections,
-        actions: body.actions.push(Action.Case)[0],
+        actions: body.actions.push(Action.Case).value,
         phase: Phase.Next
     }
 }

@@ -54,8 +54,8 @@ export default function (in: Input): Output {
             return start
         }
 
-        const pick = bytes.startsWith(source, span.start, bytes.fromText("pick"))
-        const omit = bytes.startsWith(source, span.start, bytes.fromText("omit"))
+        const pick = bytes.startsWith(source, span.start, "pick".bytes)
+        const omit = bytes.startsWith(source, span.start, "omit".bytes)
 
         return {
             ...start,
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (call.type_argument != 0 || call.count < offset) {
+    if (call.type_argument.isNotZero || call.count < offset) {
         return {
             ...call.span,
             names: [],
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
 
     const remaining = call.count - offset
 
-    if (remaining == 0) {
+    if (remaining.isZero) {
         return start
     }
 
@@ -87,7 +87,7 @@ export default function (in: Input): Output {
         position: 0,
         invalid
     }, {
-        while: state => state.position < size && state.invalid == null,
+        while: state => state.position < size && state.invalid.isNull,
         next: state => {
             const id: u64 = extra_data[first + state.position]
 
@@ -100,7 +100,7 @@ export default function (in: Input): Output {
         return: state => state.invalid
     })
 
-    if (checked != null) {
+    if (checked.isNotNull) {
         return {
             ...nodes[checked].span,
             names: [],
@@ -117,7 +117,7 @@ export default function (in: Input): Output {
         position: 0,
         result: start
     }, {
-        while: state => state.position < size && state.result.message == "",
+        while: state => state.position < size && state.result.message.isEmpty,
         next: state => {
             const id: u64 = extra_data[first + state.position]
             const row = nodes[id]
@@ -130,7 +130,7 @@ export default function (in: Input): Output {
                 template: false
             })
             const key = match {
-                decoded == null => strings.copy(encoding.decodeUtf8(literal)),
+                decoded.isNull => strings.copy(encoding.decodeUtf8(literal)),
                 _ => encoding.decodeUtf8(decoded)
             }
 
@@ -142,7 +142,7 @@ export default function (in: Input): Output {
                     code: "name"
                 }
             } else {
-                state.result.names = state.result.names.push(key)[0]
+                state.result.names = state.result.names.push(key).value
             }
 
             state.position += 1

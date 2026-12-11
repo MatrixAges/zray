@@ -19,7 +19,7 @@
                 outcome: {
                     action: Objects.ObjectAction.UnifyFields,
                     source: $in.state.pending_source,
-                    target: $in.reply != null ? $in.reply.id ?? 0 : 0,
+                    target: $in.reply.isNotNull ? $in.reply.id.orZero : 0,
                     type_id: 0,
                     members: [],
                     name: "",
@@ -131,7 +131,7 @@
                 },
                 outcome: {
                     action: Objects.ObjectAction.UnifyFields,
-                    source: $ctx.replay.source ?? 0,
+                    source: $ctx.replay.source.orZero,
                     target: $ctx.target.value,
                     type_id: 0,
                     members: [],
@@ -150,7 +150,7 @@
                 ...$in.state,
                 phase: Workflow.Phase.ApplicationUnify,
                 pos: $ctx.replay.position,
-                pending_source: $ctx.replay.source ?? 0
+                pending_source: $ctx.replay.source.orZero
             },
             outcome: {
                 action: Objects.ObjectAction.ApplyFieldAccess,

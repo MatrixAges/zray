@@ -36,7 +36,7 @@ export default function (in: Input): Output {
     const row: u64 = f.expr_id
     const kind = exprs.kinds[row]
 
-    if (f.stage != 0) {
+    if (f.stage.isNotZero) {
         if (kind == ExpressionKind.Match) {
             return stepMatch(in)
         }
@@ -114,8 +114,8 @@ export default function (in: Input): Output {
         return {
             ...vm1,
             state: res.state,
-            stack: vm1.stack.pop()[0],
-            evals: vm1.evals.push(res.eval)[0]
+            stack: vm1.stack.pop().value,
+            evals: vm1.evals.push(res.eval).value
         }
     }
 
@@ -128,11 +128,11 @@ export default function (in: Input): Output {
                 ...st_step,
                 pool: u.pool
             },
-            stack: vm1.stack.pop()[0],
+            stack: vm1.stack.pop().value,
             evals: vm1.evals.push({
                 value: u.id,
                 safe: smt_true
-            })[0]
+            }).value
         }
     }
 
@@ -149,11 +149,11 @@ export default function (in: Input): Output {
                 ...st_step,
                 pool: dv.pool
             },
-            stack: vm1.stack.pop()[0],
+            stack: vm1.stack.pop().value,
             evals: vm1.evals.push({
                 value: dv.id,
                 safe: smt_true
-            })[0]
+            }).value
         }
     }
 
@@ -175,11 +175,11 @@ export default function (in: Input): Output {
 
         return {
             ...vm1,
-            stack: vm1.stack.pop()[0],
+            stack: vm1.stack.pop().value,
             evals: vm1.evals.push({
                 value: bound,
                 safe: smt_true
-            })[0]
+            }).value
         }
     }
 
@@ -206,7 +206,7 @@ export default function (in: Input): Output {
                     expr_id: exprs.lhs[row],
                     depth: f.depth + 1,
                     call_depth: f.call_depth
-                }))[0]
+                })).value
         }
     }
 
@@ -226,7 +226,7 @@ export default function (in: Input): Output {
                     expr_id: exprs.extra[base],
                     depth: f.depth + 1,
                     call_depth: f.call_depth
-                }))[0]
+                })).value
         }
     }
 

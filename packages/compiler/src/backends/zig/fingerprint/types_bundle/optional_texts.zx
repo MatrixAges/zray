@@ -7,7 +7,7 @@ export type Input = string?[]?
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    if (in == null) {
+    if (in.isNull) {
         return [
             0
         ]
@@ -30,11 +30,11 @@ export default function (in: Input): Output {
         {
             while: state => state.slot < in.length,
             next: state => {
-                state.parts = state.parts.push(optionalText(in[state.slot]))[0]
+                state.parts = state.parts.push(optionalText(in[state.slot])).value
                 state.slot += 1
             }
         }
     )
 
-    return bytes.join(bytes.fromText(""), parts)
+    return bytes.join("".bytes, parts)
 }

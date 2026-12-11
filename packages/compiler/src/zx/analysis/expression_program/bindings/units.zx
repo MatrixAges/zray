@@ -16,7 +16,7 @@ export default function (in: Input): Output {
         index: 0
     }, {
         while: current =>
-            current.analysis.state.diagnostic.message == "" &&
+            current.analysis.state.diagnostic.message.isEmpty &&
             current.index < current.names.length,
         next: current => {
             const name = current.names[current.index]
@@ -28,11 +28,11 @@ export default function (in: Input): Output {
 
             current.analysis.state.diagnostic = diagnostic
 
-            if (diagnostic.message == "") {
+            if (diagnostic.message.isEmpty) {
                 current.analysis.state.local.expression_units =
                     current.analysis.state.local.expression_units.push(
                         name
-                    )[0]
+                    ).value
             }
 
             current.index += 1

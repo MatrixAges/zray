@@ -15,11 +15,11 @@ export type Input = Path & {
 export type Output = Boundary
 
 export default function (in: Input): Output {
-    if (in.roots.length == 0) {
+    if (in.roots.length.isZero) {
         return Boundary.Allowed
     }
 
-    if (in.owner == null) {
+    if (in.owner.isNull) {
         return Boundary.MissingOwner
     }
 

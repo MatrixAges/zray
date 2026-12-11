@@ -15,7 +15,7 @@ export default function (in: Input): Output {
 
     const module_name = initial.module_name
 
-    if (module_name == null) {
+    if (module_name.isNull) {
         return {
             ...in.state,
             result: {
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
     }
 
     const path = match {
-        in.state.source.application != null => `${module_name}${zig_suffix}`,
+        in.state.source.application.isNotNull => `${module_name}${zig_suffix}`,
         _ => module_name
     }
 
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         ...in.state,
         result: {
             ...in.state.result,
-            imports: in.state.result.imports.push(path)[0]
+            imports: in.state.result.imports.push(path).value
         }
     }
 }

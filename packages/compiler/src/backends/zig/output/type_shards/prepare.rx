@@ -11,8 +11,8 @@
         }}
     />
 
-    <If on={$ctx.resolve != null}>
-        <If on={$in.ast != null}>
+    <If on={$ctx.resolve.isNotNull}>
+        <If on={$in.ast.isNotNull}>
             <Return
                 value={{
                     types: $ctx.resolve.omit("index", "rows"),
@@ -36,7 +36,7 @@
             in={$ctx.resolve.pick("dep_targets", "dep_starts", "dep_counts")}
         />
 
-        <If on={$in.root_files != null}>
+        <If on={$in.root_files.isNotNull}>
             <Call
                 fn="root_scope"
                 in={{

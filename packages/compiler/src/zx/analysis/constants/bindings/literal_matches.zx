@@ -19,7 +19,7 @@ export default function (in: Input): Output {
     const not_length = left_index >= in.mapping.length
 
     const invalid_mapping = match {
-        current_mapping != null => right_index >= current_mapping.length,
+        current_mapping.isNotNull => right_index >= current_mapping.length,
         _ => false
     }
 
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
     }
 
     const right_type = match {
-        current_mapping != null => current_mapping[right_index],
+        current_mapping.isNotNull => current_mapping[right_index],
         _ => in.right.type_id
     }
 

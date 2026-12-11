@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import {
     kind_enumeration,
     kind_tagged_union,
@@ -43,13 +42,13 @@ export default function (in: Input): Output {
     }
 
     const owner = match {
-        in.qualifier == "" => in.prefix,
+        in.qualifier.isEmpty => in.prefix,
         _ => `${in.prefix}.${in.qualifier}`
     }
 
     if (rooted({
         names: in.bindings,
-        path: bytes.fromText(owner),
+        path: owner.bytes,
         implicit_input: true
     })) {
         return empty
@@ -62,7 +61,7 @@ export default function (in: Input): Output {
         name: owner
     })
 
-    if (alias == null) {
+    if (alias.isNull) {
         return empty
     }
 
@@ -81,7 +80,7 @@ export default function (in: Input): Output {
 
         return {
             type_id,
-            member: selected != null,
+            member: selected.isNotNull,
             tagged_union: false,
             payload_type: null
         }
@@ -101,7 +100,7 @@ export default function (in: Input): Output {
         name: in.name
     })
 
-    if (selected == null) {
+    if (selected.isNull) {
         return {
             type_id,
             member: false,

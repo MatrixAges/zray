@@ -23,9 +23,9 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    if (issue != null) {
+    if (issue.isNotNull) {
         const discarded: string? = match {
-            fallback != null => fallback,
+            fallback.isNotNull => fallback,
             _ => selected.discarded
         }
 
@@ -41,6 +41,6 @@ export default function (in: Input): Output {
         path,
         row: selected.row,
         issue: null,
-        discarded: fallback != null ? in.path : selected.discarded
+        discarded: fallback.isNotNull ? in.path : selected.discarded
     }
 }

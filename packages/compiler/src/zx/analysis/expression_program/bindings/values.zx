@@ -21,7 +21,7 @@ export default function (in: Input): Output {
         index: 0
     }, {
         while: current =>
-            current.analysis.state.diagnostic.message == "" &&
+            current.analysis.state.diagnostic.message.isEmpty &&
             current.index < current.names.length,
         next: current => {
             const name = current.names[current.index]
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
                     start: span.start,
                     end: span.end
                 },
-                type_id == 0 => {
+                type_id.isZero => {
                     code: "type_mismatch",
                     message: "expression bindings cannot have type void",
                     start: span.start,
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
 
             current.analysis.state.diagnostic = diagnostic
 
-            if (diagnostic.message == "") {
+            if (diagnostic.message.isEmpty) {
                 const binding = symbol({
                     table: current.analysis.state.local.symbols,
                     name,
@@ -67,11 +67,11 @@ export default function (in: Input): Output {
                 current.analysis.state.local.active =
                     current.analysis.state.local.active.push(
                         binding.id
-                    )[0]
+                    ).value
                 current.analysis.state.local.expression_bindings =
                     current.analysis.state.local.expression_bindings.push(
                         binding.id
-                    )[0]
+                    ).value
             }
 
             current.index += 1

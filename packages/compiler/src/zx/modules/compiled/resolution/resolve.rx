@@ -7,12 +7,12 @@
         fn="lookup"
         in={{
             ...$in.omit("requested", "root"),
-            check_duplicates: $in.root != null
+            check_duplicates: $in.root.isNotNull
         }}
     />
 
-    <If on={$ctx.lookup.path != null}>
-        <If on={$in.root != null}>
+    <If on={$ctx.lookup.path.isNotNull}>
+        <If on={$in.root.isNotNull}>
             <Call
                 fn="../../path/resolve"
                 in={{

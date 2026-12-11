@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     const type_id = in.state.local.expressions.types[in.value]
 
     if (frame.stage == WalkStage.State) {
-        if (type_id == 0) {
+        if (type_id.isZero) {
             const span = in.source.tree.nodes[frame.state_node].span
 
             return {
@@ -52,13 +52,13 @@ export default function (in: Input): Output {
                     state_expr: in.value,
                     state_type: type_id
                 }),
-                actions: in.frames.actions.push(Action.Walk)[0]
+                actions: in.frames.actions.push(Action.Walk).value
             }
         }
     }
 
     if (frame.stage == WalkStage.Node) {
-        if (type_id == 0) {
+        if (type_id.isZero) {
             const span = in.source.tree.nodes[frame.node_node].span
 
             return {
@@ -88,13 +88,13 @@ export default function (in: Input): Output {
                     node_expr: in.value,
                     node_type: type_id
                 }),
-                actions: in.frames.actions.push(Action.Walk)[0]
+                actions: in.frames.actions.push(Action.Walk).value
             }
         }
     }
 
     if (frame.stage == WalkStage.Context) {
-        if (type_id == 0) {
+        if (type_id.isZero) {
             const span = in.source.tree.nodes[frame.context_node].span
 
             return {
@@ -124,13 +124,13 @@ export default function (in: Input): Output {
                     context_expr: in.value,
                     context_type: type_id
                 }),
-                actions: in.frames.actions.push(Action.Walk)[0]
+                actions: in.frames.actions.push(Action.Walk).value
             }
         }
     }
 
     if (frame.stage == WalkStage.Local) {
-        if (type_id == 0) {
+        if (type_id.isZero) {
             const span = in.source.tree.nodes[frame.local_node].span
 
             return {
@@ -160,7 +160,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (frame.limit_node != null) {
+        if (frame.limit_node.isNotNull) {
             return {
                 ...updated,
                 node: frame.limit_node,
@@ -168,7 +168,7 @@ export default function (in: Input): Output {
                 phase: Phase.Evaluate,
                 frames: {
                     ...updated.frames,
-                    actions: updated.frames.actions.push(Action.Walk)[0]
+                    actions: updated.frames.actions.push(Action.Walk).value
                 }
             }
         }
@@ -178,7 +178,7 @@ export default function (in: Input): Output {
 
     if (type_id != scalar_u64) {
         const span = match {
-            frame.limit_node != null => in.source.tree.nodes[frame.limit_node].span,
+            frame.limit_node.isNotNull => in.source.tree.nodes[frame.limit_node].span,
             _ => frame.span
         }
 

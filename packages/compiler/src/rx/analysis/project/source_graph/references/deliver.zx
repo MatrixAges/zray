@@ -32,7 +32,7 @@ export default function (in: Input): Output {
 
     const registration = scan.registration
 
-    if (reference == null) {
+    if (reference.isNull) {
         return send({
             kind: DeliveryKind.Diagnostic,
             site,
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
                 const intrinsic = scan.intrinsic
 
                 const import_route = match {
-                    intrinsic == null => ImportRoute.Package,
+                    intrinsic.isNull => ImportRoute.Package,
                     _ => classify({
                         path: reference,
                         intrinsic
@@ -88,15 +88,15 @@ export default function (in: Input): Output {
                 _ => null
             }
 
-            if (registration != null) {
+            if (registration.isNotNull) {
                 const primary = register({
                     registration,
                     site,
                     path: route.path,
-                    member_width: export_name == null ? null : export_name.length
+                    member_width: export_name.isNull ? null : export_name.length
                 })
 
-                const fallback = route.package_fallback ?? false
+                const fallback = route.package_fallback.orFalse
 
                 if (!fallback || primary.kind != DeliveryKind.Diagnostic) {
                     return primary
@@ -109,7 +109,7 @@ export default function (in: Input): Output {
                         reference,
                         module_extension
                     ]),
-                    member_width: export_name == null ? null : export_name.length
+                    member_width: export_name.isNull ? null : export_name.length
                 })
             }
 
@@ -120,7 +120,7 @@ export default function (in: Input): Output {
                 member: export_name
             })
         case Kind.Store:
-            if (registration != null) {
+            if (registration.isNotNull) {
                 return register({
                     registration,
                     site,

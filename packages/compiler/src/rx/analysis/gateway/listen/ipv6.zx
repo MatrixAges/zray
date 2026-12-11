@@ -13,12 +13,12 @@ export type Output = bool
 export default function (in: Input): Output {
     const last = bytes.lastIndexOfScalar(in, ascii_colon)
 
-    if (last == null || in.length < 2) {
+    if (last.isNull || in.length < 2) {
         return false
     }
 
     const tail = last + 1
-    const mixed = bytes.indexOfScalar(in, tail, ascii_dot) != null
+    const mixed = bytes.indexOfScalar(in, tail, ascii_dot).isNotNull
     const prefix_words = ipv6_words - ipv6_ipv4_words
     const max_prefix = prefix_words * (ipv6_word_digits + 1) - 1
 
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
                 const width = end - start
 
                 state.words += 1
-                state.valid = width != 0 && width <= ipv6_word_digits
+                state.valid = width.isNotZero && width <= ipv6_word_digits
                 state.row = end
 
                 if (state.valid && end < in.length) {

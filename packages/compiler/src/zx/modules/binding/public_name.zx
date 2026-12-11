@@ -12,13 +12,13 @@ export type Output = string
 export default function (in: Input): Output {
     const { names, index } = in
 
-    if (names.default_name == null) {
-        return (memory.readTextColumn(names.rows, index, false) ?? "")
+    if (names.default_name.isNull) {
+        return (memory.readTextColumn(names.rows, index, false).orEmpty)
     }
 
-    if (index == 0) {
+    if (index.isZero) {
         return names.default_name
     }
 
-    return (memory.readTextColumn(names.rows, index - 1, false) ?? "")
+    return (memory.readTextColumn(names.rows, index - 1, false).orEmpty)
 }

@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     const is_start = in.declarations.control.phase == Phase.Start
     const is_done = in.declarations.control.phase == Phase.Done
 
-    const same_message = in.declarations.control.diagnostic.message == ""
+    const same_message = in.declarations.control.diagnostic.message.isEmpty
 
     const type_diagnostic = !in.declarations.control.type_diagnostic
 
@@ -76,7 +76,7 @@ export default function (in: Input): Output {
         })
     }
 
-    const diagnostic = declarations.control.diagnostic.message != ""
+    const diagnostic = declarations.control.diagnostic.message.isNotEmpty
     const invalid_type = declarations.control.type_diagnostic
     const invalid = diagnostic || invalid_type
     const finished = done && (!imported || invalid)

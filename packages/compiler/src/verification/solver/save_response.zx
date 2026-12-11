@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import { TerminationKind } from "std:child_process"
 import fs from "std:fs"
 
@@ -15,10 +14,10 @@ export default function (in: Input): Output {
     const { path, result } = in
 
     fs.writeFileAtomic({
-        path: bytes.fromText(path),
+        path: path.bytes,
         data: result.stdout,
         make_path: true
     })
 
-    return result.kind == TerminationKind.Exited && result.code == 0
+    return result.kind == TerminationKind.Exited && result.code.isZero
 }

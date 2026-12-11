@@ -18,12 +18,12 @@ export type Output = Request.Pick(
 export default function (in: Input): Output {
     const { request, validation } = in
 
-    const starts_at_root = request.source_first == 0
-    const complete = request.first == 0 || request.checked
+    const starts_at_root = request.source_first.isZero
+    const complete = request.first.isZero || request.checked
     const checked = starts_at_root && complete
 
     const limits: Validation? = match {
-        !checked || validation == null => null,
+        !checked || validation.isNull => null,
         _ => {
             ...validation,
             table: request.source,

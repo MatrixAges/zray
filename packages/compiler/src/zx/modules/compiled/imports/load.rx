@@ -3,7 +3,7 @@
 
     <Args in={Import.Input} out={Import.Result} />
 
-    <If on={$in.added != null}>
+    <If on={$in.added.isNotNull}>
         <Call fn="find" in={$in.added} />
 
         <Return
@@ -14,7 +14,7 @@
         />
     </If>
 
-    <If on={$in.inherited != null}>
+    <If on={$in.inherited.isNotNull}>
         <Call
             fn="find"
             in={$in.inherited}
@@ -28,7 +28,7 @@
         />
     </If>
 
-    <If on={$in.initializers != null}>
+    <If on={$in.initializers.isNotNull}>
         <Call
             fn="../../../../core/row_buffer/capacity"
             in={$in.initializers}

@@ -7,7 +7,7 @@ export type Input = Program
 export type Output = Result
 
 export default function (in: Input): Output {
-    if (in.body.symbols.names.length == 0) {
+    if (in.body.symbols.names.isEmpty) {
         return {
             state: {
                 activity: {
@@ -49,10 +49,10 @@ export default function (in: Input): Output {
     return {
         state: {
             activity: {
-                active: in.body.symbols.names.map((value, index) => index == 0)[0],
+                active: in.body.symbols.names.map((value, index) => index.isZero).value,
                 declared:
-                    in.body.symbols.names.map((value, index) => index == 0)[0],
-                owners: in.body.symbols.names.map(value => 0)[0],
+                    in.body.symbols.names.map((value, index) => index.isZero).value,
+                owners: in.body.symbols.names.map(value => 0).value,
                 changed_symbols: [],
                 changed_values: []
             },
@@ -74,19 +74,19 @@ export default function (in: Input): Output {
             },
             frames: {
                 phases: match {
-                    root == null => [],
+                    root.isNull => [],
                     _ => [Phase.Block]
                 },
                 a: match {
-                    root == null => [],
+                    root.isNull => [],
                     _ => [root]
                 },
                 b: match {
-                    root == null => [],
+                    root.isNull => [],
                     _ => [0]
                 },
                 c: match {
-                    root == null => [],
+                    root.isNull => [],
                     _ => [0]
                 }
             }

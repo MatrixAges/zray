@@ -15,7 +15,7 @@ export type Output = {
 export default function (in: Input): Output {
     const [source, declarations, diagnostic] = in
 
-    if (diagnostic.message != "") {
+    if (diagnostic.message.isNotEmpty) {
         return {
             diagnostic
         }
@@ -32,14 +32,14 @@ export default function (in: Input): Output {
             const declaration = declarations[current.index]
 
             if (declaration.enumeration) {
-                current.spans = current.spans.push(declaration.span)[0]
+                current.spans = current.spans.push(declaration.span).value
             }
 
             current.index += 1
         }
     })
 
-    const has_crlf = indexOfText(source, 0, "\r\n") != null
+    const has_crlf = indexOfText(source, 0, "\r\n").isNotNull
 
     return {
         walk: {

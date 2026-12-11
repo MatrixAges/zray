@@ -40,7 +40,7 @@ export default function (in: Input): Output {
             ...in,
             offset: offset + xml_declaration_end.length,
             done: true,
-            issue: in.count == 0 ? Issue.VersionRequired : Issue.None
+            issue: in.count.isZero ? Issue.VersionRequired : Issue.None
         }
     }
 
@@ -176,7 +176,7 @@ export default function (in: Input): Output {
     })
 
     const issue = match {
-        in.count == 0 => match {
+        in.count.isZero => match {
             version && version_value => Issue.None,
             _ => Issue.Version
         },

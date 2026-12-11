@@ -7,7 +7,7 @@
 
     <Switch on={$in.op}>
         <Case value={Facade.Operation.TypeResolution}>
-            <If on={$in.type_resolution != null}>
+            <If on={$in.type_resolution.isNotNull}>
                 <Call
                     module="@/zx/analysis/semantic/resolving/host.rx"
                     in={$in.type_resolution}
@@ -22,7 +22,7 @@
         </Case>
 
         <Case value={Facade.Operation.ResolvedNameLookup}>
-            <If on={$in.resolved_name_lookup != null}>
+            <If on={$in.resolved_name_lookup.isNotNull}>
                 <Call
                     fn="@/zx/analysis/semantic/resolving/publication/lookup"
                     in={$in.resolved_name_lookup}
@@ -39,7 +39,7 @@
         </Case>
 
         <Case value={Facade.Operation.TypeBatchResolution}>
-            <If on={$in.type_batch_resolution != null}>
+            <If on={$in.type_batch_resolution.isNotNull}>
                 <Call
                     module="@/zx/analysis/semantic/resolving/batch/resolve.rx"
                     in={$in.type_batch_resolution}
@@ -54,7 +54,7 @@
         </Case>
 
         <Case value={Facade.Operation.TypeQuery}>
-            <If on={$in.type_query != null}>
+            <If on={$in.type_query.isNotNull}>
                 <Call
                     module="@/zx/analysis/semantic/query_types.rx"
                     in={$in.type_query}

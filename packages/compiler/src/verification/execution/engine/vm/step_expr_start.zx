@@ -45,7 +45,7 @@ export default function (in: Input): Output {
                     expr_id: exprs.rhs[row],
                     depth: f.depth + 1,
                     call_depth: f.call_depth
-                }))[0]
+                })).value
         }
     }
 
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
 
         const total = count + watched
 
-        if (total == 0) {
+        if (total.isZero) {
             const empty_u32: u32[] = []
 
             const agg = pushAggregate({
@@ -75,11 +75,11 @@ export default function (in: Input): Output {
                     ...vm.state,
                     pool: agg.pool
                 },
-                stack: vm.stack.pop()[0],
+                stack: vm.stack.pop().value,
                 evals: vm.evals.push({
                     value: agg.id,
                     safe: smt_true
-                })[0]
+                }).value
             }
         }
 
@@ -89,14 +89,14 @@ export default function (in: Input): Output {
         }, {
             while: s => s.i < count,
             next: s => {
-                s.arr = s.arr.push(0)[0]
+                s.arr = s.arr.push(0).value
                 s.i += 1
             },
             return: s => s.arr
         })
 
         const first_expr = match {
-            watched > 0 => exprs.extra[base + 1 + 2 * count],
+            watched.isPositive => exprs.extra[base + 1 + 2 * count],
             is_obj => exprs.extra[base + 1 + count],
             _ => exprs.extra[base]
         }
@@ -120,7 +120,7 @@ export default function (in: Input): Output {
                     expr_id: first_expr,
                     depth: f.depth + 1,
                     call_depth: f.call_depth
-                }))[0]
+                })).value
         }
     }
 
@@ -135,12 +135,12 @@ export default function (in: Input): Output {
             expressions: fns.expressions[trow].pick("kinds", "lhs", "extra"),
             target,
             stores: fns.stores[trow].paths.length,
-            external: fns.externals[trow] != null,
-            has_contracts: fns.contracts[trow].kinds.length != 0,
+            external: fns.externals[trow].isNotNull,
+            has_contracts: fns.contracts[trow].kinds.isNotEmpty,
             depth: f.call_depth
         })
 
-        if (issue != null) {
+        if (issue.isNotNull) {
             return {
                 ...vm,
                 state: {
@@ -166,7 +166,7 @@ export default function (in: Input): Output {
                     expr_id: arg_expr,
                     depth: f.depth + 1,
                     call_depth: f.call_depth
-                }))[0]
+                })).value
         }
     }
 

@@ -8,9 +8,9 @@ import type { Parts as Input } from "./model"
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    const domain = bytes.fromText(native_domain)
+    const domain = native_domain.bytes
 
-    const header = bytes.join(bytes.fromText(""), [
+    const header = bytes.join("".bytes, [
         bytes.encodeU64Le(domain.length),
         domain
     ])

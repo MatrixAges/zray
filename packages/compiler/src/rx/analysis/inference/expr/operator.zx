@@ -33,7 +33,7 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    if (bin == null) {
+    if (bin.isNull) {
         return {
             form: Form.Arithmetic,
             allowed: null,
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
 
     return {
         form: facts.form,
-        allowed: facts.allowed != null ? integers.narrowShort(facts.allowed) : null,
+        allowed: facts.allowed.isNotNull ? integers.narrowShort(facts.allowed) : null,
         use_hint: facts.use_hint
     }
 }

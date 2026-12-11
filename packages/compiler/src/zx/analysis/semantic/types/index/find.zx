@@ -16,7 +16,7 @@ export type Input = {
 export type Output = u32?
 
 export default function (in: Input): Output {
-    if (in.index.hashes.length == 0) {
+    if (in.index.hashes.isEmpty) {
         return null
     }
 
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
         link: head.head,
         found: missing
     }, {
-        while: state => state.link != 0,
+        while: state => state.link.isNotZero,
         next: state => {
             const id = state.link - 1
             const index: u64 = id

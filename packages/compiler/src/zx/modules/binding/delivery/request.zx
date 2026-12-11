@@ -27,11 +27,11 @@ export default function (in: Input): Output {
         },
         members: {
             rows: member_names,
-            length: member_names.count + (default_name == null ? 0 : 1),
+            length: member_names.count + (default_name.isNull ? 0 : 1),
             default_name
         },
         signatures: match {
-            signature_names == null => null,
+            signature_names.isNull => null,
             _ => {
                 rows: signature_names,
                 length: signature_names.count

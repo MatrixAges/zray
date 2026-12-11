@@ -12,7 +12,7 @@ export default function (in: Input): Output {
         return in.state
     }
 
-    if (in.state.remaining > 0) {
+    if (in.state.remaining.isPositive) {
         return {
             valid: in.byte >= in.state.low && in.byte <= in.state.high,
             remaining: in.state.remaining - 1,

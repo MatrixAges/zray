@@ -65,7 +65,7 @@ export default function (in: Input): Output {
         res_vals: init_vals,
         res_safes: init_safes
     }, {
-        while: s => s.st.valid && s.stack.length > 0,
+        while: s => s.st.valid && s.stack.isNotEmpty,
         next: s => {
             const top = s.stack.length - 1
             const f = s.stack[top]
@@ -82,9 +82,9 @@ export default function (in: Input): Output {
                 }
             }
 
-            if (f.stage == 0) {
+            if (f.stage.isZero) {
                 if (kind == ExpressionKind.Unit) {
-                    s.stack = s.stack.pop()[0]
+                    s.stack = s.stack.pop().value
                     const t = constant({
                         builder: s.st.builder,
                         width: 1,
@@ -107,12 +107,12 @@ export default function (in: Input): Output {
                             node: 0,
                             first: 0,
                             count: 0
-                        })[0]
+                        }).value
                     }
-                    s.res_vals = s.res_vals.push(vid)[0]
-                    s.res_safes = s.res_safes.push(t.id)[0]
+                    s.res_vals = s.res_vals.push(vid).value
+                    s.res_safes = s.res_safes.push(t.id).value
                 } else if (kind == ExpressionKind.Boolean) {
-                    s.stack = s.stack.pop()[0]
+                    s.stack = s.stack.pop().value
                     const t = constant({
                         builder: s.st.builder,
                         width: 1,
@@ -131,7 +131,7 @@ export default function (in: Input): Output {
                         boolean: true,
                         value: {
                             width: 1,
-                            l0: lhs != 0 ? 1 : 0,
+                            l0: lhs.isNotZero ? 1 : 0,
                             l1: 0,
                             l2: 0,
                             l3: 0
@@ -147,15 +147,15 @@ export default function (in: Input): Output {
                             node: b.id,
                             first: 0,
                             count: 0
-                        })[0]
+                        }).value
                     }
-                    s.res_vals = s.res_vals.push(vid)[0]
-                    s.res_safes = s.res_safes.push(t.id)[0]
+                    s.res_vals = s.res_vals.push(vid).value
+                    s.res_safes = s.res_safes.push(t.id).value
                 } else if (
                     kind == ExpressionKind.Integer ||
                         kind == ExpressionKind.NegativeInteger
                 ) {
-                    s.stack = s.stack.pop()[0]
+                    s.stack = s.stack.pop().value
                     const info = scalarInfo({
                         types: program.types,
                         type_id,
@@ -216,13 +216,13 @@ export default function (in: Input): Output {
                                 node: c.id,
                                 first: 0,
                                 count: 0
-                            })[0]
+                            }).value
                         }
-                        s.res_vals = s.res_vals.push(vid)[0]
-                        s.res_safes = s.res_safes.push(t.id)[0]
+                        s.res_vals = s.res_vals.push(vid).value
+                        s.res_safes = s.res_safes.push(t.id).value
                     }
                 } else if (kind == ExpressionKind.EnumValue) {
-                    s.stack = s.stack.pop()[0]
+                    s.stack = s.stack.pop().value
                     const info = scalarInfo({
                         types: program.types,
                         type_id,
@@ -262,12 +262,12 @@ export default function (in: Input): Output {
                             node: c.id,
                             first: 0,
                             count: 0
-                        })[0]
+                        }).value
                     }
-                    s.res_vals = s.res_vals.push(vid)[0]
-                    s.res_safes = s.res_safes.push(t.id)[0]
+                    s.res_vals = s.res_vals.push(vid).value
+                    s.res_safes = s.res_safes.push(t.id).value
                 } else if (kind == ExpressionKind.Reference) {
-                    s.stack = s.stack.pop()[0]
+                    s.stack = s.stack.pop().value
                     const val = s.st.env[lhs]
 
                     if (val == unset_binding) {
@@ -294,8 +294,8 @@ export default function (in: Input): Output {
                             ...s.st,
                             builder: t.builder
                         }
-                        s.res_vals = s.res_vals.push(val)[0]
-                        s.res_safes = s.res_safes.push(t.id)[0]
+                        s.res_vals = s.res_vals.push(val).value
+                        s.res_safes = s.res_safes.push(t.id).value
                     }
                 } else if (
                     kind == ExpressionKind.Field || kind == ExpressionKind.TupleField
@@ -313,7 +313,7 @@ export default function (in: Input): Output {
                         safe_b: 0,
                         items: empty_u32,
                         saved_env: empty_u32
-                    })[0]
+                    }).value
                 } else if (kind == ExpressionKind.Unary) {
                     s.stack[top] = {
                         ...f,
@@ -328,7 +328,7 @@ export default function (in: Input): Output {
                         safe_b: 0,
                         items: empty_u32,
                         saved_env: empty_u32
-                    })[0]
+                    }).value
                 } else if (kind == ExpressionKind.Binary) {
                     const first: u64 = lhs
 
@@ -345,7 +345,7 @@ export default function (in: Input): Output {
                         safe_b: 0,
                         items: empty_u32,
                         saved_env: empty_u32
-                    })[0]
+                    }).value
                 } else if (kind == ExpressionKind.Conditional) {
                     s.stack[top] = {
                         ...f,
@@ -360,7 +360,7 @@ export default function (in: Input): Output {
                         safe_b: 0,
                         items: empty_u32,
                         saved_env: empty_u32
-                    })[0]
+                    }).value
                 } else if (
                     kind == ExpressionKind.Object || kind == ExpressionKind.Tuple
                 ) {
@@ -383,7 +383,7 @@ export default function (in: Input): Output {
                     }, {
                         while: p => p.i < count,
                         next: p => {
-                            p.arr = p.arr.push(0)[0]
+                            p.arr = p.arr.push(0).value
                             p.i += 1
                         },
                         return: p => p.arr
@@ -394,8 +394,8 @@ export default function (in: Input): Output {
                         builder: t.builder
                     }
 
-                    if (count == 0) {
-                        s.stack = s.stack.pop()[0]
+                    if (count.isZero) {
+                        s.stack = s.stack.pop().value
                         const vid = integers.narrow(s.st.values.length)
 
                         s.st = {
@@ -405,10 +405,10 @@ export default function (in: Input): Output {
                                 node: 0,
                                 first: integers.narrow(s.st.children.length),
                                 count: 0
-                            })[0]
+                            }).value
                         }
-                        s.res_vals = s.res_vals.push(vid)[0]
-                        s.res_safes = s.res_safes.push(t.id)[0]
+                        s.res_vals = s.res_vals.push(vid).value
+                        s.res_safes = s.res_safes.push(t.id).value
                     } else {
                         const first: u64 = lhs
                         const is_obj = kind == ExpressionKind.Object
@@ -432,7 +432,7 @@ export default function (in: Input): Output {
                             safe_b: 0,
                             items: empty_u32,
                             saved_env: empty_u32
-                        })[0]
+                        }).value
                     }
                 } else if (kind == ExpressionKind.Scope) {
                     const first: u64 = lhs
@@ -455,7 +455,7 @@ export default function (in: Input): Output {
                     }, {
                         while: p => p.i < s.st.env.length,
                         next: p => {
-                            p.arr = p.arr.push(s.st.env[p.i])[0]
+                            p.arr = p.arr.push(s.st.env[p.i]).value
                             p.i += 1
                         },
                         return: p => p.arr
@@ -466,7 +466,7 @@ export default function (in: Input): Output {
                         builder: t.builder
                     }
 
-                    if (count == 0) {
+                    if (count.isZero) {
                         s.stack[top] = {
                             ...f,
                             stage: 1,
@@ -482,7 +482,7 @@ export default function (in: Input): Output {
                             safe_b: 0,
                             items: empty_u32,
                             saved_env: empty_u32
-                        })[0]
+                        }).value
                     } else {
                         s.stack[top] = {
                             ...f,
@@ -499,7 +499,7 @@ export default function (in: Input): Output {
                             safe_b: 0,
                             items: empty_u32,
                             saved_env: empty_u32
-                        })[0]
+                        }).value
                     }
                 } else if (kind == ExpressionKind.Match) {
                     const first: u64 = lhs
@@ -538,7 +538,7 @@ export default function (in: Input): Output {
                             safe_b: 0,
                             items: empty_u32,
                             saved_env: empty_u32
-                        })[0]
+                        }).value
                     } else {
                         s.stack[top] = {
                             ...f,
@@ -554,7 +554,7 @@ export default function (in: Input): Output {
                             safe_b: 0,
                             items: empty_u32,
                             saved_env: empty_u32
-                        })[0]
+                        }).value
                     }
                 } else {
                     s.st = {
@@ -567,13 +567,13 @@ export default function (in: Input): Output {
                 const c_val = s.res_vals[s.res_vals.length - 1]
                 const c_safe = s.res_safes[s.res_safes.length - 1]
 
-                s.res_vals = s.res_vals.pop()[0]
-                s.res_safes = s.res_safes.pop()[0]
+                s.res_vals = s.res_vals.pop().value
+                s.res_safes = s.res_safes.pop().value
 
                 if (
                     kind == ExpressionKind.Field || kind == ExpressionKind.TupleField
                 ) {
-                    s.stack = s.stack.pop()[0]
+                    s.stack = s.stack.pop().value
                     const tv = s.st.values[c_val]
 
                     if (tv.kind != ValueKind.Aggregate) {
@@ -587,11 +587,11 @@ export default function (in: Input): Output {
                         const rhs_u64: u64 = rhs
                         const field_val = s.st.children[tv_first + rhs_u64]
 
-                        s.res_vals = s.res_vals.push(field_val)[0]
-                        s.res_safes = s.res_safes.push(c_safe)[0]
+                        s.res_vals = s.res_vals.push(field_val).value
+                        s.res_safes = s.res_safes.push(c_safe).value
                     }
                 } else if (kind == ExpressionKind.Unary) {
-                    s.stack = s.stack.pop()[0]
+                    s.stack = s.stack.pop().value
                     const res = lowerUnary({
                         state: s.st,
                         types: program.types,
@@ -604,8 +604,8 @@ export default function (in: Input): Output {
                     })
 
                     s.st = res.state
-                    s.res_vals = s.res_vals.push(res.value)[0]
-                    s.res_safes = s.res_safes.push(res.safe)[0]
+                    s.res_vals = s.res_vals.push(res.value).value
+                    s.res_safes = s.res_safes.push(res.safe).value
                 } else if (kind == ExpressionKind.Binary) {
                     const first: u64 = lhs
 
@@ -625,9 +625,9 @@ export default function (in: Input): Output {
                             safe_b: 0,
                             items: empty_u32,
                             saved_env: empty_u32
-                        })[0]
+                        }).value
                     } else {
-                        s.stack = s.stack.pop()[0]
+                        s.stack = s.stack.pop().value
                         const left_expr = program.expressions.extra[first]
                         const res = lowerBinary({
                             types: program.types,
@@ -643,8 +643,8 @@ export default function (in: Input): Output {
                         })
 
                         s.st = res.state
-                        s.res_vals = s.res_vals.push(res.value)[0]
-                        s.res_safes = s.res_safes.push(res.safe)[0]
+                        s.res_vals = s.res_vals.push(res.value).value
+                        s.res_safes = s.res_safes.push(res.safe).value
                     }
                 } else if (kind == ExpressionKind.Conditional) {
                     const first: u64 = lhs
@@ -665,7 +665,7 @@ export default function (in: Input): Output {
                             safe_b: 0,
                             items: empty_u32,
                             saved_env: empty_u32
-                        })[0]
+                        }).value
                     } else if (f.stage == 2) {
                         s.stack[top] = {
                             ...f,
@@ -682,9 +682,9 @@ export default function (in: Input): Output {
                             safe_b: 0,
                             items: empty_u32,
                             saved_env: empty_u32
-                        })[0]
+                        }).value
                     } else {
-                        s.stack = s.stack.pop()[0]
+                        s.stack = s.stack.pop().value
                         const cv = s.st.values[f.val_a]
                         const mv = muxValues({
                             state: s.st,
@@ -712,8 +712,8 @@ export default function (in: Input): Output {
                             ...mv.state,
                             builder: total.builder
                         }
-                        s.res_vals = s.res_vals.push(mv.value)[0]
-                        s.res_safes = s.res_safes.push(total.id)[0]
+                        s.res_vals = s.res_vals.push(mv.value).value
+                        s.res_safes = s.res_safes.push(total.id).value
                     }
                 } else if (
                     kind == ExpressionKind.Object || kind == ExpressionKind.Tuple
@@ -743,7 +743,7 @@ export default function (in: Input): Output {
                             p.arr =
                                 p.arr.push(
                                     p.i == target_slot ? c_val : f.items[p.i]
-                                )[0]
+                                ).value
                             p.i += 1
                         },
                         return: p => p.arr
@@ -778,9 +778,9 @@ export default function (in: Input): Output {
                             safe_b: 0,
                             items: empty_u32,
                             saved_env: empty_u32
-                        })[0]
+                        }).value
                     } else {
-                        s.stack = s.stack.pop()[0]
+                        s.stack = s.stack.pop().value
                         const c_first = integers.narrow(s.st.children.length)
                         const children = loop({
                             i: 0,
@@ -788,7 +788,7 @@ export default function (in: Input): Output {
                         }, {
                             while: p => p.i < next_items.length,
                             next: p => {
-                                p.arr = p.arr.push(next_items[p.i])[0]
+                                p.arr = p.arr.push(next_items[p.i]).value
                                 p.i += 1
                             },
                             return: p => p.arr
@@ -803,10 +803,10 @@ export default function (in: Input): Output {
                                 node: 0,
                                 first: c_first,
                                 count: integers.narrow(next_items.length)
-                            })[0]
+                            }).value
                         }
-                        s.res_vals = s.res_vals.push(vid)[0]
-                        s.res_safes = s.res_safes.push(comb.id)[0]
+                        s.res_vals = s.res_vals.push(vid).value
+                        s.res_safes = s.res_safes.push(comb.id).value
                     }
                 } else if (kind == ExpressionKind.Scope) {
                     const first: u64 = lhs
@@ -831,7 +831,7 @@ export default function (in: Input): Output {
                             next: p => {
                                 const hit = sym != none_id && p.i == sym
 
-                                p.arr = p.arr.push(hit ? c_val : s.st.env[p.i])[0]
+                                p.arr = p.arr.push(hit ? c_val : s.st.env[p.i]).value
                                 p.i += 1
                             },
                             return: p => p.arr
@@ -864,16 +864,16 @@ export default function (in: Input): Output {
                             safe_b: 0,
                             items: empty_u32,
                             saved_env: empty_u32
-                        })[0]
+                        }).value
                     } else {
-                        s.stack = s.stack.pop()[0]
+                        s.stack = s.stack.pop().value
                         s.st = {
                             ...s.st,
                             builder: comb.builder,
                             env: f.saved_env
                         }
-                        s.res_vals = s.res_vals.push(c_val)[0]
-                        s.res_safes = s.res_safes.push(comb.id)[0]
+                        s.res_vals = s.res_vals.push(c_val).value
+                        s.res_safes = s.res_safes.push(comb.id).value
                     }
                 } else if (kind == ExpressionKind.Match) {
                     const first: u64 = lhs
@@ -898,10 +898,10 @@ export default function (in: Input): Output {
                             safe_b: 0,
                             items: empty_u32,
                             saved_env: empty_u32
-                        })[0]
+                        }).value
                     } else if (f.stage == 2) {
-                        if (count == 0) {
-                            s.stack = s.stack.pop()[0]
+                        if (count.isZero) {
+                            s.stack = s.stack.pop().value
                             const total = binary({
                                 builder: s.st.builder,
                                 op: Operator.logical_and,
@@ -914,8 +914,8 @@ export default function (in: Input): Output {
                                 ...s.st,
                                 builder: total.builder
                             }
-                            s.res_vals = s.res_vals.push(c_val)[0]
-                            s.res_safes = s.res_safes.push(total.id)[0]
+                            s.res_vals = s.res_vals.push(c_val).value
+                            s.res_safes = s.res_safes.push(total.id).value
                         } else {
                             const arm_idx = count - 1
                             const cond_expr =
@@ -936,12 +936,12 @@ export default function (in: Input): Output {
                                 safe_b: 0,
                                 items: empty_u32,
                                 saved_env: empty_u32
-                            })[0]
+                            }).value
                         }
                     } else {
                         const stage_u64: u64 = f.stage
                         const rel = stage_u64 - 3
-                        const is_cond = rel % 2 == 0
+                        const is_cond = rel.isEven
                         const step = rel / 2
                         const arm_idx = count - 1 - step
 
@@ -980,7 +980,7 @@ export default function (in: Input): Output {
                                 safe_b: 0,
                                 items: empty_u32,
                                 saved_env: empty_u32
-                            })[0]
+                            }).value
                         } else {
                             const cond_n = f.items[0]
                             const cond_s = f.items[1]
@@ -1011,8 +1011,8 @@ export default function (in: Input): Output {
                                 builder: cs.builder
                             }
 
-                            if (arm_idx == 0) {
-                                s.stack = s.stack.pop()[0]
+                            if (arm_idx.isZero) {
+                                s.stack = s.stack.pop().value
                                 const total = binary({
                                     builder: s.st.builder,
                                     op: Operator.logical_and,
@@ -1025,8 +1025,8 @@ export default function (in: Input): Output {
                                     ...s.st,
                                     builder: total.builder
                                 }
-                                s.res_vals = s.res_vals.push(mv.value)[0]
-                                s.res_safes = s.res_safes.push(total.id)[0]
+                                s.res_vals = s.res_vals.push(mv.value).value
+                                s.res_safes = s.res_safes.push(total.id).value
                             } else {
                                 const next_cond =
                                     program.expressions.extra[first + 2 + arm_idx - 1]
@@ -1046,7 +1046,7 @@ export default function (in: Input): Output {
                                     safe_b: 0,
                                     items: empty_u32,
                                     saved_env: empty_u32
-                                })[0]
+                                }).value
                             }
                         }
                     }
@@ -1056,7 +1056,7 @@ export default function (in: Input): Output {
         return: s => s
     })
 
-    if (!walk.st.valid || walk.res_vals.length == 0) {
+    if (!walk.st.valid || walk.res_vals.isEmpty) {
         return {
             state: walk.st,
             value: 0,

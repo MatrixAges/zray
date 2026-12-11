@@ -16,10 +16,10 @@ export default function (in: Input): Output {
     const first_child = in.first[current.row]
     const next_sibling = in.next[current.row]
 
-    const remaining = in.stack.pop()[0]
+    const remaining = in.stack.pop().value
 
     const with_sibling = match {
-        next_sibling == 0 => remaining,
+        next_sibling.isZero => remaining,
         _ => remaining.push({
             ...current,
             row: next_sibling - 1,
@@ -30,17 +30,17 @@ export default function (in: Input): Output {
                     row: current.row
                 })
             }
-        })[0]
+        }).value
     }
 
     const stack = match {
-        first_child == 0 => with_sibling,
+        first_child.isZero => with_sibling,
         _ => with_sibling.push({
             row: first_child - 1,
             level: current.level + 1,
             parallel: name == "Parallel",
             previous: name == "Loop" ? current.previous : null
-        })[0]
+        }).value
     }
 
     const edits = attributes({

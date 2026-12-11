@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import memory from "memory"
 
 import type { State as Input, Source as Output } from "./model"
@@ -10,11 +9,13 @@ export default function (in: Input): Output {
     return {
         ...input.pick("roots", "root", "windows"),
         references: input.references,
-        path: memory.readTextColumn(sources.paths, index, false) ?? "",
+        path: memory.readTextColumn(sources.paths, index, false).orEmpty,
         source:
-            bytes.fromText(
-                memory.readTextColumn(sources.contents, index, false) ?? ""
-            ),
+            memory.readTextColumn(
+                sources.contents,
+                index,
+                false
+            ).orEmpty.bytes,
         templates: {
             ...templates,
             source: index

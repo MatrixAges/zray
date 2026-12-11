@@ -3,13 +3,24 @@ import selectModules from "./select_modules"
 import type { Output as Schedule } from "../model"
 import type { Dependencies, Input as Request, Output, Setup } from "./model"
 
-export type Input = [Request, Setup, Schedule, Dependencies]
+export type Input = [
+    Request,
+    Setup,
+    Schedule,
+    Dependencies
+]
 
 export default function (in: Input): Output {
-    const [request, setup, schedule, dependencies] = in
+    const [
+        request,
+        setup,
+        schedule,
+        dependencies
+    ] = in
+
     const { cycle } = schedule
 
-    if (cycle != null) {
+    if (cycle.isNotNull) {
         return {
             cycle: {
                 owner: cycle.owner,

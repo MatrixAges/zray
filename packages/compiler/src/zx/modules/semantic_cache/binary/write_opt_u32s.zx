@@ -14,10 +14,10 @@ export default function (in: Input): Output {
     const zero: u8 = 0
     const one: u8 = 1
     const empty_u32: u32 = integer.narrow(0)
-    const flags: u8[] = in.values.map(item => (item == null ? zero : one))[0]
-    const vals: u32[] = in.values.map(item => item ?? empty_u32)[0]
+    const flags: u8[] = in.values.map(item => (item.isNull ? zero : one)).value
+    const vals: u32[] = in.values.map(item => item ?? empty_u32).value
 
-    const cols = in.into.cols.push(flags)[0].push(bytes.encodeU32sLe(vals))[0]
+    const cols = in.into.cols.push(flags).value.push(bytes.encodeU32sLe(vals)).value
 
     return {
         meta: in.into.meta,

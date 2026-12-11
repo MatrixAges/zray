@@ -23,7 +23,7 @@ export default function (in: Input): Output {
         while: state => state.valid && state.row < constants.count,
         next: state => {
             const id = match {
-                in.override != null => in.override[state.row],
+                in.override.isNotNull => in.override[state.row],
                 _ => readU32({
                     ...constants,
                     row: state.row

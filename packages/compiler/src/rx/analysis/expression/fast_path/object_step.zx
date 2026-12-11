@@ -74,13 +74,13 @@ export default function (in: Input): Output {
             name: atom.nodes[atom.root].span,
             value: atom.root,
             spread: true
-        })[0]
+        }).value
 
-        const frames = state.frames.pop()[0].push({
+        const frames = state.frames.pop().value.push({
             ...top,
             count: top.count + 1,
             max_depth: next_max
-        })[0]
+        }).value
 
         return advanceContainer({
             src,
@@ -91,7 +91,7 @@ export default function (in: Input): Output {
                 frames,
                 nodes: atom.nodes,
                 fields,
-                scratch: state.scratch.push(row)[0]
+                scratch: state.scratch.push(row).value
             }
         })
     }
@@ -139,12 +139,12 @@ export default function (in: Input): Output {
     if (src[val_start] == 123 || src[val_start] == 91) {
         const top = state.frames[top_idx]
 
-        const frames = state.frames.pop()[0].push({
+        const frames = state.frames.pop().value.push({
             ...top,
             has_pending: true,
             pending_start: state.pos,
             pending_end: key_end
-        })[0]
+        }).value
 
         return openChild({
             src,
@@ -182,13 +182,13 @@ export default function (in: Input): Output {
         },
         value: expr.root,
         spread: false
-    })[0]
+    }).value
 
-    const frames = state.frames.pop()[0].push({
+    const frames = state.frames.pop().value.push({
         ...top,
         count: top.count + 1,
         max_depth: next_max
-    })[0]
+    }).value
 
     return advanceContainer({
         src,
@@ -199,7 +199,7 @@ export default function (in: Input): Output {
             frames,
             nodes: expr.nodes,
             fields,
-            scratch: state.scratch.push(row)[0]
+            scratch: state.scratch.push(row).value
         }
     })
 }

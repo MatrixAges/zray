@@ -13,12 +13,12 @@ export default function (in: Input): Output {
     const index = in.control.index
 
     const token = match {
-        stream == 0 => in.prepared.lexical.lexed.tokens[index],
+        stream.isZero => in.prepared.lexical.lexed.tokens[index],
         _ => in.prepared.lexical.interpolations[stream - 1].lexed.tokens[index]
     }
 
     const template = match {
-        stream == 0 => in.prepared.lexical.token_templates[index],
+        stream.isZero => in.prepared.lexical.token_templates[index],
         _ => in.prepared.lexical.interpolations[stream - 1].token_templates[index]
     }
 

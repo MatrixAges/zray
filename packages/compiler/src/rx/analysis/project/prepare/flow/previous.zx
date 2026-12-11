@@ -10,7 +10,7 @@ export type Output = Previous?
 export default function (in: Input): Output {
     const [plan, previous_end] = in
 
-    if (previous_end == 0) {
+    if (previous_end.isZero) {
         return null
     }
 
@@ -27,7 +27,7 @@ export default function (in: Input): Output {
     if (kind == Kind.Task) {
         const task = plan.tasks[item]
 
-        if (task.output != null) {
+        if (task.output.isNotNull) {
             return {
                 task: task.node
             }

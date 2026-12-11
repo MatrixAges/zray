@@ -139,7 +139,7 @@ export default function (in: Input): Output {
                 cur.pairs = cur.pairs.push({
                     old_id: old_fn,
                     new_id: new_fn
-                })[0]
+                }).value
             }
 
             cur.row += 1
@@ -161,8 +161,8 @@ export default function (in: Input): Output {
     const new_port_fn = new_side.port.function
 
     const can_pair_port = (
-        - old_port_fn != null
-        - and new_port_fn != null
+        - old_port_fn.isNotNull
+        - and new_port_fn.isNotNull
     )
 
     if (can_pair_port && old_port_fn < func_map_len) {
@@ -171,7 +171,7 @@ export default function (in: Input): Output {
             func_pairs: after_members.func_pairs.push({
                 old_id: old_port_fn,
                 new_id: new_port_fn
-            })[0]
+            }).value
         }
     }
 

@@ -40,7 +40,7 @@ export default function (in: Input): Output {
 
         return {
             ...next,
-            frames: next.frames.push(right)[0]
+            frames: next.frames.push(right).value
         }
     }
 
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
         id: in.result
     })
 
-    if (left == null || right == null) {
+    if (left.isNull || right.isNull) {
         return fail({
             state: in,
             code: "type_mismatch",
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
         right
     })
 
-    if (combined == null) {
+    if (combined.isNull) {
         return fail({
             state: in,
             code: "type_mismatch",

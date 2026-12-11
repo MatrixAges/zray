@@ -12,7 +12,7 @@ export type Output = u64
 export default function (in: Input): Output {
     const { origins, row } = in
 
-    const base = row == 0 ? 0 : origins.ends[row - 1]
+    const base = row.isZero ? 0 : origins.ends[row - 1]
 
     return base + memory.readColumnIndex(origins.locations, row)
 }

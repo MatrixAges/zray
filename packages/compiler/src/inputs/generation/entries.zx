@@ -24,13 +24,13 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.count,
         next: state => {
-            const path = (memory.readTextColumn(in.paths, state.index, false) ?? "")
-            const name = (memory.readTextColumn(in.names, state.index, false) ?? "")
+            const path = (memory.readTextColumn(in.paths, state.index, false).orEmpty)
+            const name = (memory.readTextColumn(in.names, state.index, false).orEmpty)
 
             state.rows = state.rows.push({
                 path,
                 name
-            })[0]
+            }).value
             state.index += 1
         },
         return: state => state.rows

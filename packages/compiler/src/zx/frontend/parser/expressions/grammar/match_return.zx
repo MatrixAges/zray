@@ -37,7 +37,7 @@ export default function (in: Input): Output {
             kind: FrameKind.MatchCondition,
             first: result + 1,
             maximum
-        })[0]
+        }).value
 
         return consume({
             state: {
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
                 kind: FrameKind.MatchRangeEnd,
                 second: result,
                 maximum
-            })[0]
+            }).value
 
             const control: ExprControl = {
                 ...in.state.control,
@@ -101,7 +101,7 @@ export default function (in: Input): Output {
             kind: FrameKind.MatchResult,
             second: result,
             maximum
-        })[0]
+        }).value
 
         const control: ExprControl = {
             ...in.state.control,
@@ -142,8 +142,8 @@ export default function (in: Input): Output {
             result
         }
 
-        const arms = in.state.tree.arms.push(arm)[0]
-        const scratch = in.state.control.scratch.push(row)[0]
+        const arms = in.state.tree.arms.push(arm).value
+        const scratch = in.state.control.scratch.push(row).value
 
         const tree = {
             nodes: in.state.tree.nodes,
@@ -200,7 +200,7 @@ export default function (in: Input): Output {
             kind: FrameKind.MatchCondition,
             count,
             maximum
-        })[0]
+        }).value
 
         return consume({
             state: {
@@ -215,7 +215,7 @@ export default function (in: Input): Output {
     }
 
     if (in.state.control.token.symbol == Symbol.Comma) {
-        const frames = in.state.frames.push(in.frame)[0]
+        const frames = in.state.frames.push(in.frame).value
 
         return consume({
             state: {

@@ -3,7 +3,7 @@
 
     <Args in={Program.Preparation} out={Program.Prepared} />
 
-    <If on={$in.type_only || $in.stores != 0}>
+    <If on={$in.type_only || $in.stores.isNotZero}>
         <If on={$in.proof}>
             <Return
                 value={{
@@ -36,7 +36,7 @@
         }}
     />
 
-    <If on={$ctx.root.diagnostic != null}>
+    <If on={$ctx.root.diagnostic.isNotNull}>
         <Return
             value={{
                 diagnostic: {

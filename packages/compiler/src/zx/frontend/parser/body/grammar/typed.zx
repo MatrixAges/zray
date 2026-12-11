@@ -29,7 +29,7 @@ export default function (in: Input): Output {
     const index = types.control.index
 
     const root_index = match {
-        in.expression.control.stream == 0 => index,
+        in.expression.control.stream.isZero => index,
         _ => in.expression.control.root_index
     }
 
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
             _ => in.expression.control.token.span.end
         }
 
-    const failed = types.control.diagnostic.message != ""
+    const failed = types.control.diagnostic.message.isNotEmpty
     const done = typeDone(types.control.phase)
     const annotation = types.control.result + 1
 

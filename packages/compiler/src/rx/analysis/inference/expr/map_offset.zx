@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import attrOffset from "@/rx/syntax/attribute_position/offset"
 
 import type { ParsedAttr } from "./model"
@@ -13,13 +11,13 @@ export default function (in: Input): Output {
 
     const raw = attr.raw_value
 
-    if (raw == null) {
+    if (raw.isNull) {
         return attr.value_offset
     }
 
     const res = attrOffset({
-        raw: bytes.fromText(raw),
-        decoded: bytes.fromText(attr.decoded_value),
+        raw: raw.bytes,
+        decoded: attr.decoded_value.bytes,
         offset,
         end_bias,
         expression: attr.is_expression,

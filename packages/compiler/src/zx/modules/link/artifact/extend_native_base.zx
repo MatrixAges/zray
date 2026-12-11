@@ -10,7 +10,7 @@ export type Output = Modules
 export default function (in: Input): Output {
     const added = in.added
 
-    if (added == null || added.length == 0) {
+    if (added.isNull || added.isEmpty) {
         return in.base
     }
 
@@ -27,12 +27,12 @@ export default function (in: Input): Output {
         next: state => {
             const row = added[state.index]
 
-            state.identities = state.identities.push(row.identity)[0]
-            state.import_names = state.import_names.push(row.import_name)[0]
-            state.specifiers = state.specifiers.push(row.specifier)[0]
-            state.type_ids = state.type_ids.push(row.ids)[0]
-            state.type_names = state.type_names.push(row.names)[0]
-            state.type_namespaces = state.type_namespaces.push(row.namespace)[0]
+            state.identities = state.identities.push(row.identity).value
+            state.import_names = state.import_names.push(row.import_name).value
+            state.specifiers = state.specifiers.push(row.specifier).value
+            state.type_ids = state.type_ids.push(row.ids).value
+            state.type_names = state.type_names.push(row.names).value
+            state.type_namespaces = state.type_namespaces.push(row.namespace).value
             state.index += 1
         },
         return: state => ({

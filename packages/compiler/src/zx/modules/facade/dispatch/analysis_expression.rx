@@ -10,7 +10,7 @@
 
     <Switch on={$in.op}>
         <Case value={Facade.Operation.ExpressionAnalysis}>
-            <If on={$in.expression_analysis != null}>
+            <If on={$in.expression_analysis.isNotNull}>
                 <Call
                     module="@/zx/analysis/expression_program/compile.rx"
                     in={$in.expression_analysis}
@@ -25,7 +25,7 @@
         </Case>
 
         <Case value={Facade.Operation.NativeModules}>
-            <If on={$in.native_modules != null}>
+            <If on={$in.native_modules.isNotNull}>
                 <Call
                     module="@/zx/ir/canonical/native_modules_check.rx"
                     in={$in.native_modules}
@@ -40,7 +40,7 @@
         </Case>
 
         <Case value={Facade.Operation.NativeContextCopy}>
-            <If on={$in.native_context_copy != null}>
+            <If on={$in.native_context_copy.isNotNull}>
                 <Call fn="../../native_context/copy" in={$in.native_context_copy} />
 
                 <Return
@@ -52,7 +52,7 @@
         </Case>
 
         <Case value={Facade.Operation.NativeSyntax}>
-            <If on={$in.native_syntax != null}>
+            <If on={$in.native_syntax.isNotNull}>
                 <Call module="../../native/syntax.rx" in={$in.native_syntax} />
 
                 <Return

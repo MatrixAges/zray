@@ -16,14 +16,14 @@ export default function (in: Input): Output {
     }, {
         while: s => s.idx < in.root_decl_names.length,
         next: s => {
-            s.decls = s.decls.add(in.root_decl_names[s.idx])[0]
+            s.decls = s.decls.add(in.root_decl_names[s.idx]).value
             s.idx += 1
         },
         return: s => s.decls
     })
 
     const empty_chunks: u8[][] = []
-    const newline_sep = bytes.fromText("\n\n")
+    const newline_sep = "\n\n".bytes
 
     const chunks = loop({
         idx: 0,
@@ -33,9 +33,9 @@ export default function (in: Input): Output {
         next: s => {
             if (!in.exported[s.idx] || keep_decls.has(in.names[s.idx])) {
                 const with_src =
-                    s.chunks.push(bytes.fromText(in.sources[s.idx]))[0]
+                    s.chunks.push(in.sources[s.idx].bytes).value
 
-                s.chunks = with_src.push(newline_sep)[0]
+                s.chunks = with_src.push(newline_sep).value
             }
 
             s.idx += 1

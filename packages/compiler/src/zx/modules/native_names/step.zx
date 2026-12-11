@@ -53,15 +53,15 @@ export default function (in: Input): Output {
             return {
                 ...in,
                 work: {
-                    nodes: in.work.nodes.pop()[0].push(target.value.index)[0],
+                    nodes: in.work.nodes.pop().value.push(target.value.index).value,
                     enumerations:
-                        in.work.enumerations.pop()[0].push(
+                        in.work.enumerations.pop().value.push(
                             target.value.enumeration
-                        )[0],
+                        ).value,
                     aliases:
-                        in.work.aliases.pop()[0].push(
-                            alias != null ? alias : selected.name.text
-                        )[0]
+                        in.work.aliases.pop().value.push(
+                            alias.isNotNull ? alias : selected.name.text
+                        ).value
                 }
             }
         }
@@ -87,11 +87,11 @@ export default function (in: Input): Output {
 
     const state = {
         ...in,
-        names: in.names.push(alias)[0],
+        names: in.names.push(alias).value,
         work: {
-            nodes: in.work.nodes.pop()[0],
-            enumerations: in.work.enumerations.pop()[0],
-            aliases: in.work.aliases.pop()[0]
+            nodes: in.work.nodes.pop().value,
+            enumerations: in.work.enumerations.pop().value,
+            aliases: in.work.aliases.pop().value
         }
     }
 
@@ -123,9 +123,9 @@ export default function (in: Input): Output {
                         reference: ref
                     })
 
-                    s.nodes = s.nodes.push(got.value.index)[0]
+                    s.nodes = s.nodes.push(got.value.index).value
                     s.enumerations =
-                        s.enumerations.push(got.value.enumeration)[0]
+                        s.enumerations.push(got.value.enumeration).value
                     s.pos = got.next
                     s.idx += 1
                 }
@@ -135,16 +135,16 @@ export default function (in: Input): Output {
                 work: state.work,
                 rem: collected.nodes.length
             }, {
-                while: s => s.rem > 0,
+                while: s => s.rem.isPositive,
                 next: s => {
                     s.rem -= 1
                     s.work = {
-                        nodes: s.work.nodes.push(collected.nodes[s.rem])[0],
+                        nodes: s.work.nodes.push(collected.nodes[s.rem]).value,
                         enumerations:
                             s.work.enumerations.push(
                                 collected.enumerations[s.rem]
-                            )[0],
-                        aliases: s.work.aliases.push(null)[0]
+                            ).value,
+                        aliases: s.work.aliases.push(null).value
                     }
                 },
                 return: s => s.work
@@ -168,12 +168,12 @@ export default function (in: Input): Output {
         return {
             ...state,
             work: {
-                nodes: state.work.nodes.push(arg.index)[0],
+                nodes: state.work.nodes.push(arg.index).value,
                 enumerations:
                     state.work.enumerations.push(
                         arg.enumeration
-                    )[0],
-                aliases: state.work.aliases.push(null)[0]
+                    ).value,
+                aliases: state.work.aliases.push(null).value
             }
         }
     }

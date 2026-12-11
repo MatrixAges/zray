@@ -24,9 +24,9 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < in.count,
         next: state => {
-            const name = (memory.readTextColumn(in.names, state.row, false) ?? "")
+            const name = (memory.readTextColumn(in.names, state.row, false).orEmpty)
 
-            state.names = state.names.push(name)[0]
+            state.names = state.names.push(name).value
             state.row += 1
         },
         return: state => state.names

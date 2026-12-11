@@ -15,10 +15,10 @@ export type Input = string
 export type Output = u64?
 
 export default function (in: Input): Output {
-    const name = bytes.fromText(in)
+    const name = in.bytes
     const dot = bytes.lastIndexOfScalar(name, ascii_dot) ?? name.length
 
-    if (dot == 0 || dot >= name.length) {
+    if (dot.isZero || dot >= name.length) {
         return null
     }
 

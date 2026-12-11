@@ -36,7 +36,7 @@ export default function (in: Input): Output {
         index,
         depth: in.frame.b + 1
     }, {
-        while: current => current.index != 0,
+        while: current => current.index.isNotZero,
         next: current => {
             current.index -= 1
 
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
                 }
             })
 
-            if (truth != null) {
+            if (truth.isNotNull) {
                 current.state = schedule({
                     state: current.state,
                     frame: {
@@ -82,7 +82,7 @@ export default function (in: Input): Output {
 
             const value = control.case_values[position]
 
-            if (value != null) {
+            if (value.isNotNull) {
                 current.state = schedule({
                     state: current.state,
                     frame: {

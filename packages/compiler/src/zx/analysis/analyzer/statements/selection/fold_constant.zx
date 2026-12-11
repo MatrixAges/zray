@@ -51,7 +51,7 @@ export default function (in: Input): Output {
 
     const closed = closure(request)
 
-    if (closed.message != "") {
+    if (closed.message.isNotEmpty) {
         return {
             state: in.state,
             value: in.value,
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
         cursor: walked
     })
 
-    if (published.diagnostic.message != "" || published.value == null) {
+    if (published.diagnostic.message.isNotEmpty || published.value.isNull) {
         return {
             state: in.state,
             value: in.value,

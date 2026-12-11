@@ -24,7 +24,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.row < in.column.count,
         next: s => {
-            const source = memory.readTextColumn(in.column, s.row, false) ?? ""
+            const source = memory.readTextColumn(in.column, s.row, false).orEmpty
             const next = scanOne({
                 source,
                 name_to_group: in.name_to_group,

@@ -1,11 +1,9 @@
-import bytes from "std:bytes"
-
 import pathIndex from "@/backends/zig/path_index"
 
 import type { RawSource as Input, Source as Output } from "./model"
 
 export default function (in: Input): Output {
-    const keys = in.names.map(name => bytes.fromText(name))[0]
+    const keys = in.names.map(name => name.bytes).value
 
     return {
         ...in,

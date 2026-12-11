@@ -35,19 +35,19 @@ export default function (in: Input): Output {
         },
         head: frame.head,
         count: frame.count
-    })[0]
+    }).value
 
     const events = graph.events.push({
         kind: EventKind.TemplateClose,
         offset: in.offset,
         reference
-    })[0]
+    }).value
 
     return {
         templates,
         parts: graph.parts,
         events: events,
-        frames: graph.frames.pop()[0],
+        frames: graph.frames.pop().value,
         interpolations: graph.interpolations,
         token_templates: graph.token_templates
     }

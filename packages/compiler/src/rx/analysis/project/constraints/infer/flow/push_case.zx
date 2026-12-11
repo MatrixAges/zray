@@ -35,16 +35,16 @@ export default function (in: Input): Output {
     }
 
     const next_truths = match {
-        coverage != null => flow.case_truths.with(global_row, coverage.truth),
+        coverage.isNotNull => flow.case_truths.with(global_row, coverage.truth),
         _ => flow.case_truths
     }
 
     const active_truth = next_truths[global_row]
 
-    if (active_truth == null) {
+    if (active_truth.isNull) {
         const label_idx = c.attr
 
-        if (label_idx == null) {
+        if (label_idx.isNull) {
             return {
                 ...flow,
                 case_truths: next_truths,
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
         const label_tree = label_attr.tree
         const subject_tree = subject_attr.tree
 
-        if (label_tree == null || subject_tree == null) {
+        if (label_tree.isNull || subject_tree.isNull) {
             return {
                 ...flow,
                 case_truths: next_truths,
@@ -110,7 +110,7 @@ export default function (in: Input): Output {
 
         return {
             ...flow,
-            nonnull: flow.nonnull.push(fact)[0],
+            nonnull: flow.nonnull.push(fact).value,
             case_truths: next_truths,
             opened: next_opened
         }
@@ -119,7 +119,7 @@ export default function (in: Input): Output {
     const attr = mod.attrs[sel.subject_attr]
     const tree = attr.tree
 
-    if (tree == null || !attr.is_expression) {
+    if (tree.isNull || !attr.is_expression) {
         return {
             ...flow,
             case_truths: next_truths,
@@ -142,7 +142,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.idx < walked.borrowed.length,
         next: s => {
-            s.items = s.items.push(encoding.decodeUtf8(walked.borrowed[s.idx]))[0]
+            s.items = s.items.push(encoding.decodeUtf8(walked.borrowed[s.idx])).value
             s.idx += 1
         },
         return: s => s.items
@@ -154,7 +154,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.idx < walked.rendered.length,
         next: s => {
-            s.items = s.items.push(encoding.decodeUtf8(walked.rendered[s.idx]))[0]
+            s.items = s.items.push(encoding.decodeUtf8(walked.rendered[s.idx])).value
             s.idx += 1
         },
         return: s => s.items

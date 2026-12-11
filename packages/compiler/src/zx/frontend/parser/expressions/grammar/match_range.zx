@@ -43,7 +43,7 @@ export default function (in: Input): Output {
     }
 
     const range_id = in.state.tree.nodes.length
-    const nodes = in.state.tree.nodes.push(range_node)[0]
+    const nodes = in.state.tree.nodes.push(range_node).value
 
     const tree = {
         nodes,
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
         kind: FrameKind.MatchResult,
         second: range_id,
         maximum: in.maximum
-    })[0]
+    }).value
 
     const control: ExprControl = {
         ...in.state.control,

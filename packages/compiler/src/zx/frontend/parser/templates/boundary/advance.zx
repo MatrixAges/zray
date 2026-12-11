@@ -11,7 +11,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     if (
-        in.state.lexer.diagnostic.message != "" ||
+        in.state.lexer.diagnostic.message.isNotEmpty ||
             in.state.lexer.offset < in.state.lexer.skip_until
     ) {
         return in.state
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
     const count = lexer.tokens.length - previous
 
     const template = match {
-        count != 0 &&
+        count.isNotZero &&
             graph.templates.length != previous_templates => graph.templates.length,
         _ => 0
     }

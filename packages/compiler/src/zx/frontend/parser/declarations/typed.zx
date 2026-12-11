@@ -38,7 +38,7 @@ export default function (in: Input): Output {
         _ => in.control.token.span.end
     }
 
-    const failed = types.control.diagnostic.message != ""
+    const failed = types.control.diagnostic.message.isNotEmpty
     const done = typeDone(types.control.phase)
 
     const state = {
@@ -77,7 +77,7 @@ export default function (in: Input): Output {
         return consume({
             state: {
                 ...state,
-                member_types: state.member_types.push(state.types.control.result)[0]
+                member_types: state.member_types.push(state.types.control.result).value
             },
             phase: Phase.Separator
         })

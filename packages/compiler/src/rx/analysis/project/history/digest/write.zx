@@ -15,14 +15,14 @@ export default function (in: Input): Output {
     const { cache, path } = in
 
     const entry = match {
-        cache.capacity == 0 => 0,
+        cache.capacity.isZero => 0,
         _ => locate({
             ...cache.pick("keys", "buckets", "capacity"),
-            key: bytes.fromText(path)
+            key: path.bytes
         }).entry
     }
 
-    if (entry == 0) {
+    if (entry.isZero) {
         return {
             present: false,
             bytes: []

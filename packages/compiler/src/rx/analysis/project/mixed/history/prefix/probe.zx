@@ -23,7 +23,7 @@ export type Output = bool
 export default function (in: Input): Output {
     const { history, index, position, entry, sources } = in
 
-    if (history == null || index == entry) {
+    if (history.isNull || index == entry) {
         return false
     }
 
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
 
         const stores = history.stores
 
-        if (stores == null) {
+        if (stores.isNull) {
             return true
         }
 
@@ -106,7 +106,7 @@ export default function (in: Input): Output {
 
     const signatures = history.signatures
 
-    if (signatures == null) {
+    if (signatures.isNull) {
         return true
     }
 

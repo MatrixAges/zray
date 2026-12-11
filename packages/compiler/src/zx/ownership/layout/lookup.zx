@@ -10,7 +10,7 @@ export type Input = {
 export type Output = Location
 
 export default function (in: Input): Output {
-    if (in.index.slots.length == 0) {
+    if (in.index.slots.isEmpty) {
         return {
             found: false,
             slot: 0,
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
         next: current => {
             const entry = current.index.slots[current.slot]
 
-            if (entry == 0) {
+            if (entry.isZero) {
                 current.active = false
             } else {
                 const position = entry - 1

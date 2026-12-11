@@ -123,7 +123,7 @@ export default function (in: Input): Output {
         case Phase.SwitchCase: return selection(state)
         case Phase.CaseColon:
 
-            const named = state.frame.third != 0
+            const named = state.frame.third.isNotZero
 
             if (named && state.expression.control.token.symbol == Symbol.Range) {
                 return consume({
@@ -176,7 +176,7 @@ export default function (in: Input): Output {
             }
 
             const range_id = state.expression.tree.nodes.length
-            const nodes = state.expression.tree.nodes.push(range_node)[0]
+            const nodes = state.expression.tree.nodes.push(range_node).value
 
             return selection({
                 expression: {

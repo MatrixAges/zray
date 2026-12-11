@@ -24,7 +24,7 @@ export type Output = Input.Omit("span", "hint")
 export default function (in: Input): Output {
     const hint = in.hint
 
-    if (hint == null) {
+    if (hint.isNull) {
         return {
             state: in.state,
             entries: in.entries,
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
         last_default: missing
     }, {
         while: current =>
-            current.index < current.count && current.state.diagnostic.message == "",
+            current.index < current.count && current.state.diagnostic.message.isEmpty,
         next: current => {
             const name = current.names[current.first + current.index]
             const type_id = current.types[current.first + current.index]
@@ -78,10 +78,8 @@ export default function (in: Input): Output {
             if (use_sorted_lookup) {
                 current.cursor = loop(current.cursor, {
                     while: index => index < indices.length && bytes.lessThan(
-                        bytes.fromText(
-                            current.entries.names[indices[index]]
-                        ),
-                        bytes.fromText(name)
+                        current.entries.names[indices[index]].bytes,
+                        name.bytes
                     ),
                     next: index => { index += 1 }
                 })
@@ -99,11 +97,11 @@ export default function (in: Input): Output {
                 current.cursor < indices.length &&
                     current.entries.names[indices[current.cursor]] == name =>
                     indices[current.cursor],
-                previous != null && current.entries.names[previous] == name => previous,
+                previous.isNotNull && current.entries.names[previous] == name => previous,
                 _ => null
             }
 
-            if (found != null) {
+            if (found.isNotNull) {
                 const coerced = coerce({
                     state: current.state,
                     value: current.entries.values[found],
@@ -139,16 +137,16 @@ export default function (in: Input): Output {
 
                 current.state.local.expressions = value.table
                 current.last_default = current.entries.names.length
-                current.entries.names = current.entries.names.push(name)[0]
-                current.entries.values = current.entries.values.push(value.id)[0]
-                current.evaluation = current.evaluation.push(value.id)[0]
+                current.entries.names = current.entries.names.push(name).value
+                current.entries.values = current.entries.values.push(value.id).value
+                current.evaluation = current.evaluation.push(value.id).value
             }
 
             current.index += 1
         }
     })
 
-    const extra = result.state.diagnostic.message == "" &&
+    const extra = result.state.diagnostic.message.isEmpty &&
         result.entries.names.length != count
 
     const diagnostic = match {

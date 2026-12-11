@@ -24,13 +24,13 @@ export default function (in: Input): Output {
 
     const diagnostic = match {
         lexical == 1 => parsed.prepared.lexical.lexed.diagnostic,
-        lexical != 0 =>
+        lexical.isNotZero =>
             parsed.prepared.lexical.interpolations[lexical - 2].lexed.diagnostic,
         control.type_diagnostic => parsed.types.control.diagnostic,
         _ => control.diagnostic
     }
 
-    if (diagnostic.message != "") {
+    if (diagnostic.message.isNotEmpty) {
         return {
             constant: null,
             index: control.index,

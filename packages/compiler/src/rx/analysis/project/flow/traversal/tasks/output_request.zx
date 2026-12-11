@@ -10,7 +10,7 @@ export type Input = {
 
 export default function (in: Input): Output {
     const parent = in.parent
-    const fallthrough = in.parallel && parent != null && !parent.child_returned
+    const fallthrough = in.parallel && parent.isNotNull && !parent.child_returned
 
     return {
         parallel: in.parallel,

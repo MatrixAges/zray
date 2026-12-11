@@ -41,13 +41,13 @@ export default function (in: Input): Output {
     }
 
     const prev_names: string[] = match {
-        prev_kind == Kind.Object && old_storage != null =>
+        prev_kind == Kind.Object && old_storage.isNotNull =>
             old_storage.names.slice(0, prev_members.length),
         _ => empty_strings
     }
 
-    const next_members = prev_members.push(added.id)[0]
-    const next_names = prev_names.push(outcome.name ?? "")[0]
+    const next_members = prev_members.push(added.id).value
+    const next_names = prev_names.push(outcome.name.orEmpty).value
 
     const next_storage: Storage? = {
         names: next_names,
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
     }
 
     const obj_rev: u64 = match {
-        meta.readiness_keys[root_idx] != null && prev_kind == Kind.Known => 1,
+        meta.readiness_keys[root_idx].isNotNull && prev_kind == Kind.Known => 1,
         _ => 0
     }
 
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
         (prev_kind == Kind.Unknown || prev_kind == Kind.Sequence)
 
     const next_events = match {
-        watch_root => added.state.watch.events.push(root_id)[0],
+        watch_root => added.state.watch.events.push(root_id).value,
         _ => added.state.watch.events
     }
 

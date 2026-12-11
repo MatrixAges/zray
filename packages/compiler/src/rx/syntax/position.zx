@@ -18,7 +18,7 @@ export default function (in: Input): Output {
         column: in.location.column,
         end: in.location.offset + in.count,
         previous_cr:
-            in.location.offset != 0 &&
+            in.location.offset.isNotZero &&
             in.source[in.location.offset - 1] == ascii_carriage_return
     }, {
         while: value => value.offset < value.end,

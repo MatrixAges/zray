@@ -13,7 +13,7 @@ export default function (in: Input): Output {
     return loop(initial(in), {
         while: value => {
             const header = value.header
-            const header_valid = header.diagnostic.message == ""
+            const header_valid = header.diagnostic.message.isEmpty
             const expression_valid = !header.expression_diagnostic
             const body_active = value.body.control.phase != Phase.Done
 

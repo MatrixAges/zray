@@ -32,12 +32,12 @@ export default function (in: Input): Output {
                 source: in,
                 index: state.row
             }).name.text
-            const key = bytes.fromText(name)
+            const key = name.bytes
 
             if (get({
                 index: state.index,
                 key
-            }) == null) {
+            }).isNull) {
                 state.index = insert({
                     index: state.index,
                     key,

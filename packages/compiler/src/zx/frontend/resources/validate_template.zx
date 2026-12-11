@@ -25,7 +25,7 @@ export default function (in: Input): Output {
         while: state => {
             return state.offset + 1 < end &&
                 state.mode != Mode.Idle &&
-                state.diagnostic.message == ""
+                state.diagnostic.message.isEmpty
         },
         next: state => {
             state.offset += 1
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
 
     const diagnostic = finish(scanned).diagnostic
 
-    if (diagnostic.message != "") {
+    if (diagnostic.message.isNotEmpty) {
         return {
             content: in,
             located: true,

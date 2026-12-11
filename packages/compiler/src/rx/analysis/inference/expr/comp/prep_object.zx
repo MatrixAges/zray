@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import constructionHints from "../../construction/hints"
 import emptyFrame from "../empty_frame"
 import { FrameKind } from "../model"
@@ -46,8 +44,8 @@ export default function (in: Input): Output {
     const empty_bools: bool[] = []
 
     const hints: bool[] = match {
-        hint != null && node.count > 1 => constructionHints({
-            source: bytes.fromText(env.attr.source),
+        hint.isNotNull && node.count > 1 => constructionHints({
+            source: env.attr.source.bytes,
             fields: tree.fields,
             order
         }),
@@ -71,9 +69,9 @@ export default function (in: Input): Output {
     }, {
         while: s => s.idx < node.count,
         next: s => {
-            s.part_names = s.part_names.push(no_name)[0]
-            s.part_values = s.part_values.push(0)[0]
-            s.part_spans = s.part_spans.push(zero_span)[0]
+            s.part_names = s.part_names.push(no_name).value
+            s.part_values = s.part_values.push(0).value
+            s.part_spans = s.part_spans.push(zero_span).value
             s.idx += 1
         },
         return: s => s
@@ -104,13 +102,13 @@ export default function (in: Input): Output {
             count: node.count,
             expected: hint,
             span
-        })[0]
+        }).value
     }, {
-        while: s => s.pos > 0,
+        while: s => s.pos.isPositive,
         next: s => {
             s.pos -= 1
 
-            const use_hint = hints.length == 0 || hints[s.pos]
+            const use_hint = hints.isEmpty || hints[s.pos]
 
             s.frames = s.frames.push({
                 ...emptyFrame(FrameKind.ObjField),
@@ -118,7 +116,7 @@ export default function (in: Input): Output {
                 first: first + s.pos,
                 expected: hint,
                 flag2: use_hint
-            })[0]
+            }).value
         },
         return: s => s.frames
     })

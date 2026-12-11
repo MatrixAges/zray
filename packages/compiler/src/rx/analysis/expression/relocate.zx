@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import offsetOf from "../../syntax/attribute_position/offset"
 import relocateColumns from "./span_columns"
 
@@ -22,7 +20,7 @@ export default function (in: Input): Output {
 
     const { raw, start, expression, expressions } = in
 
-    const decoded = bytes.fromText(in.decoded)
+    const decoded = in.decoded.bytes
     const spans: u64[] = []
 
     const relocated = loop({
@@ -61,7 +59,7 @@ export default function (in: Input): Output {
                 }).offset ?? start
             }
 
-            state.spans = state.spans.push(begin)[0].push(end)[0]
+            state.spans = state.spans.push(begin).value.push(end).value
             state.index += 2
         },
         return: state => state.spans

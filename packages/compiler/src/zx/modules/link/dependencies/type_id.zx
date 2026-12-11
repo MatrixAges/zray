@@ -19,7 +19,7 @@ export default function (in: Input): Output {
         end: aliases.count,
         id
     }, {
-        while: state => state.id == null && state.end != 0,
+        while: state => state.id.isNull && state.end.isNotZero,
         next: state => {
             state.end -= 1
 
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
                         aliases.names,
                         state.end,
                         false
-                    ) ?? ""
+                    ).orEmpty
                 ) == name
             ) {
                 state.id = readU32({

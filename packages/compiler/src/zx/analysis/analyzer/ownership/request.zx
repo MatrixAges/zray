@@ -19,17 +19,17 @@ export default function (in: Input): Output {
     const extra = in.extra_functions
 
     const suffix: FunctionColumns? = match {
-        extra != null && extra.ownership.length != 0 => match {
-            in.state.local.self_function != null => {
-                ownership: copy(extra.ownership).push(Ownership.Borrowed)[0],
-                stores: copy(extra.stores).push(in.state.local.stores)[0]
+        extra.isNotNull && extra.ownership.isNotEmpty => match {
+            in.state.local.self_function.isNotNull => {
+                ownership: copy(extra.ownership).push(Ownership.Borrowed).value,
+                stores: copy(extra.stores).push(in.state.local.stores).value
             },
             _ => {
                 ownership: extra.ownership,
                 stores: extra.stores
             }
         },
-        in.state.local.self_function != null => {
+        in.state.local.self_function.isNotNull => {
             ownership: [Ownership.Borrowed],
             stores: [in.state.local.stores]
         },

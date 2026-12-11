@@ -26,7 +26,7 @@ export default function (in: Input): Output {
     })
 
     const literal = match {
-        local == null && in.constant_values != null => constant({
+        local.isNull && in.constant_values.isNotNull => constant({
             active: in.state.local.active,
             names: in.state.local.symbols.names,
             constants: in.constant_values,
@@ -35,7 +35,7 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    if (literal != null) {
+    if (literal.isNotNull) {
         return materialize({
             state: in.state,
             value: literal,
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
     }
 
     const resolved = match {
-        local != null => {
+        local.isNotNull => {
             state: in.state,
             symbol: local
         },
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (resolved.state.diagnostic.message != "") {
+    if (resolved.state.diagnostic.message.isNotEmpty) {
         return {
             state: resolved.state,
             value: 0

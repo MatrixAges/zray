@@ -4,7 +4,7 @@
 
     <Args in={Link.StepInput} out={Link.StepOutput} />
 
-    <If on={$in.entry != null}>
+    <If on={$in.entry.isNotNull}>
         <Call fn="../entry/plan" in={$in.entry} />
 
         <If on={$ctx.plan.kind == Entry.Kind.Invalid}>
@@ -25,7 +25,7 @@
             />
         </If>
 
-        <If on={$in.publish != null}>
+        <If on={$in.publish.isNotNull}>
             <Call module="../publication/publish" in={$in.publish} />
 
             <Return
@@ -47,7 +47,7 @@
         />
     </If>
 
-    <If on={$in.input != null}>
+    <If on={$in.input.isNotNull}>
         <Call fn="start" in={$in.input} />
 
         <Loop on={$in.status == Link.Status.Accepted && $in.row < $in.analyzed.length}>

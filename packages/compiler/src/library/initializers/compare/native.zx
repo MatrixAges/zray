@@ -8,8 +8,8 @@ export type Input = {
 export default function (in: Input): Output {
     const { left, right } = in
 
-    if (left == null || right == null) {
-        return left == null && right == null
+    if (left.isNull || right.isNull) {
+        return left.isNull && right.isNull
     }
 
     const same_module = left.module_id == right.module_id
@@ -56,8 +56,8 @@ export default function (in: Input): Output {
     const right_errors = right.errors
 
     const input = match {
-        left_input == null || right_input == null =>
-            left_input == null && right_input == null,
+        left_input.isNull || right_input.isNull =>
+            left_input.isNull && right_input.isNull,
         _ => loop({
             index: 0,
             equal: left_input.length == right_input.length
@@ -75,8 +75,8 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (left_errors == null || right_errors == null) {
-        return left_errors == null && right_errors == null
+    if (left_errors.isNull || right_errors.isNull) {
+        return left_errors.isNull && right_errors.isNull
     }
 
     return loop({

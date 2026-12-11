@@ -46,7 +46,7 @@
 
     <Call fn="initial_result" />
 
-    <If on={$ctx.initial_result.initial != null}>
+    <If on={$ctx.initial_result.initial.isNotNull}>
         <Call
             fn="symbols/suffix"
             in={[
@@ -65,7 +65,7 @@
             ]}
         />
 
-        <If on={$ctx.link_rows == null}>
+        <If on={$ctx.link_rows.isNull}>
             <Return
                 value={{
                     rejected: Admission.Output.InvalidModule

@@ -3,10 +3,24 @@ import type { Plan } from "../publication/model"
 import type { Reservation } from "./body_install/model"
 import type { BodyResult as Output } from "./model"
 
-export type Input = [Plan, u32?, u64?, bool, Reservation, MergedExports?]
+export type Input = [
+    Plan,
+    u32?,
+    u64?,
+    bool,
+    Reservation,
+    MergedExports?
+]
 
 export default function (in: Input): Output {
-    const [plan, entry, cache_record, retain_entry, reservation, merged] = in
+    const [
+        plan,
+        entry,
+        cache_record,
+        retain_entry,
+        reservation,
+        merged
+    ] = in
 
     return {
         append: plan.append,

@@ -30,18 +30,18 @@ export default function (in: Input): Output {
             const stmt = blocks.statements[sid]
 
             if (stmt.kind == StatementKind.Result) {
-                if (stmt.first != 0) {
-                    s.we = s.we.push(stmt.first - 1)[0]
+                if (stmt.first.isNotZero) {
+                    s.we = s.we.push(stmt.first - 1).value
                 }
             } else if (stmt.kind == StatementKind.Branch) {
-                s.we = s.we.push(stmt.first)[0]
-                s.wb = s.wb.push(stmt.second)[0]
+                s.we = s.we.push(stmt.first).value
+                s.wb = s.wb.push(stmt.second).value
 
-                if (stmt.third != 0) {
-                    s.wb = s.wb.push(stmt.third - 1)[0]
+                if (stmt.third.isNotZero) {
+                    s.wb = s.wb.push(stmt.third - 1).value
                 }
             } else if (stmt.kind == StatementKind.Switch) {
-                s.we = s.we.push(stmt.first)[0]
+                s.we = s.we.push(stmt.first).value
 
                 const cases_res = loop({
                     cpos: 0,
@@ -53,11 +53,11 @@ export default function (in: Input): Output {
                         const cid: u64 = blocks.extra_data[stmt.head + c.cpos]
                         const cnode = blocks.cases[cid]
 
-                        if (cnode.value != 0) {
-                            c.we = c.we.push(cnode.value - 1)[0]
+                        if (cnode.value.isNotZero) {
+                            c.we = c.we.push(cnode.value - 1).value
                         }
 
-                        c.wb = c.wb.push(cnode.body)[0]
+                        c.wb = c.wb.push(cnode.body).value
                         c.cpos += 1
                     },
                     return: c => c
@@ -69,10 +69,10 @@ export default function (in: Input): Output {
                 stmt.kind == StatementKind.StoreSet ||
                     stmt.kind == StatementKind.StateUpdate
             ) {
-                s.we = s.we.push(stmt.first)[0]
-                s.we = s.we.push(stmt.second)[0]
+                s.we = s.we.push(stmt.first).value
+                s.we = s.we.push(stmt.second).value
             } else {
-                s.we = s.we.push(stmt.first)[0]
+                s.we = s.we.push(stmt.first).value
             }
 
             s.pos += 1

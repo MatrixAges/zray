@@ -21,7 +21,7 @@ export default function (in: Input): Output {
         keys: emptyKeys(),
         finding
     }, {
-        while: state => state.finding == null && state.row < count,
+        while: state => state.finding.isNull && state.row < count,
         next: state => {
             const node = state.node
             const visit = {
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
                 key: name_attribute
             })
 
-            if (name != null) {
+            if (name.isNotNull) {
                 const entered = claim({
                     seen: state.keys,
                     key: name.value,
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
 
                 state.keys = entered.seen
 
-                if (entered.previous != null) {
+                if (entered.previous.isNotNull) {
                     state.finding = node
                 }
             }

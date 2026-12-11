@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         next: state => {
             const entry = buckets[state.slot]
 
-            if (entry == 0 || bytes.equals(keys[entry - 1], key)) {
+            if (entry.isZero || bytes.equals(keys[entry - 1], key)) {
                 state.found = true
             } else {
                 state.slot = integers.andBits(state.slot + 1, mask)

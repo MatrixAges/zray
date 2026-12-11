@@ -26,7 +26,7 @@ export default function (in: Input): Output {
     }
 
     const destination = match {
-        request.returns == null => loweredRow([
+        request.returns.isNull => loweredRow([
             parent,
             step.position
         ]),
@@ -48,6 +48,6 @@ export default function (in: Input): Output {
                 saved_bindings: lengths.bindings,
                 saved_facts: lengths.facts
             }
-        ]))[0]
+        ])).value
     }
 }

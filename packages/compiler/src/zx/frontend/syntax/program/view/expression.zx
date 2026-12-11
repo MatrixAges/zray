@@ -150,7 +150,7 @@ export default function (in: Input): Output {
             kind: Kind.call,
             call: {
                 callee: first,
-                type_argument: node.type_argument == 0 ? null : node.type_argument - 1
+                type_argument: node.type_argument.isZero ? null : node.type_argument - 1
             }
         },
         ExprKind.Lambda => {
@@ -219,7 +219,7 @@ export default function (in: Input): Output {
         ExprKind.Match => {
             kind: Kind.match_expr,
             match_expr: {
-                subject: first == 0 ? null : first - 1,
+                subject: first.isZero ? null : first - 1,
                 fallback: second,
                 has_fallback: node.flag
             }

@@ -5,7 +5,7 @@ export type Input = BindLoopState
 export type Output = BindOutcome
 
 export default function (in: Input): Output {
-    if (in.conflict_span != null) {
+    if (in.conflict_span.isNotNull) {
         return {
             state: in.state,
             accepted: 0,
@@ -20,7 +20,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.reject != null) {
+    if (in.reject.isNotNull) {
         return {
             state: in.state,
             accepted: 0,

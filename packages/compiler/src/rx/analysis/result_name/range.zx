@@ -17,13 +17,13 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const source = bytes.fromText(in)
+    const source = in.bytes
 
     const start = loop({
         index: source.length,
         start: 0
     }, {
-        while: state => state.index != 0 && state.start == 0,
+        while: state => state.index.isNotZero && state.start.isZero,
         next: state => {
             const byte = source[state.index - 1]
 
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
     const end = source.length
     const dot = bytes.lastIndexOfScalar(source, ascii_dot)
 
-    if (dot != null && dot >= start) {
+    if (dot.isNotNull && dot >= start) {
         const length = end - dot
 
         const recognized = match length {

@@ -48,7 +48,7 @@ export default function (in: Input): Output {
     const root_type = in.state.local.expressions.types[root_expr]
 
     const start_hint: u32? = match {
-        in.hint != null => findField({
+        in.hint.isNotNull => findField({
             types: in.state.types,
             type_id: in.hint,
             name: segments[0]
@@ -81,14 +81,14 @@ export default function (in: Input): Output {
                 name: seg
             })
 
-            cur.level_exprs = cur.level_exprs.push(cur.cur_expr)[0]
-            cur.level_types = cur.level_types.push(cur.cur_type)[0]
-            cur.level_indices = cur.level_indices.push(found.index)[0]
+            cur.level_exprs = cur.level_exprs.push(cur.cur_expr).value
+            cur.level_types = cur.level_types.push(cur.cur_type).value
+            cur.level_indices = cur.level_indices.push(found.index).value
             cur.cur_type = found.type_id
 
             const prev_hint = cur.hint_cur
 
-            if (prev_hint != null) {
+            if (prev_hint.isNotNull) {
                 const unwrapped = loop({
                     tables: cur.tables,
                     id: prev_hint
@@ -147,7 +147,7 @@ export default function (in: Input): Output {
     const leaf_expected = walked.hint_cur
 
     const coerced = match {
-        leaf_expected != null => coerce({
+        leaf_expected.isNotNull => coerce({
             state: base_state,
             value: in.value,
             expected: leaf_expected,
@@ -168,7 +168,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (coerced.state.diagnostic.message != "") {
+    if (coerced.state.diagnostic.message.isNotEmpty) {
         return {
             state: coerced.state,
             entries: in.entries
@@ -184,7 +184,7 @@ export default function (in: Input): Output {
         depth: walked.level_types.length,
         span: in.span
     }, {
-        while: cur => cur.depth > 0 && cur.state.diagnostic.message == "",
+        while: cur => cur.depth.isPositive && cur.state.diagnostic.message.isEmpty,
         next: cur => {
             const d = cur.depth - 1
             const res = rebuildLevel({

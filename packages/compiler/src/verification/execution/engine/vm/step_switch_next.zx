@@ -27,7 +27,7 @@ export default function (in: Input): Output {
     if (case_idx < s_count) {
         const lbl = ctrl.case_values[s_first + case_idx]
 
-        if (lbl != null) {
+        if (lbl.isNotNull) {
             return {
                 ...vm,
                 stack: vm.stack
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
                         expr_id: lbl,
                         depth: 0,
                         call_depth: f.call_depth
-                    }))[0]
+                    })).value
             }
         }
 
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
                     returns: f.returns,
                     arg_val: f.arg_val,
                     call_depth: f.call_depth
-                }))[0]
+                })).value
         }
     }
 

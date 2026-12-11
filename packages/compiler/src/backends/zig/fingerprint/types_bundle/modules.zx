@@ -34,39 +34,41 @@ export default function (in: Input): Output {
                         bindings: state.parts
                             .push(text(
                                 modules.specifiers[state.index]
-                            ))[0]
+                            )).value
                             .push(
                                 text(
                                     modules.import_names[state.index]
                                 )
-                            )[0]
+                            ).value
                             .push(
                                 optionalText(
                                     modules.identities[state.index]
                                 )
-                            )[0]
+                            ).value
                             .push(
                                 strings(
                                     modules.type_namespaces[state.index]
                                 )
-                            )[0]
+                            ).value
                             .push(
                                 bytes.encodeU64Le(
                                     names.length
                                 )
-                            )[0]
+                            ).value
                     },
                     {
                         while: inner => inner.slot < names.length,
                         next: inner => {
                             inner.bindings = inner.bindings
-                                .push(text(names[inner.slot]))[0]
+                                .push(text(
+                                    names[inner.slot]
+                                )).value
                                 .push(
                                     typeKey({
                                         prefix,
                                         id: ids[inner.slot]
                                     })
-                                )[0]
+                                ).value
                             inner.slot += 1
                         }
                     }
@@ -78,5 +80,5 @@ export default function (in: Input): Output {
         }
     )
 
-    return bytes.join(bytes.fromText(""), parts)
+    return bytes.join("".bytes, parts)
 }

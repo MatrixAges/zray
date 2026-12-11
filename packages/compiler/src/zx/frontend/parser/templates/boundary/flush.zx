@@ -7,7 +7,7 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    if (in.lexer.diagnostic.message != "" || in.lexer.warmed == 0) {
+    if (in.lexer.diagnostic.message.isNotEmpty || in.lexer.warmed.isZero) {
         return in
     }
 
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
         graph: next.graph
     }
 
-    if (warmed == 1 || advanced.lexer.diagnostic.message != "") {
+    if (warmed == 1 || advanced.lexer.diagnostic.message.isNotEmpty) {
         return advanced
     }
 

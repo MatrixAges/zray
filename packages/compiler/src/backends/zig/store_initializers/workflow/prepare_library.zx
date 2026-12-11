@@ -41,7 +41,7 @@ export type Initializer = Output.Omit("function", "module") & {
 export default function (in: Input): Output {
     const { identities, functions, versions, row } = in
 
-    const identity = (memory.readTextColumn(identities, row, false) ?? "")
+    const identity = (memory.readTextColumn(identities, row, false).orEmpty)
 
     const hash = fromHex(
         digest({

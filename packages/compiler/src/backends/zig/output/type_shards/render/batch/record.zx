@@ -7,7 +7,7 @@ export type Input = [Output, u8[][]?]
 export default function (in: Input): Output {
     const [state, rendered] = in
 
-    if (rendered == null) {
+    if (rendered.isNull) {
         return {
             ...state,
             valid: false
@@ -15,8 +15,8 @@ export default function (in: Input): Output {
     }
 
     const chunks = match {
-        rendered.length == 1 => state.chunks.push(rendered[0])[0],
-        _ => state.chunks.concat(rendered)[0]
+        rendered.isSingle => state.chunks.push(rendered[0]).value,
+        _ => state.chunks.concat(rendered).value
     }
 
     // The printer's final newline doubles as the separator between batches.

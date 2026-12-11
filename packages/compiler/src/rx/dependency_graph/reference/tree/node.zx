@@ -11,7 +11,7 @@ export type Output = {
 export default function (in: Input): Output {
     const { layout, pending } = in
 
-    if (pending.length == 0) {
+    if (pending.isEmpty) {
         return {
             pending: [],
             node: null
@@ -31,10 +31,10 @@ export default function (in: Input): Output {
     })
 
     const next = match {
-        children.length == 0 && siblings.length == 0 => pending.pop()[0],
-        children.length == 0 => pending.with(last, siblings),
-        siblings.length == 0 => pending.with(last, children),
-        _ => pending.with(last, siblings).push(children)[0]
+        children.isEmpty && siblings.isEmpty => pending.pop().value,
+        children.isEmpty => pending.with(last, siblings),
+        siblings.isEmpty => pending.with(last, children),
+        _ => pending.with(last, siblings).push(children).value
     }
 
     return {

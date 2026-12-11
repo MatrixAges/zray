@@ -18,7 +18,7 @@ export type Output = {
 
 export default function (in: Input): Output {
     const entry = in.kind == BodyKind.Entry
-    const separate_body = in.own_function != null
+    const separate_body = in.own_function.isNotNull
 
     const function_id = match in.kind {
         BodyKind.Entry => in.own_function,
@@ -27,7 +27,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        function_id: function_id == null ? null : function_id,
+        function_id: function_id.isNull ? null : function_id,
         use_entry: entry && !separate_body,
         copy_entry_stores: entry && separate_body
     }

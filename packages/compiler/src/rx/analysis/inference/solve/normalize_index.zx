@@ -12,7 +12,7 @@ export default function (in: Input): Output {
 
     const app = idx.application
 
-    if (app == null) {
+    if (app.isNull) {
         return {
             running: false,
             action: Action.WatchUpdate,
@@ -27,7 +27,7 @@ export default function (in: Input): Output {
         app.site.row
     ])
 
-    if (app.message != null) {
+    if (app.message.isNotNull) {
         return {
             running: false,
             action: Action.Reject,

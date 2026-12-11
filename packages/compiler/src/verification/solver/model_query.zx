@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import fs from "std:fs"
 
 import { counterexample_suffix } from "./const"
@@ -15,8 +14,8 @@ export default function (in: Input): Output {
     const query = templateFile("./counterexample.tpl")
 
     fs.writeFileAtomic({
-        path: bytes.fromText(path),
-        data: bytes.fromText(query),
+        path: path.bytes,
+        data: query.bytes,
         make_path: true
     })
 

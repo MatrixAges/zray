@@ -26,7 +26,7 @@ export default function (in: Input): Output {
             Ownership.Borrowed => one,
             _ => two
         }
-    )[0]
+    ).value
 
     const c1 = writeStrings({
         into: in.into,
@@ -34,20 +34,20 @@ export default function (in: Input): Output {
     })
 
     const cols = c1.cols
-        .push(bytes.encodeU32sLe(symbols.types))[0]
+        .push(bytes.encodeU32sLe(symbols.types)).value
         .push(
             bytes.encodeU64sLe(
                 symbols.span_start
             )
-        )[0]
+        ).value
         .push(
             bytes.encodeU64sLe(
                 symbols.span_end
             )
-        )[0]
+        ).value
         .push(
             own
-        )[0]
+        ).value
 
     return {
         meta: c1.meta,

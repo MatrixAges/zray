@@ -4,7 +4,7 @@
     <Args in={Link.Request} out={Link.Status} />
 
     <If
-        on={$in.dependency.source_names.length != 0 &&
+        on={$in.dependency.source_names.isNotEmpty &&
             $in.dependency.source_names.length != $in.dependency.names.length}
     >
         <Return value={Link.Status.Invalid} />
@@ -15,10 +15,10 @@
             module="next_name"
             in={{
                 request: $in,
-                aliased: $in.dependency.source_names.length != 0,
+                aliased: $in.dependency.source_names.isNotEmpty,
                 status: Link.Status.Ready,
                 row: 0,
-                running: $in.dependency.names.length != 0
+                running: $in.dependency.names.isNotEmpty
             }}
         />
     </Loop>

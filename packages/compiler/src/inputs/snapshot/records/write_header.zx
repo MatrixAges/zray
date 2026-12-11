@@ -7,9 +7,9 @@ import type { Write as Input } from "./write_shape"
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    return bytes.join(bytes.fromText(""), [
-        bytes.fromText(magic),
-        bytes.fromText(in.context),
+    return bytes.join("".bytes, [
+        magic.bytes,
+        in.context.bytes,
         in.digest,
         bytes.encodeU64Le(in.count)
     ])

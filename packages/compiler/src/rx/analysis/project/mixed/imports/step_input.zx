@@ -15,7 +15,7 @@ export default function (in: Input): Output {
     const id = entry.function_id
 
     const fallback: PortShape? = match {
-        id != null => {
+        id.isNotNull => {
             id,
             input_type: in.inputs[id],
             output_type: in.outputs[id]
@@ -23,7 +23,7 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    const member_count = entry.members.count + (id == null ? 0 : 1)
+    const member_count = entry.members.count + (id.isNull ? 0 : 1)
 
     return {
         functions: in.functions,
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
             members: {
                 rows: entry.members.name,
                 length: member_count,
-                default_name: id == null ? null : ""
+                default_name: id.isNull ? null : ""
             }
         }
     }

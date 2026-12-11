@@ -19,7 +19,10 @@
         <Return value={false} />
     </If>
 
-    <If on={$in.constants.exports.count != 0 || $in.constants.imports.count != 0}>
+    <If
+        on={$in.constants.exports.count.isNotZero ||
+            $in.constants.imports.count.isNotZero}
+    >
         <Call
             module="@/zx/analysis/constants/validation/pair"
             in={$in.constants}

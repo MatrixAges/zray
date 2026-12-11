@@ -20,9 +20,9 @@ export default function (in: Input): Output {
     const node = work.source.tree.nodes[frame.node]
 
     const type_id: u32 = match {
-        in.fallback != null => work.state.local.expressions
+        in.fallback.isNotNull => work.state.local.expressions
             .types[in.fallback],
-        frame.expected != null => frame.expected,
+        frame.expected.isNotNull => frame.expected,
         _ => work.state.local.expressions.types[frame.results[0]]
     }
 
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
             span_start: node.span.start,
             span_end: node.span.end
         },
-        subject: frame.subject ?? 0,
+        subject: frame.subject.orZero,
         fallback: in.fallback,
         variants: frame.variants,
         symbols: frame.symbols,
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
         phase: Phase.Complete,
         frames: {
             ...work.frames,
-            selections: work.frames.selections.pop()[0]
+            selections: work.frames.selections.pop().value
         }
     }
 }

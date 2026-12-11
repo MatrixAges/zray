@@ -4,14 +4,24 @@ import resolveSite from "./site"
 import type { SpanSite } from "../solve/span_site"
 import type { SpanSites } from "./model"
 
-export type Input = [SpanSites, SpanSite, u64?, u64]
+export type Input = [
+    SpanSites,
+    SpanSite,
+    u64?,
+    u64
+]
 
 export type Output = SpanSite
 
 export default function (in: Input): Output {
-    const [sites, site, sequence_row, span_index] = in
+    const [
+        sites,
+        site,
+        sequence_row,
+        span_index
+    ] = in
 
-    if (sequence_row != null) {
+    if (sequence_row.isNotNull) {
         return resolveSite([
             sites,
             {

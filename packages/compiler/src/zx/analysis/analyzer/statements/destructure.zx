@@ -43,7 +43,7 @@ export default function (in: Input): Output {
         id: in.state.local.expressions.types[in.value]
     })
 
-    if (statement.second != 0) {
+    if (statement.second.isNotZero) {
         const simple = flat({
             source: in.source,
             root: statement.second - 1
@@ -82,7 +82,7 @@ export default function (in: Input): Output {
         in.state.local.expressions.kinds[in.value] ==
         ExpressionKind.Capture
 
-    const strict = captured || statement.second == 0
+    const strict = captured || statement.second.isZero
     const wrong_count = strict && target.second != statement.count
 
     if (target.kind != Kind.Tuple || wrong_count) {
@@ -111,7 +111,7 @@ export default function (in: Input): Output {
         next: current => {
             current.ids = current.ids.push(
                 in.source.blocks.extra_data[statement.head + current.index]
-            )[0]
+            ).value
             current.index += 1
         },
         return: state => state.ids
@@ -134,7 +134,7 @@ export default function (in: Input): Output {
     }, {
         while: current =>
             current.index < current.order.length &&
-            current.state.diagnostic.message == "",
+            current.state.diagnostic.message.isEmpty,
         next: current => {
             const name = readName({
                 source: current.source,
@@ -144,11 +144,11 @@ export default function (in: Input): Output {
             const type_id = current.types[current.first + current.index]
 
             if (name.text == "_") {
-                current.symbols = current.symbols.push(null)[0]
+                current.symbols = current.symbols.push(null).value
             } else {
                 current.state.diagnostic = bindingName(name)
 
-                if (current.state.diagnostic.message == "" && type_id == 0) {
+                if (current.state.diagnostic.message.isEmpty && type_id.isZero) {
                     current.state.diagnostic = {
                         code: "type_mismatch",
                         message: "void tuple results must be discarded with _",
@@ -157,7 +157,7 @@ export default function (in: Input): Output {
                     }
                 }
 
-                if (current.state.diagnostic.message == "") {
+                if (current.state.diagnostic.message.isEmpty) {
                     const bound = bind({
                         local: current.state.local,
                         name,
@@ -167,7 +167,7 @@ export default function (in: Input): Output {
 
                     current.state.local = bound.local
                     current.state.diagnostic = bound.diagnostic
-                    current.symbols = current.symbols.push(bound.id)[0]
+                    current.symbols = current.symbols.push(bound.id).value
                 }
             }
 
@@ -175,7 +175,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (result.state.diagnostic.message != "") {
+    if (result.state.diagnostic.message.isNotEmpty) {
         return {
             state: result.state,
             blocks: in.blocks

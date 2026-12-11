@@ -25,7 +25,7 @@ export default function (in: Input): Output {
     const buckets = loop(empty, {
         while: values => values.length < capacity,
         next: values => {
-            values = values.push(0)[0]
+            values = values.push(0).value
         }
     })
 
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
                             registry.published.identity,
                             row,
                             false
-                        ) ?? ""
+                        ).orEmpty
                     ),
                 _ => pending.rows[row - registry.count].identity
             }

@@ -57,7 +57,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const source = bytes.fromText(in.predicate)
+    const source = in.predicate.bytes
 
     const first = whitespace({
         source,
@@ -128,7 +128,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (field != null && types.field_types[first_field + field] == scalar_bool) {
+    if (field.isNotNull && types.field_types[first_field + field] == scalar_bool) {
         return {
             invalid: false,
             field: integer.narrow(field)

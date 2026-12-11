@@ -14,7 +14,7 @@ export type Output = u32[]
 
 export default function (in: Input): Output {
     const type_kind = kind(in.source.kinds[in.index])
-    const empty = in.references.splice(0, 0, [])[1]
+    const empty = in.references.splice(0, 0, []).part
 
     const condition = (
         match type_kind {
@@ -31,13 +31,13 @@ export default function (in: Input): Output {
         const first =
             in.mapping[in.source.first[in.index]]
 
-        const single = empty.push(first)[0]
+        const single = empty.push(first).value
         const two_children = type_kind == Kind.Task || type_kind == Kind.Map
 
         return match {
             two_children => single.push(
                 in.mapping[in.source.second[in.index]]
-            )[0],
+            ).value,
             _ => single
         }
     }
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
             const id: u64 = current.values[current.first + current.index]
 
             current.references =
-                current.references.push(in.mapping[id])[0]
+                current.references.push(in.mapping[id]).value
             current.index += 1
         },
         return: state => state.references

@@ -8,7 +8,7 @@
     <Call
         fn="function_table"
         in={[
-            $ctx.register != null ? $in.source : null,
+            $ctx.register.isNotNull ? $in.source : null,
             $in.privates,
             $in.resolved
         ]}
@@ -18,13 +18,13 @@
         module="../native_modules"
         in={{
             modules: $in.native_modules,
-            borrow: $in.resolved || $in.native_modules.specifiers.length == 0
+            borrow: $in.resolved || $in.native_modules.specifiers.isEmpty
         }}
     />
 
     <Call fn="validate" in={$in} />
 
-    <If on={$ctx.validate != null || $in.resolved}>
+    <If on={$ctx.validate.isNotNull || $in.resolved}>
         <Return
             value={{
                 registration: $ctx.function_table,
@@ -34,7 +34,7 @@
         />
     </If>
 
-    <If on={$ctx.register != null}>
+    <If on={$ctx.register.isNotNull}>
         <Call
             fn="@/zx/modules/forward_entry/recursive_request"
             in={{

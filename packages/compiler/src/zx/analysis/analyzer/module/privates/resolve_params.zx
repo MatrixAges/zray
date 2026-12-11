@@ -34,7 +34,7 @@ export default function (in: Input): Output {
         params: empty_params,
         type_ids: empty_types
     }, {
-        while: cur => cur.state.diagnostic.message == "" && cur.pos < in.count,
+        while: cur => cur.state.diagnostic.message.isEmpty && cur.pos < in.count,
         next: cur => {
             const raw = in.parameters[in.first + cur.pos]
 
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
             }).text
 
             const raw_bytes = encoding.encodeUtf8(param)
-            const dollar = raw_bytes.length != 0 && raw_bytes[0] == 36
+            const dollar = raw_bytes.isNotEmpty && raw_bytes[0] == 36
 
             const reserved = (
                 - dollar
@@ -85,8 +85,8 @@ export default function (in: Input): Output {
 
                 cur.state = resolved.state
 
-                if (cur.state.diagnostic.message == "") {
-                    if (resolved.id == 0) {
+                if (cur.state.diagnostic.message.isEmpty) {
+                    if (resolved.id.isZero) {
                         cur.state = {
                             ...cur.state,
                             diagnostic: {
@@ -119,8 +119,8 @@ export default function (in: Input): Output {
                             name: param,
                             span: raw.name,
                             type_id: resolved.id
-                        })[0]
-                        cur.type_ids = cur.type_ids.push(resolved.id)[0]
+                        }).value
+                        cur.type_ids = cur.type_ids.push(resolved.id).value
                     }
                 }
             }

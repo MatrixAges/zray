@@ -20,8 +20,8 @@ export default function (in: Input): Output {
         next: s => {
             const parsed = parseDecl(raw_lines[s.index])
 
-            if (parsed != null) {
-                s.decls = s.decls.push(parsed)[0]
+            if (parsed.isNotNull) {
+                s.decls = s.decls.push(parsed).value
             }
 
             s.index += 1

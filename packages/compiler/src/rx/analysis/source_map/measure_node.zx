@@ -43,14 +43,14 @@ export default function (in: Input): Output {
         end: 0,
         overflow: false
     }, {
-        while: walk => !walk.overflow && walk.stack.length != 0,
+        while: walk => !walk.overflow && walk.stack.isNotEmpty,
         next: walk => {
             const last = walk.stack.length - 1
             const node = walk.stack[last]
 
-            walk.stack = walk.stack.pop()[0]
+            walk.stack = walk.stack.pop().value
 
-            const name = columns.readBorrowedRowText(node, node_name, false) ?? ""
+            const name = columns.readBorrowedRowText(node, node_name, false).orEmpty
             const loc = readU64({
                 source: node,
                 offset: node_location,
@@ -86,7 +86,7 @@ export default function (in: Input): Output {
                                 attr,
                                 attribute_name,
                                 false
-                            ) ?? ""
+                            ).orEmpty
                         const aloc = readU64({
                             source: attr,
                             offset: attribute_location,
@@ -103,7 +103,7 @@ export default function (in: Input): Output {
                                 attr,
                                 attribute_value,
                                 false
-                            ) ?? ""
+                            ).orEmpty
                         const val = raw ?? fallback
                         const vloc = readU64({
                             source: attr,
@@ -162,7 +162,7 @@ export default function (in: Input): Output {
                                     txt,
                                     text_value,
                                     false
-                                ) ?? ""
+                                ).orEmpty
                             const tloc = readU64({
                                 source: txt,
                                 offset: text_location,
@@ -210,7 +210,7 @@ export default function (in: Input): Output {
                                         push.pos,
                                         node_width
                                     )
-                                )[0]
+                                ).value
                                 push.pos += node_width
                             },
                             return: push => push.stack

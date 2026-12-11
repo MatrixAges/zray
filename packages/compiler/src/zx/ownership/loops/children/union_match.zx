@@ -7,7 +7,7 @@ export type Output = Child
 export default function (in: Input): Output {
     const payload = in.expression
 
-    if (in.index == 0) {
+    if (in.index.isZero) {
         return {
             found: true,
             expression: in.expressions.extra[in.expressions.lhs[payload]]
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
         )
 
     return {
-        found: index == count && fallback != null,
-        expression: fallback != null ? fallback : 0
+        found: index == count && fallback.isNotNull,
+        expression: fallback.isNotNull ? fallback : 0
     }
 }

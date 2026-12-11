@@ -62,7 +62,7 @@ export default function (in: Input): Output {
 
             const count = checkpoint[row] - first
 
-            if (count != 0) {
+            if (count.isNotZero) {
                 const text: TextPair? = match row {
                     3 => {
                         live: types.labels,
@@ -91,7 +91,7 @@ export default function (in: Input): Output {
                     _ => null
                 }
 
-                if (text != null) {
+                if (text.isNotNull) {
                     state.same = texts({
                         left: memory.borrowStringRange(text.live, first, count),
                         right: memory.borrowStringRange(

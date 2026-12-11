@@ -44,10 +44,10 @@ export default function (in: Input): Output {
         count: in.frame.count
     }
 
-    const names = in.tree.names.push(name)[0]
+    const names = in.tree.names.push(name).value
 
     const scratch = match parent.kind {
-        FrameKind.Pattern => flushed.scratch.push(integers.narrow(row))[0],
+        FrameKind.Pattern => flushed.scratch.push(integers.narrow(row)).value,
         _ => flushed.scratch
     }
 
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
                 names,
                 extra_data: flushed.extra_data
             },
-            frames: in.frames.pop()[0],
+            frames: in.frames.pop().value,
             frame: next,
             control: {
                 ...in.control,

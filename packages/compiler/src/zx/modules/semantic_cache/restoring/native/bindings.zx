@@ -44,22 +44,22 @@ export default function (in: Input): Output {
 
             const ext_slot = signatures.externals[index]
             const namespace = declaration.namespace
-            const input_type = binding.input_type ?? 0
-            const output_type = binding.output_type ?? 0
+            const input_type = binding.input_type.orZero
+            const output_type = binding.output_type.orZero
 
             const valid = shape(binding)
 
             const condition = match {
                 !valid => true,
-                binding.intrinsic != null => true,
+                binding.intrinsic.isNotNull => true,
                 signatures.files[index] != declaration.path => true,
-                (binding.id ?? 0) != index => true,
-                memory.readTextColumn(imports.namespace, index, true) != null => true,
+                (binding.id.orZero) != index => true,
+                memory.readTextColumn(imports.namespace, index, true).isNotNull => true,
                 input_type != signatures.input_types[index] => true,
                 _ => output_type != signatures.output_types[index]
             }
 
-            if (condition || ext_slot == null) {
+            if (condition || ext_slot.isNull) {
                 current.valid = false
             } else {
                 const ext: u64 = ext_slot
@@ -98,8 +98,11 @@ export default function (in: Input): Output {
                         current.valid =
                             same_namespace && member[namespace.length] == name &&
                             (
-                                memory.readTextColumn(imports.name, index, false) ??
-                                    ""
+                                memory.readTextColumn(
+                                    imports.name,
+                                    index,
+                                    false
+                                ).orEmpty
                             ) == name
                     }
                 }

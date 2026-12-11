@@ -3,10 +3,10 @@
 
     <Args in={Bindings.Input} out={Bindings.Output} />
 
-    <If on={$in.start == 0 && $in.collisions.left.length != 0}>
+    <If on={$in.start.isZero && $in.collisions.left.isNotEmpty}>
         <Call fn="collisions" in={$in} />
 
-        <If on={$ctx.collisions != null}>
+        <If on={$ctx.collisions.isNotNull}>
             <Return value={$ctx.collisions} />
         </If>
     </If>

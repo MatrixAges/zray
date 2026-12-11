@@ -25,7 +25,7 @@ export default function (in: Input): Output {
 
     if (in.action == Action.Condition) {
         const pipeline: Pipeline? = match {
-            work.context.pipelines.length == 0 => null,
+            work.context.pipelines.isEmpty => null,
             _ => work.context.pipelines[work.context.pipelines.length - 1]
         }
 
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
             phase: Phase.Evaluate,
             frames: {
                 ...work.frames,
-                actions: work.frames.actions.push(Action.Yes)[0],
+                actions: work.frames.actions.push(Action.Yes).value,
                 conditionals: work.frames.conditionals.with(position, {
                     ...frame,
                     condition: work.value,
@@ -108,7 +108,7 @@ export default function (in: Input): Output {
             phase: Phase.Evaluate,
             frames: {
                 ...work.frames,
-                actions: work.frames.actions.push(Action.No)[0],
+                actions: work.frames.actions.push(Action.No).value,
                 conditionals: work.frames.conditionals.with(position, {
                     ...frame,
                     yes: work.value
@@ -144,7 +144,7 @@ export default function (in: Input): Output {
         value: result.id,
         frames: {
             ...work.frames,
-            conditionals: work.frames.conditionals.pop()[0]
+            conditionals: work.frames.conditionals.pop().value
         }
     }
 }

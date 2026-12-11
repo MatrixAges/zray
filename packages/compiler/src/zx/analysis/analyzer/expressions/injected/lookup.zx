@@ -56,7 +56,7 @@ export default function (in: Input): Output {
     const native = in.source.native
 
     const native_names: string[]? = match {
-        native != null => native.text.expression_names,
+        native.isNotNull => native.text.expression_names,
         _ => null
     }
 
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
         unit: false
     }, {
         while: current =>
-            current.index < current.units.length && current.local == null &&
+            current.index < current.units.length && current.local.isNull &&
             !current.unit,
         next: current => {
             current.unit = matches({
@@ -101,12 +101,12 @@ export default function (in: Input): Output {
         index: 0
     }, {
         while: current =>
-            current.index < current.bindings.length && current.symbol == null,
+            current.index < current.bindings.length && current.symbol.isNull,
         next: current => {
             const symbol = current.bindings[current.index]
 
             const local_matches = match {
-                current.local == null => true,
+                current.local.isNull => true,
                 _ => current.local == symbol
             }
 

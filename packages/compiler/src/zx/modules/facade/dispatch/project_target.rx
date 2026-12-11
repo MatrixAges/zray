@@ -7,7 +7,7 @@
 
     <Switch on={$in.op}>
         <Case value={Facade.Operation.Specifier}>
-            <If on={$in.specifier != null}>
+            <If on={$in.specifier.isNotNull}>
                 <Call module="../../specifier/classify.rx" in={$in.specifier} />
 
                 <Return
@@ -19,7 +19,7 @@
         </Case>
 
         <Case value={Facade.Operation.ModulePath}>
-            <If on={$in.module_path != null}>
+            <If on={$in.module_path.isNotNull}>
                 <Call module="../../path/load.rx" in={$in.module_path} />
 
                 <Return
@@ -31,7 +31,7 @@
         </Case>
 
         <Case value={Facade.Operation.ProjectSourceSelection}>
-            <If on={$in.project_source_selection != null}>
+            <If on={$in.project_source_selection.isNotNull}>
                 <Call fn="../../path/select_source" in={$in.project_source_selection} />
 
                 <Return
@@ -43,7 +43,7 @@
         </Case>
 
         <Case value={Facade.Operation.ProjectImportDirection}>
-            <If on={$in.project_import_direction != null}>
+            <If on={$in.project_import_direction.isNotNull}>
                 <Call
                     fn="../../project/target/direction"
                     in={$in.project_import_direction}
@@ -60,7 +60,7 @@
         </Case>
 
         <Case value={Facade.Operation.ProjectFileResolution}>
-            <If on={$in.project_file_resolution != null}>
+            <If on={$in.project_file_resolution.isNotNull}>
                 <Call
                     fn="../../project/target/file/scoped"
                     in={$in.project_file_resolution}
@@ -75,7 +75,7 @@
         </Case>
 
         <Case value={Facade.Operation.ProjectPackageAdmission}>
-            <If on={$in.project_package_admission != null}>
+            <If on={$in.project_package_admission.isNotNull}>
                 <Call
                     fn="../../project/target/package/admit"
                     in={$in.project_package_admission}
@@ -90,7 +90,7 @@
         </Case>
 
         <Case value={Facade.Operation.ProjectPackageSelect}>
-            <If on={$in.project_package_select != null}>
+            <If on={$in.project_package_select.isNotNull}>
                 <Call fn="../../project/target/select" in={$in.project_package_select} />
 
                 <Return

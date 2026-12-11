@@ -150,7 +150,7 @@ export default function (in: Input): Output {
     const rc = builder.nodes[right].wide
 
     if (op == Operator.logical_and) {
-        if (lc != null) {
+        if (lc.isNotNull) {
             const res = match traits(lc).is_zero {
                 true => constant({
                     builder,
@@ -171,7 +171,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (rc != null) {
+        if (rc.isNotNull) {
             const res = match traits(rc).is_zero {
                 true => constant({
                     builder,
@@ -194,7 +194,7 @@ export default function (in: Input): Output {
     }
 
     if (op == Operator.logical_or) {
-        if (lc != null) {
+        if (lc.isNotNull) {
             const res = match !traits(lc).is_zero {
                 true => constant({
                     builder,
@@ -215,7 +215,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (rc != null) {
+        if (rc.isNotNull) {
             const res = match !traits(rc).is_zero {
                 true => constant({
                     builder,
@@ -238,7 +238,7 @@ export default function (in: Input): Output {
     }
 
     if (op == Operator.add) {
-        if (lc != null && traits(lc).is_zero) {
+        if (lc.isNotNull && traits(lc).is_zero) {
             return {
                 hit: true,
                 result: {
@@ -249,7 +249,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (rc != null && traits(rc).is_zero) {
+        if (rc.isNotNull && traits(rc).is_zero) {
             return {
                 hit: true,
                 result: {
@@ -261,7 +261,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (op == Operator.subtract && rc != null) {
+    if (op == Operator.subtract && rc.isNotNull) {
         if (traits(rc).is_zero) {
             return {
                 hit: true,
@@ -275,7 +275,7 @@ export default function (in: Input): Output {
     }
 
     if (op == Operator.multiply) {
-        if (lc != null) {
+        if (lc.isNotNull) {
             const lt = traits(lc)
 
             if (lt.is_zero) {
@@ -328,7 +328,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (rc != null) {
+        if (rc.isNotNull) {
             const rt = traits(rc)
 
             if (rt.is_zero) {
@@ -382,7 +382,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (op == Operator.unsigned_divide && rc != null) {
+    if (op == Operator.unsigned_divide && rc.isNotNull) {
         const rt = traits(rc)
 
         if (rt.is_one) {
@@ -422,7 +422,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (op == Operator.signed_divide && rc != null) {
+    if (op == Operator.signed_divide && rc.isNotNull) {
         if (traits(rc).is_one) {
             return {
                 hit: true,
@@ -435,7 +435,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (op == Operator.unsigned_remainder && rc != null) {
+    if (op == Operator.unsigned_remainder && rc.isNotNull) {
         const rt = traits(rc)
 
         if (rt.is_one) {
@@ -475,7 +475,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (op == Operator.signed_remainder && rc != null) {
+    if (op == Operator.signed_remainder && rc.isNotNull) {
         if (traits(rc).is_one) {
             return {
                 hit: true,
@@ -491,8 +491,8 @@ export default function (in: Input): Output {
     }
 
     if (op == Operator.bit_and) {
-        const l_zero = lc != null && traits(lc).is_zero
-        const r_zero = rc != null && traits(rc).is_zero
+        const l_zero = lc.isNotNull && traits(lc).is_zero
+        const r_zero = rc.isNotNull && traits(rc).is_zero
 
         if (l_zero || r_zero) {
             return {
@@ -507,7 +507,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (lc != null && traits(lc).is_all_ones) {
+        if (lc.isNotNull && traits(lc).is_all_ones) {
             return {
                 hit: true,
                 result: {
@@ -518,7 +518,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (rc != null && traits(rc).is_all_ones) {
+        if (rc.isNotNull && traits(rc).is_all_ones) {
             return {
                 hit: true,
                 result: {
@@ -531,8 +531,8 @@ export default function (in: Input): Output {
     }
 
     if (op == Operator.bit_or) {
-        const l_ones = lc != null && traits(lc).is_all_ones
-        const r_ones = rc != null && traits(rc).is_all_ones
+        const l_ones = lc.isNotNull && traits(lc).is_all_ones
+        const r_ones = rc.isNotNull && traits(rc).is_all_ones
 
         if (l_ones || r_ones) {
             return {
@@ -547,7 +547,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (lc != null && traits(lc).is_zero) {
+        if (lc.isNotNull && traits(lc).is_zero) {
             return {
                 hit: true,
                 result: {
@@ -558,7 +558,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (rc != null && traits(rc).is_zero) {
+        if (rc.isNotNull && traits(rc).is_zero) {
             return {
                 hit: true,
                 result: {
@@ -571,7 +571,7 @@ export default function (in: Input): Output {
     }
 
     if (op == Operator.bit_xor) {
-        if (lc != null && traits(lc).is_zero) {
+        if (lc.isNotNull && traits(lc).is_zero) {
             return {
                 hit: true,
                 result: {
@@ -582,7 +582,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (rc != null && traits(rc).is_zero) {
+        if (rc.isNotNull && traits(rc).is_zero) {
             return {
                 hit: true,
                 result: {

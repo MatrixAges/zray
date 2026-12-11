@@ -97,7 +97,7 @@ export default function (in: Input): Output {
         done: false,
         diagnostic: empty
     }, {
-        while: state => !state.done && state.diagnostic.message == "",
+        while: state => !state.done && state.diagnostic.message.isEmpty,
         next: state => {
             const pt = tokenAt({
                 prepared: in.prepared,
@@ -149,7 +149,7 @@ export default function (in: Input): Output {
 
                     state.types = parsed.types
 
-                    if (parsed.diagnostic.message != "") {
+                    if (parsed.diagnostic.message.isNotEmpty) {
                         state.index = parsed.index
                         state.diagnostic = parsed.diagnostic
                     } else {
@@ -167,7 +167,7 @@ export default function (in: Input): Output {
                             state.added = state.added.push({
                                 name: pt.span,
                                 value: parsed.result
-                            })[0]
+                            }).value
 
                             const sep = tokenAt({
                                 prepared: in.prepared,

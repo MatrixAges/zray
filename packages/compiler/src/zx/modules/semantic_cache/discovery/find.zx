@@ -30,12 +30,12 @@ export default function (in: Input): Output {
         check_duplicates: false
     }).first
 
-    if (selected == null) {
+    if (selected.isNull) {
         return null
     }
 
     const identity = memory.readTextColumn(registry.identities, selected, true)
 
     return identity ??
-        (memory.readTextColumn(registry.specifiers, selected, false) ?? "")
+        (memory.readTextColumn(registry.specifiers, selected, false).orEmpty)
 }

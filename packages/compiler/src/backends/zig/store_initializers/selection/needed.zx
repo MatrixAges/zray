@@ -29,9 +29,9 @@ export default function (in: Input): Output {
         key: in.identity
     }).row
 
-    if (row == null) {
+    if (row.isNull) {
         return false
     }
 
-    return in.mode == Mode.Paths || in.marks[row] != 0
+    return in.mode == Mode.Paths || in.marks[row].isNotZero
 }

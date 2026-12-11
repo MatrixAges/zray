@@ -4,7 +4,7 @@
 
     <Args in={IR.Verification} out={Prefix.VerificationResult} />
 
-    <If on={$in.purity != null}>
+    <If on={$in.purity.isNotNull}>
         <Call module="../program_pure_check" in={$in.purity} />
 
         <Return
@@ -14,7 +14,7 @@
         />
     </If>
 
-    <If on={$in.types != null}>
+    <If on={$in.types.isNotNull}>
         <Call module="@/zx/analysis/semantic/validate_types" in={$in.types} />
 
         <Return
@@ -24,8 +24,8 @@
         />
     </If>
 
-    <If on={$in.program != null}>
-        <If on={$in.comparison != null}>
+    <If on={$in.program.isNotNull}>
+        <If on={$in.comparison.isNotNull}>
             <Call fn="../../verified_prefix/scan" in={$in.comparison} />
 
             <Call

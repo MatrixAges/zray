@@ -30,7 +30,7 @@ export default function (in: Input): Output {
         span: callee.span
     }).text
 
-    if (default_name != null && cname == default_name) {
+    if (default_name.isNotNull && cname == default_name) {
         return {
             seen: in.seen,
             diagnostic: {
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
     const added = found < count && !in.seen.some(item => item == found)
 
     return {
-        seen: added ? in.seen.push(found)[0] : in.seen,
+        seen: added ? in.seen.push(found).value : in.seen,
         diagnostic: {
             code: "",
             message: "",

@@ -46,7 +46,7 @@ export default function (in: Input): Output {
         id: in.state.local.expressions.types[in.value]
     })
 
-    if (statement.second != 0) {
+    if (statement.second.isNotZero) {
         const simple = flat({
             source: in.source,
             root: statement.second - 1
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
         in.state.local.expressions.kinds[in.value] ==
         ExpressionKind.Capture
 
-    const strict = captured || statement.second == 0
+    const strict = captured || statement.second.isZero
     const wrong_count = strict && target.second != statement.count
 
     if (target.kind != Kind.Tuple || wrong_count) {
@@ -139,7 +139,7 @@ export default function (in: Input): Output {
     }, {
         while: current =>
             current.index < current.order.length &&
-            current.state.diagnostic.message == "",
+            current.state.diagnostic.message.isEmpty,
         next: current => {
             const name = readName({
                 source: current.source,
@@ -148,7 +148,7 @@ export default function (in: Input): Output {
             })
 
             if (name.text == "_") {
-                current.symbols = current.symbols.push(null)[0]
+                current.symbols = current.symbols.push(null).value
             } else {
                 current.state.diagnostic = bindingName({
                     scopes: current.scopes,
@@ -156,7 +156,7 @@ export default function (in: Input): Output {
                     name
                 })
 
-                if (current.state.diagnostic.message == "") {
+                if (current.state.diagnostic.message.isEmpty) {
                     const item = project({
                         table: current.state.local.expressions,
                         metadata: {
@@ -183,7 +183,7 @@ export default function (in: Input): Output {
                     current.scopes = bound.scopes
                     current.state.local = bound.local
                     current.state.diagnostic = bound.diagnostic
-                    current.symbols = current.symbols.push(bound.symbol)[0]
+                    current.symbols = current.symbols.push(bound.symbol).value
                 }
             }
 
@@ -191,7 +191,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (result.state.diagnostic.message != "") {
+    if (result.state.diagnostic.message.isNotEmpty) {
         return {
             state: result.state,
             scopes: result.scopes
@@ -207,7 +207,7 @@ export default function (in: Input): Output {
     const value = symbols.length == 2 ? symbols[1] : null
 
     const facts = match {
-        result.state.diagnostic.message == "" => refine({
+        result.state.diagnostic.message.isEmpty => refine({
             facts: result.state.local.refinement.facts,
             expressions: result.state.local.expressions,
             value: in.value,

@@ -36,7 +36,7 @@ export default function (in: Input): Output {
     }, {
         while: cur => cur.idx < count,
         next: cur => {
-            cur.items = cur.items.push(empty_u64s)[0]
+            cur.items = cur.items.push(empty_u64s).value
             cur.idx += 1
         },
         return: cur => cur.items
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
         callers: callers_init,
         diagnostic: empty_diag
     }, {
-        while: outer => outer.diagnostic.message == "" && outer.idx < count,
+        while: outer => outer.diagnostic.message.isEmpty && outer.idx < count,
         next: outer => {
             const sig = signatures[outer.idx]
 
@@ -59,15 +59,15 @@ export default function (in: Input): Output {
                 diagnostic: empty_diag
             }, {
                 while: w =>
-                    w.diagnostic.message == "" &&
-                    (w.work_blocks.length != 0 || w.work_exprs.length != 0),
+                    w.diagnostic.message.isEmpty &&
+                    (w.work_blocks.isNotEmpty || w.work_exprs.isNotEmpty),
                 next: w => {
-                    if (w.work_blocks.length != 0) {
+                    if (w.work_blocks.isNotEmpty) {
                         const popped = w.work_blocks.pop()
                         w.work_blocks = popped[0]
                         const block_id = popped[1]
 
-                        if (block_id != null) {
+                        if (block_id.isNotNull) {
                             const res = walkBlock({
                                 blocks,
                                 work_blocks: w.work_blocks,
@@ -83,7 +83,7 @@ export default function (in: Input): Output {
                         w.work_exprs = popped[0]
                         const expr_id = popped[1]
 
-                        if (expr_id != null) {
+                        if (expr_id.isNotNull) {
                             const res = walkExpr({
                                 expressions,
                                 bytes,
@@ -106,10 +106,10 @@ export default function (in: Input): Output {
                 return: w => w
             })
 
-            if (walk.diagnostic.message != "") {
+            if (walk.diagnostic.message.isNotEmpty) {
                 outer.diagnostic = walk.diagnostic
             } else {
-                outer.out_deg = outer.out_deg.push(walk.seen.length)[0]
+                outer.out_deg = outer.out_deg.push(walk.seen.length).value
                 outer.callers = loop({
                     pos: 0,
                     callers: outer.callers
@@ -117,7 +117,7 @@ export default function (in: Input): Output {
                     while: r => r.pos < walk.seen.length,
                     next: r => {
                         const target = walk.seen[r.pos]
-                        r.callers[target] = r.callers[target].push(outer.idx)[0]
+                        r.callers[target] = r.callers[target].push(outer.idx).value
                         r.pos += 1
                     },
                     return: r => r.callers
@@ -129,7 +129,7 @@ export default function (in: Input): Output {
         return: outer => outer
     })
 
-    if (graph.diagnostic.message != "") {
+    if (graph.diagnostic.message.isNotEmpty) {
         return {
             order: empty_u64s,
             diagnostic: graph.diagnostic
@@ -142,8 +142,8 @@ export default function (in: Input): Output {
     }, {
         while: q => q.idx < count,
         next: q => {
-            if (graph.out_deg[q.idx] == 0) {
-                q.items = q.items.push(q.idx)[0]
+            if (graph.out_deg[q.idx].isZero) {
+                q.items = q.items.push(q.idx).value
             }
 
             q.idx += 1
@@ -156,14 +156,14 @@ export default function (in: Input): Output {
         deg: graph.out_deg,
         order: empty_u64s
     }, {
-        while: k => k.q.length != 0,
+        while: k => k.q.isNotEmpty,
         next: k => {
             const popped = k.q.pop()
             k.q = popped[0]
             const u = popped[1]
 
-            if (u != null) {
-                k.order = k.order.push(u)[0]
+            if (u.isNotNull) {
+                k.order = k.order.push(u).value
                 const adj = graph.callers[u]
 
                 const updated = loop({
@@ -176,8 +176,8 @@ export default function (in: Input): Output {
                         const caller = adj[c.pos]
                         c.deg[caller] -= 1
 
-                        if (c.deg[caller] == 0) {
-                            c.q = c.q.push(caller)[0]
+                        if (c.deg[caller].isZero) {
+                            c.q = c.q.push(caller).value
                         }
 
                         c.pos += 1
@@ -196,7 +196,7 @@ export default function (in: Input): Output {
         const cycle_idx = loop({
             idx: 0
         }, {
-            while: s => s.idx < count && topo.deg[s.idx] == 0,
+            while: s => s.idx < count && topo.deg[s.idx].isZero,
             next: s => {
                 s.idx += 1
             },

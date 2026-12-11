@@ -57,7 +57,7 @@ export default function (in: Input): Output {
             if (in.units.blocks[state.unit]) {
                 const inline_start = state.inline_start
 
-                if (inline_start != null) {
+                if (inline_start.isNotNull) {
                     state.layout[inline_start * lane_count + tag_lane] =
                         integers.narrow(state.unit)
                     state.inline_start = null
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
                     integers.narrow(state.cases),
                     integers.narrow(state.results),
                     integers.narrow(state.block_count)
-                ])[0]
+                ]).value
 
                 state.evaluations += current.evaluations
                 state.constants += current.constants
@@ -93,9 +93,9 @@ export default function (in: Input): Output {
                 const count = end - state.statement + extra
 
                 state.block_firsts =
-                    state.block_firsts.push(integers.narrow(state.statement))[0]
+                    state.block_firsts.push(integers.narrow(state.statement)).value
                 state.block_counts =
-                    state.block_counts.push(integers.narrow(count))[0]
+                    state.block_counts.push(integers.narrow(count)).value
 
                 state.statement = end
                 state.block_count += 1
@@ -109,9 +109,9 @@ export default function (in: Input): Output {
                     current.cases,
                     current.results,
                     current.tag
-                ])[0]
+                ]).value
 
-                if (state.inline_start == null) {
+                if (state.inline_start.isNull) {
                     state.inline_start = state.unit
                 }
             }

@@ -23,7 +23,7 @@
 
     <Call module="types/plan" in={$ctx.planning.types} />
 
-    <If on={$ctx.plan != null}>
+    <If on={$ctx.plan.isNotNull}>
         <Call
             fn="rebind/reserve"
             in={$in.cached.module.signatures.files.length}
@@ -49,7 +49,7 @@
             <Return value={null} />
         </If>
 
-        <If on={!$in.cached.decoded && $in.publication.body != null}>
+        <If on={!$in.cached.decoded && $in.publication.body.isNotNull}>
             <Call
                 module="@/zx/ir/canonical/validation/function_columns"
                 in={{
@@ -72,8 +72,8 @@
             fn="publication/mapping"
             in={{
                 types: $ctx.plan.mapping,
-                functions: $ctx.check.functions ?? [],
-                modules: $ctx.check.modules ?? [],
+                functions: $ctx.check.functions.orEmpty,
+                modules: $ctx.check.modules.orEmpty,
                 candidate: $ctx.check.entry
             }}
         />

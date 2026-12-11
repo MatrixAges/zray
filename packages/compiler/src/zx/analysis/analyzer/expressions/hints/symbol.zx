@@ -30,7 +30,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    if (binding.symbol != null) {
+    if (binding.symbol.isNotNull) {
         return binding.symbol
     }
 
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
 
     const frame = in.context.pipeline
 
-    if (name == placeholder_name && frame != null) {
+    if (name == placeholder_name && frame.isNotNull) {
         if (frame.active) {
             const missing: u32? = null
 
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
             }
 
             const shadowed = loop(shadowed_initial, {
-                while: state => state.symbol == null &&
+                while: state => state.symbol.isNull &&
                     state.index > shadowed_scope.frame.scope_start &&
                     state.index > shadowed_scope.local.scope_floor,
                 next: state => {
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
                 return: state => state.symbol
             })
 
-            if (shadowed != null) {
+            if (shadowed.isNotNull) {
                 return shadowed
             }
 

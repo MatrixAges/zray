@@ -25,11 +25,11 @@ export default function (in: Input): Output {
         next: state => {
             const visible =
                 include_namespaced ||
-                memory.readTextColumn(bindings.namespaces, state.row, true) == null
+                memory.readTextColumn(bindings.namespaces, state.row, true).isNull
 
             state.found =
                 visible &&
-                (memory.readTextColumn(bindings.names, state.row, false) ?? "") == name
+                (memory.readTextColumn(bindings.names, state.row, false).orEmpty) == name
 
             if (!state.found) {
                 state.row += 1

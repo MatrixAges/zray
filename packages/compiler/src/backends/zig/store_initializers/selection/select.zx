@@ -35,7 +35,11 @@ export default function (in: Input): Output {
             if (needed({
                 ...search,
                 identity: (
-                    memory.readTextColumn(candidates.keys, row, false) ?? ""
+                    memory.readTextColumn(
+                        candidates.keys,
+                        row,
+                        false
+                    ).orEmpty
                 )
             })) {
                 const function_id = readU32({
@@ -46,11 +50,11 @@ export default function (in: Input): Output {
                 const externals = candidates.externals
 
                 if (
-                    index >= candidates.function_count || externals[index] != null
+                    index >= candidates.function_count || externals[index].isNotNull
                 ) {
                     state.valid = false
                 } else {
-                    state.indices = state.indices.push(row)[0]
+                    state.indices = state.indices.push(row).value
                 }
             }
 

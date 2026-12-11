@@ -27,7 +27,7 @@ export default function (in: Input): Output {
     const first: u64 = exprs.lhs[row]
     const count: u64 = exprs.rhs[row]
 
-    if (f.stage == 0) {
+    if (f.stage.isZero) {
         return {
             ...vm,
             stack: vm.stack
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
                     expr_id: exprs.extra[first],
                     depth: f.depth + 1,
                     call_depth: f.call_depth
-                }))[0]
+                })).value
         }
     }
 
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
 
     const vm1: Vm = {
         ...vm,
-        evals: vm.evals.pop()[0]
+        evals: vm.evals.pop().value
     }
 
     if (f.stage == 1) {
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
                         expr_id: fb_id,
                         depth: f.depth + 1,
                         call_depth: f.call_depth
-                    }))[0]
+                    })).value
             }
         }
 
@@ -94,10 +94,10 @@ export default function (in: Input): Output {
     }
 
     if (f.stage == 2) {
-        if (count == 0) {
+        if (count.isZero) {
             return {
                 ...vm1,
-                stack: vm1.stack.pop()[0],
+                stack: vm1.stack.pop().value,
                 evals: vm1.evals.push({
                     value: got.value,
                     safe: conjoin({
@@ -107,7 +107,7 @@ export default function (in: Input): Output {
                             body: got.safe
                         })
                     })
-                })[0]
+                }).value
             }
         }
 
@@ -157,7 +157,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (f.index == 0) {
+    if (f.index.isZero) {
         const final_safe = match f.flag {
             true => conjoin({
                 left: arm_safe,
@@ -171,11 +171,11 @@ export default function (in: Input): Output {
 
         return {
             ...vm2,
-            stack: vm2.stack.pop()[0],
+            stack: vm2.stack.pop().value,
             evals: vm2.evals.push({
                 value: merged.id,
                 safe: final_safe
-            })[0]
+            }).value
         }
     }
 

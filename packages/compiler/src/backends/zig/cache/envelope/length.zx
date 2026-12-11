@@ -8,9 +8,9 @@ export type Input = u64
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    return bytes.join(bytes.fromText(""), [
+    return bytes.join("".bytes, [
         bytes.encodeU64Le(hexWord(in / word_radix)),
         bytes.encodeU64Le(hexWord(in % word_radix)),
-        bytes.fromText("\n")
+        "\n".bytes
     ])
 }

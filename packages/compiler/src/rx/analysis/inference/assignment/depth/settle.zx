@@ -20,7 +20,7 @@ export default function (in: Input): Output {
     const nodes = graph.nodes
     const lower = initialLower(graph)
 
-    if (edge_count == 0) {
+    if (edge_count.isZero) {
         return {
             issue: Issue.None,
             position: 0,
@@ -38,8 +38,8 @@ export default function (in: Input): Output {
         upper,
         prefer_lower: nodes.kinds.map(
             (kind, index) =>
-                kind != Kind.Unknown || nodes.allowed[index] != null
-        )[0],
+                kind != Kind.Unknown || nodes.allowed[index].isNotNull
+        ).value,
         stage: Stage.Minimum,
         issue: Issue.None,
         position: 0,
@@ -103,7 +103,7 @@ export default function (in: Input): Output {
                     const cannot_fit = (
                         - !forward
                         - and optional
-                        - and other_upper == 0
+                        - and other_upper.isZero
                     )
 
                     if (cannot_fit) {

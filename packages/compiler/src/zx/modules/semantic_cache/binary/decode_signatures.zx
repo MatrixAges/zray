@@ -37,7 +37,7 @@ export default function (in: Input): Output {
             1 => Ownership.Borrowed,
             _ => Ownership.Owned
         }
-    )[0]
+    ).value
 
     const files = readStrs({
         ...ext_concurrent.stream,
@@ -62,11 +62,11 @@ export default function (in: Input): Output {
                 const item: Names? = next.stream.valid ? next.values : null
 
                 state.stream = next.stream
-                state.items = state.items.push(item)[0]
+                state.items = state.items.push(item).value
             } else {
                 const item: Names? = null
 
-                state.items = state.items.push(item)[0]
+                state.items = state.items.push(item).value
             }
 
             state.index += 1
@@ -88,11 +88,11 @@ export default function (in: Input): Output {
                 const item: Errors = next.stream.valid ? next.values : null
 
                 state.stream = next.stream
-                state.items = state.items.push(item)[0]
+                state.items = state.items.push(item).value
             } else {
                 const item: Errors = null
 
-                state.items = state.items.push(item)[0]
+                state.items = state.items.push(item).value
             }
 
             state.index += 1

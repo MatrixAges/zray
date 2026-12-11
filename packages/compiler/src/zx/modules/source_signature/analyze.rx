@@ -3,10 +3,10 @@
 
     <Args in={Signature.Input} out={Signature.Result} />
 
-    <If on={$in.request != null}>
+    <If on={$in.request.isNotNull}>
         <Call module="declarations" in={$in.request} />
 
-        <If on={$ctx.declarations.diagnostic.message.length == 0}>
+        <If on={$ctx.declarations.diagnostic.message.isEmpty}>
             <Call
                 fn="../../analysis/semantic/types/index/update"
                 in={[
@@ -31,7 +31,7 @@
         />
     </If>
 
-    <If on={$in.surface != null}>
+    <If on={$in.surface.isNotNull}>
         <Call
             fn="../../analysis/publication/exports"
             in={{

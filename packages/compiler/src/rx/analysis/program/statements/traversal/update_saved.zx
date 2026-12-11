@@ -10,10 +10,10 @@ export type Output = Scope[]
 
 /// Updates the active block-scope stack across enter/close traversal events.
 export default function (in: Input): Output {
-    if (in.scope != null) {
-        return in.saved.push(in.scope)[0]
+    if (in.scope.isNotNull) {
+        return in.saved.push(in.scope).value
     } else if (in.closing) {
-        return in.saved.pop()[0]
+        return in.saved.pop().value
     } else {
         return in.saved
     }

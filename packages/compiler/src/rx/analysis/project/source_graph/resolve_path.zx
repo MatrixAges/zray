@@ -25,8 +25,8 @@ export default function (in: Input): Output {
 
     const { root, path } = in
 
-    const path_bytes = bytes.fromText(path)
-    const root_bytes = bytes.fromText(root)
+    const path_bytes = path.bytes
+    const root_bytes = root.bytes
     const absolute_path = bytes.startsWithText(path_bytes, 0, "/")
     const absolute_root = bytes.startsWithText(root_bytes, 0, "/")
 
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
         path_bytes,
         absolute_path
     ])) {
-        const no_root = root == "" || root == current_directory
+        const no_root = root.isEmpty || root == current_directory
 
         if (absolute_path || no_root) {
             return path
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
     const absolute = absolute_path || absolute_root
     const parents = absolute ? 0 : result.parents
 
-    if (result.parts.length == 0 && parents == 0) {
+    if (result.parts.isEmpty && parents.isZero) {
         return absolute ? "/" : current_directory
     }
 
@@ -93,14 +93,14 @@ export default function (in: Input): Output {
         parents,
         index: result.parts.length
     }, {
-        while: state => state.parents != 0 || state.index != 0,
+        while: state => state.parents.isNotZero || state.index.isNotZero,
         next: state => {
-            if (state.parents != 0) {
-                state.output = state.output.push(parent_directory)[0]
+            if (state.parents.isNotZero) {
+                state.output = state.output.push(parent_directory).value
                 state.parents -= 1
             } else {
                 state.index -= 1
-                state.output = state.output.push(result.parts[state.index])[0]
+                state.output = state.output.push(result.parts[state.index]).value
             }
         },
         return: state => state.output

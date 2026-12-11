@@ -29,7 +29,7 @@ export default function (in: Input): Output {
         offset: 0,
         finding
     }, {
-        while: state => state.finding == null && state.offset < attributes.length,
+        while: state => state.finding.isNull && state.offset < attributes.length,
         next: state => {
             const row = memory.borrowU8Range(attributes, state.offset, width)
 
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
                         row,
                         layout.attribute_name,
                         false
-                    ) ?? ""
+                    ).orEmpty
                 ) == key
             ) {
                 state.finding = row

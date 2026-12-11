@@ -27,7 +27,7 @@ export type Output = Result
 export default function (in: Input): Output {
     const { request, result } = in
 
-    const namespace = result.namespace != null
+    const namespace = result.namespace.isNotNull
     const wildcard = !namespace && request.wildcard
     const members = request.signatures ?? request.members
 
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
         index: 0
     }, {
         while: current =>
-            current.message == "" && current.index < count,
+            current.message.isEmpty && current.index < count,
         next: current => {
             const index = current.index
             current.index += 1
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
                 members
             })
 
-            if (!wildcard || original != "") {
+            if (!wildcard || original.isNotEmpty) {
                 const name =
                     match {
                         request.kind == ImportKind.Function ||
@@ -76,7 +76,7 @@ export default function (in: Input): Output {
                     }
                 const constant: u64? =
                     match {
-                        callable == null && request.kind == ImportKind.Enumeration =>
+                        callable.isNull && request.kind == ImportKind.Enumeration =>
                             position({
                                 names: request.constants,
                                 name: original
@@ -84,7 +84,7 @@ export default function (in: Input): Output {
                         _ => null
                     }
                 const alias_index: u64? = match {
-                    callable == null && constant == null => exportPosition({
+                    callable.isNull && constant.isNull => exportPosition({
                         exports: request.exports,
                         name: original
                     }),
@@ -94,16 +94,16 @@ export default function (in: Input): Output {
                 const forwarding_default = request.reexport && local == default_export
                 const public_name = forwarding_default ? "" : local
 
-                if (callable != null && request.kind != ImportKind.TypeOnly) {
+                if (callable.isNotNull && request.kind != ImportKind.TypeOnly) {
                     current.function_names =
-                        current.function_names.push(public_name)[0]
+                        current.function_names.push(public_name).value
                     current.function_indices =
-                        current.function_indices.push(callable)[0]
-                } else if (constant != null && request.kind == ImportKind.Enumeration) {
-                    current.constant_names = current.constant_names.push(local)[0]
+                        current.function_indices.push(callable).value
+                } else if (constant.isNotNull && request.kind == ImportKind.Enumeration) {
+                    current.constant_names = current.constant_names.push(local).value
                     current.constant_indices =
-                        current.constant_indices.push(constant)[0]
-                } else if (alias_index != null) {
+                        current.constant_indices.push(constant).value
+                } else if (alias_index.isNotNull) {
                     const type_id = readRowId({
                         rows: request.exports.rows,
                         index: alias_index
@@ -125,9 +125,9 @@ export default function (in: Input): Output {
                     )
 
                     if (allowed) {
-                        current.alias_names = current.alias_names.push(local)[0]
+                        current.alias_names = current.alias_names.push(local).value
                         current.alias_indices =
-                            current.alias_indices.push(alias_index)[0]
+                            current.alias_indices.push(alias_index).value
                     } else {
                         current.message = match request.target {
                             Target.Native => native_enum_required,

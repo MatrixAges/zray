@@ -10,10 +10,10 @@ export type Input = Request.Pick("path", "basename")
 export type Output = u64?
 
 export default function (in: Input): Output {
-    const source = bytes.fromText(in.path)
+    const source = in.path.bytes
 
     if (
-        source.length != 0 &&
+        source.isNotEmpty &&
             bytes.startsWithText(source, source.length - 1, directory_separator)
     ) {
         return null

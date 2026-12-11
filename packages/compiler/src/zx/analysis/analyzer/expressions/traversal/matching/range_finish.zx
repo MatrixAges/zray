@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     const work = in.work
     const frame = work.frames.selections[work.frames.selections.length - 1]
     const node = work.source.tree.nodes[frame.node]
-    const subject = frame.subject ?? 0
+    const subject = frame.subject.orZero
     const subj_idx: u64 = subject
     const subj_kind = work.state.local.expressions.kinds[subj_idx]
 
@@ -88,7 +88,7 @@ export default function (in: Input): Output {
                     expressions: cond.table
                 }
             }
-            s.built = s.built.push(cond.id)[0]
+            s.built = s.built.push(cond.id).value
             s.index += 1
         }
     })
@@ -142,7 +142,7 @@ export default function (in: Input): Output {
         phase: Phase.Complete,
         frames: {
             ...work.frames,
-            selections: work.frames.selections.pop()[0]
+            selections: work.frames.selections.pop().value
         }
     }
 }

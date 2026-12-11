@@ -38,12 +38,12 @@ export default function (in: Input): Output {
     const expected = entry(candidate)
 
     const key = match {
-        base_index == null && delta_index == null => 0,
+        base_index.isNull && delta_index.isNull => 0,
         _ => in.hash ?? hash(expected)
     }
 
     const base = match {
-        base_index != null => indexed({
+        base_index.isNotNull => indexed({
             table: tables.base,
             index: base_index,
             expected,
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (base != null) {
+    if (base.isNotNull) {
         return {
             found: true,
             id: base
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
     }
 
     const delta = match {
-        delta_index != null => indexed({
+        delta_index.isNotNull => indexed({
             table: tables.delta,
             index: delta_index,
             expected,
@@ -76,9 +76,9 @@ export default function (in: Input): Output {
     }
 
     return {
-        found: delta != null,
+        found: delta.isNotNull,
         id: match {
-            delta == null => 0,
+            delta.isNull => 0,
             _ => integers.narrow(
                 tables.base.kinds.length + delta
             )

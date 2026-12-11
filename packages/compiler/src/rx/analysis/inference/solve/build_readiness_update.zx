@@ -33,7 +33,7 @@ export default function (in: Input): Output {
 
     const cached = cursor.readiness_cache
     const objects = request.pending.objects
-    const update = outcome != null ? outcome.update : null
+    const update = outcome.isNotNull ? outcome.update : null
 
     return {
         cache: cached ?? empty_cache,
@@ -53,8 +53,8 @@ export default function (in: Input): Output {
         },
         revision: request.object_revision,
         topology: request.object_topology,
-        rebuild: cached == null || cached.topology != request.object_topology,
-        spread: update != null ? update.spread : false,
-        key: update != null ? update.key : 0
+        rebuild: cached.isNull || cached.topology != request.object_topology,
+        spread: update.isNotNull ? update.spread : false,
+        key: update.isNotNull ? update.key : 0
     }
 }

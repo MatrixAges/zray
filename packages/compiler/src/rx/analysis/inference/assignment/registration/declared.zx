@@ -10,7 +10,7 @@ export default function (in: Input): Output {
     const declared = registered.created.map(type_id => ({
         type_id,
         span_index: work.next
-    }))[0]
+    })).value
 
     const action = registered.failure
 
@@ -18,9 +18,9 @@ export default function (in: Input): Output {
         ...work,
         status: {
             ...status,
-            declared: status.declared.concat(declared)[0],
+            declared: status.declared.concat(declared).value,
             failure: match {
-                action == null => null,
+                action.isNull => null,
                 _ => {
                     action,
                     span_index: work.next

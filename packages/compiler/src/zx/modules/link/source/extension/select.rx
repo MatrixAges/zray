@@ -3,12 +3,12 @@
 
     <Args in={Extension.Input} out={Extension.Plan?} />
 
-    <If on={$in.shared != null}>
+    <If on={$in.shared.isNotNull}>
         <If on={!$in.shared.same_natives}>
             <Return value={null} />
         </If>
 
-        <If on={$in.shared.base_types == null}>
+        <If on={$in.shared.base_types.isNull}>
             <If on={!$in.shared.same_functions}>
                 <Return value={null} />
             </If>
@@ -55,7 +55,7 @@
         <Return value={null} />
     </If>
 
-    <If on={$in.suffix != null}>
+    <If on={$in.suffix.isNotNull}>
         <If on={$in.functions.files.length != $in.base.files.length}>
             <Return value={null} />
         </If>

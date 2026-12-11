@@ -6,12 +6,12 @@
 
     <Call module="admission" in={$in} />
 
-    <If on={$ctx.admission.message != ""}>
+    <If on={$ctx.admission.message.isNotEmpty}>
         <Call
             fn="admission/failure"
             in={{
                 diagnostic: $ctx.admission,
-                type_only: $in.syntax.body == null
+                type_only: $in.syntax.body.isNull
             }}
         />
 
@@ -24,7 +24,7 @@
         fn="module/initial"
         in={{
             state: $ctx.prepare,
-            type_only: $in.syntax.body == null
+            type_only: $in.syntax.body.isNull
         }}
     />
 

@@ -11,8 +11,8 @@ export default function (in: Input): Output {
     const { left, right } = in
 
     return match {
-        left == null => right,
-        right == null => left,
+        left.isNull => right,
+        right.isNull => left,
         left == scalar_f64 || right == scalar_f64 => scalar_f64,
         left == scalar_i64 || right == scalar_i64 => scalar_i64,
         _ => left

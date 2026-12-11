@@ -24,14 +24,14 @@ export default function (in: Input): Output {
 
         return {
             ...bound.work,
-            frames: bound.work.frames.pop()[0]
+            frames: bound.work.frames.pop().value
         }
     }
 
     if (node.kind == PatternKind.Hole) {
         return {
             ...in,
-            frames: in.frames.pop()[0]
+            frames: in.frames.pop().value
         }
     }
 
@@ -106,7 +106,7 @@ export default function (in: Input): Output {
         next: state => {
             state.values = state.values.push(
                 in.source.blocks.extra_data[node.head + state.index]
-            )[0]
+            ).value
             state.index += 1
         },
         return: state => state.values

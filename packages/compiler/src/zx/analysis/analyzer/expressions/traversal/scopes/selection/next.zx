@@ -20,7 +20,7 @@ export default function (in: Input): Output {
 
     const source = in.source.blocks.cases[frame.cases[frame.index]]
 
-    if (source.value != 0) {
+    if (source.value.isNotZero) {
         const val_idx = source.value - 1
         const val_node = in.source.tree.nodes[val_idx]
 
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
                 phase: Phase.Evaluate,
                 frames: {
                     ...in.frames,
-                    actions: in.frames.actions.push(Action.StateRangeLo)[0]
+                    actions: in.frames.actions.push(Action.StateRangeLo).value
                 }
             }
         }
@@ -63,12 +63,12 @@ export default function (in: Input): Output {
             phase: Phase.Evaluate,
             frames: {
                 ...in.frames,
-                actions: in.frames.actions.push(Action.StateLabel)[0]
+                actions: in.frames.actions.push(Action.StateLabel).value
             }
         }
     }
 
-    if (frame.fallback != null) {
+    if (frame.fallback.isNotNull) {
         return {
             ...in,
             state: {
@@ -100,7 +100,7 @@ export default function (in: Input): Output {
         phase: Phase.ScopeNext,
         frames: {
             ...in.frames,
-            actions: in.frames.actions.push(Action.StateCase)[0]
+            actions: in.frames.actions.push(Action.StateCase).value
         }
     }
 }

@@ -8,7 +8,7 @@
 
         <Call module="../projections/validate" />
 
-        <If on={$ctx.validate != null}>
+        <If on={$ctx.validate.isNotNull}>
             <Call
                 fn="normalize_diagnostic"
                 in={[
@@ -45,7 +45,7 @@
             }}
         />
 
-        <If on={$ctx.run.diagnostic != null}>
+        <If on={$ctx.run.diagnostic.isNotNull}>
             <Call
                 fn="reject_binding"
                 in={[

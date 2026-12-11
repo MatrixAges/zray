@@ -30,7 +30,7 @@ export default function (in: Input): Output {
         next: state => {
             const imports = in[state.row].imports
 
-            if (imports != null) {
+            if (imports.isNotNull) {
                 state.output = loop({
                     row: 0,
                     ...state.output
@@ -43,11 +43,11 @@ export default function (in: Input): Output {
                         group.exports = group.exports.push({
                             name,
                             type_id: entry.id
-                        })[0]
+                        }).value
 
                         if (entry.visible) {
-                            group.names = group.names.push(name)[0]
-                            group.types = group.types.push(entry.id)[0]
+                            group.names = group.names.push(name).value
+                            group.types = group.types.push(entry.id).value
                         }
 
                         group.row += 1

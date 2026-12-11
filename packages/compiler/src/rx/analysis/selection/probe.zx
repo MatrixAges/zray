@@ -20,7 +20,7 @@ export type Output = {
 
 export default function (in: Input): Output {
     const hash = match in.value.kind {
-        Kind.String => bytes.hash(bytes.fromText(in.value.text)),
+        Kind.String => bytes.hash(in.value.text.bytes),
         _ => integers.hash(in.value.number)
     }
 

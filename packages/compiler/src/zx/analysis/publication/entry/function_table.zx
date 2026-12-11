@@ -11,14 +11,14 @@ export type Output = Registration?
 export default function (in: Input): Output {
     const [source, privates, split] = in
 
-    const has_privates = privates != null && privates.files.length != 0
+    const has_privates = privates.isNotNull && privates.files.isNotEmpty
 
-    if (source == null && !has_privates) {
+    if (source.isNull && !has_privates) {
         return null
     }
 
     const base: Complete = match {
-        privates != null && privates.files.length != 0 => copy(privates),
+        privates.isNotNull && privates.files.isNotEmpty => copy(privates),
         _ => {
             files: [],
             input_types: [],
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (source == null) {
+    if (source.isNull) {
         return {
             functions: base,
             split
@@ -57,27 +57,27 @@ export default function (in: Input): Output {
     const ext_null: u32? = null
 
     const functions: Complete = {
-        files: base.files.concat([source.file_name])[0],
-        input_types: base.input_types.concat([source.input_type])[0],
-        output_types: base.output_types.concat([source.output_type])[0],
-        ownership: base.ownership.concat([source.ownership])[0],
-        store_modes: base.store_modes.concat([source.store_mode])[0],
+        files: base.files.concat([source.file_name]).value,
+        input_types: base.input_types.concat([source.input_type]).value,
+        output_types: base.output_types.concat([source.output_type]).value,
+        ownership: base.ownership.concat([source.ownership]).value,
+        store_modes: base.store_modes.concat([source.store_mode]).value,
         contracts: base.contracts.concat([{
             ...contracts
-        }])[0],
-        externals: base.externals.concat([ext_null])[0],
+        }]).value,
+        externals: base.externals.concat([ext_null]).value,
         external: base.external,
         symbols: base.symbols.concat([{
             ...body.symbols
-        }])[0],
+        }]).value,
         expressions: base.expressions.concat([{
             ...body.expressions
-        }])[0],
-        control: base.control.concat([body.control])[0],
-        roots: base.roots.concat([body.root])[0],
+        }]).value,
+        control: base.control.concat([body.control]).value,
+        roots: base.roots.concat([body.root]).value,
         stores: base.stores.concat([{
             ...body.stores
-        }])[0]
+        }]).value
     }
 
     return {

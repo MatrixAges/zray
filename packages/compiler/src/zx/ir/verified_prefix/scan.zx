@@ -25,17 +25,17 @@ export default function (in: Input): Output {
     const { columns, strict, tables } = in
 
     const limit = match {
-        tables == null => in.limit,
+        tables.isNull => in.limit,
         tables.current.files.length < tables.verified.files.length =>
             tables.current.files.length,
         _ => tables.verified.files.length
     }
 
-    if (limit == 0) {
+    if (limit.isZero) {
         return 0
     }
 
-    if (tables != null) {
+    if (tables.isNotNull) {
         if (!validFunctions({
             functions: tables.current,
             maximum_count: tables.maximum_count,

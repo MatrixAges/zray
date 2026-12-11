@@ -47,7 +47,7 @@ export default function (in: Input): Output {
 
     const diagnostic = match {
         in.temporary => in.work.state.diagnostic,
-        reserved != null && name.text == reserved => ({
+        reserved.isNotNull && name.text == reserved => ({
             code: "name",
             message: "the loop state parameter cannot be redeclared",
             start: name.start,
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
         _ => bindingName(name)
     }
 
-    if (diagnostic.message != "") {
+    if (diagnostic.message.isNotEmpty) {
         return {
             work: {
                 ...in.work,
@@ -90,7 +90,7 @@ export default function (in: Input): Output {
     const local = bound.local
 
     const facts = match {
-        type_id == scalar_bool && bound.diagnostic.message == "" => refine({
+        type_id == scalar_bool && bound.diagnostic.message.isEmpty => refine({
             facts: local.refinement.facts,
             expressions: local.expressions,
             value: in.value,
@@ -102,7 +102,7 @@ export default function (in: Input): Output {
     }
 
     const active = match {
-        in.temporary => local.active.pop()[0],
+        in.temporary => local.active.pop().value,
         _ => local.active
     }
 
@@ -141,8 +141,8 @@ export default function (in: Input): Output {
                 }
             },
             bindings: {
-                symbols: in.work.bindings.symbols.push(bound.id)[0],
-                values: in.work.bindings.values.push(in.value)[0]
+                symbols: in.work.bindings.symbols.push(bound.id).value,
+                values: in.work.bindings.values.push(in.value).value
             }
         }
     }

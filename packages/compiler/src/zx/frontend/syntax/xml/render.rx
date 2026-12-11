@@ -11,10 +11,10 @@
         }}
     />
 
-    <If on={$ctx.render_attributes != null}>
+    <If on={$ctx.render_attributes.isNotNull}>
         <Call module="parse_layout" in={$ctx.render_attributes} />
 
-        <If on={$ctx.parse_layout != null}>
+        <If on={$ctx.parse_layout.isNotNull}>
             <Call module="layout" in={$ctx.parse_layout} />
 
             <Return value={$ctx.layout} />

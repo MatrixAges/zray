@@ -46,16 +46,16 @@ export default function (in: Input): Output {
             ...added.state.pending,
             bindings: {
                 ...prev_b,
-                lookup_candidates: prev_b.lookup_candidates.push(in.candidates)[0],
-                lookup_values: prev_b.lookup_values.push(added.id)[0]
+                lookup_candidates: prev_b.lookup_candidates.push(in.candidates).value,
+                lookup_values: prev_b.lookup_values.push(added.id).value
             }
         }
     }
 
     const next_spans: CollectSpans = {
         ...in.spans,
-        nodes: in.spans.nodes.push(in.span)[0],
-        binding_lookups: in.spans.binding_lookups.push(in.span)[0]
+        nodes: in.spans.nodes.push(in.span).value,
+        binding_lookups: in.spans.binding_lookups.push(in.span).value
     }
 
     return {

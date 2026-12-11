@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import crypto from "std:crypto"
 import memory from "memory"
 
@@ -18,14 +17,14 @@ export default function (in: Input): Output {
     const nul: u8[] = [0]
 
     const header = [
-        bytes.fromText("zxc.uniqueness.memo"),
+        "zxc.uniqueness.memo".bytes,
         nul,
-        bytes.fromText(in.file_name),
+        in.file_name.bytes,
         nul
     ]
 
     const parts = match {
-        in.export_count != 0 => loop({
+        in.export_count.isNotZero => loop({
             index: 0,
             parts: header
         }, {
@@ -35,24 +34,22 @@ export default function (in: Input): Output {
                     in.export_names,
                     state.index,
                     false
-                ) ?? ""
+                ).orEmpty
                 const path = memory.readTextColumn(
                     in.export_paths,
                     state.index,
                     false
-                ) ?? ""
+                ).orEmpty
 
                 state.parts = state.parts
-                    .push(bytes.fromText(name))[0]
-                    .push(nul)[0]
+                    .push(name.bytes).value
+                    .push(nul).value
                     .push(
-                        bytes.fromText(
-                            path
-                        )
-                    )[0]
+                        path.bytes
+                    ).value
                     .push(
                         nul
-                    )[0]
+                    ).value
                 state.index += 1
             },
             return: state => state.parts
@@ -65,13 +62,11 @@ export default function (in: Input): Output {
             next: state => {
                 state.parts = state.parts
                     .push(
-                        bytes.fromText(
-                            in.function_files[state.index]
-                        )
-                    )[0]
+                        in.function_files[state.index].bytes
+                    ).value
                     .push(
                         nul
-                    )[0]
+                    ).value
                 state.index += 1
             },
             return: state => state.parts

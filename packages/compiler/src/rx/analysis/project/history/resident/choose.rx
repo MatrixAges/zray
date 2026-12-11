@@ -3,7 +3,7 @@
 
     <Args in={Lineage.Query} out={Lineage.Result} />
 
-    <If on={$in.fingerprints != null}>
+    <If on={$in.fingerprints.isNotNull}>
         <Call
             fn="exact"
             in={[
@@ -22,7 +22,7 @@
         />
     </If>
 
-    <If on={$in.select != null}>
+    <If on={$in.select.isNotNull}>
         <Call module="select" in={$in.select} />
 
         <Return
@@ -32,7 +32,7 @@
         />
     </If>
 
-    <If on={$in.commit != null}>
+    <If on={$in.commit.isNotNull}>
         <Call module="commit" in={$in.commit} />
 
         <Return
@@ -42,7 +42,7 @@
         />
     </If>
 
-    <If on={$in.capacity != null}>
+    <If on={$in.capacity.isNotNull}>
         <Call fn="capacity" in={$in.capacity} />
 
         <Return

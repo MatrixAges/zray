@@ -48,7 +48,7 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    if (slot == null) {
+    if (slot.isNull) {
         return {
             ...layout,
             item: 0,
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
     }
 
     const implicit_item: u32? = match {
-        implicit_header != null => implicit_header.item,
+        implicit_header.isNotNull => implicit_header.item,
         _ => null
     }
 

@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         name: in.name.text
     })
 
-    if (local != null) {
+    if (local.isNotNull) {
         return {
             state: in.state,
             symbol: local
@@ -32,14 +32,14 @@ export default function (in: Input): Output {
     const captured = capture(in)
     const symbol = captured.symbol
 
-    if (captured.state.diagnostic.message != "") {
+    if (captured.state.diagnostic.message.isNotEmpty) {
         return {
             state: captured.state,
             symbol: 0
         }
     }
 
-    if (symbol != null) {
+    if (symbol.isNotNull) {
         return {
             state: captured.state,
             symbol

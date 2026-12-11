@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import { binding_separator, counterexample_header, line_end } from "./const"
 
 import type { Counterexample as Input } from "./model"
@@ -9,11 +7,11 @@ export type Output = u8[][]
 export default function (in: Input): Output {
     const { model, bindings } = in
 
-    const newline = bytes.fromText(line_end)
-    const separator = bytes.fromText(binding_separator)
+    const newline = line_end.bytes
+    const separator = binding_separator.bytes
 
     const header: Output = [
-        bytes.fromText(counterexample_header),
+        counterexample_header.bytes,
         model,
         newline
     ]
@@ -26,10 +24,10 @@ export default function (in: Input): Output {
         next: state => {
             const { symbol, path } = bindings[state.index]
 
-            state.fragments = state.fragments.push(bytes.fromText(symbol))[0]
-            state.fragments = state.fragments.push(separator)[0]
-            state.fragments = state.fragments.push(bytes.fromText(path))[0]
-            state.fragments = state.fragments.push(newline)[0]
+            state.fragments = state.fragments.push(symbol.bytes).value
+            state.fragments = state.fragments.push(separator).value
+            state.fragments = state.fragments.push(path.bytes).value
+            state.fragments = state.fragments.push(newline).value
             state.index += 1
         },
         return: state => state.fragments

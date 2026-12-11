@@ -17,7 +17,7 @@ export default function (in: Input): Output {
         index: 0
     }, {
         while: current =>
-            current.analysis.state.diagnostic.message == "" &&
+            current.analysis.state.diagnostic.message.isEmpty &&
             current.index < current.types.length,
         next: current => {
             const span = current.analysis.span
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
             current.analysis.binding_values =
                 current.analysis.binding_values.push(
                     value.id
-                )[0]
+                ).value
             current.index += 1
         },
         return: state => state.analysis

@@ -28,7 +28,7 @@ export default function (in: Input): Output {
             current.plan.status == Status.Ready && current.index < in.aliases.length,
         next: current => {
             const id = match {
-                in.override != null => in.override[current.index],
+                in.override.isNotNull => in.override[current.index],
                 _ => readRowId({
                     rows: in.aliases.rows,
                     index: current.index

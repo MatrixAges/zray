@@ -15,18 +15,18 @@ export default function (in: Input): Output {
 
     const cached = rows.cached
 
-    if (cached == null) {
+    if (cached.isNull) {
         return declaration(rows.fresh[row])
     }
 
     const source = cached.signatures
-    const ext: u64 = source.externals[row] ?? 0
+    const ext: u64 = source.externals[row].orZero
     const parts = source.external.members[ext]
     const export_name = source.external.exports[ext]
 
     return {
         name: export_name ?? parts[parts.length - 1],
-        named: export_name != null,
+        named: export_name.isNotNull,
         details: {
             errors: source.external.errors[ext],
             parameters: source.external.inputs[ext]

@@ -59,7 +59,7 @@ export default function (in: Input): Output {
 
         const next_we = pushExtra({
             expressions,
-            work_exprs: in.work_exprs.push(node.first)[0],
+            work_exprs: in.work_exprs.push(node.first).value,
             head: node.head,
             count: node.count
         })
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
 
     if (node.kind == ExprKind.StateBlock) {
         return {
-            work_blocks: in.work_blocks.push(node.first)[0],
+            work_blocks: in.work_blocks.push(node.first).value,
             work_exprs: in.work_exprs,
             seen: in.seen,
             diagnostic: empty_diag
@@ -92,18 +92,18 @@ export default function (in: Input): Output {
     if (pair_kind) {
         return {
             work_blocks: in.work_blocks,
-            work_exprs: in.work_exprs.push(node.first)[0].push(node.second)[0],
+            work_exprs: in.work_exprs.push(node.first).value.push(node.second).value,
             seen: in.seen,
             diagnostic: empty_diag
         }
     }
 
     if (node.kind == ExprKind.Conditional) {
-        const we_1 = in.work_exprs.push(node.first)[0].push(node.second)[0]
+        const we_1 = in.work_exprs.push(node.first).value.push(node.second).value
 
         return {
             work_blocks: in.work_blocks,
-            work_exprs: we_1.push(node.third)[0],
+            work_exprs: we_1.push(node.third).value,
             seen: in.seen,
             diagnostic: empty_diag
         }
@@ -134,7 +134,7 @@ export default function (in: Input): Output {
             next: a => {
                 const fid: u64 = expressions.extra_data[node.head + a.pos]
 
-                a.we = a.we.push(expressions.fields[fid].value)[0]
+                a.we = a.we.push(expressions.fields[fid].value).value
                 a.pos += 1
             },
             return: a => a.we
@@ -159,7 +159,7 @@ export default function (in: Input): Output {
                 const part = expressions.parts[pid]
 
                 if (part.expression) {
-                    a.we = a.we.push(part.value)[0]
+                    a.we = a.we.push(part.value).value
                 }
 
                 a.pos += 1
@@ -177,11 +177,11 @@ export default function (in: Input): Output {
 
     if (node.kind == ExprKind.Match) {
         const with_subj = match {
-            node.first != 0 => in.work_exprs.push(node.first - 1)[0],
+            node.first.isNotZero => in.work_exprs.push(node.first - 1).value,
             _ => in.work_exprs
         }
 
-        const with_fb = node.flag ? with_subj.push(node.second)[0] : with_subj
+        const with_fb = node.flag ? with_subj.push(node.second).value : with_subj
 
         const next_we = loop({
             pos: 0,
@@ -192,8 +192,8 @@ export default function (in: Input): Output {
                 const aid: u64 = expressions.extra_data[node.head + a.pos]
                 const arm = expressions.arms[aid]
 
-                a.we = a.we.push(arm.condition)[0]
-                a.we = a.we.push(arm.result)[0]
+                a.we = a.we.push(arm.condition).value
+                a.we = a.we.push(arm.result).value
                 a.pos += 1
             },
             return: a => a.we
@@ -221,7 +221,7 @@ export default function (in: Input): Output {
 
     return {
         work_blocks: in.work_blocks,
-        work_exprs: unary ? in.work_exprs.push(node.first)[0] : in.work_exprs,
+        work_exprs: unary ? in.work_exprs.push(node.first).value : in.work_exprs,
         seen: in.seen,
         diagnostic: empty_diag
     }

@@ -2,7 +2,12 @@ import type { Source } from "../source/model"
 import type { Selection } from "./model"
 
 export type Input = {
-    source: Source.Pick("exported", "dep_targets", "dep_starts", "dep_counts"),
+    source: Source.Pick(
+        "exported",
+        "dep_targets",
+        "dep_starts",
+        "dep_counts"
+    ),
     selection: Selection
 }
 
@@ -26,7 +31,7 @@ export default function (in: Input): Output {
 
             if (state.used[row] || include_all) {
                 state.used[row] = true
-                state.queue = state.queue.push(row)[0]
+                state.queue = state.queue.push(row).value
             }
 
             state.root += 1
@@ -47,7 +52,7 @@ export default function (in: Input): Output {
 
                 if (!state.used[target]) {
                     state.used[target] = true
-                    state.queue = state.queue.push(target)[0]
+                    state.queue = state.queue.push(target).value
                 }
 
                 state.edge += 1

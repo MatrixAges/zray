@@ -9,11 +9,11 @@ export type Output = bool
 export default function (in: Input): Output {
     const table = in.context.functions
     const index = in.index
-    const no_stores = table.stores[index].paths.length == 0
+    const no_stores = table.stores[index].paths.isEmpty
     const transaction = table.store_modes[index] == StoreMode.transaction
-    const no_contracts = table.contracts[index].kinds.length == 0
-    const no_symbols = table.symbols[index].names.length == 0
-    const no_expressions = table.expressions[index].kinds.length == 0
+    const no_contracts = table.contracts[index].kinds.isEmpty
+    const no_symbols = table.symbols[index].names.isEmpty
+    const no_expressions = table.expressions[index].kinds.isEmpty
 
     return (
         - no_stores
@@ -21,6 +21,6 @@ export default function (in: Input): Output {
         - and no_contracts
         - and no_symbols
         - and no_expressions
-        - and table.roots[index] == null
+        - and table.roots[index].isNull
     )
 }

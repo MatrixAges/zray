@@ -23,10 +23,10 @@ export default function (in: Input): Output {
                 ...ports.widths,
                 row: state.row
             })
-            const name = (memory.readTextColumn(ports.names, state.row, false) ?? "")
+            const name = (memory.readTextColumn(ports.names, state.row, false).orEmpty)
             const line = `${prefix}${width - 1}${range_separator}${name}${port_end}`
 
-            state.parts = state.parts.push(line)[0]
+            state.parts = state.parts.push(line).value
             state.row += 1
         },
         return: state => state.parts

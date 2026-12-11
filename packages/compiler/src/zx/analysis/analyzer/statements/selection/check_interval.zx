@@ -59,8 +59,8 @@ export default function (in: Input): Output {
         hi: exprs.rhs[hi_idx]
     })
 
-    const lo_neg = lo_kind == ExpressionKind.NegativeInteger && lo_mag != 0
-    const hi_neg = hi_kind == ExpressionKind.NegativeInteger && hi_mag != 0
+    const lo_neg = lo_kind == ExpressionKind.NegativeInteger && lo_mag.isNotZero
+    const hi_neg = hi_kind == ExpressionKind.NegativeInteger && hi_mag.isNotZero
 
     const lo_le_hi = match {
         lo_neg && !hi_neg => true,
@@ -145,6 +145,6 @@ export default function (in: Input): Output {
 
     return {
         state: in.state,
-        intervals: in.intervals.push(entry)[0]
+        intervals: in.intervals.push(entry).value
     }
 }

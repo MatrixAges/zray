@@ -21,7 +21,7 @@ export default function (in: Input): Output {
 
     const module_name = initial.module_name
 
-    if (module_name == null) {
+    if (module_name.isNull) {
         return {
             ...in.state,
             status: match initial.status {
@@ -35,11 +35,11 @@ export default function (in: Input): Output {
         ...in.state,
         index: insert({
             index: in.state.index,
-            key: bytes.fromText(path),
+            key: path.bytes,
             value: integers.narrow(in.state.modules.length)
         }),
-        types: in.state.types.push(type_id)[0],
-        modules: in.state.modules.push(module_name)[0],
-        writable: in.state.writable.push(false)[0]
+        types: in.state.types.push(type_id).value,
+        modules: in.state.modules.push(module_name).value,
+        writable: in.state.writable.push(false).value
     }
 }

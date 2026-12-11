@@ -9,11 +9,11 @@ import type { Binding as Input, Binding as Output } from "./model"
 export default function (in: Input): Output {
     const previous = get({
         index: in.state.index,
-        key: bytes.fromText(in.stores.paths[in.position])
+        key: in.stores.paths[in.position].bytes
     })
 
     const state = match {
-        previous == null => register(in),
+        previous.isNull => register(in),
         _ => in.state
     }
 
@@ -25,7 +25,7 @@ export default function (in: Input): Output {
     }
 
     const global: u64 = match {
-        previous == null => in.state.modules.length,
+        previous.isNull => in.state.modules.length,
         _ => previous
     }
 
@@ -49,8 +49,8 @@ export default function (in: Input): Output {
                 global,
                 state.writable[global] || writable
             ),
-            indices: state.indices.push(global)[0],
-            access: state.access.push(writable)[0]
+            indices: state.indices.push(global).value,
+            access: state.access.push(writable).value
         }
     }
 }

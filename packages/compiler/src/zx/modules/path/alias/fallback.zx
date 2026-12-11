@@ -12,7 +12,7 @@ export type Input = Lookup
 export type Output = Selection
 
 export default function (in: Input): Output {
-    const path = bytes.fromText(in.path)
+    const path = in.path.bytes
     const width = module_extension.length
 
     const missing: Output = {
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
         index: in.index
     })
 
-    if (row == null) {
+    if (row.isNull) {
         return {
             ...missing,
             discarded: fallback

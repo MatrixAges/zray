@@ -47,21 +47,21 @@ export default function (in: Input): Output {
                             prefix: context.prefix,
                             id: expressions.types[state.index]
                         })
-                    )[0]
+                    ).value
                     .push(
                         bytes.encodeU64Le(
                             tag(
                                 kind
                             )
                         )
-                    )[0]
+                    ).value
                     .push(
                         tail
-                    )[0]
+                    ).value
                 state.index += 1
             }
         }
     )
 
-    return bytes.join(bytes.fromText(""), parts)
+    return bytes.join("".bytes, parts)
 }

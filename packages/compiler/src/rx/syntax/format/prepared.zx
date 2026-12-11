@@ -2,10 +2,20 @@ import type { Output as Links } from "../document/links"
 import type { State } from "../document/model"
 import type { Prepared as Output } from "./model"
 
-export type Input = [u8[], State, Links?, u8[]?]
+export type Input = [
+    u8[],
+    State,
+    Links?,
+    u8[]?
+]
 
 export default function (in: Input): Output {
-    const [source, syntax, linked, decoded] = in
+    const [
+        source,
+        syntax,
+        linked,
+        decoded
+    ] = in
 
     const links: Links = linked ?? {
         first: [],
@@ -16,6 +26,6 @@ export default function (in: Input): Output {
         ...links,
         source,
         syntax,
-        decoded: decoded ?? []
+        decoded: decoded.orEmpty
     }
 }

@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import encoding from "std:encoding"
 import memory from "memory"
 
@@ -16,7 +15,7 @@ export default function (in: Input): Output {
 
     return {
         source,
-        newline: bytes.fromText(in.newline),
+        newline: in.newline.bytes,
         layout: {
             width: 0,
             level: 0,
@@ -27,7 +26,7 @@ export default function (in: Input): Output {
         check_attribute: false,
         projection: {
             source_text: text,
-            raw_tokens: scanned.tokens.map(token => token.span)[0],
+            raw_tokens: scanned.tokens.map(token => token.span).value,
             raw_comments: scanned.comments,
             ops: [{
                 kind: OpKind.MultilineEnding,

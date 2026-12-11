@@ -27,10 +27,10 @@ export default function (in: Input): Output {
                 encoding.sliceBytes(in.walk.source, callee.name.start, callee.name.end)
 
             if (callee_name == method_pick || callee_name == method_omit) {
-                return index == 0 ? callee.first : null
+                return index.isZero ? callee.first : null
             }
 
-            if (index == 0) {
+            if (index.isZero) {
                 return callee.first
             }
 
@@ -40,9 +40,9 @@ export default function (in: Input): Output {
 
             return null
         case ExprKind.Field:
-            return index == 0 ? node.first : null
+            return index.isZero ? node.first : null
         case ExprKind.Unary:
-            return index == 0 ? node.first : null
+            return index.isZero ? node.first : null
         case ExprKind.Index:
             return match index {
                 0 => node.first,

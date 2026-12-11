@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         state: Prepared,
         id: u32
     } = match {
-        frame.types.length == 0 => {
+        frame.types.isEmpty => {
             state: in.state,
             id: 0
         },
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (type_id.state.diagnostic.message != "") {
+    if (type_id.state.diagnostic.message.isNotEmpty) {
         return {
             ...in,
             state: type_id.state
@@ -97,7 +97,7 @@ export default function (in: Input): Output {
                             found.index
                         )
                     }
-                )[0]
+                ).value
             current.index += 1
         },
         return: state => state.indices
@@ -127,7 +127,7 @@ export default function (in: Input): Output {
         phase: Phase.Complete,
         frames: {
             ...in.frames,
-            parallels: in.frames.parallels.pop()[0]
+            parallels: in.frames.parallels.pop().value
         }
     }
 }

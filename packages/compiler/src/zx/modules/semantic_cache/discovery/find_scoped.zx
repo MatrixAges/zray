@@ -14,7 +14,7 @@ export default function (in: Input): Output {
     const { interfaces, selection, name } = in
     const { index, count } = selection
 
-    if (index == null) {
+    if (index.isNull) {
         return null
     }
 
@@ -24,7 +24,7 @@ export default function (in: Input): Output {
         row: 0,
         key
     }, {
-        while: state => state.row < count && state.key == null,
+        while: state => state.row < count && state.key.isNull,
         next: state => {
             const specifier =
                 memory.readListText(interfaces.specifiers, index, state.row)

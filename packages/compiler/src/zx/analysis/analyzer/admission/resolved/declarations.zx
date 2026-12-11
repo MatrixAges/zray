@@ -122,7 +122,7 @@ export default function (in: Input): Output {
                             const value =
                                 match {
                                     names.item.kind == ImportKind.Enumeration &&
-                                        names.input.constants != null => constant({
+                                        names.input.constants.isNotNull => constant({
                                             constants: names.input.constants,
                                             name
                                         }),
@@ -137,8 +137,8 @@ export default function (in: Input): Output {
                             })
 
                             names.valid = match {
-                                value != null => true,
-                                candidate == null => false,
+                                value.isNotNull => true,
+                                candidate.isNull => false,
                                 names.item.kind != ImportKind.Enumeration => true,
                                 _ =>
                                     kind(

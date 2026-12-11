@@ -20,13 +20,13 @@ export default function (in: Input): Output {
         keys,
         buckets,
         capacity,
-        key: in.key ?? keys[row ?? 0],
+        key: in.key ?? keys[row.orZero],
         rows: null
     })
 
     return {
         slot: found.slot,
-        entry: row == null ? 0 : row + 1,
-        found: found.entry == 0 ? null : found.entry - 1
+        entry: row.isNull ? 0 : row + 1,
+        found: found.entry.isZero ? null : found.entry - 1
     }
 }

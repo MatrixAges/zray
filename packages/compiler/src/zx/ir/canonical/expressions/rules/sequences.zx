@@ -24,7 +24,7 @@ export default function (in: Input): Output {
             return false
         }
 
-        if (in.target == Kind.Set && count != 0) {
+        if (in.target == Kind.Set && count.isNotZero) {
             return false
         }
     }
@@ -91,7 +91,7 @@ export default function (in: Input): Output {
                         const type_id = context.expressions.types[index]
 
                         current.valid =
-                            type_id != 0 &&
+                            type_id.isNotZero &&
                             kind(
                                 table.kinds[type_id]
                             ) == Kind.Scalar

@@ -26,7 +26,7 @@ export type Output = Result
 export default function (in: Input): Output {
     const checked = conform(in)
 
-    if (checked.state.diagnostic.message != "") {
+    if (checked.state.diagnostic.message.isNotEmpty) {
         return {
             state: checked.state,
             value: 0
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
             current.output =
                 current.output.push(
                     current.types[current.values[current.index]]
-                )[0]
+                ).value
             current.index += 1
         }
     })
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
         span: in.span
     })
 
-    if (constructed.state.diagnostic.message != "") {
+    if (constructed.state.diagnostic.message.isNotEmpty) {
         return {
             state: constructed.state,
             value: 0
@@ -118,8 +118,8 @@ export default function (in: Input): Output {
 
                         if (
                             bytes.lessThan(
-                                bytes.fromText(field),
-                                bytes.fromText(name)
+                                field.bytes,
+                                name.bytes
                             )
                         ) {
                             item.left = middle + 1
@@ -131,7 +131,7 @@ export default function (in: Input): Output {
                 })
             }
 
-            current.indices = current.indices.push(integers.narrow(found))[0]
+            current.indices = current.indices.push(integers.narrow(found)).value
             current.index += 1
         }
     })

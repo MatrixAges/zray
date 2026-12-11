@@ -48,8 +48,8 @@ export default function (in: Input): Output {
             const old_second = prev_types.second[gid]
             const kind = kindOf(code)
 
-            state.kinds = state.kinds.push(code)[0]
-            state.labels = state.labels.push(prev_types.labels[gid])[0]
+            state.kinds = state.kinds.push(code).value
+            state.labels = state.labels.push(prev_types.labels[gid]).value
 
             const single_child =
                 kind == Kind.Optional || kind == Kind.List || kind == Kind.Set
@@ -62,8 +62,8 @@ export default function (in: Input): Output {
                         before_t,
                         id: old_first
                     })
-                )[0]
-                state.second = state.second.push(0)[0]
+                ).value
+                state.second = state.second.push(0).value
             } else if (kind == Kind.Task || kind == Kind.Map) {
                 state.first = state.first.push(
                     mapType({
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
                         before_t,
                         id: old_first
                     })
-                )[0]
+                ).value
                 state.second = state.second.push(
                     mapType({
                         type_map,
@@ -80,13 +80,13 @@ export default function (in: Input): Output {
                         before_t,
                         id: old_second
                     })
-                )[0]
+                ).value
             } else if (kind == Kind.Tuple) {
                 const base =
                     extents.children_count +
                     integers.narrow(state.children.length)
-                state.first = state.first.push(base)[0]
-                state.second = state.second.push(old_second)[0]
+                state.first = state.first.push(base).value
+                state.second = state.second.push(old_second).value
                 state.children = appendMappedIds({
                     dst: state.children,
                     src: prev_types.children,
@@ -100,8 +100,8 @@ export default function (in: Input): Output {
                 const base =
                     extents.fields_count +
                     integers.narrow(state.field_types.length)
-                state.first = state.first.push(base)[0]
-                state.second = state.second.push(old_second)[0]
+                state.first = state.first.push(base).value
+                state.second = state.second.push(old_second).value
                 state.field_types = appendMappedIds({
                     dst: state.field_types,
                     src: prev_types.field_types,
@@ -121,8 +121,8 @@ export default function (in: Input): Output {
                 const base =
                     extents.names_count +
                     integers.narrow(state.names.length)
-                state.first = state.first.push(base)[0]
-                state.second = state.second.push(old_second)[0]
+                state.first = state.first.push(base).value
+                state.second = state.second.push(old_second).value
                 state.names = appendStrings({
                     dst: state.names,
                     src: prev_types.names,
@@ -130,8 +130,8 @@ export default function (in: Input): Output {
                     count: old_second
                 })
             } else {
-                state.first = state.first.push(old_first)[0]
-                state.second = state.second.push(old_second)[0]
+                state.first = state.first.push(old_first).value
+                state.second = state.second.push(old_second).value
             }
 
             state.gid += 1
@@ -162,7 +162,7 @@ export default function (in: Input): Output {
                 before_t,
                 id: in.prev_origin_ids[state.oid]
             })
-            state.out = state.out.push(mapped)[0]
+            state.out = state.out.push(mapped).value
             state.oid += 1
         },
         return: state => state.out

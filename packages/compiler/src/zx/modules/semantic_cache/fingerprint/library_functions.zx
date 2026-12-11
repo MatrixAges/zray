@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import { StoreMode } from "core/function_table/complete"
 
 import encodeContracts from "../binary/encode_contracts"
@@ -38,13 +37,13 @@ export default function (in: Input): Output {
 
     const modes: u8[] = f.store_modes.map(
         m => (m == StoreMode.transaction ? zero : one)
-    )[0]
+    ).value
 
     const c1 = writeOptU32s({
         into: {
             meta: c0.meta,
             strings: c0.strings,
-            cols: c0.cols.push(modes)[0]
+            cols: c0.cols.push(modes).value
         },
         values: f.roots
     })

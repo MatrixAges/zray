@@ -11,7 +11,7 @@ export type Input = string
 export type Output = PrepareOutput
 
 export default function (in: Input): Output {
-    const raw = bytes.fromText(in)
+    const raw = in.bytes
     const initial: u64? = null
 
     const split = loop({
@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         next: s => {
             const found = bytes.indexOfText(raw, s.cursor, "\n(assert ")
 
-            if (found == null) {
+            if (found.isNull) {
                 s.cursor = raw.length
             } else {
                 s.last = found
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
         return: s => s.last
     })
 
-    if (split == null) {
+    if (split.isNull) {
         return {
             valid: false,
             split: 0,
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
     const decls = parseDecls(header)
     const pre_query = `\n(push 1)${encoding.sliceBytes(in, split, in.length)}`
 
-    if (decls.length == 0) {
+    if (decls.isEmpty) {
         return {
             valid: true,
             split,
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.index < decls.length,
         next: s => {
-            s.items = s.items.push(decls[s.index].name)[0]
+            s.items = s.items.push(decls[s.index].name).value
             s.index += 1
         },
         return: s => s.items

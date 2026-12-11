@@ -31,15 +31,15 @@ export default function (in: Input): Output {
 
     const route = classify({
         path: reference,
-        intrinsic: scan.intrinsic ?? ""
+        intrinsic: scan.intrinsic.orEmpty
     })
 
     const { owner, registration } = scan
 
     const local_file = (
         - route == Route.File
-        - and owner != null
-        - and registration != null
+        - and owner.isNotNull
+        - and registration.isNotNull
     )
 
     if (local_file) {

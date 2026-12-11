@@ -34,9 +34,9 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    if (single != null) {
+    if (single.isNotNull) {
         return {
-            found: in.index == 0,
+            found: in.index.isZero,
             expression: single
         }
     }
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.Index || kind == ExpressionKind.Binary) {
         const value = match {
             kind == ExpressionKind.Binary => extra[first + index % 2],
-            index == 0 => lhs,
+            index.isZero => lhs,
             _ => rhs
         }
 
@@ -92,8 +92,8 @@ export default function (in: Input): Output {
         const initial = decodeOptional(extra[first + 3])
 
         return {
-            found: index == 2 && initial != null,
-            expression: initial == null ? 0 : initial
+            found: index == 2 && initial.isNotNull,
+            expression: initial.isNull ? 0 : initial
         }
     }
 

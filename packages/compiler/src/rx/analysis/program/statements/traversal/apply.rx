@@ -78,7 +78,7 @@
         <Case value={Plan.Action.Return}>
             <Call fn="read_value" in={$in.reply} />
 
-            <If on={$ctx.read_value != null}>
+            <If on={$ctx.read_value.isNotNull}>
                 <Call
                     fn="../../control/write/result"
                     in={{
@@ -113,7 +113,7 @@
         <Case value={Plan.Action.ReturnBorrowed}>
             <Call fn="read_value" in={$in.reply} />
 
-            <If on={$ctx.read_value != null}>
+            <If on={$ctx.read_value.isNotNull}>
                 <Call
                     fn="../../control/write/result"
                     in={{
@@ -160,7 +160,7 @@
         <Case value={Plan.Action.OpenSelection}>
             <Call fn="read_value" in={$in.reply} />
 
-            <If on={$ctx.read_value != null}>
+            <If on={$ctx.read_value.isNotNull}>
                 <Call
                     fn="scope_effect"
                     in={[
@@ -188,7 +188,7 @@
         <Case value={Plan.Action.OpenCase}>
             <Call fn="read_label" in={$in.reply} />
 
-            <If on={$ctx.read_label != null}>
+            <If on={$ctx.read_label.isNotNull}>
                 <Call
                     fn="scope_effect"
                     in={[
@@ -253,7 +253,7 @@
         <Case value={Plan.Action.CloseSelection}>
             <Call fn="scope_restore" in={$in.saved} />
 
-            <If on={$ctx.scope_restore.value != null}>
+            <If on={$ctx.scope_restore.value.isNotNull}>
                 <Call
                     fn="../../control/write/selection"
                     in={{
@@ -296,7 +296,7 @@
                 }}
             />
 
-            <If on={$ctx.publish_case == null}>
+            <If on={$ctx.publish_case.isNull}>
                 <Return
                     value={{
                         effect: {},

@@ -28,7 +28,7 @@ export default function (in: Input): Output {
     if (in.frame.kind == FrameKind.Block) {
         const complete_phase =
             match {
-                parent.kind == FrameKind.Root && in.suspended.length != 0 => Phase.Resume,
+                parent.kind == FrameKind.Root && in.suspended.isNotEmpty => Phase.Resume,
                 _ => phase
             }
 
@@ -119,12 +119,12 @@ export default function (in: Input): Output {
         operator: in.frame.operator
     }
 
-    const statements = in.tree.statements.push(statement)[0]
+    const statements = in.tree.statements.push(statement).value
 
     if (parent.kind == FrameKind.Statement) {
         const block = in.tree.blocks.length + 1
         const block_head = flushed.extra_data.length
-        const extra_data = flushed.extra_data.push(integers.narrow(result))[0]
+        const extra_data = flushed.extra_data.push(integers.narrow(result)).value
 
         const blocks = appendBlock({
             blocks: in.tree.blocks,
@@ -160,7 +160,7 @@ export default function (in: Input): Output {
     }
 
     const count = parent.count + 1
-    const scratch = flushed.scratch.push(integers.narrow(result))[0]
+    const scratch = flushed.scratch.push(integers.narrow(result)).value
 
     const next = {
         ...parent,

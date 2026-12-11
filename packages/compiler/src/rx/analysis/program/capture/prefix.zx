@@ -57,30 +57,30 @@ export default function (in: Input): Output {
             const payload = integers.narrow(row)
             const type_id = types[row]
 
-            state.symbols.types = state.symbols.types.push(type_id)[0]
-            state.symbols.span_start = state.symbols.span_start.push(span.start)[0]
-            state.symbols.span_end = state.symbols.span_end.push(span.end)[0]
-            state.symbols.ownership = state.symbols.ownership.push(Ownership.Copy)[0]
+            state.symbols.types = state.symbols.types.push(type_id).value
+            state.symbols.span_start = state.symbols.span_start.push(span.start).value
+            state.symbols.span_end = state.symbols.span_end.push(span.end).value
+            state.symbols.ownership = state.symbols.ownership.push(Ownership.Copy).value
 
             state.expressions.kinds =
-                state.expressions.kinds.push(ExpressionKind.TupleField)[0]
-            state.expressions.types = state.expressions.types.push(type_id)[0]
-            state.expressions.lhs = state.expressions.lhs.push(0)[0]
-            state.expressions.rhs = state.expressions.rhs.push(payload)[0]
+                state.expressions.kinds.push(ExpressionKind.TupleField).value
+            state.expressions.types = state.expressions.types.push(type_id).value
+            state.expressions.lhs = state.expressions.lhs.push(0).value
+            state.expressions.rhs = state.expressions.rhs.push(payload).value
             state.expressions.spans =
-                state.expressions.spans.push(span.start)[0].push(span.end)[0]
+                state.expressions.spans.push(span.start).value.push(span.end).value
 
             state.control.statement_kinds =
-                state.control.statement_kinds.push(StatementKind.Constant)[0]
+                state.control.statement_kinds.push(StatementKind.Constant).value
             state.control.statement_payloads =
                 state.control.statement_payloads.push(
                     integers.narrow(
                         in.constant + row
                     )
-                )[0]
+                ).value
             state.control.constant_symbols =
-                state.control.constant_symbols.push(id)[0]
-            state.control.constant_values = state.control.constant_values.push(id)[0]
+                state.control.constant_symbols.push(id).value
+            state.control.constant_values = state.control.constant_values.push(id).value
 
             state.row += 1
         },

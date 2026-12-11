@@ -44,15 +44,15 @@ export default function (in: Input): Output {
                 resolve_members
             }
 
-            if (specifier != null) {
-                state.external = state.external.push(binding)[0]
-                state.external_sources = state.external_sources.push(text)[0]
+            if (specifier.isNotNull) {
+                state.external = state.external.push(binding).value
+                state.external_sources = state.external_sources.push(text).value
             } else {
-                state.internal = state.internal.push(binding)[0]
-                state.internal_sources = state.internal_sources.push(text)[0]
+                state.internal = state.internal.push(binding).value
+                state.internal_sources = state.internal_sources.push(text).value
             }
 
-            if (source == null) {
+            if (source.isNull) {
                 state.read += 1
             }
 
@@ -63,11 +63,11 @@ export default function (in: Input): Output {
 
     return {
         registered: {
-            bindings: result.external.concat(result.internal)[0],
+            bindings: result.external.concat(result.internal).value,
             external: result.external.length,
             failure: in.failure
         },
-        sources: result.external_sources.concat(result.internal_sources)[0],
+        sources: result.external_sources.concat(result.internal_sources).value,
         documents: in.documents
     }
 }

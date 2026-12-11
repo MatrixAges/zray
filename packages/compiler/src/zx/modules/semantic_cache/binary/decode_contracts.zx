@@ -31,7 +31,7 @@ export default function (in: Input): Output {
             0 => ContractKind.Requires,
             _ => ContractKind.Ensures
         }
-    )[0]
+    ).value
 
     const sym_count_res = readU32({
         ...span_end.stream,
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
             const next = decodeSymbols(state.stream)
 
             state.stream = next.stream
-            state.items = state.items.push(next.symbols)[0]
+            state.items = state.items.push(next.symbols).value
             state.index += 1
         }
     })
@@ -82,7 +82,7 @@ export default function (in: Input): Output {
             const next = decodeExprs(state.stream)
 
             state.stream = next.stream
-            state.items = state.items.push(next.expressions)[0]
+            state.items = state.items.push(next.expressions).value
             state.index += 1
         }
     })

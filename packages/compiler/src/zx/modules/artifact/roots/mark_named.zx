@@ -21,7 +21,7 @@ export default function (in: Input): Output {
         while: state => state.valid && state.row < in.declarations.length,
         next: state => {
             const id = match {
-                in.override != null => in.override[state.row],
+                in.override.isNotNull => in.override[state.row],
                 _ => readRowId({
                     rows: in.declarations.rows,
                     index: state.row

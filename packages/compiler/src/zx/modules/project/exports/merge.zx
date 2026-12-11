@@ -73,7 +73,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < fwd_types.length,
         next: state => {
-            state.rows = state.rows.push(fwd_types[state.index])[0]
+            state.rows = state.rows.push(fwd_types[state.index]).value
             state.index += 1
         },
         return: state => state.rows
@@ -97,7 +97,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < fwd_constants.length,
         next: state => {
-            state.rows = state.rows.push(fwd_constants[state.index])[0]
+            state.rows = state.rows.push(fwd_constants[state.index]).value
             state.index += 1
         },
         return: state => state.rows
@@ -105,7 +105,7 @@ export default function (in: Input): Output {
 
     const empty_members: Member[] = []
 
-    if (in.members == null) {
+    if (in.members.isNull) {
         return {
             types: merged_types,
             constants: merged_constants,
@@ -121,7 +121,7 @@ export default function (in: Input): Output {
 
     const own_member = in.members.own
 
-    if (own_member == null) {
+    if (own_member.isNull) {
         return {
             types: merged_types,
             constants: merged_constants,
@@ -133,7 +133,7 @@ export default function (in: Input): Output {
 
     const first: Member = {
         name: strings.copy(own_member.name),
-        namespace: ns == null ? null : strings.copy(ns),
+        namespace: ns.isNull ? null : strings.copy(ns),
         id: own_member.id,
         input_type: own_member.input_type,
         output_type: own_member.output_type,
@@ -148,7 +148,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < fwd_members.length,
         next: state => {
-            state.rows = state.rows.push(fwd_members[state.index])[0]
+            state.rows = state.rows.push(fwd_members[state.index]).value
             state.index += 1
         },
         return: state => state.rows

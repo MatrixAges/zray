@@ -12,12 +12,12 @@ export default function (in: Input): Output {
 
     const owner = bytes.hashSeeded(
         integers.hash(origin.kind),
-        bytes.fromText(origin.owner)
+        origin.owner.bytes
     )
 
-    const member = bytes.hashSeeded(owner, bytes.fromText(origin.member))
+    const member = bytes.hashSeeded(owner, origin.member.bytes)
 
-    const key = bytes.hashSeeded(member, bytes.fromText(label))
+    const key = bytes.hashSeeded(member, label.bytes)
 
-    return key == 0 ? 1 : key
+    return key.isZero ? 1 : key
 }

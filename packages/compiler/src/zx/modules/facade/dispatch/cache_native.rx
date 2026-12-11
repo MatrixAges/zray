@@ -7,7 +7,7 @@
 
     <Switch on={$in.op}>
         <Case value={Facade.Operation.NativeArtifactPublish}>
-            <If on={$in.native_artifact_publish != null}>
+            <If on={$in.native_artifact_publish.isNotNull}>
                 <Call
                     module="../../semantic_cache/native_artifact/publish.rx"
                     in={$in.native_artifact_publish}
@@ -22,7 +22,7 @@
         </Case>
 
         <Case value={Facade.Operation.NativeRestore}>
-            <If on={$in.native_restore != null}>
+            <If on={$in.native_restore.isNotNull}>
                 <Call
                     module="../../semantic_cache/restoring/native/restore.rx"
                     in={$in.native_restore}

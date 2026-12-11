@@ -3,7 +3,7 @@
 
     <Args in={[Flow.Cursor, Flow.Output]} out={Flow.VisitState} />
 
-    <If on={$in[1].header == null}>
+    <If on={$in[1].header.isNull}>
         <Call
             fn="tree"
             in={[
@@ -37,7 +37,7 @@
                 }}
             />
 
-            <If on={$ctx.plan.node != null}>
+            <If on={$ctx.plan.node.isNotNull}>
                 <Call fn="place" in={$in} />
 
                 <Call

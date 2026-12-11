@@ -3,7 +3,7 @@
 
     <Args in={Artifact.Request} out={bool} />
 
-    <If on={$in.expected_path != null}>
+    <If on={$in.expected_path.isNotNull}>
         <Call
             fn="../state/observe"
             in={{
@@ -51,7 +51,7 @@
         <Return value={false} />
     </If>
 
-    <If on={$in.function_body != null}>
+    <If on={$in.function_body.isNotNull}>
         <Call module="body" in={$in.function_body} />
 
         <Return value={$ctx.body} />

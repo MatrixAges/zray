@@ -19,7 +19,12 @@ export type PartRows = {
     values: u32[]
 }
 
-export type Input = [Rows, PartRows, Graph, u64]
+export type Input = [
+    Rows,
+    PartRows,
+    Graph,
+    u64
+]
 
 export type Output = {
     position: u64,
@@ -29,7 +34,13 @@ export type Output = {
 export default function (in: Input): Output {
     const initial_root: u32 = 0
 
-    const [rows, sources, graph, first] = in
+    const [
+        rows,
+        sources,
+        graph,
+        first
+    ] = in
+
     const { columns, parents, results, parts } = rows
 
     return loop({
@@ -48,7 +59,7 @@ export default function (in: Input): Output {
             const end = start + sources.count[row]
 
             const needs_replay = match {
-                parts[row] == 0 => requiresReplay({
+                parts[row].isZero => requiresReplay({
                     columns,
                     root
                 }),

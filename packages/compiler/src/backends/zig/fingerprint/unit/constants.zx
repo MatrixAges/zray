@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import floats from "std:float"
 import readU32 from "core/column_view/u32"
 import {
     scalar_boolean,
@@ -32,11 +31,11 @@ export default function (in: Input): Output {
 
     const values = constants.values
 
-    if (constants.count == 0) {
+    if (constants.count.isZero) {
         return parts
     }
 
-    const first = parts.push(bytes.encodeU64Le(constants.count))[0]
+    const first = parts.push(bytes.encodeU64Le(constants.count)).value
 
     return loop({
         row: 0,
@@ -45,7 +44,7 @@ export default function (in: Input): Output {
         while: state => state.row < constants.count,
         next: state => {
             const row = state.row
-            const name = (memory.readTextColumn(constants.names, row, false) ?? "")
+            const name = (memory.readTextColumn(constants.names, row, false).orEmpty)
 
             const id = readU32({
                 ...constants.types,
@@ -59,7 +58,7 @@ export default function (in: Input): Output {
 
             const kind = memory.readScalarKind(values, row)
             const payload = memory.borrowScalarPayload(values, row)
-            const head = state.parts.push(text(name))[0].push(key)[0]
+            const head = state.parts.push(text(name)).value.push(key).value
 
             const tag = match kind {
                 scalar_negative_integer => expression_negative_integer,
@@ -72,17 +71,17 @@ export default function (in: Input): Output {
 
             if (kind == scalar_boolean) {
                 state.parts =
-                    head.push(bytes.encodeU64Le(tag))[0].push([
+                    head.push(bytes.encodeU64Le(tag)).value.push([
                         payload[0]
-                    ])[0]
+                    ]).value
             } else if (kind == scalar_string) {
-                const value = (readBorrowedRowText(payload, 0, false) ?? "")
+                const value = (readBorrowedRowText(payload, 0, false).orEmpty)
 
                 state.parts =
-                    head.push(bytes.encodeU64Le(tag))[0].push(text(value))[0]
+                    head.push(bytes.encodeU64Le(tag)).value.push(text(value)).value
             } else {
                 const word = match kind {
-                    scalar_float => floats.bits(memory.readScalarFloat(values, row)),
+                    scalar_float => memory.readScalarFloat(values, row).bits,
                     _ => payloadWord({
                         payload,
                         kind
@@ -92,7 +91,7 @@ export default function (in: Input): Output {
                 state.parts = head.push(bytes.encodeU64sLe([
                     tag,
                     word
-                ]))[0]
+                ])).value
             }
 
             state.row += 1

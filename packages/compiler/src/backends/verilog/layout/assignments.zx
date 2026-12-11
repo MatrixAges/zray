@@ -27,22 +27,22 @@ export default function (in: Input): Output {
         while: state => state.row < outputs.count,
         next: state => {
             const name =
-                (memory.readTextColumn(outputs.names, state.row, false) ?? "")
+                (memory.readTextColumn(outputs.names, state.row, false).orEmpty)
             const node: u64 = readU32({
                 ...outputs.nodes,
                 row: state.row
             })
             const line = `${assign_start}${name}${node_assignment}${node}${statement_end}`
 
-            state.parts = state.parts.push(line)[0]
+            state.parts = state.parts.push(line).value
             state.row += 1
         },
         return: state => state.parts
     })
 
     const tail = `${fault_assignment}${in.safe}${end_core}`
-    const parts = collected.push(tail)[0]
-    const final = in.clocked ? parts : parts.push(end_file)[0]
+    const parts = collected.push(tail).value
+    const final = in.clocked ? parts : parts.push(end_file).value
 
     return strings.join("", final)
 }

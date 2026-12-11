@@ -32,7 +32,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.slots.length < fields.length,
         next: state => {
-            state.slots = state.slots.push(0)[0]
+            state.slots = state.slots.push(0).value
         },
         return: state => state.slots
     })
@@ -52,9 +52,9 @@ export default function (in: Input): Output {
                 names: fields
             })
 
-            if (slot == null) {
+            if (slot.isNull) {
                 state.issue = Issue.Unknown
-            } else if (state.slots[slot] != 0) {
+            } else if (state.slots[slot].isNotZero) {
                 state.issue = Issue.Duplicate
             } else {
                 state.slots[slot] = state.row + 1
@@ -76,7 +76,7 @@ export default function (in: Input): Output {
         next: state => {
             const field = required[state.next]
 
-            if (bound.slots[field] == 0) {
+            if (bound.slots[field].isZero) {
                 state.row = field
                 state.issue = Issue.Missing
             }

@@ -33,11 +33,11 @@ export default function (in: Input): Output {
             const path = alias.path
             const member = alias.member
 
-            if (path == null || member == null) {
-                state.groups = state.groups.push(sentinel)[0]
+            if (path.isNull || member.isNull) {
+                state.groups = state.groups.push(sentinel).value
             } else {
                 const via = alias.via
-                const path_bytes = bytes.fromText(path)
+                const path_bytes = path.bytes
 
                 const found = loop({
                     idx: 0,
@@ -46,12 +46,12 @@ export default function (in: Input): Output {
                     while: scan => scan.matched == state.paths.length &&
                         scan.idx < state.paths.length,
                     next: scan => {
-                        const prev_path = bytes.fromText(state.paths[scan.idx])
+                        const prev_path = state.paths[scan.idx].bytes
                         const prev_via = state.vias[scan.idx]
 
                         const same_via = match {
-                            prev_via == null && via == null => true,
-                            prev_via != null && via != null =>
+                            prev_via.isNull && via.isNull => true,
+                            prev_via.isNotNull && via.isNotNull =>
                                 bytes.equals(prev_via, via),
                             _ => false,
                         }
@@ -71,13 +71,13 @@ export default function (in: Input): Output {
                     const next_count = state.counts[found] + 1
 
                     state.counts = state.counts.with(found, next_count)
-                    state.groups = state.groups.push(found)[0]
+                    state.groups = state.groups.push(found).value
                     state.has_dup = true
                 } else {
-                    state.groups = state.groups.push(state.paths.length)[0]
-                    state.paths = state.paths.push(path)[0]
-                    state.vias = state.vias.push(via)[0]
-                    state.counts = state.counts.push(1)[0]
+                    state.groups = state.groups.push(state.paths.length).value
+                    state.paths = state.paths.push(path).value
+                    state.vias = state.vias.push(via).value
+                    state.counts = state.counts.push(1).value
                 }
             }
 
@@ -109,7 +109,7 @@ export default function (in: Input): Output {
                         integers.narrowByte(idx % 256)
                     ]),
                 }
-                const shard_name = bytes.fromText(`zxc_shard_${tag}`)
+                const shard_name = (`zxc_shard_${tag}`).bytes
 
                 state.preamble = state.preamble.push({
                     name: shard_name,
@@ -117,10 +117,10 @@ export default function (in: Input): Output {
                     via: pass1.vias[state.group],
                     member: null,
                     exported: false
-                })[0]
-                state.shard_names = state.shard_names.push(shard_name)[0]
+                }).value
+                state.shard_names = state.shard_names.push(shard_name).value
             } else {
-                state.shard_names = state.shard_names.push(empty_name)[0]
+                state.shard_names = state.shard_names.push(empty_name).value
             }
 
             state.group += 1
@@ -141,24 +141,24 @@ export default function (in: Input): Output {
             if (group < pass2.shard_names.length) {
                 const shard_name = pass2.shard_names[group]
 
-                if (shard_name != null) {
+                if (shard_name.isNotNull) {
                     state.rewritten = state.rewritten.push({
                         name: alias.name,
                         path: null,
                         via: shard_name,
                         member: alias.member,
                         exported: alias.exported
-                    })[0]
+                    }).value
                 } else {
-                    state.rewritten = state.rewritten.push(alias)[0]
+                    state.rewritten = state.rewritten.push(alias).value
                 }
             } else {
-                state.rewritten = state.rewritten.push(alias)[0]
+                state.rewritten = state.rewritten.push(alias).value
             }
 
             state.row += 1
         }
     })
 
-    return pass2.preamble.concat(pass3.rewritten)[0]
+    return pass2.preamble.concat(pass3.rewritten).value
 }

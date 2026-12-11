@@ -86,7 +86,7 @@ export default function hashType(in: Input): Output {
     }
 
     if (kind == Kind.NativeReference) {
-        const raw = bytes.fromText(types.labels[index])
+        const raw = types.labels[index].bytes
 
         return crypto.blake3FinalHex(
             crypto.blake3Init(
@@ -118,7 +118,7 @@ export default function hashType(in: Input): Output {
                     tid: types.children[first + state.row],
                     depth: depth + 1
                 })
-                state.parts = state.parts.push(child)[0]
+                state.parts = state.parts.push(child).value
                 state.row += 1
             },
             return: state => state.parts
@@ -135,8 +135,8 @@ export default function hashType(in: Input): Output {
         const init: u8[][] = match {
             kind == Kind.Enumeration => [
                 [code],
-                bytes.encodeU64Le(bytes.fromText(types.labels[index]).length),
-                bytes.fromText(types.labels[index])
+                bytes.encodeU64Le(types.labels[index].length),
+                types.labels[index].bytes
             ],
             _ => [[code]]
         }
@@ -147,9 +147,9 @@ export default function hashType(in: Input): Output {
         }, {
             while: state => state.row < second,
             next: state => {
-                const raw = bytes.fromText(types.names[first + state.row])
-                state.parts = state.parts.push(bytes.encodeU64Le(raw.length))[0]
-                state.parts = state.parts.push(raw)[0]
+                const raw = types.names[first + state.row].bytes
+                state.parts = state.parts.push(bytes.encodeU64Le(raw.length)).value
+                state.parts = state.parts.push(raw).value
                 state.row += 1
             },
             return: state => state.parts
@@ -165,8 +165,8 @@ export default function hashType(in: Input): Output {
     const field_init: u8[][] = match {
         kind == Kind.TaggedUnion => [
             [code],
-            bytes.encodeU64Le(bytes.fromText(types.labels[index]).length),
-            bytes.fromText(types.labels[index])
+            bytes.encodeU64Le(types.labels[index].length),
+            types.labels[index].bytes
         ],
         _ => [[code]]
     }
@@ -178,15 +178,15 @@ export default function hashType(in: Input): Output {
         while: state => state.row < second,
         next: state => {
             const slot = first + state.row
-            const raw = bytes.fromText(types.field_names[slot])
+            const raw = types.field_names[slot].bytes
             const child = hashType({
                 types,
                 tid: types.field_types[slot],
                 depth: depth + 1
             })
-            state.parts = state.parts.push(bytes.encodeU64Le(raw.length))[0]
-            state.parts = state.parts.push(raw)[0]
-            state.parts = state.parts.push(child)[0]
+            state.parts = state.parts.push(bytes.encodeU64Le(raw.length)).value
+            state.parts = state.parts.push(raw).value
+            state.parts = state.parts.push(child).value
             state.row += 1
         },
         return: state => state.parts

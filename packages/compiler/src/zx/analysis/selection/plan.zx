@@ -7,10 +7,10 @@ export type Input = Fields
 export type Output = Plan
 
 export default function (in: Input): Output {
-    if (in.keys.length == 0) {
+    if (in.keys.isEmpty) {
         return {
             indices: [],
-            all: in.omit || in.count == 0,
+            all: in.omit || in.count.isZero,
             missing: false
         }
     }
@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     const indices: u32[] = []
 
     return loop({
-        seen: in.keys.map(key => false)[0],
+        seen: in.keys.map(key => false).value,
         indices,
         field: 0,
         matched: 0
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
             }
 
             if (requested != in.omit) {
-                state.indices = state.indices.push(integers.narrow(state.field))[0]
+                state.indices = state.indices.push(integers.narrow(state.field)).value
             }
 
             state.field += 1

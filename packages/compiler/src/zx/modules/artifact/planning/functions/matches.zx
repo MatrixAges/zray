@@ -21,12 +21,12 @@ export default function (in: Input): Output {
     }
 
     const input = match {
-        override != null => override[row].input_type,
+        override.isNotNull => override[row].input_type,
         _ => memory.readColumnOptionalU32(bindings.input_type, row)
     }
 
     const output = match {
-        override != null => override[row].output_type,
+        override.isNotNull => override[row].output_type,
         _ => memory.readColumnOptionalU32(bindings.output_type, row)
     }
 

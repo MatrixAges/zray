@@ -18,7 +18,7 @@ export default function (in: Input): Output {
 
     const member = provider.members
 
-    if (memory.readTextColumn(member.namespaces, row, true) != null || !valid({
+    if (memory.readTextColumn(member.namespaces, row, true).isNotNull || !valid({
         bindings: member,
         row
     })) {
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
         name: in.local
     })
 
-    if (local == null) {
+    if (local.isNull) {
         return Status.Conflict
     }
 
@@ -46,14 +46,14 @@ export default function (in: Input): Output {
         return Status.Conflict
     }
 
-    if (intrinsic != null) {
+    if (intrinsic.isNotNull) {
         return Status.Ready
     }
 
     const id = memory.readColumnOptionalU32(member.ids, row)
     const local_id = memory.readColumnOptionalU32(bindings.ids, local)
 
-    if (id == null || local_id == null) {
+    if (id.isNull || local_id.isNull) {
         return Status.Invalid
     }
 
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
 
     const mapped = consumer.functions[local_id]
 
-    if (mapped == null) {
+    if (mapped.isNull) {
         return Status.Invalid
     }
 
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
     }
 
     const same_file =
-        (memory.readTextColumn(declarations.files, expected, false) ?? "") ==
+        (memory.readTextColumn(declarations.files, expected, false).orEmpty) ==
         linked.files[actual]
 
     const same_input = types[input_id] == linked.input_types[actual]

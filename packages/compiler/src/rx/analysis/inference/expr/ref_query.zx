@@ -39,7 +39,7 @@ export default function (in: Input): Output {
     }
 
     const skip_field =
-        in.kind != ExprKind.Field || (!in.has_bindings && in.facts_len == 0)
+        in.kind != ExprKind.Field || (!in.has_bindings && in.facts_len.isZero)
 
     if (skip_field) {
         return {
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
         node: in.node_idx
     })
 
-    if (path == null) {
+    if (path.isNull) {
         return {
             skip: true,
             identifier: false,

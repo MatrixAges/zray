@@ -15,11 +15,11 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.length,
         next: state => {
-            state.parts = state.parts.push(encodeValue(in[state.index]))[0]
+            state.parts = state.parts.push(encodeValue(in[state.index])).value
             state.index += 1
         },
         return: state => state.parts
     })
 
-    return bytes.join(bytes.fromText(""), collected)
+    return bytes.join("".bytes, collected)
 }

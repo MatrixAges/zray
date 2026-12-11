@@ -28,14 +28,14 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.plan.functions.mapping[in.index] != 0) {
+    if (in.plan.functions.mapping[in.index].isNotZero) {
         return in.plan
     }
 
     const external_slot = in.signatures.externals[in.index]
 
     const native = match {
-        external_slot == null => {
+        external_slot.isNull => {
             state: in.plan.state,
             natives: in.plan.natives
         },

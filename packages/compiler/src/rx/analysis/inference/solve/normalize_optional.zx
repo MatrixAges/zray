@@ -13,7 +13,7 @@ export type Input = [Cursor, OptionalRequest[]?]
 export default function (in: Input): Output {
     const [cursor, maybe_optionals] = in
 
-    if (maybe_optionals == null) {
+    if (maybe_optionals.isNull) {
         return {
             running: true,
             action: Action.Step,
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
                     row: opt.node
                 },
                 unify: true
-            })[0]
+            }).value
             state.idx += 1
         },
         return: state => state.items

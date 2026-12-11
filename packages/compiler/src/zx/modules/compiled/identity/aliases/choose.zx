@@ -13,7 +13,7 @@ export type Output = Choice
 export default function (in: Input): Output {
     const { modules, configured, row } = in
 
-    if (configured != null) {
+    if (configured.isNotNull) {
         if (row >= configured.count) {
             return {
                 next: row,
@@ -25,8 +25,8 @@ export default function (in: Input): Output {
 
         return {
             next: row + 1,
-            name: (memory.readTextColumn(configured.names, row, false) ?? ""),
-            request: (memory.readTextColumn(configured.requests, row, false) ?? ""),
+            name: (memory.readTextColumn(configured.names, row, false).orEmpty),
+            request: (memory.readTextColumn(configured.requests, row, false).orEmpty),
             duplicate: false
         }
     }

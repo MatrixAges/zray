@@ -4,7 +4,7 @@
 
     <Args in={Request.Input} out={Model.Analysis} />
 
-    <If on={$in.analysis.state.diagnostic.message == ""}>
+    <If on={$in.analysis.state.diagnostic.message.isEmpty}>
         <Call
             fn="bindings/units"
             in={{
@@ -13,7 +13,7 @@
             }}
         />
 
-        <If on={$ctx.units.state.diagnostic.message == ""}>
+        <If on={$ctx.units.state.diagnostic.message.isEmpty}>
             <Call
                 fn="bindings/values"
                 in={{

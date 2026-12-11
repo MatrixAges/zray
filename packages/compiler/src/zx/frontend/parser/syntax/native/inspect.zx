@@ -41,12 +41,12 @@ export default function (in: Input): Output {
         const local = program.local_span
 
         const body_start: u64? = match {
-            body != null => program.blocks.blocks[body].span.start,
+            body.isNotNull => program.blocks.blocks[body].span.start,
             _ => null
         }
 
         const barrel_finding: string? = match {
-            local != null =>
+            local.isNotNull =>
                 "index.zx may only re-export from other modules; move declarations to a named ZX file",
             _ => null
         }
@@ -88,7 +88,7 @@ export default function (in: Input): Output {
         _ => program.import_sources[program.imports[row].first + binding]
     }
 
-    if (span == null) {
+    if (span.isNull) {
         return {}
     }
 

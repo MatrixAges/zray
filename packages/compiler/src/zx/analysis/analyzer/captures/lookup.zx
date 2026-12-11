@@ -17,11 +17,11 @@ export default function (in: Input): Output {
         source: in.source,
         found: missing
     }, {
-        while: current => current.row != null && current.found == null,
+        while: current => current.row.isNotNull && current.found.isNull,
         next: current => {
             const row = current.row
 
-            if (row != null) {
+            if (row.isNotNull) {
                 if (
                     current.bindings.sources[row] == current.source
                 ) {

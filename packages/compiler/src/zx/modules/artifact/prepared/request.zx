@@ -12,20 +12,20 @@ export default function (in: Input): Output {
     const { preparation, materialization } = extraction
     const { exported, imported, function_imports, members } = materialization.surface
 
-    if (isolated != null) {
+    if (isolated.isNotNull) {
         const empty = emptyTables()
 
         const body = {
             kind: match {
-                isolated.body_function != null => BodyKind.Function,
+                isolated.body_function.isNotNull => BodyKind.Function,
                 _ => preparation.body.kind
             },
             function_id: match {
-                isolated.body_function != null => isolated.body_function,
+                isolated.body_function.isNotNull => isolated.body_function,
                 _ => preparation.body.function_id
             },
             own_function: match {
-                isolated.own_function != null => isolated.own_function,
+                isolated.own_function.isNotNull => isolated.own_function,
                 _ => preparation.body.own_function
             }
         }

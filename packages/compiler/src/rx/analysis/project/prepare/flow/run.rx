@@ -9,7 +9,7 @@
         <Case value={Flow.RequestKind.Start}>
             <Call fn="tagged/unwrap_start" in={$in} />
 
-            <If on={$ctx.unwrap_start != null}>
+            <If on={$ctx.unwrap_start.isNotNull}>
                 <Call module="start" in={$ctx.unwrap_start} />
 
                 <Return value={$ctx.start} />
@@ -19,7 +19,7 @@
         <Case value={Flow.RequestKind.Step}>
             <Call fn="tagged/unwrap_step" in={$in} />
 
-            <If on={$ctx.unwrap_step != null}>
+            <If on={$ctx.unwrap_step.isNotNull}>
                 <Call
                     module="visit"
                     in={{
@@ -34,7 +34,7 @@
         <Case value={Flow.RequestKind.ResumeCall}>
             <Call fn="tagged/unwrap_resume_call" in={$in} />
 
-            <If on={$ctx.unwrap_resume_call != null}>
+            <If on={$ctx.unwrap_resume_call.isNotNull}>
                 <Call
                     fn="append"
                     in={[
@@ -66,7 +66,7 @@
         <Case value={Flow.RequestKind.OpenCall}>
             <Call fn="tagged/unwrap_open_call" in={$in} />
 
-            <If on={$ctx.unwrap_open_call != null}>
+            <If on={$ctx.unwrap_open_call.isNotNull}>
                 <Call module="../invocation/open" in={$ctx.unwrap_open_call} />
 
                 <Call fn="tagged/wrap_opened" />
@@ -78,7 +78,7 @@
         <Case value={Flow.RequestKind.CheckCall}>
             <Call fn="tagged/unwrap_check_call" in={$in} />
 
-            <If on={$ctx.unwrap_check_call != null}>
+            <If on={$ctx.unwrap_check_call.isNotNull}>
                 <Call module="../invocation/check" in={$ctx.unwrap_check_call} />
 
                 <Call fn="tagged/wrap_checked" />
@@ -90,7 +90,7 @@
         <Case value={Flow.RequestKind.SelectCompiled}>
             <Call fn="tagged/unwrap_select_compiled" in={$in} />
 
-            <If on={$ctx.unwrap_select_compiled != null}>
+            <If on={$ctx.unwrap_select_compiled.isNotNull}>
                 <Call
                     module="../invocation/select_compiled"
                     in={$ctx.unwrap_select_compiled}
@@ -105,7 +105,7 @@
         <Case value={Flow.RequestKind.VerifyCompiled}>
             <Call fn="tagged/unwrap_verify_compiled" in={$in} />
 
-            <If on={$ctx.unwrap_verify_compiled != null}>
+            <If on={$ctx.unwrap_verify_compiled.isNotNull}>
                 <Call
                     module="../invocation/verify_compiled"
                     in={$ctx.unwrap_verify_compiled}
@@ -120,7 +120,7 @@
         <Case value={Flow.RequestKind.PreviousCall}>
             <Call fn="tagged/unwrap_previous_call" in={$in} />
 
-            <If on={$ctx.unwrap_previous_call != null}>
+            <If on={$ctx.unwrap_previous_call.isNotNull}>
                 <Call
                     fn="../invocation/previous_result"
                     in={$ctx.unwrap_previous_call}

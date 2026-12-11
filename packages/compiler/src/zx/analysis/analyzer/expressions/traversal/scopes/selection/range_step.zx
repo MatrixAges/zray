@@ -66,7 +66,7 @@ export default function (in: Input): Output {
             phase: Phase.Evaluate,
             frames: {
                 ...work.frames,
-                actions: work.frames.actions.push(Action.StateRangeHi)[0],
+                actions: work.frames.actions.push(Action.StateRangeHi).value,
                 switches: work.frames.switches.with(position, {
                     ...frame,
                     pending_lo: folded.value
@@ -114,7 +114,7 @@ export default function (in: Input): Output {
         span: val_node.span
     })
 
-    if (checked.state.diagnostic.message != "") {
+    if (checked.state.diagnostic.message.isNotEmpty) {
         return {
             ...work,
             state: checked.state
@@ -138,9 +138,9 @@ export default function (in: Input): Output {
     const switches = work.frames.switches.with(position, {
         ...frame,
         has_range: true,
-        conditions: frame.conditions.push(frame.pending_lo)[0],
-        range_lo: frame.range_lo.push(lo_opt)[0],
-        range_hi: frame.range_hi.push(hi_opt)[0],
+        conditions: frame.conditions.push(frame.pending_lo).value,
+        range_lo: frame.range_lo.push(lo_opt).value,
+        range_hi: frame.range_hi.push(hi_opt).value,
         intervals: checked.intervals
     })
 
@@ -152,7 +152,7 @@ export default function (in: Input): Output {
         frames: {
             ...work.frames,
             switches,
-            actions: work.frames.actions.push(Action.StateCase)[0]
+            actions: work.frames.actions.push(Action.StateCase).value
         }
     }
 }

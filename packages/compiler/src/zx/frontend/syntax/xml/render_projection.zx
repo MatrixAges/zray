@@ -44,7 +44,7 @@ export default function (in: Input): Output {
                     end: mark.span.end,
                     count: mark.count,
                     flag: block
-                })[0]
+                }).value
             }
 
             state.row += 1
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
 
     return {
         source_text: in.raw,
-        raw_tokens: in.lexical.tokens.map(token => token.span)[0],
+        raw_tokens: in.lexical.tokens.map(token => token.span).value,
         raw_comments: in.lexical.comments,
         ops: projected
     }

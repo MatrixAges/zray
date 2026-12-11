@@ -34,7 +34,7 @@ export default function (in: Input): Output {
             phase: Phase.Complete,
             frames: {
                 ...in.frames,
-                objects: in.frames.objects.pop()[0]
+                objects: in.frames.objects.pop().value
             }
         }
     }
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
         phase: Phase.Evaluate,
         frames: {
             ...in.frames,
-            actions: in.frames.actions.push(Action.Object)[0]
+            actions: in.frames.actions.push(Action.Object).value
         }
     }
 
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
         index: frame.fields[frame.index]
     })
 
-    if (bytes.indexOfScalar(bytes.fromText(name.text), 0, ascii_dot) != null) {
+    if (bytes.indexOfScalar(name.text.bytes, 0, ascii_dot).isNotNull) {
         const nested = nestedExpected({
             state: in.state,
             entries: frame.entries,
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
             name
         })
 
-        if (nested.diagnostic.message != "") {
+        if (nested.diagnostic.message.isNotEmpty) {
             return {
                 ...work,
                 state: {
@@ -88,7 +88,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (hint == null) {
+    if (hint.isNull) {
         return work
     }
 

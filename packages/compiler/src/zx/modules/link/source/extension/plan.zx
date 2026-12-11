@@ -12,7 +12,7 @@ export type Input = {
 export default function (in: Input): Output {
     const shared = in.shared
 
-    if (shared != null && in.added > shared.size_limit - in.base) {
+    if (shared.isNotNull && in.added > shared.size_limit - in.base) {
         return {
             tail: Tail.Exhausted,
             total: 0,
@@ -23,6 +23,6 @@ export default function (in: Input): Output {
     return {
         tail: in.tail,
         total: in.base + in.added,
-        types: shared == null ? 0 : (shared.base_types ?? shared.types)
+        types: shared.isNull ? 0 : (shared.base_types ?? shared.types)
     }
 }

@@ -35,7 +35,7 @@ export default function (in: Input): Output {
         default_forwarded,
         default_native
     }, {
-        while: state => state.duplicate == null && state.row < member_count,
+        while: state => state.duplicate.isNull && state.row < member_count,
         next: state => {
             const offset = in.declared ? 1 : 0
             const declared = state.row < offset
@@ -45,19 +45,19 @@ export default function (in: Input): Output {
             const name = match {
                 declared => "",
                 from_source =>
-                    (memory.readTextColumn(forwarded.names, row, false) ?? ""),
+                    (memory.readTextColumn(forwarded.names, row, false).orEmpty),
                 _ => native_members[row - forwarded.count].name
             }
 
             const inserted = claim({
                 index: state.index,
-                key: bytes.fromText(name),
+                key: name.bytes,
                 value: 0
             })
 
-            if (inserted.previous != null) {
+            if (inserted.previous.isNotNull) {
                 state.duplicate = duplicateMessage(name)
-            } else if (!declared && name.length == 0) {
+            } else if (!declared && name.isEmpty) {
                 if (from_source) {
                     state.default_forwarded = row
                 } else {

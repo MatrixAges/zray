@@ -3,7 +3,7 @@
 
     <Args in={Collection.StepRequest} out={Collection.StepOutcome} />
 
-    <If on={$in.row != null}>
+    <If on={$in.row.isNotNull}>
         <Call
             fn="../../workflow/derive/columns"
             in={[
@@ -19,7 +19,7 @@
         />
     </If>
 
-    <If on={$in.publish != null}>
+    <If on={$in.publish.isNotNull}>
         <Call
             fn="publish"
             in={[
@@ -31,7 +31,7 @@
         <Return value={$ctx.publish} />
     </If>
 
-    <If on={$in.defaults_open != null}>
+    <If on={$in.defaults_open.isNotNull}>
         <Call
             fn="../../input_defaults/collect"
             in={[

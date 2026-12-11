@@ -77,7 +77,7 @@ export default function (in: Input): Output {
     const zero: u32 = 0
 
     const keep_entry_body =
-        record.body_kind == BodyKind.Entry && record.own_function == null
+        record.body_kind == BodyKind.Entry && record.own_function.isNull
 
     const entry_input_type = match {
         keep_entry_body => type_map[entry.input_type],
@@ -128,13 +128,13 @@ export default function (in: Input): Output {
     }
 
     const body_function: u32? = match {
-        record.body_kind == BodyKind.Function && record.body_function != null =>
+        record.body_kind == BodyKind.Function && record.body_function.isNotNull =>
             func_map[record.body_function],
         _ => null
     }
 
     const own_function: u32? = match {
-        record.own_function != null => func_map[record.own_function],
+        record.own_function.isNotNull => func_map[record.own_function],
         _ => null
     }
 

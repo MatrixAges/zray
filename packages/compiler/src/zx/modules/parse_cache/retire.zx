@@ -27,9 +27,9 @@ export default function (in: Input): Output {
             const keep = readByte({
                 column: in.marks,
                 row: state.row
-            }) != 0
+            }).isNotZero
 
-            state.retained = state.retained.push(keep)[0]
+            state.retained = state.retained.push(keep).value
 
             if (keep) {
                 state.capacity += readColumnIndex(in.capacities, state.row)

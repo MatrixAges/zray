@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import typeKind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -32,7 +31,7 @@ export default function (in: Input): Output {
     const type_width = in.type_width
 
     const width: u16? = match {
-        type_width == null => 0,
+        type_width.isNull => 0,
         _ => match typeKind(type_width.kind) {
             Kind.Scalar => numeric({
                 scalar: type_width.first
@@ -47,7 +46,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (width == null) {
+    if (width.isNull) {
         return {
             state: {
                 ...state,
@@ -63,7 +62,7 @@ export default function (in: Input): Output {
     const lookup: Lookup = {
         count,
         keys: state.table.expressions,
-        key: bytes.fromText(expression),
+        key: expression.bytes,
         widths: state.table.widths,
         buckets: {
             values: state.table.buckets
@@ -88,15 +87,15 @@ export default function (in: Input): Output {
 
     const def = bound.definition
 
-    if (def == null) {
-        if (bound.failure != null) {
+    if (def.isNull) {
+        if (bound.failure.isNotNull) {
             const msg = bound.failure.message ?? "invalid symbolic value shape"
 
             return {
                 state: {
                     ...state,
                     failed: true,
-                    contract_error: bound.failure.message == null,
+                    contract_error: bound.failure.message.isNull,
                     message: msg
                 },
                 name: expression

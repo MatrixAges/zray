@@ -3,8 +3,8 @@ import type { ExportRequest as Input, Traversal as Output } from "./model"
 export default function (in: Input): Output {
     const { selection, exports } = in
 
-    const count = selection == null ? exports.count : selection.aliases.length
-    const names = selection == null ? exports.names : selection.names
+    const count = selection.isNull ? exports.count : selection.aliases.length
+    const names = selection.isNull ? exports.names : selection.names
 
     return {
         source: in,
@@ -12,6 +12,6 @@ export default function (in: Input): Output {
         count,
         names,
         rows: [],
-        running: count != 0
+        running: count.isNotZero
     }
 }

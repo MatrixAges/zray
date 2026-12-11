@@ -7,7 +7,7 @@ export type Input = Prefix?
 export type Output = u64
 
 export default function (in: Input): Output {
-    if (in == null) {
+    if (in.isNull) {
         return 0
     }
 
@@ -15,7 +15,7 @@ export default function (in: Input): Output {
 
     const end = left.count < right.count ? left.count : right.count
 
-    if (shared && function_prefix == null) {
+    if (shared && function_prefix.isNull) {
         return end
     }
 

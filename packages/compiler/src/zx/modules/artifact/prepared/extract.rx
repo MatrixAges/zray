@@ -6,7 +6,7 @@
 
     <Call fn="constants_request" in={$in} />
 
-    <If on={$ctx.constants_request != null}>
+    <If on={$ctx.constants_request.isNotNull}>
         <Call
             module="@/zx/analysis/constants/validation/pair"
             in={$ctx.constants_request}
@@ -35,7 +35,7 @@
 
     <Call module="../planning/prepare" />
 
-    <If on={$ctx.prepare.prepared != null}>
+    <If on={$ctx.prepare.prepared.isNotNull}>
         <Call
             fn="materialization_request"
             in={[
@@ -47,7 +47,7 @@
 
         <Call module="../materializing/materialize" />
 
-        <If on={$ctx.materialize == null}>
+        <If on={$ctx.materialize.isNull}>
             <Return
                 value={{
                     status: Planning.Status.Invalid

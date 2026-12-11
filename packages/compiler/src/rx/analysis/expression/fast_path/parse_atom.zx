@@ -29,7 +29,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const empty = nodes.length == 0
+    const empty = nodes.isEmpty
 
     const after_one = skipWs({
         src,
@@ -75,7 +75,7 @@ export default function (in: Input): Output {
             condition_list: false
         }
 
-        if (empty && inner.nodes.length == 1) {
+        if (empty && inner.nodes.isSingle) {
             return {
                 ok: true,
                 root: 1,
@@ -106,7 +106,7 @@ export default function (in: Input): Output {
             ok: true,
             root: next_root,
             end: inner.end,
-            nodes: inner.nodes.push(unary_node)[0]
+            nodes: inner.nodes.push(unary_node).value
         }
     }
 
@@ -127,7 +127,7 @@ export default function (in: Input): Output {
             } else if (state.bangs.length >= 16) {
                 state.ok = false
             } else {
-                state.bangs = state.bangs.push(state.pos)[0]
+                state.bangs = state.bangs.push(state.pos).value
                 state.pos = skipWs({
                     src,
                     start: state.pos + 1
@@ -179,7 +179,7 @@ export default function (in: Input): Output {
         root: inner.root,
         nodes: inner.nodes
     }, {
-        while: state => state.remaining > 0,
+        while: state => state.remaining.isPositive,
         next: state => {
             state.remaining -= 1
 
@@ -200,7 +200,7 @@ export default function (in: Input): Output {
 
             const next_root = state.nodes.length
 
-            state.nodes = state.nodes.push(unary_node)[0]
+            state.nodes = state.nodes.push(unary_node).value
             state.root = next_root
         },
         return: state => ({

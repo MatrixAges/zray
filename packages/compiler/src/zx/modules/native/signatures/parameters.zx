@@ -28,7 +28,7 @@ export default function (in: Input): Output {
     }, {
         while: current =>
             current.index < current.declaration.count &&
-            current.resolution.diagnostic.message == "",
+            current.resolution.diagnostic.message.isEmpty,
         next: current => {
             const resolved = node({
                 state: current.resolution,
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
                     .parameters[current.declaration.first_parameter +
                         current.index].value
             })
-            const invalid = resolved.diagnostic.message == "" && resolved.result == 0
+            const invalid = resolved.diagnostic.message.isEmpty && resolved.result.isZero
 
             current.resolution = match {
                 invalid => fail({
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
                 }),
                 _ => resolved
             }
-            current.types = current.types.push(resolved.result)[0]
+            current.types = current.types.push(resolved.result).value
             current.index += 1
         }
     })

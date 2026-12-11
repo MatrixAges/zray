@@ -10,7 +10,7 @@ export type Input = Check
 export type Output = bool
 
 export default function (in: Input): Output {
-    if (in.target != Kind.Object && in.type_id != 0) {
+    if (in.target != Kind.Object && in.type_id.isNotZero) {
         return false
     }
 
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
                     decodeOptional(expressions.extra[position + current.count])
                 const type_index: u64 = check.type_id
 
-                if (field != null) {
+                if (field.isNotNull) {
                     const field_index: u64 = field
 
                     current.valid =
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
                         .field_types[table.first[type_index] + field_index] == result
                     current.fields += 1
                 } else {
-                    current.valid = result == 0
+                    current.valid = result.isZero
                 }
 
                 const duplicate = loop({
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
                         previous.found =
                             previous.tasks[position] == previous.task ||
                             (
-                                previous.field != null &&
+                                previous.field.isNotNull &&
                                     decodeOptional(
                                         previous
                                             .fields[previous.fields_start +

@@ -17,8 +17,8 @@ export default function (in: Input): Output {
 
     const zero: u8 = 0
     const one: u8 = 1
-    const readable: u8[] = stores.readable.map(v => (v ? one : zero))[0]
-    const writable: u8[] = stores.writable.map(v => (v ? one : zero))[0]
+    const readable: u8[] = stores.readable.map(v => (v ? one : zero)).value
+    const writable: u8[] = stores.writable.map(v => (v ? one : zero)).value
 
     const c1 = writeStrings({
         into: in.into,
@@ -31,11 +31,11 @@ export default function (in: Input): Output {
     })
 
     const cols = c2.cols
-        .push(bytes.encodeU32sLe(stores.types))[0]
-        .push(readable)[0]
+        .push(bytes.encodeU32sLe(stores.types)).value
+        .push(readable).value
         .push(
             writable
-        )[0]
+        ).value
 
     return {
         meta: c2.meta,

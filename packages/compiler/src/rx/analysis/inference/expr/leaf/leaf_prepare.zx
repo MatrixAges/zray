@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import encoding from "std:encoding"
 import { scalar_u8 } from "core/type_table/const"
 
@@ -101,7 +100,7 @@ export default function (in: Input): Output {
                 ...emptyFrame(FrameKind.SetScalar),
                 value: env.scalars.string_type,
                 span
-            })[0]
+            }).value
         }, {
             while: s => s.pos > node.head,
             next: s => {
@@ -114,7 +113,7 @@ export default function (in: Input): Output {
                         ...emptyFrame(FrameKind.Eval),
                         node: part.value,
                         flag: true
-                    })[0]
+                    }).value
                 }
             },
             return: s => s.out
@@ -139,13 +138,11 @@ export default function (in: Input): Output {
 
         const pos: u64? = match {
             idx_node.kind == ExprKind.Number => parseInt(
-                bytes.fromText(
-                    encoding.sliceBytes(
-                        env.attr.source,
-                        idx_node.name.start,
-                        idx_node.name.end
-                    )
-                )
+                encoding.sliceBytes(
+                    env.attr.source,
+                    idx_node.name.start,
+                    idx_node.name.end
+                ).bytes
             ),
             _ => null
         }
@@ -159,17 +156,17 @@ export default function (in: Input): Output {
                 position: pos,
                 span,
                 span2: idx_span
-            })[0].push({
+            }).value.push({
                 ...emptyFrame(FrameKind.Eval),
                 node: node.first,
                 flag: true
-            })[0]
+            }).value
         }
     }
 
     if (kind == ExprKind.Call) {
         const rec = selectAst({
-            source: bytes.fromText(env.attr.source),
+            source: env.attr.source.bytes,
             node: node_idx,
             offset: 0,
             decode: false,
@@ -213,7 +210,7 @@ export default function (in: Input): Output {
                 name: callee_name
             })
 
-            if (ec.type_id == null) {
+            if (ec.type_id.isNull) {
                 return {
                     handled: true,
                     input_used: false,
@@ -261,7 +258,7 @@ export default function (in: Input): Output {
 
             const payload_type = ec.payload_type
 
-            if (payload_type == null) {
+            if (payload_type.isNull) {
                 return {
                     handled: true,
                     input_used: false,
@@ -276,7 +273,7 @@ export default function (in: Input): Output {
                 }
             }
 
-            if (node.type_argument != 0 || node.count != 1) {
+            if (node.type_argument.isNotZero || node.count != 1) {
                 return {
                     handled: true,
                     input_used: false,
@@ -304,7 +301,7 @@ export default function (in: Input): Output {
         }
 
         const sel = selectAst({
-            source: bytes.fromText(env.attr.source),
+            source: env.attr.source.bytes,
             node: node_idx,
             offset: 0,
             decode: true,
@@ -313,7 +310,7 @@ export default function (in: Input): Output {
             extra_data: tree.extra_data
         })
 
-        if (sel.message != "") {
+        if (sel.message.isNotEmpty) {
             const err_span = sourceSpan([
                 env.attr,
                 env.span_offset,
@@ -351,11 +348,11 @@ export default function (in: Input): Output {
                 names: sel.names,
                 flag: callee_name == "omit",
                 span
-            })[0].push({
+            }).value.push({
                 ...emptyFrame(FrameKind.Eval),
                 node: callee.first,
                 flag: true
-            })[0]
+            }).value
         }
     }
 

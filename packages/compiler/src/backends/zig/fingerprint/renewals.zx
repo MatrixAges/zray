@@ -14,7 +14,7 @@ export default function (in: Input): Output {
     const rows = in.rows
 
     const count = match {
-        rows != null => rows.owner.count,
+        rows.isNotNull => rows.owner.count,
         _ => in.keys.length
     }
 
@@ -32,12 +32,12 @@ export default function (in: Input): Output {
                 const row = state.index
 
                 const group = match {
-                    rows != null => 0,
+                    rows.isNotNull => 0,
                     _ => in.keys[row] / slot_stride
                 }
 
                 const owner: u64 = match {
-                    rows != null => readU32({
+                    rows.isNotNull => readU32({
                         ...rows.owner,
                         row
                     }),
@@ -45,29 +45,29 @@ export default function (in: Input): Output {
                 }
 
                 const path = match {
-                    rows != null => memory.readColumnU32List(rows.path, row),
+                    rows.isNotNull => memory.readColumnU32List(rows.path, row),
                     _ => in.paths[row]
                 }
 
                 const value = match {
-                    rows != null => readBool({
+                    rows.isNotNull => readBool({
                         column: rows.value,
                         row
                     }),
-                    _ => group % 2 != 0
+                    _ => group.isOdd
                 }
 
                 const tail: u8 = value ? 1 : 0
 
-                state.parts = state.parts.push(bytes.encodeU64Le(owner))[0]
-                state.parts = state.parts.push(words(path))[0]
+                state.parts = state.parts.push(bytes.encodeU64Le(owner)).value
+                state.parts = state.parts.push(words(path)).value
                 state.parts = state.parts.push([
                     tail
-                ])[0]
+                ]).value
                 state.index += 1
             }
         }
     )
 
-    return bytes.join(bytes.fromText(""), parts)
+    return bytes.join("".bytes, parts)
 }

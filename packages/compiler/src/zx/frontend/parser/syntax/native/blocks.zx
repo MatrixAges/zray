@@ -44,7 +44,7 @@ export default function (in: Input): Output {
                         index: id
                     })
 
-                    state.items = state.items.push(statement)[0]
+                    state.items = state.items.push(statement).value
                     state.index += 1
                 },
                 return: state => state.items
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
             outer.rows = outer.rows.push({
                 span: block.span,
                 statements
-            })[0]
+            }).value
             outer.block_index += 1
         },
         return: outer => outer.rows

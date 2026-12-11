@@ -55,7 +55,7 @@ export default function (in: Input): Output {
     })
 
     const parallel_rank = in.parallel_tasks + (parallel ? 1 : 0)
-    const has_output = tag == Tag.Task && in.facts[slot] != 0
+    const has_output = tag == Tag.Task && in.facts[slot].isNotZero
     const implicit = parallel && has_output
 
     const projected = project({
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
         declaration
     )
 
-    const module_step = parents.length == 1 && skipped == 0
+    const module_step = parents.isSingle && skipped.isZero
 
     const root_steps = match parents.length {
         0 => in.module_steps + (module_step ? 1 : 0),
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
     const has_call = tag == Tag.Call || tag == Tag.Loop
 
     const parent = match {
-        has_call && parents.length != 0 => parents[parents.length - 1],
+        has_call && parents.isNotEmpty => parents[parents.length - 1],
         _ => 0
     }
 
@@ -112,12 +112,12 @@ export default function (in: Input): Output {
     const selection = tag == Tag.If || tag == Tag.Switch
 
     const last_child = match {
-        selection && node.children != 0 => view.slots[node.children - 1],
+        selection && node.children.isNotZero => view.slots[node.children - 1],
         _ => 0
     }
 
     const event = match {
-        parents.length != 0 && !loop_body => bodyEvent({
+        parents.isNotEmpty && !loop_body => bodyEvent({
             tag,
             slot,
             last_child,
@@ -132,7 +132,7 @@ export default function (in: Input): Output {
         _ => 0
     }
 
-    const missing = call_row != 0 && missingInput({
+    const missing = call_row.isNotZero && missingInput({
         source,
         nodes: in.nodes,
         attributes: in.attributes,
@@ -152,7 +152,7 @@ export default function (in: Input): Output {
         facts: projected.facts,
         step_rows: placed.step_rows,
         event,
-        call: call_row != 0,
+        call: call_row.isNotZero,
         missing_input: missing ? call_row - 1 : null
     }
 }

@@ -7,11 +7,11 @@ export type Input = string?
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    if (in == null) {
+    if (in.isNull) {
         return bytes.repeat(1, 0)
     }
 
-    return bytes.join(bytes.fromText(""), [
+    return bytes.join("".bytes, [
         bytes.repeat(1, 1),
         text(in)
     ])

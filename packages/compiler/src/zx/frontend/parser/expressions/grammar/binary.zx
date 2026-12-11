@@ -126,7 +126,7 @@ export default function (in: Input): Output {
             operator: binary.operator
         }
 
-        const frames = state.frames.push(continuation)[0]
+        const frames = state.frames.push(continuation).value
 
         const control = {
             ...state.control,
@@ -148,7 +148,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (in.frame.minimum == 0 && state.control.token.symbol == Symbol.Question) {
+    if (in.frame.minimum.isZero && state.control.token.symbol == Symbol.Question) {
         const allow_lambda = in.frame.allow_lambda
 
         const continuation = {
@@ -157,7 +157,7 @@ export default function (in: Input): Output {
             first: state.control.result
         }
 
-        const frames = state.frames.push(continuation)[0]
+        const frames = state.frames.push(continuation).value
 
         const control: ExprControl = {
             ...state.control,

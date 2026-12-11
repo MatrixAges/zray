@@ -24,11 +24,11 @@ export default function (in: Input): Output {
     const location = match issue.site {
         Site.Call => memory.borrowU8Range(source.node, layout.node_location, width),
         Site.Function => memory.borrowU8Range(
-            source.target ?? [],
+            source.target.orEmpty,
             layout.attribute_value_location,
             width
         ),
-        _ => memory.readFixedBytes(locations, edge ?? 0, width)
+        _ => memory.readFixedBytes(locations, edge.orZero, width)
     }
 
     return {

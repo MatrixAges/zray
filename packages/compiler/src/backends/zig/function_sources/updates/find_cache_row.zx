@@ -12,7 +12,7 @@ export type Output = u64?
 export default function (in: Input): Output {
     const { keys, buckets, key } = in
 
-    if (buckets.length == 0) {
+    if (buckets.isEmpty) {
         return null
     }
 
@@ -20,7 +20,7 @@ export default function (in: Input): Output {
     const none: u64? = null
 
     return loop({
-        slot: integers.andBits(bytes.hash(bytes.fromText(key)), mask),
+        slot: integers.andBits(bytes.hash(key.bytes), mask),
         done: false,
         found: none
     }, {
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
         next: state => {
             const entry = buckets[state.slot]
 
-            if (entry == 0) {
+            if (entry.isZero) {
                 state.done = true
             } else if (keys[entry - 1] == key) {
                 state.found = entry - 1

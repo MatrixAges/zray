@@ -19,7 +19,7 @@ export type Output = {
 export default function (in: Input): Output {
     const expression = in.expression
 
-    if (expression == null) {
+    if (expression.isNull) {
         return {
             offset: 0,
             message: invalid_setter_list
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
         position,
         index: 0
     }, {
-        while: state => state.position == null && state.index < names.length,
+        while: state => state.position.isNull && state.index < names.length,
         next: state => {
             if (matches({
                 source,
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
         return: state => state.position
     })
 
-    if (selected == null) {
+    if (selected.isNull) {
         return {
             offset: tree.nodes[path].span.start,
             message: missing_setter

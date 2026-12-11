@@ -40,7 +40,7 @@ export default function (in: Input): Output {
             const values = current.modules.type_ids[current.index]
 
             if (
-                current.natives.mapping[current.index] != 0 ||
+                current.natives.mapping[current.index].isNotZero ||
                     current.member >= values.length
             ) {
                 current.index += 1
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
 
                 if (
                     kind(current.request.table.kinds[id]) == Kind.NativeReference &&
-                        current.plan.mapping[id] != 0
+                        current.plan.mapping[id].isNotZero
                 ) {
                     const included = includeNative({
                         request: current.request,

@@ -9,11 +9,11 @@ export default function (in: Input): Output {
         next: in.first,
         complete: false
     }, {
-        while: state => state.next != null && !state.complete,
+        while: state => state.next.isNotNull && !state.complete,
         next: state => {
             const next = state.next
 
-            if (next != null) {
+            if (next.isNotNull) {
                 const row: u64 = next
                 const first = layout.offsets[row]
                 const end = layout.offsets[row + 1]

@@ -21,11 +21,11 @@ export default function (in: Input): Output {
     }, {
         while: s => s.row < in.files.names.count,
         next: s => {
-            const name = memory.readTextColumn(in.files.names, s.row, false) ?? ""
+            const name = memory.readTextColumn(in.files.names, s.row, false).orEmpty
             const variants =
                 memory.readTextListColumn(in.files.variants, s.row, false) ?? empty_list
 
-            s.counts = s.counts.set(name, variants.length)[0]
+            s.counts = s.counts.set(name, variants.length).value
             s.row += 1
         },
         return: s => s.counts
@@ -41,13 +41,13 @@ export default function (in: Input): Output {
     }, {
         while: s => s.row < in.files.names.count,
         next: s => {
-            const name = memory.readTextColumn(in.files.names, s.row, false) ?? ""
+            const name = memory.readTextColumn(in.files.names, s.row, false).orEmpty
             const inline_names =
                 memory.readTextListColumn(in.files.inline_names, s.row, false) ??
                 empty_list
 
-            if (inline_names.length != 0) {
-                s.copied_by_name = s.copied_by_name.set(name, s.row)[0]
+            if (inline_names.isNotEmpty) {
+                s.copied_by_name = s.copied_by_name.set(name, s.row).value
             } else {
                 const imports =
                     memory.readTextListColumn(in.files.imports, s.row, false) ??
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
                     next: it => {
                         const count = variants_by_name.get(imports[it.idx])
 
-                        if (count != null) {
+                        if (count.isNotNull) {
                             it.variants += count
                         }
 
@@ -71,9 +71,9 @@ export default function (in: Input): Output {
                 })
 
                 if (total > 1) {
-                    s.multi_import = s.multi_import.add(name)[0]
+                    s.multi_import = s.multi_import.add(name).value
                 } else {
-                    s.copied_by_name = s.copied_by_name.set(name, s.row)[0]
+                    s.copied_by_name = s.copied_by_name.set(name, s.row).value
                 }
             }
 
@@ -106,7 +106,7 @@ export default function (in: Input): Output {
         next: s => {
             const file_row = classified.copied_by_name.get(s.queue[s.cursor])
 
-            if (file_row != null) {
+            if (file_row.isNotNull) {
                 const imports =
                     memory.readTextListColumn(in.files.imports, file_row, false) ??
                     empty_list
@@ -138,8 +138,8 @@ export default function (in: Input): Output {
             const decl = stripZigSuffix(bfs.queue[s.idx])
 
             if (!s.decls.has(decl)) {
-                s.decls = s.decls.add(decl)[0]
-                s.names = s.names.push(decl)[0]
+                s.decls = s.decls.add(decl).value
+                s.names = s.names.push(decl).value
             }
 
             s.idx += 1
@@ -162,7 +162,7 @@ export default function (in: Input): Output {
             const name = in.function_names[id]
 
             if (bfs.seen.has(name) || classified.multi_import.has(name)) {
-                s.rows = s.rows.push(s.row)[0]
+                s.rows = s.rows.push(s.row).value
             }
 
             s.row += 1

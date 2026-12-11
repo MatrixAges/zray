@@ -4,8 +4,9 @@
     <Args in={Publication.Input} out={Publication.Output} />
 
     <If
-        on={$in.names.type_aliases.count + $in.names.constant_aliases.count +
-            $in.functions.count != 0}
+        on={$in.names.type_aliases.count.isPositive ||
+            $in.names.constant_aliases.count.isPositive ||
+            $in.functions.count.isPositive}
     >
         <Call fn="select" in={$in} />
 

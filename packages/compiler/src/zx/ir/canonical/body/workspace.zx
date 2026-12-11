@@ -15,8 +15,8 @@ export default function (in: Input): Output {
     const count = control.block_first.length
     const block = in.root
 
-    if (block == null) {
-        return count == 0
+    if (block.isNull) {
+        return count.isZero
     }
 
     const root: u64 = block
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < count,
         next: state => {
-            state.items = state.items.push(0)[0]
+            state.items = state.items.push(0).value
             state.index += 1
         },
         return: state => state.items

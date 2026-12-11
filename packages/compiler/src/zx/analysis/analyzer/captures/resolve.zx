@@ -25,12 +25,12 @@ export default function (in: Input): Output {
         path,
         symbol: missing
     }, {
-        while: current => current.frame != null && current.symbol == null,
+        while: current => current.frame.isNotNull && current.symbol.isNull,
         next: current => {
             const frame = current.frame
 
-            if (frame != null) {
-                current.path = current.path.push(frame)[0]
+            if (frame.isNotNull) {
+                current.path = current.path.push(frame).value
                 current.symbol = locate({
                     local: current.local,
                     frame,
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
 
     const symbol = found.symbol
 
-    if (symbol == null) {
+    if (symbol.isNull) {
         return {
             state: in.state,
             symbol: null
@@ -61,7 +61,8 @@ export default function (in: Input): Output {
             end: in.name.end
         }
     }, {
-        while: current => current.index > 0 && current.state.diagnostic.message == "",
+        while: current =>
+            current.index.isPositive && current.state.diagnostic.message.isEmpty,
         next: current => {
             current.index -= 1
 

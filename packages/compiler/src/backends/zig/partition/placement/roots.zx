@@ -25,14 +25,14 @@ export default function (in: Input): Output {
             state.files = state.files.push({
                 path: `${prefix}${root_file}`,
                 source: ""
-            })[0].push({
+            }).value.push({
                 path: `${prefix}${functions_file}`,
                 source: ""
-            })[0]
+            }).value
             state.jobs = state.jobs.push({
                 destination,
                 root: in.roots[scope]
-            })[0]
+            }).value
             state.scope += 1
         },
         return: state => state.pick("files", "jobs")

@@ -21,12 +21,12 @@ export default function (in: Input): Output {
         next: state => {
             const parent = in.parents[state.index]
             const prefix = match {
-                parent != null => state.lengths[parent],
+                parent.isNotNull => state.lengths[parent],
                 _ => 0
             }
             const length = prefix + in.lengths[state.index]
 
-            state.lengths = state.lengths.push(length)[0]
+            state.lengths = state.lengths.push(length).value
 
             if (!in.groups[state.index]) {
                 state.bytes += length

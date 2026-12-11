@@ -24,7 +24,7 @@ export default function (in: Input): Output {
         target
     })
 
-    if (first == null) {
+    if (first.isNull) {
         return false
     }
 
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
     const initial_seen = loop(empty_bools, {
         while: items => items.length < total,
         next: items => {
-            items = items.push(false)[0]
+            items = items.push(false).value
         }
     })
 
@@ -50,11 +50,11 @@ export default function (in: Input): Output {
         stack,
         found: false
     }, {
-        while: state => !state.found && state.stack.length > 0,
+        while: state => !state.found && state.stack.isNotEmpty,
         next: state => {
             const node = state.stack[state.stack.length - 1]
 
-            state.stack = state.stack.pop()[0]
+            state.stack = state.stack.pop().value
 
             const delta = node >= base_count
             const tbl = delta ? in.tables.delta : in.tables.base
@@ -75,7 +75,7 @@ export default function (in: Input): Output {
 
                 if (!state.seen[child]) {
                     state.seen[child] = true
-                    state.stack = state.stack.push(child)[0]
+                    state.stack = state.stack.push(child).value
                 }
             } else if (tag == Kind.Task || tag == Kind.Map) {
                 const first_child: u64 = tbl.first[local]
@@ -83,12 +83,12 @@ export default function (in: Input): Output {
 
                 if (!state.seen[first_child]) {
                     state.seen[first_child] = true
-                    state.stack = state.stack.push(first_child)[0]
+                    state.stack = state.stack.push(first_child).value
                 }
 
                 if (!state.seen[second_child]) {
                     state.seen[second_child] = true
-                    state.stack = state.stack.push(second_child)[0]
+                    state.stack = state.stack.push(second_child).value
                 }
             } else {
                 const is_tuple_or_obj = tag == Kind.Tuple || tag == Kind.Object
@@ -112,7 +112,7 @@ export default function (in: Input): Output {
 
                             if (!inner.seen[child]) {
                                 inner.seen[child] = true
-                                inner.stack = inner.stack.push(child)[0]
+                                inner.stack = inner.stack.push(child).value
                             }
 
                             inner.pos += 1

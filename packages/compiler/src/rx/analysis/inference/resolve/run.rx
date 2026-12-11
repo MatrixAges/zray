@@ -3,7 +3,7 @@
 
     <Args in={Resolve.StepInput} out={Resolve.Outcome} />
 
-    <If on={$in.state != null}>
+    <If on={$in.state.isNotNull}>
         <If on={$in.prepared}>
             <Call
                 module="construct"
@@ -31,7 +31,7 @@
         fn="start"
         in={{
             resolver: $in.resolver,
-            node: $in.node ?? 0
+            node: $in.node.orZero
         }}
     />
 

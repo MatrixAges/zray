@@ -14,7 +14,7 @@
         }}
     />
 
-    <If on={$ctx.public_position == null}>
+    <If on={$ctx.public_position.isNull}>
         <Return value={null} />
     </If>
 
@@ -22,7 +22,7 @@
         fn="member"
         in={{
             members: $in.members,
-            module: $ctx.public_position ?? 0,
+            module: $ctx.public_position.orZero,
             name: $in.name
         }}
     />

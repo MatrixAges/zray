@@ -20,7 +20,7 @@ export default function (in: Input): Output {
         row
     })
 
-    if (function_prefix != null && left_function >= function_prefix) {
+    if (function_prefix.isNotNull && left_function >= function_prefix) {
         return false
     }
 
@@ -51,8 +51,8 @@ export default function (in: Input): Output {
         return false
     }
 
-    const left_name = memory.readTextColumn(source.identity, row, false) ?? ""
-    const right_name = memory.readTextColumn(previous.identity, row, false) ?? ""
+    const left_name = memory.readTextColumn(source.identity, row, false).orEmpty
+    const right_name = memory.readTextColumn(previous.identity, row, false).orEmpty
 
     return strings.sameStorage(left_name, right_name)
 }

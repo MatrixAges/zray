@@ -9,7 +9,7 @@ export type Input = string
 export type Output = Decl?
 
 export default function (in: Input): Output {
-    const line = strings.trim(in)
+    const line = in.trimmed
 
     if (line.length < 16 || !strings.endsWith(line, ")")) {
         return null
@@ -24,15 +24,15 @@ export default function (in: Input): Output {
     }
 
     const prefix_len: u64 = is_const ? 15 : 13
-    const rest = strings.trimStart(encoding.sliceBytes(body, prefix_len, body.length))
-    const sp = bytes.indexOfAny(bytes.fromText(rest), 0, bytes.fromText(" \t"))
+    const rest = encoding.sliceBytes(body, prefix_len, body.length).trimmedStart
+    const sp = bytes.indexOfAny(rest.bytes, 0, " \t".bytes)
 
-    if (sp == null) {
+    if (sp.isNull) {
         return null
     }
 
     const name = encoding.sliceBytes(rest, 0, sp)
-    const after = strings.trimStart(encoding.sliceBytes(rest, sp, rest.length))
+    const after = encoding.sliceBytes(rest, sp, rest.length).trimmedStart
 
     if (!is_const && !strings.startsWith(after, "()")) {
         return null
@@ -42,6 +42,6 @@ export default function (in: Input): Output {
 
     return {
         name,
-        sort: strings.trim(sort_raw)
+        sort: sort_raw.trimmed
     }
 }

@@ -16,7 +16,7 @@ export type Output = Member[]
 export default function (in: Input): Output {
     const empty_members: Member[] = []
 
-    if (in.count == 0) {
+    if (in.count.isZero) {
         return empty_members
     }
 
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
                 input_type: min,
                 output_type: mout,
                 intrinsic: mint
-            })[0]
+            }).value
             s.idx += 1
         },
         return: s => s.rows

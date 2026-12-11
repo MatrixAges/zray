@@ -17,7 +17,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.idx < bs.length,
         next: s => {
-            s.bindings = s.bindings.push(bs[s.idx])[0]
+            s.bindings = s.bindings.push(bs[s.idx]).value
             s.idx += 1
         },
         return: s => s.bindings
@@ -30,17 +30,17 @@ export default function (in: Input): Output {
     }, {
         while: s => s.bindings.length > target_restore,
         next: s => {
-            s.bindings = s.bindings.pop()[0]
+            s.bindings = s.bindings.pop().value
         },
         return: s => s.bindings
     })
 
     const bindings = match {
-        eff.binding != null => after_restore.push(eff.binding)[0],
+        eff.binding.isNotNull => after_restore.push(eff.binding).value,
         _ => after_restore
     }
 
-    if (emit == null) {
+    if (emit.isNull) {
         return {
             builder: in.builder,
             bindings
@@ -48,10 +48,10 @@ export default function (in: Input): Output {
     }
 
     const seed_extra = in.builder.tail.extra
-        .push(emit.operands.function_id)[0]
+        .push(emit.operands.function_id).value
         .push(
             emit.operands.argument
-        )[0]
+        ).value
 
     const map_extra = loop({
         idx: 0,
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.idx < in.mapping.length,
         next: s => {
-            s.extra = s.extra.push(in.mapping[s.idx])[0]
+            s.extra = s.extra.push(in.mapping[s.idx]).value
             s.idx += 1
         },
         return: s => s.extra
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.idx < emit.tail_extra.length,
         next: s => {
-            s.extra = s.extra.push(emit.tail_extra[s.idx])[0]
+            s.extra = s.extra.push(emit.tail_extra[s.idx]).value
             s.idx += 1
         },
         return: s => s.extra
@@ -84,11 +84,11 @@ export default function (in: Input): Output {
         while: s => s.idx < emit.rows.length,
         next: s => {
             const r = emit.rows[s.idx]
-            s.exprs.kinds = s.exprs.kinds.push(r.kind)[0]
-            s.exprs.lhs = s.exprs.lhs.push(r.lhs)[0]
-            s.exprs.rhs = s.exprs.rhs.push(r.rhs)[0]
-            s.exprs.types = s.exprs.types.push(r.type_id)[0]
-            s.exprs.spans = s.exprs.spans.push(r.start)[0].push(r.end)[0]
+            s.exprs.kinds = s.exprs.kinds.push(r.kind).value
+            s.exprs.lhs = s.exprs.lhs.push(r.lhs).value
+            s.exprs.rhs = s.exprs.rhs.push(r.rhs).value
+            s.exprs.types = s.exprs.types.push(r.type_id).value
+            s.exprs.spans = s.exprs.spans.push(r.start).value.push(r.end).value
             s.idx += 1
         },
         return: s => s.exprs
@@ -105,14 +105,14 @@ export default function (in: Input): Output {
         while: s => s.idx < emit.symbols.length,
         next: s => {
             const row = emit.symbols[s.idx]
-            s.sym_text.names = s.sym_text.names.push(row.name)[0]
-            s.sym_text.borrowed = s.sym_text.borrowed.push(false)[0]
+            s.sym_text.names = s.sym_text.names.push(row.name).value
+            s.sym_text.borrowed = s.sym_text.borrowed.push(false).value
             s.sym_text.ownership = s.sym_text.ownership.push(
                 row.borrowed ? in.borrowed_tag : in.copy_tag
-            )[0]
-            s.sym_loc.types = s.sym_loc.types.push(row.type_id)[0]
-            s.sym_loc.span_start = s.sym_loc.span_start.push(row.start)[0]
-            s.sym_loc.span_end = s.sym_loc.span_end.push(row.end)[0]
+            ).value
+            s.sym_loc.types = s.sym_loc.types.push(row.type_id).value
+            s.sym_loc.span_start = s.sym_loc.span_start.push(row.start).value
+            s.sym_loc.span_end = s.sym_loc.span_end.push(row.end).value
             s.idx += 1
         },
         return: s => ({

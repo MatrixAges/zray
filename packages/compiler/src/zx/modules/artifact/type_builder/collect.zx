@@ -29,9 +29,9 @@ export default function (in: Input): Output {
     const empty_u32: u32[] = []
 
     const initial: CollectState = {
-        type_seen: table.kinds.map(value => false)[0],
-        func_seen: functions.files.map(value => false)[0],
-        native_seen: natives.specifiers.map(value => false)[0],
+        type_seen: table.kinds.map(value => false).value,
+        func_seen: functions.files.map(value => false).value,
+        native_seen: natives.specifiers.map(value => false).value,
         stack: empty_u32,
         valid: true
     }
@@ -181,7 +181,7 @@ export default function (in: Input): Output {
             const outside = it.index < record.type_start || it.index >= record.type_end
 
             if (outside && drained.type_seen[it.index]) {
-                it.items = it.items.push(integers.narrow(it.index))[0]
+                it.items = it.items.push(integers.narrow(it.index)).value
             }
 
             it.index += 1
@@ -196,7 +196,7 @@ export default function (in: Input): Output {
         while: it => it.index < drained.func_seen.length,
         next: it => {
             if (drained.func_seen[it.index]) {
-                it.items = it.items.push(integers.narrow(it.index))[0]
+                it.items = it.items.push(integers.narrow(it.index)).value
             }
 
             it.index += 1
@@ -211,7 +211,7 @@ export default function (in: Input): Output {
         while: it => it.index < drained.native_seen.length,
         next: it => {
             if (drained.native_seen[it.index]) {
-                it.items = it.items.push(integers.narrow(it.index))[0]
+                it.items = it.items.push(integers.narrow(it.index)).value
             }
 
             it.index += 1

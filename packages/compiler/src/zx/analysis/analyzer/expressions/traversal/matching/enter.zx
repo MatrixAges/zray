@@ -50,11 +50,11 @@ export default function (in: Input): Output {
         ...in,
         frames: {
             ...in.frames,
-            selections: in.frames.selections.push(frame)[0]
+            selections: in.frames.selections.push(frame).value
         }
     }
 
-    if (node.first == 0) {
+    if (node.first.isZero) {
         return prepare(work)
     }
 
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
         phase: Phase.Evaluate,
         frames: {
             ...work.frames,
-            actions: work.frames.actions.push(Action.MatchSubject)[0]
+            actions: work.frames.actions.push(Action.MatchSubject).value
         }
     }
 }

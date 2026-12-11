@@ -84,14 +84,14 @@ export default function (in: Input): Output {
     }
 
     const id = match {
-        result == 0 => integers.narrow(
+        result.isZero => integers.narrow(
             request.base.kinds.length + in.state.delta.kinds.length
         ),
         _ => integers.narrow(result - 2)
     }
 
     const added = match {
-        result == 0 => delta({
+        result.isZero => delta({
             delta: in.state.delta,
             candidate: value
         }),
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
     }
 
     const bound = match {
-        result == 0 && in.is_nom => origin({
+        result.isZero && in.is_nom => origin({
             bindings: in.state.origins,
             origin: in.identity,
             id
@@ -108,7 +108,7 @@ export default function (in: Input): Output {
     }
 
     const updated_nom: TypeHashIndex? = match {
-        result == 0 && in.is_nom && in.nominal_index != null => insert([
+        result.isZero && in.is_nom && in.nominal_index.isNotNull => insert([
             in.nominal_index,
             in.nom_hash
         ]),

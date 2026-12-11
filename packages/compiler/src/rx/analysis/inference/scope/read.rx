@@ -7,8 +7,8 @@
     <Call fn="lookup" in={$in} />
 
     <If
-        on={$ctx.lookup.candidates != null ||
-            ($ctx.lookup.value != null && $ctx.lookup.refined)}
+        on={$ctx.lookup.candidates.isNotNull ||
+            ($ctx.lookup.value.isNotNull && $ctx.lookup.refined)}
     >
         <Return
             value={{
@@ -18,7 +18,7 @@
         />
     </If>
 
-    <If on={$ctx.lookup.value != null}>
+    <If on={$ctx.lookup.value.isNotNull}>
         <Call
             module="../bindings/require"
             in={{

@@ -11,20 +11,20 @@ export type Output = Functions
 export default function (in: Input): Output {
     const { base, extra } = in
 
-    if (extra == null || extra.input_types.length == 0) {
+    if (extra.isNull || extra.input_types.isEmpty) {
         return base
     }
 
     return {
-        input_types: copy(base.input_types).concat(extra.input_types)[0],
-        output_types: copy(base.output_types).concat(extra.output_types)[0],
-        ownership: copy(base.ownership).concat(extra.ownership)[0],
-        stores: copy(base.stores).concat(extra.stores)[0],
-        expressions: copy(base.expressions).concat(extra.expressions)[0],
-        control: copy(base.control).concat(extra.control)[0],
-        roots: copy(base.roots).concat(extra.roots)[0],
-        contracts: copy(base.contracts).concat(extra.contracts)[0],
-        externals: copy(base.externals).concat(extra.externals)[0],
+        input_types: copy(base.input_types).concat(extra.input_types).value,
+        output_types: copy(base.output_types).concat(extra.output_types).value,
+        ownership: copy(base.ownership).concat(extra.ownership).value,
+        stores: copy(base.stores).concat(extra.stores).value,
+        expressions: copy(base.expressions).concat(extra.expressions).value,
+        control: copy(base.control).concat(extra.control).value,
+        roots: copy(base.roots).concat(extra.roots).value,
+        contracts: copy(base.contracts).concat(extra.contracts).value,
+        externals: copy(base.externals).concat(extra.externals).value,
         external: base.external
     }
 }

@@ -5,7 +5,13 @@ import fields from "./fields"
 
 import type { Hit as Output, Visit } from "./workflow"
 
-export type Input = Visit.Pick("tree", "kind", "names", "tag", "next")
+export type Input = Visit.Pick(
+    "tree",
+    "kind",
+    "names",
+    "tag",
+    "next"
+)
 
 export default function (in: Input): Output {
     const { tree, kind, names, tag } = in
@@ -17,11 +23,11 @@ export default function (in: Input): Output {
         next: in.next,
         node: empty
     }, {
-        while: state => state.node == null && state.next < names.count,
+        while: state => state.node.isNull && state.next < names.count,
         next: state => {
             if (
                 (
-                    memory.readTextColumn(names, state.next, false) ?? ""
+                    memory.readTextColumn(names, state.next, false).orEmpty
                 ) == tag
             ) {
                 state.node = readNode([
@@ -36,7 +42,7 @@ export default function (in: Input): Output {
 
     const node = found.node
 
-    if (node == null) {
+    if (node.isNull) {
         return {
             next: found.next
         }
@@ -55,7 +61,7 @@ export default function (in: Input): Output {
         next: found.next,
         declaration: {
             node,
-            first: first == null ? missing : first,
+            first: first.isNull ? missing : first,
             second: attributes.second
         }
     }

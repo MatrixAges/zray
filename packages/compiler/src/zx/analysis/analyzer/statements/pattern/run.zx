@@ -25,7 +25,7 @@ export default function (in: Input): Output {
     }
 
     return loop(initial, {
-        while: work => work.state.diagnostic.message == "" && work.frames.length != 0,
+        while: work => work.state.diagnostic.message.isEmpty && work.frames.isNotEmpty,
         next: work => {
             const position = work.frames.length - 1
             const frame = work.frames[position]
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
             if (!frame.entered) {
                 work = enter(work)
             } else if (frame.next == frame.order.length) {
-                work.frames = work.frames.pop()[0]
+                work.frames = work.frames.pop().value
             } else {
                 const child = frame.order[frame.next]
 
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
                             entered: false,
                             order: [],
                             next: 0
-                        })[0]
+                        }).value
                     }
                 }
             }

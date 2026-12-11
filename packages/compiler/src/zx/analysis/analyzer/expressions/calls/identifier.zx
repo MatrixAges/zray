@@ -21,12 +21,12 @@ export type Input = {
 export type Output = Dispatch
 
 export default function (in: Input): Output {
-    if (in.constants != null && constant({
+    if (in.constants.isNotNull && constant({
         active: in.state.local.active,
         names: in.state.local.symbols.names,
         constants: in.constants,
         name: in.name.text
-    }) != null) {
+    }).isNotNull) {
         return {
             state: {
                 ...in.state,
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
         names: in.state.local.symbols.names,
         scope_floor: in.state.local.scope_floor,
         name: in.name.text
-    }) != null) {
+    }).isNotNull) {
         return {
             state: {
                 ...in.state,
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
         name: in.name
     })
 
-    if (capture.state.diagnostic.message != "") {
+    if (capture.state.diagnostic.message.isNotEmpty) {
         return {
             state: capture.state,
             route: Route.Failed,

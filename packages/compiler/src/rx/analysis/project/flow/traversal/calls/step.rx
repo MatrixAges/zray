@@ -4,13 +4,18 @@
     <Type from="../workflow" as="Workflow" />
 
     <Args
-        in={[Workflow.Current, Model.Batch, u64, Operation.Reply?]}
+        in={[
+            Workflow.Current,
+            Model.Batch,
+            u64,
+            Operation.Reply?
+        ]}
         out={Workflow.Outcome}
     />
 
     <Call fn="read_prepared" in={$in[3]} />
 
-    <If on={$ctx.read_prepared != null}>
+    <If on={$ctx.read_prepared.isNotNull}>
         <Call
             module="prepare"
             in={[
@@ -50,7 +55,7 @@
         />
     </If>
 
-    <If on={$ctx.write != null}>
+    <If on={$ctx.write.isNotNull}>
         <Call fn="../base" in={$in[0].walk} />
 
         <Return

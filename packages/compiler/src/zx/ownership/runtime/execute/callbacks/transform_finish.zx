@@ -33,7 +33,7 @@ export default function (in: Input): Output {
                 - current.active
                 - and current.complete
                 - and !current.failed
-                - and actions.length != 0
+                - and actions.isNotEmpty
             )
 
             return match {
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
                     fact: current.values[current.values.length - 1]
                 })
 
-                current.values = current.values.push(current.value)[0]
+                current.values = current.values.push(current.value).value
                 current.work = push({
                     work: current.work,
                     frame: {
@@ -170,7 +170,7 @@ export default function (in: Input): Output {
                     })
 
                     if (
-                        initial != null &&
+                        initial.isNotNull &&
                             decodeTransformKind(
                                 current.program.expressions
                                     .extra[current.program.expressions.lhs[transform]]
@@ -200,8 +200,8 @@ export default function (in: Input): Output {
                     stack: current.snapshots,
                     frame: before
                 })
-                current.values = current.values.pop()[0]
-                current.values = current.values.pop()[0]
+                current.values = current.values.pop().value
+                current.values = current.values.pop().value
                 const output = borrowed ? State.Borrowed : State.Owned
 
                 current.value = uniform(predicate ? State.Copy : output)

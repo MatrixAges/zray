@@ -26,7 +26,7 @@ export default function (in: Input): Output {
     const left_members = in.graph.members[index]
 
     const no_operands = action == Action.Adopt ||
-        (action != Action.KnownChild && left_members.length == 0)
+        (action != Action.KnownChild && left_members.isEmpty)
 
     if (no_operands) {
         return {
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
         source,
         left_operand: 0,
         right_operand: 0,
-        left_members: left_members.map(item => item)[0],
+        left_members: left_members.map(item => item).value,
         right_members,
         right_names
     }

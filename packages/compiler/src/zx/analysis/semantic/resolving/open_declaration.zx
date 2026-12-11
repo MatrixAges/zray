@@ -61,8 +61,8 @@ export default function (in: Input): Output {
 
     const shells = match {
         is_shell => {
-            names: reserved.state.shells.names.push(name)[0],
-            ids: reserved.state.shells.ids.push(reserved.id)[0]
+            names: reserved.state.shells.names.push(name).value,
+            ids: reserved.state.shells.ids.push(reserved.id).value
         },
         _ => reserved.state.shells
     }
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
             ...reserved.state,
             declaration_index: in.declaration_index,
             shells,
-            active: reserved.state.active.push(name)[0]
+            active: reserved.state.active.push(name).value
         },
         frame: {
             ...head,
@@ -137,7 +137,7 @@ export default function (in: Input): Output {
                 children: entered.scratch.types.length,
                 fields: entered.scratch.names.length,
                 shell_id
-            })[0]
+            }).value
         }
     }
 
@@ -153,6 +153,6 @@ export default function (in: Input): Output {
 
     return {
         ...entered,
-        frames: entered.frames.push(child)[0]
+        frames: entered.frames.push(child).value
     }
 }

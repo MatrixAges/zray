@@ -30,7 +30,7 @@ export default function (in: Input): Output {
     }, {
         while: state => {
             const rows_left = state.row < specifiers.length
-            const search = in.check_duplicates || state.first == null
+            const search = in.check_duplicates || state.first.isNull
 
             return !state.duplicate && rows_left && search
         },
@@ -41,10 +41,10 @@ export default function (in: Input): Output {
                         specifiers.items,
                         state.row,
                         false
-                    ) ?? ""
+                    ).orEmpty
                 ) == name
             ) {
-                if (state.first == null) {
+                if (state.first.isNull) {
                     state.first = state.row
                 } else {
                     state.duplicate = true

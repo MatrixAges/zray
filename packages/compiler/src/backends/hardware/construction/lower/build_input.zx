@@ -54,7 +54,7 @@ export default function (in: Input): Output {
         stack: init_stack,
         results: init_results
     }, {
-        while: s => s.st.valid && s.stack.length > 0,
+        while: s => s.st.valid && s.stack.isNotEmpty,
         next: s => {
             const top_idx = s.stack.length - 1
             const frame = s.stack[top_idx]
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
                         next: 0
                     }
                 } else {
-                    s.stack = s.stack.pop()[0]
+                    s.stack = s.stack.pop().value
                     const info = scalarInfo({
                         types,
                         type_id: frame.type_id,
@@ -96,9 +96,9 @@ export default function (in: Input): Output {
                                 node: 0,
                                 first: 0,
                                 count: 0
-                            })[0]
+                            }).value
                         }
-                        s.results = s.results.push(vid)[0]
+                        s.results = s.results.push(vid).value
                     } else {
                         const name = `input_${s.st.builder.inputs.length}`
                         const emitted = addInput({
@@ -119,20 +119,20 @@ export default function (in: Input): Output {
                                 node: emitted.id,
                                 first: 0,
                                 count: 0
-                            })[0]
+                            }).value
                         }
-                        s.results = s.results.push(vid)[0]
+                        s.results = s.results.push(vid).value
                     }
                 }
             } else {
-                const has_child = frame.next > 0
+                const has_child = frame.next.isPositive
                 const child_val = has_child ? s.results[s.results.length - 1] : 0
 
                 if (has_child) {
-                    s.results = s.results.pop()[0]
+                    s.results = s.results.pop().value
                 }
 
-                const elems = has_child ? frame.elems.push(child_val)[0] : frame.elems
+                const elems = has_child ? frame.elems.push(child_val).value : frame.elems
 
                 if (frame.next < frame.count) {
                     const slot = frame.first + frame.next
@@ -159,9 +159,9 @@ export default function (in: Input): Output {
                         count: 0,
                         next: 0,
                         elems: empty_elems
-                    })[0]
+                    }).value
                 } else {
-                    s.stack = s.stack.pop()[0]
+                    s.stack = s.stack.pop().value
                     const first = integers.narrow(s.st.children.length)
                     const children = loop({
                         i: 0,
@@ -169,7 +169,7 @@ export default function (in: Input): Output {
                     }, {
                         while: p => p.i < elems.length,
                         next: p => {
-                            p.arr = p.arr.push(elems[p.i])[0]
+                            p.arr = p.arr.push(elems[p.i]).value
                             p.i += 1
                         },
                         return: p => p.arr
@@ -184,16 +184,16 @@ export default function (in: Input): Output {
                             node: 0,
                             first,
                             count: integers.narrow(elems.length)
-                        })[0]
+                        }).value
                     }
-                    s.results = s.results.push(vid)[0]
+                    s.results = s.results.push(vid).value
                 }
             }
         },
         return: s => s
     })
 
-    if (!walk.st.valid || walk.results.length == 0) {
+    if (!walk.st.valid || walk.results.isEmpty) {
         return {
             state: walk.st,
             value: 0

@@ -37,7 +37,7 @@ export default function (in: Input): Output {
             ])
 
             const local = strings.copy(name.local)
-            state.locals = state.locals.push(local)[0]
+            state.locals = state.locals.push(local).value
 
             if (aliased) {
                 const original = match {
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
                     _ => strings.copy(name.original)
                 }
 
-                state.originals = state.originals.push(original)[0]
+                state.originals = state.originals.push(original).value
             }
 
             state.index += 1
@@ -58,6 +58,6 @@ export default function (in: Input): Output {
         locals: owned.locals,
         originals: owned.originals,
         specifier: strings.copy(in.specifier),
-        identity: identity == null ? null : strings.copy(identity)
+        identity: identity.isNull ? null : strings.copy(identity)
     }
 }

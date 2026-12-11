@@ -18,25 +18,25 @@ export default function (in: Input): Output {
         next: state => {
             const position = state.position
             const { path, digest } = in[position]
-            const path_bytes = bytes.fromText(path)
+            const path_bytes = path.bytes
             const path_len = bytes.encodeU64Le(path_bytes.length)
 
-            const shape_row = bytes.join(bytes.fromText(""), [
+            const shape_row = bytes.join("".bytes, [
                 path_len,
                 path_bytes
             ])
 
-            const frame_row = bytes.join(bytes.fromText(""), [
+            const frame_row = bytes.join("".bytes, [
                 shape_row,
                 digest
             ])
 
-            state.frame_parts = state.frame_parts.push(frame_row)[0]
-            state.shape_parts = state.shape_parts.push(shape_row)[0]
+            state.frame_parts = state.frame_parts.push(frame_row).value
+            state.shape_parts = state.shape_parts.push(shape_row).value
             state.rows = state.rows.push({
                 path,
                 digest
-            })[0]
+            }).value
 
             state.position += 1
         },
@@ -44,8 +44,8 @@ export default function (in: Input): Output {
     })
 
     return {
-        frame: bytes.join(bytes.fromText(""), collected.frame_parts),
-        shape: bytes.join(bytes.fromText(""), collected.shape_parts),
+        frame: bytes.join("".bytes, collected.frame_parts),
+        shape: bytes.join("".bytes, collected.shape_parts),
         digests: collected.rows
     }
 }

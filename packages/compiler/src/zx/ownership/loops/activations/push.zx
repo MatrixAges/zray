@@ -30,7 +30,7 @@ export default function (in: Input): Output {
             current.flags =
                 current.flags.push(
                     current.flags.length < current.symbols
-                )[0]
+                ).value
         }
     })
 
@@ -58,12 +58,12 @@ export default function (in: Input): Output {
         next: current => {
             const position = current.memo[current.index]
 
-            if (position != 0) {
+            if (position.isNotZero) {
                 const root = loop({
                     parents: current.parents,
                     id: position - 1
                 }, {
-                    while: node => node.parents[node.id] != 0,
+                    while: node => node.parents[node.id].isNotZero,
                     next: node => {
                         node.id = node.parents[node.id] - 1
                     }
@@ -87,12 +87,12 @@ export default function (in: Input): Output {
         while: current => current.index < current.flags.length,
         next: current => {
             if (current.flags[current.index]) {
-                current.roots = current.roots.push(current.index)[0]
+                current.roots = current.roots.push(current.index).value
                 current.facts =
                     current.facts.push(
                         current.source[current.index]
-                    )[0]
-                current.outputs = current.outputs.push(0)[0]
+                    ).value
+                current.outputs = current.outputs.push(0).value
             }
 
             current.index += 1
@@ -100,13 +100,13 @@ export default function (in: Input): Output {
     })
 
     return {
-        heads: in.loops.heads.push(in.value)[0],
-        exits: in.loops.exits.push(0)[0],
-        seen: in.loops.seen.push(false)[0],
-        entries: in.loops.entries.push(in.entry)[0],
-        boundaries: in.loops.boundaries.push(0)[0],
-        first: in.loops.first.push(in.loops.roots.length)[0],
-        count: in.loops.count.push(collected.roots.length - in.loops.roots.length)[0],
+        heads: in.loops.heads.push(in.value).value,
+        exits: in.loops.exits.push(0).value,
+        seen: in.loops.seen.push(false).value,
+        entries: in.loops.entries.push(in.entry).value,
+        boundaries: in.loops.boundaries.push(0).value,
+        first: in.loops.first.push(in.loops.roots.length).value,
+        count: in.loops.count.push(collected.roots.length - in.loops.roots.length).value,
         roots: collected.roots,
         facts: collected.facts,
         outputs: collected.outputs

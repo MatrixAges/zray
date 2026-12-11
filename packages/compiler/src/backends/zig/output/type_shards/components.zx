@@ -33,9 +33,9 @@ export default function (in: Input): Output {
         frames,
         stack,
         roots,
-        owner: dep_counts.map(count => unassigned)[0],
-        order: dep_counts.map(count => unseen)[0],
-        low: dep_counts.map(count => zero)[0],
+        owner: dep_counts.map(count => unassigned).value,
+        order: dep_counts.map(count => unseen).value,
+        low: dep_counts.map(count => zero).value,
         closing: false,
         close_target: zero,
         close_cluster: zero,
@@ -44,13 +44,13 @@ export default function (in: Input): Output {
         while: state => (
             - state.closing
             - or state.root < unassigned
-            - or state.frames.length != 0
+            - or state.frames.isNotEmpty
         ),
         next: state => {
             if (state.closing) {
                 const member = state.stack[state.stack.length - 1]
 
-                state.stack = state.stack.pop()[0]
+                state.stack = state.stack.pop().value
                 state.owner[member] = state.close_cluster
 
                 if (member < state.close_root) {
@@ -61,11 +61,11 @@ export default function (in: Input): Output {
                     const at = state.frames.length - 1
                     const low = state.low[state.close_target]
 
-                    state.roots = state.roots.push(state.close_root)[0]
+                    state.roots = state.roots.push(state.close_root).value
                     state.closing = false
-                    state.frames = state.frames.pop()[0]
+                    state.frames = state.frames.pop().value
 
-                    if (at != 0) {
+                    if (at.isNotZero) {
                         const parent = state.frames[at - 1].row
 
                         if (low < state.low[parent]) {
@@ -73,12 +73,12 @@ export default function (in: Input): Output {
                         }
                     }
                 }
-            } else if (state.frames.length == 0) {
-                if (state.order[state.root] == null) {
+            } else if (state.frames.isEmpty) {
+                if (state.order[state.root].isNull) {
                     state.frames = state.frames.push({
                         row: state.root,
                         edge: dep_starts[state.root]
-                    })[0]
+                    }).value
                 }
 
                 state.root += 1
@@ -89,11 +89,11 @@ export default function (in: Input): Output {
                 const order = state.order[row]
                 const end = dep_starts[row] + dep_counts[row]
 
-                if (order == null) {
+                if (order.isNull) {
                     state.order[row] = state.serial
                     state.low[row] = state.serial
                     state.serial += 1
-                    state.stack = state.stack.push(row)[0]
+                    state.stack = state.stack.push(row).value
                 } else if (frame.edge < end) {
                     const target = dep_targets[frame.edge]
                     const seen = state.order[target]
@@ -103,11 +103,11 @@ export default function (in: Input): Output {
                         edge: frame.edge + 1
                     }
 
-                    if (seen == null) {
+                    if (seen.isNull) {
                         state.frames = state.frames.push({
                             row: target,
                             edge: dep_starts[target]
-                        })[0]
+                        }).value
                     } else if (
                         state.owner[target] == unassigned &&
                             seen < state.low[row]
@@ -123,9 +123,9 @@ export default function (in: Input): Output {
                         state.close_cluster = state.roots.length
                         state.close_root = row
                     } else {
-                        state.frames = state.frames.pop()[0]
+                        state.frames = state.frames.pop().value
 
-                        if (at != 0) {
+                        if (at.isNotZero) {
                             const parent = state.frames[at - 1].row
 
                             if (low < state.low[parent]) {

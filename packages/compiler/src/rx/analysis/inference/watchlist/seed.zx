@@ -13,7 +13,7 @@ export default function (in: Input): Output {
 
     const head = loop(empty_u32, {
         while: values => values.length < in.parents.length,
-        next: values => { values = values.push(0)[0] }
+        next: values => { values = values.push(0).value }
     })
 
     const seeded = loop({
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
                     })
                     const slot: u64 = root
                     const tag = in.kinds[slot]
-                    const is_seq = state.lane != 0 && tag == Kind.Sequence
+                    const is_seq = state.lane.isNotZero && tag == Kind.Sequence
                     const blocked = tag == Kind.Unknown || is_seq
 
                     const item: WatchItem = {
@@ -68,12 +68,12 @@ export default function (in: Input): Output {
                     }
 
                     if (!blocked) {
-                        state.ready = state.ready.push(item)[0]
+                        state.ready = state.ready.push(item).value
                     } else {
                         const pos: u32 = integers.narrow(state.items.length)
 
-                        state.items = state.items.push(item)[0]
-                        state.link = state.link.push(state.head[slot])[0]
+                        state.items = state.items.push(item).value
+                        state.link = state.link.push(state.head[slot]).value
                         state.head[slot] = pos + 1
                     }
                 }
@@ -84,7 +84,7 @@ export default function (in: Input): Output {
         return: state => state
     })
 
-    const has_ready = seeded.ready.length != 0
+    const has_ready = seeded.ready.isNotEmpty
 
     return {
         ready: has_ready ? seeded.ready[0] : none,

@@ -23,7 +23,7 @@ export default function (in: Input): Output {
         _ => decodeOptional(expressions.extra[lhs + 3])
     }
 
-    if (environment != null) {
+    if (environment.isNotNull) {
         const symbol: u64 = environment
 
         if (
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
     const cleared: State = {
         ...restoration,
         activity: match {
-            environment == null => clear(restoration.activity),
+            environment.isNull => clear(restoration.activity),
             _ => activate({
                 activity: clear(restoration.activity),
                 symbol: environment,
@@ -152,7 +152,7 @@ export default function (in: Input): Output {
     }
 
     const in_task = in.frame.c == 2 || in.frame.c == 3
-    const orchestration_root = in.frame.c == 0 || in.frame.c == 4
+    const orchestration_root = in.frame.c.isZero || in.frame.c == 4
 
     const orchestration_body =
         !condition &&

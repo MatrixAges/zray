@@ -30,8 +30,8 @@ export default function (in: Input): Output {
     const fn_span = syntax.function_name
 
     const default_name: string? = match {
-        native != null && native.function_name != null => native.function_name,
-        fn_span != null => text({
+        native.isNotNull && native.function_name.isNotNull => native.function_name,
+        fn_span.isNotNull => text({
             source: bytes,
             span: fn_span
         }).text,
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
         signatures: empty_sigs
     }, {
         while: cur =>
-            cur.state.diagnostic.message == "" &&
+            cur.state.diagnostic.message.isEmpty &&
             cur.index < syntax.private_functions.length,
         next: cur => {
             const pf = syntax.private_functions[cur.index]
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
             }).text
 
             const fn_bytes = encoding.encodeUtf8(fn_text)
-            const dollar_name = fn_bytes.length != 0 && fn_bytes[0] == 36
+            const dollar_name = fn_bytes.isNotEmpty && fn_bytes[0] == 36
 
             const reserved = (
                 - dollar_name
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
             )
 
             const matches_default =
-                default_name != null && fn_text == default_name
+                default_name.isNotNull && fn_text == default_name
 
             const duplicate = cur.signatures.some(item => item.name == fn_text)
 
@@ -117,7 +117,7 @@ export default function (in: Input): Output {
 
                 cur.state = param_res.state
 
-                if (cur.state.diagnostic.message == "") {
+                if (cur.state.diagnostic.message.isEmpty) {
                     const ret = annotation({
                         state: cur.state,
                         reference: {
@@ -128,12 +128,12 @@ export default function (in: Input): Output {
 
                     cur.state = ret.state
 
-                    if (cur.state.diagnostic.message == "") {
+                    if (cur.state.diagnostic.message.isEmpty) {
                         const input_res: {
                             state: Prepared,
                             id: u32
                         } = match {
-                            param_res.type_ids.length == 1 => {
+                            param_res.type_ids.isSingle => {
                                 state: cur.state,
                                 id: param_res.type_ids[0]
                             },
@@ -157,7 +157,7 @@ export default function (in: Input): Output {
 
                         cur.state = input_res.state
 
-                        if (cur.state.diagnostic.message == "") {
+                        if (cur.state.diagnostic.message.isEmpty) {
                             cur.signatures = cur.signatures.push({
                                 name: fn_text,
                                 span: pf.span,
@@ -166,7 +166,7 @@ export default function (in: Input): Output {
                                 input_type: input_res.id,
                                 output_type: ret.id,
                                 body: pf.body
-                            })[0]
+                            }).value
                         }
                     }
                 }

@@ -9,22 +9,22 @@ export default function (in: Input): Output {
     const { frame, view } = in
 
     const first_mask: u64? = match {
-        frame.first_allowed == null => null,
+        frame.first_allowed.isNull => null,
         _ => frame.first_allowed
     }
 
     const second_mask: u64? = match {
-        frame.second_allowed == null => null,
+        frame.second_allowed.isNull => null,
         _ => frame.second_allowed
     }
 
     const first_code: u32? = match {
-        frame.first_fallback == null => null,
+        frame.first_fallback.isNull => null,
         _ => integers.narrow(frame.first_fallback)
     }
 
     const second_code: u32? = match {
-        frame.second_fallback == null => null,
+        frame.second_fallback.isNull => null,
         _ => integers.narrow(frame.second_fallback)
     }
 

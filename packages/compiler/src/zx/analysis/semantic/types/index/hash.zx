@@ -62,7 +62,7 @@ export default function (in: Input): Output {
                     Kind.Object => mix([
                         bytes.hashSeeded(
                             state.hash,
-                            bytes.fromText(in.field_names[item])
+                            in.field_names[item].bytes
                         ),
                         in.field_types[item]
                     ]),
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
                     _ =>
                         bytes.hashSeeded(
                             state.hash,
-                            bytes.fromText(in.names[item])
+                            in.names[item].bytes
                         )
                 }
                 state.index += 1
@@ -82,5 +82,5 @@ export default function (in: Input): Output {
         })
     }
 
-    return result == 0 ? 1 : result
+    return result.isZero ? 1 : result
 }

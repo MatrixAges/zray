@@ -15,14 +15,14 @@ export type Output = u64?
 export default function (in: Input): Output {
     const { source, index, name } = in
 
-    if (index.length != 0) {
+    if (index.isNotEmpty) {
         const found = slot({
             buckets: index,
             names: source.names,
             name
         })
 
-        return found.entry == 0 ? null : found.entry - 1
+        return found.entry.isZero ? null : found.entry - 1
     }
 
     return select({

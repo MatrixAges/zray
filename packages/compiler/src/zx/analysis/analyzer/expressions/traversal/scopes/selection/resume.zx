@@ -99,7 +99,7 @@ export default function (in: Input): Output {
             span: work.source.tree.nodes[source.value - 1].span
         })
 
-        if (checked.state.diagnostic.message != "") {
+        if (checked.state.diagnostic.message.isNotEmpty) {
             return {
                 ...work,
                 state: checked.state
@@ -121,9 +121,9 @@ export default function (in: Input): Output {
 
         const switches = work.frames.switches.with(position, {
             ...frame,
-            conditions: frame.conditions.push(checked.value)[0],
-            range_lo: frame.range_lo.push(no_opt)[0],
-            range_hi: frame.range_hi.push(no_opt)[0],
+            conditions: frame.conditions.push(checked.value).value,
+            range_lo: frame.range_lo.push(no_opt).value,
+            range_hi: frame.range_hi.push(no_opt).value,
             intervals: checked.intervals
         })
 
@@ -135,18 +135,21 @@ export default function (in: Input): Output {
             frames: {
                 ...work.frames,
                 switches: switches,
-                actions: work.frames.actions.push(Action.StateCase)[0]
+                actions: work.frames.actions.push(Action.StateCase).value
             }
         }
     }
 
-    const fallback: u32? = source.value == 0 ? work.value : frame.fallback
+    const fallback: u32? = source.value.isZero ? work.value : frame.fallback
 
     const updated = {
         ...frame,
         index: frame.index + 1,
         fallback,
-        results: source.value == 0 ? frame.results : frame.results.push(work.value)[0]
+        results: match {
+            source.value.isZero => frame.results,
+            _ => frame.results.push(work.value).value
+        }
     }
 
     return next({

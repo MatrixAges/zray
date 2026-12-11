@@ -25,7 +25,7 @@ export default function (in: Input): Output {
         row: in.index
     })
 
-    if (builtin(name) != 0 || name == "Array") {
+    if (builtin(name).isNotZero || name == "Array") {
         return fail({
             state: in.state,
             code: "name",
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
         aliases,
         name,
         end: in.index
-    }) != null) {
+    }).isNotNull) {
         return fail({
             state: in.state,
             code: "name",

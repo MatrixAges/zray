@@ -49,14 +49,14 @@ export default function (in: Input): Output {
                     aliases,
                     name: local,
                     end: alias_count
-                }) == null
+                }).isNull
             }
 
-            if (current.valid && constants != null) {
+            if (current.valid && constants.isNotNull) {
                 current.valid = position({
                     names: constants.names,
                     name: local
-                }) == null
+                }).isNull
             }
 
             if (current.valid) {
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
                     bindings,
                     limit: index,
                     name,
-                    namespace: namespace ?? "",
+                    namespace: namespace.orEmpty,
                     index: 0,
                     valid: true
                 }, {
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
 
                         previous.valid =
                             earlier.name != previous.name ||
-                            (earlier.namespace ?? "") != previous.namespace
+                            (earlier.namespace.orEmpty) != previous.namespace
                         previous.index += 1
                     },
                     return: state => state.valid
@@ -86,14 +86,14 @@ export default function (in: Input): Output {
             }
 
             if (current.valid) {
-                if (intrinsic != null) {
+                if (intrinsic.isNotNull) {
                     current.valid =
-                        id == null && input_type == null && output_type == null
+                        id.isNull && input_type.isNull && output_type.isNull
                 } else {
                     const condition = (
-                        - id != null
-                        - and input_type != null
-                        - and output_type != null
+                        - id.isNotNull
+                        - and input_type.isNotNull
+                        - and output_type.isNotNull
                     )
 
                     if (condition) {

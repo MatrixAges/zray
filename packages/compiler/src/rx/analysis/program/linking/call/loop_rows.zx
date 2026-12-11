@@ -31,25 +31,25 @@ export default function (in: Input): Output {
 
     if (call.looped) {
         const field = call.loop_field
-        const cond_param = field != null ? base_sym : (call.loop_cond_param ?? 0)
-        const step_sym = field != null ? base_sym + 1 : base_sym
+        const cond_param = field.isNotNull ? base_sym : (call.loop_cond_param.orZero)
+        const step_sym = field.isNotNull ? base_sym + 1 : base_sym
         const next_sym = step_sym + 1
-        const step_ref = field != null ? base_expr + 1 : base_expr
-        const cond_expr = field != null ? base_expr + 2 : (call.loop_condition ?? 0)
-        const call_expr = field != null ? base_expr + 3 : base_expr + 1
+        const step_ref = field.isNotNull ? base_expr + 1 : base_expr
+        const cond_expr = field.isNotNull ? base_expr + 2 : (call.loop_condition.orZero)
+        const call_expr = field.isNotNull ? base_expr + 3 : base_expr + 1
         const next_ref = call_expr + 1
         const scope_expr = call_expr + 2
         const scope_extra: u32 = integers.narrow(call.extra + 2 + call.store_count)
         const iter_extra = scope_extra + 4
 
         const pre_syms = match {
-            field != null => empty_syms.push({
+            field.isNotNull => empty_syms.push({
                 name: "$loop_condition",
                 type_id: call.type_id,
                 start: call.start,
                 end: call.end,
                 borrowed: true
-            })[0],
+            }).value,
             _ => empty_syms
         }
 
@@ -60,17 +60,17 @@ export default function (in: Input): Output {
                 start: call.start,
                 end: call.end,
                 borrowed: true
-            })[0]
+            }).value
             .push({
                 name: "$loop_state",
                 type_id: call.type_id,
                 start: call.start,
                 end: call.end,
                 borrowed: false
-            })[0]
+            }).value
 
         const pre_rows = match {
-            field != null => empty_rows
+            field.isNotNull => empty_rows
                 .push({
                     kind: ExpressionKind.Reference,
                     lhs: cond_param,
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
                     type_id: call.type_id,
                     start: call.start,
                     end: call.end
-                })[0]
+                }).value
                 .push({
                     kind: ExpressionKind.Reference,
                     lhs: step_sym,
@@ -86,7 +86,7 @@ export default function (in: Input): Output {
                     type_id: call.type_id,
                     start: call.start,
                     end: call.end
-                })[0]
+                }).value
                 .push({
                     kind: ExpressionKind.Field,
                     lhs: base_expr,
@@ -94,7 +94,7 @@ export default function (in: Input): Output {
                     type_id: scalar_bool,
                     start: call.start,
                     end: call.end
-                })[0],
+                }).value,
             _ => empty_rows.push({
                 kind: ExpressionKind.Reference,
                 lhs: step_sym,
@@ -102,11 +102,11 @@ export default function (in: Input): Output {
                 type_id: call.type_id,
                 start: call.start,
                 end: call.end
-            })[0]
+            }).value
         }
 
         const rows = pre_rows
-            .push(row)[0]
+            .push(row).value
             .push({
                 kind: ExpressionKind.Reference,
                 lhs: next_sym,
@@ -114,7 +114,7 @@ export default function (in: Input): Output {
                 type_id: call.type_id,
                 start: call.start,
                 end: call.end
-            })[0]
+            }).value
             .push({
                 kind: ExpressionKind.Scope,
                 lhs: scope_extra,
@@ -122,7 +122,7 @@ export default function (in: Input): Output {
                 type_id: call.type_id,
                 start: call.start,
                 end: call.end
-            })[0]
+            }).value
             .push({
                 kind: ExpressionKind.Iteration,
                 lhs: iter_extra,
@@ -130,44 +130,46 @@ export default function (in: Input): Output {
                 type_id: call.type_id,
                 start: call.start,
                 end: call.end
-            })[0]
+            }).value
 
         const tail_extra = empty_extra
-            .push(next_ref)[0]
-            .push(next_sym)[0]
-            .push(call_expr)[0]
+            .push(next_ref).value
+            .push(next_sym).value
+            .push(
+                call_expr
+            ).value
             .push(
                 0
-            )[0]
+            ).value
             .push(
                 call.argument
-            )[0]
+            ).value
             .push(
                 cond_param
-            )[0]
+            ).value
             .push(
                 step_sym
-            )[0]
+            ).value
             .push(
                 max_u32
-            )[0]
+            ).value
             .push(
                 cond_expr
-            )[0]
+            ).value
             .push(
                 scope_expr
-            )[0]
+            ).value
 
         const out_name = call.out_name
 
         const symbols = match {
-            out_name != null => loop_syms.push({
+            out_name.isNotNull => loop_syms.push({
                 name: out_name,
                 type_id: parallel ? call.type_id : call.output_type,
                 start: call.start,
                 end: call.end,
                 borrowed: false
-            })[0],
+            }).value,
             _ => loop_syms
         }
 
@@ -180,20 +182,20 @@ export default function (in: Input): Output {
             tail_extra,
             symbols,
             value: call_expr + 3,
-            symbol: out_name != null ? next_sym + 1 : null
+            symbol: out_name.isNotNull ? next_sym + 1 : null
         }
     }
 
     const out_name = call.out_name
 
     const symbols = match {
-        out_name != null => empty_syms.push({
+        out_name.isNotNull => empty_syms.push({
             name: out_name,
             type_id: parallel ? call.type_id : call.output_type,
             start: call.start,
             end: call.end,
             borrowed: false
-        })[0],
+        }).value,
         _ => empty_syms
     }
 
@@ -206,6 +208,6 @@ export default function (in: Input): Output {
         tail_extra: empty_extra,
         symbols,
         value: base_expr,
-        symbol: out_name != null ? base_sym : null
+        symbol: out_name.isNotNull ? base_sym : null
     }
 }

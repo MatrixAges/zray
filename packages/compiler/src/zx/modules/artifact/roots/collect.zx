@@ -10,7 +10,7 @@ export type Output = bool[]?
 export default function (in: Input): Output {
     const { record, table } = in
 
-    const empty_roots: bool[] = table.kinds.map(item => false)[0]
+    const empty_roots: bool[] = table.kinds.map(item => false).value
 
     const own = loop({
         index: record.start,
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
         override: record.export_type_ids
     })
 
-    if (with_exports == null) {
+    if (with_exports.isNull) {
         return null
     }
 
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
         override: record.constant_export_type_ids
     })
 
-    if (with_constant_exports == null) {
+    if (with_constant_exports.isNull) {
         return null
     }
 
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
         override: record.constant_import_type_ids
     })
 
-    if (with_constant_imports == null) {
+    if (with_constant_imports.isNull) {
         return null
     }
 

@@ -26,7 +26,7 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < current.input.count,
         next: current => {
-            current.positions = current.positions.push(current.position)[0]
+            current.positions = current.positions.push(current.position).value
 
             if (current.input.object) {
                 const selected = field({
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
                     position: current.position
                 })
 
-                current.names = current.names.push(selected.name.text)[0]
+                current.names = current.names.push(selected.name.text).value
                 current.position = selected.next
             } else {
                 const selected = item({
@@ -95,7 +95,7 @@ export default function (in: Input): Output {
                     }
                 }
             } else if (current.building) {
-                if (current.remaining == 0) {
+                if (current.remaining.isZero) {
                     current.building = false
                 } else {
                     current.remaining -= 1

@@ -7,11 +7,11 @@ import type { Prefix as Input } from "./model"
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    return bytes.join(bytes.fromText(""), [
-        bytes.fromText(marker),
+    return bytes.join("".bytes, [
+        marker.bytes,
         in.compiler,
-        bytes.fromText("\n"),
+        "\n".bytes,
         in.key,
-        bytes.fromText("\n")
+        "\n".bytes
     ])
 }

@@ -27,14 +27,14 @@ export default function (in: Input): Output {
         index: in.index
     })
 
-    if (imported.intrinsic != null) {
+    if (imported.intrinsic.isNotNull) {
         return intrinsic(in)
     }
 
     const id = imported.id
     const input = imported.input_type
 
-    if (id == null || input == null) {
+    if (id.isNull || input.isNull) {
         return invalid({
             work,
             node: work.node
@@ -49,11 +49,11 @@ export default function (in: Input): Output {
 
     const stores = match {
         self_call => work.state.local.stores,
-        in_extra && extra != null => extra.stores[fn_row - base_len],
+        in_extra && extra.isNotNull => extra.stores[fn_row - base_len],
         _ => work.functions.stores[fn_row]
     }
 
-    if (stores.types.length != 0) {
+    if (stores.types.isNotEmpty) {
         return {
             ...work,
             state: {
@@ -75,7 +75,7 @@ export default function (in: Input): Output {
     }
 
     const native_tuple =
-        external_slot != null &&
+        external_slot.isNotNull &&
         work.functions.external.tuples[external_slot]
 
     const target = row({
@@ -87,13 +87,13 @@ export default function (in: Input): Output {
     })
 
     const is_local =
-        work.imports.columns == null || in.index < work.imports.locals.length
+        work.imports.columns.isNull || in.index < work.imports.locals.length
 
     const local_tuples = work.imports.local_tuples
 
     const is_local_private =
         is_local &&
-        local_tuples != null &&
+        local_tuples.isNotNull &&
         in.index < local_tuples.length
 
     const local_tuple = is_local_private && local_tuples[in.index]
@@ -106,7 +106,7 @@ export default function (in: Input): Output {
     const valid = match {
         tuple => node.count == target.second,
         _ => node.count == 1 || (
-            input == 0 && node.count == 0
+            input.isZero && node.count.isZero
         )
     }
 
@@ -148,7 +148,7 @@ export default function (in: Input): Output {
         ...work,
         frames: {
             ...work.frames,
-            imported: work.frames.imported.push(frame)[0]
+            imported: work.frames.imported.push(frame).value
         }
     })
 }

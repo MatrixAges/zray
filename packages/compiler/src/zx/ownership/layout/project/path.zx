@@ -25,7 +25,7 @@ export default function (in: Input): Output {
         next: current => {
             if (current.phase == Phase.AncestorStart) {
                 current.ancestor = current.expression
-                current.path = current.path.splice(0, 0, [])[1]
+                current.path = current.path.splice(0, 0, []).part
                 current.phase = Phase.Ancestor
             } else if (current.phase == Phase.Ancestor) {
                 const kind = current.program.expressions.kinds[current.ancestor]
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
                         id: current.ancestor
                     })
 
-                    current.path = current.path.push(current.ancestor)[0]
+                    current.path = current.path.push(current.ancestor).value
                     current.ancestor = field.target
                     current.record = current.heads[field.target]
                     current.phase = Phase.Root
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
                     current.phase = Phase.Expression
                 }
             } else if (current.phase == Phase.Root) {
-                if (current.record == 0) {
+                if (current.record.isZero) {
                     current.phase = Phase.Ancestor
                 } else {
                     current.parent = current.cached.positions[current.record - 1]
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
                     current.phase = Phase.Path
                 }
             } else if (current.phase == Phase.Path) {
-                if (current.path_index == 0) {
+                if (current.path_index.isZero) {
                     current.record = current.next[current.record - 1]
                     current.phase = Phase.Root
                 } else {

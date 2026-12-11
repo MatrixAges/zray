@@ -26,7 +26,7 @@ export default function (in: Input): Output {
             if (
                 in.owners[callee] == in.scope
             ) {
-                current.callees = current.callees.push(callee)[0]
+                current.callees = current.callees.push(callee).value
 
                 const selected = loop({
                     entries: current.entries,
@@ -37,8 +37,8 @@ export default function (in: Input): Output {
                     next: item => {
                         const variant = in.exports.variants[index][item.position]
 
-                        item.entries = item.entries.push(callee)[0]
-                        item.variants = item.variants.push(variant)[0]
+                        item.entries = item.entries.push(callee).value
+                        item.variants = item.variants.push(variant).value
                         item.position += 1
                     },
                     return: item => item.pick("entries", "variants")

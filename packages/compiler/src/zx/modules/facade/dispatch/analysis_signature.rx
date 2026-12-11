@@ -7,7 +7,7 @@
 
     <Switch on={$in.op}>
         <Case value={Facade.Operation.SourceSignature}>
-            <If on={$in.source_signature != null}>
+            <If on={$in.source_signature.isNotNull}>
                 <Call
                     module="../../source_signature/analyze.rx"
                     in={$in.source_signature}
@@ -22,7 +22,7 @@
         </Case>
 
         <Case value={Facade.Operation.ProjectFinishSignature}>
-            <If on={$in.project_finish_signature != null}>
+            <If on={$in.project_finish_signature.isNotNull}>
                 <Call
                     module="../../project/execution/signatures/finish.rx"
                     in={$in.project_finish_signature}

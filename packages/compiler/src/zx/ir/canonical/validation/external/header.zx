@@ -13,7 +13,7 @@ export default function (in: Input): Output {
     const index = in.index
     const ext_id = table.externals[index]
 
-    if (ext_id == null) {
+    if (ext_id.isNull) {
         return false
     }
 
@@ -22,7 +22,7 @@ export default function (in: Input): Output {
 
     const condition = match {
         module_id >= in.modules.specifiers.length => true,
-        table.external.members[ext].length == 0 => true,
+        table.external.members[ext].isEmpty => true,
         table.ownership[index] != Ownership.Borrowed => true,
         table.input_types[index] >= in.table.kinds.length => true,
         _ =>

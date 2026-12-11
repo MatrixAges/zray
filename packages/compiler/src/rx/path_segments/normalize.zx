@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import path from "std:path"
 
 import tail from "./tail"
@@ -20,8 +19,8 @@ export default function (in: Input): Output {
     const owner = in.owner
 
     const directory = match {
-        owner == null => in.directory,
-        _ => bytes.fromText(path.dirname(owner))
+        owner.isNull => in.directory,
+        _ => path.dirname(owner).bytes
     }
 
     const counted = walk({
@@ -32,9 +31,9 @@ export default function (in: Input): Output {
         collect: false
     })
 
-    if (counted.parents != 0 || in.collect != true) {
+    if (counted.parents.isNotZero || in.collect != true) {
         return {
-            valid: counted.parents == 0,
+            valid: counted.parents.isZero,
             text: [],
             spelling: null
         }

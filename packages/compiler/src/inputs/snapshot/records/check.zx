@@ -22,11 +22,11 @@ export default function (in: Input): Output {
     const { fields: source, observed, now } = in
     const { inode: found_inode, size: found_size, mtime_ns, ctime_ns } = observed
 
-    if (found_inode == null || found_size == null) {
+    if (found_inode.isNull || found_size.isNull) {
         return false
     }
 
-    if (mtime_ns == null || ctime_ns == null) {
+    if (mtime_ns.isNull || ctime_ns.isNull) {
         return false
     }
 

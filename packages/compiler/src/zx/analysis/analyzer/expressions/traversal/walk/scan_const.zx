@@ -29,7 +29,7 @@ export default function (in: Input): Output {
         index: in.sid
     })
 
-    if (stmt.annotation != 0) {
+    if (stmt.annotation.isNotZero) {
         const ann = annotation({
             state: in.probe,
             reference: reference({
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
             })
         })
 
-        if (ann.id == 0) {
+        if (ann.id.isZero) {
             return ann.state
         }
 
@@ -72,9 +72,9 @@ export default function (in: Input): Output {
             pipeline: null
         },
         node: stmt.first
-    }) ?? 0
+    }).orZero
 
-    if (ann_id == 0) {
+    if (ann_id.isZero) {
         return in.probe
     }
 

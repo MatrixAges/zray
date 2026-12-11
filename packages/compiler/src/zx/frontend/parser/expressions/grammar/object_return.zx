@@ -44,8 +44,8 @@ export default function (in: Input): Output {
         spread: in.frame.flag
     }
 
-    const fields = in.state.tree.fields.push(field)[0]
-    const scratch = in.state.control.scratch.push(row)[0]
+    const fields = in.state.tree.fields.push(field).value
+    const scratch = in.state.control.scratch.push(row).value
 
     const continuation = {
         ...in.frame,
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
     }
 
     if (state.control.token.symbol == Symbol.Comma) {
-        const frames = state.frames.push(continuation)[0]
+        const frames = state.frames.push(continuation).value
 
         return consume({
             state: {

@@ -25,8 +25,8 @@ export default function (in: Input): Output {
     const prev_child = same ? prev_parent : view.graph.kinds[child_index]
     const parent_key = view.readiness_keys[parent_index]
     const child_key = same ? null : view.readiness_keys[child_index]
-    const parent_watched = parent_key != null
-    const child_watched = child_key != null
+    const parent_watched = parent_key.isNotNull
+    const child_watched = child_key.isNotNull
     const watched = parent_watched || child_watched
     const parent_prod = view.readiness_producers[parent_index]
     const child_prod = !same && view.readiness_producers[child_index]
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
         rewired,
         object_revision,
         void_revision,
-        parent_key: parent_key != null ? parent_key : child_key,
+        parent_key: parent_key.isNotNull ? parent_key : child_key,
         clear_child_key: watched && !same,
         parent_producer: parent_prod || child_prod,
         kind: frame.kind,

@@ -22,7 +22,7 @@ export type Output = {
 export default function (in: Input): Output {
     const node = in.source.tree.nodes[in.node]
 
-    if (in.context.pipelines.length == 0 || node.kind != ExprKind.Identifier) {
+    if (in.context.pipelines.isEmpty || node.kind != ExprKind.Identifier) {
         return {
             handled: false,
             work: in
@@ -109,7 +109,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (captured.symbol == null) {
+    if (captured.symbol.isNull) {
         return {
             handled: true,
             work: fail({
@@ -144,7 +144,7 @@ export default function (in: Input): Output {
     }
 
     const result = match {
-        in.expected == null => {
+        in.expected.isNull => {
             state,
             value: value.value
         },

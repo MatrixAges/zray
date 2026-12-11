@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     const step_body_expr = in.value
 
     const captures = match {
-        frame.capture.capture_frame == null => {
+        frame.capture.capture_frame.isNull => {
             sources: [],
             targets: [],
             values: []
@@ -47,11 +47,11 @@ export default function (in: Input): Output {
         state: lowered.state,
         context: {
             ...in.context,
-            walks: in.context.walks.pop()[0]
+            walks: in.context.walks.pop().value
         },
         frames: {
             ...in.frames,
-            walks: in.frames.walks.pop()[0]
+            walks: in.frames.walks.pop().value
         },
         value: lowered.value,
         phase: Phase.Complete

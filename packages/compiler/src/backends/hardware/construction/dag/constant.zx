@@ -33,7 +33,7 @@ export default function (in: Input): Output {
 
     const existing = builder.table.get(key)
 
-    if (existing != null) {
+    if (existing.isNotNull) {
         return {
             builder,
             id: existing
@@ -57,13 +57,13 @@ export default function (in: Input): Output {
             },
             origin: null,
             wide: value
-        })[0]
+        }).value
 
         return {
             builder: {
                 ...builder,
                 nodes,
-                table: builder.table.set(key, id)[0]
+                table: builder.table.set(key, id).value
             },
             id
         }
@@ -77,8 +77,8 @@ export default function (in: Input): Output {
     ]
 
     const top = match {
-        value.l3 != 0 => 3,
-        value.l2 != 0 => 2,
+        value.l3.isNotZero => 3,
+        value.l2.isNotZero => 2,
         _ => 1
     }
 
@@ -104,7 +104,7 @@ export default function (in: Input): Output {
             l2: 0,
             l3: 0
         })
-    })[0]
+    }).value
 
     const acc_id = integers.narrow(n1.length)
 
@@ -128,14 +128,14 @@ export default function (in: Input): Output {
             l2: 0,
             l3: 0
         })
-    })[0]
+    }).value
 
     const built = loop({
         nodes: n2,
         acc: acc_id,
         idx: top
     }, {
-        while: s => s.idx > 0,
+        while: s => s.idx.isPositive,
         next: s => {
             s.idx -= 1
             const m1_id = integers.narrow(s.nodes.length)
@@ -154,7 +154,7 @@ export default function (in: Input): Output {
                 },
                 origin: null,
                 wide: null
-            })[0]
+            }).value
 
             const m2_id = integers.narrow(s.nodes.length)
 
@@ -172,11 +172,11 @@ export default function (in: Input): Output {
                 },
                 origin: null,
                 wide: null
-            })[0]
+            }).value
 
             const limb = limbs[s.idx]
 
-            if (limb != 0) {
+            if (limb.isNotZero) {
                 const lo_id = integers.narrow(s.nodes.length)
 
                 s.nodes = s.nodes.push({
@@ -193,7 +193,7 @@ export default function (in: Input): Output {
                     },
                     origin: null,
                     wide: null
-                })[0]
+                }).value
 
                 const sum_id = integers.narrow(s.nodes.length)
 
@@ -210,13 +210,13 @@ export default function (in: Input): Output {
                         signed: false
                     },
                     origin: null,
-                    wide: s.idx == 0 ? value : null
-                })[0]
+                    wide: s.idx.isZero ? value : null
+                }).value
                 s.acc = sum_id
             } else {
                 s.acc = m2_id
 
-                if (s.idx == 0) {
+                if (s.idx.isZero) {
                     const last: u64 = m2_id
 
                     s.nodes[last] = {
@@ -233,7 +233,7 @@ export default function (in: Input): Output {
         builder: {
             ...builder,
             nodes: built.nodes,
-            table: builder.table.set(key, built.acc)[0]
+            table: builder.table.set(key, built.acc).value
         },
         id: built.acc
     }

@@ -4,7 +4,7 @@
 
     <Args in={Initial.Input} out={Model.Signature} />
 
-    <If on={$in.syntax.body != null}>
+    <If on={$in.syntax.body.isNotNull}>
         <Task name="input" out={$ctx.resolve}>
             <Call
                 fn="signature/request"
@@ -18,7 +18,7 @@
             <Call module="../semantic/resolve" />
         </Task>
 
-        <If on={$ctx.task.input.diagnostic.message == ""}>
+        <If on={$ctx.task.input.diagnostic.message.isEmpty}>
             <Task name="output" out={$ctx.resolve}>
                 <Call
                     fn="signature/request"

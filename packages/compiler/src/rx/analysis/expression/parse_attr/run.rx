@@ -11,7 +11,7 @@
 
     <Call fn="../fast_path/parse" in={$in.value} />
 
-    <If on={$ctx.parse.matched && $ctx.parse.expression != null}>
+    <If on={$ctx.parse.matched && $ctx.parse.expression.isNotNull}>
         <Call
             fn="finish_indexed"
             in={{
@@ -27,7 +27,7 @@
 
     <Call module="parse_expr" in={$in.value} />
 
-    <If on={$ctx.parse_expr.diagnostic != null}>
+    <If on={$ctx.parse_expr.diagnostic.isNotNull}>
         <Call
             fn="finish_diag"
             in={{

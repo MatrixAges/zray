@@ -19,14 +19,14 @@ export default function (in: Input): Output {
     const id = memory.readColumnOptionalU32(exports.functions, row)
 
     const function_id: u32? = match {
-        id == null => null,
+        id.isNull => null,
         _ => integers.narrow(in.first + id)
     }
 
     return {
         path: scope({
             instance: in.instance,
-            value: (memory.readTextColumn(exports.paths, row, false) ?? "")
+            value: (memory.readTextColumn(exports.paths, row, false).orEmpty)
         }),
         function: function_id
     }

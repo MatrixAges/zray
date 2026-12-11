@@ -31,9 +31,9 @@ export default function (in: Input): Output {
 
     const frame = copyFrame(in.frames[in.frames.length - 1])
 
-    if (frame.count == 0) {
+    if (frame.count.isZero) {
         const child = in.control.result
-        const frames = in.frames.pop()[0]
+        const frames = in.frames.pop().value
 
         const state = {
             tree: in.tree,
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
 
     const updated = addItem(in)
     const count = frame.count + 1
-    const frames = updated.frames.pop()[0]
+    const frames = updated.frames.pop().value
 
     const flushed = flushExtra({
         extra_data: updated.tree.extra_data,

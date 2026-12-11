@@ -5,13 +5,19 @@
     <Type from="../workflow" as="Workflow" />
 
     <Args
-        in={[Effect.Input, bool, Workflow.Walk, Model.Batch, Operation.Reply?]}
+        in={[
+            Effect.Input,
+            bool,
+            Workflow.Walk,
+            Model.Batch,
+            Operation.Reply?
+        ]}
         out={Workflow.Outcome}
     />
 
     <Call fn="read_output" in={$in[4]} />
 
-    <If on={$ctx.read_output != null}>
+    <If on={$ctx.read_output.isNotNull}>
         <Call
             fn="request_output"
             in={[

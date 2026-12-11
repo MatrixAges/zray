@@ -27,14 +27,14 @@ export default function (in: Input): Output {
 
     const invalid = callable && (
         in.names.count != 1 ||
-            (native ? members.length == 0 : member == null)
+            (native ? members.length.isZero : member.isNull)
     )
 
     const names = in.names.native
 
     const namespace: string? = match {
         !callable || !native || invalid => null,
-        names != null => (memory.readTextColumn(names.locals, 0, false) ?? ""),
+        names.isNotNull => (memory.readTextColumn(names.locals, 0, false).orEmpty),
         _ => encoding.sliceBytes(
             in.names.source,
             in.names.locals[0].start,

@@ -14,11 +14,11 @@ export default function (in: Input): Output {
         return true
     }
 
-    if (in.path.length == 0) {
+    if (in.path.isEmpty) {
         return false
     }
 
-    const path = bytes.fromText(in.path)
+    const path = in.path.bytes
 
     return bytes.startsWithText(path, path.length - 1, directory_separator)
 }

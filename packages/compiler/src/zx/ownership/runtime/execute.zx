@@ -21,7 +21,7 @@ export type Output = Outcome
 export default function (in: Input): Output {
     const root = in.program.body
 
-    if (root == null || in.program.type_only) {
+    if (root.isNull || in.program.type_only) {
         return {
             complete: true,
             failed: false,
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
     }, {
         while: current => current.active && current.complete && !current.failed,
         next: current => {
-            if (current.work.actions.length == 0) {
+            if (current.work.actions.isEmpty) {
                 current.active = false
             } else {
                 current = step(current)

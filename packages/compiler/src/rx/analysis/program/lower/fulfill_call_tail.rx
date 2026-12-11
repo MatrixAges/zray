@@ -21,7 +21,7 @@
         out={M.LinkFulfill}
     />
 
-    <If on={$in.call.loop_predicate != null}>
+    <If on={$in.call.loop_predicate.isNotNull}>
         <Call
             fn="arg_meta"
             in={{
@@ -67,9 +67,9 @@
         />
 
         <If
-            on={$ctx.run.rejected != null ||
-                $ctx.run.initial == null ||
-                $ctx.run.linked == null}
+            on={$ctx.run.rejected.isNotNull ||
+                $ctx.run.initial.isNull ||
+                $ctx.run.linked.isNull}
         >
             <Return
                 value={{

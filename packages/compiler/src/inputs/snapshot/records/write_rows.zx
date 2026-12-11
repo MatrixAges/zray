@@ -25,7 +25,7 @@ export default function (in: Input): Output {
             const version = versions[index]
             const path = paths[index]
 
-            const row = bytes.join(bytes.fromText(""), [
+            const row = bytes.join("".bytes, [
                 bytes.encodeU64Le(version.inode),
                 bytes.encodeU64Le(version.size),
                 bytes.encodeU64Le(version.mtime_low),
@@ -39,15 +39,15 @@ export default function (in: Input): Output {
                 )),
                 bytes.encodeU32Le(signedOrder(version.read_high)),
                 bytes.encodeU32Le(integers.narrow(path.length)),
-                bytes.fromText(path)
+                path.bytes
             ])
 
-            state.parts = state.parts.push(row)[0]
+            state.parts = state.parts.push(row).value
 
             state.index += 1
         },
         return: state => state.parts
     })
 
-    return bytes.join(bytes.fromText(""), collected)
+    return bytes.join("".bytes, collected)
 }

@@ -27,9 +27,9 @@ export type Output = {
 export default function (in: Input): Output {
     const { indexed, cursor, graph_only } = in
 
-    if (indexed != null) {
+    if (indexed.isNotNull) {
         const end = loop(indexed.count, {
-            while: end => graph_only && end != 0 &&
+            while: end => graph_only && end.isNotZero &&
                 !readBool({
                     column: indexed.graph,
                     row: end - 1
@@ -41,11 +41,11 @@ export default function (in: Input): Output {
 
         return {
             pending: [],
-            index: end == 0 ? null : end - 1
+            index: end.isZero ? null : end - 1
         }
     }
 
-    if (cursor == null) {
+    if (cursor.isNull) {
         return {
             pending: []
         }
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
         remaining: in.skip,
         done: false
     }, {
-        while: state => !state.done && state.reference == null,
+        while: state => !state.done && state.reference.isNull,
         next: state => {
             const step = nextNode({
                 ...cursor,
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
             state.pending = step.pending
             const node = step.node
 
-            if (node == null) {
+            if (node.isNull) {
                 state.done = true
             } else {
                 const reference = select({
@@ -80,8 +80,8 @@ export default function (in: Input): Output {
                     graph_only
                 })
 
-                if (reference != null) {
-                    if (state.remaining != 0) {
+                if (reference.isNotNull) {
+                    if (state.remaining.isNotZero) {
                         state.remaining -= 1
                     } else {
                         state.reference = reference

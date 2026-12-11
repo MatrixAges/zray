@@ -17,16 +17,16 @@ export type Output = u64?
 export default function (in: Input): Output {
     const [table, entry] = in
 
-    if (table.capacity == 0) {
+    if (table.capacity.isZero) {
         return null
     }
 
     const found = probe({
         ...table,
-        key: bytes.fromText(entry.path)
+        key: entry.path.bytes
     })
 
-    if (found.entry == 0) {
+    if (found.entry.isZero) {
         return null
     }
 

@@ -5,8 +5,8 @@
     <Args in={Request.Input} out={Model.Analysis} />
 
     <If
-        on={$in.analysis.program && $in.analysis.state.diagnostic.message == "" &&
-            $in.input.nonnull_bindings.length != 0}
+        on={$in.analysis.program && $in.analysis.state.diagnostic.message.isEmpty &&
+            $in.input.nonnull_bindings.isNotEmpty}
     >
         <If on={$in.analysis.linking}>
             <Call

@@ -15,7 +15,7 @@ export type Output = State
 export default function (in: Input): Output {
     const { state, requires_io } = in
 
-    if (requires_io == null) {
+    if (requires_io.isNull) {
         return {
             ...state,
             status: Status.InvalidModule
@@ -24,9 +24,9 @@ export default function (in: Input): Output {
 
     return {
         ...state,
-        input_types: state.input_types.push(in.input_type)[0],
-        output_types: state.output_types.push(in.output_type)[0],
-        requires_io: state.requires_io.push(requires_io)[0],
-        requires_process: state.requires_process.push(in.requires_process)[0]
+        input_types: state.input_types.push(in.input_type).value,
+        output_types: state.output_types.push(in.output_type).value,
+        requires_io: state.requires_io.push(requires_io).value,
+        requires_process: state.requires_process.push(in.requires_process).value
     }
 }

@@ -35,13 +35,13 @@ export default function (in: Input): Output {
 
                 const condition = match {
                     location.found => false,
-                    current.slots.length == 0 => true,
+                    current.slots.isEmpty => true,
                     _ => current.values.length >= current.slots.length / 2
                 }
 
                 if (condition) {
                     current.capacity = match {
-                        current.slots.length == 0 => 16,
+                        current.slots.isEmpty => 16,
                         _ => current.slots.length * 2
                     }
                     current.phase = Phase.Grow
@@ -57,34 +57,34 @@ export default function (in: Input): Output {
                             current.program.expressions.types[current.child_expression]
 
                         current.parents =
-                            current.parents.push(current.parent + 1)[0]
-                        current.children = current.children.push(0)[0]
-                        current.siblings = current.siblings.push(sibling)[0]
+                            current.parents.push(current.parent + 1).value
+                        current.children = current.children.push(0).value
+                        current.siblings = current.siblings.push(sibling).value
                         current.reference_flags =
                             current.reference_flags.push(
                                 referenceType({
                                     types: current.program.types,
                                     id: type_id
                                 })
-                            )[0]
-                        current.place_types = current.place_types.push(type_id)[0]
+                            ).value
+                        current.place_types = current.place_types.push(type_id).value
                         current.field_indices =
                             current.field_indices.push(
                                 field_index
-                            )[0]
+                            ).value
                         current.children[current.parent] = child + 1
                         current.key_parents =
                             current.key_parents.push(
                                 current.parent
-                            )[0]
+                            ).value
                         current.key_fields =
-                            current.key_fields.push(field_index)[0]
-                        current.values = current.values.push(child)[0]
+                            current.key_fields.push(field_index).value
+                        current.values = current.values.push(child).value
                         current.slots[location.slot] = current.values.length
                     }
 
                     if (current.direct) {
-                        current.bindings = current.bindings.push(child + 1)[0]
+                        current.bindings = current.bindings.push(child + 1).value
                         current.phase = Phase.AncestorStart
                     } else {
                         current.parent = child

@@ -12,12 +12,12 @@ export default function (in: Input): Output {
     const { columns, row } = in
 
     const header = columns.header
-    const specifier = (memory.readTextColumn(header.specifier, row, false) ?? "")
+    const specifier = (memory.readTextColumn(header.specifier, row, false).orEmpty)
     const identity = memory.readTextColumn(header.identity, row, true)
-    const names = (memory.readTextListColumn(columns.names, row, false) ?? [])
+    const names = (memory.readTextListColumn(columns.names, row, false).orEmpty)
 
     const source_names =
-        (memory.readTextListColumn(columns.source_names, row, false) ?? [])
+        (memory.readTextListColumn(columns.source_names, row, false).orEmpty)
 
     const target = readByte({
         column: header.target_kind,
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
         specifier,
         identity: identity ?? specifier,
         names,
-        source_names: source_names.length == 0 ? names : source_names,
+        source_names: source_names.isEmpty ? names : source_names,
         kind: readByte({
             column: columns.kind,
             row
@@ -38,23 +38,23 @@ export default function (in: Input): Output {
         exported: readByte({
             column: columns.exported,
             row
-        }) != 0,
+        }).isNotZero,
         wildcard: readByte({
             column: columns.wildcard,
             row
-        }) != 0,
+        }).isNotZero,
         target,
         path: match {
             compiled || target == header.source_kind =>
-                (memory.readTextColumn(columns.path, row, false) ?? ""),
+                (memory.readTextColumn(columns.path, row, false).orEmpty),
             _ => ""
         },
         instance: match {
-            compiled => (memory.readTextColumn(columns.instance, row, false) ?? ""),
+            compiled => (memory.readTextColumn(columns.instance, row, false).orEmpty),
             _ => ""
         },
         member: match {
-            compiled => (memory.readTextColumn(columns.member, row, false) ?? ""),
+            compiled => (memory.readTextColumn(columns.member, row, false).orEmpty),
             _ => ""
         }
     }

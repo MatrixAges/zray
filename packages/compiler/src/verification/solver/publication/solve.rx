@@ -4,7 +4,7 @@
 
     <Args in={Publication.Input} out={Publication.Output} />
 
-    <If on={$in.query != null}>
+    <If on={$in.query.isNotNull}>
         <Call
             fn="prepare"
             in={{
@@ -98,7 +98,7 @@
         />
     </If>
 
-    <Call fn="unsupported" in={$in.diagnostic ?? ""} />
+    <Call fn="unsupported" in={$in.diagnostic.orEmpty} />
 
     <Return
         value={{

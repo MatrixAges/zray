@@ -12,7 +12,7 @@ export type Output = ImportStage
 export default function (in: Input): Output {
     return loop(initial(in), {
         while: value =>
-            value.prepared.lexical.lexed.diagnostic.message == "" &&
+            value.prepared.lexical.lexed.diagnostic.message.isEmpty &&
             value.imports.control.phase != Phase.Done &&
             value.imports.control.index < value.prepared.lexical.lexed.tokens.length,
         next: value => {

@@ -23,16 +23,16 @@
         }}
     />
 
-    <If on={$ctx.build != null}>
+    <If on={$ctx.build.isNotNull}>
         <Call module="state" in={$ctx.render_inputs.columns} />
 
-        <If on={$ctx.state != null}>
+        <If on={$ctx.state.isNotNull}>
             <Call
                 module="../../../../genz/analysis/gateway/output/render"
                 in={$ctx.open}
             />
 
-            <If on={$ctx.render.batch != null}>
+            <If on={$ctx.render.batch.isNotNull}>
                 <Call
                     fn="files"
                     in={{
@@ -51,7 +51,7 @@
                     ]}
                 />
 
-                <If on={$ctx.publication_input != null}>
+                <If on={$ctx.publication_input.isNotNull}>
                     <Call
                         module="publication/publish"
                         in={$ctx.publication_input}

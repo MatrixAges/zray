@@ -25,12 +25,9 @@ export default function (in: Input): Output {
     const length = end - start
 
     return match {
-        length == bytes.fromText(sat).length && bytes.startsWithText(in, start, sat) =>
-            sat,
-        length == bytes.fromText(unsat).length &&
-            bytes.startsWithText(in, start, unsat) => unsat,
-        length == bytes.fromText(unknown).length &&
-            bytes.startsWithText(in, start, unknown) => unknown,
+        length == sat.length && bytes.startsWithText(in, start, sat) => sat,
+        length == unsat.length && bytes.startsWithText(in, start, unsat) => unsat,
+        length == unknown.length && bytes.startsWithText(in, start, unknown) => unknown,
         _ => ""
     }
 }

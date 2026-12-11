@@ -14,7 +14,7 @@ export type Input = [Output, string?]
 export default function (in: Input): Output {
     const [state, source] = in
 
-    if (source == null) {
+    if (source.isNull) {
         return {
             ...state,
             valid: false
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
 
     return {
         ...state,
-        files: state.files.push(file)[0],
+        files: state.files.push(file).value,
         row: state.row + 1
     }
 }

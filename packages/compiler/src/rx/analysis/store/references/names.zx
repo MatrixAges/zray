@@ -7,9 +7,9 @@ export default function (in: Input): Output {
     const { alias, index, layout, stores, owner } = in
 
     const fallback =
-        (memory.readTextColumn(stores.names, owner - stores.first, false) ?? "")
+        (memory.readTextColumn(stores.names, owner - stores.first, false).orEmpty)
 
-    if (alias == null) {
+    if (alias.isNull) {
         return {
             index,
             explicit: null,
@@ -21,7 +21,11 @@ export default function (in: Input): Output {
         index,
         explicit:
             (
-                columns.readBorrowedRowText(alias, layout.attribute_value, false) ?? ""
+                columns.readBorrowedRowText(
+                    alias,
+                    layout.attribute_value,
+                    false
+                ).orEmpty
             ),
         fallback
     }

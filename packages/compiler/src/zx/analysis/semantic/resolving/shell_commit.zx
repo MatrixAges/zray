@@ -31,7 +31,7 @@ export default function (in: Input): Output {
         candidate: in.candidate
     })
 
-    if (issue.message != "") {
+    if (issue.message.isNotEmpty) {
         return fail({
             state: in.state,
             code: issue.code,
@@ -88,12 +88,12 @@ export default function (in: Input): Output {
             insert_offset,
             0,
             normalized.fields.types
-        )[0],
+        ).value,
         field_names: in.state.delta.field_names.splice(
             insert_offset,
             0,
             normalized.fields.names
-        )[0]
+        ).value
     }
 
     if (hasValueCycle({

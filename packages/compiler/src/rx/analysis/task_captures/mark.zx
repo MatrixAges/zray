@@ -17,17 +17,17 @@ export type Output = {
 
 export default function (in: Input): Output {
     return loop(in, {
-        while: state => state.remaining != 0 &&
+        while: state => state.remaining.isNotZero &&
             state.cursor < state.kinds.length,
         next: state => {
             const row = state.cursor
             const symbol = state.lhs[row]
 
-            if (state.kinds[row] == ExpressionKind.Reference && symbol != 0) {
+            if (state.kinds[row] == ExpressionKind.Reference && symbol.isNotZero) {
                 const index: u64 = symbol - 1
                 const positions = state.positions
                 const position: u64 = match {
-                    positions == null => index,
+                    positions.isNull => index,
                     index < positions.length => positions[index],
                     _ => max_u32
                 }

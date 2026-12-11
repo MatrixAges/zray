@@ -87,7 +87,7 @@ export default function (in: Input): Output {
     const s_end = fn_res.stream
 
     const digests_ok = source_digest.values.length == 32 &&
-        (compiled_digest == null || compiled_digest.length == 32)
+        (compiled_digest.isNull || compiled_digest.length == 32)
 
     const consumed_ok = s_end.meta_pos == metadata.length &&
         s_end.str_pos == strings.length &&

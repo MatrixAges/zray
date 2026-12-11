@@ -32,20 +32,20 @@ export default function (in: Input): Output {
         stack: init_stack,
         acc: smt_true
     }, {
-        while: s => s.stack.length > 0,
+        while: s => s.stack.isNotEmpty,
         next: s => {
             const p = s.stack[s.stack.length - 1]
 
-            s.stack = s.stack.pop()[0]
+            s.stack = s.stack.pop().value
             const ln = pool.nodes[p.lhs]
             const rn = pool.nodes[p.rhs]
 
-            if (ln.scalar != null) {
+            if (ln.scalar.isNotNull) {
                 const eq = strings.join("", [
                     "(= ",
                     ln.scalar,
                     " ",
-                    rn.scalar ?? "",
+                    rn.scalar.orEmpty,
                     ")"
                 ])
 
@@ -62,13 +62,13 @@ export default function (in: Input): Output {
                     i: count,
                     arr: s.stack
                 }, {
-                    while: q => q.i > 0,
+                    while: q => q.i.isPositive,
                     next: q => {
                         q.i -= 1
                         q.arr = q.arr.push({
                             lhs: pool.children[lf + q.i],
                             rhs: pool.children[rf + q.i]
-                        })[0]
+                        }).value
                     },
                     return: q => q.arr
                 })

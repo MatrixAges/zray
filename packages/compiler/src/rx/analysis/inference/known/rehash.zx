@@ -21,9 +21,9 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < capacity,
         next: state => {
-            state.metadata = state.metadata.push(free)[0]
-            state.keys = state.keys.push(0)[0]
-            state.values = state.values.push(0)[0]
+            state.metadata = state.metadata.push(free).value
+            state.keys = state.keys.push(0).value
+            state.values = state.values.push(0).value
             state.index += 1
         },
         return: state => state.pick("metadata", "keys", "values")

@@ -16,7 +16,7 @@ export default function (in: Input): Output {
 
     const replacement: u8[]? = match {
         edit.remove => [],
-        formatted != null => loop({
+        formatted.isNotNull => loop({
             index: 0
         }, {
             while: state => state.index < formatted.length &&
@@ -33,14 +33,14 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    const unchanged = replacement != null && bytes.equals(
+    const unchanged = replacement.isNotNull && bytes.equals(
         replacement,
-        bytes.fromText(edit.raw)
+        edit.raw.bytes
     )
 
     const changed = edit.remove || !unchanged
 
-    if (replacement != null && changed) {
+    if (replacement.isNotNull && changed) {
         return {
             ...render,
             row,
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
                 start: edit.span.start,
                 end: edit.span.end,
                 replacement
-            })[0]
+            }).value
         }
     }
 

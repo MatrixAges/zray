@@ -11,7 +11,7 @@ export type Input = {
 export type Output = LinkedSignatures
 
 export default function (in: Input): Output {
-    if (in.added.length == 0) {
+    if (in.added.isEmpty) {
         return in.base
     }
 
@@ -34,10 +34,10 @@ export default function (in: Input): Output {
                 _ => 2
             }
 
-            state.files = state.files.push(row.files)[0]
-            state.input_types = state.input_types.push(row.input_types)[0]
-            state.output_types = state.output_types.push(row.output_types)[0]
-            state.ownership = state.ownership.push(code)[0]
+            state.files = state.files.push(row.files).value
+            state.input_types = state.input_types.push(row.input_types).value
+            state.output_types = state.output_types.push(row.output_types).value
+            state.ownership = state.ownership.push(code).value
             state.index += 1
         },
         return: state => ({

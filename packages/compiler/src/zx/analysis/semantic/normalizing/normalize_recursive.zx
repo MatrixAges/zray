@@ -42,7 +42,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.k < base_count,
         next: s => {
-            s.items = s.items.push(integers.narrow(s.k))[0]
+            s.items = s.items.push(integers.narrow(s.k)).value
             s.k += 1
         },
         return: s => s.items
@@ -91,7 +91,7 @@ export default function (in: Input): Output {
                     const id = hit_id ?? integers.narrow(
                         base_count + cur.delta.kinds.length
                     )
-                    const is_new = hit_id == null
+                    const is_new = hit_id.isNull
 
                     if (is_new) {
                         cur.delta = appendShell({
@@ -100,20 +100,20 @@ export default function (in: Input): Output {
                             delta: cur.delta
                         })
                         cur.origins = {
-                            ids: cur.origins.ids.push(id)[0],
-                            kinds: cur.origins.kinds.push(in.origin.kind)[0],
-                            owners: cur.origins.owners.push(in.origin.owner)[0],
-                            members: cur.origins.members.push(in.origin.member)[0]
+                            ids: cur.origins.ids.push(id).value,
+                            kinds: cur.origins.kinds.push(in.origin.kind).value,
+                            owners: cur.origins.owners.push(in.origin.owner).value,
+                            members: cur.origins.members.push(in.origin.member).value
                         }
                     }
 
-                    cur.mapping = cur.mapping.push(id)[0]
-                    cur.full_mapping = cur.full_mapping.push(id)[0]
+                    cur.mapping = cur.mapping.push(id).value
+                    cur.full_mapping = cur.full_mapping.push(id).value
                     cur.deferred = cur.deferred.push({
                         source_index: index,
                         target_id: id,
                         is_new
-                    })[0]
+                    }).value
                 } else {
                     const padded = loop({
                         full: copy(cur.full_mapping),
@@ -121,7 +121,7 @@ export default function (in: Input): Output {
                     }, {
                         while: s => s.full.length < s.len,
                         next: s => {
-                            s.full = s.full.push(zero_u32)[0]
+                            s.full = s.full.push(zero_u32).value
                         },
                         return: s => s.full
                     })
@@ -144,7 +144,7 @@ export default function (in: Input): Output {
                     const id =
                         hit_id ?? integers.narrow(base_count + cur.delta.kinds.length)
 
-                    if (hit_id == null) {
+                    if (hit_id.isNull) {
                         cur.delta = appendShell({
                             source: in.delta,
                             index,
@@ -154,11 +154,11 @@ export default function (in: Input): Output {
                             source_index: index,
                             target_id: id,
                             is_new: true
-                        })[0]
+                        }).value
                     }
 
-                    cur.mapping = cur.mapping.push(id)[0]
-                    cur.full_mapping = cur.full_mapping.push(id)[0]
+                    cur.mapping = cur.mapping.push(id).value
+                    cur.full_mapping = cur.full_mapping.push(id).value
                 }
             } else {
                 const res = stepAcyclic({
@@ -177,8 +177,8 @@ export default function (in: Input): Output {
                 if (res.conflict) {
                     cur.conflict = true
                 } else {
-                    cur.mapping = cur.mapping.push(res.id)[0]
-                    cur.full_mapping = cur.full_mapping.push(res.id)[0]
+                    cur.mapping = cur.mapping.push(res.id).value
+                    cur.full_mapping = cur.full_mapping.push(res.id).value
                 }
             }
 

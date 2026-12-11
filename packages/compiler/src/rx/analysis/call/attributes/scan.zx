@@ -38,7 +38,7 @@ export default function (in: Input): Output {
         while: state => state.row < in.count,
         next: state => {
             const row = state.row
-            const name = (memory.readTextColumn(in.names, row, false) ?? "")
+            const name = (memory.readTextColumn(in.names, row, false).orEmpty)
 
             state.slots = match name {
                 argument_attribute => {

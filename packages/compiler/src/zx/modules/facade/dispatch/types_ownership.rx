@@ -7,7 +7,7 @@
 
     <Switch on={$in.op}>
         <Case value={Facade.Operation.Ownership}>
-            <If on={$in.ownership != null}>
+            <If on={$in.ownership.isNotNull}>
                 <Call module="@/zx/ownership/check.rx" in={$in.ownership} />
 
                 <Return
@@ -19,7 +19,7 @@
         </Case>
 
         <Case value={Facade.Operation.OwnershipNative}>
-            <If on={$in.ownership_native != null}>
+            <If on={$in.ownership_native.isNotNull}>
                 <Call module="@/zx/ownership/native.rx" in={$in.ownership_native} />
 
                 <Return

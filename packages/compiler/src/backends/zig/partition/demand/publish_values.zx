@@ -33,7 +33,7 @@ export default function (in: Input): Output {
             const copied = in.filter && get({
                 index: in.copies,
                 key
-            }) != null
+            }).isNotNull
 
             if (!copied) {
                 const callee = integers.narrow(key % scope_scale)
@@ -42,8 +42,8 @@ export default function (in: Input): Output {
                     position: index
                 })
 
-                current.result.callees = current.result.callees.push(callee)[0]
-                current.result.variants = current.result.variants.push(names)[0]
+                current.result.callees = current.result.callees.push(callee).value
+                current.result.variants = current.result.variants.push(names).value
             }
 
             current.position += 1

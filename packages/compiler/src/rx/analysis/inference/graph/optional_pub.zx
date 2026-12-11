@@ -58,13 +58,13 @@ export default function (in: Input): Output {
     })
 
     const hint_root: u32? = match {
-        result.published.length != 0 => result.published[0].root,
+        result.published.isNotEmpty => result.published[0].root,
         _ => null
     }
 
     const failure = result.failure
 
-    if (failure != null) {
+    if (failure.isNotNull) {
         const fail_site = resolveSite([
             updated.meta.sites,
             site ?? {
@@ -94,7 +94,7 @@ export default function (in: Input): Output {
 
     const diagnostic = result.diagnostic
 
-    if (diagnostic != null) {
+    if (diagnostic.isNotNull) {
         const issue_site = resolveSite([
             updated.meta.sites,
             {

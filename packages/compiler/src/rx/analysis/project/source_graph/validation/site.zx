@@ -12,7 +12,7 @@ export default function (in: Input): Output {
     const { sources, result } = in
     const { owner, reference } = result
 
-    if (reference == null) {
+    if (reference.isNull) {
         return null
     }
 
@@ -20,7 +20,7 @@ export default function (in: Input): Output {
 
     const layout = sources.layout
     const refs = sources.reference_layout
-    const items = entries ?? []
+    const items = entries.orEmpty
 
     const shared = {
         items,
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
     }
 
     const raw = match {
-        entries != null => null,
+        entries.isNotNull => null,
         _ => nextReference({
             cursor: {
                 pending:
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
     }
 
     const node = match {
-        entries != null => readReferencedBytes({
+        entries.isNotNull => readReferencedBytes({
             column: {
                 ...shared,
                 pointer_offset: refs.node,
@@ -55,12 +55,12 @@ export default function (in: Input): Output {
             },
             index: reference
         }),
-        raw != null => raw.node,
+        raw.isNotNull => raw.node,
         _ => []
     }
 
     const attribute = match {
-        entries != null => readReferencedBytes({
+        entries.isNotNull => readReferencedBytes({
             column: {
                 ...shared,
                 pointer_offset: refs.attribute,
@@ -68,11 +68,11 @@ export default function (in: Input): Output {
             },
             index: reference
         }),
-        raw != null => raw.attribute ?? [],
+        raw.isNotNull => raw.attribute.orEmpty,
         _ => []
     }
 
-    if (attribute.length == 0) {
+    if (attribute.isEmpty) {
         return null
     }
 
@@ -82,8 +82,12 @@ export default function (in: Input): Output {
             layout.attribute_value_location,
             layout.location_width
         ),
-        element: columns.readBorrowedRowText(node, layout.node_name, false) ?? "",
+        element: columns.readBorrowedRowText(node, layout.node_name, false).orEmpty,
         attribute:
-            columns.readBorrowedRowText(attribute, layout.attribute_name, false) ?? ""
+            columns.readBorrowedRowText(
+                attribute,
+                layout.attribute_name,
+                false
+            ).orEmpty
     }
 }

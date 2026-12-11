@@ -90,22 +90,22 @@ export default function (in: Input): Output {
                 current.delta.field_names =
                     current.delta.field_names.push(
                         current.source.field_names[index]
-                    )[0]
+                    ).value
                 current.delta.field_types =
                     current.delta.field_types.push(reference({
                         mapping: current.mapping,
                         id: current.source.field_types[index]
-                    }))[0]
+                    })).value
             } else if (current.source.kind == Kind.Tuple) {
                 current.delta.children = current.delta.children.push(reference({
                     mapping: current.mapping,
                     id: current.source.children[index]
-                }))[0]
+                })).value
             } else {
                 current.delta.names =
                     current.delta.names.push(
                         current.source.names[index]
-                    )[0]
+                    ).value
             }
 
             current.index += 1
@@ -114,9 +114,9 @@ export default function (in: Input): Output {
 
     return {
         ...state.delta,
-        kinds: state.delta.kinds.push(kind_code)[0],
-        first: state.delta.first.push(first)[0],
-        second: state.delta.second.push(second)[0],
-        labels: state.delta.labels.push(source.label)[0]
+        kinds: state.delta.kinds.push(kind_code).value,
+        first: state.delta.first.push(first).value,
+        second: state.delta.second.push(second).value,
+        labels: state.delta.labels.push(source.label).value
     }
 }

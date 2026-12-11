@@ -27,7 +27,7 @@ export default function (in: Input): Output {
         width
     })
 
-    const decls0 = state.extra_decls.push(decl)[0]
+    const decls0 = state.extra_decls.push(decl).value
 
     const dom = domain({
         name,
@@ -35,7 +35,7 @@ export default function (in: Input): Output {
         members
     })
 
-    const decls = dom != null ? decls0.push(dom)[0] : decls0
+    const decls = dom.isNotNull ? decls0.push(dom).value : decls0
 
     const res = pushScalar({
         pool: state.pool,

@@ -4,7 +4,7 @@
 
     <Args in={Tree.Prepared} out={Tree.Output?} />
 
-    <If on={$in.partition != null}>
+    <If on={$in.partition.isNotNull}>
         <Call
             fn="partition_request"
             in={[
@@ -16,8 +16,8 @@
 
         <Call module="../../partition/emission/run" />
 
-        <If on={$ctx.run.placement != null}>
-            <If on={$ctx.run.placement.jobs.length == 0}>
+        <If on={$ctx.run.placement.isNotNull}>
+            <If on={$ctx.run.placement.jobs.isEmpty}>
                 <Return
                     value={{
                         head: $in.head,
@@ -39,7 +39,7 @@
                 ]}
             />
 
-            <If on={$ctx.render_partitions != null}>
+            <If on={$ctx.render_partitions.isNotNull}>
                 <Return
                     value={{
                         head: $in.head,

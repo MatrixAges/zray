@@ -3,12 +3,12 @@ import bytes from "std:bytes"
 import type { Input, Render as Output } from "./render_model"
 
 export default function (in: Input): Output {
-    const source = bytes.fromText(in.source)
-    const crlf = bytes.indexOfText(source, 0, "\r\n") != null
+    const source = in.source.bytes
+    const crlf = bytes.indexOfText(source, 0, "\r\n").isNotNull
 
     return {
         source,
-        newline: bytes.fromText(crlf ? "\r\n" : "\n"),
+        newline: (crlf ? "\r\n" : "\n").bytes,
         plan: in.plan,
         row: 0,
         edits: []

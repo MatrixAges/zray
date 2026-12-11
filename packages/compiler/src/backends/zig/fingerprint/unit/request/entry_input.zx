@@ -27,7 +27,7 @@ export default function (in: Input): Output {
         root: entry.root,
         entry_flags: flagBytes(entry.entry_flags),
         members: match {
-            entry.members.count == 0 => null,
+            entry.members.count.isZero => null,
             _ => {
                 ...entry.members,
                 names: context.calls.names

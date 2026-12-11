@@ -6,7 +6,7 @@
 
     <Switch on={$in.op}>
         <Case value={Model.Operation.InputResidentReuse}>
-            <If on={$in.input_resident_reuse != null}>
+            <If on={$in.input_resident_reuse.isNotNull}>
                 <Call fn="../../inputs/snapshot/resident" in={$in.input_resident_reuse} />
 
                 <Return
@@ -20,7 +20,7 @@
         </Case>
 
         <Case value={Model.Operation.ResidentCommand}>
-            <If on={$in.resident_command != null}>
+            <If on={$in.resident_command.isNotNull}>
                 <Call fn="../../inputs/resident/command" in={$in.resident_command} />
 
                 <Return
@@ -32,7 +32,7 @@
         </Case>
 
         <Case value={Model.Operation.ResidentAdmit}>
-            <If on={$in.resident_admit != null}>
+            <If on={$in.resident_admit.isNotNull}>
                 <Call fn="../../inputs/resident/admit" in={$in.resident_admit} />
 
                 <Return
@@ -44,7 +44,7 @@
         </Case>
 
         <Case value={Model.Operation.ResidentExpired}>
-            <If on={$in.resident_expired != null}>
+            <If on={$in.resident_expired.isNotNull}>
                 <Call fn="../../inputs/resident/expired" in={$in.resident_expired} />
 
                 <Return
@@ -56,7 +56,7 @@
         </Case>
 
         <Case value={Model.Operation.ResidentSend}>
-            <If on={$in.resident_send != null}>
+            <If on={$in.resident_send.isNotNull}>
                 <Call
                     module="../../inputs/resident/request/send"
                     in={$in.resident_send}
@@ -71,7 +71,7 @@
         </Case>
 
         <Case value={Model.Operation.ResidentReceive}>
-            <If on={$in.resident_receive != null}>
+            <If on={$in.resident_receive.isNotNull}>
                 <Call
                     module="../../inputs/resident/request/receive"
                     in={$in.resident_receive}
@@ -86,7 +86,7 @@
         </Case>
 
         <Case value={Model.Operation.ResidentReply}>
-            <If on={$in.resident_reply != null}>
+            <If on={$in.resident_reply.isNotNull}>
                 <Call module="../../inputs/resident/reply/send" in={$in.resident_reply} />
 
                 <Return
@@ -98,7 +98,7 @@
         </Case>
 
         <Case value={Model.Operation.ResidentSummary}>
-            <If on={$in.resident_summary != null}>
+            <If on={$in.resident_summary.isNotNull}>
                 <Call
                     module="../../inputs/resident/reply/receive"
                     in={$in.resident_summary}
@@ -113,7 +113,7 @@
         </Case>
 
         <Case value={Model.Operation.GenerationCachePath}>
-            <If on={$in.generation_cache_path != null}>
+            <If on={$in.generation_cache_path.isNotNull}>
                 <Call fn="../zig/cache/envelope/path" in={$in.generation_cache_path} />
 
                 <Return
@@ -125,7 +125,7 @@
         </Case>
 
         <Case value={Model.Operation.GenerationCacheLookup}>
-            <If on={$in.generation_cache_lookup != null}>
+            <If on={$in.generation_cache_lookup.isNotNull}>
                 <Call fn="../zig/cache/entries/lookup" in={$in.generation_cache_lookup} />
 
                 <Return
@@ -137,7 +137,7 @@
         </Case>
 
         <Case value={Model.Operation.GenerationCacheResident}>
-            <If on={$in.generation_cache_resident != null}>
+            <If on={$in.generation_cache_resident.isNotNull}>
                 <Call fn="../zig/cache/resident" in={$in.generation_cache_resident} />
 
                 <Return
@@ -149,7 +149,7 @@
         </Case>
 
         <Case value={Model.Operation.GenerationCacheEnvelope}>
-            <If on={$in.generation_cache_envelope != null}>
+            <If on={$in.generation_cache_envelope.isNotNull}>
                 <Call
                     module="../zig/cache/envelope/frame"
                     in={$in.generation_cache_envelope}
@@ -166,7 +166,7 @@
         </Case>
 
         <Case value={Model.Operation.GenerationCacheInspect}>
-            <If on={$in.generation_cache_inspect != null}>
+            <If on={$in.generation_cache_inspect.isNotNull}>
                 <Call
                     module="../zig/cache/envelope/inspect"
                     in={$in.generation_cache_inspect}
@@ -183,7 +183,7 @@
         </Case>
 
         <Case value={Model.Operation.RunGenerationCacheWriter}>
-            <If on={$in.run_generation_cache_writer != null}>
+            <If on={$in.run_generation_cache_writer.isNotNull}>
                 <Call
                     module="../zig/cache/writes/workflow/run"
                     in={$in.run_generation_cache_writer}
@@ -198,7 +198,7 @@
         </Case>
 
         <Case value={Model.Operation.StoreGenerationCacheRecord}>
-            <If on={$in.store_generation_cache_record != null}>
+            <If on={$in.store_generation_cache_record.isNotNull}>
                 <Call
                     module="../zig/cache/entries/store"
                     in={$in.store_generation_cache_record}

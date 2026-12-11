@@ -3,7 +3,7 @@
 
     <Args in={Bindings.View} out={Bindings.Diagnostic?} />
 
-    <If on={$in.uses.length != 0}>
+    <If on={$in.uses.isNotEmpty}>
         <Call
             fn="uses"
             in={{
@@ -12,7 +12,7 @@
             }}
         />
 
-        <If on={$ctx.uses != null}>
+        <If on={$ctx.uses.isNotNull}>
             <Call
                 fn="diagnostic"
                 in={[

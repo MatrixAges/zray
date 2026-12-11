@@ -12,8 +12,8 @@ export default function (in: Input): Output {
 
     const layout = visit.tree.layout
 
-    if (layout != null) {
-        return columns.readBorrowedRowText(data, layout.attribute_name, false) ?? ""
+    if (layout.isNotNull) {
+        return columns.readBorrowedRowText(data, layout.attribute_name, false).orEmpty
     }
 
     const tree = visit.tree

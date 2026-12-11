@@ -80,7 +80,7 @@ export default function (in: Input): Output {
             const entry_offset = directory[state.index * 2]
             const entry_len = directory[state.index * 2 + 1]
             const remainder = state.end % alignment
-            const padding = remainder == 0 ? 0 : alignment - remainder
+            const padding = remainder.isZero ? 0 : alignment - remainder
             const expected_offset = state.end + padding
 
             const in_bounds = entry_offset == expected_offset
@@ -97,15 +97,15 @@ export default function (in: Input): Output {
                     end: section_end
                 }
 
-                if (state.index == 0) {
+                if (state.index.isZero) {
                     state.metadata = section_range
                 } else if (state.index == 1) {
                     state.offsets = section_range
                 } else if (state.index == 2) {
                     state.blob = section_range
                 } else {
-                    state.column_starts = state.column_starts.push(entry_offset)[0]
-                    state.column_ends = state.column_ends.push(section_end)[0]
+                    state.column_starts = state.column_starts.push(entry_offset).value
+                    state.column_ends = state.column_ends.push(section_end).value
                 }
 
                 state.end = section_end
@@ -124,7 +124,7 @@ export default function (in: Input): Output {
     const offsets_len = scanned.offsets.end - scanned.offsets.start
     const blob_len = scanned.blob.end - scanned.blob.start
 
-    if (offsets_len == 0 || offsets_len % 4 != 0) {
+    if (offsets_len.isZero || (offsets_len % 4).isNotZero) {
         return {
             layout: null
         }
@@ -132,7 +132,7 @@ export default function (in: Input): Output {
 
     const offsets = bytes.readU32sLe(source, scanned.offsets.start, scanned.offsets.end)
 
-    if (offsets.length == 0 || offsets[0] != 0) {
+    if (offsets.isEmpty || offsets[0].isNotZero) {
         return {
             layout: null
         }

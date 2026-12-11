@@ -11,7 +11,7 @@
         <Case value={Dispatch.GatewayOp.GatewayBundle}>
             <Call fn="tagged/unwrap_gateway_bundle" in={$in} />
 
-            <If on={$ctx.unwrap_gateway_bundle != null}>
+            <If on={$ctx.unwrap_gateway_bundle.isNotNull}>
                 <Call
                     module="../zig/gateway/workflow/build"
                     in={$ctx.unwrap_gateway_bundle}
@@ -26,7 +26,7 @@
         <Case value={Dispatch.GatewayOp.PublishGatewayFiles}>
             <Call fn="tagged/unwrap_publish_gateway_files" in={$in} />
 
-            <If on={$ctx.unwrap_publish_gateway_files != null}>
+            <If on={$ctx.unwrap_publish_gateway_files.isNotNull}>
                 <Call
                     module="../zig/gateway/workflow/publication/publish"
                     in={$ctx.unwrap_publish_gateway_files}
@@ -41,7 +41,7 @@
         <Case value={Dispatch.GatewayOp.PublishState}>
             <Call fn="tagged/unwrap_publish_state" in={$in} />
 
-            <If on={$ctx.unwrap_publish_state != null}>
+            <If on={$ctx.unwrap_publish_state.isNotNull}>
                 <Call
                     module="../zig/state/publication/build"
                     in={$ctx.unwrap_publish_state}
@@ -56,7 +56,7 @@
         <Case value={Dispatch.GatewayOp.RunFunctionSources}>
             <Call fn="tagged/unwrap_run_function_sources" in={$in} />
 
-            <If on={$ctx.unwrap_run_function_sources != null}>
+            <If on={$ctx.unwrap_run_function_sources.isNotNull}>
                 <Call
                     module="../zig/function_sources/workflow/run"
                     in={$ctx.unwrap_run_function_sources}
@@ -71,7 +71,7 @@
         <Case value={Dispatch.GatewayOp.LibraryPublishEntries}>
             <Call fn="tagged/unwrap_library_publish_entries" in={$in} />
 
-            <If on={$ctx.unwrap_library_publish_entries != null}>
+            <If on={$ctx.unwrap_library_publish_entries.isNotNull}>
                 <Call
                     module="../zig/library_entries/run"
                     in={$ctx.unwrap_library_publish_entries}

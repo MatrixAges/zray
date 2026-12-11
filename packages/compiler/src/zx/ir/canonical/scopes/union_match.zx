@@ -29,7 +29,7 @@ export default function (in: Input): Output {
     }
 
     const with_fallback = match {
-        fallback == null => in.state,
+        fallback.isNull => in.state,
         _ => schedule({
             state: schedule({
                 state: in.state,
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
         flags: in.frame.c,
         mark
     }, {
-        while: current => current.index != 0,
+        while: current => current.index.isNotZero,
         next: current => {
             current.index -= 1
 
@@ -94,7 +94,7 @@ export default function (in: Input): Output {
                 }
             })
 
-            if (arm_symbol != null) {
+            if (arm_symbol.isNotNull) {
                 current.state = schedule({
                     state: current.state,
                     frame: {

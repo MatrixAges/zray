@@ -25,23 +25,23 @@ export default function (in: Input): Output {
     ]
 
     const with_entry = match {
-        in.unit == Unit.Entry && entry_flags != null => base.push(entry_flags)[0],
+        in.unit == Unit.Entry && entry_flags.isNotNull => base.push(entry_flags).value,
         _ => base
     }
 
     const with_value = match {
-        value_function == null => with_entry,
+        value_function.isNull => with_entry,
         _ => with_entry.push([
             value_function ? 1 : 0
-        ])[0]
+        ]).value
     }
 
     const with_thread = match {
-        thread_needed == null => with_value,
+        thread_needed.isNull => with_value,
         _ => with_value.push([
             thread_needed ? 1 : 0
-        ])[0]
+        ]).value
     }
 
-    return bytes.join(bytes.fromText(""), with_thread)
+    return bytes.join("".bytes, with_thread)
 }

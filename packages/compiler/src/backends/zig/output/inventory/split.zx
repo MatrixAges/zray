@@ -29,7 +29,7 @@ export default function (in: Input): Output {
             const empty_imports: string[] = []
             const empty_variants: string[] = []
             const empty_inline_names: string[] = []
-            const path = (memory.readTextColumn(in.names, state.row, false) ?? "")
+            const path = (memory.readTextColumn(in.names, state.row, false).orEmpty)
             const body = memory.readTextColumn(in.bodies, state.row, false)
             const imports =
                 memory.readTextListColumn(in.imports, state.row, false) ?? empty_imports
@@ -40,24 +40,24 @@ export default function (in: Input): Output {
                 memory.readTextListColumn(in.inline_names, state.row, false) ??
                 empty_inline_names
             const initializer =
-                bytes.startsWithText(bytes.fromText(path), 0, store_prefix)
+                bytes.startsWithText(path.bytes, 0, store_prefix)
             const file: File = {
                 path: match {
                     initializer => `${path}${zig_suffix}`,
                     _ => path
                 },
-                source: body ?? ""
+                source: body.orEmpty
             }
 
             if (isFunction(path)) {
-                state.functions = state.functions.push(file)[0]
-                state.function_imports = state.function_imports.push(imports)[0]
-                state.function_variants = state.function_variants.push(variants)[0]
+                state.functions = state.functions.push(file).value
+                state.function_imports = state.function_imports.push(imports).value
+                state.function_variants = state.function_variants.push(variants).value
                 state.function_inline_names =
-                    state.function_inline_names.push(inline_names)[0]
+                    state.function_inline_names.push(inline_names).value
             } else {
-                state.support = state.support.push(file)[0]
-                state.support_imports = state.support_imports.push(imports)[0]
+                state.support = state.support.push(file).value
+                state.support_imports = state.support_imports.push(imports).value
             }
 
             state.row += 1

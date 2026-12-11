@@ -14,11 +14,11 @@ export type Output = Work
 export default function (in: Input): Output {
     const position = in.frames.maps.length - 1
     const frame = in.frames.maps[position]
-    const is_key = frame.index % 2 == 0
+    const is_key = frame.index.isEven
 
     const evaluated_type = in.state.local.expressions.types[in.value]
 
-    if (is_key && frame.key == null) {
+    if (is_key && frame.key.isNull) {
         const valid = hashableKey({
             tables: {
                 base: in.state.types.context.base,
@@ -46,11 +46,11 @@ export default function (in: Input): Output {
     }
 
     const constructed = match {
-        !is_key && frame.type_id == null => construct({
+        !is_key && frame.type_id.isNull => construct({
             state: in.state,
             candidate: {
                 kind: Kind.Map,
-                first: frame.key ?? 0,
+                first: frame.key.orZero,
                 second: evaluated_type,
                 label: "",
                 children: [],
@@ -64,11 +64,11 @@ export default function (in: Input): Output {
         }),
         _ => {
             state: in.state,
-            id: frame.type_id ?? 0
+            id: frame.type_id.orZero
         }
     }
 
-    if (constructed.state.diagnostic.message != "") {
+    if (constructed.state.diagnostic.message.isNotEmpty) {
         return {
             ...in,
             state: constructed.state
@@ -76,17 +76,17 @@ export default function (in: Input): Output {
     }
 
     const next_key: u32? = match {
-        is_key && frame.key == null => evaluated_type,
+        is_key && frame.key.isNull => evaluated_type,
         _ => frame.key
     }
 
     const next_value: u32? = match {
-        !is_key && frame.value == null => evaluated_type,
+        !is_key && frame.value.isNull => evaluated_type,
         _ => frame.value
     }
 
     const next_type: u32? = match {
-        !is_key && frame.type_id == null => constructed.id,
+        !is_key && frame.type_id.isNull => constructed.id,
         _ => frame.type_id
     }
 
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
         key: next_key,
         value: next_value,
         index: frame.index + 1,
-        values: frame.values.push(in.value)[0]
+        values: frame.values.push(in.value).value
     })
 
     return next({

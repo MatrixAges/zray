@@ -17,7 +17,7 @@ export default function (in: Input): Output {
 
     const facts = in.signature
 
-    if (facts != null) {
+    if (facts.isNotNull) {
         const selected = signature({
             kinds: facts.kinds,
             stores: facts.stores,
@@ -26,10 +26,10 @@ export default function (in: Input): Output {
             name
         })
 
-        return selected.row != null && !selected.has_store
+        return selected.row.isNotNull && !selected.has_store
     }
 
-    if (ids == null) {
+    if (ids.isNull) {
         return true
     }
 
@@ -38,5 +38,5 @@ export default function (in: Input): Output {
         name
     })
 
-    return row != null && memory.readColumnOptionalU32(ids, row) != null
+    return row.isNotNull && memory.readColumnOptionalU32(ids, row).isNotNull
 }

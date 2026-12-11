@@ -12,7 +12,7 @@ export type Output = bool
 export default function (in: Input): Output {
     return loop({
         modules: in.modules,
-        identity: bytes.fromText(in.identity),
+        identity: in.identity.bytes,
         index: 0,
         found: false
     }, {
@@ -22,7 +22,7 @@ export default function (in: Input): Output {
             const key = current.modules.identities[current.index] ??
                 current.modules.specifiers[current.index]
 
-            current.found = bytes.equals(bytes.fromText(key), current.identity)
+            current.found = bytes.equals(key.bytes, current.identity)
             current.index += 1
         },
         return: state => state.found

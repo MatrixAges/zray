@@ -15,7 +15,7 @@ export default function (in: Input): Output {
 
     const members = rows.members
 
-    const first_named: u64 = members.fallback == null ? 0 : 1
+    const first_named: u64 = members.fallback.isNull ? 0 : 1
 
     return loop({
         index: 0,
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
                 ...binding,
                 name: selected.function_names[state.index],
                 namespace
-            })[0]
+            }).value
 
             state.index += 1
         },

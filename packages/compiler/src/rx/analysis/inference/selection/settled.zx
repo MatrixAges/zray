@@ -63,7 +63,7 @@ export default function (in: Input): Output {
                 name
             })
 
-            state.valid = first == state.index && source_index != null
+            state.valid = first == state.index && source_index.isNotNull
             state.index += 1
         },
         return: state => state.valid
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
                 name
             })
 
-            if ((key != null) != omit[row]) {
+            if ((key.isNotNull) != omit[row]) {
                 const next = state.written
                 const aligned = next < result.names.length && result.names[next] == name
 

@@ -26,12 +26,12 @@ export default function (in: Input): Output {
     if (value.kind == Kind.Default) {
         return {
             ...scan,
-            labels: scan.labels.push(value)[0],
+            labels: scan.labels.push(value).value,
             has_default: true
         }
     }
 
-    const hashed = scan.slots.length != 0
+    const hashed = scan.slots.isNotEmpty
 
     const found = match {
         hashed => probe({
@@ -66,6 +66,6 @@ export default function (in: Input): Output {
     return {
         ...scan,
         slots,
-        labels: scan.labels.push(value)[0]
+        labels: scan.labels.push(value).value
     }
 }

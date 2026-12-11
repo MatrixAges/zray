@@ -87,8 +87,8 @@ export default function (in: Input): Output {
         declaration_index: in.initialize ? declarations(in.context.source) : null,
         delta:
             match {
-                in.initialize && in.context.base.kinds.length == 0 &&
-                    in.delta.kinds.length == 0 => scalars,
+                in.initialize && in.context.base.kinds.isEmpty &&
+                    in.delta.kinds.isEmpty => scalars,
                 _ => in.delta
             },
         cache: in.cache,

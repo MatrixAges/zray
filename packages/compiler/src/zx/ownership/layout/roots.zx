@@ -48,8 +48,8 @@ export default function (in: Input): Output {
                 if (
                     current.heads.length < current.program.expressions.kinds.length
                 ) {
-                    current.heads = current.heads.push(0)[0]
-                    current.tails = current.tails.push(0)[0]
+                    current.heads = current.heads.push(0).value
+                    current.tails = current.tails.push(0).value
                 } else {
                     current.phase = Phase.Symbols
                 }
@@ -57,18 +57,18 @@ export default function (in: Input): Output {
                 if (current.index < current.program.symbols.types.length) {
                     const type_id = current.program.symbols.types[current.index]
 
-                    current.parents = current.parents.push(0)[0]
-                    current.children = current.children.push(0)[0]
-                    current.siblings = current.siblings.push(0)[0]
+                    current.parents = current.parents.push(0).value
+                    current.children = current.children.push(0).value
+                    current.siblings = current.siblings.push(0).value
                     current.reference_flags =
                         current.reference_flags.push(
                             referenceType({
                                 types: current.program.types,
                                 id: type_id
                             })
-                        )[0]
-                    current.place_types = current.place_types.push(type_id)[0]
-                    current.field_indices = current.field_indices.push(0)[0]
+                        ).value
+                    current.place_types = current.place_types.push(type_id).value
+                    current.field_indices = current.field_indices.push(0).value
                     current.index += 1
                 } else {
                     current.index = 0
@@ -81,7 +81,7 @@ export default function (in: Input): Output {
                     current.cached_first =
                         current.cached_first.push(
                             current.cached_positions.length
-                        )[0]
+                        ).value
 
                     if (
                         current.program.expressions.kinds[current.index] ==
@@ -94,11 +94,11 @@ export default function (in: Input): Output {
                             current.cached_count.push(
                                 current.program.expressions
                                     .extra[current.program.expressions.lhs[object]]
-                            )[0]
+                            ).value
                         current.item = 0
                         current.phase = Phase.Evaluation
                     } else {
-                        current.cached_count = current.cached_count.push(0)[0]
+                        current.cached_count = current.cached_count.push(0).value
                         current.index += 1
                     }
                 }
@@ -124,23 +124,23 @@ export default function (in: Input): Output {
                     const position = current.cached_positions.length
                     const tail = current.tails[expression]
 
-                    current.parents = current.parents.push(0)[0]
-                    current.children = current.children.push(0)[0]
-                    current.siblings = current.siblings.push(0)[0]
+                    current.parents = current.parents.push(0).value
+                    current.children = current.children.push(0).value
+                    current.siblings = current.siblings.push(0).value
                     current.reference_flags =
                         current.reference_flags.push(
                             referenceType({
                                 types: current.program.types,
                                 id: type_id
                             })
-                        )[0]
-                    current.place_types = current.place_types.push(type_id)[0]
-                    current.field_indices = current.field_indices.push(0)[0]
+                        ).value
+                    current.place_types = current.place_types.push(type_id).value
+                    current.field_indices = current.field_indices.push(0).value
                     current.cached_positions =
-                        current.cached_positions.push(root)[0]
-                    current.next = current.next.push(0)[0]
+                        current.cached_positions.push(root).value
+                    current.next = current.next.push(0).value
 
-                    if (tail == 0) {
+                    if (tail.isZero) {
                         current.heads[expression] = position + 1
                     } else {
                         current.next[tail - 1] = position + 1

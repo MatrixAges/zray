@@ -7,11 +7,11 @@ export default function (in: Input): Output {
 
     const value = result.value
     const constant = state.input.syntax.constants[state.index]
-    const valid = result.diagnostic.message == ""
+    const valid = result.diagnostic.message.isEmpty
     const index = state.index + 1
 
     const diagnostic = match {
-        value == null && valid => {
+        value.isNull && valid => {
             code: code_contract,
             message: message_missing_value,
             start: constant.span.start,
@@ -20,7 +20,7 @@ export default function (in: Input): Output {
         _ => result.diagnostic
     }
 
-    const append = value != null && valid
+    const append = value.isNotNull && valid
 
     return {
         ...state,
@@ -28,13 +28,13 @@ export default function (in: Input): Output {
         diagnostic,
         index,
         names: match {
-            append => state.names.push(result.name.text)[0],
+            append => state.names.push(result.name.text).value,
             _ => state.names
         },
         values: match {
-            append => state.values.push(value)[0],
+            append => state.values.push(value).value,
             _ => state.values
         },
-        running: diagnostic.message == "" && index < state.input.syntax.constants.length
+        running: diagnostic.message.isEmpty && index < state.input.syntax.constants.length
     }
 }

@@ -7,7 +7,7 @@
 
     <Switch on={$in.op}>
         <Case value={Facade.Operation.TypeBuilderInit}>
-            <If on={$in.type_builder_init != null}>
+            <If on={$in.type_builder_init.isNotNull}>
                 <Call fn="../../artifact/type_builder/init" in={$in.type_builder_init} />
 
                 <Return
@@ -19,7 +19,7 @@
         </Case>
 
         <Case value={Facade.Operation.TypeBuilderIsolate}>
-            <If on={$in.type_builder_isolate != null}>
+            <If on={$in.type_builder_isolate.isNotNull}>
                 <Call
                     fn="../../artifact/type_builder/isolate"
                     in={$in.type_builder_isolate}

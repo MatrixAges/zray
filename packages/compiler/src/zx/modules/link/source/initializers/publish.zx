@@ -32,7 +32,7 @@ export default function (in: Input): Output {
                                 source.identity,
                                 row,
                                 false
-                            ) ?? ""
+                            ).orEmpty
                         )
                     ),
                 schema_version,
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
                     }),
                     mapping: functions
                 })
-            })[0]
+            }).value
             state.row += 1
         },
         return: state => state.rows

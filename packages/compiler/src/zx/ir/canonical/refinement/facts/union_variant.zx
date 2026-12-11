@@ -14,7 +14,7 @@ export type Output = u32?
 export default function (in: Input): Output {
     const missing: u32? = null
 
-    if (in.facts.union_targets.length == 0) {
+    if (in.facts.union_targets.isEmpty) {
         return missing
     }
 
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
         variant: missing,
         found: false
     }, {
-        while: outer => !outer.found && outer.index > 0,
+        while: outer => !outer.found && outer.index.isPositive,
         next: outer => {
             outer.index -= 1
 
@@ -51,7 +51,8 @@ export default function (in: Input): Output {
                     equal: false
                 }, {
                     while: cur =>
-                        cur.active && cur.left_remaining != 0 && cur.right_remaining != 0,
+                        cur.active && cur.left_remaining.isNotZero &&
+                        cur.right_remaining.isNotZero,
                     next: cur => {
                         const out_of_bounds =
                             cur.left >= cur.expressions.kinds.length ||

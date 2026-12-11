@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import memory from "memory"
 
 import { zig_suffix } from "./const"
@@ -26,9 +25,9 @@ export default function (in: Input): Output {
         next: state => {
             const index = state.index
             const empty_list: string[] = []
-            const source = (memory.readTextColumn(in.bodies, index, false) ?? "")
-            const stem = (memory.readTextColumn(in.paths, index, false) ?? "")
-            const name = (memory.readTextColumn(in.names, index, false) ?? "")
+            const source = (memory.readTextColumn(in.bodies, index, false).orEmpty)
+            const stem = (memory.readTextColumn(in.paths, index, false).orEmpty)
+            const name = (memory.readTextColumn(in.names, index, false).orEmpty)
             const imports =
                 memory.readTextListColumn(in.imports, index, false) ?? empty_list
             const path = `${stem}${zig_suffix}`
@@ -37,24 +36,24 @@ export default function (in: Input): Output {
             state.adapters = state.adapters.push({
                 path: adapter,
                 source: ""
-            })[0]
+            }).value
             state.public_files = state.public_files.push({
                 path,
                 source
-            })[0]
-            state.public_imports = state.public_imports.push(imports)[0]
+            }).value
+            state.public_imports = state.public_imports.push(imports).value
             state.modules = state.modules.push({
-                name: bytes.fromText(name),
-                file: bytes.fromText(path)
-            })[0]
+                name: name.bytes,
+                file: path.bytes
+            }).value
 
-            const companion = memory.readTextColumn(in.companions, index, false) ?? ""
+            const companion = memory.readTextColumn(in.companions, index, false).orEmpty
 
-            if (companion != "") {
+            if (companion.isNotEmpty) {
                 state.modules = state.modules.push({
-                    name: bytes.fromText(`${name}.State`),
-                    file: bytes.fromText(companion)
-                })[0]
+                    name: (`${name}.State`).bytes,
+                    file: companion.bytes
+                }).value
             }
 
             state.index += 1

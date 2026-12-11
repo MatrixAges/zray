@@ -6,13 +6,13 @@ import type { Input, Traversal as Output } from "./model"
 
 export default function (in: Input): Output {
     const imports = in.imports
-    const first = imports != null ? imports.names.length : 0
+    const first = imports.isNotNull ? imports.names.length : 0
 
     const names: string[] = []
     const values: Literal[] = []
 
     const admitted = match {
-        imports == null => true,
+        imports.isNull => true,
         _ => valid({
             constants: imports,
             types: {
@@ -26,11 +26,11 @@ export default function (in: Input): Output {
         input: in.omit("types"),
         types: in.types,
         names: match {
-            imports != null => copy(imports.names),
+            imports.isNotNull => copy(imports.names),
             _ => names
         },
         values: match {
-            imports != null => copy(imports.values),
+            imports.isNotNull => copy(imports.values),
             _ => values
         },
         first,
@@ -41,6 +41,6 @@ export default function (in: Input): Output {
             start: 0,
             end: 0
         },
-        running: admitted && in.syntax.constants.length != 0
+        running: admitted && in.syntax.constants.isNotEmpty
     }
 }

@@ -11,38 +11,39 @@
     <Call fn="surface_names" in={$in.exports} />
 
     <If
-        on={$ctx.surface_names.type_aliases.count +
-            $ctx.surface_names.constant_aliases.count +
-            $in.forwarded.count + $ctx.native_members.length != 0}
+        on={$ctx.surface_names.type_aliases.count.isZero &&
+            $ctx.surface_names.constant_aliases.count.isZero}
     >
-        <Call
-            fn="publication_names"
-            in={{
-                names: $ctx.surface_names,
-                forwarded: $in.forwarded,
-                declared: $in.declared,
-                native_members: $ctx.native_members
-            }}
-        />
+        <If on={$in.forwarded.count.isZero && $ctx.native_members.isEmpty}>
+            <Call
+                module="finish_rows"
+                in={{
+                    publication: $in,
+                    native_members: $ctx.native_members,
+                    selection: {}
+                }}
+            />
 
-        <Call
-            module="finish_rows"
-            in={{
-                publication: $in,
-                native_members: $ctx.native_members,
-                selection: $ctx.publication_names
-            }}
-        />
-
-        <Return value={$ctx.finish_rows} />
+            <Return value={$ctx.finish_rows} />
+        </If>
     </If>
+
+    <Call
+        fn="publication_names"
+        in={{
+            names: $ctx.surface_names,
+            forwarded: $in.forwarded,
+            declared: $in.declared,
+            native_members: $ctx.native_members
+        }}
+    />
 
     <Call
         module="finish_rows"
         in={{
             publication: $in,
             native_members: $ctx.native_members,
-            selection: {}
+            selection: $ctx.publication_names
         }}
     />
 

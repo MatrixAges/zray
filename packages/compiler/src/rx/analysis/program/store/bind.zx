@@ -37,14 +37,14 @@ export default function (in: Input): Output {
 
             const row = resolved.row
 
-            if (row == null) {
+            if (row.isNull) {
                 const id = integers.narrow(state.paths.length)
 
-                state.paths = state.paths.push(current_slot.path)[0]
-                state.types = state.types.push(current_slot.type_id)[0]
-                state.readable = state.readable.push(current_slot.readable)[0]
-                state.writable = state.writable.push(current_slot.writable)[0]
-                state.mapping = state.mapping.push(id)[0]
+                state.paths = state.paths.push(current_slot.path).value
+                state.types = state.types.push(current_slot.type_id).value
+                state.readable = state.readable.push(current_slot.readable).value
+                state.writable = state.writable.push(current_slot.writable).value
+                state.mapping = state.mapping.push(id).value
             } else if (!resolved.compatible) {
                 state.compatible = false
             } else {
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
                     state.readable.with(row, resolved.readable)
                 state.writable =
                     state.writable.with(row, resolved.writable)
-                state.mapping = state.mapping.push(integers.narrow(row))[0]
+                state.mapping = state.mapping.push(integers.narrow(row)).value
             }
 
             state.index += 1

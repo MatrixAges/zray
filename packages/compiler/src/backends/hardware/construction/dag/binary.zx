@@ -58,14 +58,14 @@ export default function (in: Input): Output {
 
     const res_width: u16 = is_bool ? 1 : l_entry.node.width
 
-    if (l_entry.wide != null && r_entry.wide != null) {
+    if (l_entry.wide.isNotNull && r_entry.wide.isNotNull) {
         const folded = fold({
             op,
             left: l_entry.wide,
             right: r_entry.wide
         })
 
-        if (folded != null) {
+        if (folded.isNotNull) {
             return constant({
                 builder,
                 width: res_width,
@@ -83,14 +83,14 @@ export default function (in: Input): Output {
         res_width
     })
 
-    if (simp.hit && simp.rewrite == null) {
+    if (simp.hit && simp.rewrite.isNull) {
         return simp.result
     }
 
     const cur_builder = simp.result.builder
-    const cur_op = simp.rewrite != null ? simp.rewrite.op : op
-    const cur_left = simp.rewrite != null ? simp.rewrite.left : left
-    const cur_right = simp.rewrite != null ? simp.rewrite.right : right
+    const cur_op = simp.rewrite.isNotNull ? simp.rewrite.op : op
+    const cur_left = simp.rewrite.isNotNull ? simp.rewrite.left : left
+    const cur_right = simp.rewrite.isNotNull ? simp.rewrite.right : right
 
     const code: u8 = match cur_op {
         Operator.logical_and => 0,
@@ -123,7 +123,7 @@ export default function (in: Input): Output {
 
     const existing = cur_builder.table.get(key)
 
-    if (existing != null) {
+    if (existing.isNotNull) {
         return {
             builder: cur_builder,
             id: existing
@@ -146,13 +146,13 @@ export default function (in: Input): Output {
         },
         origin,
         wide: null
-    })[0]
+    }).value
 
     return {
         builder: {
             ...cur_builder,
             nodes,
-            table: cur_builder.table.set(key, id)[0]
+            table: cur_builder.table.set(key, id).value
         },
         id
     }

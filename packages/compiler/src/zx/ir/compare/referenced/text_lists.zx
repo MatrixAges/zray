@@ -75,8 +75,8 @@ export default function (in: Input): Output {
             const lhs = readTextListColumn(a, state.row, nullable)
             const rhs = readTextListColumn(b, state.row, nullable)
 
-            if (lhs == null || rhs == null) {
-                state.equal = lhs == null && rhs == null
+            if (lhs.isNull || rhs.isNull) {
+                state.equal = lhs.isNull && rhs.isNull
             } else {
                 state.equal = texts({
                     left: lhs,

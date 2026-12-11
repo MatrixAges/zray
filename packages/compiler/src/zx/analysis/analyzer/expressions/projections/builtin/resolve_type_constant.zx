@@ -38,7 +38,7 @@ export default function (in: Input): Output {
     })
 
     const const_binding = match {
-        in.constant_values == null => null,
+        in.constant_values.isNull => null,
         _ => constant({
             active: in.state.local.active,
             names: in.state.local.symbols.names,
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (local_binding != null || const_binding != null) {
+    if (local_binding.isNotNull || const_binding.isNotNull) {
         return unhandled
     }
 

@@ -31,15 +31,15 @@ export default function (in: Input): Output {
                 _ => templateFile("./templates/bitvector.tpl")
             }
 
-            state.lines = state.lines.push(line)[0]
+            state.lines = state.lines.push(line).value
             state.index += 1
         },
         return: state => state.lines
     })
 
-    if (collected.length == 0) {
+    if (collected.isEmpty) {
         return ""
     }
 
-    return strings.join("\n", collected.push("")[0])
+    return strings.join("\n", collected.push("").value)
 }

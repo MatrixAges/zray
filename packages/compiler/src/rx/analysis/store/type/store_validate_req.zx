@@ -15,10 +15,10 @@ export default function (in: Input): Output {
     const { program, request } = in
 
     return {
-        has_imports: program.imports.length != 0,
-        has_constants: program.constants.length != 0,
-        has_contracts: program.contracts.length != 0,
-        has_body: program.body != null,
+        has_imports: program.imports.isNotEmpty,
+        has_constants: program.constants.isNotEmpty,
+        has_contracts: program.contracts.isNotEmpty,
+        has_body: program.body.isNotNull,
         has_store: program.has_store,
         names: {
             text: request.text,

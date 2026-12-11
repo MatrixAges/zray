@@ -42,14 +42,14 @@ export default function (in: Input): Output {
     }, {
         while: s => s.idx < count,
         next: s => {
-            s.inputs = s.inputs.push(0)[0]
-            s.outputs = s.outputs.push(0)[0]
-            s.fixed = s.fixed.push(false)[0]
-            s.binding_ends = s.binding_ends.push(0)[0]
-            s.task_ends = s.task_ends.push(0)[0]
+            s.inputs = s.inputs.push(0).value
+            s.outputs = s.outputs.push(0).value
+            s.fixed = s.fixed.push(false).value
+            s.binding_ends = s.binding_ends.push(0).value
+            s.task_ends = s.task_ends.push(0).value
             s.case_truths = s.case_truths.push(
                 emptyTruthRow(modules[s.idx].case_count)
-            )[0]
+            ).value
             s.idx += 1
         },
         return: s => s
@@ -127,8 +127,8 @@ export default function (in: Input): Output {
                 const out_id: u32 = integers.narrow(s.row_id + 1)
 
                 s.row_id += 2
-                s.node_spans = s.node_spans.push(span)[0]
-                s.node_spans = s.node_spans.push(span)[0]
+                s.node_spans = s.node_spans.push(span).value
+                s.node_spans = s.node_spans.push(span).value
                 s.inputs = s.inputs.with(mod_row, in_id)
                 s.outputs = s.outputs.with(mod_row, out_id)
                 s.unused += 1
@@ -136,7 +136,7 @@ export default function (in: Input): Output {
             } else {
                 const decl = batch.declared
 
-                if (decl != null) {
+                if (decl.isNotNull) {
                     const span: Span = {
                         start: decl.offset,
                         end: decl.offset
@@ -148,13 +148,13 @@ export default function (in: Input): Output {
                         type_id: decl.input,
                         is_output: false,
                         span
-                    })[0]
+                    }).value
                     s.declared = s.declared.push({
                         row: decl.row,
                         type_id: decl.output,
                         is_output: true,
                         span
-                    })[0]
+                    }).value
                 }
 
                 s.b_idx += 1
@@ -164,7 +164,7 @@ export default function (in: Input): Output {
         return: s => s
     })
 
-    const first_shortcut = count > 0 && modules[0].deferred_shortcut
+    const first_shortcut = count.isPositive && modules[0].deferred_shortcut
 
     const ports: PortsState = {
         inputs: applied.inputs,

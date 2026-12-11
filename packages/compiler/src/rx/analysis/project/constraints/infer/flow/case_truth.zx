@@ -12,14 +12,14 @@ export type Output = bool?
 export default function (in: Input): Output {
     const c_attr = in.mod.cases[in.case_row].attr
 
-    if (c_attr == null) {
+    if (c_attr.isNull) {
         return null
     }
 
     const attr = in.mod.attrs[c_attr]
     const tree = attr.tree
 
-    if (tree == null || !attr.is_expression) {
+    if (tree.isNull || !attr.is_expression) {
         return null
     }
 

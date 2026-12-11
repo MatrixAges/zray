@@ -37,13 +37,13 @@ export default function (in: Input): Output {
         })
     }
 
-    if (route == Route.Package && internal != null) {
+    if (route == Route.Package && internal.isNotNull) {
         const name = findInternal({
             registry: internal,
             name: reference
         })
 
-        if (name != null) {
+        if (name.isNotNull) {
             return send({
                 kind: DeliveryKind.Native,
                 site,

@@ -8,11 +8,11 @@ export type Input = string
 export type Output = string
 
 export default function (in: Input): Output {
-    const source = bytes.fromText(in)
+    const source = in.bytes
 
     const end = loop(source.length, {
         while: end =>
-            end != 0 && bytes.startsWithText(source, end - 1, directory_separator),
+            end.isNotZero && bytes.startsWithText(source, end - 1, directory_separator),
         next: end => {
             end -= 1
         }

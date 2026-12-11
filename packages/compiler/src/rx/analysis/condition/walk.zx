@@ -23,7 +23,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.names.length == 0 && !in.implicit_input) {
+    if (in.names.isEmpty && !in.implicit_input) {
         return {
             borrowed: empty_borrowed,
             rendered: empty_rendered
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
                 if (state.depth < state.pending.length) {
                     state.pending[state.depth] = state.condition
                 } else {
-                    state.pending = state.pending.push(state.condition)[0]
+                    state.pending = state.pending.push(state.condition).value
                 }
 
                 state.depth += 1
@@ -98,7 +98,7 @@ export default function (in: Input): Output {
                         _ => null
                     }
 
-                    if (value != null) {
+                    if (value.isNotNull) {
                         const fact = admit({
                             source: in.source,
                             nodes: in.nodes,
@@ -108,14 +108,14 @@ export default function (in: Input): Output {
                         })
 
                         if (fact.action == Action.Borrow) {
-                            state.borrowed = state.borrowed.push(fact.view)[0]
+                            state.borrowed = state.borrowed.push(fact.view).value
                         } else if (fact.action == Action.Render) {
-                            state.rendered = state.rendered.push(fact.view)[0]
+                            state.rendered = state.rendered.push(fact.view).value
                         }
                     }
                 }
 
-                if (state.depth == 0) {
+                if (state.depth.isZero) {
                     state.active = false
                 } else {
                     state.depth -= 1

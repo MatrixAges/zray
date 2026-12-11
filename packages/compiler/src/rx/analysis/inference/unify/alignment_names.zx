@@ -19,7 +19,7 @@ export default function (in: Input): Output {
         const storage = view.fields[inferred]
 
         const incoming: string[] = match {
-            storage == null => [],
+            storage.isNull => [],
             _ => storage.names.slice(0, frame.left_members.length)
         }
 
@@ -34,12 +34,12 @@ export default function (in: Input): Output {
     const right_storage = view.fields[frame.child]
 
     const existing: string[] = match {
-        left_storage == null => [],
+        left_storage.isNull => [],
         _ => left_storage.names.slice(0, frame.left_members.length)
     }
 
     const incoming: string[] = match {
-        right_storage == null => [],
+        right_storage.isNull => [],
         _ => right_storage.names.slice(0, frame.right_members.length)
     }
 

@@ -55,7 +55,7 @@ export default function (in: Input): Output {
     const root_type = in.state.local.expressions.types[root_expr]
 
     const first_hint = match {
-        in.hint != null => findField({
+        in.hint.isNotNull => findField({
             types: in.state.types,
             type_id: in.hint,
             name: segments[0]
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const start_hint: u32? = in.hint != null ? first_hint.type_id : null
+    const start_hint: u32? = in.hint.isNotNull ? first_hint.type_id : null
 
     const walked = loop({
         types: in.state.types,
@@ -91,7 +91,7 @@ export default function (in: Input): Output {
         pos: 1,
         diagnostic: in.state.diagnostic
     }, {
-        while: cur => cur.pos < cur.segments.length && cur.diagnostic.message == "",
+        while: cur => cur.pos < cur.segments.length && cur.diagnostic.message.isEmpty,
         next: cur => {
             const target = row({
                 tables: cur.tables,
@@ -125,7 +125,7 @@ export default function (in: Input): Output {
 
                     const prev_hint = cur.hint_cur
 
-                    if (prev_hint != null) {
+                    if (prev_hint.isNotNull) {
                         const unwrapped = loop({
                             tables: cur.tables,
                             id: prev_hint
@@ -173,7 +173,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (walked.diagnostic.message != "") {
+    if (walked.diagnostic.message.isNotEmpty) {
         return {
             expected: null,
             diagnostic: walked.diagnostic

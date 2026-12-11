@@ -49,7 +49,7 @@ export default function (in: Input): Output {
     })
 
     const index = types.control.index
-    const root_index = in.control.stream == 0 ? index : in.control.root_index
+    const root_index = in.control.stream.isZero ? index : in.control.root_index
 
     const last_end = match {
         index == in.control.index => in.control.last_end,
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
     }
 
     const done = typeDone(types.control.phase)
-    const failed = types.control.diagnostic.message != ""
+    const failed = types.control.diagnostic.message.isNotEmpty
     const argument = types.control.result + 1
 
     const control = {

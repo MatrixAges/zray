@@ -21,7 +21,7 @@ export default function (in: Input): Output {
             const index = indices[cur.offset]
             const name = names[cur.offset]
 
-            if (signatures != 0) {
+            if (signatures.isNotZero) {
                 if (index >= signatures) {
                     columns.requireColumnBounds(false)
                     cur.offset = names.length
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
                         input_type: 0,
                         output_type: 0,
                         has_store: false
-                    })[0]
+                    }).value
                     cur.offset += 1
                 }
             } else {
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
                     index
                 })
 
-                if (signature == null) {
+                if (signature.isNull) {
                     columns.requireColumnBounds(false)
                     cur.offset = names.length
                 } else {
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
                         input_type: signature.input_type,
                         output_type: signature.output_type,
                         has_store: signature.has_store
-                    })[0]
+                    }).value
                     cur.offset += 1
                 }
             }

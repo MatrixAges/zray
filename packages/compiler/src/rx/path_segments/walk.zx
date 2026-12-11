@@ -8,20 +8,20 @@ import type { Output, Walk } from "./model"
 export type Input = Walk
 
 export default function (in: Input): Output {
-    const suffix = bytes.fromText(in.suffix)
+    const suffix = in.suffix.bytes
     const empty: u8[][] = []
     const text: string[] = []
     const spelling = in.spelling
 
-    const collect_suffix = in.collect && suffix.length != 0
+    const collect_suffix = in.collect && suffix.isNotEmpty
 
     const initial = match {
-        collect_suffix && spelling == null => empty.push(suffix)[0],
+        collect_suffix && spelling.isNull => empty.push(suffix).value,
         _ => empty
     }
 
     const initial_text = match {
-        collect_suffix && spelling != null => text.push(in.suffix)[0],
+        collect_suffix && spelling.isNotNull => text.push(in.suffix).value,
         _ => text
     }
 
@@ -35,27 +35,27 @@ export default function (in: Input): Output {
             text_parts: initial_text
         },
         collect: in.collect,
-        spelling: spelling == null ? null : spelling.path
+        spelling: spelling.isNull ? null : spelling.path
     })
 
     const done = scan({
         source: in.directory,
         initial: tail,
         collect: in.collect,
-        spelling: spelling == null ? null : spelling.directory
+        spelling: spelling.isNull ? null : spelling.directory
     })
 
-    if (in.collect && spelling != null) {
+    if (in.collect && spelling.isNotNull) {
         const ordered_text: string[] = []
 
         const ordered = loop({
             index: done.text_parts.length,
             items: ordered_text
         }, {
-            while: state => state.index != 0,
+            while: state => state.index.isNotZero,
             next: state => {
                 state.index -= 1
-                state.items = state.items.push(done.text_parts[state.index])[0]
+                state.items = state.items.push(done.text_parts[state.index]).value
             },
             return: state => state.items
         })
@@ -64,12 +64,12 @@ export default function (in: Input): Output {
 
         return {
             ...done,
-            text: bytes.fromText(result),
+            text: result.bytes,
             spelling: result
         }
     }
 
-    if (!in.collect || done.parts.length == 0) {
+    if (!in.collect || done.parts.isEmpty) {
         return {
             ...done,
             text: [],
@@ -83,10 +83,10 @@ export default function (in: Input): Output {
         index: done.parts.length,
         items: forward
     }, {
-        while: state => state.index != 0,
+        while: state => state.index.isNotZero,
         next: state => {
             state.index -= 1
-            state.items = state.items.push(done.parts[state.index])[0]
+            state.items = state.items.push(done.parts[state.index]).value
         },
         return: state => state.items
     })

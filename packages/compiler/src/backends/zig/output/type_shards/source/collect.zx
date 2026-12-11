@@ -48,19 +48,19 @@ export default function (in: Input): Output {
                         row,
                         name: decls.constant_name[slot],
                         exported: decls.constant_exported[slot]
-                    })[0]
+                    }).value
                 } else if (tag == DeclarationsKind.Variable) {
                     state.items = state.items.push({
                         row,
                         name: decls.variable_name[slot],
                         exported: decls.variable_exported[slot]
-                    })[0]
+                    }).value
                 } else if (tag == DeclarationsKind.Function) {
                     state.items = state.items.push({
                         row,
                         name: decls.function_name[slot],
                         exported: decls.function_exported[slot]
-                    })[0]
+                    }).value
                 }
 
                 state.offset += 1
@@ -75,14 +75,14 @@ export default function (in: Input): Output {
             bytes.lessThan(left.name, right.name) => sort_less,
             _ => sort_greater
         }
-    )[0]
+    ).value
 
-    const keys = ordered.map(item => item.name)[0]
+    const keys = ordered.map(item => item.name).value
 
     return {
-        rows: ordered.map(item => item.row)[0],
-        names: keys.map(name => encoding.decodeUtf8(name))[0],
-        exported: ordered.map(item => item.exported)[0],
+        rows: ordered.map(item => item.row).value,
+        names: keys.map(name => encoding.decodeUtf8(name)).value,
+        exported: ordered.map(item => item.exported).value,
         index: pathIndex(keys)
     }
 }

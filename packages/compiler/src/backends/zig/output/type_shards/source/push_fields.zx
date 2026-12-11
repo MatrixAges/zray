@@ -19,11 +19,11 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < end,
         next: state => {
-            state.exprs = state.exprs.push(in.ast.fields.value[state.row])[0]
+            state.exprs = state.exprs.push(in.ast.fields.value[state.row]).value
             const def = in.ast.fields.default_value[state.row]
 
-            if (def != null) {
-                state.exprs = state.exprs.push(def)[0]
+            if (def.isNotNull) {
+                state.exprs = state.exprs.push(def).value
             }
 
             state.row += 1

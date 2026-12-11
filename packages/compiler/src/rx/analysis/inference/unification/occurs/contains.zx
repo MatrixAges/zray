@@ -28,7 +28,7 @@ export default function contains(in: Input): Output {
 
     const reach = result.reach
 
-    if (reach != null) {
+    if (reach.isNotNull) {
         return {
             reach,
             seen_epoch: in.seen_epoch,
@@ -39,7 +39,7 @@ export default function contains(in: Input): Output {
     const visiting = max_nesting_depth + 1
     const stack: Frame[] = []
     const visit_epoch: u64 = in.visit_epoch
-    const wrap = visit_epoch == 0 || visit_epoch >= max_epoch
+    const wrap = visit_epoch.isZero || visit_epoch >= max_epoch
     const epoch: u64 = wrap ? 1 : visit_epoch + 1
     const total = in.graph.kinds.length
 
@@ -64,7 +64,7 @@ export default function contains(in: Input): Output {
         }, {
             while: state => state.items.length < total,
             next: state => {
-                state.items = state.items.push(0)[0]
+                state.items = state.items.push(0).value
             },
             return: state => state.items
         }),
@@ -84,12 +84,12 @@ export default function contains(in: Input): Output {
     }, {
         while: state =>
             state.reach == Reach.Absent &&
-            (state.pending != null || state.used != 0),
+            (state.pending.isNotNull || state.used.isNotZero),
         next: state => {
             const pending = state.pending
             state.completed = null
 
-            if (pending != null) {
+            if (pending.isNotNull) {
                 state.pending = null
 
                 const depth = in.depth + state.used
@@ -119,7 +119,7 @@ export default function contains(in: Input): Output {
                         // Cached absent subtrees can exceed the limit on deeper paths.
                         if (mark == visiting || depth + mark > max_nesting_depth) {
                             state.reach = Reach.Depth
-                        } else if (mark != 0) {
+                        } else if (mark.isNotZero) {
                             state.completed = mark - 1
                         } else {
                             state.seen_epoch[index] = integers.narrow(
@@ -132,7 +132,7 @@ export default function contains(in: Input): Output {
                             }
 
                             if (state.used == state.stack.length) {
-                                state.stack = state.stack.push(frame)[0]
+                                state.stack = state.stack.push(frame).value
                             } else {
                                 state.stack[state.used] = frame
                             }
@@ -167,7 +167,7 @@ export default function contains(in: Input): Output {
 
             const completed = state.completed
 
-            if (completed != null && state.used != 0) {
+            if (completed.isNotNull && state.used.isNotZero) {
                 const top = state.used - 1
                 const height = completed + 1
 

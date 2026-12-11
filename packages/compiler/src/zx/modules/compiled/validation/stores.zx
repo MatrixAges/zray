@@ -39,10 +39,10 @@ export default function (in: Input): Output {
                 state.table += 1
                 state.row = 0
             } else {
-                const key = bytes.fromText(stores.paths[state.row])
+                const key = stores.paths[state.row].bytes
                 const type_id = stores.types[state.row]
 
-                if (state.index.buckets.length == 0) {
+                if (state.index.buckets.isEmpty) {
                     state.index = grow({
                         index: state.index,
                         capacity: initial_capacity
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
                 })
                 const previous = state.index.buckets[slot]
 
-                if (previous != null) {
+                if (previous.isNotNull) {
                     state.compatible = state.index.values[previous] ==
                         type_id
                 } else {
@@ -79,8 +79,8 @@ export default function (in: Input): Output {
                         _ => slot
                     }
 
-                    state.index.keys = state.index.keys.push(key)[0]
-                    state.index.values = state.index.values.push(type_id)[0]
+                    state.index.keys = state.index.keys.push(key).value
+                    state.index.values = state.index.values.push(type_id).value
                     state.index.buckets = state.index.buckets.with(
                         target,
                         integers.narrow(count)

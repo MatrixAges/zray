@@ -10,13 +10,19 @@ export type Input = AssessmentInput
 export type Output = Assessment
 
 export default function (in: Input): Output {
-    const [, analysis, checkpoint, position, first] = in
+    const [
+        ,
+        analysis,
+        checkpoint,
+        position,
+        first
+    ] = in
 
     if (analysis.store) {
         return Assessment.Unchanged
     }
 
-    if (analysis.surfaces == null) {
+    if (analysis.surfaces.isNull) {
         return Assessment.Changed
     }
 

@@ -19,7 +19,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const identity = in.value.identity
-    const name = identity == null ? in.value.specifier : identity
+    const name = identity.isNull ? in.value.specifier : identity
     const base_count = in.base.specifiers.length
     const delta = in.state.delta
     const count = base_count + delta.specifiers.length
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
     })
 
     const existing = match {
-        base != null => base,
+        base.isNotNull => base,
         _ => find({
             modules: delta,
             name,
@@ -39,8 +39,8 @@ export default function (in: Input): Output {
         })
     }
 
-    if (existing != null) {
-        const in_base = base != null
+    if (existing.isNotNull) {
+        const in_base = base.isNotNull
 
         const valid = compatible({
             table: in_base ? in.base : delta,
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
 
         return {
             ...in.state,
-            mapping: in.state.mapping.push(integers.narrow(index))[0],
+            mapping: in.state.mapping.push(integers.narrow(index)).value,
             status: valid ? Status.Ready : Status.ConflictingInterface
         }
     }
@@ -70,14 +70,14 @@ export default function (in: Input): Output {
 
     return {
         delta: {
-            identities: delta.identities.push(value.identity)[0],
-            import_names: delta.import_names.push(value.import_name)[0],
-            specifiers: delta.specifiers.push(value.specifier)[0],
-            type_ids: delta.type_ids.push(value.ids)[0],
-            type_names: delta.type_names.push(value.names)[0],
-            type_namespaces: delta.type_namespaces.push(value.namespace)[0]
+            identities: delta.identities.push(value.identity).value,
+            import_names: delta.import_names.push(value.import_name).value,
+            specifiers: delta.specifiers.push(value.specifier).value,
+            type_ids: delta.type_ids.push(value.ids).value,
+            type_names: delta.type_names.push(value.names).value,
+            type_namespaces: delta.type_namespaces.push(value.namespace).value
         },
-        mapping: in.state.mapping.push(integers.narrow(count))[0],
+        mapping: in.state.mapping.push(integers.narrow(count)).value,
         type_ids: in.state.type_ids,
         status: Status.Ready
     }

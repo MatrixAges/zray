@@ -26,7 +26,7 @@ export default function (in: Input): Output {
         while: state => state.row < outputs.count,
         next: state => {
             const name =
-                (memory.readTextColumn(outputs.names, state.row, false) ?? "")
+                (memory.readTextColumn(outputs.names, state.row, false).orEmpty)
 
             const width: u64 = readU16({
                 ...outputs.widths,
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
             const line =
                 `${reset_indent}${name}${reset_assignment}${width}${zero_literal}`
 
-            state.parts = state.parts.push(line)[0]
+            state.parts = state.parts.push(line).value
             state.row += 1
         },
         return: state => state.parts
@@ -44,27 +44,27 @@ export default function (in: Input): Output {
 
     const with_latched = loop({
         row: 0,
-        parts: with_cleared.push(templateFile("./templates/accept.tpl"))[0]
+        parts: with_cleared.push(templateFile("./templates/accept.tpl")).value
     }, {
         while: state => state.row < outputs.count,
         next: state => {
             const name =
-                (memory.readTextColumn(outputs.names, state.row, false) ?? "")
+                (memory.readTextColumn(outputs.names, state.row, false).orEmpty)
 
             const line =
                 `${capture_indent}${name}${capture_assignment}${name}${statement_end}`
 
-            state.parts = state.parts.push(line)[0]
+            state.parts = state.parts.push(line).value
             state.row += 1
         },
         return: state => state.parts
     })
 
     const final = with_latched
-        .push(templateFile("./templates/end_registers.tpl"))[0]
+        .push(templateFile("./templates/end_registers.tpl")).value
         .push(
             end_file
-        )[0]
+        ).value
 
     return strings.join("", final)
 }

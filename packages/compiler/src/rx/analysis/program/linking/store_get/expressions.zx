@@ -15,10 +15,10 @@ export default function (in: Input): Output {
     const { types, span_start, span_end } = in.symbols
 
     return {
-        kinds: types.map(type_id => ExpressionKind.StoreGet)[0],
+        kinds: types.map(type_id => ExpressionKind.StoreGet).value,
         types,
         lhs: in.slots,
-        rhs: types.map(type_id => zero)[0],
+        rhs: types.map(type_id => zero).value,
         spans: loop({
             row: 0,
             spans
@@ -26,10 +26,10 @@ export default function (in: Input): Output {
             while: state => state.row < types.length,
             next: state => {
                 state.spans = state.spans
-                    .push(span_start[state.row])[0]
+                    .push(span_start[state.row]).value
                     .push(
                         span_end[state.row]
-                    )[0]
+                    ).value
                 state.row += 1
             },
             return: state => state.spans

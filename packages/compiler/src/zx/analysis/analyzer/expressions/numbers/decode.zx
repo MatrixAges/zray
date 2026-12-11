@@ -47,7 +47,7 @@ export default function (in: Input): Output {
         const precision = selected.single ? 24 : 53
 
         const message = match {
-            value.message == "" && !source.floating => exact({
+            value.message.isEmpty && !source.floating => exact({
                 bytes,
                 precision: precision
             }),
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
 
     const value = parseInteger(in.source)
 
-    if (value == null) {
+    if (value.isNull) {
         return {
             target: selected,
             integer: 0,

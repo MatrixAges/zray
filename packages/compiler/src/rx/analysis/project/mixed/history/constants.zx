@@ -23,14 +23,14 @@ export default function (in: Input): Output {
         while: state => state.equal && state.row < left.count,
         next: state => {
             const row = state.row
-            const name = (memory.readTextColumn(left.names, row, false) ?? "")
+            const name = (memory.readTextColumn(left.names, row, false).orEmpty)
             const type_id = readU32({
                 ...left.types,
                 row
             })
 
             state.equal =
-                name == (memory.readTextColumn(right.names, row, false) ?? "") &&
+                name == (memory.readTextColumn(right.names, row, false).orEmpty) &&
                 type_id == readU32({
                     ...right.types,
                     row

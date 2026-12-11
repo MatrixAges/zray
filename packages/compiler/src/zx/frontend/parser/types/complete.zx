@@ -18,7 +18,7 @@ export type Output = State
 export default function (in: Input): Output {
     const state = loop(in, {
         while: current =>
-            current.frames.length != 0 &&
+            current.frames.isNotEmpty &&
             current.frames[current.frames.length - 1].kind ==
             TypeKind.Intersection,
         next: current => {
@@ -34,12 +34,12 @@ export default function (in: Input): Output {
 
             current = {
                 ...result,
-                frames: result.frames.pop()[0]
+                frames: result.frames.pop().value
             }
         }
     })
 
-    if (state.frames.length == 0) {
+    if (state.frames.isEmpty) {
         return {
             tree: state.tree,
             frames: state.frames,
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
         return consume({
             state: {
                 ...state,
-                frames: state.frames.pop()[0]
+                frames: state.frames.pop().value
             },
             phase: Phase.Suffix
         })

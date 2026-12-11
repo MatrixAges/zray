@@ -58,7 +58,7 @@ export default function (in: Input): Output {
                 }),
                 _ => 0
             }
-            const name = (memory.readTextColumn(source.names, row, false) ?? "")
+            const name = (memory.readTextColumn(source.names, row, false).orEmpty)
             const text = match {
                 kind == scalar_string =>
                     (
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
                             ),
                             0,
                             false
-                        ) ?? ""
+                        ).orEmpty
                     ),
                 _ => ""
             }
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
                 value: {
                     type_id: remap({
                         id: match {
-                            override != null => override[row],
+                            override.isNotNull => override[row],
                             _ => readU32({
                                 ...source.types,
                                 row
@@ -98,13 +98,13 @@ export default function (in: Input): Output {
                         own_text && kind == scalar_string => strings.copy(text),
                         _ => text
                     },
-                    boolean: logical && word != 0,
+                    boolean: logical && word.isNotZero,
                     enumeration: match {
                         enumerated => integers.narrow(word),
                         _ => 0
                     }
                 }
-            })[0]
+            }).value
 
             state.row += 1
         },

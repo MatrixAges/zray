@@ -24,17 +24,17 @@ export default function (in: Input): Output {
             const following = next[first]
             const before = state.finding
 
-            if (following != null) {
+            if (following.isNotNull) {
                 if (
-                    before == null || following < before.fragment
+                    before.isNull || following < before.fragment
                 ) {
                     const result = groupCollision({
                         fragments,
                         first
                     })
 
-                    if (result != null) {
-                        if (before == null || result.fragment < before.fragment) {
+                    if (result.isNotNull) {
+                        if (before.isNull || result.fragment < before.fragment) {
                             state.finding = result
                         }
                     }

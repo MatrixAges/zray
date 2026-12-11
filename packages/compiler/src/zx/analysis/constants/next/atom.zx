@@ -34,7 +34,7 @@ export default function (in: Input): Output {
         type_id: expressions.types[index],
         kind: integer ? ExpressionKind.Integer : kind,
         integer: magnitude,
-        negative: magnitude != 0 && kind == ExpressionKind.NegativeInteger,
+        negative: magnitude.isNotZero && kind == ExpressionKind.NegativeInteger,
         floating: match kind {
             ExpressionKind.Float => decodeFloat(words),
             _ => 0

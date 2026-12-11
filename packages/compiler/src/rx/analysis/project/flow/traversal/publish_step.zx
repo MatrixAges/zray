@@ -2,7 +2,14 @@ import { FlowPublish } from "./operation"
 
 import type { FlowKind } from "./operation"
 
-export type Input = [u64, FlowKind, u32?, bool?, FlowPublish?, u32?]
+export type Input = [
+    u64,
+    FlowKind,
+    u32?,
+    bool?,
+    FlowPublish?,
+    u32?
+]
 
 export type Output = {
     index: u64,
@@ -14,14 +21,21 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const [index, kind, first, exhaustive, output, count] = in
+    const [
+        index,
+        kind,
+        first,
+        exhaustive,
+        output,
+        count
+    ] = in
 
     return {
         index,
         kind,
-        first: first ?? 0,
-        count: count ?? 0,
-        exhaustive: exhaustive ?? false,
+        first: first.orZero,
+        count: count.orZero,
+        exhaustive: exhaustive.orFalse,
         output: output ?? FlowPublish.None
     }
 }

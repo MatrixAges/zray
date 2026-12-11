@@ -22,7 +22,7 @@ export type Input = Rows
 export type Output = Values?
 
 export default function (in: Input): Output {
-    if (in.count == 0) {
+    if (in.count.isZero) {
         return null
     }
 
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
                 ...in.types,
                 row
             })
-            const name = (memory.readTextColumn(in.names, row, false) ?? "")
+            const name = (memory.readTextColumn(in.names, row, false).orEmpty)
             const source = in.values
             const tag = memory.readScalarKind(source, row)
             const integer = tag == scalar_integer || tag == scalar_negative_integer
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
                 }),
                 _ => 0
             }
-            const boolean = logical && word != 0
+            const boolean = logical && word.isNotZero
 
             const literal: Literal = {
                 type_id,
@@ -75,7 +75,7 @@ export default function (in: Input): Output {
                                 ),
                                 0,
                                 false
-                            ) ?? ""
+                            ).orEmpty
                         ),
                     _ => ""
                 },
@@ -86,8 +86,8 @@ export default function (in: Input): Output {
                 }
             }
 
-            current.names = current.names.push(name)[0]
-            current.values = current.values.push(literal)[0]
+            current.names = current.names.push(name).value
+            current.values = current.values.push(literal).value
             current.row += 1
         },
         return: current => ({

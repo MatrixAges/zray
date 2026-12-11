@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     const fallback = frame.fallback
 
     const value = match {
-        fallback == null => reference({
+        fallback.isNull => reference({
             state: in.state,
             symbol: frame.state_symbol,
             span
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
         phase: Phase.ScopeNext,
         frames: {
             ...in.frames,
-            switches: in.frames.switches.pop()[0]
+            switches: in.frames.switches.pop().value
         }
     }
 }

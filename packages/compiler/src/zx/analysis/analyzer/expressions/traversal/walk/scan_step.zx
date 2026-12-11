@@ -33,15 +33,15 @@ export default function (in: Input): Output {
         done_args: empty_u64
     }, {
         while: cur =>
-            cur.work_exprs.length != 0 || cur.work_blocks.length != 0,
+            cur.work_exprs.isNotEmpty || cur.work_blocks.isNotEmpty,
         next: cur => {
-            if (cur.work_blocks.length != 0) {
+            if (cur.work_blocks.isNotEmpty) {
                 const popped = cur.work_blocks.pop()
                 const bid = popped[1]
 
                 cur.work_blocks = popped[0]
 
-                if (bid != null) {
+                if (bid.isNotNull) {
                     const scanned = scanStmt({
                         probe: cur.probe,
                         source: in.source,
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
 
                 cur.work_exprs = popped[0]
 
-                if (eid != null) {
+                if (eid.isNotNull) {
                     const node = exprs.nodes[eid]
                     const kind = node.kind
 
@@ -119,7 +119,7 @@ export default function (in: Input): Output {
                                 count: node.count
                             })
 
-                            cur.done_args = cur.done_args.push(call_args[0])[0]
+                            cur.done_args = cur.done_args.push(call_args[0]).value
                         } else if (!is_nested_walk) {
                             const call_args = items({
                                 extra_data: exprs.extra_data,
@@ -128,11 +128,13 @@ export default function (in: Input): Output {
                             })
 
                             cur.work_exprs =
-                                cur.work_exprs.push(node.first)[0]
-                                .concat(call_args)[0]
+                                cur.work_exprs.push(node.first).value
+                                .concat(
+                                    call_args
+                                ).value
                         }
                     } else if (kind == ExprKind.StateBlock) {
-                        cur.work_blocks = cur.work_blocks.push(node.first)[0]
+                        cur.work_blocks = cur.work_blocks.push(node.first).value
                     } else if (kind == ExprKind.Object) {
                         cur.work_exprs = loop({
                             pos: 0,
@@ -142,19 +144,19 @@ export default function (in: Input): Output {
                             next: o => {
                                 const fid: u64 = exprs.extra_data[node.head + o.pos]
 
-                                o.we = o.we.push(exprs.fields[fid].value)[0]
+                                o.we = o.we.push(exprs.fields[fid].value).value
                                 o.pos += 1
                             },
                             return: o => o.we
                         })
                     } else if (kind == ExprKind.Match) {
-                        if (node.first != 0) {
+                        if (node.first.isNotZero) {
                             cur.work_exprs =
-                                cur.work_exprs.push(node.first - 1)[0]
+                                cur.work_exprs.push(node.first - 1).value
                         }
 
                         if (node.flag) {
-                            cur.work_exprs = cur.work_exprs.push(node.second)[0]
+                            cur.work_exprs = cur.work_exprs.push(node.second).value
                         }
 
                         cur.work_exprs = loop({
@@ -167,25 +169,29 @@ export default function (in: Input): Output {
 
                                 m.we =
                                     m.we
-                                    .push(exprs.arms[aid].result)[0]
+                                    .push(exprs.arms[aid].result).value
                                 m.pos += 1
                             },
                             return: m => m.we
                         })
                     } else if (kind == ExprKind.Conditional) {
                         cur.work_exprs = cur.work_exprs
-                            .push(node.first)[0]
-                            .push(node.second)[0]
+                            .push(node.first).value
+                            .push(
+                                node.second
+                            ).value
                             .push(
                                 node.third
-                            )[0]
+                            ).value
                     } else if (binary_like) {
                         cur.work_exprs =
                             cur.work_exprs
-                            .push(node.first)[0]
-                            .push(node.second)[0]
+                            .push(node.first).value
+                            .push(
+                                node.second
+                            ).value
                     } else if (unary_like) {
-                        cur.work_exprs = cur.work_exprs.push(node.first)[0]
+                        cur.work_exprs = cur.work_exprs.push(node.first).value
                     } else if (kind == ExprKind.List || kind == ExprKind.Map) {
                         const cnt =
                             kind == ExprKind.Map ? node.count * 2 : node.count
@@ -195,7 +201,7 @@ export default function (in: Input): Output {
                             count: cnt
                         })
 
-                        cur.work_exprs = cur.work_exprs.concat(children)[0]
+                        cur.work_exprs = cur.work_exprs.concat(children).value
                     }
                 }
             }

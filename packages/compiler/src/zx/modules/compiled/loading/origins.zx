@@ -30,7 +30,7 @@ export default function (in: Input): Output {
             }
             const rebound =
                 match {
-                    current.input.origins.kinds[current.index] == 0 => scope(
+                    current.input.origins.kinds[current.index].isZero => scope(
                         request
                     ),
                     _ => nativeKey({
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
                     })
                 }
 
-            current.owners = current.owners.push(rebound)[0]
+            current.owners = current.owners.push(rebound).value
             current.index += 1
         },
         return: state => state.owners

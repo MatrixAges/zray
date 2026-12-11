@@ -59,7 +59,7 @@ export default function (in: Input): Output {
                 current.program.body.control.case_values[current.first +
                     current.index]
 
-            if (value == null) {
+            if (value.isNull) {
                 current.valid = !current.has_default
                 current.has_default = true
             } else {
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
                                     .first +
                                     previous.index]
 
-                            if (other != null) {
+                            if (other.isNotNull) {
                                 previous.found = same({
                                     expressions:
                                         previous.program.body.expressions,

@@ -15,9 +15,9 @@ export default function (in: Input): Output {
 
     const getters = source.getters
 
-    if (getters != null) {
+    if (getters.isNotNull) {
         return {
-            path: (memory.readTextColumn(getters.paths, index, false) ?? ""),
+            path: (memory.readTextColumn(getters.paths, index, false).orEmpty),
             type_id: readU32({
                 ...getters.types,
                 row: index

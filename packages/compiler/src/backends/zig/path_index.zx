@@ -15,7 +15,7 @@ export default function (in: Input): Output {
     const keys = in
     const count = keys.length
 
-    if (count == 0) {
+    if (count.isZero) {
         return {
             keys,
             values: [],
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
     }, {
         while: current => current.position < count,
         next: current => {
-            current.items = current.items.push(integers.narrow(current.position))[0]
+            current.items = current.items.push(integers.narrow(current.position)).value
             current.position += 1
         },
         return: current => current.items
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
     }, {
         while: current => current.position < capacity,
         next: current => {
-            current.items = current.items.push(absent)[0]
+            current.items = current.items.push(absent).value
             current.position += 1
         },
         return: current => current.items

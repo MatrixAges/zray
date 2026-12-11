@@ -8,7 +8,7 @@ export type Input = Members.Pick("cached", "module")
 export default function (in: Input): Output {
     const { signatures } = in.cached
 
-    const ext: u64 = signatures.externals[0] ?? 0
+    const ext: u64 = signatures.externals[0].orZero
     const parts = signatures.external.members[ext]
 
     return {

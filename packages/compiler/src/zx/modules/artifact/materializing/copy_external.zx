@@ -17,14 +17,14 @@ export default function (in: Input): Output {
     const members = copyNames(in.members)
 
     const errors: Errors = match {
-        in.errors != null => copyNames(in.errors),
+        in.errors.isNotNull => copyNames(in.errors),
         _ => null
     }
 
     const export_name = copyOptionalName(in.export_name)
 
     const parameters: Names? = match {
-        in.parameters != null => copyParameters(in.parameters),
+        in.parameters.isNotNull => copyParameters(in.parameters),
         _ => null
     }
 

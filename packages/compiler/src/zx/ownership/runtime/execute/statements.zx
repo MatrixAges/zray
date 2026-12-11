@@ -28,7 +28,7 @@ export default function (in: Input): Output {
                 - current.active
                 - and current.complete
                 - and !current.failed
-                - and actions.length != 0
+                - and actions.isNotEmpty
             )
 
             return match {
@@ -97,7 +97,7 @@ export default function (in: Input): Output {
                     subject: frame.subject
                 })
 
-                if (scheduled == null) {
+                if (scheduled.isNull) {
                     current.complete = false
                     current.work = {
                         actions: [],
@@ -168,7 +168,7 @@ export default function (in: Input): Output {
                                     frame.index]
                         )
 
-                    if (symbol != null) {
+                    if (symbol.isNotNull) {
                         current.memory = place({
                             types: current.program.types,
                             layout: current.layout.tree,

@@ -41,7 +41,7 @@ export default function (in: Input): Output {
             state.rows = state.rows.push({
                 name,
                 type_id: id
-            })[0]
+            }).value
             state.row += 1
         },
         return: state => state.rows
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
         ports.add_input => base.push({
             name: input_type_name,
             type_id: ports.input_type
-        })[0],
+        }).value,
         _ => base
     }
 
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
         ports.add_output => with_input.push({
             name: output_type_name,
             type_id: ports.output_type
-        })[0],
+        }).value,
         _ => with_input
     }
 }

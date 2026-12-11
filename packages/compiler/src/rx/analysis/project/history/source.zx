@@ -27,50 +27,34 @@ export default function (in: Input): Output {
         next: state => {
             const row = state.row
             const before_path =
-                bytes.fromText(
-                    (
-                        memory.readTextColumn(
-                            earlier.paths,
-                            row,
-                            false
-                        ) ?? ""
-                    )
-                )
+                memory.readTextColumn(
+                    earlier.paths,
+                    row,
+                    false
+                ).orEmpty.bytes
             const after_path =
-                bytes.fromText(
-                    (
-                        memory.readTextColumn(
-                            current.paths,
-                            row,
-                            false
-                        ) ?? ""
-                    )
-                )
+                memory.readTextColumn(
+                    current.paths,
+                    row,
+                    false
+                ).orEmpty.bytes
 
             if (!bytes.equals(before_path, after_path)) {
                 state.same_path = false
                 state.same_text = false
             } else {
                 const before =
-                    bytes.fromText(
-                        (
-                            memory.readTextColumn(
-                                earlier.texts,
-                                row,
-                                false
-                            ) ?? ""
-                        )
-                    )
+                    memory.readTextColumn(
+                        earlier.texts,
+                        row,
+                        false
+                    ).orEmpty.bytes
                 const after =
-                    bytes.fromText(
-                        (
-                            memory.readTextColumn(
-                                current.texts,
-                                row,
-                                false
-                            ) ?? ""
-                        )
-                    )
+                    memory.readTextColumn(
+                        current.texts,
+                        row,
+                        false
+                    ).orEmpty.bytes
 
                 if (bytes.equals(before, after)) {
                     state.row += 1

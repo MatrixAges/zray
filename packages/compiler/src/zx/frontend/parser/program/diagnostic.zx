@@ -12,11 +12,11 @@ export default function (in: Input): Output {
     const expression = in.body.expression
     const lexical = expression.prepared.lexical.lexed.diagnostic
 
-    if (lexical.message != "") {
+    if (lexical.message.isNotEmpty) {
         return lexical
     }
 
-    if (in.prefix.import_diagnostic.message != "") {
+    if (in.prefix.import_diagnostic.message.isNotEmpty) {
         return in.prefix.import_diagnostic
     }
 
@@ -24,26 +24,26 @@ export default function (in: Input): Output {
         return expression.types.control.diagnostic
     }
 
-    if (in.prefix.declaration_diagnostic.message != "") {
+    if (in.prefix.declaration_diagnostic.message.isNotEmpty) {
         return in.prefix.declaration_diagnostic
     }
 
-    if (in.prefix.private_diagnostic.message != "") {
+    if (in.prefix.private_diagnostic.message.isNotEmpty) {
         return in.prefix.private_diagnostic
     }
 
-    if (in.prefix.diagnostic.message != "") {
+    if (in.prefix.diagnostic.message.isNotEmpty) {
         return in.prefix.diagnostic
     }
 
-    if (in.header.diagnostic.message != "") {
+    if (in.header.diagnostic.message.isNotEmpty) {
         return in.header.diagnostic
     }
 
     if (in.header.expression_diagnostic || in.body.control.expression_diagnostic) {
         const lexical_index = expression.control.lexical_diagnostic
 
-        if (lexical_index != 0) {
+        if (lexical_index.isNotZero) {
             return match {
                 lexical_index == 1 => lexical,
                 _ => expression.prepared.lexical.interpolations[lexical_index -
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.body.control.diagnostic.message != "") {
+    if (in.body.control.diagnostic.message.isNotEmpty) {
         return in.body.control.diagnostic
     }
 

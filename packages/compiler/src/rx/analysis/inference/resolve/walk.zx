@@ -20,8 +20,8 @@ export default function (in: Input): Output {
             const graph = state.resolver.graph
             const completed = state.completed
 
-            if (completed != null) {
-                if (state.depth == 0) {
+            if (completed.isNotNull) {
+                if (state.depth.isZero) {
                     state.route = Route.Complete
                 } else {
                     const frame = (state.depth - 1) * frame_width
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
                         if (used < state.values.length) {
                             state.values[used] = completed
                         } else {
-                            state.values = state.values.push(completed)[0]
+                            state.values = state.values.push(completed).value
                         }
 
                         const start = state.frames[frame + 1]
@@ -82,12 +82,12 @@ export default function (in: Input): Output {
                     } else if (kind == Kind.Unknown) {
                         const fallback = graph.fallback[index]
 
-                        if (fallback == null) {
+                        if (fallback.isNull) {
                             state.route = Route.Unconstrained
                         } else {
                             const mask = graph.allowed[index]
                             const allowed: u64? = match {
-                                mask == null => null,
+                                mask.isNull => null,
                                 _ => mask
                             }
                             const scalar: u64 = fallback
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
                                 fallback: integers.narrow(scalar)
                             })
 
-                            if (id == null) {
+                            if (id.isNull) {
                                 state.route = Route.NumericMismatch
                             } else {
                                 state.completed = id
@@ -107,7 +107,7 @@ export default function (in: Input): Output {
                         const unary = kind == Kind.List || kind == Kind.Optional
                         const members = graph.members[index]
 
-                        if (!unary && members.length == 0) {
+                        if (!unary && members.isEmpty) {
                             state.route = kind == Kind.Object ? Route.Object : Route.Tuple
                         } else {
                             const frame = state.depth * frame_width
@@ -117,8 +117,8 @@ export default function (in: Input): Output {
                                 state.frames[frame] = index
                                 state.frames[frame + 1] = start
                             } else {
-                                state.frames = state.frames.push(index)[0]
-                                state.frames = state.frames.push(start)[0]
+                                state.frames = state.frames.push(index).value
+                                state.frames = state.frames.push(start).value
                             }
 
                             state.depth += 1

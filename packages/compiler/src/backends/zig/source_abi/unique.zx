@@ -19,8 +19,8 @@ export default function (in: Input): Output {
             const identity = current.source.identities[current.index]
             const matches = loop({
                 source: current.source,
-                name: bytes.fromText(name),
-                identity: bytes.fromText(identity),
+                name: name.bytes,
+                identity: identity.bytes,
                 selected: current.index,
                 index: 0,
                 repeated: false,
@@ -31,16 +31,12 @@ export default function (in: Input): Output {
                 next: other => {
                     if (
                         bytes.equals(
-                            bytes.fromText(
-                                other.source.names[other.index]
-                            ),
+                            other.source.names[other.index].bytes,
                             other.name
                         )
                     ) {
                         other.conflicting = !bytes.equals(
-                            bytes.fromText(
-                                other.source.identities[other.index]
-                            ),
+                            other.source.identities[other.index].bytes,
                             other.identity
                         )
                         other.repeated = other.repeated || other.index < other.selected
@@ -54,7 +50,7 @@ export default function (in: Input): Output {
                 current.aliases = current.aliases.push({
                     name,
                     identity
-                })[0]
+                }).value
             }
 
             current.index += 1

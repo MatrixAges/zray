@@ -25,7 +25,7 @@ export default function (in: Input): Output {
                 - current.active
                 - and current.complete
                 - and !current.failed
-                - and actions.length != 0
+                - and actions.isNotEmpty
             )
 
             return match {
@@ -106,9 +106,9 @@ export default function (in: Input): Output {
                 const previous = current.memory.memo[expression]
 
                 current.memory.memo_history =
-                    current.memory.memo_history.push(expression)[0]
+                    current.memory.memo_history.push(expression).value
                 current.memory.memo_history =
-                    current.memory.memo_history.push(previous)[0]
+                    current.memory.memo_history.push(previous).value
                 current.memory.memo[expression] = position + 1
                 current.work = push({
                     work: current.work,

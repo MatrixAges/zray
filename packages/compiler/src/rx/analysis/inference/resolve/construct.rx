@@ -19,7 +19,7 @@
         }}
     />
 
-    <If on={$ctx.construct_type.diagnostic.message != ""}>
+    <If on={$ctx.construct_type.diagnostic.message.isNotEmpty}>
         <Return
             value={{
                 kind: Resolve.StepKind.RejectType,
@@ -40,7 +40,7 @@
         ]}
     />
 
-    <If on={$ctx.construct_type.row != null}>
+    <If on={$ctx.construct_type.row.isNotNull}>
         <Call
             fn="@/zx/analysis/semantic/merging/empty_origins"
             in={{}}

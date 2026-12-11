@@ -24,7 +24,7 @@
         }}
     />
 
-    <If on={$ctx.fields.diagnostic.message != ""}>
+    <If on={$ctx.fields.diagnostic.message.isNotEmpty}>
         <Return
             value={{
                 diagnostic: $ctx.fields.diagnostic,
@@ -33,7 +33,7 @@
         />
     </If>
 
-    <If on={$ctx.fields.delta.kinds.length == 0}>
+    <If on={$ctx.fields.delta.kinds.isEmpty}>
         <Return
             value={{
                 ids: $ctx.fields.ids

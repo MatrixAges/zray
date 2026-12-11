@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         span: in.fallback_span
     })
 
-    if (in.collision_spans.length == 0) {
+    if (in.collision_spans.isEmpty) {
         return synced
     }
 
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.idx < in.collision_spans.length,
         next: s => {
-            s.items = s.items.push(in.collision_spans[s.idx])[0]
+            s.items = s.items.push(in.collision_spans[s.idx]).value
             s.idx += 1
         },
         return: s => s.items

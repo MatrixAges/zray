@@ -4,14 +4,26 @@ import { FrameKind } from "../model"
 import type { Span } from "../../graph/span_model"
 import type { Frame } from "../model"
 
-export type Input = [Frame[], u32?, bool, bool, Span]
+export type Input = [
+    Frame[],
+    u32?,
+    bool,
+    bool,
+    Span
+]
 
 export type Output = Frame[]
 
 export default function (in: Input): Output {
-    const [stack, expected, refined, require_pending, span] = in
+    const [
+        stack,
+        expected,
+        refined,
+        require_pending,
+        span
+    ] = in
 
-    const empty = !refined && !require_pending && expected == null
+    const empty = !refined && !require_pending && expected.isNull
 
     if (empty) {
         return stack
@@ -23,5 +35,5 @@ export default function (in: Input): Output {
         flag: refined,
         flag2: require_pending,
         span
-    })[0]
+    }).value
 }

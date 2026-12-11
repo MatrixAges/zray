@@ -64,7 +64,7 @@ export default function (in: Input): Output {
         events,
         capacity
     }, {
-        while: state => state.next != 0,
+        while: state => state.next.isNotZero,
         next: state => {
             const slot = state.next - 1
             const node = nodes[slot]
@@ -80,11 +80,11 @@ export default function (in: Input): Output {
                     node
                 })) {
                     state.facts[slot] = 1
-                    state.events = state.events.push(check_task_event + slot)[0]
+                    state.events = state.events.push(check_task_event + slot).value
                 }
             }
 
-            if (!state.finishing && head != 0) {
+            if (!state.finishing && head.isNotZero) {
                 state.next = head
             } else {
                 const parent = parents[slot]
@@ -98,7 +98,7 @@ export default function (in: Input): Output {
                 }
 
                 const parallel = tag == Tag.Task && parent_tag == Tag.Parallel
-                const has_output = tag == Tag.Task && state.facts[slot] != 0
+                const has_output = tag == Tag.Task && state.facts[slot].isNotZero
 
                 if (parallel) {
                     state.parallel_tasks += 1
@@ -116,7 +116,7 @@ export default function (in: Input): Output {
                     declaration
                 )
 
-                if (parent == 1 && marks == 0) {
+                if (parent == 1 && marks.isZero) {
                     state.module_steps += 1
                 }
 
@@ -149,10 +149,10 @@ export default function (in: Input): Output {
 
                 const loop_body = tag == Tag.Call && parent_tag == Tag.Loop
 
-                if (parent != 0 && !loop_body) {
+                if (parent.isNotZero && !loop_body) {
                     const selection = tag == Tag.If || tag == Tag.Switch
                     const last_child = match {
-                        selection && head != 0 => head - 1,
+                        selection && head.isNotZero => head - 1,
                         _ => 0
                     }
 
@@ -163,8 +163,8 @@ export default function (in: Input): Output {
                         parallel_rank: parallel ? state.parallel_tasks : null
                     })
 
-                    if (event != null) {
-                        state.events = state.events.push(event)[0]
+                    if (event.isNotNull) {
+                        state.events = state.events.push(event).value
                     }
                 }
 
@@ -177,7 +177,7 @@ export default function (in: Input): Output {
                 })
 
                 const previous = siblings[slot]
-                state.finishing = previous == 0
+                state.finishing = previous.isZero
                 state.next = state.finishing ? parent : previous
             }
         },

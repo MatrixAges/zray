@@ -22,17 +22,17 @@ export default function (in: Input): Output {
     const { source, owner } = in
 
     const name = strings.copy(source.name)
-    const parts = copyNames(owner.namespace).push(name)[0]
+    const parts = copyNames(owner.namespace).push(name).value
 
     const { errors, parameters } = source.details
 
     const owned_errors: Errors = match {
-        errors != null => copyNames(errors),
+        errors.isNotNull => copyNames(errors),
         _ => null
     }
 
     const owned_parameters: Names? = match {
-        parameters != null => copyParameters(parameters),
+        parameters.isNotNull => copyParameters(parameters),
         _ => null
     }
 

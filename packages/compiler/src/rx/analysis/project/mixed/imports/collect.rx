@@ -5,7 +5,7 @@
 
     <Call module="@/zx/modules/binding/bind" in={$in.symbols} />
 
-    <If on={$ctx.bind.message != ""}>
+    <If on={$ctx.bind.message.isNotEmpty}>
         <Return
             value={{
                 functions: $in.functions,
@@ -15,7 +15,7 @@
         />
     </If>
 
-    <If on={$ctx.bind.function_names.length != 0}>
+    <If on={$ctx.bind.function_names.isNotEmpty}>
         <If on={$in.rows.exported}>
             <Call
                 fn="publish"

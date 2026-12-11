@@ -32,7 +32,7 @@ export default function (in: Input): Output {
 
     const vm1: Vm = {
         ...vm,
-        evals: vm.evals.pop()[0]
+        evals: vm.evals.pop().value
     }
 
     if (kind == ExpressionKind.Some) {
@@ -55,11 +55,11 @@ export default function (in: Input): Output {
                 ...vm1.state,
                 pool: agg.pool
             },
-            stack: vm1.stack.pop()[0],
+            stack: vm1.stack.pop().value,
             evals: vm1.evals.push({
                 value: agg.id,
                 safe: got.safe
-            })[0]
+            }).value
         }
     }
 
@@ -72,14 +72,14 @@ export default function (in: Input): Output {
 
         return {
             ...vm1,
-            stack: vm1.stack.pop()[0],
+            stack: vm1.stack.pop().value,
             evals: vm1.evals.push({
                 value: f1,
                 safe: conjoin({
                     left: got.safe,
                     right: is_some
                 })
-            })[0]
+            }).value
         }
     }
 
@@ -90,11 +90,11 @@ export default function (in: Input): Output {
 
         return {
             ...vm1,
-            stack: vm1.stack.pop()[0],
+            stack: vm1.stack.pop().value,
             evals: vm1.evals.push({
                 value: child,
                 safe: got.safe
-            })[0]
+            }).value
         }
     }
 
@@ -111,8 +111,8 @@ export default function (in: Input): Output {
         return {
             ...vm1,
             state: res.state,
-            stack: vm1.stack.pop()[0],
-            evals: vm1.evals.push(res.eval)[0]
+            stack: vm1.stack.pop().value,
+            evals: vm1.evals.push(res.eval).value
         }
     }
 
@@ -135,7 +135,7 @@ export default function (in: Input): Output {
                         expr_id: exprs.extra[base + 1],
                         depth: f.depth + 1,
                         call_depth: f.call_depth
-                    }))[0]
+                    })).value
             }
         }
 
@@ -155,8 +155,8 @@ export default function (in: Input): Output {
         return {
             ...vm1,
             state: res.state,
-            stack: vm1.stack.pop()[0],
-            evals: vm1.evals.push(res.eval)[0]
+            stack: vm1.stack.pop().value,
+            evals: vm1.evals.push(res.eval).value
         }
     }
 

@@ -41,11 +41,11 @@ export default function (in: Input): Output {
                 ...outputs.widths,
                 row: s.row
             })
-            const name = (memory.readTextColumn(outputs.names, s.row, false) ?? "")
+            const name = (memory.readTextColumn(outputs.names, s.row, false).orEmpty)
             const line =
                 `wire [${w - 1}:0] core_${name};\nreg [${w - 1}:0] skid_${name};\n`
 
-            s.parts = s.parts.push(line)[0]
+            s.parts = s.parts.push(line).value
             s.row += 1
         },
         return: s => s.parts
@@ -53,13 +53,13 @@ export default function (in: Input): Output {
 
     const with_inst = loop({
         row: 0,
-        parts: wires.push(`\n${core_name} core(\n`)[0]
+        parts: wires.push(`\n${core_name} core(\n`).value
     }, {
         while: s => s.row < inputs.count,
         next: s => {
-            const name = (memory.readTextColumn(inputs.names, s.row, false) ?? "")
+            const name = (memory.readTextColumn(inputs.names, s.row, false).orEmpty)
 
-            s.parts = s.parts.push(`    .${name}(${name}),\n`)[0]
+            s.parts = s.parts.push(`    .${name}(${name}),\n`).value
             s.row += 1
         },
         return: s => s.parts
@@ -71,9 +71,9 @@ export default function (in: Input): Output {
     }, {
         while: s => s.row < outputs.count,
         next: s => {
-            const name = (memory.readTextColumn(outputs.names, s.row, false) ?? "")
+            const name = (memory.readTextColumn(outputs.names, s.row, false).orEmpty)
 
-            s.parts = s.parts.push(`    .${name}(core_${name}),\n`)[0]
+            s.parts = s.parts.push(`    .${name}(core_${name}),\n`).value
             s.row += 1
         },
         return: s => s.parts
@@ -94,7 +94,7 @@ export default function (in: Input): Output {
 
     const with_reset = loop({
         row: 0,
-        parts: with_outs.push(reset_head)[0]
+        parts: with_outs.push(reset_head).value
     }, {
         while: s => s.row < outputs.count,
         next: s => {
@@ -102,10 +102,10 @@ export default function (in: Input): Output {
                 ...outputs.widths,
                 row: s.row
             })
-            const name = (memory.readTextColumn(outputs.names, s.row, false) ?? "")
+            const name = (memory.readTextColumn(outputs.names, s.row, false).orEmpty)
             const line = `        ${name} <= ${w}'d0;\n        skid_${name} <= ${w}'d0;\n`
 
-            s.parts = s.parts.push(line)[0]
+            s.parts = s.parts.push(line).value
             s.row += 1
         },
         return: s => s.parts
@@ -123,13 +123,13 @@ export default function (in: Input): Output {
 
     const with_drain = loop({
         row: 0,
-        parts: with_reset.push(drain_head)[0]
+        parts: with_reset.push(drain_head).value
     }, {
         while: s => s.row < outputs.count,
         next: s => {
-            const name = (memory.readTextColumn(outputs.names, s.row, false) ?? "")
+            const name = (memory.readTextColumn(outputs.names, s.row, false).orEmpty)
 
-            s.parts = s.parts.push(`                ${name} <= skid_${name};\n`)[0]
+            s.parts = s.parts.push(`                ${name} <= skid_${name};\n`).value
             s.row += 1
         },
         return: s => s.parts
@@ -145,14 +145,14 @@ export default function (in: Input): Output {
 
     const with_pass = loop({
         row: 0,
-        parts: with_drain.push(pass_head)[0]
+        parts: with_drain.push(pass_head).value
     }, {
         while: s => s.row < outputs.count,
         next: s => {
-            const name = (memory.readTextColumn(outputs.names, s.row, false) ?? "")
+            const name = (memory.readTextColumn(outputs.names, s.row, false).orEmpty)
 
             s.parts =
-                s.parts.push(`                    ${name} <= core_${name};\n`)[0]
+                s.parts.push(`                    ${name} <= core_${name};\n`).value
             s.row += 1
         },
         return: s => s.parts
@@ -170,14 +170,14 @@ export default function (in: Input): Output {
 
     const with_cap = loop({
         row: 0,
-        parts: with_pass.push(cap_head)[0]
+        parts: with_pass.push(cap_head).value
     }, {
         while: s => s.row < outputs.count,
         next: s => {
-            const name = (memory.readTextColumn(outputs.names, s.row, false) ?? "")
+            const name = (memory.readTextColumn(outputs.names, s.row, false).orEmpty)
 
             s.parts =
-                s.parts.push(`                skid_${name} <= core_${name};\n`)[0]
+                s.parts.push(`                skid_${name} <= core_${name};\n`).value
             s.row += 1
         },
         return: s => s.parts
@@ -193,5 +193,5 @@ export default function (in: Input): Output {
         end_file
     ])
 
-    return strings.join("", with_cap.push(tail)[0])
+    return strings.join("", with_cap.push(tail).value)
 }

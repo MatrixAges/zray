@@ -13,11 +13,11 @@ export default function (in: Input): Output {
         index
     })
 
-    const new_path = (memory.readTextColumn(current.paths, row, false) ?? "")
+    const new_path = (memory.readTextColumn(current.paths, row, false).orEmpty)
 
     return old_path == new_path && readIndirectText({
         column: prior.texts,
         index
     })
-    == (memory.readTextColumn(current.texts, row, false) ?? "")
+    == (memory.readTextColumn(current.texts, row, false).orEmpty)
 }

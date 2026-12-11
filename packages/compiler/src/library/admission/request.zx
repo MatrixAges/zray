@@ -13,7 +13,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        name: (memory.readTextColumn(in.names, in.row, false) ?? ""),
+        name: (memory.readTextColumn(in.names, in.row, false).orEmpty),
         row: integers.narrow(in.row),
         analyzed: in.analyzed[in.row]
     }

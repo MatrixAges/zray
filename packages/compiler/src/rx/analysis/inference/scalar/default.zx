@@ -21,7 +21,7 @@ export type Output = u32?
 export default function (in: Input): Output {
     const allowed = in.allowed
 
-    if (allowed == null) {
+    if (allowed.isNull) {
         return in.fallback
     }
 
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
         index: 0,
         selected: missing
     }, {
-        while: state => state.selected == null && state.index < preferred.length,
+        while: state => state.selected.isNull && state.index < preferred.length,
         next: state => {
             const scalar = preferred[state.index]
 

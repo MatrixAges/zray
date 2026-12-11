@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     const { names } = in
 
     const initial_keys = match {
-        in.first == 0 => collectKeys({
+        in.first.isZero => collectKeys({
             keys: in.keys,
             additions: in.initial
         }),
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
         next: state => {
             const name = names[state.row]
 
-            if (name == null) {
+            if (name.isNull) {
                 state.stopped = true
             } else {
                 state.keys = collectKeys({

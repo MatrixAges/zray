@@ -78,7 +78,7 @@ export default function (in: Input): Output {
             rem: zero_val,
             bit: w
         }, {
-            while: s => s.bit > 0,
+            while: s => s.bit.isPositive,
             next: s => {
                 s.bit -= 1
                 const c0 = integers.shiftRight(s.rem.l0, 63)
@@ -91,7 +91,7 @@ export default function (in: Input): Output {
                     _ => ua.l3
                 }
                 const bit_set =
-                    integers.andBits(limb, integers.bitMask(s.bit % 64)) != 0
+                    integers.andBits(limb, integers.bitMask(s.bit % 64)).isNotZero
                 const next_l0 = integers.orBits(
                     integers.shiftLeft(
                         integers.andBits(

@@ -41,7 +41,7 @@ export default function (in: Input): Output {
                     name: entry.name
                 })
 
-                state.children = state.children.push(relative)[0]
+                state.children = state.children.push(relative).value
             } else if (entry.kind == EntryKind.File) {
                 const route = file({
                     base: prefix,
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
                     prefix_length: prefix.length
                 })
 
-                if (route != null) {
+                if (route.isNotNull) {
                     const complete: Entry = {
                         ...entry
                     }
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
                         mtime_ns: orderedTime(complete.mtime_ns),
                         ctime_ns: orderedTime(complete.ctime_ns),
                         retain: route.retain
-                    })[0]
+                    }).value
                 }
             }
 
@@ -73,8 +73,8 @@ export default function (in: Input): Output {
     })
 
     const files = match {
-        found.files.length == 0 => level.files,
-        _ => level.files.push(found.files)[0]
+        found.files.isEmpty => level.files,
+        _ => level.files.push(found.files).value
     }
 
     return {

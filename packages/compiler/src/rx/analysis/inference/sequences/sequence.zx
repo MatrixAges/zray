@@ -13,6 +13,6 @@ export default function (in: Input): Output {
         Kind.Sequence => SequenceRoute.Wait,
         Kind.List => SequenceRoute.List,
         Kind.Tuple => same_length ? SequenceRoute.Tuple : SequenceRoute.Length,
-        _ => in.count == 0 ? SequenceRoute.Wait : SequenceRoute.Invalid
+        _ => in.count.isZero ? SequenceRoute.Wait : SequenceRoute.Invalid
     }
 }

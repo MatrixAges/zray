@@ -30,13 +30,13 @@ export default function (in: Input): Output {
         next: state => {
             const row = state.row
             const specifier =
-                (memory.readTextColumn(fields.specifiers, row, false) ?? "")
-            const entry = (memory.readTextColumn(fields.entries, row, false) ?? "")
+                (memory.readTextColumn(fields.specifiers, row, false).orEmpty)
+            const entry = (memory.readTextColumn(fields.entries, row, false).orEmpty)
 
             state.items = state.items.push({
                 specifier,
                 entry
-            })[0]
+            }).value
 
             state.row += 1
         },

@@ -16,8 +16,9 @@ export default function (in: Input): Output {
     const expression = step(in.expression)
 
     const failed =
-        expression.control.diagnostic.message != "" ||
-        expression.control.lexical_diagnostic != 0 || expression.control.type_diagnostic
+        expression.control.diagnostic.message.isNotEmpty ||
+        expression.control.lexical_diagnostic.isNotZero ||
+        expression.control.type_diagnostic
 
     const phase = match {
         expression.control.phase == Phase.Done => in.control.resume,

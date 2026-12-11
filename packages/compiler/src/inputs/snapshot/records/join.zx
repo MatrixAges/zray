@@ -7,11 +7,11 @@ export type Output = u8[]?
 export default function (in: Input): Output {
     const [header, rows] = in
 
-    if (rows == null) {
+    if (rows.isNull) {
         return null
     }
 
-    return bytes.join(bytes.fromText(""), [
+    return bytes.join("".bytes, [
         header,
         rows
     ])

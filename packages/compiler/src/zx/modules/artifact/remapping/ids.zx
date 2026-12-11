@@ -16,23 +16,23 @@ export default function (in: Input): Output {
     const { values, mapping } = in
 
     return match mapping.kind {
-        Kind.Dense => values.map(id => mapping.dense[id])[0],
+        Kind.Dense => values.map(id => mapping.dense[id]).value,
         Kind.Sparse => values.map(
             id => {
                 const target = mapping.sparse[id]
-                const value: u64 = target == null ? first_invalid_id : target
+                const value: u64 = target.isNull ? first_invalid_id : target
 
                 return integers.narrow(value)
             }
-        )[0],
+        ).value,
         Kind.Planned => values.map(
             id => {
                 const target = mapping.planned[id]
-                const value = target == 0 ? first_invalid_id : target - 1
+                const value = target.isZero ? first_invalid_id : target - 1
 
                 return integers.narrow(value)
             }
-        )[0],
+        ).value,
         _ => values.map(
             id => {
                 const offset: u64 = id
@@ -44,6 +44,6 @@ export default function (in: Input): Output {
 
                 return integers.narrow(value)
             }
-        )[0]
+        ).value
     }
 }

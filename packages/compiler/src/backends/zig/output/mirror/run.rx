@@ -3,7 +3,7 @@
 
     <Args in={Mirror.Input} out={Mirror.Plan} />
 
-    <If on={$in.scanned_files != null}>
+    <If on={$in.scanned_files.isNotNull}>
         <Call fn="paths" in={$in.sections} />
 
         <Call
@@ -57,7 +57,7 @@
         fn="prune"
         in={{
             aligned: $ctx.plan.aligned,
-            present: $ctx.recorded != null
+            present: $ctx.recorded.isNotNull
         }}
     />
 

@@ -62,7 +62,7 @@ export default function (in: Input): Output {
     }
 
     const tokens = match {
-        state.control.stream == 0 => state.prepared.lexical.lexed.tokens,
+        state.control.stream.isZero => state.prepared.lexical.lexed.tokens,
         _ =>
             state.prepared.lexical.interpolations[state.control.stream -
                 1].lexed.tokens
@@ -92,11 +92,11 @@ export default function (in: Input): Output {
             first: state.control.result,
             count: in.frame.count + 1,
             connector: joining
-        })[0],
+        }).value,
         control: {
             ...state.control,
             index,
-            root_index: state.control.stream == 0 ? index : state.control.root_index,
+            root_index: state.control.stream.isZero ? index : state.control.root_index,
             last_end: relation.span.end,
             boundary: boundary({
                 tokens,

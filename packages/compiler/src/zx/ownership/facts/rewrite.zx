@@ -78,7 +78,7 @@ export default function (in: Input): Output {
         },
         value: fact_copy
     }, {
-        while: current => current.left.length != 0,
+        while: current => current.left.isNotEmpty,
         next: current => {
             const top = current.left.length - 1
             const left = current.left[top]
@@ -115,17 +115,17 @@ export default function (in: Input): Output {
                     })
                 }
 
-                current.left = current.left.pop()[0]
-                current.right = current.right.pop()[0]
-                current.indices = current.indices.pop()[0]
-                current.first = current.first.pop()[0]
+                current.left = current.left.pop().value
+                current.right = current.right.pop().value
+                current.indices = current.indices.pop().value
+                current.first = current.first.pop().value
                 current.children = rewind({
                     values: current.children,
                     count: first
                 })
 
-                if (current.left.length != 0) {
-                    current.children = current.children.push(current.value)[0]
+                if (current.left.isNotEmpty) {
+                    current.children = current.children.push(current.value).value
                 }
             } else {
                 const node =
@@ -162,10 +162,10 @@ export default function (in: Input): Output {
                     }
 
                     current.indices[top] = index + 1
-                    current.left = current.left.push(child_left)[0]
-                    current.right = current.right.push(child_right)[0]
-                    current.indices = current.indices.push(0)[0]
-                    current.first = current.first.push(current.children.length)[0]
+                    current.left = current.left.push(child_left).value
+                    current.right = current.right.push(child_right).value
+                    current.indices = current.indices.push(0).value
+                    current.first = current.first.push(current.children.length).value
                 } else {
                     const left_shell = match {
                         left < first_product_fact => summary({

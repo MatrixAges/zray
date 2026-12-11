@@ -48,7 +48,7 @@ export default function (in: Input): Output {
                     cursor.rows = cursor.rows.push({
                         document: batch[cursor.row],
                         position: cursor.rows.length
-                    })[0]
+                    }).value
                     cursor.row += 1
                 },
                 return: cursor => cursor.rows
@@ -70,12 +70,12 @@ export default function (in: Input): Output {
                     left.position > right.position => sort_greater,
                     _ => sort_equal
                 },
-                bytes.lessThan(bytes.fromText(first), bytes.fromText(second)) =>
+                bytes.lessThan(first.bytes, second.bytes) =>
                     sort_less,
                 _ => sort_greater
             }
         }
-    )[0]
+    ).value
 
     const empty: Document[] = []
 
@@ -91,11 +91,11 @@ export default function (in: Input): Output {
             const selected = kind(document.path)
 
             if (selected == Kind.ZX) {
-                state.sources = state.sources.push(document)[0]
+                state.sources = state.sources.push(document).value
             } else if (selected == Kind.RX) {
-                state.modules = state.modules.push(document)[0]
+                state.modules = state.modules.push(document).value
             } else {
-                state.templates = state.templates.push(document)[0]
+                state.templates = state.templates.push(document).value
             }
 
             state.row += 1

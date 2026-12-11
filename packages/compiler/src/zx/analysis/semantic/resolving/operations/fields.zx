@@ -33,8 +33,8 @@ export default function (in: Input): Output {
         while: state => state.index < state.end,
         next: state => {
             state.names =
-                state.names.push(strings.copy(table.field_names[state.index]))[0]
-            state.types = state.types.push(table.field_types[state.index])[0]
+                state.names.push(strings.copy(table.field_names[state.index])).value
+            state.types = state.types.push(table.field_types[state.index]).value
             state.index += 1
         },
         return: state => ({

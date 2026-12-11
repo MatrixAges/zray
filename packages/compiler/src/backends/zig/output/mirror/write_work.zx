@@ -44,12 +44,12 @@ export default function (in: Input): Output {
             if (parent != current_directory) {
                 state.seen = claim({
                     index: state.seen,
-                    key: bytes.fromText(parent),
+                    key: parent.bytes,
                     value: 0
                 }).index
             }
 
-            state.files = state.files.push(file)[0]
+            state.files = state.files.push(file).value
             state.row += 1
         }
     })

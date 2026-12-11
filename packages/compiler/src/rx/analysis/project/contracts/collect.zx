@@ -50,7 +50,7 @@ export default function (in: Input): Output {
 
                     const declaration = found.declaration
 
-                    if (declaration != null) {
+                    if (declaration.isNotNull) {
                         const location = memory.borrowU8Range(
                             declaration.node,
                             layout.node_location,
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
 
                         const attributes: u8[][] = [
                             declaration.first,
-                            declaration.second ?? []
+                            declaration.second.orEmpty
                         ]
 
                         scan.ports = loop({
@@ -73,15 +73,15 @@ export default function (in: Input): Output {
                                     attribute,
                                     layout.attribute_value,
                                     false
-                                ) ?? ""
+                                ).orEmpty
 
-                                pair.ports.owners = pair.ports.owners.push(owner)[0]
+                                pair.ports.owners = pair.ports.owners.push(owner).value
                                 pair.ports.expressions =
-                                    pair.ports.expressions.push(expression)[0]
+                                    pair.ports.expressions.push(expression).value
                                 pair.ports.origins = pair.ports.origins.push({
                                     attribute,
                                     location
-                                })[0]
+                                }).value
                                 pair.index += 1
                             },
                             return: pair => pair.ports

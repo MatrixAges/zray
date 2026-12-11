@@ -16,7 +16,7 @@ export type Output = bool
 export default function (in: Input): Output {
     const not_length = in.count != in.required.paths.length
 
-    const valid_count = in.count != 0 && !in.orchestration
+    const valid_count = in.count.isNotZero && !in.orchestration
 
     const condition = match {
         !validate(in.available) => true,

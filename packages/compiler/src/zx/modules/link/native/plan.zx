@@ -44,7 +44,7 @@ export default function (in: Input): Output {
         ids,
         failure
     }, {
-        while: state => state.failure == null && state.row < count,
+        while: state => state.failure.isNull && state.row < count,
         next: state => {
             const row = state.row
             const value = binding({
@@ -75,10 +75,10 @@ export default function (in: Input): Output {
             ) {
                 const id: u32? = integers.narrow(decision.row)
 
-                state.ids = state.ids.push(id)[0]
+                state.ids = state.ids.push(id).value
 
                 if (decision.status == Status.Insert) {
-                    state.additions = state.additions.push(row)[0]
+                    state.additions = state.additions.push(row).value
                 }
             } else {
                 state.failure = decision.status

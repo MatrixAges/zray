@@ -12,7 +12,7 @@ export type Output = Binding[]
 export default function (in: Input): Output {
     const { source, mapping, rows } = in
 
-    const count = rows == null ? source.specifiers.length : rows.length
+    const count = rows.isNull ? source.specifiers.length : rows.length
     const empty: Binding[] = []
 
     return loop({
@@ -21,7 +21,7 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < count,
         next: current => {
-            const row = rows == null ? current.index : rows[current.index]
+            const row = rows.isNull ? current.index : rows[current.index]
 
             const selected = binding({
                 source,
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
                     values: selected.ids,
                     mapping
                 })
-            })[0]
+            }).value
             current.index += 1
         },
         return: state => state.published

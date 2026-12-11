@@ -18,15 +18,15 @@ export default function (in: Input): Output {
         ...state,
         row: state.row + 1,
         running: state.row + 1 < state.source.signatures.files.length,
-        ids: state.ids.push(slot(in.id))[0]
+        ids: state.ids.push(slot(in.id)).value
     }
 
-    if (inserted == null) {
+    if (inserted.isNull) {
         return next
     }
 
     return {
         ...next,
-        rows: state.rows.push(inserted)[0]
+        rows: state.rows.push(inserted).value
     }
 }

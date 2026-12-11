@@ -43,16 +43,16 @@ export default function (in: Input): Output {
         finding: none,
         done: false
     }, {
-        while: state => !state.done && state.finding == null,
+        while: state => !state.done && state.finding.isNull,
         next: state => {
             const node = state.current
 
-            if (node.rows.length == 0 && node.head == 0) {
-                if (state.parents.length == 0) {
+            if (node.rows.isEmpty && node.head.isZero) {
+                if (state.parents.isEmpty) {
                     state.done = true
                 } else {
                     state.current = state.parents[state.parents.length - 1]
-                    state.parents = state.parents.pop()[0]
+                    state.parents = state.parents.pop().value
                 }
             } else {
                 const visit = {
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
 
                 const tag = name(visit)
                 const nested = children(visit)
-                const has_children = nested.rows.length != 0 || nested.head != 0
+                const has_children = nested.rows.isNotEmpty || nested.head.isNotZero
 
                 state.current = next(visit)
 
@@ -88,7 +88,7 @@ export default function (in: Input): Output {
                         has_children
                     })
 
-                    if (attr_issue != null) {
+                    if (attr_issue.isNotNull) {
                         state.finding = {
                             ...node,
                             index: attr_issue.index,
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
                     }
                 }
 
-                if (state.finding == null && has_children) {
+                if (state.finding.isNull && has_children) {
                     if (tag == if_tag) {
                         const total = childCount({
                             tree,
@@ -112,7 +112,7 @@ export default function (in: Input): Output {
                             count: total
                         })
 
-                        if (issue != null) {
+                        if (issue.isNotNull) {
                             const bad = childAt({
                                 tree,
                                 first: nested,
@@ -139,7 +139,7 @@ export default function (in: Input): Output {
                                 count: total
                             })
 
-                            if (issue != null) {
+                            if (issue.isNotNull) {
                                 const bad = childAt({
                                     tree,
                                     first: nested,
@@ -156,11 +156,11 @@ export default function (in: Input): Output {
                         }
                     }
 
-                    if (state.finding == null) {
+                    if (state.finding.isNull) {
                         if (
-                            state.current.rows.length != 0 || state.current.head != 0
+                            state.current.rows.isNotEmpty || state.current.head.isNotZero
                         ) {
-                            state.parents = state.parents.push(state.current)[0]
+                            state.parents = state.parents.push(state.current).value
                         }
 
                         state.current = nested
@@ -171,13 +171,13 @@ export default function (in: Input): Output {
         return: state => state.finding
     })
 
-    if (walked != null || in.count < 2) {
+    if (walked.isNotNull || in.count < 2) {
         return walked
     }
 
     const module_issue = checkModule(in)
 
-    if (module_issue == null) {
+    if (module_issue.isNull) {
         return null
     }
 

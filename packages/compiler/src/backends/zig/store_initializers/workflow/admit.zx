@@ -25,7 +25,7 @@ export default function (in: Input): Output {
 
     const claimed = claim({
         index: cursor.index,
-        key: bytes.fromText(candidate.identity),
+        key: candidate.identity.bytes,
         value: candidate.type_id
     })
 
@@ -33,6 +33,6 @@ export default function (in: Input): Output {
         ...cursor,
         row: cursor.row + 1,
         index: claimed.index,
-        status: claimed.previous == null ? Status.Ready : Status.DuplicateInitializer
+        status: claimed.previous.isNull ? Status.Ready : Status.DuplicateInitializer
     }
 }

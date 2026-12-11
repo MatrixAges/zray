@@ -38,7 +38,7 @@ export default function (in: Input): Output {
                 end: taken.state.control.token.span.end
             },
             condition: true
-        })[0]
+        }).value
 
         return consume({
             state: {
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
     if (taken.state.control.phase == Phase.ObjectColon) {
         if (taken.state.control.token.symbol == Symbol.Colon) {
             const phase = taken.frame.callback ? Phase.Callback : Phase.BeginBinary
-            const frames = taken.state.frames.push(taken.frame)[0]
+            const frames = taken.state.frames.push(taken.frame).value
 
             const control: ExprControl = {
                 ...taken.state.control,
@@ -83,7 +83,7 @@ export default function (in: Input): Output {
             const dot_frames = taken.state.frames.push({
                 ...taken.frame,
                 condition: true
-            })[0]
+            }).value
 
             return consume({
                 state: {
@@ -135,7 +135,7 @@ export default function (in: Input): Output {
         const frames = taken.state.frames.push({
             ...taken.frame,
             flag: true
-        })[0]
+        }).value
 
         const control: ExprControl = {
             ...taken.state.control,
@@ -189,7 +189,7 @@ export default function (in: Input): Output {
         flag: false,
         callback,
         condition
-    })[0]
+    }).value
 
     return consume({
         state: {

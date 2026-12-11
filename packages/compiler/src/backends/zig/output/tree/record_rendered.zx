@@ -9,7 +9,7 @@ export type Input = [Output, Patch[]?]
 export default function (in: Input): Output {
     const [range, patches] = in
 
-    if (patches == null) {
+    if (patches.isNull) {
         return {
             ...range,
             valid: false
@@ -27,7 +27,7 @@ export default function (in: Input): Output {
             state.files = state.files.push({
                 row: patch.destination,
                 source: encoding.decodeUtf8(bytes.concatAll(patch.chunks))
-            })[0]
+            }).value
             state.row += 1
         },
         return: state => state.files

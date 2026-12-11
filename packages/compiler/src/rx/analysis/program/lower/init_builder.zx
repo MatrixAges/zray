@@ -19,7 +19,7 @@ export default function (in: Input): Output {
 
     const capture = layout.capture
 
-    if (capture != null) {
+    if (capture.isNotNull) {
         const syms = capture.symbols
         const exprs = capture.expressions
         const sym_count = syms.names.length
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
         }, {
             while: s => s.idx < sym_count,
             next: s => {
-                s.out = s.out.push(false)[0]
+                s.out = s.out.push(false).value
                 s.idx += 1
             },
             return: s => s.out
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
         }, {
             while: s => s.idx < sym_count,
             next: s => {
-                s.out = s.out.push(input.copy_tag)[0]
+                s.out = s.out.push(input.copy_tag).value
                 s.idx += 1
             },
             return: s => s.out

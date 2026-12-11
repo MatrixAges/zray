@@ -3,7 +3,7 @@
 
     <Args in={Task.Input} out={Task.Output} />
 
-    <If on={$in.prepare != null}>
+    <If on={$in.prepare.isNotNull}>
         <Call
             fn="admission"
             in={$in.prepare.pick("tables", "children")}
@@ -51,7 +51,7 @@
         />
     </If>
 
-    <If on={$in.mark != null}>
+    <If on={$in.mark.isNotNull}>
         <Call fn="../task_captures/mark" in={$in.mark} />
 
         <Return
@@ -68,7 +68,7 @@
         />
     </If>
 
-    <If on={$in.calls != null}>
+    <If on={$in.calls.isNotNull}>
         <Call
             module="check_calls"
             in={{
@@ -92,10 +92,10 @@
         />
     </If>
 
-    <If on={$in.capture != null}>
+    <If on={$in.capture.isNotNull}>
         <Call fn="read_capture" in={$in.capture} />
 
-        <If on={$ctx.read_capture != null}>
+        <If on={$ctx.read_capture.isNotNull}>
             <Call
                 module="../task_captures/layout/plan"
                 in={$ctx.read_capture}
@@ -130,7 +130,7 @@
         />
     </If>
 
-    <If on={$in.program != null}>
+    <If on={$in.program.isNotNull}>
         <Call
             module="@/zx/ir/canonical/program_pure_check"
             in={$in.program.purity}

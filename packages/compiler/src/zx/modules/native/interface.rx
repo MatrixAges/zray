@@ -37,13 +37,13 @@
             }}
         />
 
-        <If on={$ctx.exports.diagnostic.message == ""}>
+        <If on={$ctx.exports.diagnostic.message.isEmpty}>
             <Call
                 fn="signatures/functions"
                 in={$in.pick("resolution", "functions", "parameters")}
             />
 
-            <If on={$ctx.functions.resolution.diagnostic.message == ""}>
+            <If on={$ctx.functions.resolution.diagnostic.message.isEmpty}>
                 <Call
                     fn="interface/members"
                     in={[

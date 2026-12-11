@@ -17,7 +17,7 @@ export default function (in: Input): Output {
         count: count(in.context.source)
     }, {
         while: current =>
-            current.index < current.count && current.state.diagnostic.message == "",
+            current.index < current.count && current.state.diagnostic.message.isEmpty,
         next: current => {
             const selected = declaration({
                 source: current.state.context.source,
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
 
             current.state = run({
                 ...current.state,
-                frames: current.state.frames.push(entry)[0]
+                frames: current.state.frames.push(entry).value
             })
             current.index += 1
         },

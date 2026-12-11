@@ -16,7 +16,7 @@
             }}
         />
 
-        <If on={$ctx.inspect.registration != null}>
+        <If on={$ctx.inspect.registration.isNotNull}>
             <Call
                 fn="guard_registration"
                 in={[
@@ -51,7 +51,7 @@
 
     <Call fn="start_cursor" in={$in} />
 
-    <Loop on={$in.step.action == Lookup.Action.Continue && $in.diag.failure == null}>
+    <Loop on={$in.step.action == Lookup.Action.Continue && $in.diag.failure.isNull}>
         <Call module="advance" />
     </Loop>
 

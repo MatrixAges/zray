@@ -28,7 +28,7 @@ export default function (in: Input): Output {
 
         const vm1: Vm = {
             ...vm,
-            evals: vm.evals.pop()[0]
+            evals: vm.evals.pop().value
         }
 
         const cond_s =
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
                     returns: f.returns,
                     arg_val: f.arg_val,
                     call_depth: f.call_depth
-                }))[0]
+                })).value
         }
     }
 
@@ -95,9 +95,9 @@ export default function (in: Input): Output {
 
     const vm1: Vm = {
         ...vm,
-        block_paths: vm.block_paths.pop()[0],
-        block_violations: vm.block_violations.pop()[0],
-        block_returns: vm.block_returns.pop()[0]
+        block_paths: vm.block_paths.pop().value,
+        block_violations: vm.block_violations.pop().value,
+        block_returns: vm.block_returns.pop().value
     }
 
     if (f.stage == 6) {
@@ -137,7 +137,7 @@ export default function (in: Input): Output {
                     returns: b_rets,
                     arg_val: f.arg_val,
                     call_depth: f.call_depth
-                }))[0]
+                })).value
         }
     }
 

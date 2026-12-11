@@ -16,7 +16,9 @@ export type Output = Work
 export default function (in: Input): Output {
     const first_node = in.source.tree.nodes[in.node]
 
-    if (first_node.kind == ExprKind.StateBlock && in.state.local.lambda_depth != 0) {
+    if (
+        first_node.kind == ExprKind.StateBlock && in.state.local.lambda_depth.isNotZero
+    ) {
         return enterValue(in)
     }
 
@@ -25,7 +27,7 @@ export default function (in: Input): Output {
     }
 
     const checked = match {
-        in.context.pipelines.length != 0 && first_node.kind == ExprKind.Identifier =>
+        in.context.pipelines.isNotEmpty && first_node.kind == ExprKind.Identifier =>
             placeholder(in),
         _ => {
             handled: false,
@@ -42,14 +44,14 @@ export default function (in: Input): Output {
     const expected = current.expected
 
     const frames = match {
-        expected == null => current.frames,
+        expected.isNull => current.frames,
         _ => {
             ...current.frames,
-            actions: current.frames.actions.push(Action.Coerce)[0],
+            actions: current.frames.actions.push(Action.Coerce).value,
             coercions: current.frames.coercions.push({
                 expected,
                 span: node.span
-            })[0]
+            }).value
         }
     }
 

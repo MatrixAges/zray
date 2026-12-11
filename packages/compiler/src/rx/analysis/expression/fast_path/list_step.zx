@@ -52,11 +52,11 @@ export default function (in: Input): Output {
     const depth = expr.nodes[expr.root].depth
     const next_max = depth > top.max_depth ? depth : top.max_depth
 
-    const frames = state.frames.pop()[0].push({
+    const frames = state.frames.pop().value.push({
         ...top,
         count: top.count + 1,
         max_depth: next_max
-    })[0]
+    }).value
 
     return advanceContainer({
         src,
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
             ...state,
             frames,
             nodes: expr.nodes,
-            scratch: state.scratch.push(integers.narrow(expr.root))[0]
+            scratch: state.scratch.push(integers.narrow(expr.root)).value
         }
     })
 }

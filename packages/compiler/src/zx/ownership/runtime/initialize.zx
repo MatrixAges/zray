@@ -30,12 +30,12 @@ export default function (in: Input): Output {
             current.memo.length < current.expressions,
         next: current => {
             if (current.states.length < current.places) {
-                current.states = current.states.push(State.Copy)[0]
-                current.facts = current.facts.push(0)[0]
+                current.states = current.states.push(State.Copy).value
+                current.facts = current.facts.push(0).value
             }
 
             if (current.memo.length < current.expressions) {
-                current.memo = current.memo.push(0)[0]
+                current.memo = current.memo.push(0).value
             }
         }
     })
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
     }
 
     const initialized = match {
-        allocated.states.length == 0 => memory,
+        allocated.states.isEmpty => memory,
         _ => place({
             types: in.program.types,
             layout: in.layout.tree,

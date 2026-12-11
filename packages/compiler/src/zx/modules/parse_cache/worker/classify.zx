@@ -16,15 +16,15 @@ export type Output = Scan
 export default function (in: Input): Output {
     const { cache, sources, row } = in
 
-    const path = memory.readTextColumn(sources.paths, row, false) ?? ""
-    const source = memory.readTextColumn(sources.texts, row, false) ?? ""
-    const source_bytes = bytes.fromText(source)
+    const path = memory.readTextColumn(sources.paths, row, false).orEmpty
+    const source = memory.readTextColumn(sources.texts, row, false).orEmpty
+    const source_bytes = source.bytes
 
     const entry = match {
-        cache.capacity == 0 => 0,
+        cache.capacity.isZero => 0,
         _ => slot({
             ...cache.pick("keys", "buckets", "capacity"),
-            key: bytes.fromText(path)
+            key: path.bytes
         }).entry
     }
 
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
     const cached: Cached? = match entry {
         0 => null,
         _ => {
-            text: text == null ? null : bytes.fromText(text),
+            text: text.isNull ? null : text.bytes,
             digest: readReferencedBytes({
                 column: cache.digests,
                 index: entry - 1
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
         cached
     })
 
-    if (digest != null) {
+    if (digest.isNotNull) {
         const miss: Miss = {
             row,
             path,
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
             row: row + 1,
             work: {
                 ...in.work,
-                misses: in.work.misses.push(miss)[0]
+                misses: in.work.misses.push(miss).value
             }
         }
     }
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
         row: row + 1,
         work: {
             ...in.work,
-            hits: in.work.hits.push(hit)[0]
+            hits: in.work.hits.push(hit).value
         }
     }
 }

@@ -25,10 +25,10 @@ export default function (in: Input): Output {
         optional: false,
         head: in.state.control.scratch.length,
         count: 0,
-        operand: in.operand ?? 0
+        operand: in.operand.orZero
     }
 
-    const frames = in.state.frames.push(frame)[0]
+    const frames = in.state.frames.push(frame).value
 
     const state = {
         tree: in.state.tree,

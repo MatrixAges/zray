@@ -46,14 +46,14 @@ export default function (in: Input): Output {
         next: current => {
             const added = symbol({
                 state: current.state,
-                name: current.parameters.length == 0 ? left_name : right_name,
+                name: current.parameters.isEmpty ? left_name : right_name,
                 type_id: result_scope.element,
                 ownership: Ownership.Borrowed,
                 span: result_scope.span
             })
 
             current.state = added.state
-            current.parameters = current.parameters.push(added.symbol)[0]
+            current.parameters = current.parameters.push(added.symbol).value
         }
     })
 
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
 
     return {
         state: value.state,
-        parameters: result.parameters.push(context.symbol)[0],
+        parameters: result.parameters.push(context.symbol).value,
         context: value.value
     }
 }

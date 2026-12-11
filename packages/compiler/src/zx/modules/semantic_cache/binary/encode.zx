@@ -33,15 +33,15 @@ export default function (in: Input): Output {
     }, {
         while: state => !state.overflow && state.index < in.strings.length,
         next: state => {
-            const raw = bytes.fromText(in.strings[state.index])
+            const raw = in.strings[state.index].bytes
             const next_len = state.blob_len + raw.length
 
             if (next_len > max_u32) {
                 state.overflow = true
             } else {
                 state.blob_len = next_len
-                state.offsets = state.offsets.push(integer.narrow(next_len))[0]
-                state.parts = state.parts.push(raw)[0]
+                state.offsets = state.offsets.push(integer.narrow(next_len)).value
+                state.parts = state.parts.push(raw).value
             }
 
             state.index += 1
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.columns.length,
         next: state => {
-            state.items = state.items.push(in.columns[state.index])[0]
+            state.items = state.items.push(in.columns[state.index]).value
             state.index += 1
         },
         return: state => state.items
@@ -89,16 +89,16 @@ export default function (in: Input): Output {
         next: state => {
             const data = sections[state.index]
             const remainder = state.end % alignment
-            const padding = remainder == 0 ? 0 : alignment - remainder
+            const padding = remainder.isZero ? 0 : alignment - remainder
             const offset = state.end + padding
 
-            if (padding > 0) {
-                state.chunks = state.chunks.push(bytes.repeat(padding, 0))[0]
+            if (padding.isPositive) {
+                state.chunks = state.chunks.push(bytes.repeat(padding, 0)).value
             }
 
-            state.chunks = state.chunks.push(data)[0]
-            state.directory = state.directory.push(offset)[0]
-            state.directory = state.directory.push(data.length)[0]
+            state.chunks = state.chunks.push(data).value
+            state.directory = state.directory.push(offset).value
+            state.directory = state.directory.push(data.length).value
             state.end = offset + data.length
             state.index += 1
         }
@@ -113,7 +113,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < body_state.chunks.length,
         next: state => {
-            state.items = state.items.push(body_state.chunks[state.index])[0]
+            state.items = state.items.push(body_state.chunks[state.index]).value
             state.index += 1
         },
         return: state => state.items
@@ -123,7 +123,7 @@ export default function (in: Input): Output {
     const body_checksum = bytes.hash(payload)
 
     const encoded = bytes.concatAll([
-        bytes.fromText(marker),
+        marker.bytes,
         bytes.encodeU32Le(in.ir_version),
         bytes.encodeU32Le(in.architecture),
         bytes.encodeU32Le(integer.narrow(section_count)),

@@ -33,7 +33,7 @@ export default function (in: Input): Output {
             node: in.node
         })
 
-        if (range == null) {
+        if (range.isNull) {
             return null
         }
 
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
             const span = node.name
             const segment = encoding.sliceBytes(in.source, span.start, span.end)
 
-            state.parts = state.parts.push(segment)[0]
+            state.parts = state.parts.push(segment).value
 
             if (node.kind == ExprKind.Identifier) {
                 state.complete = true
@@ -78,10 +78,10 @@ export default function (in: Input): Output {
         index: reversed.length,
         parts: empty
     }, {
-        while: state => state.index != 0,
+        while: state => state.index.isNotZero,
         next: state => {
             state.index -= 1
-            state.parts = state.parts.push(reversed[state.index])[0]
+            state.parts = state.parts.push(reversed[state.index]).value
         },
         return: state => state.parts
     })

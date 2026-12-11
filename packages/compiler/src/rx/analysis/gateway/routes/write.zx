@@ -21,7 +21,7 @@ export default function (in: Input): Output {
             const row = state.row
 
             if (in.groups[row]) {
-                state.paths = state.paths.push("")[0]
+                state.paths = state.paths.push("").value
             } else {
                 const initial: string[] = []
 
@@ -35,15 +35,15 @@ export default function (in: Input): Output {
                         const current = cursor.current
                         const parent = in.parents[current]
                         const prefix = match {
-                            parent != null => in.lengths[parent],
+                            parent.isNotNull => in.lengths[parent],
                             _ => 0
                         }
                         const count = in.lengths[current] - prefix
                         const part = encoding.sliceBytes(in.parts[current], 0, count)
 
-                        cursor.parts = cursor.parts.push(part)[0]
+                        cursor.parts = cursor.parts.push(part).value
 
-                        if (parent == null) {
+                        if (parent.isNull) {
                             cursor.active = false
                         } else {
                             cursor.current = parent
@@ -56,16 +56,16 @@ export default function (in: Input): Output {
                     index: reversed.length,
                     parts: initial
                 }, {
-                    while: cursor => cursor.index != 0,
+                    while: cursor => cursor.index.isNotZero,
                     next: cursor => {
                         cursor.index -= 1
                         cursor.parts =
-                            cursor.parts.push(reversed[cursor.index])[0]
+                            cursor.parts.push(reversed[cursor.index]).value
                     },
                     return: cursor => cursor.parts
                 })
 
-                state.paths = state.paths.push(strings.join("", ordered))[0]
+                state.paths = state.paths.push(strings.join("", ordered)).value
             }
 
             state.row += 1

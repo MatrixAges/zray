@@ -21,7 +21,7 @@ export default function (in: Input): Output {
         reference: head.reference
     })
 
-    if (value.count == 0) {
+    if (value.count.isZero) {
         return fail({
             state: in,
             code: "type_mismatch",
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
         diagnostic: in.diagnostic
     }, {
         while: current =>
-            current.index < current.count && current.diagnostic.message == "",
+            current.index < current.count && current.diagnostic.message.isEmpty,
         next: current => {
             const selected = member({
                 source: current.source,
@@ -60,13 +60,13 @@ export default function (in: Input): Output {
                     end: selected.end
                 }
             } else {
-                current.names = current.names.push(selected.text)[0]
+                current.names = current.names.push(selected.text).value
                 current.index += 1
             }
         }
     })
 
-    if (state.diagnostic.message != "") {
+    if (state.diagnostic.message.isNotEmpty) {
         return {
             ...in,
             diagnostic: state.diagnostic

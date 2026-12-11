@@ -24,17 +24,17 @@ export default function (in: Input): Output {
         while: value =>
             value.issue == Issue.None &&
             (
-                value.root < value.limit || value.depth != 0
+                value.root < value.limit || value.depth.isNotZero
             ),
         next: value => {
             const capacity = value.order.length
 
-            if (value.depth == 0) {
+            if (value.depth.isZero) {
                 if (value.root == 1 && ranked) {
                     value.first_end = value.count
                 }
 
-                const root = roots == null ? value.root : roots[value.root]
+                const root = roots.isNull ? value.root : roots[value.root]
 
                 if (value.marks[root] == Mark.Unseen) {
                     value.marks[root] = Mark.Visiting
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
                 const top = capacity - value.depth
                 const owner = value.order[top]
                 const cursor = value.cursors[owner]
-                const end = ends == null ? value.graph.offsets[owner + 1] : ends[owner]
+                const end = ends.isNull ? value.graph.offsets[owner + 1] : ends[owner]
 
                 if (cursor == end) {
                     value.marks[owner] = Mark.Done
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
                     value.count += 1
                     value.depth -= 1
 
-                    if (ranked && value.depth != 0) {
+                    if (ranked && value.depth.isNotZero) {
                         const parent = value.order[top + 1]
                         const rank = value.depths[owner] + 1
 
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
                 } else {
                     const target = value.graph.targets[cursor]
                     const issue = match {
-                        value.graph.issues.length != 0 => value.graph.issues[cursor],
+                        value.graph.issues.isNotEmpty => value.graph.issues[cursor],
                         target >= value.marks.length => Issue.Missing,
                         _ => Issue.None
                     }
@@ -104,7 +104,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const first_end = roots != null && roots.length == 1 ? state.count : state.first_end
+    const first_end = roots.isNotNull && roots.isSingle ? state.count : state.first_end
 
     return {
         order: state.order,

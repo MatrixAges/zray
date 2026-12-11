@@ -9,19 +9,19 @@ export type Input = string
 export type Output = string?
 
 export default function (in: Input): Output {
-    const spelling = bytes.fromText(in)
+    const spelling = in.bytes
 
-    if (spelling.length == 0 || spelling[spelling.length - 1] == ascii_slash) {
+    if (spelling.isEmpty || spelling[spelling.length - 1] == ascii_slash) {
         return null
     }
 
     const separator = bytes.lastIndexOfScalar(spelling, ascii_slash)
-    const first: u64 = separator == null ? 0 : (separator ?? 0) + 1
+    const first: u64 = separator.isNull ? 0 : separator + 1
 
     const name = encoding.sliceBytes(in, first, spelling.length)
     const start = offset(name)
 
-    if (start == null) {
+    if (start.isNull) {
         return null
     }
 

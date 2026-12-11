@@ -59,22 +59,22 @@ export default function (in: Input): Output {
         names: in.state.local.symbols.names,
         scope_floor: 0,
         name: owner_name
-    }) != null) {
+    }).isNotNull) {
         return unhandled
     }
 
-    if (in.source.constant_values != null && constant({
+    if (in.source.constant_values.isNotNull && constant({
         active: in.state.local.active,
         names: in.state.local.symbols.names,
         constants: in.source.constant_values,
         name: owner_name
-    }) != null) {
+    }).isNotNull) {
         return unhandled
     }
 
     const has_injected =
-        in.state.local.expression_bindings.length != 0 ||
-        in.state.local.expression_units.length != 0
+        in.state.local.expression_bindings.isNotEmpty ||
+        in.state.local.expression_units.isNotEmpty
 
     if (has_injected) {
         const root_binding = injected({
@@ -90,10 +90,10 @@ export default function (in: Input): Output {
         })
 
         const shadowed =
-            root_binding.unit || root_binding.symbol != null
+            root_binding.unit || root_binding.symbol.isNotNull
 
         const member_shadowed =
-            member_binding.unit || member_binding.symbol != null
+            member_binding.unit || member_binding.symbol.isNotNull
 
         if (shadowed || member_shadowed) {
             return unhandled
@@ -113,7 +113,7 @@ export default function (in: Input): Output {
 
     const expected_kind = is_map ? Kind.Map : Kind.Set
 
-    const wrong_kind = hint != null && row({
+    const wrong_kind = hint.isNotNull && row({
         tables: {
             base: in.state.types.context.base,
             delta: in.state.types.delta
@@ -126,11 +126,11 @@ export default function (in: Input): Output {
             is_map => "unknown Map operation",
             _ => "unknown Set operation"
         },
-        node.count != 0 => match {
+        node.count.isNotZero => match {
             is_map => "Map.empty requires 0 arguments",
             _ => "Set.empty requires 0 arguments"
         },
-        hint == null => match {
+        hint.isNull => match {
             is_map => "Map.empty() requires a declared Map type",
             _ => "Set.empty() requires a declared Set type"
         },
@@ -141,7 +141,7 @@ export default function (in: Input): Output {
         _ => ""
     }
 
-    if (error_message != "" || hint == null) {
+    if (error_message.isNotEmpty || hint.isNull) {
         const bad_name = method_name.text != "empty"
 
         return {

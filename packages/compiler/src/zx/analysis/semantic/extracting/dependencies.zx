@@ -26,15 +26,15 @@ export default function (in: Input): Output {
     if (type_kind == Kind.Task || type_kind == Kind.Map) {
         return {
             ids:
-                pending.ids.push(in.table.first[in.index])[0].push(
+                pending.ids.push(in.table.first[in.index]).value.push(
                     in.table.second[in.index]
-                )[0],
-            ready: pending.ready.push(false)[0].push(false)[0]
+                ).value,
+            ready: pending.ready.push(false).value.push(false).value
         }
     } else if (single_ref) {
         return {
-            ids: pending.ids.push(in.table.first[in.index])[0],
-            ready: pending.ready.push(false)[0]
+            ids: pending.ids.push(in.table.first[in.index]).value,
+            ready: pending.ready.push(false).value
         }
     }
 
@@ -56,15 +56,15 @@ export default function (in: Input): Output {
             remaining,
             pending
         }, {
-            while: current => current.remaining > 0,
+            while: current => current.remaining.isPositive,
             next: current => {
                 current.remaining -= 1
 
                 current.pending.ids =
                     current.pending.ids.push(
                         current.values[current.first + current.remaining]
-                    )[0]
-                current.pending.ready = current.pending.ready.push(false)[0]
+                    ).value
+                current.pending.ready = current.pending.ready.push(false).value
             },
             return: state => state.pending
         })

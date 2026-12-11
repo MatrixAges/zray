@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import encoding from "std:encoding"
 import rowList from "core/column_view/row_list"
 import memory from "memory"
@@ -30,7 +29,7 @@ export default function (in: Input): Output {
     const empty_bytes: u8[] = []
 
     const native_rows = match {
-        layout != null => rowList({
+        layout.isNotNull => rowList({
             row: in.node.rows,
             offset: layout.node_attributes,
             width: layout.attribute_width
@@ -39,7 +38,7 @@ export default function (in: Input): Output {
     }
 
     const count = match {
-        layout != null => native_rows.length / layout.attribute_width,
+        layout.isNotNull => native_rows.length / layout.attribute_width,
         _ => in.tree.nodes[in.node.head - 1].attribute_count
     }
 
@@ -49,7 +48,7 @@ export default function (in: Input): Output {
         _ => Policy.Common
     }
 
-    if (count == 0 && policy == Policy.Common) {
+    if (count.isZero && policy == Policy.Common) {
         return null
     }
 
@@ -67,7 +66,7 @@ export default function (in: Input): Output {
         while: state => !state.invalid_kind && state.row < count,
         next: state => {
             const key = match {
-                layout != null =>
+                layout.isNotNull =>
                     columns.readBorrowedRowText(
                         memory.borrowU8Range(
                             native_rows,
@@ -76,7 +75,7 @@ export default function (in: Input): Output {
                         ),
                         layout.attribute_name,
                         false
-                    ) ?? "",
+                    ).orEmpty,
                 _ => encoding.sliceBytes(
                     in.tree.source,
                     in.tree
@@ -91,7 +90,7 @@ export default function (in: Input): Output {
             }
 
             const val = match {
-                layout != null =>
+                layout.isNotNull =>
                     columns.readBorrowedRowText(
                         memory.borrowU8Range(
                             native_rows,
@@ -100,7 +99,7 @@ export default function (in: Input): Output {
                         ),
                         layout.attribute_value,
                         false
-                    ) ?? "",
+                    ).orEmpty,
                 _ => value({
                     original: encoding.sliceBytes(
                         in.tree.source,
@@ -124,12 +123,12 @@ export default function (in: Input): Output {
             }
 
             const expression = match {
-                layout != null =>
+                layout.isNotNull =>
                     memory.borrowU8Range(
                         native_rows,
                         state.row * layout.attribute_width,
                         layout.attribute_width
-                    )[layout.attribute_kind] != 0,
+                    )[layout.attribute_kind].isNotZero,
                 _ =>
                     in.tree
                     .attributes[
@@ -152,7 +151,7 @@ export default function (in: Input): Output {
                 const check_empty =
                     state.issue == Issue.None && (expression || role != Role.Value)
 
-                if (check_empty && !hasContent(bytes.fromText(val))) {
+                if (check_empty && !hasContent(val.bytes)) {
                     state.issue = Issue.Empty
                     state.index = state.row
                 }

@@ -53,7 +53,7 @@ export default function (in: Input): Output {
         stack: init_stack,
         results: empty_u32
     }, {
-        while: s => s.stack.length > 0,
+        while: s => s.stack.isNotEmpty,
         next: s => {
             const top = s.stack.length - 1
             const f = s.stack[top]
@@ -63,12 +63,12 @@ export default function (in: Input): Output {
                 const k = types.kinds[row]
                 const is_agg = k == 1 || k == 4 || k == 9
 
-                if (k == 0) {
-                    s.stack = s.stack.pop()[0]
+                if (k.isZero) {
+                    s.stack = s.stack.pop().value
                     const tag = types.first[row]
-                    const w = tag == 0 ? null : scalarWidth(tag)
+                    const w = tag.isZero ? null : scalarWidth(tag)
                     const res = match {
-                        w != null => pushScalar({
+                        w.isNotNull => pushScalar({
                             pool: s.pool,
                             text: bvLit({
                                 val: 0,
@@ -79,9 +79,9 @@ export default function (in: Input): Output {
                     }
 
                     s.pool = res.pool
-                    s.results = s.results.push(res.id)[0]
+                    s.results = s.results.push(res.id).value
                 } else if (k == 7) {
-                    s.stack = s.stack.pop()[0]
+                    s.stack = s.stack.pop().value
                     const w = enumWidth(types.second[row])
                     const res = pushScalar({
                         pool: s.pool,
@@ -92,7 +92,7 @@ export default function (in: Input): Output {
                     })
 
                     s.pool = res.pool
-                    s.results = s.results.push(res.id)[0]
+                    s.results = s.results.push(res.id).value
                 } else if (k == 2) {
                     const f0 = pushScalar({
                         pool: s.pool,
@@ -119,7 +119,7 @@ export default function (in: Input): Output {
                         count: 0,
                         next: 0,
                         elems: empty_u32
-                    })[0]
+                    }).value
                 } else if (is_agg) {
                     const n: u64 = types.second[row]
                     const base: u64 = types.first[row]
@@ -146,15 +146,15 @@ export default function (in: Input): Output {
                         _ => empty_u32
                     }
 
-                    if (n == 0) {
-                        s.stack = s.stack.pop()[0]
+                    if (n.isZero) {
+                        s.stack = s.stack.pop().value
                         const res = pushAggregate({
                             pool: s.pool,
                             items: init_elems
                         })
 
                         s.pool = res.pool
-                        s.results = s.results.push(res.id)[0]
+                        s.results = s.results.push(res.id).value
                     } else {
                         const child_tid =
                             k == 4 ? types.children[base] : types.field_types[base]
@@ -176,20 +176,20 @@ export default function (in: Input): Output {
                             count: 0,
                             next: 0,
                             elems: empty_u32
-                        })[0]
+                        }).value
                     }
                 } else {
-                    s.stack = s.stack.pop()[0]
+                    s.stack = s.stack.pop().value
                     const res = pushUnit(s.pool)
 
                     s.pool = res.pool
-                    s.results = s.results.push(res.id)[0]
+                    s.results = s.results.push(res.id).value
                 }
             } else {
                 const elem = s.results[s.results.length - 1]
 
-                s.results = s.results.pop()[0]
-                const elems = f.elems.push(elem)[0]
+                s.results = s.results.pop().value
+                const elems = f.elems.push(elem).value
 
                 if (f.next < f.count) {
                     const child_tid = match f.kind {
@@ -210,16 +210,16 @@ export default function (in: Input): Output {
                         count: 0,
                         next: 0,
                         elems: empty_u32
-                    })[0]
+                    }).value
                 } else {
-                    s.stack = s.stack.pop()[0]
+                    s.stack = s.stack.pop().value
                     const res = pushAggregate({
                         pool: s.pool,
                         items: elems
                     })
 
                     s.pool = res.pool
-                    s.results = s.results.push(res.id)[0]
+                    s.results = s.results.push(res.id).value
                 }
             }
         },

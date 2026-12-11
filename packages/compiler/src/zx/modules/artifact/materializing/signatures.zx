@@ -61,14 +61,14 @@ export default function (in: Input): Output {
                 const ext_slot = current.source.externals[selected]
 
                 if (
-                    ext_slot != null &&
+                    ext_slot.isNotNull &&
                         ext_slot >=
                         current.source.external.modules.length
                 ) {
                     current.valid = false
                 } else {
                     const native_module: u32? = match {
-                        ext_slot != null => current.source.external
+                        ext_slot.isNotNull => current.source.external
                             .modules[
                                 ext_slot
                             ],
@@ -83,27 +83,27 @@ export default function (in: Input): Output {
                         natives: current.natives
                     })
 
-                    if (mapped == null) {
+                    if (mapped.isNull) {
                         current.valid = false
-                    } else if (ext_slot == null) {
+                    } else if (ext_slot.isNull) {
                         current.files =
                             current.files.push(
                                 strings.copy(
                                     current.source.files[selected]
                                 )
-                            )[0]
+                            ).value
                         current.input_types =
-                            current.input_types.push(mapped.input)[0]
+                            current.input_types.push(mapped.input).value
                         current.output_types =
                             current.output_types.push(
                                 mapped.output
-                            )[0]
+                            ).value
                         current.ownership =
                             current.ownership.push(
                                 current.source.ownership[selected]
-                            )[0]
-                        current.externals = current.externals.push(null)[0]
-                    } else if (mapped.native_module == null) {
+                            ).value
+                        current.externals = current.externals.push(null).value
+                    } else if (mapped.native_module.isNull) {
                         current.valid = false
                     } else {
                         const ext: u64 = ext_slot
@@ -123,52 +123,52 @@ export default function (in: Input): Output {
                                 strings.copy(
                                     current.source.files[selected]
                                 )
-                            )[0]
+                            ).value
                         current.input_types =
-                            current.input_types.push(mapped.input)[0]
+                            current.input_types.push(mapped.input).value
                         current.output_types =
                             current.output_types.push(
                                 mapped.output
-                            )[0]
+                            ).value
                         current.ownership =
                             current.ownership.push(
                                 current.source.ownership[selected]
-                            )[0]
-                        current.externals = current.externals.push(next_ext)[0]
+                            ).value
+                        current.externals = current.externals.push(next_ext).value
                         current.ext_inputs =
-                            current.ext_inputs.push(external.parameters)[0]
+                            current.ext_inputs.push(external.parameters).value
                         current.ext_modules =
-                            current.ext_modules.push(mapped.native_module)[0]
+                            current.ext_modules.push(mapped.native_module).value
                         current.ext_members =
-                            current.ext_members.push(external.members)[0]
+                            current.ext_members.push(external.members).value
                         current.ext_exports =
-                            current.ext_exports.push(external.export_name)[0]
+                            current.ext_exports.push(external.export_name).value
                         current.ext_allocators =
                             current.ext_allocators.push(
                                 current.source.external.allocators[ext]
-                            )[0]
+                            ).value
                         current.ext_io =
                             current.ext_io.push(
                                 current.source.external.io[ext]
-                            )[0]
+                            ).value
                         current.ext_process =
                             current.ext_process.push(
                                 current.source.external.process[ext]
-                            )[0]
+                            ).value
                         current.ext_tuples =
                             current.ext_tuples.push(
                                 current.source.external.tuples[ext]
-                            )[0]
+                            ).value
                         current.ext_fallible =
                             current.ext_fallible.push(
                                 current.source.external.fallible[ext]
-                            )[0]
+                            ).value
                         current.ext_errors =
-                            current.ext_errors.push(external.errors)[0]
+                            current.ext_errors.push(external.errors).value
                         current.ext_concurrent =
                             current.ext_concurrent.push(
                                 current.source.external.concurrent[ext]
-                            )[0]
+                            ).value
                     }
                 }
             }

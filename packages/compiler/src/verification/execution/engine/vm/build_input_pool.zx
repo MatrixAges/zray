@@ -21,7 +21,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.i < in.size,
         next: s => {
-            s.arr = s.arr.push(0)[0]
+            s.arr = s.arr.push(0).value
             s.i += 1
         },
         return: s => s.arr
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
             const row = in.rows[s.i]
             const sym = row.symbol
 
-            if (sym != null) {
+            if (sym.isNotNull) {
                 const p = pushScalar({
                     pool: s.pool,
                     text: sym
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
                 }, {
                     while: q => q.j < row.fields,
                     next: q => {
-                        q.arr = q.arr.push(s.vals[row.first + q.j])[0]
+                        q.arr = q.arr.push(s.vals[row.first + q.j]).value
                         q.j += 1
                     },
                     return: q => q.arr
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
     const root_row = in.rows[0]
     const root_sym = root_row.symbol
 
-    if (root_sym != null) {
+    if (root_sym.isNotNull) {
         const p = pushScalar({
             pool: built.pool,
             text: root_sym
@@ -97,7 +97,7 @@ export default function (in: Input): Output {
     }, {
         while: q => q.j < root_row.fields,
         next: q => {
-            q.arr = q.arr.push(built.vals[root_row.first + q.j])[0]
+            q.arr = q.arr.push(built.vals[root_row.first + q.j]).value
             q.j += 1
         },
         return: q => q.arr

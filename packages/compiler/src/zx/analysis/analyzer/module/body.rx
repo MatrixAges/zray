@@ -10,7 +10,7 @@
         out={Model.Analysis}
     />
 
-    <If on={$in.analysis.state.diagnostic.message == "" && !$in.analysis.type_only}>
+    <If on={$in.analysis.state.diagnostic.message.isEmpty && !$in.analysis.type_only}>
         <Call
             fn="./bindings"
             in={{
@@ -37,10 +37,10 @@
                 imports: $ctx.bindings.imports,
                 functions: $in.module.context.functions,
                 extra_functions: $in.analysis.privates,
-                block: $in.module.syntax.body ?? 0,
+                block: $in.module.syntax.body.orZero,
                 span:
                     $in.module.syntax.blocks.blocks[
-                        $in.module.syntax.body ?? 0
+                        $in.module.syntax.body.orZero
                     ].span
             }}
         />

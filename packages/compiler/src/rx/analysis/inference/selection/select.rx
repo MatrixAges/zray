@@ -13,9 +13,9 @@
         out={Selection.StepOutcome}
     />
 
-    <If on={$in.state != null}>
+    <If on={$in.state.isNotNull}>
         <If on={$in.state.phase == Selection.Phase.Readiness}>
-            <If on={!($in.reply != null ? $in.reply.ready ?? false : false)}>
+            <If on={!($in.reply.isNotNull ? $in.reply.ready.orFalse : false)}>
                 <If on={$in.final}>
                     <Call
                         fn="incomplete_diagnostic"
@@ -98,7 +98,7 @@
         in={{
             view: $in.view,
             final: $in.final,
-            start: $in.state != null ? $in.state.start : 0
+            start: $in.state.isNotNull ? $in.state.start : 0
         }}
     />
 

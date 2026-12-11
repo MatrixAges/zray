@@ -14,7 +14,7 @@ export default function (in: Input): Output {
         return finish(in)
     }
 
-    const expected = frame.index % 2 == 0 ? frame.key : frame.value
+    const expected = frame.index.isEven ? frame.key : frame.value
 
     return {
         ...in,
@@ -23,7 +23,7 @@ export default function (in: Input): Output {
         phase: Phase.Evaluate,
         frames: {
             ...in.frames,
-            actions: in.frames.actions.push(Action.Map)[0]
+            actions: in.frames.actions.push(Action.Map).value
         }
     }
 }

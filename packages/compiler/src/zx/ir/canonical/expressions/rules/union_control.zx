@@ -34,10 +34,10 @@ export default function (in: Input): Output {
         const payload_expr = decodeOptional(expressions.rhs[in.payload])
 
         if (payload_type == type_id_void) {
-            return payload_expr == null
+            return payload_expr.isNull
         }
 
-        if (payload_expr == null) {
+        if (payload_expr.isNull) {
             return false
         }
 
@@ -65,14 +65,14 @@ export default function (in: Input): Output {
     const variant_first: u64 = table.first[subject_type]
     const variant_count: u64 = table.second[subject_type]
 
-    if (variant_count == 0) {
+    if (variant_count.isZero) {
         return false
     }
 
     const fallback = decodeOptional(expressions.extra[lhs + 1])
 
     if (
-        fallback != null &&
+        fallback.isNotNull &&
             !typed({
                 expressions,
                 index: context.index,
@@ -86,7 +86,7 @@ export default function (in: Input): Output {
     const first = lhs + 2
     const count: u64 = expressions.rhs[in.payload]
 
-    if (count == 0 && fallback == null) {
+    if (count.isZero && fallback.isNull) {
         return false
     }
 
@@ -96,9 +96,9 @@ export default function (in: Input): Output {
         seen: empty,
         remaining: variant_count
     }, {
-        while: current => current.remaining != 0,
+        while: current => current.remaining.isNotZero,
         next: current => {
-            current.seen = current.seen.push(false)[0]
+            current.seen = current.seen.push(false).value
             current.remaining -= 1
         },
         return: state => state.seen
@@ -132,7 +132,7 @@ export default function (in: Input): Output {
                 const sym = decodeOptional(exps.extra[pos + current.count])
 
                 const valid_symbol = match {
-                    sym == null => true,
+                    sym.isNull => true,
                     payload_type == type_id_void => false,
                     _ => ctx.symbols.types[sym] == payload_type
                 }
@@ -153,7 +153,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (fallback != null) {
+    if (fallback.isNotNull) {
         return true
     }
 

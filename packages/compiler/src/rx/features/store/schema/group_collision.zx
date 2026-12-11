@@ -40,11 +40,11 @@ export default function (in: Input): Output {
         field: 0,
         finding: missing
     }, {
-        while: state => state.finding == null && state.fragment != null,
+        while: state => state.finding.isNull && state.fragment.isNotNull,
         next: state => {
             const fragment = state.fragment
 
-            if (fragment != null) {
+            if (fragment.isNotNull) {
                 const row: u64 = fragment
                 const parent = objectAt({
                     fragments,
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
                     finding: missing,
                     earlier: absent
                 }, {
-                    while: part => part.node.head != 0 || part.node.rows.length != 0,
+                    while: part => part.node.head.isNotZero || part.node.rows.isNotEmpty,
                     next: part => {
                         const node = part.node
                         const visit = {
@@ -75,7 +75,7 @@ export default function (in: Input): Output {
                             key: name_attribute
                         })
 
-                        if (key != null) {
+                        if (key.isNotNull) {
                             const entered = claim({
                                 seen: part.keys,
                                 key: key.value,
@@ -87,11 +87,11 @@ export default function (in: Input): Output {
                             part.keys = entered.seen
                             const previous = entered.previous
 
-                            if (previous != null) {
+                            if (previous.isNotNull) {
                                 const owner = part.owners[previous]
                                 const earlier = part.earlier
 
-                                if (earlier == null || owner < earlier) {
+                                if (earlier.isNull || owner < earlier) {
                                     part.earlier = owner
                                     part.finding = {
                                         fragment: row,
@@ -101,7 +101,7 @@ export default function (in: Input): Output {
                             }
                         }
 
-                        part.owners = part.owners.push(fragment)[0]
+                        part.owners = part.owners.push(fragment).value
                         part.field += 1
                         part.node = next(visit)
                     }

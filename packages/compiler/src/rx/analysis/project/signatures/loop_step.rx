@@ -4,7 +4,7 @@
 
     <Args in={Signatures.LoopState} out={Signatures.LoopState} />
 
-    <If on={$in.unresolved != null}>
+    <If on={$in.unresolved.isNotNull}>
         <Call
             module="../../inference/resolve/run"
             in={{
@@ -58,8 +58,8 @@
                                         node: $ctx.run.node,
                                         type_error:
                                             $ctx.run.kind == Resolve.StepKind.RejectType,
-                                        code: $ctx.run.code ?? "",
-                                        message: $ctx.run.message ?? ""
+                                        code: $ctx.run.code.orEmpty,
+                                        message: $ctx.run.message.orEmpty
                                     }
                                 }}
                             />

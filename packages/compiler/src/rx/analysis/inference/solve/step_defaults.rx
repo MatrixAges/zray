@@ -11,11 +11,11 @@
             in={{
                 input: $ctx.project_assignments.pick("view", "nodes", "rows"),
                 state: $in.outcome.cursor.classes_state,
-                registered: $in.reply != null ? $in.reply.registered : null
+                registered: $in.reply.isNotNull ? $in.reply.registered : null
             }}
         />
 
-        <If on={$ctx.create.depth_origin != null}>
+        <If on={$ctx.create.depth_origin.isNotNull}>
             <Call
                 fn="reject_node"
                 in={{
@@ -33,7 +33,7 @@
             <Return value={$ctx.reject_node} />
         </If>
 
-        <If on={$ctx.create.register != null}>
+        <If on={$ctx.create.register.isNotNull}>
             <Call
                 fn="register_payload"
                 in={[
@@ -69,7 +69,7 @@
 
     <If
         on={$in.outcome.cursor.phase != Solve.Phase.InferDefaultsIndexes &&
-            $in.outcome.cursor.classes != null}
+            $in.outcome.cursor.classes.isNotNull}
     >
         <Call
             module="step_default_apply"
@@ -86,7 +86,7 @@
 
     <Call module="../index/defaults" />
 
-    <If on={$ctx.defaults != null}>
+    <If on={$ctx.defaults.isNotNull}>
         <Call
             fn="span_site"
             in={[

@@ -12,7 +12,7 @@ export type Output = ExprState
 
 export default function (in: Input): Output {
     const tokens = match {
-        in.control.stream == 0 => in.prepared.lexical.lexed.tokens,
+        in.control.stream.isZero => in.prepared.lexical.lexed.tokens,
         _ => in.prepared.lexical.interpolations[in.control.stream -
             1].lexed.tokens
     }
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
     return consume({
         state: {
             ...in,
-            frames: in.frames.push(pending)[0],
+            frames: in.frames.push(pending).value,
             control: {
                 ...in.control,
                 boundary: boundary({

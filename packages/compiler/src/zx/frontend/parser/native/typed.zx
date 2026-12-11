@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     })
 
     const index = types.control.index
-    const failed = types.control.diagnostic.message != ""
+    const failed = types.control.diagnostic.message.isNotEmpty
     const done = typeDone(types.control.phase)
     const result = types.control.result
 
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
             value: result
         }
 
-        const parameters = state.parameters.push(parameter)[0]
+        const parameters = state.parameters.push(parameter).value
 
         return {
             lexed: state.lexed,

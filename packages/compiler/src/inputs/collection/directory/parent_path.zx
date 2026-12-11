@@ -9,14 +9,14 @@ export type Output = string
 export default function (in: Input): Output {
     const { root, relative } = in
 
-    if (relative.length == 0) {
+    if (relative.isEmpty) {
         return root
     }
 
-    const root_bytes = bytes.fromText(root)
+    const root_bytes = root.bytes
 
     if (
-        root_bytes.length != 0 &&
+        root_bytes.isNotEmpty &&
             bytes.startsWithText(
                 root_bytes,
                 root_bytes.length - 1,

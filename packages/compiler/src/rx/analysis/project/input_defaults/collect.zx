@@ -27,7 +27,7 @@ export default function (in: Input): Output {
     const protected = initial.protected
 
     const protected_root: u32? = match {
-        protected == null => null,
+        protected.isNull => null,
         _ => representative({
             parents,
             value: protected
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
                     value
                 })
 
-                if (state.marked.length == 0) {
+                if (state.marked.isEmpty) {
                     const result = referenced({
                         edges,
                         parents,
@@ -69,13 +69,13 @@ export default function (in: Input): Output {
                         state.roots,
                         root
                     ])) {
-                        state.out = state.out.push(value)[0]
-                        state.roots = state.roots.push(root)[0]
+                        state.out = state.out.push(value).value
+                        state.roots = state.roots.push(root).value
                     }
                 } else if (!state.marked[root]) {
-                    if (protected_root == null || protected_root != root) {
+                    if (protected_root.isNull || protected_root != root) {
                         state.marked[root] = true
-                        state.out = state.out.push(value)[0]
+                        state.out = state.out.push(value).value
                     }
                 }
             }

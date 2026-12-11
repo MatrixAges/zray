@@ -11,7 +11,7 @@
         ]}
     />
 
-    <If on={$in.left != null && $in.right != null}>
+    <If on={$in.left.isNotNull && $in.right.isNotNull}>
         <Call
             module="dispatch"
             in={{
@@ -26,7 +26,7 @@
         <Return value={$ctx.dispatch} />
     </If>
 
-    <If on={$in.child != null && $in.cursor != null}>
+    <If on={$in.child.isNotNull && $in.cursor.isNotNull}>
         <Call
             module="child"
             in={{
@@ -42,7 +42,7 @@
         <Return value={$ctx.child} />
     </If>
 
-    <If on={$in.cursor != null}>
+    <If on={$in.cursor.isNotNull}>
         <Return
             value={{
                 running: true,

@@ -60,7 +60,7 @@ export default function (in: Input): Output {
         in.functions
     ])
 
-    if (resumed.message != null) {
+    if (resumed.message.isNotNull) {
         return {
             ...initial,
             effect: {
@@ -74,18 +74,18 @@ export default function (in: Input): Output {
     const function_id = resumed.function_id
 
     const ids = match {
-        function_id != null => cursor.ids.push(function_id)[0],
+        function_id.isNotNull => cursor.ids.push(function_id).value,
         _ => cursor.ids
     }
 
-    const function_id_u64: u64 = function_id ?? 0
+    const function_id_u64: u64 = function_id.orZero
 
     const resumed_count: u64 = match {
-        function_id != null => function_id_u64 + 1,
+        function_id.isNotNull => function_id_u64 + 1,
         _ => 0
     }
 
-    const first = reply == null ? cursor.position : cursor.position + 1
+    const first = reply.isNull ? cursor.position : cursor.position + 1
 
     const bound = loop({
         cursor: first,
@@ -131,8 +131,8 @@ export default function (in: Input): Output {
                     position,
                     target
                 }
-            } else if (id != null) {
-                state.output.cursor.ids = state.output.cursor.ids.push(id)[0]
+            } else if (id.isNotNull) {
+                state.output.cursor.ids = state.output.cursor.ids.push(id).value
 
                 const id_u64: u64 = id
                 const required = id_u64 + 1

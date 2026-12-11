@@ -18,119 +18,119 @@ export default function (in: Input): Output {
 
     const zero: u8 = 0
     const one: u8 = 1
-    const kinds: u8[] = control.statement_kinds.map(k => encodeKind(k))[0]
-    const exh: u8[] = control.selection_exhaustive.map(v => (v ? one : zero))[0]
+    const kinds: u8[] = control.statement_kinds.map(k => encodeKind(k)).value
+    const exh: u8[] = control.selection_exhaustive.map(v => (v ? one : zero)).value
 
     const cols = in.into.cols
-        .push(kinds)[0]
+        .push(kinds).value
         .push(
             bytes.encodeU32sLe(
                 control.statement_payloads
             )
-        )[0]
+        ).value
         .push(
             bytes.encodeU32sLe(
                 control.evaluations
             )
-        )[0]
+        ).value
         .push(
             bytes.encodeU32sLe(
                 control.constant_symbols
             )
-        )[0]
+        ).value
         .push(
             bytes.encodeU32sLe(
                 control.constant_values
             )
-        )[0]
+        ).value
         .push(
             bytes.encodeU32sLe(
                 control.parallel_first
             )
-        )[0]
+        ).value
         .push(
             bytes.encodeU32sLe(
                 control.parallel_count
             )
-        )[0]
+        ).value
         .push(
             bytes.encodeU32sLe(
                 control.parallel_values
             )
-        )[0]
+        ).value
         .push(
             bytes.encodeU32sLe(
                 control.destructure_values
             )
-        )[0]
+        ).value
         .push(
             bytes.encodeU32sLe(
                 control.destructure_first
             )
-        )[0]
+        ).value
         .push(
             bytes.encodeU32sLe(
                 control.destructure_count
             )
-        )[0]
+        ).value
         .push(
             bytes.encodeU32sLe(
                 control.branch_conditions
             )
-        )[0]
+        ).value
         .push(
             bytes.encodeU32sLe(
                 control.branch_yes
             )
-        )[0]
+        ).value
         .push(
             bytes.encodeU32sLe(
                 control.branch_no
             )
-        )[0]
+        ).value
         .push(
             bytes.encodeU32sLe(
                 control.selection_subjects
             )
-        )[0]
+        ).value
         .push(
             bytes.encodeU32sLe(
                 control.selection_first
             )
-        )[0]
+        ).value
         .push(
             bytes.encodeU32sLe(
                 control.selection_count
             )
-        )[0]
+        ).value
         .push(
             exh
-        )[0]
+        ).value
         .push(
             bytes.encodeU32sLe(
                 control.case_bodies
             )
-        )[0]
+        ).value
         .push(
             bytes.encodeU32sLe(
                 control.setter_slots
             )
-        )[0]
+        ).value
         .push(
             bytes.encodeU32sLe(
                 control.setter_values
             )
-        )[0]
+        ).value
         .push(
             bytes.encodeU32sLe(
                 control.block_first
             )
-        )[0]
+        ).value
         .push(
             bytes.encodeU32sLe(
                 control.block_count
             )
-        )[0]
+        ).value
 
     const c1 = writeOptU32s({
         into: {

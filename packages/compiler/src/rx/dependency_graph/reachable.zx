@@ -21,20 +21,20 @@ export default function (in: Input): Output {
     const zero: u32 = 0
     const one: u32 = 1
 
-    const empty = offsets.map(offset => zero)[0].pop()[0]
+    const empty = offsets.map(offset => zero).value.pop().value
 
     return loop({
         position: in.count,
         marks: empty.with(in.root, one),
         reachable_count: 0
     }, {
-        while: state => state.position != 0,
+        while: state => state.position.isNotZero,
         next: state => {
             state.position -= 1
             const owner = order[state.position]
 
             // In reverse dependency order, every owner precedes its dependencies.
-            if (state.marks[owner] != 0) {
+            if (state.marks[owner].isNotZero) {
                 state.reachable_count += 1
 
                 const end = offsets[owner + 1]

@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     const current = work.frames.iterations[position]
     const type_id = work.state.local.expressions.types[work.value]
 
-    if (type_id == 0) {
+    if (type_id.isZero) {
         const span = work.source.tree.nodes[current.initial_node].span
 
         return {
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
         frames: {
             ...work.frames,
             iterations: iterations,
-            actions: work.frames.actions.push(Action.IterationCondition)[0]
+            actions: work.frames.actions.push(Action.IterationCondition).value
         }
     }
 }

@@ -45,8 +45,8 @@ export default function (in: Input): Output {
     return {
         ...in.omit("site", "selection"),
         ...site,
-        package_route: selection != null,
-        first: selection == null ? null : selection.first,
-        duplicate: selection != null && selection.duplicate
+        package_route: selection.isNotNull,
+        first: selection.isNull ? null : selection.first,
+        duplicate: selection.isNotNull && selection.duplicate
     }
 }

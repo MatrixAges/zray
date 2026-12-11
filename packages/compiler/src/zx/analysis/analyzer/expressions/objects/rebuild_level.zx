@@ -60,14 +60,14 @@ export default function (in: Input): Output {
             const pos = f.first + f.i
             const orig_type = f.types[pos]
 
-            f.indices = f.indices.push(integers.narrow(f.i))[0]
-            f.field_names = f.field_names.push(f.names[pos])[0]
+            f.indices = f.indices.push(integers.narrow(f.i)).value
+            f.field_names = f.field_names.push(f.names[pos]).value
 
             if (f.i == f.lvl_index) {
-                f.values = f.values.push(f.updated)[0]
+                f.values = f.values.push(f.updated).value
                 f.field_types = f.field_types.push(
                     f.expressions.types[f.updated]
-                )[0]
+                ).value
             } else {
                 const child = nestedField({
                     table: f.expressions,
@@ -78,8 +78,8 @@ export default function (in: Input): Output {
                 })
 
                 f.expressions = child.table
-                f.values = f.values.push(child.id)[0]
-                f.field_types = f.field_types.push(orig_type)[0]
+                f.values = f.values.push(child.id).value
+                f.field_types = f.field_types.push(orig_type).value
             }
 
             f.i += 1
@@ -141,7 +141,7 @@ export default function (in: Input): Output {
         span: in.span
     })
 
-    if (constructed.state.diagnostic.message != "") {
+    if (constructed.state.diagnostic.message.isNotEmpty) {
         return {
             state: constructed.state,
             value: 0

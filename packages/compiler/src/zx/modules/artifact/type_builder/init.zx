@@ -16,13 +16,13 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.type_count,
         next: state => {
-            state.items = state.items.push(max_u32)[0]
+            state.items = state.items.push(max_u32).value
             state.index += 1
         },
         return: state => state.items
     })
 
-    const next: u32[] = in.origin_ids.map(value => max_u32)[0]
+    const next: u32[] = in.origin_ids.map(value => max_u32).value
 
     return loop({
         head,

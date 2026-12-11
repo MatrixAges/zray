@@ -13,12 +13,12 @@ export default function (in: Input): Output {
 
     const width = layout.location_width
 
-    if (key != null) {
+    if (key.isNotNull) {
         const row = attribute({
             node,
             key,
             layout
-        }) ?? []
+        }).orEmpty
 
         return memory.borrowU8Range(row, layout.attribute_value_location, width)
     }

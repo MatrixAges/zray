@@ -82,7 +82,7 @@ export default function (in: Input): Output {
     const expr = parsed.expression
     const lexical_index = expr.control.lexical_diagnostic
 
-    if (lexical_index != 0) {
+    if (lexical_index.isNotZero) {
         const lexed = expr.prepared.lexical.lexed
 
         const diagnostic = match {
@@ -119,7 +119,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (parsed.control.diagnostic.message != "") {
+    if (parsed.control.diagnostic.message.isNotEmpty) {
         return {
             types: expr.types,
             expressions: expr.tree,

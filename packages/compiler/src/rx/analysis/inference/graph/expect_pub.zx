@@ -88,7 +88,7 @@ export default function (in: Input): Output {
 
     const failure = status.failure
 
-    if (failure != null) {
+    if (failure.isNotNull) {
         const fail_site = elementSite([
             with_known.meta.sites,
             origin,
@@ -129,7 +129,7 @@ export default function (in: Input): Output {
     const base_buckets =
         buckets ?? with_known.buf.assignment_buckets
 
-    const write_buckets = buckets == null
+    const write_buckets = buckets.isNull
 
     const applied = loop({
         idx: 0,
@@ -148,9 +148,9 @@ export default function (in: Input): Output {
                 s.buckets = s.buckets.with(row.slot, pos)
             }
 
-            s.keys = s.keys.push(row.key)[0]
-            s.left = s.left.push(row.left)[0]
-            s.right = s.right.push(row.right)[0]
+            s.keys = s.keys.push(row.key).value
+            s.left = s.left.push(row.left).value
+            s.right = s.right.push(row.right).value
 
             s.assign_sites = s.assign_sites.push(
                 elementSite([
@@ -159,7 +159,7 @@ export default function (in: Input): Output {
                     sequence_row,
                     row.span_index
                 ])
-            )[0]
+            ).value
             s.idx += 1
         },
         return: s => s

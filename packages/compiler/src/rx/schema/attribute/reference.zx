@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import path from "../../path_kind/check"
 import { Kind } from "../../path_kind/model"
 import call from "../call/check"
@@ -17,7 +15,7 @@ export default function (in: Input): Output {
     if (in.policy == Policy.Call) {
         const target = call({
             has_function: in.has_function,
-            has_module: reference != null,
+            has_module: reference.isNotNull,
             has_setter: in.has_setter
         })
 
@@ -29,7 +27,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (reference != null) {
+    if (reference.isNotNull) {
         if (in.policy == Policy.Module && in.has_children) {
             return Issue.ModuleChildren
         }
@@ -37,7 +35,7 @@ export default function (in: Input): Output {
         const fn_path = in.policy == Policy.Type || in.policy == Policy.Module
 
         const valid = path({
-            path: bytes.fromText(reference),
+            path: reference.bytes,
             kind: fn_path ? Kind.FunctionReference : Kind.ModuleReference,
             suffix: ""
         })

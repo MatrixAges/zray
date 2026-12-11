@@ -13,9 +13,9 @@ export type Output = bool[]
 
 export default function (in: Input): Output {
     const prefix = in.prefix
-    const first = prefix == null ? 0 : prefix.length
-    const allow_stores = in.readonly_stores ?? false
-    const values: bool[] = in.functions.externals.map(value => false)[0]
+    const first = prefix.isNull ? 0 : prefix.length
+    const allow_stores = in.readonly_stores.orFalse
+    const values: bool[] = in.functions.externals.map(value => false).value
 
     return loop({
         functions: in.functions,
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
         next: current => {
             const fn_stores = current.functions.stores[current.index]
             const stores_ok = match {
-                fn_stores.paths.length == 0 => true,
+                fn_stores.paths.isEmpty => true,
                 current.allow_stores => !fn_stores.writable.some(flag => flag),
                 _ => false
             }
@@ -37,13 +37,13 @@ export default function (in: Input): Output {
             const allowed =
                 stores_ok &&
                 (match {
-                    ext_id != null =>
+                    ext_id.isNotNull =>
                         current.concurrent &&
                         current.functions.external.concurrent[ext_id],
                     _ => calls({
                         expressions: current.functions.expressions[current.index],
                         allowed: prefix ?? current.values,
-                        suffix: prefix == null ? null : current.values,
+                        suffix: prefix.isNull ? null : current.values,
                         self_function: first + current.index,
                         limit: first + current.index,
                         concurrent: current.concurrent,

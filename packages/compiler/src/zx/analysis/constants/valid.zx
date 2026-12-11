@@ -13,7 +13,7 @@ export type Output = bool
 export default function (in: Input): Output {
     const constants = in.constants
 
-    if (constants == null) {
+    if (constants.isNull) {
         return true
     }
 
@@ -35,7 +35,7 @@ export default function (in: Input): Output {
             const name = current.constants.names[current.index]
 
             current.valid =
-                name != "" && value.type_id < current.count
+                name.isNotEmpty && value.type_id < current.count
 
             if (current.valid) {
                 const unique = loop({

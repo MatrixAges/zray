@@ -27,7 +27,7 @@ export default function (in: Input): Output {
     const epoch = overflow ? 1 : in.state.epoch + 1
 
     const visits = match {
-        overflow => in.state.visits.map(value => 0)[0],
+        overflow => in.state.visits.map(value => 0).value,
         _ => in.state.visits
     }
 
@@ -36,22 +36,22 @@ export default function (in: Input): Output {
             ...in.state,
             visits: visits,
             epoch,
-            conditions: in.state.conditions.push(in.condition)[0],
-            truths: in.state.truths.push(in.truth)[0]
+            conditions: in.state.conditions.push(in.condition).value,
+            truths: in.state.truths.push(in.truth).value
         }
 
     return loop({
         state: initial,
         expressions: in.expressions
     }, {
-        while: current => current.state.conditions.length != 0,
+        while: current => current.state.conditions.isNotEmpty,
         next: current => {
             const position = current.state.conditions.length - 1
             const condition = current.state.conditions[position]
             const truth = current.state.truths[position]
 
-            current.state.conditions = current.state.conditions.pop()[0]
-            current.state.truths = current.state.truths.pop()[0]
+            current.state.conditions = current.state.conditions.pop().value
+            current.state.truths = current.state.truths.pop().value
 
             const expressions = current.expressions
             const kind = expressions.kinds[condition]
@@ -63,18 +63,18 @@ export default function (in: Input): Output {
                 if (symbol < current.state.facts.predicates.length) {
                     const predicate = current.state.facts.predicates[symbol]
 
-                    if (predicate != null) {
+                    if (predicate.isNotNull) {
                         const slot = symbol * 2 + (truth ? 1 : 0)
 
                         if (current.state.visits.length <= slot) {
                             const missing = slot + 1 - current.state.visits.length
                             const zero: u64 = 0
                             const zeros: u64[] =
-                                bytes.repeat(missing, 0).map(byte => zero)[0]
+                                bytes.repeat(missing, 0).map(byte => zero).value
 
                             current.state.visits = match {
-                                current.state.visits.length == 0 => zeros,
-                                _ => current.state.visits.concat(zeros)[0]
+                                current.state.visits.isEmpty => zeros,
+                                _ => current.state.visits.concat(zeros).value
                             }
                         }
 
@@ -83,8 +83,10 @@ export default function (in: Input): Output {
                             current.state.conditions =
                                 current.state.conditions.push(
                                     predicate
-                                )[0]
-                            current.state.truths = current.state.truths.push(truth)[0]
+                                ).value
+                            current.state.truths = current.state.truths.push(
+                                truth
+                            ).value
                         }
                     }
                 }
@@ -93,8 +95,8 @@ export default function (in: Input): Output {
                     current.state.conditions.push(
                         expressions
                             .extra[expressions.lhs[payload]]
-                    )[0]
-                current.state.truths = current.state.truths.push(truth)[0]
+                    ).value
+                current.state.truths = current.state.truths.push(truth).value
             } else if (
                 kind == ExpressionKind.Unary &&
                     decodeUnaryOperator(expressions.rhs[payload]) == UnaryOperator.Not
@@ -102,8 +104,8 @@ export default function (in: Input): Output {
                 current.state.conditions =
                     current.state.conditions.push(
                         expressions.lhs[payload]
-                    )[0]
-                current.state.truths = current.state.truths.push(!truth)[0]
+                    ).value
+                current.state.truths = current.state.truths.push(!truth).value
             } else if (kind == ExpressionKind.Binary) {
                 const operator = decodeBinaryOperator(expressions.rhs[payload])
 
@@ -123,13 +125,13 @@ export default function (in: Input): Output {
                     current.state.conditions =
                         current.state.conditions.push(
                             expressions.extra[lhs + 1]
-                        )[0]
+                        ).value
                     current.state.conditions =
                         current.state.conditions.push(
                             expressions.extra[lhs]
-                        )[0]
-                    current.state.truths = current.state.truths.push(truth)[0]
-                    current.state.truths = current.state.truths.push(truth)[0]
+                        ).value
+                    current.state.truths = current.state.truths.push(truth).value
+                    current.state.truths = current.state.truths.push(truth).value
                 } else {
                     current.state.facts = compare({
                         facts: current.state.facts,

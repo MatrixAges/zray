@@ -37,11 +37,11 @@ export default function (in: Input): Output {
             if (state.open) {
                 if (state.part == state.end) {
                     state.sizes =
-                        state.sizes.push(state.sources.length - state.first)[0]
+                        state.sizes.push(state.sources.length - state.first).value
                     state.rule += 1
                     state.open = false
                 } else {
-                    if (columns.part_names[state.part] == null) {
+                    if (columns.part_names[state.part].isNull) {
                         const node = columns.part_values[state.part]
                         const key = readinessKey([
                             parents,
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
 
                         state.keys = source.keys
                         state.buckets = source.buckets
-                        state.sources = state.sources.push(source.position)[0]
+                        state.sources = state.sources.push(source.position).value
                     }
 
                     state.part += 1
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
                 ])
 
                 // Rules whose results are never used as inputs cannot affect proofs.
-                if (key == null) {
+                if (key.isNull) {
                     state.rule += 1
                 } else {
                     const result = intern({
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
 
                     state.keys = result.keys
                     state.buckets = result.buckets
-                    state.results = state.results.push(result.position)[0]
+                    state.results = state.results.push(result.position).value
 
                     if (construction) {
                         state.construction_count += 1
@@ -109,8 +109,8 @@ export default function (in: Input): Output {
 
                         state.keys = source.keys
                         state.buckets = source.buckets
-                        state.sources = state.sources.push(source.position)[0]
-                        state.sizes = state.sizes.push(1)[0]
+                        state.sources = state.sources.push(source.position).value
+                        state.sizes = state.sizes.push(1).value
                         state.rule += 1
                     }
                 }

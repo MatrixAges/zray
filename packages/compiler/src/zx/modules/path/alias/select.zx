@@ -4,7 +4,7 @@ import find from "./find"
 import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    if (in.index.capacity == 0) {
+    if (in.index.capacity.isZero) {
         return {
             row: null,
             fallback: null
@@ -13,7 +13,7 @@ export default function (in: Input): Output {
 
     const row = find(in.pick("path", "index"))
 
-    if (row != null) {
+    if (row.isNotNull) {
         return {
             row,
             fallback: null

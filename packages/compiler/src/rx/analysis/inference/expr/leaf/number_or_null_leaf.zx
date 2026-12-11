@@ -180,18 +180,18 @@ export default function (in: Input): Output {
         state: added.state,
         spans: {
             ...spans,
-            nodes: spans.nodes.push(span)[0]
+            nodes: spans.nodes.push(span).value
         },
         need_bool: false,
         need_restrict: added.id,
         stack: stack.push({
             ...emptyFrame(FrameKind.ReturnVal),
             value: added.id
-        })[0].push({
+        }).value.push({
             ...emptyFrame(FrameKind.Eval),
             node: node.first,
             expected: added.id,
             flag: true
-        })[0]
+        }).value
     }
 }

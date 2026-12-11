@@ -10,7 +10,7 @@
 
     <Switch on={$in.op}>
         <Case value={Facade.Operation.CompiledValidation}>
-            <If on={$in.compiled_validation != null}>
+            <If on={$in.compiled_validation.isNotNull}>
                 <Call module="../../compiled/validate.rx" in={$in.compiled_validation} />
 
                 <Return
@@ -22,7 +22,7 @@
         </Case>
 
         <Case value={Facade.Operation.CompiledLinkedValidation}>
-            <If on={$in.compiled_linked_validation != null}>
+            <If on={$in.compiled_linked_validation.isNotNull}>
                 <Call
                     module="../../compiled/validation/linked/check.rx"
                     in={$in.compiled_linked_validation}

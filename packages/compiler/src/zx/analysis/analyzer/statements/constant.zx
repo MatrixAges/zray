@@ -52,7 +52,7 @@ export default function (in: Input): Output {
             }
         }
 
-    if (type_id == 0) {
+    if (type_id.isZero) {
         return {
             state: {
                 ...in.state,
@@ -77,7 +77,7 @@ export default function (in: Input): Output {
     })
 
     const local = match {
-        type_id == scalar_bool && result.diagnostic.message == "" => {
+        type_id == scalar_bool && result.diagnostic.message.isEmpty => {
             ...result.local,
             refinement: {
                 ...result.local.refinement,
@@ -103,7 +103,7 @@ export default function (in: Input): Output {
     return {
         state: state,
         blocks: match {
-            result.diagnostic.message == "" => {
+            result.diagnostic.message.isEmpty => {
                 ...in.blocks,
                 pending: append({
                     table: in.blocks.pending,

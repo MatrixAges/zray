@@ -7,7 +7,12 @@ import { Kind } from "../model"
 import type { Request as Output } from "../model"
 import type { Tables, Walk } from "./model"
 
-export type Input = Walk.Pick("checks", "aliases", "constants", "imports") & {
+export type Input = Walk.Pick(
+    "checks",
+    "aliases",
+    "constants",
+    "imports"
+) & {
     providers: Tables,
     row: u64,
     target: u64,
@@ -27,7 +32,7 @@ export default function (in: Input): Output {
     const exported = readByte({
         column: imports.exported,
         row
-    }) != 0
+    }).isNotZero
 
     const members = exported ? checks.members : checks.imports
     const source = providers.members
@@ -38,13 +43,13 @@ export default function (in: Input): Output {
     return {
         dependency: {
             kind,
-            names: (memory.readTextListColumn(imports.names, row, false) ?? []),
+            names: (memory.readTextListColumn(imports.names, row, false).orEmpty),
             source_names:
-                (memory.readTextListColumn(imports.source_names, row, false) ?? []),
+                (memory.readTextListColumn(imports.source_names, row, false).orEmpty),
             wildcard: readByte({
                 column: imports.wildcard,
                 row
-            }) != 0
+            }).isNotZero
         },
         consumer: {
             members,
@@ -54,7 +59,7 @@ export default function (in: Input): Output {
             functions: checks.functions
         },
         provider: {
-            executable: providers.functions[target] != null,
+            executable: providers.functions[target].isNotNull,
             members: {
                 names: selectColumn({
                     source: source.names,

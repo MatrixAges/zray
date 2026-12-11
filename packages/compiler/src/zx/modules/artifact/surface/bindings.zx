@@ -48,18 +48,18 @@ export default function (in: Input): Output {
             const intrinsic = memory.readColumnOptionalU8(source.intrinsic, row)
 
             const value = remap({
-                name: (memory.readTextColumn(source.name, row, false) ?? ""),
+                name: (memory.readTextColumn(source.name, row, false).orEmpty),
                 namespace: memory.readTextColumn(source.namespace, row, true),
                 id: match {
-                    override != null => override[row].id,
+                    override.isNotNull => override[row].id,
                     _ => memory.readColumnOptionalU32(source.id, row)
                 },
                 input_type: match {
-                    override != null => override[row].input_type,
+                    override.isNotNull => override[row].input_type,
                     _ => memory.readColumnOptionalU32(source.input_type, row)
                 },
                 output_type: match {
-                    override != null => override[row].output_type,
+                    override.isNotNull => override[row].output_type,
                     _ => memory.readColumnOptionalU32(source.output_type, row)
                 },
                 types,
@@ -71,9 +71,9 @@ export default function (in: Input): Output {
             state.rows = state.rows.push({
                 ...value,
                 name: strings.copy(value.name),
-                namespace: namespace == null ? null : strings.copy(namespace),
+                namespace: namespace.isNull ? null : strings.copy(namespace),
                 intrinsic
-            })[0]
+            }).value
             state.row += 1
         },
         return: state => state.rows

@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     }
 
     if (single_ref) {
-        return in.edge == 0 ? in.table.first[in.index] : null
+        return in.edge.isZero ? in.table.first[in.index] : null
     }
 
     if (type_kind == Kind.Task || type_kind == Kind.Map) {
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
             return null
         }
 
-        return in.edge == 0 ? in.table.first[in.index] : in.table.second[in.index]
+        return in.edge.isZero ? in.table.first[in.index] : in.table.second[in.index]
     }
 
     const aggregate = (

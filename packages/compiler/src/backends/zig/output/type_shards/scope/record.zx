@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         paths
     ] = in
 
-    if (facade == null) {
+    if (facade.isNull) {
         return {
             ...state,
             valid: false
@@ -34,16 +34,16 @@ export default function (in: Input): Output {
     const files = state.files.push({
         path: `${stem}${abi_suffix}`,
         source: facade
-    })[0].push({
+    }).value.push({
         path: `${stem}/${abi_hash_file}`,
         source: digest(text([
             [],
-            paths.push(facade)[0]
+            paths.push(facade).value
         ]))
-    })[0].push({
+    }).value.push({
         path: `${stem}/${signatures_file}`,
         source: signatures
-    })[0]
+    }).value
 
     return {
         ...state,

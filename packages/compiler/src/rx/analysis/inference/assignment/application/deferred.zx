@@ -33,7 +33,7 @@ export default function (in: Input): Output {
     }
 
     const whole_words = nodes / unsigned_word_bits
-    const partial_word = nodes % unsigned_word_bits != 0
+    const partial_word = (nodes % unsigned_word_bits).isNotZero
     const word_count = partial_word ? whole_words + 1 : whole_words
     const zero: u64 = 0
 
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
     const initial_words = loop(empty_words, {
         while: words => words.length < word_count,
         next: words => {
-            words = words.push(zero)[0]
+            words = words.push(zero).value
         },
         return: words => words
     })

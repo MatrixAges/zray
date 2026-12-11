@@ -7,7 +7,7 @@
 
     <Switch on={$in.op}>
         <Case value={Facade.Operation.ExternalInterfaceDelivery}>
-            <If on={$in.external_interface_delivery != null}>
+            <If on={$in.external_interface_delivery.isNotNull}>
                 <Call
                     module="../../external/delivery/run.rx"
                     in={$in.external_interface_delivery}
@@ -22,7 +22,7 @@
         </Case>
 
         <Case value={Facade.Operation.NativeInterfaceDelivery}>
-            <If on={$in.native_interface_delivery != null}>
+            <If on={$in.native_interface_delivery.isNotNull}>
                 <Call
                     module="../../native/delivery/run.rx"
                     in={$in.native_interface_delivery}

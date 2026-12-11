@@ -28,7 +28,7 @@ export default function (in: Input): Output {
         kind: Kind.Import,
         span: item.span,
         count: 0
-    }))[0]
+    })).value
 
     const declarations = loop({
         index: 0,
@@ -41,14 +41,14 @@ export default function (in: Input): Output {
                 kind: Kind.Boundary,
                 span: item.span,
                 count: 0
-            })[0]
+            }).value
 
             if (item.enumeration) {
                 state.marks = state.marks.push({
                     kind: Kind.Enumeration,
                     span: item.span,
                     count: 0
-                })[0]
+                }).value
             }
 
             state.index += 1
@@ -61,21 +61,21 @@ export default function (in: Input): Output {
             kind: Kind.Boundary,
             span: item.span,
             count: 0
-        })[0],
+        }).value,
         declarations
-    )[1]
+    ).part
 
     const start = header.function_start
 
     const body_boundary = match {
-        header.body != null => constants.push({
+        header.body.isNotNull => constants.push({
             kind: Kind.Boundary,
             span: {
                 start,
                 end: start
             },
             count: 0
-        })[0],
+        }).value,
         _ => constants
     }
 
@@ -87,9 +87,9 @@ export default function (in: Input): Output {
                 end: item.span.start
             },
             count: 0
-        })[0],
+        }).value,
         body_boundary
-    )[1]
+    ).part
 
     const body = syntaxMarks({
         trees,
@@ -102,5 +102,5 @@ export default function (in: Input): Output {
             expressions: item.expressions
         },
         marks
-    }), body)[1]
+    }), body).part
 }

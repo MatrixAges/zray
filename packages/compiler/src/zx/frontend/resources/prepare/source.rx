@@ -3,7 +3,7 @@
 
     <Args in={Prepare.Source} out={Prepare.SourceResult} />
 
-    <If on={$in.references != null}>
+    <If on={$in.references.isNotNull}>
         <Call
             module="../expansion/run"
             in={[
@@ -26,7 +26,7 @@
 
     <Call module="references" in={$in.source} />
 
-    <If on={$ctx.references.diagnostic != null}>
+    <If on={$ctx.references.diagnostic.isNotNull}>
         <Call
             fn="finish"
             in={[
@@ -39,7 +39,7 @@
         <Return value={$ctx.finish} />
     </If>
 
-    <If on={$ctx.references.references.length == 0}>
+    <If on={$ctx.references.references.isEmpty}>
         <Call
             fn="finish"
             in={[

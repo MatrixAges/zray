@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import encoding from "std:encoding"
 import { ascii_hash } from "core/ascii/const"
 
@@ -19,19 +18,19 @@ export default function (in: Input): Output {
         variant: missing,
         done: false
     }, {
-        while: state => !state.done && state.index > 0,
+        while: state => !state.done && state.index.isPositive,
         next: state => {
             state.index -= 1
 
             const fact = state.facts[state.index]
-            const raw = bytes.fromText(fact)
+            const raw = fact.bytes
             const no_pos: u64? = null
 
             const found = loop({
                 pos: 0,
                 hash_at: no_pos
             }, {
-                while: scan => scan.hash_at == null && scan.pos < raw.length,
+                while: scan => scan.hash_at.isNull && scan.pos < raw.length,
                 next: scan => {
                     if (raw[scan.pos] == ascii_hash) {
                         scan.hash_at = scan.pos
@@ -42,7 +41,7 @@ export default function (in: Input): Output {
                 return: scan => scan.hash_at
             })
 
-            if (found != null) {
+            if (found.isNotNull) {
                 const fact_path = encoding.sliceBytes(fact, 0, found)
 
                 if (fact_path == state.target) {

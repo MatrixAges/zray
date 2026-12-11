@@ -7,7 +7,7 @@
 
     <Switch on={$in.op}>
         <Case value={Facade.Operation.SourceInitializerPrepare}>
-            <If on={$in.source_initializer_prepare != null}>
+            <If on={$in.source_initializer_prepare.isNotNull}>
                 <Call
                     module="../../link/initializer/prepare.rx"
                     in={$in.source_initializer_prepare}
@@ -22,7 +22,7 @@
         </Case>
 
         <Case value={Facade.Operation.ArtifactProgramPublication}>
-            <If on={$in.artifact_program_publication != null}>
+            <If on={$in.artifact_program_publication.isNotNull}>
                 <Call
                     module="../../link/result/publication/publish.rx"
                     in={$in.artifact_program_publication}

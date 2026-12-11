@@ -22,7 +22,7 @@ export type Input = u8[]
 export type Output = Root
 
 export default function (in: Input): Output {
-    if (in.length == 0) {
+    if (in.isEmpty) {
         return {
             kind: RootKind.Relative,
             end: 0
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
         _ => 0
     }
 
-    const relative = width == 0 || width >= in.length || in[width] != ascii_colon
+    const relative = width.isZero || width >= in.length || in[width] != ascii_colon
 
     if (relative) {
         return {

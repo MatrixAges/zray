@@ -50,7 +50,7 @@ export default function (in: Input): Output {
             return value_kind != Kind.Task && second_kind == Kind.ErrorSet
         }
 
-        const non_void_key = first != 0
+        const non_void_key = first.isNotZero
         const non_task_key = value_kind != Kind.Task
 
         return non_void_key && non_task_key && second_kind != Kind.Task
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
     }
 
     if (single_ref) {
-        const non_void = type_kind == Kind.Optional || first != 0
+        const non_void = type_kind == Kind.Optional || first.isNotZero
         const valid_child = first < in.index && non_void
 
         if (!valid_child) {
@@ -84,7 +84,7 @@ export default function (in: Input): Output {
     if (has_fields) {
         const invalid_union =
             type_kind == Kind.TaggedUnion &&
-            (in.table.labels[in.index] == "" || second == 0)
+            (in.table.labels[in.index].isEmpty || second.isZero)
 
         if (invalid_union) {
             return false
@@ -102,8 +102,8 @@ export default function (in: Input): Output {
 
     const condition = match {
         type_kind != Kind.Enumeration => false,
-        in.table.labels[in.index] == "" => true,
-        _ => second == 0
+        in.table.labels[in.index].isEmpty => true,
+        _ => second.isZero
     }
 
     if (condition) {

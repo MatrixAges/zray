@@ -39,7 +39,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.idx < in.old_len,
         next: s => {
-            s.map = s.map.push(s.idx < in.zx_count ? s.idx : invalid)[0]
+            s.map = s.map.push(s.idx < in.zx_count ? s.idx : invalid).value
             s.idx += 1
         },
         return: s => s.map
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.idx < in.order.length,
         next: s => {
-            s.items = s.items.push(row_map[in.order[s.idx]])[0]
+            s.items = s.items.push(row_map[in.order[s.idx]]).value
             s.idx += 1
         },
         return: s => s.items
@@ -113,7 +113,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.idx < in.additional_roots.length,
         next: s => {
-            s.items = s.items.push(row_map[in.additional_roots[s.idx]])[0]
+            s.items = s.items.push(row_map[in.additional_roots[s.idx]]).value
             s.idx += 1
         },
         return: s => s.items

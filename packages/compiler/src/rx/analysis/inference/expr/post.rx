@@ -43,7 +43,7 @@
         }}
     />
 
-    <If on={$ctx.post_refine.reject != null}>
+    <If on={$ctx.post_refine.reject.isNotNull}>
         <Return
             value={{
                 state: $ctx.post_refine.state,
@@ -60,7 +60,7 @@
         />
     </If>
 
-    <If on={$in.expected != null}>
+    <If on={$in.expected.isNotNull}>
         <Call
             module="../graph/expect"
             in={{
@@ -89,7 +89,7 @@
             }}
         />
 
-        <If on={$ctx.expect.reject != null}>
+        <If on={$ctx.expect.reject.isNotNull}>
             <Return
                 value={{
                     state: $ctx.expect.state,

@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < order.length,
         next: state => {
-            state.hints = state.hints.push(false)[0]
+            state.hints = state.hints.push(false).value
             state.index += 1
         },
         return: state => state.hints
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
         stopped: false,
         hints: initial
     }, {
-        while: state => state.cursor != 0 && !state.stopped,
+        while: state => state.cursor.isNotZero && !state.stopped,
         next: state => {
             state.cursor -= 1
 

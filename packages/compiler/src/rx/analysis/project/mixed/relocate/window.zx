@@ -104,9 +104,9 @@ export default function (in: Input): Output {
                 const functions = res.functions
                 const surface = res.surface
 
-                if (types == null || origin_ids == null) {
+                if (types.isNull || origin_ids.isNull) {
                     state.active = false
-                } else if (functions == null || surface == null) {
+                } else if (functions.isNull || surface.isNull) {
                     state.active = false
                 } else {
                     const type_range = remapRange({
@@ -151,7 +151,7 @@ export default function (in: Input): Output {
                         finished_function: res.finished_function
                     }
 
-                    state.items = state.items.push(item)[0]
+                    state.items = state.items.push(item).value
                     state.type_map = type_range
                     state.func_map = function_range
                     state.interface_changed[idx] = false
@@ -175,7 +175,7 @@ function sequentialIds(base: u32, count: u64): u32[] {
         while: state => state.index < count,
         next: state => {
             state.values =
-                state.values.push(base + integers.narrow(state.index))[0]
+                state.values.push(base + integers.narrow(state.index)).value
             state.index += 1
         },
         return: state => state.values

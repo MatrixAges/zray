@@ -23,7 +23,7 @@ export default function (in: Input): Output {
 
     const used = loop({
         row: 0,
-        marked: shards.map(file => false)[0]
+        marked: shards.map(file => false).value
     }, {
         while: state => state.row < rows.length,
         next: state => {
@@ -33,5 +33,7 @@ export default function (in: Input): Output {
         return: state => state.marked
     })
 
-    return shards.filter((file, bucket) => used[bucket])[0].map(file => file.path)[0]
+    return shards.filter((file, bucket) => used[bucket]).value.map(
+        file => file.path
+    ).value
 }

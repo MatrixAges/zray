@@ -55,10 +55,10 @@ export default function (in: Input): Output {
         next: state => {
             const decoded = decodeKind(raw_kinds.values[state.index])
 
-            if (decoded == null) {
+            if (decoded.isNull) {
                 state.ok = false
             } else {
-                state.kinds = state.kinds.push(decoded)[0]
+                state.kinds = state.kinds.push(decoded).value
                 state.index += 1
             }
         }

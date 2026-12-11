@@ -18,7 +18,7 @@ export default function (in: Input): Output {
             const known = known_extents[state.row]
 
             const measured = match {
-                known != null => {
+                known.isNotNull => {
                     end: known,
                     overflow: false
                 },
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
                 } else {
                     const next_end = state.start + length
 
-                    state.ends = state.ends.push(next_end)[0]
+                    state.ends = state.ends.push(next_end).value
                     state.start = next_end
                     state.row += 1
                 }

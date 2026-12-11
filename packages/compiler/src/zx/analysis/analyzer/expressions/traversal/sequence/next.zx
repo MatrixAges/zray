@@ -25,13 +25,13 @@ export default function (in: Input): Output {
 
     const target = row({
         tables,
-        id: tuple ?? 0
+        id: tuple.orZero
     })
 
     const table = target.delta ? tables.delta : tables.base
 
     const expected = match {
-        tuple == null => frame.element,
+        tuple.isNull => frame.element,
         _ => table.children[target.first + frame.index]
     }
 
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
         phase: Phase.Evaluate,
         frames: {
             ...in.frames,
-            actions: in.frames.actions.push(Action.Sequence)[0]
+            actions: in.frames.actions.push(Action.Sequence).value
         }
     }
 }

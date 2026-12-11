@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     const initializers = in.graph.initializers
 
     const identity =
-        (memory.readTextColumn(initializers.identities, in.index, false) ?? "")
+        (memory.readTextColumn(initializers.identities, in.index, false).orEmpty)
 
     const index: u64 = readU32({
         ...initializers.functions,
@@ -33,8 +33,8 @@ export default function (in: Input): Output {
     const functions = in.graph.program.context.functions
     const table = in.graph.program.context.table
 
-    const prefix = bytes.fromText(store_identity_prefix)
-    const identity_bytes = bytes.fromText(identity)
+    const prefix = store_identity_prefix.bytes
+    const identity_bytes = identity.bytes
     const starts_with_prefix = bytes.startsWith(identity_bytes, 0, prefix)
     const has_name = identity_bytes.length > prefix.length
     const function_exists = index < functions.files.length
@@ -55,11 +55,11 @@ export default function (in: Input): Output {
 
     const condition_2 = match {
         kind(table.kinds[input_id]) != Kind.Scalar => true,
-        table.first[input_id] != 0 => true,
+        table.first[input_id].isNotZero => true,
         kind(table.kinds[output_id]) != Kind.Object => true,
-        functions.externals[index] != null => true,
-        functions.stores[index].paths.length != 0 => true,
-        _ => functions.contracts[index].kinds.length != 0
+        functions.externals[index].isNotNull => true,
+        functions.stores[index].paths.isNotEmpty => true,
+        _ => functions.contracts[index].kinds.isNotEmpty
     }
 
     if (condition_2) {

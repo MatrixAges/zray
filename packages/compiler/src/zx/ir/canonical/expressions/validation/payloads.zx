@@ -13,13 +13,13 @@ export default function (in: Input): Output {
     const { kind, lhs, rhs } = in
 
     return match kind {
-        ExpressionKind.None => lhs == 0 && rhs == 0,
-        ExpressionKind.Unit => lhs == 0 && rhs == 0,
+        ExpressionKind.None => lhs.isZero && rhs.isZero,
+        ExpressionKind.Unit => lhs.isZero && rhs.isZero,
         ExpressionKind.Integer => true,
         ExpressionKind.NegativeInteger => true,
         ExpressionKind.Float => true,
-        ExpressionKind.Boolean => lhs <= 1 && rhs == 0,
-        ExpressionKind.String => rhs == 0,
+        ExpressionKind.Boolean => lhs <= 1 && rhs.isZero,
+        ExpressionKind.String => rhs.isZero,
         ExpressionKind.Field => lhs != none_id && rhs != none_id,
         ExpressionKind.TupleField => lhs != none_id && rhs != none_id,
         ExpressionKind.Index => lhs != none_id && rhs != none_id,
@@ -42,6 +42,6 @@ export default function (in: Input): Output {
         ExpressionKind.Match => true,
         ExpressionKind.Object => true,
         ExpressionKind.UnionMatch => true,
-        _ => lhs != none_id && rhs == 0
+        _ => lhs != none_id && rhs.isZero
     }
 }

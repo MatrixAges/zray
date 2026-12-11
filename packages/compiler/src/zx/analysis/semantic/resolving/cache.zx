@@ -13,10 +13,10 @@ export default function (in: Input): Output {
     const frame = current(in.frames)
 
     const shells = match {
-        frame.shell_id == null => in.shells,
+        frame.shell_id.isNull => in.shells,
         _ => {
-            names: in.shells.names.pop()[0],
-            ids: in.shells.ids.pop()[0]
+            names: in.shells.names.pop().value,
+            ids: in.shells.ids.pop().value
         }
     }
 
@@ -24,15 +24,15 @@ export default function (in: Input): Output {
         ...in,
         cache_index: insert({
             index: in.cache_index,
-            key: bytes.fromText(frame.name.text),
+            key: frame.name.text.bytes,
             value: in.result
         }),
         cache: {
-            names: in.cache.names.push(frame.name.text)[0],
-            ids: in.cache.ids.push(in.result)[0]
+            names: in.cache.names.push(frame.name.text).value,
+            ids: in.cache.ids.push(in.result).value
         },
         shells,
-        active: in.active.pop()[0],
-        frames: in.frames.pop()[0]
+        active: in.active.pop().value,
+        frames: in.frames.pop().value
     }
 }

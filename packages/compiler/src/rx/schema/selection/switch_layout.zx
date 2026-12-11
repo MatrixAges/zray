@@ -24,7 +24,7 @@ export default function (in: Input): Output {
         repeated_default: finding,
         seen_default: false
     }, {
-        while: state => state.repeated_case == null && state.index < count,
+        while: state => state.repeated_case.isNull && state.index < count,
         next: state => {
             const visit = {
                 tree,
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
             }
 
             if (name(visit) == default_tag) {
-                if (state.seen_default && state.repeated_default == null) {
+                if (state.seen_default && state.repeated_default.isNull) {
                     state.repeated_default = {
                         message: "Switch allows at most one Default",
                         index: state.index
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
                     key: value_attribute
                 })
 
-                if (key != null) {
+                if (key.isNotNull) {
                     const entered = claim({
                         seen: state.keys,
                         key: key.value,
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
 
                     state.keys = entered.seen
 
-                    if (entered.previous != null) {
+                    if (entered.previous.isNotNull) {
                         state.repeated_case = {
                             key: value_attribute,
                             message: "Duplicate RX declaration",
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
             state.index += 1
         },
         return: state => match {
-            state.repeated_case != null => state.repeated_case,
+            state.repeated_case.isNotNull => state.repeated_case,
             _ => state.repeated_default
         }
     })

@@ -9,7 +9,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    if (in.count == 0) {
+    if (in.count.isZero) {
         return {
             ids: in.ids
         }
@@ -17,17 +17,17 @@ export default function (in: Input): Output {
 
     if (in.count == 3) {
         return {
-            ids: in.ids.push(0)[0].push(0)[0].push(in.template)[0]
+            ids: in.ids.push(0).value.push(0).value.push(in.template).value
         }
     }
 
     if (in.count == 2) {
         return {
-            ids: in.ids.push(0)[0].push(in.template)[0]
+            ids: in.ids.push(0).value.push(in.template).value
         }
     }
 
     return {
-        ids: in.ids.push(in.template)[0]
+        ids: in.ids.push(in.template).value
     }
 }

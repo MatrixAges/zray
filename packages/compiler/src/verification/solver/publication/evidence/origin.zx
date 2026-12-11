@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import span from "./span"
 import text from "./text"
 
@@ -21,9 +19,9 @@ export default function (in: Input): Output {
         text: in.path,
         indent,
         parts: [
-            bytes.fromText("        {\n          \"expanded\": "),
-            bytes.fromText(span(in.expanded)),
-            bytes.fromText(",\n          \"path\": ")
+            "        {\n          \"expanded\": ".bytes,
+            span(in.expanded).bytes,
+            ",\n          \"path\": ".bytes
         ]
     })
 
@@ -31,11 +29,11 @@ export default function (in: Input): Output {
         text: in.source,
         indent,
         parts: path.concat([
-            bytes.fromText(",\n          \"reference\": "),
-            bytes.fromText(span(in.reference)),
-            bytes.fromText(",\n          \"source\": ")
-        ])[0]
+            ",\n          \"reference\": ".bytes,
+            span(in.reference).bytes,
+            ",\n          \"source\": ".bytes
+        ]).value
     })
 
-    return source.push(bytes.fromText("\n        }"))[0]
+    return source.push("\n        }".bytes).value
 }

@@ -29,8 +29,8 @@ export default function (in: Input): Output {
     const fx = in.fixed_origin
 
     const id_ok = match {
-        oi != null => oi[in.l_local] != 0,
-        _ => fx != null
+        oi.isNotNull => oi[in.l_local].isNotZero,
+        _ => fx.isNotNull
     }
 
     if (!id_ok) {
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
     }
 
     const orig: Origin = match {
-        oi != null => {
+        oi.isNotNull => {
             kind: in.src_origins.kinds[oi[in.l_local] - 1],
             owner: in.src_origins.owners[oi[in.l_local] - 1],
             member: in.src_origins.members[oi[in.l_local] - 1]
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
     }
 
     const kh = match {
-        in.nominal_index != null => nominalHash([
+        in.nominal_index.isNotNull => nominalHash([
             orig,
             in.src_label
         ]),

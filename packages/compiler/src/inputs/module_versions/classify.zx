@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import memory from "memory"
 
 import { store_suffix } from "../../const"
@@ -19,19 +18,19 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < in.count,
         next: state => {
-            const path = (memory.readTextColumn(in.paths, state.row, false) ?? "")
+            const path = (memory.readTextColumn(in.paths, state.row, false).orEmpty)
 
             const store = ends({
-                source: bytes.fromText(path),
+                source: path.bytes,
                 pattern: store_suffix
             })
 
-            state.is_store = state.is_store.push(store)[0]
+            state.is_store = state.is_store.push(store).value
 
             if (store) {
-                state.store_rows = state.store_rows.push(state.row)[0]
+                state.store_rows = state.store_rows.push(state.row).value
             } else {
-                state.regular_rows = state.regular_rows.push(state.row)[0]
+                state.regular_rows = state.regular_rows.push(state.row).value
             }
 
             state.row += 1

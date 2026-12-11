@@ -16,11 +16,11 @@ export default function (in: Input): Output {
         fragment: first,
         count: 0
     }, {
-        while: state => state.fragment != null,
+        while: state => state.fragment.isNotNull,
         next: state => {
             const fragment = state.fragment
 
-            if (fragment != null) {
+            if (fragment.isNotNull) {
                 const row: u64 = fragment
                 const begin = offsets[row]
                 const end = offsets[row + 1]

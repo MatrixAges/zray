@@ -27,7 +27,7 @@ export default function (in: Input): Output {
         remaining: ordered.length,
         object: in.object
     }, {
-        while: current => current.remaining != 0,
+        while: current => current.remaining.isNotZero,
         next: current => {
             current.remaining -= 1
 
@@ -46,12 +46,12 @@ export default function (in: Input): Output {
             current.state.work.nodes =
                 current.state.work.nodes.push(
                     selected.index
-                )[0]
+                ).value
             current.state.work.enumerations =
                 current.state.work.enumerations.push(
                     selected.enumeration
-                )[0]
-            current.state.work.aliases = current.state.work.aliases.push(null)[0]
+                ).value
+            current.state.work.aliases = current.state.work.aliases.push(null).value
         },
         return: state => state.state
     })

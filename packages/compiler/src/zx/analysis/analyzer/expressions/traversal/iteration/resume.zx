@@ -28,7 +28,7 @@ export default function (in: Input): Output {
     const frame = work.frames.iterations[position]
 
     const captures = match {
-        frame.context.capture_frame == null => {
+        frame.context.capture_frame.isNull => {
             sources: [],
             targets: [],
             values: []
@@ -78,12 +78,12 @@ export default function (in: Input): Output {
             frames: {
                 ...work.frames,
                 iterations: iterations,
-                actions: work.frames.actions.push(Action.IterationStep)[0]
+                actions: work.frames.actions.push(Action.IterationStep).value
             }
         }
     }
 
-    if (in.action == Action.IterationStep && frame.result_node != null) {
+    if (in.action == Action.IterationStep && frame.result_node.isNotNull) {
         const entered = callback({
             state,
             source: work.source,
@@ -107,7 +107,7 @@ export default function (in: Input): Output {
                     result_parameter: entered.parameter,
                     context: entered.context
                 }),
-                actions: work.frames.actions.push(Action.IterationReturn)[0]
+                actions: work.frames.actions.push(Action.IterationReturn).value
             }
         }
     }
@@ -126,10 +126,11 @@ export default function (in: Input): Output {
         body: in.action == Action.IterationReturn ? frame.step_body : body.value,
         projection:
             match {
-                in.action == Action.IterationReturn && frame.result_parameter != null => {
-                    parameter: frame.result_parameter,
-                    body: body.value
-                },
+                in.action == Action.IterationReturn && frame.result_parameter.isNotNull =>
+                    {
+                        parameter: frame.result_parameter,
+                        body: body.value
+                    },
                 _ => null
             },
         captures,
@@ -155,7 +156,7 @@ export default function (in: Input): Output {
         phase: Phase.Complete,
         frames: {
             ...work.frames,
-            iterations: work.frames.iterations.pop()[0]
+            iterations: work.frames.iterations.pop().value
         }
     }
 }

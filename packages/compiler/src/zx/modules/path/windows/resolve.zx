@@ -20,15 +20,15 @@ export type Output = string
 export default function (in: Input): Output {
     const { root, path } = in
 
-    const base = parseRoot(bytes.fromText(root))
-    const leaf = parseRoot(bytes.fromText(path))
+    const base = parseRoot(root.bytes)
+    const leaf = parseRoot(path.bytes)
 
     const base_drive = base.kind == RootKind.DriveAbsolute ||
         base.kind == RootKind.DriveRelative
 
     const same_drive = leaf.kind == RootKind.DriveRelative && base_drive &&
         bytes.startsWithTextIgnoreAsciiCase(
-            bytes.fromText(root),
+            root.bytes,
             encoding.sliceBytes(path, 0, leaf.end)
         )
 
@@ -78,9 +78,9 @@ export default function (in: Input): Output {
         start: leaf.end
     })
 
-    if (segments.parents == 0 && segments.names.length == 0) {
+    if (segments.parents.isZero && segments.names.isEmpty) {
         return match {
-            root_prefix.value == "" => strings.copy(current_directory),
+            root_prefix.value.isEmpty => strings.copy(current_directory),
             _ => root_prefix.value
         }
     }
@@ -93,7 +93,7 @@ export default function (in: Input): Output {
     }, {
         while: value => value.index < segments.parents,
         next: value => {
-            value.items = value.items.push(parent_directory)[0]
+            value.items = value.items.push(parent_directory).value
             value.index += 1
         },
         return: value => value.items
@@ -102,6 +102,6 @@ export default function (in: Input): Output {
     return strings.join("", [
         root_prefix.value,
         root_prefix.separator_after ? separator : "",
-        strings.join(separator, parts.concat(segments.names)[0])
+        strings.join(separator, parts.concat(segments.names).value)
     ])
 }

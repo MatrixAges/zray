@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import zeros from "../flow/zeros"
 import scanStep from "./scan_step"
 
@@ -7,7 +5,7 @@ import type { View } from "../flow/model"
 import type { Reference, Scan as Input, Scanned as Output } from "./model"
 
 export default function (in: Input): Output {
-    const source = bytes.fromText(in.source)
+    const source = in.source.bytes
 
     const view: View = {
         nodes: in.nodes,
@@ -47,7 +45,7 @@ export default function (in: Input): Output {
         missing_input,
         references
     }, {
-        while: state => state.next != 0,
+        while: state => state.next.isNotZero,
         next: state => {
             state = scanStep({
                 scan: in,

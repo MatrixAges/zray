@@ -24,7 +24,7 @@ export default function (in: Input): Output {
 
     const level = position.level + 1
     const previous = position.previous
-    const source = bytes.fromText(in.source)
+    const source = in.source.bytes
 
     return loop({
         row: node.attribute_start,
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
                 const call_input = in.name == "Call" && name == "in"
                 const remove = match {
                     !call_input => false,
-                    previous == null => false,
+                    previous.isNull => false,
                     _ => defaultInput({
                         raw,
                         previous
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
                         index: attr.location.offset
                     }, {
                         while: state =>
-                            state.index > 0 && whitespace(source[state.index - 1]),
+                            state.index.isPositive && whitespace(source[state.index - 1]),
                         next: state => {
                             state.index -= 1
                         },
@@ -68,8 +68,8 @@ export default function (in: Input): Output {
                 const type_attribute = in.name == "Args" ||
                     (in.name == "Field" && name == "type")
                 const list =
-                    bytes.indexOfScalar(bytes.fromText(raw), 0, ascii_open_bracket)
-                const parse_list = !type_attribute && list != null
+                    bytes.indexOfScalar(raw.bytes, 0, ascii_open_bracket)
+                const parse_list = !type_attribute && list.isNotNull
 
                 state.edits = state.edits.push({
                     span: {
@@ -81,7 +81,7 @@ export default function (in: Input): Output {
                     prefix: name.length + 2,
                     remove,
                     parse: !remove && parse_list
-                })[0]
+                }).value
             }
 
             state.row += 1

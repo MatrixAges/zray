@@ -22,12 +22,12 @@ export default function (in: Input): Output {
     const store_table = source.stores[row]
 
     const native_module: u32? = match {
-        ext_slot != null => source.external.modules[ext_slot],
+        ext_slot.isNotNull => source.external.modules[ext_slot],
         _ => null
     }
 
     const external: External? = match {
-        ext_slot == null => null,
+        ext_slot.isNull => null,
         _ => {
             members: source.external.members[ext_slot],
             errors: source.external.errors[ext_slot],

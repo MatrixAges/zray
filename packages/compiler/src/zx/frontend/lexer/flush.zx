@@ -7,7 +7,7 @@ export type Input = LexerState
 export type Output = LexerState
 
 export default function (in: Input): Output {
-    if (in.diagnostic.message != "" || in.warmed == 0) {
+    if (in.diagnostic.message.isNotEmpty || in.warmed.isZero) {
         return in
     }
 
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
         offset: advanced_offset
     }
 
-    if (warmed == 1 || advanced.diagnostic.message != "") {
+    if (warmed == 1 || advanced.diagnostic.message.isNotEmpty) {
         return advanced
     }
 

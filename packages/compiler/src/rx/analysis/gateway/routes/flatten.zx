@@ -41,13 +41,13 @@ export default function (in: Input): Output {
         rows,
         stack
     }, {
-        while: state => state.stack.length != 0,
+        while: state => state.stack.isNotEmpty,
         next: state => {
             const last = state.stack.length - 1
             const frame = state.stack[last]
 
-            if (frame.nodes.length == 0) {
-                state.stack = state.stack.pop()[0]
+            if (frame.nodes.isEmpty) {
+                state.stack = state.stack.pop().value
             } else {
                 const node = memory.borrowU8Range(frame.nodes, 0, width)
                 const group =
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
                     layout,
                     node,
                     key: group ? "prefix" : "path"
-                }) ?? ""
+                }).orEmpty
 
                 const verb = read({
                     layout,
@@ -71,15 +71,15 @@ export default function (in: Input): Output {
                     key: "service"
                 })
 
-                state.rows.nodes = state.rows.nodes.push(node)[0]
-                state.rows.groups = state.rows.groups.push(group)[0]
-                state.rows.parents = state.rows.parents.push(frame.parent)[0]
-                state.rows.parts = state.rows.parts.push(part)[0]
+                state.rows.nodes = state.rows.nodes.push(node).value
+                state.rows.groups = state.rows.groups.push(group).value
+                state.rows.parents = state.rows.parents.push(frame.parent).value
+                state.rows.parts = state.rows.parts.push(part).value
                 state.rows.methods = state.rows.methods.push(method([
                     in.methods,
                     verb
-                ]))[0]
-                state.rows.services = state.rows.services.push(service)[0]
+                ])).value
+                state.rows.services = state.rows.services.push(service).value
 
                 state.stack[last] = {
                     ...frame,
@@ -100,7 +100,7 @@ export default function (in: Input): Output {
                     state.stack = state.stack.push({
                         nodes: children,
                         parent
-                    })[0]
+                    }).value
                 }
             }
         },

@@ -12,7 +12,7 @@
         }}
     />
 
-    <If on={$in.external != null}>
+    <If on={$in.external.isNotNull}>
         <Call
             fn="native"
             in={{
@@ -21,7 +21,7 @@
             }}
         />
 
-        <If on={$ctx.native == null}>
+        <If on={$ctx.native.isNull}>
             <Return
                 value={{
                     status: Link.Status.Invalid,
@@ -41,7 +41,7 @@
                 pending: $in.pending,
                 value: {
                     ...$in.external,
-                    module_id: $ctx.native ?? 0
+                    module_id: $ctx.native.orZero
                 },
                 input_type: $ctx.ports.input_type,
                 output_type: $ctx.ports.output_type,

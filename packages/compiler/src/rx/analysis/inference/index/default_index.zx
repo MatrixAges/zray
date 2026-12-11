@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         index: 0,
         pending: missing
     }, {
-        while: state => state.index < in.targets.length && state.pending == null,
+        while: state => state.index < in.targets.length && state.pending.isNull,
         next: state => {
             if (!in.resolved[state.index]) {
                 const root = representative({
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
         return: state => state.pending
     })
 
-    if (row == null) {
+    if (row.isNull) {
         return null
     }
 

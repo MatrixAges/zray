@@ -127,7 +127,7 @@ export default function (in: Input): Output {
             const in_t = memory.readColumnOptionalU32(side.members.input_type, row)
             const out_t = memory.readColumnOptionalU32(side.members.output_type, row)
 
-            if (fid != null && !okFn({
+            if (fid.isNotNull && !okFn({
                 func_map,
                 id: fid,
                 f0,
@@ -136,7 +136,7 @@ export default function (in: Input): Output {
                 state.ok = false
             }
 
-            if (state.ok && in_t != null) {
+            if (state.ok && in_t.isNotNull) {
                 state.ok = okType({
                     type_map,
                     id: in_t,
@@ -145,7 +145,7 @@ export default function (in: Input): Output {
                 })
             }
 
-            if (state.ok && out_t != null) {
+            if (state.ok && out_t.isNotNull) {
                 state.ok = okType({
                     type_map,
                     id: out_t,
@@ -165,7 +165,7 @@ export default function (in: Input): Output {
 
     const port_fn = side.port.function
 
-    if (port_fn == null) {
+    if (port_fn.isNull) {
         return true
     }
 

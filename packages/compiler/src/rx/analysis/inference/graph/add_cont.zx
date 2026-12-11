@@ -21,14 +21,14 @@ export type Output = Added
 export default function (in: Input): Output {
     const { state, payload, list, count, site } = in
 
-    if (count == 0) {
+    if (count.isZero) {
         return {
             state,
-            id: payload ?? 0
+            id: payload.orZero
         }
     }
 
-    const extra: u64 = payload == null ? 1 : 0
+    const extra: u64 = payload.isNull ? 1 : 0
     const rows_count = count + extra
     const first = state.buf.core.parents.length
     const end = first + rows_count
@@ -59,23 +59,23 @@ export default function (in: Input): Output {
     }, {
         while: s => s.idx < rows_count,
         next: s => {
-            const kind = s.idx == 0 ? written.first_kind : written.container
+            const kind = s.idx.isZero ? written.first_kind : written.container
 
             s.core = {
-                parents: s.core.parents.push(written.parents[s.idx])[0],
-                kinds: s.core.kinds.push(kind)[0],
-                arguments: s.core.arguments.push(written.arguments[s.idx])[0],
-                members: s.core.members.push(empty_u32)[0],
-                fields: s.core.fields.push(no_storage)[0]
+                parents: s.core.parents.push(written.parents[s.idx]).value,
+                kinds: s.core.kinds.push(kind).value,
+                arguments: s.core.arguments.push(written.arguments[s.idx]).value,
+                members: s.core.members.push(empty_u32).value,
+                fields: s.core.fields.push(no_storage).value
             }
             s.meta = {
-                allowed: s.meta.allowed.push(no_u16)[0],
-                fallback: s.meta.fallback.push(no_u8)[0],
-                readiness_keys: s.meta.readiness_keys.push(no_u32)[0],
-                ranks: s.meta.ranks.push(0)[0],
-                readiness_producers: s.meta.readiness_producers.push(false)[0]
+                allowed: s.meta.allowed.push(no_u16).value,
+                fallback: s.meta.fallback.push(no_u8).value,
+                readiness_keys: s.meta.readiness_keys.push(no_u32).value,
+                ranks: s.meta.ranks.push(0).value,
+                readiness_producers: s.meta.readiness_producers.push(false).value
             }
-            s.node_sites = s.node_sites.push(origin)[0]
+            s.node_sites = s.node_sites.push(origin).value
             s.idx += 1
         },
         return: s => s

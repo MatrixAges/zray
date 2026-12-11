@@ -56,9 +56,9 @@ export default function (in: Input): Output {
         next: state => {
             const row = state.row
             const identity = memory.readTextColumn(header.identity, row, true)
-            const names = memory.readTextListColumn(in.names, row, false) ?? []
+            const names = memory.readTextListColumn(in.names, row, false).orEmpty
             const source_names =
-                memory.readTextListColumn(in.source_names, row, false) ?? []
+                memory.readTextListColumn(in.source_names, row, false).orEmpty
 
             state.rows = state.rows.push({
                 specifier:
@@ -68,10 +68,10 @@ export default function (in: Input): Output {
                                 header.specifier,
                                 row,
                                 false
-                            ) ?? ""
+                            ).orEmpty
                         )
                     ),
-                identity: identity == null ? null : strings.copy(identity),
+                identity: identity.isNull ? null : strings.copy(identity),
                 names: strings.copyList(names),
                 source_names: strings.copyList(source_names),
                 kind: readByte({
@@ -81,11 +81,11 @@ export default function (in: Input): Output {
                 exported: readByte({
                     column: in.exported,
                     row
-                }) != 0,
+                }).isNotZero,
                 wildcard: readByte({
                     column: in.wildcard,
                     row
-                }) != 0,
+                }).isNotZero,
                 start: memory.readColumnIndex(in.start, row),
                 end: memory.readColumnIndex(in.end, row),
                 target: {
@@ -100,7 +100,7 @@ export default function (in: Input): Output {
                                     in.path,
                                     row,
                                     false
-                                ) ?? ""
+                                ).orEmpty
                             )
                         ),
                     instance:
@@ -110,7 +110,7 @@ export default function (in: Input): Output {
                                     in.instance,
                                     row,
                                     false
-                                ) ?? ""
+                                ).orEmpty
                             )
                         ),
                     member:
@@ -120,11 +120,11 @@ export default function (in: Input): Output {
                                     in.member,
                                     row,
                                     false
-                                ) ?? ""
+                                ).orEmpty
                             )
                         )
                 }
-            })[0]
+            }).value
 
             state.row += 1
         },

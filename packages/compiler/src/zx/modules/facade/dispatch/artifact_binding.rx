@@ -7,7 +7,7 @@
 
     <Switch on={$in.op}>
         <Case value={Facade.Operation.ArtifactBinding}>
-            <If on={$in.artifact_binding != null}>
+            <If on={$in.artifact_binding.isNotNull}>
                 <Call module="../../link/artifact/bind.rx" in={$in.artifact_binding} />
 
                 <Return
@@ -19,7 +19,7 @@
         </Case>
 
         <Case value={Facade.Operation.ArtifactNodeMapping}>
-            <If on={$in.artifact_node_mapping != null}>
+            <If on={$in.artifact_node_mapping.isNotNull}>
                 <Call
                     fn="../../artifact/remapping/mapping"
                     in={$in.artifact_node_mapping}
@@ -34,7 +34,7 @@
         </Case>
 
         <Case value={Facade.Operation.ArtifactJsonDepth}>
-            <If on={$in.artifact_json_depth != null}>
+            <If on={$in.artifact_json_depth.isNotNull}>
                 <Call fn="@/zx/artifact_codec/depth" in={$in.artifact_json_depth} />
 
                 <Return

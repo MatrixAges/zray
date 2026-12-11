@@ -15,13 +15,13 @@ export default function (in: Input): Output {
     const { fields, type_count, kinds } = in
     const { borrowed, columns } = fields
 
-    if (columns != null && columns.names.length != columns.types.length) {
+    if (columns.isNotNull && columns.names.length != columns.types.length) {
         return false
     }
 
     const length = match {
-        borrowed != null => borrowed.length,
-        columns != null => columns.names.length,
+        borrowed.isNotNull => borrowed.length,
+        columns.isNotNull => columns.names.length,
         _ => 0
     }
 
@@ -40,11 +40,11 @@ export default function (in: Input): Output {
                 fields,
                 row
             })
-            const valid = id < type_count && name.length != 0
+            const valid = id < type_count && name.isNotEmpty
 
             state.valid = match {
                 !valid => false,
-                kinds != null && kind(kinds[id]) == Kind.Task => false,
+                kinds.isNotNull && kind(kinds[id]) == Kind.Task => false,
                 _ => !duplicate({
                     fields,
                     name,

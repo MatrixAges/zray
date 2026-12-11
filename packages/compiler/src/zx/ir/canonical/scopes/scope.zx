@@ -61,7 +61,7 @@ export default function (in: Input): Output {
         depth: in.frame.b + 1,
         flags: in.frame.c
     }, {
-        while: current => current.index != 0,
+        while: current => current.index.isNotZero,
         next: current => {
             current.index -= 1
 
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
             const symbol = decodeOptional(expressions.extra[position])
             const value: u64 = expressions.extra[position + count]
 
-            if (symbol != null) {
+            if (symbol.isNotNull) {
                 current.state = schedule({
                     state: current.state,
                     frame: {

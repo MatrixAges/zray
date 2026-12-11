@@ -14,7 +14,7 @@ export default function (in: Input): Output {
     const frame = in.frames.templates[position]
     const type_id = in.state.local.expressions.types[in.value]
 
-    if (type_id == 0 || row({
+    if (type_id.isZero || row({
         tables: {
             base: in.state.types.context.base,
             delta: in.state.types.delta
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
     const templates = in.frames.templates.with(position, {
         ...frame,
         index: frame.index + 1,
-        values: frame.values.push(in.value)[0]
+        values: frame.values.push(in.value).value
     })
 
     return next({

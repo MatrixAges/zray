@@ -8,22 +8,22 @@ export type Output = State
 
 export default function (in: Input): Output {
     const root = in.root
-    const limit = root == null ? in.offsets.length - 1 : root + 1
+    const limit = root.isNull ? in.offsets.length - 1 : root + 1
     const roots = in.roots
 
     const depths: u64[] = match {
-        in.ranked => in.offsets.map(offset => 0)[0].pop()[0],
+        in.ranked => in.offsets.map(offset => 0).value.pop().value,
         _ => []
     }
 
     return {
         graph: in,
-        order: in.offsets.map(offset => 0)[0].pop()[0],
-        marks: in.offsets.map(offset => Mark.Unseen)[0].pop()[0],
+        order: in.offsets.map(offset => 0).value.pop().value,
+        marks: in.offsets.map(offset => Mark.Unseen).value.pop().value,
         depths,
-        cursors: in.offsets.map(offset => offset)[0].pop()[0],
-        root: root ?? 0,
-        limit: roots == null ? limit : roots.length,
+        cursors: in.offsets.map(offset => offset).value.pop().value,
+        root: root.orZero,
+        limit: roots.isNull ? limit : roots.length,
         depth: 0,
         count: 0,
         first_end: 0,

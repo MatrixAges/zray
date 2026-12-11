@@ -17,7 +17,7 @@ export default function (in: Input): Output {
             index: in.ready_index,
             ready: none
         }, {
-            while: state => state.ready == null && state.index < in.ready_queue.length,
+            while: state => state.ready.isNull && state.index < in.ready_queue.length,
             next: state => {
                 const item = in.ready_queue[state.index]
                 const skip = item.lane == WatchLane.Index && in
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
             return: state => state
         })
 
-        if (popped.ready != null) {
+        if (popped.ready.isNotNull) {
             return {
                 ready: popped.ready,
                 ready_queue: in.ready_queue,
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
         next: state => {
             const node = in.watch.events[state.pos]
             const slot: u64 = node
-            const has_head = slot < in.watch.head.length && in.watch.head[slot] != 0
+            const has_head = slot < in.watch.head.length && in.watch.head[slot].isNotZero
 
             const seen = has_head && loop({
                 i: 0,
@@ -87,14 +87,14 @@ export default function (in: Input): Output {
             })
 
             if (has_head && !seen) {
-                state.cleared = state.cleared.push(node)[0]
+                state.cleared = state.cleared.push(node).value
 
                 const drained = loop({
                     cur: in.watch.head[slot],
                     relinks: state.relinks,
                     ready: state.ready
                 }, {
-                    while: walk => walk.cur != 0,
+                    while: walk => walk.cur.isNotZero,
                     next: walk => {
                         const idx = walk.cur - 1
                         const pos_idx: u64 = idx
@@ -117,12 +117,12 @@ export default function (in: Input): Output {
                                     lane: item.lane,
                                     row: item.row,
                                     root
-                                })[0]
+                                }).value
                             } else {
                                 walk.relinks = walk.relinks.push({
                                     item: idx,
                                     root
-                                })[0]
+                                }).value
                             }
                         }
 
@@ -161,9 +161,9 @@ export default function (in: Input): Output {
             }
 
             if (!blocked) {
-                state.ready = state.ready.push(item)[0]
+                state.ready = state.ready.push(item).value
             } else {
-                state.appended = state.appended.push(item)[0]
+                state.appended = state.appended.push(item).value
             }
 
             state.row += 1
@@ -172,9 +172,9 @@ export default function (in: Input): Output {
     })
 
     const grown = in.parents.length > in.watch.head.length
-    const mutated = woken.cleared.length != 0 || woken.relinks.length != 0
-    const has_update = mutated || combined.appended.length != 0 || grown
-    const has_ready = combined.ready.length != 0
+    const mutated = woken.cleared.isNotEmpty || woken.relinks.isNotEmpty
+    const has_update = mutated || combined.appended.isNotEmpty || grown
+    const has_ready = combined.ready.isNotEmpty
 
     const update: WatchUpdate? = match {
         has_update => {

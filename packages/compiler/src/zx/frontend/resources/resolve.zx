@@ -33,14 +33,14 @@ export default function (in: Input): Output {
         windows
     }).index
 
-    if (roots.length != 0 && selected == null) {
+    if (roots.length.isPositive && selected.isNull) {
         return {
             path: "",
             issue: "template owner does not belong to a declared package"
         }
     }
 
-    const path = bytes.fromText(reference)
+    const path = reference.bytes
     const width = template_extension.length
 
     const extension = path.length >= width &&
@@ -78,8 +78,8 @@ export default function (in: Input): Output {
 
     const base = match {
         !rooted => pathParent(owner) ?? current_directory,
-        selected != null =>
-            (memory.readTextColumn(roots.items, selected, false) ?? ""),
+        selected.isNotNull =>
+            (memory.readTextColumn(roots.items, selected, false).orEmpty),
         _ => root
     }
 
@@ -93,7 +93,7 @@ export default function (in: Input): Output {
         path: name
     })
 
-    const crossed = selected != null && packageOwner({
+    const crossed = selected.isNotNull && packageOwner({
         roots,
         path: resolved,
         windows

@@ -69,18 +69,18 @@ export default function (in: Input): Output {
         state: target.state,
         spans: target.spans,
         result: target.id,
-        need_restrict: op.allowed != null,
+        need_restrict: op.allowed.isNotNull,
         restrict_mask: op.allowed,
-        stack: stack.push(tail_frame)[0].push({
+        stack: stack.push(tail_frame).value.push({
             ...emptyFrame(FrameKind.Eval),
             node: node.second,
             expected: target.id,
             flag: true
-        })[0].push({
+        }).value.push({
             ...emptyFrame(FrameKind.Eval),
             node: node.first,
             expected: target.id,
             flag: true
-        })[0]
+        }).value
     }
 }

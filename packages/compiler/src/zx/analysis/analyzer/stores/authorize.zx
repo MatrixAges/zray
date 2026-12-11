@@ -15,11 +15,11 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const missing = in.has_store && in.stores.types.length == 0
+    const missing = in.has_store && in.stores.types.isEmpty
 
     return {
         stores: in.stores,
-        allow_store: in.has_store || in.stores.types.length != 0,
+        allow_store: in.has_store || in.stores.types.isNotEmpty,
         diagnostic: {
             code: missing ? "capability" : "",
             message: missing ? "Store setters require an authorized call context" : "",

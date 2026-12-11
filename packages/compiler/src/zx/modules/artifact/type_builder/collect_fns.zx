@@ -54,7 +54,11 @@ export default function (in: Input): Output {
 
             if (target == record.imports.native_kind) {
                 const spec =
-                    memory.readTextColumn(record.imports.specifier, it.index, false) ?? ""
+                    memory.readTextColumn(
+                        record.imports.specifier,
+                        it.index,
+                        false
+                    ).orEmpty
                 const ident =
                     memory.readTextColumn(record.imports.identity, it.index, true)
                 const key = ident ?? spec
@@ -91,7 +95,7 @@ export default function (in: Input): Output {
     })
 
     const s4 = match {
-        record.body_kind == BodyKind.Function && record.body_function != null =>
+        record.body_kind == BodyKind.Function && record.body_function.isNotNull =>
             markFn({
                 state: s3,
                 id: record.body_function,
@@ -103,7 +107,7 @@ export default function (in: Input): Output {
     }
 
     const s5 = match {
-        record.own_function != null =>
+        record.own_function.isNotNull =>
             markFn({
                 state: s4,
                 id: record.own_function,
@@ -115,7 +119,7 @@ export default function (in: Input): Output {
     }
 
     const entry_full =
-        record.body_kind == BodyKind.Entry && record.own_function == null
+        record.body_kind == BodyKind.Entry && record.own_function.isNull
 
     const s5_in = match {
         entry_full =>
@@ -173,7 +177,7 @@ export default function (in: Input): Output {
         _ => record.own_function
     }
 
-    if (!s6.valid || body_fn == null) {
+    if (!s6.valid || body_fn.isNull) {
         return s6
     }
 

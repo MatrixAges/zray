@@ -12,7 +12,7 @@ export default function (in: Input): Output {
     const { alias, group, rows } = in
 
     const length = match {
-        group != null => memory.listLength(group.exports.names, group.module),
+        group.isNotNull => memory.listLength(group.exports.names, group.module),
         _ => in.length
     }
 
@@ -30,13 +30,13 @@ export default function (in: Input): Output {
         next: state => {
             const row = state.next
             const id = match {
-                group != null =>
+                group.isNotNull =>
                     readListU32({
                         column: group.exports.ids,
                         row: group.module,
                         member: row
                     }),
-                rows != null => readRowId({
+                rows.isNotNull => readRowId({
                     rows,
                     index: row
                 }),
@@ -45,18 +45,18 @@ export default function (in: Input): Output {
             const index: u64 = id
             const visible = index < in.kinds.length && valueKind(in.kinds[index])
 
-            if (alias != null || visible) {
+            if (alias.isNotNull || visible) {
                 const original = match {
-                    group != null =>
+                    group.isNotNull =>
                         memory.readListText(group.exports.names, group.module, row),
-                    rows != null => readRowName({
+                    rows.isNotNull => readRowName({
                         rows,
                         index: row
                     }),
                     _ => ""
                 }
 
-                if (alias != null) {
+                if (alias.isNotNull) {
                     state.qualified = state.qualified.push({
                         name: qualify({
                             alias,
@@ -64,10 +64,10 @@ export default function (in: Input): Output {
                         }),
                         id,
                         visible
-                    })[0]
+                    }).value
                 } else {
-                    state.names = state.names.push(original)[0]
-                    state.types = state.types.push(id)[0]
+                    state.names = state.names.push(original).value
+                    state.types = state.types.push(id).value
                 }
             }
 

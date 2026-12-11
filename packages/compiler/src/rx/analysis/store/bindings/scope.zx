@@ -38,15 +38,15 @@ export default function (in: Input): Output {
                 row
             })
             const value: u32? = match {
-                known == null => type_id,
+                known.isNull => type_id,
                 _ => find({
                     known,
                     type_id
                 })
             }
 
-            if (value == null) {
-                state.missing = state.missing.push(type_id)[0]
+            if (value.isNull) {
+                state.missing = state.missing.push(type_id).value
             } else {
                 state.names =
                     state.names.push(
@@ -54,9 +54,9 @@ export default function (in: Input): Output {
                             getters.names,
                             row,
                             false
-                        ) ?? ""
-                    )[0]
-                state.values = state.values.push(value)[0]
+                        ).orEmpty
+                    ).value
+                state.values = state.values.push(value).value
             }
 
             state.next += 1

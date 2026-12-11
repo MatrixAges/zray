@@ -34,7 +34,7 @@ export default function (in: Input): Output {
         ends: false,
         facts: in.facts
     }, {
-        while: state => state.row != 0,
+        while: state => state.row.isNotZero,
         next: state => {
             const row = state.row - 1
             const slot = view.slots[row]
@@ -44,16 +44,16 @@ export default function (in: Input): Output {
                 row
             ])
 
-            if (integers.andBits(flags, declaration) == 0) {
-                const stop = integers.andBits(flags, terminates) != 0
+            if (integers.andBits(flags, declaration).isZero) {
+                const stop = integers.andBits(flags, terminates).isNotZero
 
                 const action = integers.andBits(flags, action_mask)
                 const call = action == call_action
                 const output =
                     integers.andBits(flags, task_has_output)
-                const feeds_call = state.following_call && (call || output != 0)
+                const feeds_call = state.following_call && (call || output.isNotZero)
 
-                if (state.following == 0) {
+                if (state.following.isZero) {
                     state.ends = stop
                 } else if (stop || feeds_call) {
                     const next = state.following - 1
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
                     state.facts[next] = next_flags + mark
                 }
 
-                const yields = integers.andBits(flags, returns) != 0
+                const yields = integers.andBits(flags, returns).isNotZero
                 state.has_return = state.has_return || yields
                 state.following = slot + 1
                 state.following_call = call

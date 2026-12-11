@@ -35,7 +35,7 @@ export default function (in: Input): Output {
     const route = match {
         !event.ready => Route.Done,
         phase == check_task_phase => Route.TaskReturns,
-        integers.andBits(flags, unreachable) != 0 => Route.Unreachable,
+        integers.andBits(flags, unreachable).isNotZero => Route.Unreachable,
         _ => match action {
             call_action => Route.Call,
             return_action => Route.Result,
@@ -70,14 +70,18 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    const task_output = integers.andBits(flags, task_has_output) != 0
-    const else_branch = integers.andBits(flags, if_has_else) != 0
+    const task_output = integers.andBits(flags, task_has_output).isNotZero
+    const else_branch = integers.andBits(flags, if_has_else).isNotZero
 
     const row = published ? index.step_rows[slot] : 0
-    const previous = integers.andBits(flags, previous_output) != 0
+    const previous = integers.andBits(flags, previous_output).isNotZero
 
     const selection = route == Route.If || route == Route.Switch
-    const last_child = selection && phase != 0 ? phase - selection_child_phase_offset : 0
+
+    const last_child = match {
+        selection && phase.isNotZero => phase - selection_child_phase_offset,
+        _ => 0
+    }
 
     return {
         remaining: event.remaining,

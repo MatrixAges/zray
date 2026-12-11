@@ -20,7 +20,7 @@ export default function (in: Input): Output {
 
     const { root, member_width, selection_index } = source
 
-    if (root == null) {
+    if (root.isNull) {
         return {
             path: source.path,
             matched: source.matched,
@@ -38,10 +38,10 @@ export default function (in: Input): Output {
         _ => absolute.length - module_extension.length
     }
 
-    const indexed = source.store_start == null &&
-        bytes.startsWithText(bytes.fromText(absolute), suffix, module_extension)
+    const indexed = source.store_start.isNull &&
+        bytes.startsWithText(absolute.bytes, suffix, module_extension)
 
-    if (member_width == null && !indexed) {
+    if (member_width.isNull && !indexed) {
         return {
             path: absolute,
             named: false
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
 
     return {
         path: selected.owned ?? absolute,
-        matched: selection_index == null ? selected.row : null,
+        matched: selection_index.isNull ? selected.row : null,
         named: selected.named
     }
 }

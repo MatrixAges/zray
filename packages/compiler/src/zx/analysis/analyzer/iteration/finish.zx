@@ -36,14 +36,14 @@ export default function (in: Input): Output {
         initial: in.frame.initial,
         condition_parameter: in.frame.condition_parameter,
         parameter: in.frame.parameter,
-        environment_symbol: in.frame.readonly == null ? null : in.frame.readonly.symbol,
+        environment_symbol: in.frame.readonly.isNull ? null : in.frame.readonly.symbol,
         condition: in.frame.condition,
         body: in.body,
         postcondition: in.frame.postcondition
     })
 
     const projected = match {
-        in.projection == null => iteration,
+        in.projection.isNull => iteration,
         _ => project({
             table: iteration.table,
             iteration: iteration.id,
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (in.frame.readonly != null) {
+    if (in.frame.readonly.isNotNull) {
         const result = appendScope({
             table: projected.table,
             metadata: {

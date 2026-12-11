@@ -12,7 +12,7 @@ export default function (in: Input): Output {
     const alignment = row.alignment
 
     const positions: u64[] = match {
-        alignment == null => [],
+        alignment.isNull => [],
         _ => memory.borrowU64Range(alignment.positions, 0, alignment.scanned)
     }
 

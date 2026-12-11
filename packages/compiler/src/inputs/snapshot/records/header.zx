@@ -25,13 +25,13 @@ export default function (in: Input): Output {
 
     const version = memory.borrowU8Range(payload, 0, context_at)
 
-    if (!bytes.equals(version, bytes.fromText(magic))) {
+    if (!bytes.equals(version, magic.bytes)) {
         return null
     }
 
     const stored_context = memory.borrowU8Range(payload, context_at, fingerprint_width)
 
-    if (!bytes.equals(stored_context, bytes.fromText(context))) {
+    if (!bytes.equals(stored_context, context.bytes)) {
         return null
     }
 

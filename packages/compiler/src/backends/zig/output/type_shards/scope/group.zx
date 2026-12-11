@@ -10,7 +10,7 @@ export type Input = Request.Omit("signatures", "signatures_ast") & {
 export default function (in: Input): Output {
     const { functions, partitions } = in
 
-    const owners = functions.map(file => filePartition(file))[0]
+    const owners = functions.map(file => filePartition(file)).value
 
     const count: u64 = partitions
     const initial_counts: u64[] = []
@@ -21,7 +21,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.counts.length < count,
         next: state => {
-            state.counts = state.counts.push(0)[0]
+            state.counts = state.counts.push(0).value
         },
         return: state => state.counts
     })
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
         next: state => {
             const part = owners[state.file]
 
-            if (part != null && part < partitions) {
+            if (part.isNotNull && part < partitions) {
                 state.counts[part] += 1
             }
 
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < source_counts.length,
         next: state => {
-            state.starts = state.starts.push(state.total)[0]
+            state.starts = state.starts.push(state.total).value
             state.total += source_counts[state.row]
             state.row += 1
         }
@@ -63,21 +63,21 @@ export default function (in: Input): Output {
     }, {
         while: state => state.sources.length < offsets.total,
         next: state => {
-            state.sources = state.sources.push("")[0]
+            state.sources = state.sources.push("").value
         },
         return: state => state.sources
     })
 
     const sources = loop({
         file: 0,
-        cursors: offsets.starts.map(start => start)[0],
+        cursors: offsets.starts.map(start => start).value,
         sources: slots
     }, {
         while: state => state.file < functions.length,
         next: state => {
             const part = owners[state.file]
 
-            if (part != null && part < partitions) {
+            if (part.isNotNull && part < partitions) {
                 const index: u64 = part
                 const target = state.cursors[index]
 

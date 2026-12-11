@@ -25,9 +25,10 @@ export default function (in: Input): Output {
     const { member, setter } = in
 
     const status = match {
-        member == null => CompiledCallStatus.MissingFunction,
+        member.isNull => CompiledCallStatus.MissingFunction,
         setter => CompiledCallStatus.Setter,
-        member.store_count != 0 && member.store_mode != ColumnStoreMode.orchestration =>
+        member.store_count.isNotZero &&
+            member.store_mode != ColumnStoreMode.orchestration =>
             CompiledCallStatus.Transaction,
         _ => CompiledCallStatus.Ready
     }

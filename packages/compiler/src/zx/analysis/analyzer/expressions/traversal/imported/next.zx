@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     })
 
     if (frame.index == frame.arguments.length) {
-        if (imported.intrinsic != null) {
+        if (imported.intrinsic.isNotNull) {
             return {
                 ...in,
                 phase: Phase.Intrinsic
@@ -32,13 +32,13 @@ export default function (in: Input): Output {
         return finish(in)
     }
 
-    if (imported.intrinsic != null) {
+    if (imported.intrinsic.isNotNull) {
         return intrinsic(in)
     }
 
     const input = imported.input_type
 
-    if (input == null) {
+    if (input.isNull) {
         return invalid({
             work: in,
             node: frame.node
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
         phase: Phase.Evaluate,
         frames: {
             ...in.frames,
-            actions: in.frames.actions.push(Action.Imported)[0]
+            actions: in.frames.actions.push(Action.Imported).value
         }
     }
 }

@@ -25,7 +25,7 @@ export type Output = Write?
 export default function (in: Input): Output {
     const rows: Row[] = []
 
-    const batches = in.batches.push(in.external)[0]
+    const batches = in.batches.push(in.external).value
 
     const indexed = loop({
         batch: 0,
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
                     cursor.rows = cursor.rows.push({
                         document: documents[cursor.row],
                         position: cursor.rows.length
-                    })[0]
+                    }).value
                     cursor.row += 1
                 },
                 return: cursor => cursor.rows
@@ -66,12 +66,12 @@ export default function (in: Input): Output {
                     left.position < right.position => sort_greater,
                     _ => sort_equal
                 },
-                bytes.lessThan(bytes.fromText(first), bytes.fromText(second)) =>
+                bytes.lessThan(first.bytes, second.bytes) =>
                     sort_less,
                 _ => sort_greater
             }
         }
-    )[0]
+    ).value
 
     const paths: string[] = []
     const versions: Version[] = []
@@ -90,7 +90,7 @@ export default function (in: Input): Output {
             const fact = facts[state.row]
             state.size += row_width + fact.path.length
 
-            const key = bytes.fromText(fact.key)
+            const key = fact.key.bytes
             const selected = loop({
                 first: 0,
                 last: ordered.length
@@ -98,7 +98,7 @@ export default function (in: Input): Output {
                 while: cursor => cursor.first < cursor.last,
                 next: cursor => {
                     const middle = cursor.first + (cursor.last - cursor.first) / 2
-                    const path = bytes.fromText(ordered[middle].document.path)
+                    const path = ordered[middle].document.path.bytes
 
                     if (bytes.lessThan(path, key)) {
                         cursor.first = middle + 1
@@ -117,12 +117,12 @@ export default function (in: Input): Output {
             }
 
             if (
-                version == null || state.size > snapshot_limit - fingerprint_width
+                version.isNull || state.size > snapshot_limit - fingerprint_width
             ) {
                 state.valid = false
             } else {
-                state.paths = state.paths.push(fact.path)[0]
-                state.versions = state.versions.push(version)[0]
+                state.paths = state.paths.push(fact.path).value
+                state.versions = state.versions.push(version).value
             }
 
             state.row += 1

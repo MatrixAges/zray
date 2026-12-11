@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import memory from "memory"
 
 import { store_suffix } from "@/const"
@@ -25,20 +24,20 @@ export default function (in: Input): Output {
     }
 
     return loop(initial, {
-        while: index => index.issue == null && index.keys.length < ranges.end,
+        while: index => index.issue.isNull && index.keys.length < ranges.end,
         next: index => {
             const row = index.keys.length
             const is_store = row >= ranges.rx_end
             const path = match {
                 row < ranges.zx_count =>
-                    (memory.readTextColumn(paths.zx, row, false) ?? ""),
+                    (memory.readTextColumn(paths.zx, row, false).orEmpty),
                 is_store =>
                     (
                         memory.readTextColumn(
                             paths.stores,
                             row - ranges.rx_end,
                             false
-                        ) ?? ""
+                        ).orEmpty
                     ),
                 _ =>
                     (
@@ -46,14 +45,14 @@ export default function (in: Input): Output {
                             paths.rx,
                             row - ranges.zx_count,
                             false
-                        ) ?? ""
+                        ).orEmpty
                     )
             }
 
             if (row >= ranges.zx_count) {
                 const plan = normalize({
                     directory: [],
-                    path: bytes.fromText(path),
+                    path: path.bytes,
                     kind: is_store ? Kind.SpecialFile : Kind.ModuleFile,
                     suffix: is_store ? store_suffix : ""
                 })
@@ -66,7 +65,7 @@ export default function (in: Input): Output {
                 }
             }
 
-            if (index.issue == null) {
+            if (index.issue.isNull) {
                 const absolute = resolve({
                     root,
                     path
@@ -74,17 +73,17 @@ export default function (in: Input): Output {
 
                 const slot = probe({
                     index: index.pick("keys", "buckets"),
-                    key: bytes.fromText(absolute)
+                    key: absolute.bytes
                 })
 
-                if (index.buckets[slot] != 0) {
+                if (index.buckets[slot].isNotZero) {
                     index.issue = {
                         row,
                         normalized: is_store ? null : absolute,
                         message: is_store ? duplicate_store : duplicate_path
                     }
                 } else {
-                    index.keys = index.keys.push(absolute)[0]
+                    index.keys = index.keys.push(absolute).value
                     index.buckets = index.buckets.with(slot, row + 1)
                 }
             }

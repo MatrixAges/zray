@@ -7,7 +7,7 @@ export type Output = bool
 export default function (in: Input): Output {
     const symbols = in.unit.body.symbols
 
-    if (symbols.names.length == 0 || symbols.types[0] != in.unit.input_type) {
+    if (symbols.names.isEmpty || symbols.types[0] != in.unit.input_type) {
         return false
     }
 
@@ -21,7 +21,7 @@ export default function (in: Input): Output {
             current.valid && current.index < current.symbols.names.length,
         next: current => {
             current.valid =
-                current.symbols.names[current.index].length != 0 &&
+                current.symbols.names[current.index].isNotEmpty &&
                 current.symbols.types[current.index] < current.count
             current.index += 1
         },

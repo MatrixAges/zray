@@ -10,11 +10,11 @@ export type Input = {
 export type Output = State
 
 export default function (in: Input): Output {
-    if (in.state.lexer.diagnostic.message != "") {
+    if (in.state.lexer.diagnostic.message.isNotEmpty) {
         return in.state
     }
 
-    if (in.state.lexer.warmed == 0) {
+    if (in.state.lexer.warmed.isZero) {
         return {
             lexer: {
                 ...in.state.lexer,

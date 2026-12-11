@@ -14,7 +14,7 @@ export type Output = Modules
 export default function (in: Input): Output {
     const count = in.specifiers.length
 
-    if (count == 0) {
+    if (count.isZero) {
         return {
             identities: [],
             import_names: [],
@@ -28,11 +28,11 @@ export default function (in: Input): Output {
     memory.requireAllocation(count <= max_u32)
 
     return {
-        identities: in.identities.map(value => copyOptionalName(value))[0],
-        import_names: in.import_names.map(value => strings.copy(value))[0],
-        specifiers: in.specifiers.map(value => strings.copy(value))[0],
-        type_ids: in.type_ids.map(ids => ids.slice())[0],
-        type_names: in.type_names.map(names => copyNames(names))[0],
-        type_namespaces: in.type_namespaces.map(names => copyNames(names))[0]
+        identities: in.identities.map(value => copyOptionalName(value)).value,
+        import_names: in.import_names.map(value => strings.copy(value)).value,
+        specifiers: in.specifiers.map(value => strings.copy(value)).value,
+        type_ids: in.type_ids.map(ids => ids.slice()).value,
+        type_names: in.type_names.map(names => copyNames(names)).value,
+        type_namespaces: in.type_namespaces.map(names => copyNames(names)).value
     }
 }

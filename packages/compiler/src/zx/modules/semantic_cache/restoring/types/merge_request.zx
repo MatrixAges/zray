@@ -6,7 +6,7 @@ export type Input = Restore.Pick("merge", "current_types", "scalar_types")
 export type Output = Request
 
 export default function (in: Input): Output {
-    const empty = in.current_types.kinds.length == 0
+    const empty = in.current_types.kinds.isEmpty
     const base = empty ? in.scalar_types : in.current_types
 
     return {

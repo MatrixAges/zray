@@ -38,7 +38,7 @@ export default function (in: Input): Output {
 
     const condition = match {
         !qualified => false,
-        alias_count == 0 => true,
+        alias_count.isZero => true,
         _ => in.source.tree.nodes[owner.first].kind != ExprKind.Identifier
     }
 
@@ -59,22 +59,22 @@ export default function (in: Input): Output {
         names: in.state.local.symbols.names,
         scope_floor: 0,
         name: root.text
-    }) != null) {
+    }).isNotNull) {
         return missing
     }
 
-    if (in.source.constant_values != null && constant({
+    if (in.source.constant_values.isNotNull && constant({
         active: in.state.local.active,
         names: in.state.local.symbols.names,
         constants: in.source.constant_values,
         name: root.text
-    }) != null) {
+    }).isNotNull) {
         return missing
     }
 
     if (
-        in.state.local.expression_bindings.length != 0 ||
-            in.state.local.expression_units.length != 0
+        in.state.local.expression_bindings.isNotEmpty ||
+            in.state.local.expression_units.isNotEmpty
     ) {
         const root_binding = injected({
             local: in.state.local,
@@ -93,9 +93,9 @@ export default function (in: Input): Output {
 
         const condition_2 = (
             - root_binding.unit
-            - or root_binding.symbol != null
+            - or root_binding.symbol.isNotNull
             - or owner_binding.unit
-            - or owner_binding.symbol != null
+            - or owner_binding.symbol.isNotNull
         )
 
         if (condition_2) {

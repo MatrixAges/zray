@@ -11,7 +11,7 @@
         }}
     />
 
-    <If on={$ctx.ap_uleft.reject != null}>
+    <If on={$ctx.ap_uleft.reject.isNotNull}>
         <Return
             value={{
                 running: false,
@@ -42,7 +42,7 @@
         }}
     />
 
-    <If on={$ctx.ap_uright.reject != null}>
+    <If on={$ctx.ap_uright.reject.isNotNull}>
         <Return
             value={{
                 running: false,
@@ -66,7 +66,7 @@
 
     <Return
         value={{
-            running: $ctx.unify.reject == null && $in.idx + 1 < $in.items.length,
+            running: $ctx.unify.reject.isNull && $in.idx + 1 < $in.items.length,
             idx: $in.idx + 1,
             items: $in.items,
             state: $ctx.unify.state,

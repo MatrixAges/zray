@@ -12,7 +12,7 @@ export default function (in: Input): Output {
 
     return {
         namespace: memory.readTextColumn(columns.namespace, row, true),
-        name: (memory.readTextColumn(columns.name, row, false) ?? ""),
+        name: (memory.readTextColumn(columns.name, row, false).orEmpty),
         id: memory.readColumnOptionalU32(columns.id, row),
         input_type: memory.readColumnOptionalU32(columns.input_type, row),
         output_type: memory.readColumnOptionalU32(columns.output_type, row),

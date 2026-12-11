@@ -25,7 +25,7 @@
         }}
     />
 
-    <If on={$ctx.bind_native.failure != null}>
+    <If on={$ctx.bind_native.failure.isNotNull}>
         <Switch on={$ctx.bind_native.failure}>
             <Case value={Native.Status.Conflict}>
                 <Return
@@ -75,7 +75,7 @@
             source: $ctx.signatures,
             native_ids: $ctx.bind_native.ids,
             row: 0,
-            running: $ctx.signatures.signatures.files.length != 0,
+            running: $ctx.signatures.signatures.files.isNotEmpty,
             status: Binding.Status.Ready,
             ids: [],
             rows: []
@@ -157,7 +157,7 @@
         />
     </If>
 
-    <If on={$in.source != null}>
+    <If on={$in.source.isNotNull}>
         <If
             on={$ctx.prepare == Body.Placement.Append ||
                 $ctx.prepare == Body.Placement.Retain}
@@ -183,7 +183,7 @@
                 }}
             />
 
-            <If on={$ctx.publish != null}>
+            <If on={$ctx.publish.isNotNull}>
                 <Return
                     value={{
                         status: Binding.Status.Ready,

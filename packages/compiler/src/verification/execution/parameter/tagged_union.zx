@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         members: count
     })
 
-    if (tag_pub == null) {
+    if (tag_pub.isNull) {
         return {
             walked: {
                 plan,
@@ -48,12 +48,13 @@ export default function (in: Input): Output {
     }
 
     const tag_decl = match {
-        tag_pub.declaration != null => plan.declarations.push(tag_pub.declaration)[0],
+        tag_pub.declaration.isNotNull =>
+            plan.declarations.push(tag_pub.declaration).value,
         _ => plan.declarations
     }
 
     const declarations = match {
-        tag_pub.domain != null => tag_decl.push(tag_pub.domain)[0],
+        tag_pub.domain.isNotNull => tag_decl.push(tag_pub.domain).value,
         _ => tag_decl
     }
 
@@ -65,17 +66,17 @@ export default function (in: Input): Output {
                     position,
                     first: first_child,
                     fields: 1 + count
-                })[0].push({
+                }).value.push({
                     position: first_child,
                     first: 0,
                     fields: 0,
                     symbol: tag_pub.symbol
-                })[0],
+                }).value,
                 inputs: plan.inputs.push({
                     symbol: tag_pub.symbol,
                     path: tag_pub.path,
                     type_id
-                })[0],
+                }).value,
                 declarations
             }
         },

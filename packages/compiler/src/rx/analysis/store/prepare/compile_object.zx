@@ -1,12 +1,22 @@
 import type { Item as FieldItem } from "../initializer/fields/collect"
 import type { Objects } from "./model"
 
-export type Input = [Objects, string, string, FieldItem[]]
+export type Input = [
+    Objects,
+    string,
+    string,
+    FieldItem[]
+]
 
 export type Output = Objects
 
 export default function (in: Input): Output {
-    const [cursor, name, identity, fields] = in
+    const [
+        cursor,
+        name,
+        identity,
+        fields
+    ] = in
 
     return {
         ...cursor,
@@ -17,6 +27,6 @@ export default function (in: Input): Output {
             name,
             identity,
             fields
-        })[0]
+        }).value
     }
 }

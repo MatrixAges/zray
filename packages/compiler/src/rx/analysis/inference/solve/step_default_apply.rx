@@ -6,7 +6,7 @@
     <Call fn="project_assignments" in={$in.request} />
 
     <If on={$in.outcome.cursor.phase == Solve.Phase.InferDefaultsPropagate}>
-        <If on={$in.outcome.cursor.merge != null}>
+        <If on={$in.outcome.cursor.merge.isNotNull}>
             <Call
                 module="../assignment/application/merge_next"
                 in={{
@@ -15,11 +15,11 @@
                         classes: $in.classes.pick("groups", "representatives")
                     },
                     cursor: $in.outcome.cursor.merge,
-                    registered: $in.reply != null ? $in.reply.registered : null
+                    registered: $in.reply.isNotNull ? $in.reply.registered : null
                 }}
             />
 
-            <If on={$ctx.merge_next.depth_node != null}>
+            <If on={$ctx.merge_next.depth_node.isNotNull}>
                 <Call
                     fn="reject_node"
                     in={{
@@ -34,7 +34,7 @@
                 <Return value={$ctx.reject_node} />
             </If>
 
-            <If on={$ctx.merge_next.register != null}>
+            <If on={$ctx.merge_next.register.isNotNull}>
                 <Call
                     fn="register_payload"
                     in={[
@@ -49,7 +49,7 @@
                 <Return value={$ctx.register_payload} />
             </If>
 
-            <If on={$ctx.merge_next.merge != null}>
+            <If on={$ctx.merge_next.merge.isNotNull}>
                 <Call
                     fn="normalize_merge"
                     in={[
@@ -106,7 +106,7 @@
             }}
         />
 
-        <If on={$ctx.run.diagnostic != null}>
+        <If on={$ctx.run.diagnostic.isNotNull}>
             <Call
                 fn="normalize_diagnostic"
                 in={[
@@ -118,7 +118,7 @@
             <Return value={$ctx.normalize_diagnostic} />
         </If>
 
-        <If on={$ctx.run.require_list != null}>
+        <If on={$ctx.run.require_list.isNotNull}>
             <Call
                 fn="span_site"
                 in={[
@@ -179,7 +179,7 @@
         }}
     />
 
-    <If on={$ctx.materialize.diagnostic != null}>
+    <If on={$ctx.materialize.diagnostic.isNotNull}>
         <Call
             fn="normalize_diagnostic"
             in={[
@@ -192,8 +192,8 @@
     </If>
 
     <If
-        on={$ctx.materialize.optionals != null &&
-            $ctx.materialize.optionals.length != 0}
+        on={$ctx.materialize.optionals.isNotNull &&
+            $ctx.materialize.optionals.isNotEmpty}
     >
         <Call
             fn="normalize_optional"

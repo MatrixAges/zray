@@ -4,19 +4,19 @@
 
     <Args in={Calls.Step} out={Traversal.Step} />
 
-    <If on={$in.reply != null}>
+    <If on={$in.reply.isNotNull}>
         <Call fn="read_request" in={$in.reply} />
 
-        <If on={$ctx.read_request != null}>
+        <If on={$ctx.read_request.isNotNull}>
             <Call
                 module="@/rx/analysis/program/linking/call/publish"
                 in={{
                     call: $ctx.read_request,
-                    parallel: $in.parallel_position != null
+                    parallel: $in.parallel_position.isNotNull
                 }}
             />
 
-            <If on={$in.parallel_position != null}>
+            <If on={$in.parallel_position.isNotNull}>
                 <Call
                     module="parallel_member"
                     in={{
@@ -65,7 +65,7 @@
             module="invoke"
             in={{
                 base_functions: $in.base_functions,
-                parallel: $in.parallel_position != null,
+                parallel: $in.parallel_position.isNotNull,
                 reply: $in.reply
             }}
         />

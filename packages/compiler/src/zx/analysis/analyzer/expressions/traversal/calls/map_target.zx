@@ -26,7 +26,7 @@ export default function (in: Input): Output {
         value: in.target.second
     })
 
-    if (planned.message != "") {
+    if (planned.message.isNotEmpty) {
         return {
             ...work,
             state: {
@@ -63,8 +63,8 @@ export default function (in: Input): Output {
         ...work,
         frames: {
             ...work.frames,
-            methods: work.frames.methods.pop()[0],
-            lists: work.frames.lists.push(call)[0]
+            methods: work.frames.methods.pop().value,
+            lists: work.frames.lists.push(call).value
         }
     })
 }

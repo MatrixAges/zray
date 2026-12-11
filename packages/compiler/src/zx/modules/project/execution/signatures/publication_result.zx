@@ -30,7 +30,7 @@ export default function (in: Input): Output {
     }
 
     const source: SelectionResult = match {
-        default_forwarded != null => effective([
+        default_forwarded.isNotNull => effective([
             forwarded.omit("count", "names"),
             default_forwarded
         ]),
@@ -41,16 +41,16 @@ export default function (in: Input): Output {
     }
 
     const native: Member? = match {
-        default_native != null => native_members[default_native],
+        default_native.isNotNull => native_members[default_native],
         _ => null
     }
 
     const inherited: Declaration? = match {
-        source.ports != null => {
+        source.ports.isNotNull => {
             ...source.ports,
             has_store: source.has_store
         },
-        native != null && native.kind == kinds.callable => native.pick(
+        native.isNotNull && native.kind == kinds.callable => native.pick(
             "input_type",
             "output_type",
             "has_store"
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
         ...(inherited ?? declaration),
         declared: own,
         native_members,
-        type_only: !declared && inherited == null,
+        type_only: !declared && inherited.isNull,
         deferred: source.deferred,
         duplicate,
         invalid: source.invalid

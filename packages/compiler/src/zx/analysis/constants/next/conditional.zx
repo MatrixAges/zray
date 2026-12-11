@@ -12,7 +12,7 @@ export default function (in: Input): Output {
     const condition_id = expressions.rhs[payload]
     const condition = in.cursor.values[condition_id]
 
-    if (condition == null) {
+    if (condition.isNull) {
         return {
             frame: in.frame,
             child: condition_id,
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
 
     return {
         frame: in.frame,
-        child: value == null ? selected : null,
+        child: value.isNull ? selected : null,
         value,
         message: ""
     }

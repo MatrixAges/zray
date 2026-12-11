@@ -6,7 +6,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    if (in.length == 0) {
+    if (in.isEmpty) {
         return {
             significant: 0,
             trailing: 0
@@ -17,7 +17,7 @@ export default function (in: Input): Output {
         value: in[in.length - 1],
         bits: (in.length - 1) * 32
     }, {
-        while: current => current.value != 0,
+        while: current => current.value.isNotZero,
         next: current => {
             current.value /= 2
             current.bits += 1
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
     }, {
         while: current =>
             current.index < current.limbs.length &&
-            current.limbs[current.index] == 0,
+            current.limbs[current.index].isZero,
         next: current => {
             current.index += 1
         }
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
         value: in[low.index],
         count: low.index * 32
     }, {
-        while: current => current.value % 2 == 0,
+        while: current => current.value.isEven,
         next: current => {
             current.value /= 2
             current.count += 1

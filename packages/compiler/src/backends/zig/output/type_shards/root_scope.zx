@@ -46,10 +46,10 @@ export default function (in: Input): Output {
         next: state => {
             const hit = mark({
                 index: in.index,
-                member: bytes.fromText(seeds[state.index])
+                member: seeds[state.index].bytes
             })
 
-            if (hit.target != null) {
+            if (hit.target.isNotNull) {
                 state.used[hit.target] = true
             }
 
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const initial = in.types.names.map(name => false)[0]
+    const initial = in.types.names.map(name => false).value
 
     return loop({
         index: 0,

@@ -24,12 +24,12 @@ export default function (in: Input): Output {
     const { layout } = xml
 
     const location: u8[]? = match {
-        attribute != null => memory.borrowU8Range(
+        attribute.isNotNull => memory.borrowU8Range(
             attribute,
             layout.attribute_value_location,
             layout.location_width
         ),
-        node != null => memory.borrowU8Range(
+        node.isNotNull => memory.borrowU8Range(
             node,
             layout.node_location,
             layout.location_width
@@ -38,11 +38,14 @@ export default function (in: Input): Output {
     }
 
     const reference: string? = match {
-        attribute == null => null,
+        attribute.isNull => null,
         _ =>
             (
-                columns.readBorrowedRowText(attribute, layout.attribute_value, false) ??
-                    ""
+                columns.readBorrowedRowText(
+                    attribute,
+                    layout.attribute_value,
+                    false
+                ).orEmpty
             )
     }
 

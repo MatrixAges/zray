@@ -45,7 +45,7 @@ export default function (in: Input): Output {
         declared
     })
 
-    if (left != null) {
+    if (left.isNotNull) {
         return left >= 2 && left <= 7 ? null : left
     }
 
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
         declared
     })
 
-    if (right != null) {
+    if (right.isNotNull) {
         const integer_right = right >= 2 && right <= 7
 
         if (
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
     }
 
     return match {
-        expected != null => expected,
+        expected.isNotNull => expected,
         _ => literal({
             source: in.context.source,
             left: node.first,

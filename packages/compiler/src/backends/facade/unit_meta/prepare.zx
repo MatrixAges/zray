@@ -19,7 +19,7 @@ export default function (in: Input): Output {
                 row: state.row
             })
 
-            state.units = state.units.set(in.names[id], state.row)[0]
+            state.units = state.units.set(in.names[id], state.row).value
             state.row += 1
         },
         return: state => state.units
@@ -35,19 +35,19 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.file_names.length,
         next: state => {
-            if (state.index < in.initializers || in.unit_count == 0) {
+            if (state.index < in.initializers || in.unit_count.isZero) {
                 state.meta = state.meta.push({
                     variant: 0,
                     inlined: false
-                })[0]
+                }).value
             } else {
                 const unit_row = indexed.get(in.file_names[state.index])
 
-                if (unit_row == null) {
+                if (unit_row.isNull) {
                     state.meta = state.meta.push({
                         variant: 0,
                         inlined: false
-                    })[0]
+                    }).value
                 } else {
                     const idx: u64 = readU32({
                         ...in.unit_ids,
@@ -58,8 +58,8 @@ export default function (in: Input): Output {
                         row: unit_row
                     })
 
-                    const has_stores = in.functions.stores[idx].paths.length > 0
-                    const no_native = in.functions.externals[idx] == null
+                    const has_stores = in.functions.stores[idx].paths.isNotEmpty
+                    const no_native = in.functions.externals[idx].isNull
                     const is_value = in.analysis.values[idx]
                     const thread_in_bounds = idx < in.analysis.thread.length
 
@@ -76,7 +76,7 @@ export default function (in: Input): Output {
 
                     const variant: u8 = has_thread ? base_variant + 4 : base_variant
                     const small_body = in.functions.expressions[idx].kinds.length <= 192
-                    const no_contracts = in.functions.contracts[idx].kinds.length == 0
+                    const no_contracts = in.functions.contracts[idx].kinds.isEmpty
 
                     const can_inline = (
                         - !has_stores
@@ -88,13 +88,13 @@ export default function (in: Input): Output {
                     state.meta = state.meta.push({
                         variant,
                         inlined: has_stores
-                    })[0]
+                    }).value
 
                     if (can_inline) {
                         state.pending = state.pending.push({
                             file: state.index,
                             function_id: idx
-                        })[0]
+                        }).value
                     }
                 }
             }

@@ -21,7 +21,7 @@ export default function (in: Input): Output {
             const { node, origin } = in[state.row]
 
             if (
-                origin != null && !strings.sameStorage(state.file, origin.file)
+                origin.isNotNull && !strings.sameStorage(state.file, origin.file)
             ) {
                 state.file = origin.file
                 state.owned = strings.copy(origin.file)
@@ -30,13 +30,13 @@ export default function (in: Input): Output {
             state.rows = state.rows.push({
                 node,
                 origin: match {
-                    origin != null => {
+                    origin.isNotNull => {
                         file_name: state.owned,
                         span: origin.span
                     },
                     _ => null
                 }
-            })[0]
+            }).value
             state.row += 1
         },
         return: state => state.rows

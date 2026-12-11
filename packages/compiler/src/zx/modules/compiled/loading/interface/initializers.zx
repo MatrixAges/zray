@@ -40,7 +40,7 @@ export default function (in: Input): Output {
                             source.identities,
                             cur.row,
                             false
-                        ) ?? ""
+                        ).orEmpty
                     )
             })
 
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
                 identity,
                 schema_version: version,
                 function: function_id
-            })[0]
+            }).value
             cur.row += 1
         },
         return: state => state.items

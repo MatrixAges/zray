@@ -24,8 +24,8 @@ export default function (in: Input): Output {
     }
 
     const parents = resolver.parents
-    const source: u32? = in.state.source_type == null ? in.resolved : in.state.source_type
-    const target: u32? = in.state.source_type == null ? null : in.resolved
+    const source: u32? = in.state.source_type.isNull ? in.resolved : in.state.source_type
+    const target: u32? = in.state.source_type.isNull ? null : in.resolved
     const no_node: u32 = 0
 
     return loop({
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.action == Action.Scan && state.index < left.length,
         next: state => {
-            if (state.source_type == null) {
+            if (state.source_type.isNull) {
                 const src = endpoint({
                     graph,
                     parents,
@@ -46,13 +46,13 @@ export default function (in: Input): Output {
 
                 state.source_type = src.known
 
-                if (src.known == null) {
+                if (src.known.isNull) {
                     state.node = src.node
                     state.action = Action.Resolve
                 }
             }
 
-            if (state.action == Action.Scan && state.target_type == null) {
+            if (state.action == Action.Scan && state.target_type.isNull) {
                 const expected = endpoint({
                     graph,
                     parents,
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
 
                 state.target_type = expected.known
 
-                if (expected.known == null) {
+                if (expected.known.isNull) {
                     state.node = expected.node
                     state.action = Action.Resolve
                 }
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
 
             const expected = state.target_type
 
-            if (state.action == Action.Scan && expected != null) {
+            if (state.action == Action.Scan && expected.isNotNull) {
                 const result = accepts({
                     types: graph.types,
                     expected,

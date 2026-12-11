@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import crypto from "std:crypto"
 
 import {
@@ -33,10 +32,8 @@ export default function (in: Input): Output {
 
     const initial = jsonParts({
         text: imports[0],
-        parts: [bytes.fromText(fingerprint_prefix)]
-    }).push(bytes.fromText(
-        objects_open
-    ))[0]
+        parts: [fingerprint_prefix.bytes]
+    }).push(objects_open.bytes).value
 
     const body = loop({
         row: first_initializer,
@@ -47,10 +44,10 @@ export default function (in: Input): Output {
             const row = state.row
 
             if (row != first_initializer) {
-                state.parts = state.parts.push(bytes.fromText(object_separator))[0]
+                state.parts = state.parts.push(object_separator.bytes).value
             }
 
-            const obj_parts = state.parts.push(bytes.fromText(object))[0]
+            const obj_parts = state.parts.push(object.bytes).value
 
             const text_parts = jsonParts({
                 text: imports[row],
@@ -60,7 +57,7 @@ export default function (in: Input): Output {
             const can_write = writable[row - first_initializer]
             const end = can_write ? writable_object_end : readonly_object_end
 
-            state.parts = text_parts.push(bytes.fromText(end))[0]
+            state.parts = text_parts.push(end.bytes).value
             state.row += 1
         },
         return: state => state.parts
@@ -70,27 +67,19 @@ export default function (in: Input): Output {
     const process_value = in.key.process ? true_value : false_value
 
     const parts = body
-        .push(bytes.fromText(requirements_open))[0]
+        .push(requirements_open.bytes).value
         .push(
-            bytes.fromText(
-                io_value
-            )
-        )[0]
+            io_value.bytes
+        ).value
         .push(
-            bytes.fromText(
-                process_field
-            )
-        )[0]
+            process_field.bytes
+        ).value
         .push(
-            bytes.fromText(
-                process_value
-            )
-        )[0]
+            process_value.bytes
+        ).value
         .push(
-            bytes.fromText(
-                fingerprint_close
-            )
-        )[0]
+            fingerprint_close.bytes
+        ).value
 
     return crypto.sha256Parts(parts)
 }

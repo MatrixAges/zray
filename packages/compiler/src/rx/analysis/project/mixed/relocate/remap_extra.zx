@@ -46,7 +46,7 @@ export default function (in: Input): Output {
         while: state => state.row < extra_count,
         next: state => {
             const val = bytes.readU32(extra_raw, state.row * 4, layout.little_endian)
-            state.out = state.out.push(val)[0]
+            state.out = state.out.push(val).value
             state.row += 1
         },
         return: state => state.out

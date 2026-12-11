@@ -23,7 +23,7 @@ export default function (in: Input): Output {
         first: missing,
         second: missing
     }, {
-        while: state => state.second == null && state.next < active.names.length,
+        while: state => state.second.isNull && state.next < active.names.length,
         next: state => {
             const row = state.next
             state.next += 1
@@ -35,8 +35,8 @@ export default function (in: Input): Output {
                 row
             })
 
-            if (value != null) {
-                if (state.first == null) {
+            if (value.isNotNull) {
+                if (state.first.isNull) {
                     state.first = value
                 } else {
                     state.second = value
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
 
     const { first, second } = matches
 
-    if (second == null) {
+    if (second.isNull) {
         return {
             value: first,
             implicit_input,
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
             topology,
             active,
             name,
-            first: first ?? 0,
+            first: first.orZero,
             second,
             start: matches.next
         }),

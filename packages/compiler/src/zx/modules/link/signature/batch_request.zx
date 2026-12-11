@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import type { External } from "../native/signature/model"
 import type { Request, RowRequest } from "./model"
 
@@ -16,7 +14,7 @@ export default function (in: Input): Output {
     const ext_slot = signatures.externals[index]
 
     const external: External? = match {
-        ext_slot == null => null,
+        ext_slot.isNull => null,
         _ => {
             module_id: signatures.external.modules[ext_slot],
             member: signatures.external.members[ext_slot],
@@ -36,7 +34,7 @@ export default function (in: Input): Output {
         ...source.omit("signatures", "empty"),
         native_ids: in.native_ids,
         path,
-        key: bytes.fromText(path),
+        key: path.bytes,
         external,
         ports: {
             input_type: signatures.input_types[index],

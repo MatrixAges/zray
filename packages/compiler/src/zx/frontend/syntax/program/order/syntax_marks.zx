@@ -38,9 +38,9 @@ export default function (in: Input): Output {
             kind: Kind.BlockOpen,
             span: item.span,
             count: 0
-        })[0],
+        }).value,
         marks
-    )[1]
+    ).part
 
     const statements = loop({
         index: 0,
@@ -53,14 +53,14 @@ export default function (in: Input): Output {
                 kind: Kind.Boundary,
                 span: item.span,
                 count: 0
-            })[0]
+            }).value
 
             if (item.kind == StatementKind.Switch) {
                 state.marks = state.marks.push({
                     kind: Kind.BlockClose,
                     span: item.span,
                     count: 0
-                })[0]
+                }).value
             }
 
             state.index += 1
@@ -73,15 +73,15 @@ export default function (in: Input): Output {
             kind: Kind.ObjectPattern,
             span: item.span,
             count: 0
-        })[0],
+        }).value,
         _ => marks
-    }, statements)[1]
+    }, statements).part
 
     return loop({
         index: expressions.nodes.length,
         marks: patterns
     }, {
-        while: state => state.index != 0,
+        while: state => state.index.isNotZero,
         next: state => {
             state.index -= 1
 
@@ -92,7 +92,7 @@ export default function (in: Input): Output {
                     kind: Kind.Condition,
                     span: item.span,
                     count: 0
-                })[0]
+                }).value
             }
 
             if (item.kind == ExprKind.List) {
@@ -100,19 +100,19 @@ export default function (in: Input): Output {
                     kind: Kind.List,
                     span: item.span,
                     count: item.count
-                })[0]
+                }).value
             } else if (item.kind == ExprKind.Index) {
                 state.marks = state.marks.push({
                     kind: Kind.BlockClose,
                     span: item.span,
                     count: 0
-                })[0]
+                }).value
             } else if (item.kind == ExprKind.Match) {
                 state.marks = state.marks.push({
                     kind: Kind.MatchClose,
                     span: item.span,
                     count: 0
-                })[0]
+                }).value
             }
         },
         return: state => state.marks

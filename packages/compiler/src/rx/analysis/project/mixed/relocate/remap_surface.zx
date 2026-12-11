@@ -45,7 +45,7 @@ export default function (in: Input): Output {
                     before_t,
                     id: tid
                 })
-            )[0]
+            ).value
             state.row += 1
         },
         return: state => state.out
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
                     before_t,
                     id: tid
                 })
-            )[0]
+            ).value
             state.row += 1
         },
         return: state => state.out
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
                     before_f,
                     id: fid
                 })
-            )[0]
+            ).value
             state.row += 1
         },
         return: state => state.out
@@ -119,7 +119,7 @@ export default function (in: Input): Output {
             const out_t = memory.readColumnOptionalU32(side.members.output_type, row)
 
             const mapped_id: u32? = match {
-                fid != null => mapFn({
+                fid.isNotNull => mapFn({
                     func_map,
                     f0,
                     before_f,
@@ -128,7 +128,7 @@ export default function (in: Input): Output {
                 _ => null
             }
             const mapped_in: u32? = match {
-                in_t != null => mapType({
+                in_t.isNotNull => mapType({
                     type_map,
                     t0,
                     before_t,
@@ -137,7 +137,7 @@ export default function (in: Input): Output {
                 _ => null
             }
             const mapped_out: u32? = match {
-                out_t != null => mapType({
+                out_t.isNotNull => mapType({
                     type_map,
                     t0,
                     before_t,
@@ -150,7 +150,7 @@ export default function (in: Input): Output {
                 id: mapped_id,
                 input_type: mapped_in,
                 output_type: mapped_out
-            })[0]
+            }).value
             state.row += 1
         },
         return: state => state.out
@@ -159,7 +159,7 @@ export default function (in: Input): Output {
     const port_fn = side.port.function
 
     const finished_function: u32? = match {
-        port_fn != null => mapFn({
+        port_fn.isNotNull => mapFn({
             func_map,
             f0,
             before_f,

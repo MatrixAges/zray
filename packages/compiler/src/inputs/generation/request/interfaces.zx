@@ -28,8 +28,8 @@ export default function (in: Input): Output {
         next: state => {
             const row = state.row
             const specifier = memory.readTextColumn(fields.specifiers, row, true)
-            const path = (memory.readTextColumn(fields.paths, row, false) ?? "")
-            const module = (memory.readTextColumn(fields.modules, row, false) ?? "")
+            const path = (memory.readTextColumn(fields.paths, row, false).orEmpty)
+            const module = (memory.readTextColumn(fields.modules, row, false).orEmpty)
 
             const resolve_members = readBool({
                 column: fields.resolve_members,
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
                 path,
                 module,
                 resolve_members
-            })[0]
+            }).value
 
             state.row += 1
         },

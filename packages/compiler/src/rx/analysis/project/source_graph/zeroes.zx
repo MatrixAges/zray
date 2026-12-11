@@ -3,7 +3,7 @@ export type Input = u64
 export type Output = u64[]
 
 export default function (in: Input): Output {
-    if (in == 0) {
+    if (in.isZero) {
         return []
     }
 
@@ -13,14 +13,14 @@ export default function (in: Input): Output {
     const doubled = loop(seed, {
         while: values => values.length <= half,
         next: values => {
-            values = values.concat(values)[0]
+            values = values.concat(values).value
         }
     })
 
     return loop(doubled, {
         while: values => values.length < in,
         next: values => {
-            values = values.push(0)[0]
+            values = values.push(0).value
         }
     })
 }

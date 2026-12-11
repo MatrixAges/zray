@@ -7,7 +7,7 @@ import type { Collection as Input, Result as Output, Selected } from "./model"
 export default function (in: Input): Output {
     const empty: Selected[] = []
 
-    if (in.entry.length == 0 && in.members.entries.count == 0) {
+    if (in.entry.isEmpty && in.members.entries.count.isZero) {
         const bindings = in.members.bindings
 
         const has_function = loop({
@@ -17,7 +17,7 @@ export default function (in: Input): Output {
             while: state => !state.found && state.row < bindings.count,
             next: state => {
                 state.found =
-                    memory.readColumnOptionalU8(bindings.intrinsic, state.row) == null
+                    memory.readColumnOptionalU8(bindings.intrinsic, state.row).isNull
                 state.row += 1
             },
             return: state => state.found

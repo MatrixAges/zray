@@ -31,51 +31,51 @@ export default function (in: Input): Output {
             Ownership.Borrowed => one,
             _ => two
         }
-    )[0]
+    ).value
 
     const cols0 = in.into.cols
-        .push(bytes.encodeU32sLe(signatures.input_types))[0]
+        .push(bytes.encodeU32sLe(signatures.input_types)).value
         .push(
             bytes.encodeU32sLe(
                 signatures.output_types
             )
-        )[0]
+        ).value
         .push(
             own_bytes
-        )[0]
+        ).value
         .push(
             bytes.encodeU32sLe(
                 ext.modules
             )
-        )[0]
+        ).value
         .push(
             ext.allocators.map(
                 v => (v ? one : zero)
-            )[0]
-        )[0]
+            ).value
+        ).value
         .push(
-            ext.io.map(v => (v ? one : zero))[0]
-        )[0]
+            ext.io.map(v => (v ? one : zero)).value
+        ).value
         .push(
             ext.process.map(
                 v => (v ? one : zero)
-            )[0]
-        )[0]
+            ).value
+        ).value
         .push(
             ext.tuples.map(
                 v => (v ? one : zero)
-            )[0]
-        )[0]
+            ).value
+        ).value
         .push(
             ext.fallible.map(
                 v => (v ? one : zero)
-            )[0]
-        )[0]
+            ).value
+        ).value
         .push(
             ext.concurrent.map(
                 v => (v ? one : zero)
-            )[0]
-        )[0]
+            ).value
+        ).value
 
     const c1 = writeStrings({
         into: {
@@ -102,13 +102,13 @@ export default function (in: Input): Output {
     })
 
     const input_flags: u8[] = ext.inputs.map(
-        v => (v == null ? zero : one)
-    )[0]
+        v => (v.isNull ? zero : one)
+    ).value
 
     const c5_init: Chunk = {
         meta: c4.meta,
         strings: c4.strings,
-        cols: c4.cols.push(input_flags)[0]
+        cols: c4.cols.push(input_flags).value
     }
 
     const c5 = loop({
@@ -119,7 +119,7 @@ export default function (in: Input): Output {
         next: state => {
             const row = ext.inputs[state.index]
 
-            if (row != null) {
+            if (row.isNotNull) {
                 state.chunk = writeOptStrings({
                     into: state.chunk,
                     values: row
@@ -132,13 +132,13 @@ export default function (in: Input): Output {
     })
 
     const error_flags: u8[] = ext.errors.map(
-        v => (v == null ? zero : one)
-    )[0]
+        v => (v.isNull ? zero : one)
+    ).value
 
     const c6_init: Chunk = {
         meta: c5.meta,
         strings: c5.strings,
-        cols: c5.cols.push(error_flags)[0]
+        cols: c5.cols.push(error_flags).value
     }
 
     return loop({
@@ -149,7 +149,7 @@ export default function (in: Input): Output {
         next: state => {
             const row = ext.errors[state.index]
 
-            if (row != null) {
+            if (row.isNotNull) {
                 state.chunk = writeStrings({
                     into: state.chunk,
                     values: row

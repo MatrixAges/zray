@@ -84,24 +84,24 @@ export default function (in: Input): Output {
             _ => null
         }
 
-        const has_payload = member_names != null && loop({
+        const has_payload = member_names.isNotNull && loop({
             index: 0,
             found: false
         }, {
             while: state => !state.found && state.index < count,
             next: state => {
-                state.found = member_types[first + state.index] != null
+                state.found = member_types[first + state.index].isNotNull
                 state.index += 1
             },
             return: state => state.found
         })
 
         const variants: Variant[]? = match {
-            has_payload && member_names != null =>
+            has_payload =>
                 member_names.map((variant, index) => ({
                     name: variant,
                     payload: member_types[first + index]
-                }))[0],
+                })).value,
             _ => null
         }
 
@@ -115,7 +115,7 @@ export default function (in: Input): Output {
             tagged_union: variants,
             value: row.value
         }
-    })[0]
+    }).value
 
     const imports = readImports({
         source,
@@ -132,13 +132,13 @@ export default function (in: Input): Output {
             },
             ...row.pick("span", "annotation", "value")
         }
-    })[0]
+    }).value
 
     const contracts: Contract[] = program.contracts.map(row => ({
         kind: row.ensures ? ContractKind.Ensures : ContractKind.Requires,
         span: row.span,
         predicate: row.predicate
-    }))[0]
+    })).value
 
     const private_functions: PrivateFunction[] = program.private_functions.map(row => {
         const empty: PrivateParameter[] = []
@@ -163,7 +163,7 @@ export default function (in: Input): Output {
                         span: param.name
                     },
                     value: param.value
-                })[0]
+                }).value
                 state.index += 1
             },
             return: state => state.items
@@ -180,10 +180,10 @@ export default function (in: Input): Output {
             body: row.body,
             before_default: row.before_default
         }
-    })[0]
+    }).value
 
     const function_label: Name? = match {
-        function_name != null => {
+        function_name.isNotNull => {
             text: encoding.sliceBytes(source, function_name.start, function_name.end),
             span: function_name
         },

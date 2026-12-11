@@ -28,12 +28,12 @@ export default function (in: Input): Output {
             cursor
         }
 
-        const frames = in.frames.push(continuation)[0]
+        const frames = in.frames.push(continuation).value
 
         const control = {
             ...in.control,
             cursor: previous,
-            phase: previous == 0 ? Phase.TemplatePart : Phase.TemplateGather
+            phase: previous.isZero ? Phase.TemplatePart : Phase.TemplateGather
         }
 
         return {
@@ -125,8 +125,8 @@ export default function (in: Input): Output {
             expression: false
         }
 
-        const parts = taken.state.tree.parts.push(part)[0]
-        const scratch = taken.state.control.scratch.push(row)[0]
+        const parts = taken.state.tree.parts.push(part).value
+        const scratch = taken.state.control.scratch.push(row).value
 
         const control = {
             ...taken.state.control,
@@ -154,8 +154,7 @@ export default function (in: Input): Output {
 
     if (
         taken.state.prepared.lexical.interpolations[stream -
-            1].lexed.diagnostic.message !=
-            ""
+            1].lexed.diagnostic.message.isNotEmpty
     ) {
         const diagnostic = stream + 1
 
@@ -185,7 +184,7 @@ export default function (in: Input): Output {
     }
 
     const depth = taken.state.control.depth + 1
-    const frames = taken.state.frames.push(continuation)[0]
+    const frames = taken.state.frames.push(continuation).value
 
     const control: ExprControl = {
         ...taken.state.control,

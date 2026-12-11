@@ -43,7 +43,7 @@ export default function (in: Input): Output {
     }
 
     const state = match {
-        head.shell_id != null => shellCommit({
+        head.shell_id.isNotNull => shellCommit({
             state: in,
             shell_id: head.shell_id,
             candidate,
@@ -61,6 +61,6 @@ export default function (in: Input): Output {
             types: in.scratch.types.slice(0, head.children),
             names: in.scratch.names.slice(0, head.fields)
         },
-        frames: state.frames.pop()[0]
+        frames: state.frames.pop().value
     }
 }

@@ -32,11 +32,11 @@ export default function (in: Input): Output {
 
     if (in.control.token.symbol == Symbol.Minus && in.control.token.line_break) {
         const tokens = match {
-            in.control.stream == 0 => in.prepared.lexical.lexed.tokens,
+            in.control.stream.isZero => in.prepared.lexical.lexed.tokens,
             _ => in.prepared.lexical.interpolations[in.control.stream - 1].lexed.tokens
         }
 
-        const root_condition = in.control.allow_condition && in.frames.length == 1
+        const root_condition = in.control.allow_condition && in.frames.isSingle
 
         const grouped = in.frames.length > 1 &&
             in.frames[in.frames.length - 2].kind == FrameKind.Group
@@ -44,9 +44,9 @@ export default function (in: Input): Output {
         const condition_context = root_condition || grouped
 
         const at_condition_start = (
-            - in.control.minimum == 0
+            - in.control.minimum.isZero
             - and condition_context
-            - and in.control.index > 0
+            - and in.control.index.isPositive
         )
 
         const condition = match {
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
             head: state.control.scratch.length
         }
 
-        const frames = state.frames.push(continuation)[0]
+        const frames = state.frames.push(continuation).value
 
         return consume({
             state: {
@@ -126,7 +126,7 @@ export default function (in: Input): Output {
             flag: state.control.token.symbol == Symbol.Minus
         }
 
-        const frames = state.frames.push(continuation)[0]
+        const frames = state.frames.push(continuation).value
 
         return consume({
             state: {
@@ -142,7 +142,7 @@ export default function (in: Input): Output {
 
     if (state.control.allow_lambda) {
         const tokens = match {
-            state.control.stream == 0 => state.prepared.lexical.lexed.tokens,
+            state.control.stream.isZero => state.prepared.lexical.lexed.tokens,
             _ =>
                 state.prepared.lexical.interpolations[state.control.stream -
                     1].lexed.tokens
@@ -166,7 +166,7 @@ export default function (in: Input): Output {
             depth
         })
 
-        const frames = state.frames.push(continuation)[0]
+        const frames = state.frames.push(continuation).value
 
         const control: ExprControl = {
             ...state.control,
@@ -211,7 +211,7 @@ export default function (in: Input): Output {
             flag: false
         }
 
-        const frames = state.frames.push(continuation)[0]
+        const frames = state.frames.push(continuation).value
 
         return consume({
             state: {

@@ -41,14 +41,14 @@ export default function (in: Input): Output {
             const has_call = regular || !is_val
             const existing = s.name_to_group.get(name)
 
-            if (existing == null) {
+            if (existing.isNull) {
                 const group = s.group_names.length
 
-                s.name_to_group = s.name_to_group.set(name, group)[0]
-                s.group_names = s.group_names.push(name)[0]
-                s.group_force_regular = s.group_force_regular.push(regular)[0]
-                s.group_has_call = s.group_has_call.push(has_call)[0]
-                s.unit_group = s.unit_group.push(group)[0]
+                s.name_to_group = s.name_to_group.set(name, group).value
+                s.group_names = s.group_names.push(name).value
+                s.group_force_regular = s.group_force_regular.push(regular).value
+                s.group_has_call = s.group_has_call.push(has_call).value
+                s.unit_group = s.unit_group.push(group).value
             } else {
                 if (regular) {
                     s.group_force_regular[existing] = true
@@ -57,11 +57,11 @@ export default function (in: Input): Output {
                     s.group_has_call[existing] = true
                 }
 
-                s.unit_group = s.unit_group.push(existing)[0]
+                s.unit_group = s.unit_group.push(existing).value
             }
 
-            s.unit_values = s.unit_values.push(is_val)[0]
-            s.initial_regular = s.initial_regular.push(regular)[0]
+            s.unit_values = s.unit_values.push(is_val).value
+            s.initial_regular = s.initial_regular.push(regular).value
             s.row += 1
         },
         return: s => s.pick(

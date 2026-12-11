@@ -13,9 +13,9 @@ export default function (in: Input): Output {
     const { specifier, member, export_name, expand_tuple, fallible, errors } =
         in.implementation
 
-    const raw = bytes.fromText(member)
+    const raw = member.bytes
     const dot = bytes.lastIndexOfScalar(raw, ascii_dot)
-    const first: u64 = dot == null ? 0 : dot + 1
+    const first: u64 = dot.isNull ? 0 : dot + 1
 
     return {
         ...in.analysis,

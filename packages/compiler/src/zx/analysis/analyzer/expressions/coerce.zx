@@ -58,7 +58,7 @@ export default function (in: Input): Output {
             const to_bytes = is_string && is_byte_list
 
             if (target.kind == Kind.Optional) {
-                current.wrappers = current.wrappers.push(current.expected)[0]
+                current.wrappers = current.wrappers.push(current.expected).value
                 current.expected = target.first
             } else if (to_bytes) {
                 current.widened = true
@@ -98,7 +98,7 @@ export default function (in: Input): Output {
     }
 
     const base = match {
-        path.widen_op != null => appendUnary({
+        path.widen_op.isNotNull => appendUnary({
             table: in.state.local.expressions,
             metadata: {
                 type_id: path.widen_target,
@@ -121,7 +121,7 @@ export default function (in: Input): Output {
         index: path.wrappers.length,
         span: in.span
     }, {
-        while: current => current.index > 0,
+        while: current => current.index.isPositive,
         next: current => {
             current.index -= 1
 

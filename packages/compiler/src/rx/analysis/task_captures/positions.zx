@@ -20,11 +20,11 @@ export default function (in: Input): Output {
             const row = state.cursor
 
             if (in.marked[row]) {
-                if (state.positions.length == 0) {
+                if (state.positions.isEmpty) {
                     state.first = row
                 }
 
-                state.positions = state.positions.push(integers.narrow(row))[0]
+                state.positions = state.positions.push(integers.narrow(row)).value
 
                 if (in.types[row] != in.parameters[row]) {
                     state.optional_count += 1

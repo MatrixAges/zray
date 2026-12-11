@@ -69,7 +69,7 @@ export default function (in: Input): Output {
         index: state.index + 2
     })
 
-    if (params.diagnostic.message != "") {
+    if (params.diagnostic.message.isNotEmpty) {
         return {
             ...state,
             types: params.types,
@@ -100,7 +100,7 @@ export default function (in: Input): Output {
         start: params.index + 1
     })
 
-    if (ret.diagnostic.message != "") {
+    if (ret.diagnostic.message.isNotEmpty) {
         return {
             ...state,
             types: ret.types,
@@ -139,7 +139,7 @@ export default function (in: Input): Output {
         start: ret.index
     })
 
-    if (body.diagnostic.message != "") {
+    if (body.diagnostic.message.isNotEmpty) {
         return {
             ...state,
             types: body.types,
@@ -161,9 +161,9 @@ export default function (in: Input): Output {
         return_type: ret.result,
         body: body.body,
         before_default: in.before_default
-    })[0]
+    }).value
 
-    const parameters = state.private_parameters.concat(params.added)[0]
+    const parameters = state.private_parameters.concat(params.added).value
 
     return {
         types: body.types,

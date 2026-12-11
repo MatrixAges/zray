@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     const operation = interpret(binding.intrinsic)
 
     const expected: u32? = match {
-        frame.index == 0 => null,
+        frame.index.isZero => null,
         operation == Operation.Clamp || operation == Operation.InRange =>
             in.state.local.expressions.types[frame.values[0]],
         _ => type_id_u64
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
         phase: Phase.Evaluate,
         frames: {
             ...in.frames,
-            actions: in.frames.actions.push(Action.Imported)[0]
+            actions: in.frames.actions.push(Action.Imported).value
         }
     }
 }

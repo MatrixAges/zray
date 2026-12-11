@@ -1,4 +1,3 @@
-import floats from "std:float"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Literal } from "core/constant/model"
@@ -22,9 +21,7 @@ export default function (in: Input): Output {
         ExpressionKind.Integer =>
             left.integer == right.integer && left.negative == right.negative,
         ExpressionKind.Float =>
-            floats.bits(left.floating) == floats.bits(
-                right.floating
-            ),
+            left.floating.bits == right.floating.bits,
         ExpressionKind.String => left.text == right.text,
         ExpressionKind.Boolean => left.boolean == right.boolean,
         ExpressionKind.EnumValue => left.enumeration == right.enumeration,

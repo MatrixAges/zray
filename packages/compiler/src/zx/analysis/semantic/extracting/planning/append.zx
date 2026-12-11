@@ -38,13 +38,13 @@ export default function (in: Input): Output {
     }
 
     const status = match {
-        selected == 0 => Status.MissingOrigin,
+        selected.isNotNull && selected.isZero => Status.MissingOrigin,
         selected == 1 => Status.Invalid,
         _ => Status.Ready
     }
 
     const origins = match {
-        status == Status.Ready && selected != null =>
+        status == Status.Ready && selected.isNotNull =>
             state.origins.with(mapped, selected - 1),
         _ => state.origins
     }

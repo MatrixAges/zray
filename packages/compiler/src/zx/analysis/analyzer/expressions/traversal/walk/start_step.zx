@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         frame
     })
 
-    if (inferred.state.diagnostic.message != "") {
+    if (inferred.state.diagnostic.message.isNotEmpty) {
         return {
             ...in,
             state: inferred.state
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
         span: frame.span
     })
 
-    if (built.state.diagnostic.message != "") {
+    if (built.state.diagnostic.message.isNotEmpty) {
         return {
             ...in,
             state: built.state
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
         updating: false
     })
 
-    if (entered.state.diagnostic.message != "") {
+    if (entered.state.diagnostic.message.isNotEmpty) {
         return {
             ...in,
             state: entered.state
@@ -81,7 +81,7 @@ export default function (in: Input): Output {
         state: entered.state,
         context: {
             ...in.context,
-            walks: in.context.walks.push(walk_context)[0]
+            walks: in.context.walks.push(walk_context).value
         },
         node: entered.body,
         expected: built.types.step_result,
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
         frames: {
             ...in.frames,
             walks: in.frames.walks.with(position, updated_frame),
-            actions: in.frames.actions.push(Action.Walk)[0]
+            actions: in.frames.actions.push(Action.Walk).value
         }
     }
 }

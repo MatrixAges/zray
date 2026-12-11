@@ -13,18 +13,18 @@ export type Output = u64?
 export default function (in: Input): Output {
     const { names, name, count } = in
 
-    if (count == 0) {
+    if (count.isZero) {
         return null
     }
 
     if (count == 1) {
-        const candidate = (memory.readTextColumn(names, 0, false) ?? "")
-        const equal = bytes.equals(bytes.fromText(candidate), bytes.fromText(name))
+        const candidate = (memory.readTextColumn(names, 0, false).orEmpty)
+        const equal = bytes.equals(candidate.bytes, name.bytes)
 
         return equal ? 0 : null
     }
 
     const found = slot(in.omit("count"))
 
-    return found.entry == 0 ? null : found.entry - 1
+    return found.entry.isZero ? null : found.entry - 1
 }

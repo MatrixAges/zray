@@ -9,8 +9,8 @@ export default function (in: Input): Output {
     const namespace = in.namespace
 
     const label = match {
-        in.known_namespace != null => in.known_namespace,
-        namespace == null => null,
+        in.known_namespace.isNotNull => in.known_namespace,
+        namespace.isNull => null,
         _ => strings.copy(namespace)
     }
 

@@ -14,7 +14,7 @@
 
         <Call module="../bindings/validate" />
 
-        <If on={$ctx.validate != null}>
+        <If on={$ctx.validate.isNotNull}>
             <Call
                 fn="reject_binding"
                 in={[
@@ -52,7 +52,7 @@
             }}
         />
 
-        <If on={$ctx.run.diagnostic != null}>
+        <If on={$ctx.run.diagnostic.isNotNull}>
             <Call
                 fn="reject_binding"
                 in={[
@@ -159,7 +159,7 @@
             }}
         />
 
-        <If on={$ctx.advance.diagnostic != null || !$ctx.advance.done}>
+        <If on={$ctx.advance.diagnostic.isNotNull || !$ctx.advance.done}>
             <Call
                 fn="normalize_sequence"
                 in={[

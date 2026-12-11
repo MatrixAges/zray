@@ -32,17 +32,17 @@ export default function (in: Input): Output {
         return stepSwitch(in)
     }
 
-    if (f.stage != 0) {
+    if (f.stage.isNotZero) {
         return stepBlockResume(in)
     }
 
     if (f.index >= f.block_count || f.path == smt_false) {
         return {
             ...vm,
-            stack: vm.stack.pop()[0],
-            block_paths: vm.block_paths.push(f.path)[0],
-            block_violations: vm.block_violations.push(f.violations)[0],
-            block_returns: vm.block_returns.push(f.returns)[0]
+            stack: vm.stack.pop().value,
+            block_paths: vm.block_paths.push(f.path).value,
+            block_violations: vm.block_violations.push(f.violations).value,
+            block_returns: vm.block_returns.push(f.returns).value
         }
     }
 
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
                     expr_id: ctrl.evaluations[payload],
                     depth: 0,
                     call_depth: f.call_depth
-                }))[0]
+                })).value
         }
     }
 
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
                     expr_id: ctrl.constant_values[payload],
                     depth: 0,
                     call_depth: f.call_depth
-                }))[0]
+                })).value
         }
     }
 
@@ -104,14 +104,14 @@ export default function (in: Input): Output {
                     expr_id: ctrl.destructure_values[payload],
                     depth: 0,
                     call_depth: f.call_depth
-                }))[0]
+                })).value
         }
     }
 
     if (kind == StatementKind.Result) {
         const eid = ctrl.results[payload]
 
-        if (eid != null) {
+        if (eid.isNotNull) {
             return {
                 ...vm,
                 stack: vm.stack
@@ -125,7 +125,7 @@ export default function (in: Input): Output {
                         expr_id: eid,
                         depth: 0,
                         call_depth: f.call_depth
-                    }))[0]
+                    })).value
             }
         }
 
@@ -144,7 +144,7 @@ export default function (in: Input): Output {
             evals: vm.evals.push({
                 value: u.id,
                 safe: smt_true
-            })[0]
+            }).value
         }
     }
 
@@ -163,7 +163,7 @@ export default function (in: Input): Output {
                     expr_id: ctrl.branch_conditions[payload],
                     depth: 0,
                     call_depth: f.call_depth
-                }))[0]
+                })).value
         }
     }
 
@@ -182,7 +182,7 @@ export default function (in: Input): Output {
                     expr_id: ctrl.selection_subjects[payload],
                     depth: 0,
                     call_depth: f.call_depth
-                }))[0]
+                })).value
         }
     }
 

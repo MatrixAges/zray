@@ -14,11 +14,11 @@ export default function (in: Input): Output {
     const { aliases, row } = in
     const { group, rows, row_count } = aliases
 
-    if (group != null && row < row_count) {
+    if (group.isNotNull && row < row_count) {
         return memory.readListText(group.names, group.owner, row)
     }
 
-    if (rows != null && row < row_count) {
+    if (rows.isNotNull && row < row_count) {
         return readRowName({
             rows: rows,
             index: row

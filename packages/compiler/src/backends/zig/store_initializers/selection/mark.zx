@@ -5,7 +5,7 @@ import type { Mark as Input } from "./model"
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    if (!in.active || in.count == 0) {
+    if (!in.active || in.count.isZero) {
         return []
     }
 
@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.position < in.count,
         next: state => {
-            state.items = state.items.push(zero)[0]
+            state.items = state.items.push(zero).value
             state.position += 1
         },
         return: state => state.items
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
                 key: in.paths[state.row]
             }).row
 
-            if (entry != null && state.marks[entry] == 0) {
+            if (entry.isNotNull && state.marks[entry].isZero) {
                 state.marks[entry] = 1
                 state.found += 1
             }

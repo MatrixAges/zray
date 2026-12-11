@@ -26,7 +26,7 @@ export default function (in: Input): Output {
     const empty_str_lists: string[][] = []
 
     const native_map = loop({
-        map: source.specifiers.map(value => zero)[0],
+        map: source.specifiers.map(value => zero).value,
         index: 0
     }, {
         while: it => it.index < nat_list.length,
@@ -52,16 +52,16 @@ export default function (in: Input): Output {
         next: it => {
             const gid: u64 = nat_list[it.index]
 
-            it.identities = it.identities.push(source.identities[gid])[0]
-            it.import_names = it.import_names.push(source.import_names[gid])[0]
-            it.specifiers = it.specifiers.push(source.specifiers[gid])[0]
+            it.identities = it.identities.push(source.identities[gid]).value
+            it.import_names = it.import_names.push(source.import_names[gid]).value
+            it.specifiers = it.specifiers.push(source.specifiers[gid]).value
             it.type_ids = it.type_ids.push(mapU32s({
                 values: source.type_ids[gid],
                 map: type_map
-            }))[0]
-            it.type_names = it.type_names.push(source.type_names[gid])[0]
+            })).value
+            it.type_names = it.type_names.push(source.type_names[gid]).value
             it.type_namespaces =
-                it.type_namespaces.push(source.type_namespaces[gid])[0]
+                it.type_namespaces.push(source.type_namespaces[gid]).value
             it.index += 1
         },
         return: it => ({

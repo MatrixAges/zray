@@ -25,20 +25,20 @@ export default function (in: Input): Output {
         while: current => current.position < in.paths.length,
         next: current => {
             const position = current.position
-            const path = bytes.fromText(in.paths[position])
+            const path = in.paths[position].bytes
             const hash = in.hashes[position]
 
             if (!in.present) {
-                current.changed = current.changed.push(integers.narrow(position))[0]
+                current.changed = current.changed.push(integers.narrow(position)).value
             } else {
                 const same = position < in.previous_paths.length &&
-                    bytes.equals(bytes.fromText(in.previous_paths[position]), path)
+                    bytes.equals(in.previous_paths[position].bytes, path)
 
                 if (same) {
                     if (in.previous_hashes[position] != hash) {
                         current.changed = current.changed.push(
                             integers.narrow(position)
-                        )[0]
+                        ).value
                     }
                 } else {
                     current.aligned = false
@@ -57,14 +57,16 @@ export default function (in: Input): Output {
                         key: path
                     })
                     const different = match {
-                        previous == null => true,
+                        previous.isNull => true,
                         _ => in.previous_hashes[previous] != hash
                     }
 
                     if (different) {
                         current.changed = current.changed.push(
-                            integers.narrow(position)
-                        )[0]
+                            integers.narrow(
+                                position
+                            )
+                        ).value
                     }
                 }
             }

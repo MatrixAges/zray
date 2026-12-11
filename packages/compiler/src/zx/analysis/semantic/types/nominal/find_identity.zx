@@ -28,8 +28,8 @@ export default function (in: Input): Output {
     ])
 
     const first: u64 = match {
-        count == 0 => 0,
-        index == null => 1,
+        count.isZero => 0,
+        index.isNull => 1,
         _ => link([
             index,
             key
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
         entry: first,
         found_id
     }, {
-        while: state => state.entry != 0 && state.found_id == null,
+        while: state => state.entry.isNotZero && state.found_id.isNull,
         next: state => {
             const row = state.entry - 1
             const delta = row >= base_count
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
             const id = bindings.ids[position]
             const type_id: u64 = id
             const base_types = tables.base.kinds.length
-            const matched_hash = index == null || index.hashes[row] == key
+            const matched_hash = index.isNull || index.hashes[row] == key
             const same_kind = matched_hash && bindings.kinds[position] == origin.kind
             const same_origin =
                 same_kind &&
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
             }
 
             state.entry = match {
-                index != null => index.next_in_bucket[row],
+                index.isNotNull => index.next_in_bucket[row],
                 state.entry == count => 0,
                 _ => state.entry + 1
             }

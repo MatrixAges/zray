@@ -42,13 +42,13 @@ export default function (in: Input): Output {
     }
 
     const symbol = match {
-        in.context.pipeline != null && node.kind == ExprKind.Identifier =>
+        in.context.pipeline.isNotNull && node.kind == ExprKind.Identifier =>
             pipelineSymbol({
                 context: in.context,
                 node: in.node
             }),
         _ => match {
-            binding.symbol != null => binding.symbol,
+            binding.symbol.isNotNull => binding.symbol,
             node.kind == ExprKind.Identifier => lookup({
                 active: state.local.active,
                 names: state.local.symbols.names,
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (symbol != null) {
+    if (symbol.isNotNull) {
         return {
             handled: true,
             type_id: match {
@@ -83,7 +83,7 @@ export default function (in: Input): Output {
 
     if (node.kind == ExprKind.Identifier) {
         const literal = match {
-            source.constant_values != null => constant({
+            source.constant_values.isNotNull => constant({
                 active: state.local.active,
                 names: state.local.symbols.names,
                 constants: source.constant_values,
@@ -98,7 +98,7 @@ export default function (in: Input): Output {
 
         return {
             handled: true,
-            type_id: literal != null ? literal.type_id : null
+            type_id: literal.isNotNull ? literal.type_id : null
         }
     }
 
@@ -132,7 +132,7 @@ export default function (in: Input): Output {
         node.kind != ExprKind.Field => false,
         source.tree.nodes[node.first].kind == ExprKind.Identifier => true,
         source.tree.nodes[node.first].kind != ExprKind.Field => false,
-        aliases.row_count + aliases.names.length == 0 => false,
+        (aliases.row_count + aliases.names.length).isZero => false,
         _ => source.tree.nodes[source.tree.nodes[node.first].first].kind ==
             ExprKind.Identifier
     }
@@ -180,7 +180,7 @@ export default function (in: Input): Output {
         }, {
             while: current =>
                 current.index < current.stores.types.length &&
-                current.type_id == null,
+                current.type_id.isNull,
             next: current => {
                 if (
                     current.name == "value" &&
@@ -193,7 +193,7 @@ export default function (in: Input): Output {
             }
         })
 
-        if (found.type_id != null) {
+        if (found.type_id.isNotNull) {
             return {
                 handled: true,
                 type_id: found.type_id

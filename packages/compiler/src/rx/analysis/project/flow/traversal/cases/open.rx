@@ -17,10 +17,10 @@
 
     <Call fn="read_label" in={$in[4]} />
 
-    <If on={$in[3] != null && $ctx.read_label.present}>
+    <If on={$in[3].isNotNull && $ctx.read_label.present}>
         <Call fn="read_lookahead" in={$in[3]} />
 
-        <If on={$ctx.read_lookahead != null}>
+        <If on={$ctx.read_lookahead.isNotNull}>
             <Call
                 fn="advance_lookahead"
                 in={[
@@ -32,7 +32,7 @@
 
             <Call module="lookahead" />
 
-            <If on={$ctx.lookahead.needs_label != null}>
+            <If on={$ctx.lookahead.needs_label.isNotNull}>
                 <Call fn="../base" in={$in[1]} />
 
                 <Return
@@ -117,7 +117,7 @@
 
             <Call module="lookahead" />
 
-            <If on={$ctx.lookahead.needs_label != null}>
+            <If on={$ctx.lookahead.needs_label.isNotNull}>
                 <Call fn="../base" in={$in[1]} />
 
                 <Return

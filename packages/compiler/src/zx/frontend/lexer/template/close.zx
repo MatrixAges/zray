@@ -9,7 +9,7 @@ export type Input = LexerState
 export type Output = LexerState
 
 export default function (in: Input): Output {
-    if (in.frames.length == 0) {
+    if (in.frames.isEmpty) {
         return emit({
             kind: kind_template,
             start: in.start,
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
     const braces = in.frames[last].braces
     const depth = in.frames[last].depth
 
-    const frames = in.frames.pop()[0]
+    const frames = in.frames.pop().value
 
     return {
         source_length: in.source_length,

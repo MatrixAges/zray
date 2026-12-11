@@ -16,7 +16,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const indices: u64[] = in.source.kinds.map(value => 0)[0]
+    const indices: u64[] = in.source.kinds.map(value => 0).value
 
     const result = loop({
         source: in.source,
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
 
             if (bound) {
                 const row = id - in.source_first
-                current.valid = current.indices[row] == 0
+                current.valid = current.indices[row].isZero
                 if (current.valid) {
                     current.indices[row] = current.index + 1
                 }

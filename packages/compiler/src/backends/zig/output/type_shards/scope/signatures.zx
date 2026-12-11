@@ -22,7 +22,7 @@ export default function (in: Input): Output {
             "dep_starts",
             "dep_counts"
         )
-    }).sort()[0]
+    }).sort().value
 
     const empty: string[] = []
 
@@ -40,15 +40,15 @@ export default function (in: Input): Output {
 
             if (state.exported[row]) {
                 state.public_chunks =
-                    state.public_chunks.push(state.sources[row])[0]
+                    state.public_chunks.push(state.sources[row]).value
             } else {
                 state.private_chunks =
-                    state.private_chunks.push(state.sources[row])[0]
+                    state.private_chunks.push(state.sources[row]).value
             }
 
             state.index += 1
         },
-        return: state => state.private_chunks.concat(state.public_chunks)[0]
+        return: state => state.private_chunks.concat(state.public_chunks).value
     })
 
     return text([

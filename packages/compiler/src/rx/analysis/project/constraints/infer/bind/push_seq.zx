@@ -12,13 +12,13 @@ export type Input = {
 export type Output = ScopeBindings
 
 export default function (in: Input): Output {
-    if (in.accepted == 0) {
+    if (in.accepted.isZero) {
         return in.bindings
     }
 
     return {
-        names: in.bindings.names.push(in.name)[0],
-        values: in.bindings.values.push(in.value)[0],
-        spans: in.bindings.spans.push(in.span)[0]
+        names: in.bindings.names.push(in.name).value,
+        values: in.bindings.values.push(in.value).value,
+        spans: in.bindings.spans.push(in.span).value
     }
 }

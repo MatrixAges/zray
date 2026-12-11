@@ -20,13 +20,13 @@ export default function (in: Input): Output {
             loop(counts_seed, {
                 while: values => values.length <= in.scopes / 2,
                 next: values => {
-                    values = values.concat(values)[0]
+                    values = values.concat(values).value
                 }
             }),
             {
                 while: values => values.length < in.scopes,
                 next: values => {
-                    values = values.push(0)[0]
+                    values = values.push(0).value
                 }
             }
         )
@@ -53,13 +53,13 @@ export default function (in: Input): Output {
         loop(starts_seed, {
             while: values => values.length <= starts_len / 2,
             next: values => {
-                values = values.concat(values)[0]
+                values = values.concat(values).value
             }
         }),
         {
             while: values => values.length < starts_len,
             next: values => {
-                values = values.push(0)[0]
+                values = values.push(0).value
             }
         }
     )
@@ -90,13 +90,13 @@ export default function (in: Input): Output {
             loop(order_seed, {
                 while: values => values.length <= in.keys.length / 2,
                 next: values => {
-                    values = values.concat(values)[0]
+                    values = values.concat(values).value
                 }
             }),
             {
                 while: values => values.length < in.keys.length,
                 next: values => {
-                    values = values.push(0)[0]
+                    values = values.push(0).value
                 }
             }
         )

@@ -15,7 +15,7 @@ export default function (in: Input): Output {
     return loop({
         cur: in
     }, {
-        while: s => !s.cur.state.failed && s.cur.stack.length > 0,
+        while: s => !s.cur.state.failed && s.cur.stack.isNotEmpty,
         next: s => {
             const top = s.cur.stack.length - 1
             const frame = s.cur.stack[top]

@@ -87,7 +87,7 @@ export default function (in: Input): Output {
     ]
 
     const limit_expr = frame.limit_expr
-    const env_is_tuple = limit_expr != null || captures.sources.length != 0
+    const env_is_tuple = limit_expr.isNotNull || captures.sources.isNotEmpty
 
     if (!env_is_tuple) {
         const r_local = reference({
@@ -112,9 +112,9 @@ export default function (in: Input): Output {
             local_init_sym: sym_local_init.symbol,
             env_sym: sym_env.symbol,
             env_is_tuple: false,
-            symbols: base_syms.push(sym_env.symbol)[0],
-            values: base_vals.push(r_local.value)[0],
-            borrows: base_borrows.push(true)[0]
+            symbols: base_syms.push(sym_env.symbol).value,
+            values: base_vals.push(r_local.value).value,
+            borrows: base_borrows.push(true).value
         }
     }
 
@@ -148,7 +148,7 @@ export default function (in: Input): Output {
             })
 
             c.state = rc.state
-            c.items = c.items.push(rc.value)[0]
+            c.items = c.items.push(rc.value).value
             c.idx += 1
         }
     })
@@ -178,8 +178,8 @@ export default function (in: Input): Output {
         local_init_sym: sym_local_init.symbol,
         env_sym: sym_env.symbol,
         env_is_tuple: true,
-        symbols: built_lim.syms.push(sym_env.symbol)[0],
-        values: built_lim.vals.push(env_tuple.value)[0],
-        borrows: built_lim.borrows.push(true)[0]
+        symbols: built_lim.syms.push(sym_env.symbol).value,
+        values: built_lim.vals.push(env_tuple.value).value,
+        borrows: built_lim.borrows.push(true).value
     }
 }

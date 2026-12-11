@@ -12,11 +12,11 @@ export type Output = bool[]?
 export default function (in: Input): Output {
     const { body, roots } = in
 
-    if (roots == null) {
+    if (roots.isNull) {
         return null
     }
 
-    if (body == null) {
+    if (body.isNull) {
         return roots
     }
 
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
         ]
     })
 
-    if (with_ports == null) {
+    if (with_ports.isNull) {
         return null
     }
 
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         values: body.symbols.types
     })
 
-    if (with_symbols == null) {
+    if (with_symbols.isNull) {
         return null
     }
 
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
         values: body.expressions.types
     })
 
-    if (with_expressions == null) {
+    if (with_expressions.isNull) {
         return null
     }
 
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
                 values: contracts.symbols[state.index].types
             })
 
-            if (symbols == null) {
+            if (symbols.isNull) {
                 state.valid = false
                 state.roots = []
             } else {
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
                     values: contracts.expressions[state.index].types
                 })
 
-                if (expressions == null) {
+                if (expressions.isNull) {
                     state.valid = false
                     state.roots = []
                 } else {

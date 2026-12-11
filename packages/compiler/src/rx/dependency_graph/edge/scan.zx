@@ -57,11 +57,11 @@ export default function (in: Input): Output {
     const index = source.indexed
 
     const pending: u8[][] = match {
-        index == null => [source.root],
+        index.isNull => [source.root],
         _ => []
     }
 
-    const count = index == null ? 0 : index.count
+    const count = index.isNull ? 0 : index.count
 
     const empty: Batch = {
         targets: [],
@@ -74,11 +74,11 @@ export default function (in: Input): Output {
         row: 0,
         batch: empty
     }, {
-        while: state => state.pending.length != 0 || state.row < count,
+        while: state => state.pending.isNotEmpty || state.row < count,
         next: state => {
-            const row = index == null ? state.row : count - state.row - 1
+            const row = index.isNull ? state.row : count - state.row - 1
             const step: TreeStep = match {
-                index != null => ({
+                index.isNotNull => ({
                     pending: state.pending
                 }),
                 _ => next({
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
             const reference: Reference? = step.reference
 
             const candidate: Candidate? = match {
-                index != null && readBool({
+                index.isNotNull && readBool({
                     column: index.graph,
                     row
                 }) => ({
@@ -110,19 +110,19 @@ export default function (in: Input): Output {
                     }),
                     row
                 }),
-                reference != null => ({
+                reference.isNotNull => ({
                     value: columns.readBorrowedRowText(
-                        reference.attribute ?? [],
+                        reference.attribute.orEmpty,
                         layout.attribute_value,
                         false
-                    ) ?? "",
+                    ).orEmpty,
                     allowed: reference.package_allowed,
                     row
                 }),
                 _ => null
             }
 
-            if (candidate != null) {
+            if (candidate.isNotNull) {
                 const edge = resolve({
                     directory: source.directory,
                     alias_root: source.alias_root,
@@ -134,10 +134,10 @@ export default function (in: Input): Output {
                 })
 
                 if (edge.included) {
-                    state.batch.targets = state.batch.targets.push(edge.target)[0]
-                    state.batch.issues = state.batch.issues.push(edge.issue)[0]
+                    state.batch.targets = state.batch.targets.push(edge.target).value
+                    state.batch.issues = state.batch.issues.push(edge.issue).value
                     state.batch.references =
-                        state.batch.references.push(candidate.row)[0]
+                        state.batch.references.push(candidate.row).value
                 }
             }
 

@@ -7,7 +7,7 @@ export type Input = [u8[], Expansion?, Diagnostic?]
 export default function (in: Input): Output {
     const [source, expansion, diagnostic] = in
 
-    if (expansion == null) {
+    if (expansion.isNull) {
         return {
             source,
             origins: [],
@@ -17,7 +17,7 @@ export default function (in: Input): Output {
 
     const { failure } = expansion
 
-    if (failure == null) {
+    if (failure.isNull) {
         return {
             ...expansion.pick("source", "origins")
         }

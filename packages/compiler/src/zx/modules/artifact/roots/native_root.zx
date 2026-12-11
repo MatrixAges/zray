@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     const { modules, record } = in.request
     const { roots } = in
 
-    if (roots == null) {
+    if (roots.isNull) {
         return null
     }
 
@@ -37,7 +37,11 @@ export default function (in: Input): Output {
             if (kind == edges.native_kind) {
                 const specifier =
                     (
-                        memory.readTextColumn(edges.specifier, state.index, false) ?? ""
+                        memory.readTextColumn(
+                            edges.specifier,
+                            state.index,
+                            false
+                        ).orEmpty
                     )
 
                 const matched = loop({
@@ -53,7 +57,7 @@ export default function (in: Input): Output {
                                 values: modules.type_ids[row.index]
                             })
 
-                            if (updated == null) {
+                            if (updated.isNull) {
                                 row.valid = false
                                 row.roots = []
                             } else {

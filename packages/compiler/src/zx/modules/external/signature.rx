@@ -32,7 +32,7 @@
         />
     </Task>
 
-    <If on={$ctx.task.declarations.diagnostic.message == ""}>
+    <If on={$ctx.task.declarations.diagnostic.message.isEmpty}>
         <Task name="input" out={$ctx.port}>
             <Call
                 fn="../../analysis/analyzer/signature/request"
@@ -55,7 +55,7 @@
             />
         </Task>
 
-        <If on={$ctx.task.input.diagnostic.message == ""}>
+        <If on={$ctx.task.input.diagnostic.message.isEmpty}>
             <Call
                 fn="../../analysis/analyzer/signature/request"
                 in={{

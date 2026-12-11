@@ -18,33 +18,25 @@ export default function (in: Input): Output {
         while: state => state.position < count,
         next: state => {
             const first_bytes =
-                bytes.fromText(
-                    (
-                        memory.readTextColumn(
-                            first,
-                            state.position,
-                            false
-                        ) ?? ""
-                    )
-                )
+                memory.readTextColumn(
+                    first,
+                    state.position,
+                    false
+                ).orEmpty.bytes
 
-            state.parts = state.parts.push(bytes.encodeU64Le(first_bytes.length))[0]
-            state.parts = state.parts.push(first_bytes)[0]
+            state.parts = state.parts.push(bytes.encodeU64Le(first_bytes.length)).value
+            state.parts = state.parts.push(first_bytes).value
 
-            if (second != null) {
-                const second_bytes = bytes.fromText(
-                    (
-                        memory.readTextColumn(
-                            second,
-                            state.position,
-                            false
-                        ) ?? ""
-                    )
-                )
+            if (second.isNotNull) {
+                const second_bytes = memory.readTextColumn(
+                    second,
+                    state.position,
+                    false
+                ).orEmpty.bytes
 
                 state.parts =
-                    state.parts.push(bytes.encodeU64Le(second_bytes.length))[0]
-                state.parts = state.parts.push(second_bytes)[0]
+                    state.parts.push(bytes.encodeU64Le(second_bytes.length)).value
+                state.parts = state.parts.push(second_bytes).value
             }
 
             state.position += 1

@@ -24,7 +24,7 @@ export default function probe(in: Input): Output {
         reach,
         composite: false
     }, {
-        while: state => state.reach == null && !state.composite,
+        while: state => state.reach.isNull && !state.composite,
         next: state => {
             if (state.depth >= max_nesting_depth) {
                 state.reach = Reach.Depth
@@ -44,7 +44,7 @@ export default function probe(in: Input): Output {
                         state.root = in.graph.arguments[index]
                         state.depth += 1
                     } else if (
-                        kind == Kind.Known || in.graph.members[index].length == 0
+                        kind == Kind.Known || in.graph.members[index].isEmpty
                     ) {
                         state.reach = Reach.Absent
                     } else {
@@ -55,7 +55,7 @@ export default function probe(in: Input): Output {
         }
     })
 
-    if (start.reach != null || in.remaining == 0) {
+    if (start.reach.isNotNull || in.remaining.isZero) {
         return {
             reach: start.reach,
             remaining: in.remaining
@@ -78,7 +78,7 @@ export default function probe(in: Input): Output {
         while: state => {
             const reach = state.result.reach
 
-            return reach != null && reach == Reach.Absent &&
+            return reach.isNotNull && reach == Reach.Absent &&
                 state.position < children.length
         },
         next: state => {

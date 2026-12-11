@@ -11,7 +11,7 @@ export default function (in: Input): Output {
 
     const seed = upd.seed
 
-    if (seed != null) {
+    if (seed.isNotNull) {
         return {
             items: seed.items,
             head: seed.head,
@@ -22,7 +22,7 @@ export default function (in: Input): Output {
 
     const padded_head = loop(watch.head, {
         while: head => head.length < upd.node_count,
-        next: head => { head = head.push(0)[0] }
+        next: head => { head = head.push(0).value }
     })
 
     const cleared_head = loop({
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
     })
 
     const empty_items: WatchItem[] = []
-    const base_items = watch.items.length == 0 ? empty_items : watch.items
+    const base_items = watch.items.isEmpty ? empty_items : watch.items
 
     const appended = loop({
         idx: 0,
@@ -70,8 +70,8 @@ export default function (in: Input): Output {
             const idx: u32 = integers.narrow(s.items.length)
             const root_slot: u64 = item.root
 
-            s.items = s.items.push(item)[0]
-            s.link = s.link.push(s.head[root_slot])[0]
+            s.items = s.items.push(item).value
+            s.link = s.link.push(s.head[root_slot]).value
             s.head = s.head.with(root_slot, idx + 1)
             s.idx += 1
         },

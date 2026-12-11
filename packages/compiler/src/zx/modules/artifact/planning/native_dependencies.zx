@@ -49,7 +49,11 @@ export default function (in: Input): Output {
                     memory.readTextColumn(dependencies.identity, row, true)
                 const name =
                     identity ??
-                    (memory.readTextColumn(dependencies.specifier, row, false) ?? "")
+                    (memory.readTextColumn(
+                        dependencies.specifier,
+                        row,
+                        false
+                    ).orEmpty)
 
                 const matched = loop({
                     plan: current.plan,

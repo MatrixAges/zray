@@ -22,9 +22,9 @@ export default function (in: Input): Output {
             const key = in.keys[id]
             const existing = current.seen.get(key)
 
-            if (existing == null) {
-                current.seen = current.seen.set(key, index)[0]
-                current.selected = current.selected.push(index)[0]
+            if (existing.isNull) {
+                current.seen = current.seen.set(key, index).value
+                current.selected = current.selected.push(index).value
             } else {
                 current.valid = in.sources[existing] == in.sources[index]
             }

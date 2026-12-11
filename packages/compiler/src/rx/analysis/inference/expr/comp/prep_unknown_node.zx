@@ -5,7 +5,12 @@ import { Kind } from "../../unification/model"
 import type { State } from "../../graph/model"
 import type { CollectSpans, Span } from "../../graph/span_model"
 
-export type Input = [State, CollectSpans, u32?, Span]
+export type Input = [
+    State,
+    CollectSpans,
+    u32?,
+    Span
+]
 
 export type Output = {
     state: State,
@@ -14,9 +19,14 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const [state, spans, existing, span] = in
+    const [
+        state,
+        spans,
+        existing,
+        span
+    ] = in
 
-    if (existing != null) {
+    if (existing.isNotNull) {
         return {
             state,
             spans,
@@ -43,7 +53,7 @@ export default function (in: Input): Output {
         state: added.state,
         spans: {
             ...spans,
-            nodes: spans.nodes.push(span)[0]
+            nodes: spans.nodes.push(span).value
         },
         id: added.id
     }

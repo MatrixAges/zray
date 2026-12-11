@@ -11,7 +11,7 @@ export default function (in: Input): Output {
     const [expectations, step] = in
     const { outcome } = step
 
-    if (outcome != null && outcome.action == ObjectAction.ExpectFields) {
+    if (outcome.isNotNull && outcome.action == ObjectAction.ExpectFields) {
         return {
             step: {
                 ...step,
@@ -19,8 +19,8 @@ export default function (in: Input): Output {
                 outcome: null
             },
             expectations: {
-                sources: expectations.sources.push(outcome.source)[0],
-                targets: expectations.targets.push(outcome.target)[0]
+                sources: expectations.sources.push(outcome.source).value,
+                targets: expectations.targets.push(outcome.target).value
             }
         }
     }

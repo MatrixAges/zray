@@ -8,7 +8,7 @@ export default function (in: Input): Output {
     const { inputs, outputs, safe } = in.circuit
 
     const names = sanitize(in.module_name)
-    const allow_fsm = in.multi_cycle_div ?? true
+    const allow_fsm = in.multi_cycle_div.orTrue
     const use_fsm = in.clocked && allow_fsm && hasWideDiv(in.circuit)
 
     return {
@@ -18,7 +18,7 @@ export default function (in: Input): Output {
         clocked: in.clocked,
         core_name: names.core_name,
         kernel_name: names.kernel_name,
-        skid_buffer: in.skid_buffer ?? false,
+        skid_buffer: in.skid_buffer.orFalse,
         use_fsm
     }
 }

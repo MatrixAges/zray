@@ -12,8 +12,8 @@ export default function (in: Input): Output {
     const value = layout.text_value
 
     if (
-        (columns.readBorrowedRowText(left, value, false) ?? "") !=
-            (columns.readBorrowedRowText(right, value, false) ?? "")
+        (columns.readBorrowedRowText(left, value, false).orEmpty) !=
+            (columns.readBorrowedRowText(right, value, false).orEmpty)
     ) {
         return false
     }

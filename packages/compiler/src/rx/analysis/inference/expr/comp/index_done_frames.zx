@@ -4,12 +4,28 @@ import { FrameKind } from "../model"
 import type { Span } from "../../graph/span_model"
 import type { Frame } from "../model"
 
-export type Input = [Frame[], u32, u64?, Span, Span, u64, u32]
+export type Input = [
+    Frame[],
+    u32,
+    u64?,
+    Span,
+    Span,
+    u64,
+    u32
+]
 
 export type Output = Frame[]
 
 export default function (in: Input): Output {
-    const [stack, result, position, span, span2, node, expected] = in
+    const [
+        stack,
+        result,
+        position,
+        span,
+        span2,
+        node,
+        expected
+    ] = in
 
     return stack.push({
         ...emptyFrame(FrameKind.IndexDone),
@@ -17,10 +33,10 @@ export default function (in: Input): Output {
         position,
         span,
         span2
-    })[0].push({
+    }).value.push({
         ...emptyFrame(FrameKind.Eval),
         node,
         expected,
         flag: true
-    })[0]
+    }).value
 }

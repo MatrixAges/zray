@@ -9,7 +9,7 @@
         out={Model.Analysis}
     />
 
-    <If on={$in.analysis.diagnostic.message == ""}>
+    <If on={$in.analysis.diagnostic.message.isEmpty}>
         <Call
             fn="implementation/tuple"
             in={{
@@ -23,13 +23,13 @@
             }}
         />
 
-        <If on={$ctx.tuple.message == ""}>
+        <If on={$ctx.tuple.message.isEmpty}>
             <Call
                 fn="implementation/errors"
                 in={$in.input.pick("errors", "fallible", "span")}
             />
 
-            <If on={$ctx.errors.message == ""}>
+            <If on={$ctx.errors.message.isEmpty}>
                 <Call
                     fn="implementation/members"
                     in={$in.input.pick("member", "span")}

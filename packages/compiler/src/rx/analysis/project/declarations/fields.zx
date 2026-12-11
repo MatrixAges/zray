@@ -61,11 +61,15 @@ export default function (in: Input): Output {
             const row = memory.borrowU8Range(slots, state.next, width)
             const name =
                 (
-                    columns.readBorrowedRowText(row, layout.attribute_name, false) ?? ""
+                    columns.readBorrowedRowText(
+                        row,
+                        layout.attribute_name,
+                        false
+                    ).orEmpty
                 )
-            const take_second = last_alias || state.second == null
+            const take_second = last_alias || state.second.isNull
 
-            if (name == primary && state.first == null) {
+            if (name == primary && state.first.isNull) {
                 state.first = row
             } else if (name == secondary && take_second) {
                 state.second = row

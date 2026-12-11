@@ -26,7 +26,7 @@ export default function (in: Input): Output {
     const missing: u64? = null
 
     return loop({
-        index: integers.andBits(bytes.hash(bytes.fromText(key)), mask),
+        index: integers.andBits(bytes.hash(key.bytes), mask),
         row: missing,
         found: false
     }, {
@@ -35,10 +35,10 @@ export default function (in: Input): Output {
             const entry = buckets[state.index]
 
             if (
-                entry == 0 ||
-                    (memory.readTextColumn(keys, entry - 1, false) ?? "") == key
+                entry.isZero ||
+                    (memory.readTextColumn(keys, entry - 1, false).orEmpty) == key
             ) {
-                state.row = entry == 0 ? null : entry - 1
+                state.row = entry.isZero ? null : entry - 1
                 state.found = true
             } else {
                 state.index = integers.andBits(state.index + 1, mask)

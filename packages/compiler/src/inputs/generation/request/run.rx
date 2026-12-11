@@ -3,7 +3,7 @@
 
     <Args in={Request.StepInput} out={Request.StepOutput} />
 
-    <If on={$in.finalize != null}>
+    <If on={$in.finalize.isNotNull}>
         <If on={$in.finalize.observed.enabled}>
             <Call fn="../stamp" in={$in.finalize.digest} />
 
@@ -16,7 +16,7 @@
             />
         </If>
 
-        <If on={$in.finalize.observed.snapshot != null}>
+        <If on={$in.finalize.observed.snapshot.isNotNull}>
             <Call
                 module="../../snapshot/records/publish"
                 in={{
@@ -36,7 +36,7 @@
         />
     </If>
 
-    <If on={$in.plan != null}>
+    <If on={$in.plan.isNotNull}>
         <Call
             fn="../../collection/interface/binding"
             in={{
@@ -72,12 +72,12 @@
                 digest: $ctx.output,
                 enabled:
                     $in.plan.observed.enabled &&
-                    $ctx.binding.registered.failure == null
+                    $ctx.binding.registered.failure.isNull
             }}
         />
 
         <If on={$ctx.current}>
-            <If on={$in.plan.observed.snapshot != null}>
+            <If on={$in.plan.observed.snapshot.isNotNull}>
                 <Call
                     module="../../snapshot/records/publish"
                     in={{
@@ -101,7 +101,7 @@
             <Call fn="filesystem.unlinkIfExists" in={$in.input.stamp_path} />
         </If>
 
-        <If on={$ctx.binding.registered.failure == null}>
+        <If on={$ctx.binding.registered.failure.isNull}>
             <Call
                 fn="@/rx/analysis/project/history/resident/exact"
                 in={[
@@ -110,7 +110,7 @@
                 ]}
             />
 
-            <If on={$ctx.exact != 0}>
+            <If on={$ctx.exact.isNotZero}>
                 <Return
                     value={{
                         phase: Request.Phase.Restore,
@@ -136,7 +136,7 @@
             }}
         />
 
-        <If on={$ctx.binding.registered.failure != null}>
+        <If on={$ctx.binding.registered.failure.isNotNull}>
             <Return
                 value={{
                     phase: Request.Phase.CompileFail,
@@ -163,7 +163,7 @@
         />
     </If>
 
-    <If on={$in.catalog != null}>
+    <If on={$in.catalog.isNotNull}>
         <Call fn="packages" in={$in.input.packages} />
 
         <Call

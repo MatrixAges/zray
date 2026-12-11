@@ -15,7 +15,7 @@ export default function (in: Input): Output {
     const same_name = headers.files[row] == in.identity
     const same_ownership = headers.ownership[row] == in.ownership
     const same_root = headers.roots[row] == in.root
-    const native = headers.externals[row] != null
+    const native = headers.externals[row].isNotNull
 
     const different_header = (
         - native
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (mapping == null) {
+    if (mapping.isNull) {
         return headers.input_types[row] == in.input_type &&
             headers.output_types[row] == in.output_type
     }

@@ -21,8 +21,8 @@ export default function (in: Input): Output {
         inserted.found => in.state,
         _ => {
             ...in.state,
-            first: in.state.first.push(max_u32)[0],
-            last: in.state.last.push(max_u32)[0]
+            first: in.state.first.push(max_u32).value,
+            last: in.state.last.push(max_u32).value
         }
     }
 
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
         ...state,
         first,
         last: state.last.with(inserted.position, node),
-        names: state.names.push(in.value)[0],
-        next: linked.push(max_u32)[0]
+        names: state.names.push(in.value).value,
+        next: linked.push(max_u32).value
     }
 }

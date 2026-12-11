@@ -25,13 +25,13 @@ export default function (in: Input): Output {
     if (tag == ExpressionsKind.EnumType) {
         const base = exprs.enum_type_base[slot]
 
-        if (base == null) {
+        if (base.isNull) {
             return work
         }
 
         return {
             ...work,
-            exprs: work.exprs.push(base)[0]
+            exprs: work.exprs.push(base).value
         }
     }
 
@@ -61,57 +61,57 @@ export default function (in: Input): Output {
     return match tag {
         ExpressionsKind.Field => {
             ...work,
-            exprs: work.exprs.push(exprs.field_target[slot])[0]
+            exprs: work.exprs.push(exprs.field_target[slot]).value
         },
         ExpressionsKind.OptionalType => {
             ...work,
-            exprs: work.exprs.push(exprs.optional_type[slot])[0]
+            exprs: work.exprs.push(exprs.optional_type[slot]).value
         },
         ExpressionsKind.Pointer => {
             ...work,
-            exprs: work.exprs.push(exprs.pointer[slot])[0]
+            exprs: work.exprs.push(exprs.pointer[slot]).value
         },
         ExpressionsKind.ConstPointer => {
             ...work,
-            exprs: work.exprs.push(exprs.const_pointer[slot])[0]
+            exprs: work.exprs.push(exprs.const_pointer[slot]).value
         },
         ExpressionsKind.ConstSlice => {
             ...work,
-            exprs: work.exprs.push(exprs.const_slice[slot])[0]
+            exprs: work.exprs.push(exprs.const_slice[slot]).value
         },
         ExpressionsKind.MutableSlice => {
             ...work,
-            exprs: work.exprs.push(exprs.mutable_slice[slot])[0]
+            exprs: work.exprs.push(exprs.mutable_slice[slot]).value
         },
         ExpressionsKind.ManyPointer => {
             ...work,
-            exprs: work.exprs.push(exprs.many_pointer[slot])[0]
+            exprs: work.exprs.push(exprs.many_pointer[slot]).value
         },
         ExpressionsKind.AddressOf => {
             ...work,
-            exprs: work.exprs.push(exprs.address_of[slot])[0]
+            exprs: work.exprs.push(exprs.address_of[slot]).value
         },
         ExpressionsKind.Dereference => {
             ...work,
-            exprs: work.exprs.push(exprs.dereference[slot])[0]
+            exprs: work.exprs.push(exprs.dereference[slot]).value
         },
         ExpressionsKind.OptionalUnwrap => {
             ...work,
-            exprs: work.exprs.push(exprs.optional_unwrap[slot])[0]
+            exprs: work.exprs.push(exprs.optional_unwrap[slot]).value
         },
         ExpressionsKind.ErrorUnion => {
             ...work,
-            exprs: work.exprs.push(exprs.error_union_payload[slot])[0]
+            exprs: work.exprs.push(exprs.error_union_payload[slot]).value
         },
         ExpressionsKind.FixedArrayType => {
             ...work,
-            exprs: work.exprs.push(exprs.fixed_array_type_length[slot])[0].push(
+            exprs: work.exprs.push(exprs.fixed_array_type_length[slot]).value.push(
                 exprs.fixed_array_type_element[slot]
-            )[0]
+            ).value
         },
         ExpressionsKind.TupleType => {
             ...work,
-            exprs: work.exprs.concat(exprs.tuple_type[slot])[0]
+            exprs: work.exprs.concat(exprs.tuple_type[slot]).value
         },
         ExpressionsKind.StructType => {
             ...work,
@@ -139,23 +139,23 @@ export default function (in: Input): Output {
         }),
         ExpressionsKind.Call => {
             ...work,
-            exprs: work.exprs.push(exprs.call_callee[slot])[0].concat(
+            exprs: work.exprs.push(exprs.call_callee[slot]).value.concat(
                 exprs.call_arguments[slot]
-            )[0]
+            ).value
         },
         ExpressionsKind.Builtin => {
             ...work,
-            exprs: work.exprs.concat(exprs.builtin_arguments[slot])[0]
+            exprs: work.exprs.concat(exprs.builtin_arguments[slot]).value
         },
         ExpressionsKind.Binary => {
             ...work,
-            exprs: work.exprs.push(exprs.binary_left[slot])[0].push(
+            exprs: work.exprs.push(exprs.binary_left[slot]).value.push(
                 exprs.binary_right[slot]
-            )[0]
+            ).value
         },
         ExpressionsKind.Unary => {
             ...work,
-            exprs: work.exprs.push(exprs.unary_operand[slot])[0]
+            exprs: work.exprs.push(exprs.unary_operand[slot]).value
         },
         _ => pushExprExtra({
             ast,

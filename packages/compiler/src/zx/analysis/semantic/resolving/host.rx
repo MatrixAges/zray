@@ -44,13 +44,13 @@
                 diagnostic: $ctx.present,
                 publication: $ctx.write,
                 publish_origins:
-                    $ctx.host_request.shared && $ctx.resolve.origins.ids.length != 0,
+                    $ctx.host_request.shared && $ctx.resolve.origins.ids.isNotEmpty,
                 index_update: $ctx.update
             }}
         />
     </If>
 
-    <If on={$ctx.present == null}>
+    <If on={$ctx.present.isNull}>
         <Call
             fn="../types/index/update"
             in={[

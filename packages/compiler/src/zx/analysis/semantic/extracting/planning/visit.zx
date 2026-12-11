@@ -14,12 +14,12 @@ export type Input = {
 export type Output = State
 
 export default function (in: Input): Output {
-    if (in.state.mapping[in.index] != 0) {
+    if (in.state.mapping[in.index].isNotZero) {
         return in.state
     }
 
     const table = in.request.table
-    const on_stack: bool[] = table.kinds.map(item => false)[0]
+    const on_stack: bool[] = table.kinds.map(item => false).value
     const ids: u64[] = [in.index]
     const ready: bool[] = [false]
 
@@ -33,16 +33,16 @@ export default function (in: Input): Output {
         }
     }, {
         while: current =>
-            current.plan.status == Status.Ready && current.pending.ids.length > 0,
+            current.plan.status == Status.Ready && current.pending.ids.isNotEmpty,
         next: current => {
             const last = current.pending.ids.length - 1
             const index = current.pending.ids[last]
             const ready = current.pending.ready[last]
 
-            current.pending.ids = current.pending.ids.pop()[0]
-            current.pending.ready = current.pending.ready.pop()[0]
+            current.pending.ids = current.pending.ids.pop().value
+            current.pending.ready = current.pending.ready.pop().value
 
-            if (current.plan.mapping[index] == 0) {
+            if (current.plan.mapping[index].isZero) {
                 if (ready) {
                     current.on_stack[index] = false
                     current.plan = append({
@@ -65,8 +65,8 @@ export default function (in: Input): Output {
                         })
                     } else {
                         current.on_stack[index] = true
-                        current.pending.ids = current.pending.ids.push(index)[0]
-                        current.pending.ready = current.pending.ready.push(true)[0]
+                        current.pending.ids = current.pending.ids.push(index).value
+                        current.pending.ready = current.pending.ready.push(true).value
                     }
 
                     if (current.plan.status == Status.Ready) {

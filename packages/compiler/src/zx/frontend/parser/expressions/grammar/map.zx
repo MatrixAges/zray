@@ -25,7 +25,7 @@ export default function (in: Input): Output {
             })
         }
 
-        const frames = taken.state.frames.push(taken.frame)[0]
+        const frames = taken.state.frames.push(taken.frame).value
 
         return consume({
             state: {
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
     const frames = taken.state.frames.push({
         ...taken.frame,
         kind: FrameKind.MapKey
-    })[0]
+    }).value
 
     const control: ExprControl = {
         ...taken.state.control,

@@ -18,21 +18,21 @@ export type Output = TypeHashIndex?
 export default function (in: Input): Output {
     const { current, refreshed, insertion } = in
 
-    if (refreshed == null && insertion == null) {
+    if (refreshed.isNull && insertion.isNull) {
         return current
     }
 
     const started = refreshed ?? (current ?? emptyIndex({}))
 
-    if (insertion == null) {
+    if (insertion.isNull) {
         return started
     }
 
-    if (insertion.hash == 0) {
+    if (insertion.hash.isZero) {
         return {
             buckets: started.buckets,
-            next_in_bucket: started.next_in_bucket.push(0)[0],
-            hashes: started.hashes.push(0)[0]
+            next_in_bucket: started.next_in_bucket.push(0).value,
+            hashes: started.hashes.push(0).value
         }
     }
 
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
             insertion.slot,
             integers.narrow(started.hashes.length + 1)
         ),
-        next_in_bucket: started.next_in_bucket.push(insertion.head)[0],
-        hashes: started.hashes.push(insertion.hash)[0]
+        next_in_bucket: started.next_in_bucket.push(insertion.head).value,
+        hashes: started.hashes.push(insertion.hash).value
     }
 }

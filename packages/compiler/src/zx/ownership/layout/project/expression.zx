@@ -29,7 +29,7 @@ export default function (in: Input): Output {
                             current.program.expressions.lhs[payload]
 
                         current.bindings =
-                            current.bindings.push(binding + 1)[0]
+                            current.bindings.push(binding + 1).value
                         current.expression += 1
                     } else if (
                         kind == ExpressionKind.Field ||
@@ -42,8 +42,8 @@ export default function (in: Input): Output {
 
                         const parent = current.bindings[field.target]
 
-                        if (parent == 0) {
-                            current.bindings = current.bindings.push(0)[0]
+                        if (parent.isZero) {
+                            current.bindings = current.bindings.push(0).value
                             current.phase = Phase.AncestorStart
                         } else {
                             current.parent = parent - 1
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
                             current.phase = Phase.Ensure
                         }
                     } else {
-                        current.bindings = current.bindings.push(0)[0]
+                        current.bindings = current.bindings.push(0).value
                         current.expression += 1
                     }
                 }

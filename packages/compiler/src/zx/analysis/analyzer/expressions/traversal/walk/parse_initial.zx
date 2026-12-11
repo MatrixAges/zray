@@ -46,7 +46,7 @@ export default function (in: Input): Output {
         diagnostic: empty_diag
     }, {
         while: cur =>
-            cur.index < cur.fields.length && cur.diagnostic.message == "",
+            cur.index < cur.fields.length && cur.diagnostic.message.isEmpty,
         next: cur => {
             const field = cur.source.tree.fields[cur.fields[cur.index]]
             const name = readName({
@@ -56,10 +56,10 @@ export default function (in: Input): Output {
             }).text
 
             const dup = match name {
-                "state" => cur.state_node != null,
-                "node" => cur.node_node != null,
-                "context" => cur.context_node != null,
-                "local" => cur.local_node != null,
+                "state" => cur.state_node.isNotNull,
+                "node" => cur.node_node.isNotNull,
+                "context" => cur.context_node.isNotNull,
+                "local" => cur.local_node.isNotNull,
                 _ => false
             }
 
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
         }
     })
 
-    if (parsed.diagnostic.message != "") {
+    if (parsed.diagnostic.message.isNotEmpty) {
         return {
             state_node: 0,
             node_node: 0,
@@ -109,10 +109,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const no_state = parsed.state_node == null
-    const no_node = parsed.node_node == null
-    const no_ctx = parsed.context_node == null
-    const no_local = parsed.local_node == null
+    const no_state = parsed.state_node.isNull
+    const no_node = parsed.node_node.isNull
+    const no_ctx = parsed.context_node.isNull
+    const no_local = parsed.local_node.isNull
 
     const missing_init = (
         - no_state
@@ -137,10 +137,10 @@ export default function (in: Input): Output {
     }
 
     return {
-        state_node: parsed.state_node ?? 0,
-        node_node: parsed.node_node ?? 0,
-        context_node: parsed.context_node ?? 0,
-        local_node: parsed.local_node ?? 0,
+        state_node: parsed.state_node,
+        node_node: parsed.node_node,
+        context_node: parsed.context_node,
+        local_node: parsed.local_node,
         diagnostic: empty_diag
     }
 }

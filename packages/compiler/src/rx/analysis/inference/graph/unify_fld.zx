@@ -24,21 +24,21 @@ export default function (in: Input): Output {
     const empty_strings: string[] = []
     const no_storage: Storage? = null
 
-    if (frame != null) {
+    if (frame.isNotNull) {
         const left_idx: u64 = frame.parent
         const left_storage = core.fields[left_idx]
         const left_members = frame.left_members
 
         if (length == left_members.length) {
             const kept_names: string[] = match {
-                left_storage != null =>
+                left_storage.isNotNull =>
                     left_storage.names.slice(0, left_members.length).map(name =>
-                        name)[0],
+                        name).value,
                 _ => empty_strings
             }
 
             const kept_storage: Storage? = match {
-                left_members.length != 0 && left_storage != null => {
+                left_members.isNotEmpty && left_storage.isNotNull => {
                     names: kept_names,
                     published: left_members.length
                 },
@@ -52,9 +52,9 @@ export default function (in: Input): Output {
         }
 
         const base_names: string[] = match {
-            left_storage != null =>
+            left_storage.isNotNull =>
                 left_storage.names.slice(0, left_members.length).map(name =>
-                    name)[0],
+                    name).value,
             _ => empty_strings
         }
 
@@ -71,8 +71,8 @@ export default function (in: Input): Output {
                     s.names = s.names.with(item.position, item.name)
                     s.values = s.values.with(item.position, item.value)
                 } else {
-                    s.names = s.names.push(item.name)[0]
-                    s.values = s.values.push(item.value)[0]
+                    s.names = s.names.push(item.name).value
+                    s.values = s.values.push(item.value).value
                 }
 
                 s.idx += 1
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (publish.kind != Kind.Object || publish.members.length == 0) {
+    if (publish.kind != Kind.Object || publish.members.isEmpty) {
         return {
             members: publish.members,
             storage: no_storage
@@ -101,15 +101,15 @@ export default function (in: Input): Output {
     const parent_storage = core.fields[parent_idx]
     const child_storage = core.fields[child_idx]
 
-    const use_parent = parent_storage != null &&
+    const use_parent = parent_storage.isNotNull &&
         core.members[parent_idx].length == publish.members.length
 
     const chosen = use_parent ? parent_storage : child_storage
 
     const copied_storage: Storage? = match {
-        chosen != null => {
+        chosen.isNotNull => {
             names: chosen.names.slice(0, publish.members.length).map(name =>
-                name)[0],
+                name).value,
             published: publish.members.length
         },
         _ => no_storage

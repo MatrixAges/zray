@@ -21,14 +21,14 @@ export type Entry = {
 }
 
 export default function (in: Input): Output {
-    if (in.base != null && in.libraries_digest != null) {
+    if (in.base.isNotNull && in.libraries_digest.isNotNull) {
         return crypto.sha256Parts([
             in.base,
             in.libraries_digest
         ])
     }
 
-    const libraries: LibraryInput[] = in.libraries ?? []
+    const libraries: LibraryInput[] = in.libraries.orEmpty
     const empty_entries: Entry[] = []
 
     const sorted = loop({
@@ -44,8 +44,8 @@ export default function (in: Input): Output {
                 hash: crypto.sha256Parts(libraryParts(library))
             }
 
-            const item_inst = bytes.fromText(item.instance)
-            const item_art = bytes.fromText(item.artifact)
+            const item_inst = item.instance.bytes
+            const item_art = item.artifact.bytes
 
             const pos = loop({
                 cursor: 0,
@@ -54,8 +54,8 @@ export default function (in: Input): Output {
                 while: scan => !scan.done && scan.cursor < state.entries.length,
                 next: scan => {
                     const existing = state.entries[scan.cursor]
-                    const existing_inst = bytes.fromText(existing.instance)
-                    const existing_art = bytes.fromText(existing.artifact)
+                    const existing_inst = existing.instance.bytes
+                    const existing_art = existing.artifact.bytes
 
                     const before = match {
                         !bytes.equals(existing_inst, item_inst) =>
@@ -81,12 +81,12 @@ export default function (in: Input): Output {
                 while: build => build.cursor < state.entries.length,
                 next: build => {
                     if (build.cursor == pos) {
-                        build.next_entries = build.next_entries.push(item)[0]
+                        build.next_entries = build.next_entries.push(item).value
                     }
 
                     build.next_entries = build.next_entries.push(
                         state.entries[build.cursor]
-                    )[0]
+                    ).value
 
                     build.cursor += 1
                 },
@@ -94,7 +94,7 @@ export default function (in: Input): Output {
             })
 
             if (pos == state.entries.length) {
-                state.entries = rebuilt.push(item)[0]
+                state.entries = rebuilt.push(item).value
             } else {
                 state.entries = rebuilt
             }
@@ -104,7 +104,7 @@ export default function (in: Input): Output {
         return: state => state.entries
     })
 
-    const initial_chunks: u8[][] = [bytes.fromText(compiled_libraries_domain)]
+    const initial_chunks: u8[][] = [compiled_libraries_domain.bytes]
 
     const parts = loop({
         index: 0,
@@ -112,7 +112,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < sorted.length,
         next: state => {
-            state.chunks = state.chunks.push(sorted[state.index].hash)[0]
+            state.chunks = state.chunks.push(sorted[state.index].hash).value
             state.index += 1
         },
         return: state => state.chunks

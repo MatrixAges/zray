@@ -38,7 +38,7 @@ export default function (in: Input): Output {
         scope_start: in.local.active.length
     })
 
-    if (result.diagnostic.message != "") {
+    if (result.diagnostic.message.isNotEmpty) {
         return {
             scopes: result.scopes,
             local: result.local,
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
         scopes: result.scopes,
         local: {
             ...result.local,
-            active: result.local.active.pop()[0],
+            active: result.local.active.pop().value,
             expressions: value.table
         },
         value: value.id,

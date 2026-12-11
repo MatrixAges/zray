@@ -28,7 +28,7 @@ export type Output = {
 export default function (in: Input): Output {
     const type_id = in.local.expressions.types[in.value]
 
-    if (type_id == 0) {
+    if (type_id.isZero) {
         return {
             scopes: in.scopes,
             local: in.local,
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
         scope_start: in.scope_start
     })
 
-    if (result.diagnostic.message != "") {
+    if (result.diagnostic.message.isNotEmpty) {
         return {
             scopes: in.scopes,
             local: result.local,
@@ -77,14 +77,14 @@ export default function (in: Input): Output {
     }
 
     const bindings = {
-        symbols: in.scopes.bindings.symbols.push(result.id)[0],
-        values: in.scopes.bindings.values.push(in.value)[0],
+        symbols: in.scopes.bindings.symbols.push(result.id).value,
+        values: in.scopes.bindings.values.push(in.value).value,
         borrows:
             in.scopes.bindings.borrows.push(
                 borrow(
                     in.local.expressions.kinds[in.value]
                 )
-            )[0]
+            ).value
     }
 
     return {

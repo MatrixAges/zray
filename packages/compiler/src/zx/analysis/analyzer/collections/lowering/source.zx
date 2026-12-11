@@ -37,7 +37,7 @@ export default function (in: Input): Output {
 
     const ignored = in.ignored
 
-    if (ignored == null) {
+    if (ignored.isNull) {
         return {
             state: value.state,
             source: value.value,
@@ -47,14 +47,14 @@ export default function (in: Input): Output {
 
     const type_id = value.state.local.expressions.types[ignored]
 
-    if (type_id == 0) {
+    if (type_id.isZero) {
         return {
             state: value.state,
             source: value.value,
             bindings: {
-                symbols: bindings.symbols.push(null)[0],
-                values: bindings.values.push(ignored)[0],
-                borrows: bindings.borrows.push(true)[0]
+                symbols: bindings.symbols.push(null).value,
+                values: bindings.values.push(ignored).value,
+                borrows: bindings.borrows.push(true).value
             }
         }
     }
@@ -71,9 +71,9 @@ export default function (in: Input): Output {
         state: argument.state,
         source: value.value,
         bindings: {
-            symbols: bindings.symbols.push(argument.symbol)[0],
-            values: bindings.values.push(ignored)[0],
-            borrows: bindings.borrows.push(true)[0]
+            symbols: bindings.symbols.push(argument.symbol).value,
+            values: bindings.values.push(ignored).value,
+            borrows: bindings.borrows.push(true).value
         }
     }
 }

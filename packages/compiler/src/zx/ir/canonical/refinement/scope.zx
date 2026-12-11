@@ -31,7 +31,7 @@ export default function (in: Input): Output {
             const value: u64 = expressions.extra[position + current.count]
 
             if (
-                symbol != null && expressions.kinds[value] == ExpressionKind.Capture
+                symbol.isNotNull && expressions.kinds[value] == ExpressionKind.Capture
             ) {
                 const empty: u32? = null
                 const pair = loop({
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
                                     expressions.lhs[target] == projection.symbol
                             ) {
                                 if (
-                                    expressions.rhs[payload] == 0
+                                    expressions.rhs[payload].isZero
                                 ) {
                                     projection.err =
                                         decodeOptional(

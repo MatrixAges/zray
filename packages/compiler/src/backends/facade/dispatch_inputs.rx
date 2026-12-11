@@ -6,7 +6,7 @@
 
     <Switch on={$in.op}>
         <Case value={Model.Operation.InputSnapshotDigest}>
-            <If on={$in.input_snapshot_digest != null}>
+            <If on={$in.input_snapshot_digest.isNotNull}>
                 <Call
                     fn="../../inputs/fingerprint/snapshot"
                     in={$in.input_snapshot_digest}
@@ -21,7 +21,7 @@
         </Case>
 
         <Case value={Model.Operation.InputFileUpdate}>
-            <If on={$in.input_file_update != null}>
+            <If on={$in.input_file_update.isNotNull}>
                 <Call
                     module="../../inputs/file_versions/update"
                     in={$in.input_file_update}
@@ -36,7 +36,7 @@
         </Case>
 
         <Case value={Model.Operation.InputFileRetire}>
-            <If on={$in.input_file_retire != null}>
+            <If on={$in.input_file_retire.isNotNull}>
                 <Call fn="../../inputs/file_versions/retire" in={$in.input_file_retire} />
 
                 <Return
@@ -48,7 +48,7 @@
         </Case>
 
         <Case value={Model.Operation.InputFileDigest}>
-            <If on={$in.input_file_digest != null}>
+            <If on={$in.input_file_digest.isNotNull}>
                 <Call fn="../../inputs/file_versions/digest" in={$in.input_file_digest} />
 
                 <Return
@@ -60,7 +60,7 @@
         </Case>
 
         <Case value={Model.Operation.InputModuleVersions}>
-            <If on={$in.input_module_versions != null}>
+            <If on={$in.input_module_versions.isNotNull}>
                 <Call
                     module="../../inputs/module_versions/prepare"
                     in={$in.input_module_versions}
@@ -75,7 +75,7 @@
         </Case>
 
         <Case value={Model.Operation.InputModuleTransition}>
-            <If on={$in.input_module_transition != null}>
+            <If on={$in.input_module_transition.isNotNull}>
                 <Call
                     fn="../../inputs/module_versions/transition"
                     in={$in.input_module_transition}
@@ -90,7 +90,7 @@
         </Case>
 
         <Case value={Model.Operation.GenerationEntries}>
-            <If on={$in.generation_entries != null}>
+            <If on={$in.generation_entries.isNotNull}>
                 <Call fn="../../inputs/generation/entries" in={$in.generation_entries} />
 
                 <Return
@@ -102,7 +102,7 @@
         </Case>
 
         <Case value={Model.Operation.GenerationReport}>
-            <If on={$in.generation_report != null}>
+            <If on={$in.generation_report.isNotNull}>
                 <Call
                     module="../../inputs/generation/report/write"
                     in={$in.generation_report}
@@ -117,7 +117,7 @@
         </Case>
 
         <Case value={Model.Operation.GenerationFingerprint}>
-            <If on={$in.generation_fingerprint != null}>
+            <If on={$in.generation_fingerprint.isNotNull}>
                 <Call
                     module="../zig/fingerprint/unit/request/digest"
                     in={$in.generation_fingerprint}
@@ -132,7 +132,7 @@
         </Case>
 
         <Case value={Model.Operation.InputTimestampOrder}>
-            <If on={$in.input_timestamp_order != null}>
+            <If on={$in.input_timestamp_order.isNotNull}>
                 <Call
                     fn="../../inputs/snapshot/timestamp_order"
                     in={$in.input_timestamp_order}
@@ -147,7 +147,7 @@
         </Case>
 
         <Case value={Model.Operation.InputSnapshotReuse}>
-            <If on={$in.input_snapshot_reuse != null}>
+            <If on={$in.input_snapshot_reuse.isNotNull}>
                 <Call
                     module="../../inputs/snapshot/reuse"
                     in={$in.input_snapshot_reuse}
@@ -162,7 +162,7 @@
         </Case>
 
         <Case value={Model.Operation.InputSnapshotAccept}>
-            <If on={$in.input_snapshot_accept != null}>
+            <If on={$in.input_snapshot_accept.isNotNull}>
                 <Call
                     fn="../../inputs/snapshot/envelope/accept"
                     in={$in.input_snapshot_accept}
@@ -179,7 +179,7 @@
         </Case>
 
         <Case value={Model.Operation.InputSnapshotSeal}>
-            <If on={$in.input_snapshot_seal != null}>
+            <If on={$in.input_snapshot_seal.isNotNull}>
                 <Call
                     module="../../inputs/snapshot/envelope/seal"
                     in={$in.input_snapshot_seal}

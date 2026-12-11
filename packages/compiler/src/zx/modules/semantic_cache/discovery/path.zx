@@ -13,15 +13,15 @@ export type Output = string
 export default function (in: Input): Output {
     const { paths, row } = in
 
-    if (paths.indexed != null) {
+    if (paths.indexed.isNotNull) {
         const { source, imports } = paths.indexed
         const { start, end } = imports[row].path
 
         return encoding.sliceBytes(source, start + 1, end - 1)
     }
 
-    if (paths.native != null) {
-        return (memory.readTextColumn(paths.native, row, false) ?? "")
+    if (paths.native.isNotNull) {
+        return (memory.readTextColumn(paths.native, row, false).orEmpty)
     }
 
     return ""

@@ -14,7 +14,7 @@ export default function (in: Input): Output {
     const mark = outcome.mark_index
 
     const next_watch = match {
-        watch_update != null => applyWatch([
+        watch_update.isNotNull => applyWatch([
             state.watch,
             watch_update
         ]),
@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     }
 
     const next_resolved = match {
-        mark != null => state.pending.indexes.resolved.with(mark, true),
+        mark.isNotNull => state.pending.indexes.resolved.with(mark, true),
         _ => state.pending.indexes.resolved
     }
 
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
     }
 
     const before_extent: Extent? = match {
-        extent_node != null => extent([
+        extent_node.isNotNull => extent([
             next_state,
             extent_node
         ]),

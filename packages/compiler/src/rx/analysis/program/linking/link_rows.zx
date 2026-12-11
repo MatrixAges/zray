@@ -59,7 +59,7 @@ export default function (in: Input): Output {
                 })
 
                 const lhs: u32? = match {
-                    width != null => integers.narrow(
+                    width.isNotNull => integers.narrow(
                         source.base_extra + state.destination.extra.length
                     ),
                     kind == ExpressionKind.String => integers.narrow(
@@ -99,18 +99,18 @@ export default function (in: Input): Output {
                     value: data.rhs[row]
                 })
 
-                if (lhs == null || rhs == null) {
+                if (lhs.isNull || rhs.isNull) {
                     state.valid = false
                 } else {
-                    state.destination.lhs = state.destination.lhs.push(lhs)[0]
-                    state.destination.rhs = state.destination.rhs.push(rhs)[0]
+                    state.destination.lhs = state.destination.lhs.push(lhs).value
+                    state.destination.rhs = state.destination.rhs.push(rhs).value
 
                     if (kind == ExpressionKind.String) {
                         state.destination.strings =
-                            state.destination.strings.push(data.strings[first])[0]
+                            state.destination.strings.push(data.strings[first]).value
                     }
 
-                    if (width != null) {
+                    if (width.isNotNull) {
                         const segment = loop({
                             extra: state.destination.extra,
                             index: 0,
@@ -130,10 +130,10 @@ export default function (in: Input): Output {
                                     value: data.extra[first + item.index]
                                 })
 
-                                if (value == null) {
+                                if (value.isNull) {
                                     item.valid = false
                                 } else {
-                                    item.extra = item.extra.push(value)[0]
+                                    item.extra = item.extra.push(value).value
                                 }
 
                                 item.index += 1

@@ -31,28 +31,28 @@ export default function (in: Input): Output {
                 }
 
                 state.parts = state.parts
-                    .push(bytes.encodeU64Le(kind))[0]
+                    .push(bytes.encodeU64Le(kind)).value
                     .push(
                         symbols({
                             prefix,
                             symbols: contracts.symbols[state.index]
                         })
-                    )[0]
+                    ).value
                     .push(
                         rows({
                             context,
                             expressions: contracts.expressions[state.index]
                         })
-                    )[0]
+                    ).value
                     .push(
                         bytes.encodeU64Le(
                             contracts.predicates[state.index]
                         )
-                    )[0]
+                    ).value
                 state.index += 1
             }
         }
     )
 
-    return bytes.join(bytes.fromText(""), parts)
+    return bytes.join("".bytes, parts)
 }

@@ -13,8 +13,8 @@ export default function (in: Input): Output {
         cursor: in.cursor
     }, {
         while: current =>
-            current.cursor.frames.length != 0 &&
-            current.cursor.diagnostic.message == "",
+            current.cursor.frames.isNotEmpty &&
+            current.cursor.diagnostic.message.isEmpty,
         next: current => {
             const last = current.cursor.frames.length - 1
             const frame = current.cursor.frames[last]
@@ -24,7 +24,7 @@ export default function (in: Input): Output {
                 frame
             })
 
-            if (action.message != "") {
+            if (action.message.isNotEmpty) {
                 const id: u64 = frame.id
 
                 current.cursor.diagnostic = {
@@ -33,14 +33,14 @@ export default function (in: Input): Output {
                     end: current.input.expressions.spans[id * 2 + 1],
                     message: action.message
                 }
-            } else if (action.child != null) {
+            } else if (action.child.isNotNull) {
                 current.cursor.frames = current.cursor.frames.push({
                     id: action.child,
                     arm: 0
-                })[0]
-            } else if (action.value != null) {
+                }).value
+            } else if (action.value.isNotNull) {
                 current.cursor.values[frame.id] = action.value
-                current.cursor.frames = current.cursor.frames.pop()[0]
+                current.cursor.frames = current.cursor.frames.pop().value
             } else {
                 current.cursor.frames[last] = action.frame
             }

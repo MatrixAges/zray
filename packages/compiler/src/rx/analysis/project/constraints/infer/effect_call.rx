@@ -16,7 +16,7 @@
         out={Ops.EffectState}
     />
 
-    <If on={$in.prepare_call != null}>
+    <If on={$in.prepare_call.isNotNull}>
         <Call
             fn="flow/call_spec"
             in={[
@@ -25,7 +25,7 @@
             ]}
         />
 
-        <If on={$ctx.call_spec.callee_module != null}>
+        <If on={$ctx.call_spec.callee_module.isNotNull}>
             <Return
                 value={{
                     collect: $in.collect,
@@ -40,7 +40,7 @@
                         },
                         reply: {
                             call_prepared: {
-                                flag: $ctx.call_spec.input_attr != null
+                                flag: $ctx.call_spec.input_attr.isNotNull
                             }
                         }
                     }
@@ -94,8 +94,7 @@
                     reply: {
                         call_prepared: {
                             flag:
-                                $in.mod.calls[$in.prepare_call].input_attr !=
-                                null
+                                $in.mod.calls[$in.prepare_call].input_attr.isNotNull
                         }
                     }
                 }
@@ -103,7 +102,7 @@
         />
     </If>
 
-    <If on={$in.commit_call != null}>
+    <If on={$in.commit_call.isNotNull}>
         <If on={!$in.commit_call.has_input}>
             <Call
                 module="@/rx/analysis/inference/graph/known"
@@ -129,7 +128,7 @@
                 }}
             />
 
-            <If on={$ctx.resolve_graph_reject.reject != null}>
+            <If on={$ctx.resolve_graph_reject.reject.isNotNull}>
                 <Return
                     value={{
                         collect: {
@@ -169,8 +168,8 @@
             ]}
         />
 
-        <If on={$ctx.call_spec.input_attr != null}>
-            <If on={$ctx.call_spec.getters.names.length > 0}>
+        <If on={$ctx.call_spec.input_attr.isNotNull}>
+            <If on={$ctx.call_spec.getters.names.isNotEmpty}>
                 <Call
                     module="flow_getters"
                     in={{

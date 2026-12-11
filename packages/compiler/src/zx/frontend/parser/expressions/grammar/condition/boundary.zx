@@ -27,7 +27,7 @@ export default function (in: Input): Output {
             }
 
             const bullet = token.symbol == Symbol.Minus && token.line_break
-            const root_boundary = state.depth == 0 && (closing || bullet)
+            const root_boundary = state.depth.isZero && (closing || bullet)
             const condition = token.kind == Kind.Eof || root_boundary
 
             if (condition) {

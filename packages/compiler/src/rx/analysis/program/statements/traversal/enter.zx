@@ -24,15 +24,15 @@ export default function (in: Input): Output {
 
     const block = event.unit ?? parent.block
     const block_u64: u64 = block
-    const position: u64 = event.first ?? 0
+    const position: u64 = event.first.orZero
 
     return {
         region,
         block,
         position,
-        end: position + (event.count ?? 0),
+        end: position + (event.count.orZero),
         step: in.position,
-        target: event.target ?? 0,
+        target: event.target.orZero,
         cases: match region {
             Region.Case => in.layout[block_u64 * lane_count + cases_lane],
             _ => parent.cases

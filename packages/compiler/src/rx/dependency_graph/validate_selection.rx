@@ -18,7 +18,7 @@
         in={$ctx.collect.pick("offsets", "targets", "issues")}
     />
 
-    <If on={$ctx.validate.message != null}>
+    <If on={$ctx.validate.message.isNotNull}>
         <Return
             value={{
                 ...$ctx.validate,
@@ -29,7 +29,7 @@
         />
     </If>
 
-    <If on={$in.selection != null}>
+    <If on={$in.selection.isNotNull}>
         <Call
             fn="selection_root"
             in={[
@@ -38,7 +38,7 @@
             ]}
         />
 
-        <If on={$ctx.selection_root != null}>
+        <If on={$ctx.selection_root.isNotNull}>
             <Call
                 fn="reachable"
                 in={{

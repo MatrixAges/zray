@@ -19,7 +19,7 @@ export default function (in: Input): Output {
     const color = loop(empty_u8, {
         while: items => items.length < total,
         next: items => {
-            items = items.push(zero_u8)[0]
+            items = items.push(zero_u8).value
         }
     })
 
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
         stack_edges,
         found: false
     }, {
-        while: state => !state.found && state.stack_nodes.length > 0,
+        while: state => !state.found && state.stack_nodes.isNotEmpty,
         next: state => {
             const top = state.stack_nodes.length - 1
             const node = state.stack_nodes[top]
@@ -54,8 +54,8 @@ export default function (in: Input): Output {
 
             if (edge >= edge_count) {
                 state.color[node] = 2
-                state.stack_nodes = state.stack_nodes.pop()[0]
-                state.stack_edges = state.stack_edges.pop()[0]
+                state.stack_nodes = state.stack_nodes.pop().value
+                state.stack_edges = state.stack_edges.pop().value
             } else {
                 state.stack_edges[top] = edge + 1
 
@@ -66,17 +66,17 @@ export default function (in: Input): Output {
                     _ => tbl.field_types[first + edge]
                 }
 
-                const check = target != Kind.TaggedUnion || child != 0
+                const check = target != Kind.TaggedUnion || child.isNotZero
 
                 if (check) {
                     const c = state.color[child]
 
                     if (c == 1) {
                         state.found = true
-                    } else if (c == 0) {
+                    } else if (c.isZero) {
                         state.color[child] = 1
-                        state.stack_nodes = state.stack_nodes.push(child)[0]
-                        state.stack_edges = state.stack_edges.push(0)[0]
+                        state.stack_nodes = state.stack_nodes.push(child).value
+                        state.stack_edges = state.stack_edges.push(0).value
                     }
                 }
             }

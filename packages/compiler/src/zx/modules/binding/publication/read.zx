@@ -15,11 +15,11 @@ export default function (in: Input): Output {
 
     const row = in.row
 
-    if (fallback != null && row == 0) {
+    if (fallback.isNotNull && row.isZero) {
         return fallback
     }
 
-    const first_named: u64 = fallback == null ? 0 : 1
+    const first_named: u64 = fallback.isNull ? 0 : 1
     const index = row - first_named
 
     return {

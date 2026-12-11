@@ -36,7 +36,7 @@ export default function (in: Input): Output {
         next: current => {
             const selected = current.plan.origins[current.index]
 
-            if (selected != 0) {
+            if (selected.isNotZero) {
                 const source_index = selected - 1
 
                 current.origins.ids =
@@ -44,23 +44,23 @@ export default function (in: Input): Output {
                         integers.narrow(
                             current.index
                         )
-                    )[0]
+                    ).value
                 current.origins.kinds =
                     current.origins.kinds.push(
                         current.source.kinds[source_index]
-                    )[0]
+                    ).value
                 current.origins.owners =
                     current.origins.owners.push(
                         strings.copy(
                             current.source.owners[source_index]
                         )
-                    )[0]
+                    ).value
                 current.origins.members =
                     current.origins.members.push(
                         strings.copy(
                             current.source.members[source_index]
                         )
-                    )[0]
+                    ).value
             }
 
             current.index += 1
@@ -72,6 +72,6 @@ export default function (in: Input): Output {
 
     return {
         ...origins,
-        names: origins.ids.map(id => labels[id])[0]
+        names: origins.ids.map(id => labels[id]).value
     }
 }

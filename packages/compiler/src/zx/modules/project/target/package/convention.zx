@@ -19,7 +19,7 @@ export type Input = {
 export type Output = string?
 
 export default function (in: Input): Output {
-    if (in.index.capacity == 0 || !hasPrefix(in.pick("prefixes", "name"))) {
+    if (in.index.capacity.isZero || !hasPrefix(in.pick("prefixes", "name"))) {
         return null
     }
 
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
         index: in.index
     })
 
-    if (selected.row == null) {
+    if (selected.row.isNull) {
         return null
     }
 

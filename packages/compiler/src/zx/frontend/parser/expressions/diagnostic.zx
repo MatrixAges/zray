@@ -10,7 +10,7 @@ export type Output = Diagnostic
 export default function (in: Input): Output {
     const lexical_index = in.control.lexical_diagnostic
 
-    if (lexical_index != 0) {
+    if (lexical_index.isNotZero) {
         return match {
             lexical_index == 1 => in.prepared.lexical.lexed.diagnostic,
             _ => in.prepared.lexical.interpolations[lexical_index -
@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         return in.types.control.diagnostic
     }
 
-    if (in.control.diagnostic.message != "") {
+    if (in.control.diagnostic.message.isNotEmpty) {
         return in.control.diagnostic
     }
 

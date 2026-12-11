@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import encoding from "std:encoding"
 import integers from "std:integer"
 
@@ -19,7 +18,7 @@ export default function (in: Input): Output {
 
     const bucket = in.row
 
-    const first = bucket == 0 ? 0 : ends[bucket - 1]
+    const first = bucket.isZero ? 0 : ends[bucket - 1]
     const end = ends[bucket]
 
     const targets: u64[] = []
@@ -43,7 +42,7 @@ export default function (in: Input): Output {
                 const target = dep_targets[state.edge]
 
                 if (owner[target] != bucket) {
-                    state.targets = state.targets.push(target)[0]
+                    state.targets = state.targets.push(target).value
                 }
 
                 state.edge += 1
@@ -52,18 +51,18 @@ export default function (in: Input): Output {
         return: state => state.targets
     })
 
-    const sorted = collected.sort()[0]
+    const sorted = collected.sort().value
 
     const distinct = sorted.filter(
-        (target, position) => position == 0 ||
+        (target, position) => position.isZero ||
             target != sorted[position - 1]
-    )[0]
+    ).value
 
     // Stable bucket ref imports keep the shard digest independent of other shards' hashes.
-    const ref_member_bytes = bytes.fromText(ref_member)
+    const ref_member_bytes = ref_member.bytes
 
     const imports = distinct.map(target => {
-        const name = bytes.fromText(names[target])
+        const name = names[target].bytes
         const target_id =
             encoding.encodeHex(
                 [
@@ -82,7 +81,7 @@ export default function (in: Input): Output {
         }
 
         return item
-    })[0]
+    }).value
 
     return loop({
         member: first,
@@ -93,7 +92,7 @@ export default function (in: Input): Output {
             const row = members[state.member]
 
             if (shared_private[row]) {
-                const name = bytes.fromText(names[row])
+                const name = names[row].bytes
 
                 state.aliases = state.aliases.push({
                     name: privateName(name),
@@ -101,7 +100,7 @@ export default function (in: Input): Output {
                     via: null,
                     member: name,
                     exported: true
-                })[0]
+                }).value
             }
 
             state.member += 1

@@ -43,7 +43,7 @@ export default function (in: Input): Output {
     }
 
     if (frame.value_block && statement.kind == StatementKind.Result) {
-        if (statement.first == 0 || frame.next + 1 != frame.statements.length) {
+        if (statement.first.isZero || frame.next + 1 != frame.statements.length) {
             return {
                 ...work,
                 state: {
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
             expected: frame.expected,
             frames: {
                 ...work.frames,
-                actions: work.frames.actions.push(Action.ValueReturn)[0]
+                actions: work.frames.actions.push(Action.ValueReturn).value
             }
         }
     }
@@ -126,7 +126,7 @@ export default function (in: Input): Output {
             name: name
         })
 
-        if (diagnostic.message != "") {
+        if (diagnostic.message.isNotEmpty) {
             return {
                 ...work,
                 state: {
@@ -140,7 +140,7 @@ export default function (in: Input): Output {
             state: Prepared,
             id: u32
         } = match {
-            statement.annotation == 0 => {
+            statement.annotation.isZero => {
                 state: work.state,
                 id: 0
             },
@@ -156,11 +156,11 @@ export default function (in: Input): Output {
         return {
             ...work,
             state: resolved.state,
-            expected: statement.annotation == 0 ? null : resolved.id,
+            expected: statement.annotation.isZero ? null : resolved.id,
             frames: {
                 ...work.frames,
-                statements: work.frames.statements.push(id)[0],
-                actions: work.frames.actions.push(Action.StateConstant)[0]
+                statements: work.frames.statements.push(id).value,
+                actions: work.frames.actions.push(Action.StateConstant).value
             }
         }
     }
@@ -174,8 +174,8 @@ export default function (in: Input): Output {
                     statement: id,
                     places: [],
                     target: 0
-                })[0],
-                actions: work.frames.actions.push(Action.StateTarget)[0]
+                }).value,
+                actions: work.frames.actions.push(Action.StateTarget).value
             }
         }
     }
@@ -195,8 +195,8 @@ export default function (in: Input): Output {
                         nonnull: 0,
                         captures: 0
                     }
-                })[0],
-                actions: work.frames.actions.push(Action.StateCondition)[0]
+                }).value,
+                actions: work.frames.actions.push(Action.StateCondition).value
             }
         }
     }
@@ -213,14 +213,14 @@ export default function (in: Input): Output {
         ...work,
         frames: {
             ...work.frames,
-            statements: work.frames.statements.push(id)[0],
+            statements: work.frames.statements.push(id).value,
             actions:
                 work.frames.actions.push(
                     match {
                         statement.kind == StatementKind.Evaluate => Action.StateEvaluate,
                         _ => Action.StateDestructure
                     }
-                )[0]
+                ).value
         }
     }
 }

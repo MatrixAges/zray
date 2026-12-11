@@ -17,7 +17,7 @@ export default function (in: Input): Output {
         name: in.path
     })
 
-    if (row == null) {
+    if (row.isNull) {
         return null
     }
 
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
             length: names.count
         },
         signature: match {
-            signatures == null => null,
+            signatures.isNull => null,
             _ => {
                 kinds: values,
                 stores: selectColumn({
@@ -49,6 +49,6 @@ export default function (in: Input): Output {
                 callable: signatures.callable
             }
         },
-        ids: signatures == null ? values : null
+        ids: signatures.isNull ? values : null
     }
 }

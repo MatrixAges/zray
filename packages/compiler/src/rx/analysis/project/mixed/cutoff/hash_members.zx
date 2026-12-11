@@ -25,51 +25,51 @@ export default function (in: Input): Output {
         while: state => state.row < members.count,
         next: state => {
             const row = state.row
-            const ns = bytes.fromText(
-                memory.readTextColumn(
-                    members.namespace,
-                    row,
-                    true
-                ) ?? ""
-            )
-            const name = bytes.fromText(
-                memory.readTextColumn(members.name, row, false) ?? ""
-            )
+            const ns = memory.readTextColumn(
+                members.namespace,
+                row,
+                true
+            ).orEmpty.bytes
+            const name = memory.readTextColumn(
+                members.name,
+                row,
+                false
+            ).orEmpty.bytes
             const intrinsic = memory.readColumnOptionalU8(
                 members.intrinsic,
                 row
             )
             const op: u64 = match {
-                intrinsic != null => intrinsic,
+                intrinsic.isNotNull => intrinsic,
                 _ => no_intrinsic
             }
             const in_t = memory.readColumnOptionalU32(members.input_type, row)
             const out_t = memory.readColumnOptionalU32(members.output_type, row)
 
-            state.parts = state.parts.push(bytes.encodeU64Le(ns.length))[0]
-            state.parts = state.parts.push(ns)[0]
-            state.parts = state.parts.push(bytes.encodeU64Le(name.length))[0]
-            state.parts = state.parts.push(name)[0]
-            state.parts = state.parts.push(bytes.encodeU64Le(op))[0]
+            state.parts = state.parts.push(bytes.encodeU64Le(ns.length)).value
+            state.parts = state.parts.push(ns).value
+            state.parts = state.parts.push(bytes.encodeU64Le(name.length)).value
+            state.parts = state.parts.push(name).value
+            state.parts = state.parts.push(bytes.encodeU64Le(op)).value
 
-            if (in_t != null) {
+            if (in_t.isNotNull) {
                 state.parts = state.parts.push(
                     hashType({
                         types,
                         tid: in_t,
                         depth: 0
                     })
-                )[0]
+                ).value
             }
 
-            if (out_t != null) {
+            if (out_t.isNotNull) {
                 state.parts = state.parts.push(
                     hashType({
                         types,
                         tid: out_t,
                         depth: 0
                     })
-                )[0]
+                ).value
             }
 
             state.row += 1

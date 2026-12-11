@@ -28,7 +28,7 @@ export default function (in: Input): Output {
 
             const { identity, name } = item
 
-            if (identity != null && name != null) {
+            if (identity.isNotNull && name.isNotNull) {
                 const target = match {
                     item.shared => identity,
                     _ => scope({
@@ -37,8 +37,8 @@ export default function (in: Input): Output {
                     })
                 }
 
-                state.names = state.names.push(name)[0]
-                state.specifiers = state.specifiers.push(target)[0]
+                state.names = state.names.push(name).value
+                state.specifiers = state.specifiers.push(target).value
             }
         },
         return: state => state.omit("cursor")

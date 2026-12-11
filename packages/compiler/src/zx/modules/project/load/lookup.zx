@@ -14,11 +14,11 @@ export default function (in: Input): Output {
 
     const capacity = buckets.values.length
 
-    if (known != null) {
+    if (known.isNotNull) {
         return known < states.length ? known : null
     }
 
-    if (capacity == 0) {
+    if (capacity.isZero) {
         return null
     }
 
@@ -26,10 +26,10 @@ export default function (in: Input): Output {
         keys,
         buckets,
         capacity,
-        key: bytes.fromText(in.path)
+        key: in.path.bytes
     })
 
-    if (found.entry == 0) {
+    if (found.entry.isZero) {
         return null
     }
 

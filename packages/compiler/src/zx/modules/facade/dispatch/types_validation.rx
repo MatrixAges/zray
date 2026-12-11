@@ -7,7 +7,7 @@
 
     <Switch on={$in.op}>
         <Case value={Facade.Operation.OriginValidation}>
-            <If on={$in.origin_validation != null}>
+            <If on={$in.origin_validation.isNotNull}>
                 <Call
                     module="@/zx/analysis/semantic/origins.rx"
                     in={$in.origin_validation}
@@ -22,7 +22,7 @@
         </Case>
 
         <Case value={Facade.Operation.OriginMaterialization}>
-            <If on={$in.origin_materialization != null}>
+            <If on={$in.origin_materialization.isNotNull}>
                 <Call
                     module="../../nominal_origins/materialize.rx"
                     in={$in.origin_materialization}
@@ -37,7 +37,7 @@
         </Case>
 
         <Case value={Facade.Operation.IrValidation}>
-            <If on={$in.ir_validation != null}>
+            <If on={$in.ir_validation.isNotNull}>
                 <Call
                     module="@/zx/ir/canonical/validation/verify.rx"
                     in={$in.ir_validation}

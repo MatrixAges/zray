@@ -71,11 +71,11 @@ export default function (in: Input): Output {
         ...in.work,
         frames: {
             ...in.work.frames,
-            transforms: in.work.frames.transforms.push(frame)[0]
+            transforms: in.work.frames.transforms.push(frame).value
         }
     }
 
-    if (arguments.length == 1) {
+    if (arguments.isSingle) {
         return callback(work)
     }
 
@@ -94,7 +94,7 @@ export default function (in: Input): Output {
         phase: Phase.Evaluate,
         frames: {
             ...work.frames,
-            actions: work.frames.actions.push(Action.TransformSecond)[0]
+            actions: work.frames.actions.push(Action.TransformSecond).value
         }
     }
 }

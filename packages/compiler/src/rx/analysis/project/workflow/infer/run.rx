@@ -10,7 +10,7 @@
         <Case value={Kind.RequestKind.History}>
             <Call fn="unwrap_history" in={$in} />
 
-            <If on={$ctx.unwrap_history != null}>
+            <If on={$ctx.unwrap_history.isNotNull}>
                 <Call fn="../history" in={$ctx.unwrap_history} />
 
                 <Call fn="wrap_reuse" />
@@ -22,7 +22,7 @@
         <Case value={Kind.RequestKind.Entry}>
             <Call fn="unwrap_entry" in={$in} />
 
-            <If on={$ctx.unwrap_entry != null}>
+            <If on={$ctx.unwrap_entry.isNotNull}>
                 <Call fn="../../entry/kind" in={$ctx.unwrap_entry} />
 
                 <Call fn="wrap_zx_entry" />
@@ -34,7 +34,7 @@
         <Case value={Kind.RequestKind.Lookup}>
             <Call fn="unwrap_lookup" in={$in} />
 
-            <If on={$ctx.unwrap_lookup != null}>
+            <If on={$ctx.unwrap_lookup.isNotNull}>
                 <Call fn="../../entry/lookup" in={$ctx.unwrap_lookup} />
 
                 <Call fn="wrap_entry_row" />
@@ -46,7 +46,7 @@
         <Case value={Kind.RequestKind.Shortcuts}>
             <Call fn="unwrap_shortcuts" in={$in} />
 
-            <If on={$ctx.unwrap_shortcuts != null}>
+            <If on={$ctx.unwrap_shortcuts.isNotNull}>
                 <Call module="../derive/shortcuts" in={$ctx.unwrap_shortcuts} />
 
                 <Call fn="wrap_shortcuts" />
@@ -58,7 +58,7 @@
         <Case value={Kind.RequestKind.Infer}>
             <Call fn="unwrap_infer" in={$in} />
 
-            <If on={$ctx.unwrap_infer != null}>
+            <If on={$ctx.unwrap_infer.isNotNull}>
                 <Call module="../../constraints/infer/run" in={$ctx.unwrap_infer} />
 
                 <Call fn="wrap_infer" />
@@ -70,7 +70,7 @@
         <Case value={Kind.RequestKind.Compact}>
             <Call fn="unwrap_compact" in={$in} />
 
-            <If on={$ctx.unwrap_compact != null}>
+            <If on={$ctx.unwrap_compact.isNotNull}>
                 <Call fn="../../compact_reachable" in={$ctx.unwrap_compact} />
 
                 <Call fn="wrap_compact" />

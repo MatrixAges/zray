@@ -21,7 +21,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (count == 0) {
+    if (count.isZero) {
         return {
             order,
             count,
@@ -41,13 +41,13 @@ export default function (in: Input): Output {
             const depth = depths[order[state.position]]
 
             if (depth != state.depth) {
-                state.ends = state.ends.push(state.position)[0]
+                state.ends = state.ends.push(state.position).value
                 state.depth = depth
             }
 
             state.position += 1
         },
-        return: state => state.ends.push(count)[0]
+        return: state => state.ends.push(count).value
     })
 
     return {

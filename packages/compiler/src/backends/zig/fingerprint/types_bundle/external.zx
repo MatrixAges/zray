@@ -15,7 +15,7 @@ export default function (in: Input): Output {
 
     const ext_id = functions.externals[index]
 
-    if (ext_id == null) {
+    if (ext_id.isNull) {
         if (in.optional) {
             return [
                 0
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
     const head = match in.optional {
         true => empty_parts.push([
             1
-        ])[0],
+        ]).value,
         _ => empty_parts
     }
 
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
     ]
 
     const parts = head
-        .push(optionalTexts(table.inputs[ext]))[0]
+        .push(optionalTexts(table.inputs[ext])).value
         .push(
             native({
                 specifier: modules.specifiers[module],
@@ -58,28 +58,28 @@ export default function (in: Input): Output {
                 import_name: modules.import_names[module],
                 namespace: modules.type_namespaces[module]
             })
-        )[0]
+        ).value
         .push(
             strings(
                 table.members[ext]
             )
-        )[0]
+        ).value
         .push(
             optionalText(
                 table.exports[ext]
             )
-        )[0]
+        ).value
         .push(
             flags
-        )[0]
+        ).value
         .push(
             optionalStrings(
                 table.errors[ext]
             )
-        )[0]
+        ).value
         .push(
             concurrent
-        )[0]
+        ).value
 
-    return bytes.join(bytes.fromText(""), parts)
+    return bytes.join("".bytes, parts)
 }

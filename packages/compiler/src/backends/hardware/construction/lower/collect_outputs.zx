@@ -57,7 +57,7 @@ export default function (in: Input): Output {
         ports: init_ports,
         stack: init_stack
     }, {
-        while: s => s.st.valid && s.stack.length > 0,
+        while: s => s.st.valid && s.stack.isNotEmpty,
         next: s => {
             const top_idx = s.stack.length - 1
             const frame = s.stack[top_idx]
@@ -91,7 +91,7 @@ export default function (in: Input): Output {
                         }
                     }
                 } else {
-                    s.stack = s.stack.pop()[0]
+                    s.stack = s.stack.pop().value
                     const info = scalarInfo({
                         types,
                         type_id: frame.type_id,
@@ -125,7 +125,7 @@ export default function (in: Input): Output {
                                     boolean: info.boolean
                                 },
                                 signed: info.signed
-                            })[0]
+                            }).value
                         }
                     }
                 }
@@ -155,9 +155,9 @@ export default function (in: Input): Output {
                     val_first: 0,
                     count: 0,
                     next: 0
-                })[0]
+                }).value
             } else {
-                s.stack = s.stack.pop()[0]
+                s.stack = s.stack.pop().value
             }
         },
         return: s => {

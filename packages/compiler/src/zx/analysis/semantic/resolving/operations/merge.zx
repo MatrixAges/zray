@@ -36,8 +36,8 @@ export default function (in: Input): Output {
 
             if (both_present && in.left.names[left] == in.right.names[right]) {
                 state.conflict = in.left.types[left] != in.right.types[right]
-                state.names = state.names.push(in.left.names[left])[0]
-                state.types = state.types.push(in.left.types[left])[0]
+                state.names = state.names.push(in.left.names[left]).value
+                state.types = state.types.push(in.left.types[left]).value
                 state.left += 1
                 state.right += 1
             } else {
@@ -51,12 +51,12 @@ export default function (in: Input): Output {
                 }
 
                 if (take_left) {
-                    state.names = state.names.push(in.left.names[left])[0]
-                    state.types = state.types.push(in.left.types[left])[0]
+                    state.names = state.names.push(in.left.names[left]).value
+                    state.types = state.types.push(in.left.types[left]).value
                     state.left += 1
                 } else {
-                    state.names = state.names.push(in.right.names[right])[0]
-                    state.types = state.types.push(in.right.types[right])[0]
+                    state.names = state.names.push(in.right.names[right]).value
+                    state.types = state.types.push(in.right.types[right]).value
                     state.right += 1
                 }
             }

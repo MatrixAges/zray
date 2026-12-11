@@ -30,7 +30,7 @@ export default function (in: Input): Output {
     const argument: u64 = graph.arguments[index]
 
     const eligible = match kind {
-        Kind.Unknown => in.allowed[index] != null,
+        Kind.Unknown => in.allowed[index].isNotNull,
         Kind.Known => graph.types.kinds[argument] != kind_optional,
         Kind.Optional => false,
         _ => true
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
     const group: u64 = classes.groups[index]
     const other = classes.representatives[group]
 
-    if (other == null || other == node) {
+    if (other.isNull || other == node) {
         return null
     }
 

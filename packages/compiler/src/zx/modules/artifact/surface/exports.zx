@@ -28,7 +28,7 @@ export default function (in: Input): Output {
     const { source, override, types, row, imported } = in
 
     const raw_id = match {
-        override != null => override[row],
+        override.isNotNull => override[row],
         _ => readRowId({
             rows: source.rows,
             index: row

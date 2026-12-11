@@ -25,7 +25,7 @@ export default function (in: Input): Output {
             ...registration,
             path: in.path,
             member_width: in.member_width,
-            store_start: store_owner == null ? null : registration.store_start
+            store_start: store_owner.isNull ? null : registration.store_start
         }
     })
 
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
         kind: Kind.RegisteredSource,
         site: {
             ...site,
-            role: store_owner == null ? site.role : role_store
+            role: store_owner.isNull ? site.role : role_store
         },
         target: edge.target,
         named: edge.named

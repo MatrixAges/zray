@@ -4,14 +4,14 @@
 
     <Args in={Source.Write} out={Source.Publication} />
 
-    <If on={$in.root != null}>
+    <If on={$in.root.isNotNull}>
         <Call
             module="@/zx/modules/artifact/materializing/publication/root"
             in={$in.root}
         />
 
         <If on={$ctx.root.status == Rows.PublicationStatus.Complete}>
-            <If on={$in.initializer != null}>
+            <If on={$in.initializer.isNotNull}>
                 <Call
                     fn="@/zx/modules/compiled/initializer_registry/insert"
                     in={$in.initializer}
@@ -42,7 +42,7 @@
         />
     </If>
 
-    <If on={$in.batch != null}>
+    <If on={$in.batch.isNotNull}>
         <Call
             module="@/zx/modules/artifact/materializing/publication/source"
             in={$in.batch}

@@ -51,7 +51,7 @@ export default function (in: Input): Output {
     const exp_c = loop({
         row: 0,
         chunk: {
-            meta: in.into.meta.push(bytes.encodeU64Le(exports.count))[0],
+            meta: in.into.meta.push(bytes.encodeU64Le(exports.count)).value,
             strings: in.into.strings,
             cols: in.into.cols
         }
@@ -59,8 +59,8 @@ export default function (in: Input): Output {
         while: state => state.row < exports.count,
         next: state => {
             const row = state.row
-            const name = (memory.readTextColumn(exports.names, row, false) ?? "")
-            const path = (memory.readTextColumn(exports.paths, row, false) ?? "")
+            const name = (memory.readTextColumn(exports.names, row, false).orEmpty)
+            const path = (memory.readTextColumn(exports.paths, row, false).orEmpty)
             const fn_id = memory.readColumnOptionalU32(exports.functions, row)
             const t_count = memory.listLength(exports.type_names, row)
             const c_count = memory.listLength(exports.constants.names, row)
@@ -80,8 +80,8 @@ export default function (in: Input): Output {
                         member: s.idx
                     })
 
-                    s.names = s.names.push(tn)[0]
-                    s.ids = s.ids.push(ti)[0]
+                    s.names = s.names.push(tn).value
+                    s.ids = s.ids.push(ti).value
                     s.idx += 1
                 }
             })
@@ -106,7 +106,7 @@ export default function (in: Input): Output {
             })
 
             const fn_bytes = match {
-                fn_id == null => [zero],
+                fn_id.isNull => [zero],
                 _ => bytes.concatAll([
                     [one],
                     bytes.encodeU32Le(fn_id)
@@ -115,16 +115,16 @@ export default function (in: Input): Output {
 
             const base: Chunk = {
                 meta: state.chunk.meta
-                    .push(fn_bytes)[0]
+                    .push(fn_bytes).value
                     .push(
                         bytes.encodeU32Le(
                             integer.narrow(
                                 t_count
                             )
                         )
-                    )[0],
-                strings: state.chunk.strings.push(name)[0].push(path)[0],
-                cols: state.chunk.cols.push(bytes.encodeU32sLe(t_res.ids))[0]
+                    ).value,
+                strings: state.chunk.strings.push(name).value.push(path).value,
+                cols: state.chunk.cols.push(bytes.encodeU32sLe(t_res.ids)).value
             }
 
             const after_t = writeStrings({
@@ -146,7 +146,7 @@ export default function (in: Input): Output {
     return loop({
         row: 0,
         chunk: {
-            meta: exp_c.meta.push(bytes.encodeU64Le(initializers.count))[0],
+            meta: exp_c.meta.push(bytes.encodeU64Le(initializers.count)).value,
             strings: exp_c.strings,
             cols: exp_c.cols
         }
@@ -158,7 +158,7 @@ export default function (in: Input): Output {
                     initializers.identities,
                     state.row,
                     false
-                ) ?? ""
+                ).orEmpty
             )
             const ver = readU32({
                 ...initializers.versions,
@@ -171,13 +171,13 @@ export default function (in: Input): Output {
 
             state.chunk = {
                 meta: state.chunk.meta
-                    .push(bytes.encodeU32Le(ver))[0]
+                    .push(bytes.encodeU32Le(ver)).value
                     .push(
                         bytes.encodeU32Le(
                             fn_id
                         )
-                    )[0],
-                strings: state.chunk.strings.push(ident)[0],
+                    ).value,
+                strings: state.chunk.strings.push(ident).value,
                 cols: state.chunk.cols
             }
             state.row += 1

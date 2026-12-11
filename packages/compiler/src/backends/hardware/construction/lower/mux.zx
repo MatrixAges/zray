@@ -52,7 +52,7 @@ export default function (in: Input): Output {
         stack: init_stack,
         results: init_res
     }, {
-        while: s => s.st.valid && s.stack.length > 0,
+        while: s => s.st.valid && s.stack.isNotEmpty,
         next: s => {
             const top = s.stack.length - 1
             const frame = s.stack[top]
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
                 const nv = s.st.values[frame.no_id]
 
                 if (yv.kind == ValueKind.Unit) {
-                    s.stack = s.stack.pop()[0]
+                    s.stack = s.stack.pop().value
                     const vid = integers.narrow(s.st.values.length)
 
                     s.st = {
@@ -72,11 +72,11 @@ export default function (in: Input): Output {
                             node: 0,
                             first: 0,
                             count: 0
-                        })[0]
+                        }).value
                     }
-                    s.results = s.results.push(vid)[0]
+                    s.results = s.results.push(vid).value
                 } else if (yv.kind == ValueKind.Scalar) {
-                    s.stack = s.stack.pop()[0]
+                    s.stack = s.stack.pop().value
 
                     if (nv.kind != ValueKind.Scalar) {
                         s.st = {
@@ -102,9 +102,9 @@ export default function (in: Input): Output {
                                 node: sel.id,
                                 first: 0,
                                 count: 0
-                            })[0]
+                            }).value
                         }
-                        s.results = s.results.push(vid)[0]
+                        s.results = s.results.push(vid).value
                     }
                 } else if (nv.kind != ValueKind.Aggregate || yv.count != nv.count) {
                     s.st = {
@@ -123,14 +123,14 @@ export default function (in: Input): Output {
                     }
                 }
             } else {
-                const has_child = frame.next > 0
+                const has_child = frame.next.isPositive
                 const cv = has_child ? s.results[s.results.length - 1] : 0
 
                 if (has_child) {
-                    s.results = s.results.pop()[0]
+                    s.results = s.results.pop().value
                 }
 
-                const elems = has_child ? frame.elems.push(cv)[0] : frame.elems
+                const elems = has_child ? frame.elems.push(cv).value : frame.elems
 
                 if (frame.next < frame.count) {
                     const yc = s.st.children[frame.y_first + frame.next]
@@ -150,9 +150,9 @@ export default function (in: Input): Output {
                         count: 0,
                         next: 0,
                         elems: empty_elems
-                    })[0]
+                    }).value
                 } else {
-                    s.stack = s.stack.pop()[0]
+                    s.stack = s.stack.pop().value
                     const first = integers.narrow(s.st.children.length)
                     const children = loop({
                         i: 0,
@@ -160,7 +160,7 @@ export default function (in: Input): Output {
                     }, {
                         while: p => p.i < elems.length,
                         next: p => {
-                            p.arr = p.arr.push(elems[p.i])[0]
+                            p.arr = p.arr.push(elems[p.i]).value
                             p.i += 1
                         },
                         return: p => p.arr
@@ -175,16 +175,16 @@ export default function (in: Input): Output {
                             node: 0,
                             first,
                             count: integers.narrow(elems.length)
-                        })[0]
+                        }).value
                     }
-                    s.results = s.results.push(vid)[0]
+                    s.results = s.results.push(vid).value
                 }
             }
         },
         return: s => s
     })
 
-    if (!walk.st.valid || walk.results.length == 0) {
+    if (!walk.st.valid || walk.results.isEmpty) {
         return {
             state: walk.st,
             value: 0

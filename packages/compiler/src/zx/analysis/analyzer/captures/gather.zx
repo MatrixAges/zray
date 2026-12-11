@@ -21,23 +21,23 @@ export default function (in: Input): Output {
         targets: ids,
         values: ids
     }, {
-        while: current => current.row != null,
+        while: current => current.row.isNotNull,
         next: current => {
             const row = current.row
 
-            if (row != null) {
+            if (row.isNotNull) {
                 current.sources =
                     current.sources.push(
                         current.bindings.sources[row]
-                    )[0]
+                    ).value
                 current.targets =
                     current.targets.push(
                         current.bindings.targets[row]
-                    )[0]
+                    ).value
                 current.values =
                     current.values.push(
                         current.bindings.values[row]
-                    )[0]
+                    ).value
                 current.row = current.bindings.next[row]
             }
         }

@@ -10,9 +10,9 @@ export type Input = {
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    const domain = bytes.fromText(output_domain)
+    const domain = output_domain.bytes
 
-    return bytes.join(bytes.fromText(""), [
+    return bytes.join("".bytes, [
         bytes.encodeU64Le(domain.length),
         domain,
         in.frame,

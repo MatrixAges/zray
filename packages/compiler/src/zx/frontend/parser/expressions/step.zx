@@ -47,7 +47,7 @@ export default function (in: Input): Output {
 
     const condition = (
         - is_begin_binary
-        - and state.frames.length == 0
+        - and state.frames.isEmpty
         - and is_semicolon
     )
 
@@ -77,7 +77,7 @@ export default function (in: Input): Output {
         case Phase.LambdaBody: return lambda(state)
         case Phase.Callback:
             const tokens = match {
-                state.control.stream == 0 => state.prepared.lexical.lexed.tokens,
+                state.control.stream.isZero => state.prepared.lexical.lexed.tokens,
                 _ =>
                     state.prepared.lexical.interpolations[state.control.stream -
                         1].lexed.tokens

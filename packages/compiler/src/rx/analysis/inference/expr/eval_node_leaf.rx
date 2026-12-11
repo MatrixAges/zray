@@ -30,7 +30,7 @@
             ]}
         />
 
-        <If on={$ctx.field_leaf.reject != null}>
+        <If on={$ctx.field_leaf.reject.isNotNull}>
             <Call
                 fn="stack/fail_state"
                 in={[
@@ -42,7 +42,7 @@
             <Return value={$ctx.fail_state} />
         </If>
 
-        <If on={$ctx.field_leaf.need_known != null}>
+        <If on={$ctx.field_leaf.need_known.isNotNull}>
             <Call
                 module="../graph/known"
                 in={{
@@ -68,7 +68,7 @@
                 }}
             />
 
-            <If on={$ctx.known.reject != null}>
+            <If on={$ctx.known.reject.isNotNull}>
                 <Return
                     value={{
                         ...$in.loop.omit(
@@ -159,7 +159,7 @@
                 }}
             />
 
-            <If on={$ctx.known.reject != null}>
+            <If on={$ctx.known.reject.isNotNull}>
                 <Return
                     value={{
                         ...$in.loop.omit(
@@ -208,7 +208,7 @@
             <Return value={$ctx.finish_direct} />
         </If>
 
-        <If on={$ctx.number_or_null_leaf.need_restrict != null}>
+        <If on={$ctx.number_or_null_leaf.need_restrict.isNotNull}>
             <Call fn="comp/unary_signed_mask" in={{}} />
 
             <Call
@@ -224,7 +224,7 @@
                 }}
             />
 
-            <If on={$ctx.restrict.reject != null}>
+            <If on={$ctx.restrict.reject.isNotNull}>
                 <Return
                     value={{
                         ...$in.loop.omit(
@@ -291,7 +291,7 @@
         ]}
     />
 
-    <If on={$ctx.leaf_prepare.reject != null}>
+    <If on={$ctx.leaf_prepare.reject.isNotNull}>
         <Return
             value={{
                 ...$in.loop.omit(
@@ -308,7 +308,7 @@
         />
     </If>
 
-    <If on={$ctx.leaf_prepare.union_ctor != null}>
+    <If on={$ctx.leaf_prepare.union_ctor.isNotNull}>
         <Call
             module="../graph/known"
             in={{
@@ -334,7 +334,7 @@
             }}
         />
 
-        <If on={$ctx.known.reject != null}>
+        <If on={$ctx.known.reject.isNotNull}>
             <Return
                 value={{
                     ...$in.loop.omit(
@@ -384,7 +384,7 @@
         <Return value={$ctx.finish_direct} />
     </If>
 
-    <If on={$ctx.leaf_prepare.need_list_known != null}>
+    <If on={$ctx.leaf_prepare.need_list_known.isNotNull}>
         <Call
             module="../graph/known"
             in={{
@@ -399,7 +399,7 @@
             }}
         />
 
-        <If on={$ctx.known.reject != null}>
+        <If on={$ctx.known.reject.isNotNull}>
             <Call
                 fn="../graph/sync_spans"
                 in={{
@@ -474,7 +474,7 @@
         <Return value={$ctx.finish_direct} />
     </If>
 
-    <If on={$ctx.leaf_prepare.need_known != null}>
+    <If on={$ctx.leaf_prepare.need_known.isNotNull}>
         <Call
             module="../graph/known"
             in={{
@@ -500,7 +500,7 @@
             }}
         />
 
-        <If on={$ctx.known.reject != null}>
+        <If on={$ctx.known.reject.isNotNull}>
             <Return
                 value={{
                     ...$in.loop.omit(

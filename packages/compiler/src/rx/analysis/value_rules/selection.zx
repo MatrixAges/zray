@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import encoding from "std:encoding"
 
 import {
@@ -43,10 +42,10 @@ export default function (in: Input): Output {
             _ => callee
         }
 
-        const source_bytes = bytes.fromText(in.walk.source)
+        const source_bytes = in.walk.source.bytes
 
         const has_root = qualified || owner.kind == ExprKind.Identifier
-        const has_arg = call.type_argument == 0 && call.count == 1
+        const has_arg = call.type_argument.isZero && call.count == 1
         const non_empty = root.name.start < root.name.end
         const first_byte: u8 = non_empty ? source_bytes[root.name.start] : 0
         const is_upper = first_byte >= 65 && first_byte <= 90
@@ -58,14 +57,14 @@ export default function (in: Input): Output {
         }
     }
 
-    if (call.type_argument != 0) {
+    if (call.type_argument.isNotZero) {
         return {
             issue: Issue.SelectionArity,
             node: in.node
         }
     }
 
-    if (call.count == 0) {
+    if (call.count.isZero) {
         return {
             issue: Issue.None,
             node: in.node
@@ -75,7 +74,7 @@ export default function (in: Input): Output {
     const head = call.head
     const count = call.count
 
-    if (count == 0) {
+    if (count.isZero) {
         return {
             issue: Issue.None,
             node: in.node
@@ -88,7 +87,7 @@ export default function (in: Input): Output {
         index: 0,
         node: missing
     }, {
-        while: state => state.index < count && state.node == null,
+        while: state => state.index < count && state.node.isNull,
         next: state => {
             const key: u64 = tree.extra_data[head + state.index]
 
@@ -102,7 +101,7 @@ export default function (in: Input): Output {
     })
 
     return match {
-        invalid != null => {
+        invalid.isNotNull => {
             issue: Issue.SelectionLiteral,
             node: invalid ?? in.node
         },

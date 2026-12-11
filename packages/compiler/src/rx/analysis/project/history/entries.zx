@@ -19,8 +19,8 @@ export default function (in: Input): Output {
         while: state => state.equal && state.position < in.earlier.length,
         next: state => {
             const position = state.position
-            const earlier = bytes.fromText(in.earlier[position])
-            const current = bytes.fromText(in.current[position])
+            const earlier = in.earlier[position].bytes
+            const current = in.current[position].bytes
 
             state.equal = bytes.equals(earlier, current)
             state.position += 1

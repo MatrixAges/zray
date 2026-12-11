@@ -29,14 +29,14 @@ export default function (in: Input): Output {
             has_store: readByte({
                 column: signature.stores,
                 row
-            }) != 0,
+            }).isNotZero,
             invalid: false
         }
     }
 
     if (kind == signature.deferred) {
         return {
-            deferred: (memory.readTextColumn(signature.sources, row, false) ?? ""),
+            deferred: (memory.readTextColumn(signature.sources, row, false).orEmpty),
             has_store: false,
             invalid: false
         }

@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import array from "./array"
 import origin from "./origin"
 import resource from "./resource"
@@ -26,40 +24,40 @@ export default function (in: Input): Output {
         const original = text({
             text: row.original,
             indent,
-            parts: [bytes.fromText("    {\n      \"original\": ")]
+            parts: ["    {\n      \"original\": ".bytes]
         })
         const path = text({
             text: row.path,
             indent,
-            parts: original.push(bytes.fromText(",\n      \"path\": "))[0]
+            parts: original.push(",\n      \"path\": ".bytes).value
         })
         const source = text({
             text: row.source,
             indent,
-            parts: path.push(bytes.fromText(",\n      \"source\": "))[0]
+            parts: path.push(",\n      \"source\": ".bytes).value
         })
         const origins = array({
-            rows: row.template_origins.map(item => origin(item))[0],
+            rows: row.template_origins.map(item => origin(item)).value,
             indent
         })
         const templates = array({
-            rows: row.templates.map(item => resource(item))[0],
+            rows: row.templates.map(item => resource(item)).value,
             indent
         })
 
         const with_origins = source
-            .push(bytes.fromText(",\n      \"template_origins\": "))[0]
+            .push(",\n      \"template_origins\": ".bytes).value
             .concat(
                 origins
-            )[0]
+            ).value
         const with_templates = with_origins
-            .push(bytes.fromText(",\n      \"templates\": "))[0]
+            .push(",\n      \"templates\": ".bytes).value
             .concat(
                 templates
-            )[0]
+            ).value
 
-        return with_templates.push(bytes.fromText("\n    }"))[0]
-    })[0]
+        return with_templates.push("\n    }".bytes).value
+    }).value
 
     return array({
         rows,

@@ -20,7 +20,7 @@
         out={M.LinkFulfill}
     />
 
-    <If on={$in.call.getters.count > 0}>
+    <If on={$in.call.getters.count.isPositive}>
         <Call
             fn="getter_spec"
             in={{
@@ -49,7 +49,7 @@
             }}
         />
 
-        <If on={!$ctx.bind.compatible || $ctx.bind.getters == null}>
+        <If on={!$ctx.bind.compatible || $ctx.bind.getters.isNull}>
             <Return
                 value={{
                     builder: {

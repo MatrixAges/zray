@@ -12,7 +12,7 @@ export default function (in: Input): Output {
 
     const named = indexNames(names)
 
-    const count = functions.count + (entry == null ? 0 : 1)
+    const count = functions.count + (entry.isNull ? 0 : 1)
 
     return loop({
         index: named.index,
@@ -20,26 +20,26 @@ export default function (in: Input): Output {
         duplicate: named.duplicate,
         entry
     }, {
-        while: state => state.duplicate == null && state.row < count,
+        while: state => state.duplicate.isNull && state.row < count,
         next: state => {
-            const own = entry != null && state.row == 0
-            const offset = entry == null ? 0 : 1
+            const own = entry.isNotNull && state.row.isZero
+            const offset = entry.isNull ? 0 : 1
             const row = own ? 0 : state.row - offset
 
             const name = match {
                 own => "",
-                _ => (memory.readTextColumn(functions, row, false) ?? "")
+                _ => (memory.readTextColumn(functions, row, false).orEmpty)
             }
 
             const inserted = claim({
                 index: state.index,
-                key: bytes.fromText(name),
+                key: name.bytes,
                 value: 0
             })
 
-            if (inserted.previous != null) {
+            if (inserted.previous.isNotNull) {
                 state.duplicate = duplicateMessage(name)
-            } else if (entry == null && name.length == 0) {
+            } else if (entry.isNull && name.isEmpty) {
                 state.entry = memory.readColumnOptionalU32(ids, row)
             }
 

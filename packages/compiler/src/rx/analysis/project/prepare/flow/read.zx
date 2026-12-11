@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         phase: 0,
         ready: false
     }, {
-        while: state => state.remaining > 0 && !state.ready,
+        while: state => state.remaining.isPositive && !state.ready,
         next: state => {
             state.remaining -= 1
 
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
             const phase = word / event_stride
             const flags: u64 = index.facts[slot]
 
-            const did_return = integers.andBits(flags, returns) != 0
+            const did_return = integers.andBits(flags, returns).isNotZero
 
             if (phase != check_task_phase || did_return) {
                 state.slot = slot

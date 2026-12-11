@@ -33,7 +33,7 @@ export default function (in: Input): Output {
     const empty_ops: Operand[] = []
 
     const ops: Operand[] = match {
-        count != 0 => operands({
+        count.isNotZero => operands({
             tree,
             first: head,
             end: head + count,
@@ -49,14 +49,14 @@ export default function (in: Input): Output {
         frames: stack.push({
             ...emptyFrame(FrameKind.ReturnVal),
             value: res
-        })[0].push({
+        }).value.push({
             ...emptyFrame(FrameKind.Eval),
             node: fallback,
             expected: res,
             flag: true
-        })[0]
+        }).value
     }, {
-        while: s => s.pos > 0,
+        while: s => s.pos.isPositive,
         next: s => {
             s.pos -= 1
 
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
                 node: op.row,
                 expected: op.expected,
                 flag: true
-            })[0]
+            }).value
         },
         return: s => s.frames
     })

@@ -46,24 +46,24 @@ export default function (in: Input): Output {
                 node
             }
 
-            if (tree.layout == null) {
-                state.positions = state.positions.push(node.head)[0]
+            if (tree.layout.isNull) {
+                state.positions = state.positions.push(node.head).value
             }
 
-            state.offsets = state.offsets.push(state.field)[0]
+            state.offsets = state.offsets.push(state.field).value
             state.field += fieldCount(visit)
 
             const position = integers.narrow(row)
 
-            state.next = state.next.push(null)[0]
-            state.tails = state.tails.push(position)[0]
+            state.next = state.next.push(null).value
+            state.tails = state.tails.push(position).value
 
             const name = attribute({
                 ...visit,
                 key: name_attribute
             })
 
-            if (name != null) {
+            if (name.isNotNull) {
                 const entered = claim({
                     seen: state.keys,
                     key: name.value,
@@ -76,8 +76,8 @@ export default function (in: Input): Output {
 
                 state.keys = entered.seen
 
-                if (first == null) {
-                    state.starts = state.starts.push(position)[0]
+                if (first.isNull) {
+                    state.starts = state.starts.push(position).value
                     state.count += 1
                 } else {
                     const tail: u64 = state.tails[first]
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
         count: grouped.count,
         starts: grouped.starts,
         next: grouped.next,
-        offsets: grouped.offsets.push(grouped.field)[0],
+        offsets: grouped.offsets.push(grouped.field).value,
         positions: grouped.positions
     }
 }

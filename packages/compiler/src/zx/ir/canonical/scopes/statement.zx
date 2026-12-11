@@ -32,10 +32,10 @@ export default function (in: Input): Output {
     if (kind == StatementKind.Result) {
         const value = control.results[payload]
 
-        if (value == null) {
+        if (value.isNull) {
             return {
                 state: in.state,
-                valid: program.output_type == 0
+                valid: program.output_type.isZero
             }
         }
 

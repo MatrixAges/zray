@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import memory from "memory"
 
 import hasContent from "../check"
@@ -23,15 +22,11 @@ export default function (in: Input): Output {
         next: state => {
             if (
                 hasContent(
-                    bytes.fromText(
-                        (
-                            memory.readTextColumn(
-                                text,
-                                state.row,
-                                false
-                            ) ?? ""
-                        )
-                    )
+                    memory.readTextColumn(
+                        text,
+                        state.row,
+                        false
+                    ).orEmpty.bytes
                 )
             ) {
                 state.found = true

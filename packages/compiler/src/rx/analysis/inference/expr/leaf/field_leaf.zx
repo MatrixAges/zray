@@ -68,7 +68,7 @@ export default function (in: Input): Output {
         name: field_name
     })
 
-    if (ec.type_id != null) {
+    if (ec.type_id.isNotNull) {
         if (!ec.member) {
             if (field_name == "count") {
                 return {
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
         }
 
         const is_root_case = env.case_label && node_idx == env.attr.root
-        const needs_payload = ec.tagged_union && ec.payload_type != null
+        const needs_payload = ec.tagged_union && ec.payload_type.isNotNull
 
         if (needs_payload && !is_root_case) {
             const name_span = sourceSpan([
@@ -177,7 +177,7 @@ export default function (in: Input): Output {
     }
 
     const owner_path = match {
-        nonnull.length == 0 => null,
+        nonnull.isEmpty => null,
         _ => fieldPath({
             source: env.attr.source,
             nodes: tree.nodes,
@@ -186,14 +186,14 @@ export default function (in: Input): Output {
     }
 
     const variant = match {
-        owner_path == null => null,
+        owner_path.isNull => null,
         _ => activeVariant({
             facts: nonnull,
             path: owner_path
         })
     }
 
-    const narrowed = variant != null && variant == field_name
+    const narrowed = variant.isNotNull && variant == field_name
 
     return {
         handled: true,
@@ -202,10 +202,10 @@ export default function (in: Input): Output {
             name: field_name,
             flag: narrowed,
             span
-        })[0].push({
+        }).value.push({
             ...emptyFrame(FrameKind.Eval),
             node: node.first,
             flag: true
-        })[0]
+        }).value
     }
 }

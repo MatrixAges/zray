@@ -4,20 +4,20 @@
     <Args in={Flow.VisitState} out={Flow.Outcome} />
 
     <Loop
-        on={$in.cursor.remaining != 0 &&
-            $in.pending_call == null &&
-            $in.issue == null}
+        on={$in.cursor.remaining.isNotZero &&
+            $in.pending_call.isNull &&
+            $in.issue.isNull}
     >
         <Call module="step" in={$in} />
     </Loop>
 
-    <If on={$ctx.step.issue != null}>
+    <If on={$ctx.step.issue.isNotNull}>
         <Call fn="tagged/wrap_issue" in={$ctx.step.issue} />
 
         <Return value={$ctx.wrap_issue} />
     </If>
 
-    <If on={$ctx.step.pending_call != null}>
+    <If on={$ctx.step.pending_call.isNotNull}>
         <Call
             fn="tagged/wrap_pending_call"
             in={{

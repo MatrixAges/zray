@@ -38,7 +38,7 @@ export default function (in: Input): Output {
         depth,
         flags: in.frame.c
     }, {
-        while: current => current.index != 0,
+        while: current => current.index.isNotZero,
         next: current => {
             current.index -= 1
 
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
 
     return {
         state: match {
-            subject == null => cases,
+            subject.isNull => cases,
             _ => schedule({
                 state: cases,
                 frame: {

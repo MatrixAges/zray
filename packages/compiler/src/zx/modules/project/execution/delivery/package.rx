@@ -4,12 +4,12 @@
 
     <Args in={Delivery.PackageDelivery} out={Delivery.Outcome} />
 
-    <If on={$in.selected_package != null}>
+    <If on={$in.selected_package.isNotNull}>
         <Call
             fn="../../target/package/admit"
             in={{
                 present: true,
-                missing_owner: $in.file.roots.length != 0 && $in.file.owner == null,
+                missing_owner: $in.file.roots.length.isPositive && $in.file.owner.isNull,
                 entry: $in.selected_package.entry,
                 members: $in.selected_package.compiled,
                 duplicate: false,
@@ -18,7 +18,7 @@
             }}
         />
 
-        <If on={$ctx.admit.issue != null}>
+        <If on={$ctx.admit.issue.isNotNull}>
             <Return
                 value={{
                     reject: {
@@ -31,7 +31,7 @@
             />
         </If>
 
-        <If on={$ctx.admit.compiled == null}>
+        <If on={$ctx.admit.compiled.isNull}>
             <Call
                 module="source"
                 in={{
@@ -78,7 +78,7 @@
         }}
     />
 
-    <If on={$ctx.select.first != null && !$ctx.select.duplicate}>
+    <If on={$ctx.select.first.isNotNull && !$ctx.select.duplicate}>
         <Return
             value={{
                 read_package: $ctx.select.first,
@@ -87,48 +87,47 @@
         />
     </If>
 
-    <If
-        on={$ctx.select.first == null && !$ctx.select.duplicate &&
-            $in.file.roots.length == 0 && $in.package_prefixes.length != 0}
-    >
-        <Call
-            fn="../../target/package/convention"
-            in={{
-                name: $in.file.path,
-                root: $in.package_root,
-                prefixes: $in.package_prefixes,
-                index: {
-                    keys: $in.sources.keys,
-                    buckets: $in.sources.buckets,
-                    capacity: $in.sources.buckets.values.length
-                }
-            }}
-        />
-
-        <If on={$ctx.convention != null}>
+    <If on={$ctx.select.first.isNull && !$ctx.select.duplicate}>
+        <If on={$in.file.roots.length.isZero && $in.package_prefixes.length.isPositive}>
             <Call
-                module="source"
+                fn="../../target/package/convention"
                 in={{
-                    ...$in.pick(
-                        "signature",
-                        "exported",
-                        "function_import",
-                        "depth",
-                        "sources"
-                    ),
-                    path: $ctx.convention
+                    name: $in.file.path,
+                    root: $in.package_root,
+                    prefixes: $in.package_prefixes,
+                    index: {
+                        keys: $in.sources.keys,
+                        buckets: $in.sources.buckets,
+                        capacity: $in.sources.buckets.values.length
+                    }
                 }}
             />
 
-            <Return value={$ctx.source} />
+            <If on={$ctx.convention.isNotNull}>
+                <Call
+                    module="source"
+                    in={{
+                        ...$in.pick(
+                            "signature",
+                            "exported",
+                            "function_import",
+                            "depth",
+                            "sources"
+                        ),
+                        path: $ctx.convention
+                    }}
+                />
+
+                <Return value={$ctx.source} />
+            </If>
         </If>
     </If>
 
     <Call
         fn="../../target/package/admit"
         in={{
-            present: $ctx.select.first != null,
-            missing_owner: $in.file.roots.length != 0 && $in.file.owner == null,
+            present: $ctx.select.first.isNotNull,
+            missing_owner: $in.file.roots.length.isPositive && $in.file.owner.isNull,
             entry: "",
             members: null,
             duplicate: $ctx.select.duplicate,
@@ -142,7 +141,7 @@
             reject: {
                 code: "module",
                 location: Effect.Location.Import,
-                message: $ctx.admit.issue ?? ""
+                message: $ctx.admit.issue.orEmpty
             },
             native: false
         }}

@@ -17,11 +17,11 @@ export default function (in: Input): Output {
     const missing: Observation? = null
     const parent = path.dirname(name)
     const basename = path.basename(name)
-    const directory = parent.length == 0 ? "." : parent
+    const directory = parent.isEmpty ? "." : parent
 
     const [failure, entries] = try fs.readdirMetadata(directory)
 
-    if (failure != null) {
+    if (failure.isNotNull) {
         return null
     }
 
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
         row: 0,
         found: missing
     }, {
-        while: state => state.found == null && state.row < entries.length,
+        while: state => state.found.isNull && state.row < entries.length,
         next: state => {
             const entry = entries[state.row]
 

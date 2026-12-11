@@ -18,8 +18,8 @@ export type Output = {
 
 export default function (in: Input): Output {
     const container = in.list ? Kind.List : Kind.Optional
-    const first_kind = in.payload == null ? Kind.Unknown : container
-    const seed = in.payload ?? 0
+    const first_kind = in.payload.isNull ? Kind.Unknown : container
+    const seed = in.payload.orZero
     const empty: u32[] = []
 
     const rows = loop({
@@ -32,8 +32,8 @@ export default function (in: Input): Output {
         next: state => {
             const id = integers.narrow(state.row)
 
-            state.parents = state.parents.push(id)[0]
-            state.arguments = state.arguments.push(state.payload)[0]
+            state.parents = state.parents.push(id).value
+            state.arguments = state.arguments.push(state.payload).value
             state.payload = id
             state.row += 1
         },

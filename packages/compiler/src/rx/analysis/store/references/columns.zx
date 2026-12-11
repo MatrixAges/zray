@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < in.length,
         next: state => {
-            const rows = in[state.row].bindings ?? []
+            const rows = in[state.row].bindings.orEmpty
             const previous = state.output
 
             state.output = loop({
@@ -35,9 +35,9 @@ export default function (in: Input): Output {
                     const binding = rows[group.row]
                     const name = strings.copy(binding.name)
 
-                    group.names = group.names.push(name)[0]
-                    group.paths = group.paths.push(binding.path)[0]
-                    group.types = group.types.push(binding.type_id)[0]
+                    group.names = group.names.push(name).value
+                    group.paths = group.paths.push(binding.path).value
+                    group.types = group.types.push(binding.type_id).value
                     group.row += 1
                 },
                 return: group => group.pick("names", "paths", "types")

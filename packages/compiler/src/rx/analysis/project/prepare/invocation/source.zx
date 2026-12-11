@@ -74,19 +74,19 @@ export default function (in: Input): Output {
         node: invocation,
         predicate,
         argument: match {
-            slots.argument == null => null,
+            slots.argument.isNull => null,
             _ => memory.borrowU8Range(attributes, slots.argument * width, width)
         },
         target: match {
-            slots.function == null => null,
+            slots.function.isNull => null,
             _ => memory.borrowU8Range(attributes, slots.function * width, width)
         },
         module: match {
-            slots.module == null => null,
+            slots.module.isNull => null,
             _ => memory.borrowU8Range(attributes, slots.module * width, width)
         },
         setter: match {
-            slots.setter == null => null,
+            slots.setter.isNull => null,
             _ => memory.borrowU8Range(attributes, slots.setter * width, width)
         }
     }

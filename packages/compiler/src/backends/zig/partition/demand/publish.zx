@@ -47,7 +47,7 @@ export default function (in: Input): Output {
                         in.state.copies_keys[index] % scope_scale
                     )
 
-                    item.values = item.values.push(callee)[0]
+                    item.values = item.values.push(callee).value
                     item.position += 1
                 },
                 return: item => item.values
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
             current.result = current.result.push({
                 copies: selected,
                 stubs: demands
-            })[0]
+            }).value
             current.scope += 1
         },
         return: current => current.result

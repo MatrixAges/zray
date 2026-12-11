@@ -17,10 +17,10 @@ export default function (in: Input): Output {
     const { bindings, names } = in
 
     const cols = in.into.cols
-        .push(bytes.encodeU32sLe(bindings.ids))[0]
+        .push(bytes.encodeU32sLe(bindings.ids)).value
         .push(
             bindings.kinds
-        )[0]
+        ).value
 
     const chunk1 = writeStrings({
         into: {

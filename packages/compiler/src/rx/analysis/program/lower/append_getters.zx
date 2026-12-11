@@ -24,7 +24,7 @@ export default function (in: Input): Output {
         stores: in.bind.slots
     }
 
-    if (getters == null) {
+    if (getters.isNull) {
         return {
             builder: base_builder,
             bindings: in.bindings,
@@ -43,15 +43,15 @@ export default function (in: Input): Output {
         while: s => s.idx < sym_rows.names.values.length,
         next: s => {
             const i = s.idx
-            s.sym_text.names = s.sym_text.names.push(sym_rows.names.values[i])[0]
-            s.sym_text.borrowed = s.sym_text.borrowed.push(borrow_sym)[0]
+            s.sym_text.names = s.sym_text.names.push(sym_rows.names.values[i]).value
+            s.sym_text.borrowed = s.sym_text.borrowed.push(borrow_sym).value
             s.sym_text.ownership =
-                s.sym_text.ownership.push(sym_rows.ownership[i])[0]
-            s.sym_loc.types = s.sym_loc.types.push(sym_rows.types[i])[0]
+                s.sym_text.ownership.push(sym_rows.ownership[i]).value
+            s.sym_loc.types = s.sym_loc.types.push(sym_rows.types[i]).value
             s.sym_loc.span_start =
-                s.sym_loc.span_start.push(sym_rows.span_start[i])[0]
+                s.sym_loc.span_start.push(sym_rows.span_start[i]).value
             s.sym_loc.span_end =
-                s.sym_loc.span_end.push(sym_rows.span_end[i])[0]
+                s.sym_loc.span_end.push(sym_rows.span_end[i]).value
             s.idx += 1
         }
     })
@@ -65,13 +65,13 @@ export default function (in: Input): Output {
         while: s => s.idx < ge.kinds.length,
         next: s => {
             const i = s.idx
-            s.exprs.kinds = s.exprs.kinds.push(ge.kinds[i])[0]
-            s.exprs.lhs = s.exprs.lhs.push(ge.lhs[i])[0]
-            s.exprs.rhs = s.exprs.rhs.push(ge.rhs[i])[0]
-            s.exprs.types = s.exprs.types.push(ge.types[i])[0]
+            s.exprs.kinds = s.exprs.kinds.push(ge.kinds[i]).value
+            s.exprs.lhs = s.exprs.lhs.push(ge.lhs[i]).value
+            s.exprs.rhs = s.exprs.rhs.push(ge.rhs[i]).value
+            s.exprs.types = s.exprs.types.push(ge.types[i]).value
             s.exprs.spans = s.exprs.spans
-                .push(ge.spans[i * 2])[0]
-                .push(ge.spans[i * 2 + 1])[0]
+                .push(ge.spans[i * 2]).value
+                .push(ge.spans[i * 2 + 1]).value
             s.idx += 1
         },
         return: s => s.exprs
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.idx < cs.length,
         next: s => {
-            s.bindings = s.bindings.push(cs[s.idx])[0]
+            s.bindings = s.bindings.push(cs[s.idx]).value
             s.idx += 1
         },
         return: s => s.bindings

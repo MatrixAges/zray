@@ -25,7 +25,7 @@ export default function (in: Input): Output {
         args: false,
         steps: false
     }, {
-        while: state => state.repeated_type == null && state.index < count,
+        while: state => state.repeated_type.isNull && state.index < count,
         next: state => {
             const node = state.node
             const visit = {
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
                         key: alias_attribute
                     })
 
-                    if (alias != null) {
+                    if (alias.isNotNull) {
                         const entry = claim({
                             seen: state.keys,
                             key: alias.value,
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
 
                         state.keys = entry.seen
 
-                        if (entry.previous != null) {
+                        if (entry.previous.isNotNull) {
                             state.repeated_type = {
                                 key: alias_attribute,
                                 message: "Duplicate RX declaration",
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
 
                     const late = state.args || state.steps
 
-                    if (late && state.finding == null) {
+                    if (late && state.finding.isNull) {
                         state.finding = {
                             key: from_attribute,
                             message:
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
                 case arguments_tag:
                     const late = state.args || state.steps
 
-                    if (late && state.finding == null) {
+                    if (late && state.finding.isNull) {
                         state.finding = {
                             key: argument_attribute,
                             message:
@@ -86,20 +86,20 @@ export default function (in: Input): Output {
                 case store_tag:
                     state.steps = true
 
-                    if (state.finding == null) {
+                    if (state.finding.isNull) {
                         const explicit = attribute({
                             ...visit,
                             key: alias_attribute
                         })
                         const alias = match {
-                            explicit != null => explicit,
+                            explicit.isNotNull => explicit,
                             _ => attribute({
                                 ...visit,
                                 key: from_attribute
                             })
                         }
 
-                        if (alias != null) {
+                        if (alias.isNotNull) {
                             const entry = claim({
                                 seen: state.keys,
                                 key: alias.value,
@@ -110,10 +110,10 @@ export default function (in: Input): Output {
 
                             state.keys = entry.seen
 
-                            if (entry.previous != null) {
+                            if (entry.previous.isNotNull) {
                                 state.finding = {
                                     key: match {
-                                        explicit != null => alias_attribute,
+                                        explicit.isNotNull => alias_attribute,
                                         _ => from_attribute
                                     },
                                     message:
@@ -131,7 +131,7 @@ export default function (in: Input): Output {
             state.index += 1
         },
         return: state => match {
-            state.repeated_type != null => state.repeated_type,
+            state.repeated_type.isNotNull => state.repeated_type,
             _ => state.finding
         }
     })

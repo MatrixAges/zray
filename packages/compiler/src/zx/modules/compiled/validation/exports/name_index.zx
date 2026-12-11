@@ -10,7 +10,7 @@ export default function (in: Input): Output {
     const { names, count } = exports
     const { index_capacity } = in
 
-    if (index_capacity == 0 || count < 2) {
+    if (index_capacity.isZero || count < 2) {
         return {
             valid: unique({
                 names,
@@ -25,7 +25,7 @@ export default function (in: Input): Output {
     const buckets = loop(empty, {
         while: items => items.length < index_capacity,
         next: items => {
-            items = items.push(0)[0]
+            items = items.push(0).value
         }
     })
 
@@ -40,10 +40,10 @@ export default function (in: Input): Output {
             const found = slot({
                 names,
                 buckets: state.buckets,
-                name: (memory.readTextColumn(names, row, false) ?? "")
+                name: (memory.readTextColumn(names, row, false).orEmpty)
             })
 
-            state.valid = found.entry == 0
+            state.valid = found.entry.isZero
 
             if (state.valid) {
                 state.buckets = state.buckets.with(found.slot, row + 1)

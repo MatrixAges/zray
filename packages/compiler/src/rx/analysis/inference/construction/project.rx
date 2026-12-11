@@ -25,7 +25,7 @@
         }}
     />
 
-    <If on={$in.state.proj_row == 0}>
+    <If on={$in.state.proj_row.isZero}>
         <If on={$ctx.open_row.mode == Fields.Mode.Invalid}>
             <Call fn="diagnostic" in={Diagnostic.Issue.InvalidSpread} />
 
@@ -78,11 +78,11 @@
                 keys: $in.state.proj_keys,
                 spreads: $in.state.proj_spreads
             },
-            reply_ready: $in.reply != null ? $in.reply.ready : null
+            reply_ready: $in.reply.isNotNull ? $in.reply.ready : null
         }}
     />
 
-    <If on={$ctx.step.update != null}>
+    <If on={$ctx.step.update.isNotNull}>
         <Return
             value={{
                 done: false,
@@ -107,7 +107,7 @@
         />
     </If>
 
-    <If on={$ctx.step.reject_message != null}>
+    <If on={$ctx.step.reject_message.isNotNull}>
         <Return
             value={{
                 done: false,
@@ -126,7 +126,7 @@
                     members: [],
                     name: "",
                     name_error: false,
-                    message: $ctx.step.reject_message ?? ""
+                    message: $ctx.step.reject_message
                 }
             }}
         />
@@ -144,7 +144,7 @@
         }}
     />
 
-    <If on={$ctx.resolve.names.length == 0}>
+    <If on={$ctx.resolve.names.isEmpty}>
         <Call fn="open_state" in={$in.state.first + 1} />
 
         <Return

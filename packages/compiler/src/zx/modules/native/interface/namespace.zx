@@ -15,7 +15,7 @@ export default function (in: Input): Output {
             const part = current.parts[current.index]
 
             current.valid =
-                part.length > 0 && !part.some(byte => byte == 0) && validate(
+                part.isNotEmpty && !part.some(byte => byte.isZero) && validate(
                     part
                 )
             current.index += 1

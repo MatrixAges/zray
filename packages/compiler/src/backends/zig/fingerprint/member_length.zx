@@ -30,14 +30,14 @@ export default function (in: Input): Output {
             out: empty_out
         },
         {
-            while: state => state.remaining > 0,
+            while: state => state.remaining.isPositive,
             next: state => {
                 state.remaining -= 1
 
                 const divisor = integers.bitMask(state.remaining * byte_bits)
                 const byte = integers.narrowByte(size / divisor % byte_radix)
 
-                state.out = state.out.push(byte)[0]
+                state.out = state.out.push(byte).value
             }
         }
     )

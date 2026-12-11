@@ -23,14 +23,14 @@ export default function (in: Input): Output {
         span: in.span,
         interpolation: in.interpolation,
         previous: frame.head
-    })[0]
+    }).value
 
-    const frames = in.graph.frames.pop()[0].push({
+    const frames = in.graph.frames.pop().value.push({
         start: frame.start,
         text_start: in.text_start,
         head,
         count: frame.count + 1
-    })[0]
+    }).value
 
     return {
         templates: in.graph.templates,

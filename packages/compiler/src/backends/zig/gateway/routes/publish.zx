@@ -44,18 +44,18 @@ export default function (in: Input): Output {
             const { row } = state
             const method = memory.readColumnOptionalU8(routes.methods, row)
             const name: string? = match {
-                method == null => null,
+                method.isNull => null,
                 _ => routes.method_names[method]
             }
 
             state.items = state.items.push({
-                path: (memory.readTextColumn(routes.paths, row, false) ?? ""),
+                path: (memory.readTextColumn(routes.paths, row, false).orEmpty),
                 method: name,
                 service: readU32({
                     ...routes.services,
                     row
                 })
-            })[0]
+            }).value
             state.row += 1
         },
         return: state => state.items

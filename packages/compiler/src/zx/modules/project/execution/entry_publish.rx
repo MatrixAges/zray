@@ -3,7 +3,7 @@
 
     <Args in={Execution.EntryPublication} out={Execution.EntryVisibility} />
 
-    <If on={$in.original.type_only && $in.original.own != null}>
+    <If on={$in.original.type_only && $in.original.own.isNotNull}>
         <Call
             fn="entry_selection"
             in={{
@@ -13,7 +13,7 @@
             }}
         />
 
-        <If on={$ctx.entry_selection.forward != null}>
+        <If on={$ctx.entry_selection.forward.isNotNull}>
             <Call
                 module="entry_wrap"
                 in={{
@@ -54,7 +54,7 @@
         }}
     />
 
-    <If on={$ctx.recursive != null}>
+    <If on={$ctx.recursive.isNotNull}>
         <Call
             module="entry_wrap"
             in={{

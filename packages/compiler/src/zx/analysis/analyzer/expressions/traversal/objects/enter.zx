@@ -20,7 +20,7 @@ export default function (in: Input): Output {
         expected: in.expected
     })
 
-    if (hint != null && row({
+    if (hint.isNotNull && row({
         tables: {
             base: in.state.types.context.base,
             delta: in.state.types.delta
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
         ...in,
         frames: {
             ...in.frames,
-            objects: in.frames.objects.push(frame)[0]
+            objects: in.frames.objects.push(frame).value
         }
     })
 }

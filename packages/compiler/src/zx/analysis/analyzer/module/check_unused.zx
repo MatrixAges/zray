@@ -17,9 +17,9 @@ export default function (in: Input): Output {
     const privates = analysis.privates
 
     const skip =
-        analysis.state.diagnostic.message != "" ||
+        analysis.state.diagnostic.message.isNotEmpty ||
         analysis.type_only ||
-        privates == null
+        privates.isNull
 
     if (skip) {
         return analysis
@@ -27,7 +27,7 @@ export default function (in: Input): Output {
 
     const count = privates.files.length
 
-    if (count == 0) {
+    if (count.isZero) {
         return analysis
     }
 
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
     }, {
         while: cur => cur.idx < count,
         next: cur => {
-            cur.items = cur.items.push(false)[0]
+            cur.items = cur.items.push(false).value
             cur.idx += 1
         },
         return: cur => cur.items
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
 
                 if (!cur.visited[rel]) {
                     cur.visited[rel] = true
-                    cur.work = cur.work.push(rel)[0]
+                    cur.work = cur.work.push(rel).value
                 }
             }
 
@@ -81,13 +81,13 @@ export default function (in: Input): Output {
         visited: seeded.visited,
         work: seeded.work
     }, {
-        while: cur => cur.work.length != 0,
+        while: cur => cur.work.isNotEmpty,
         next: cur => {
             const popped = cur.work.pop()
             cur.work = popped[0]
             const u = popped[1]
 
-            if (u != null) {
+            if (u.isNotNull) {
                 const sub_calls = calls(privates.expressions[u].pick(
                     "kinds",
                     "lhs",
@@ -110,7 +110,7 @@ export default function (in: Input): Output {
 
                             if (!s.visited[rel]) {
                                 s.visited[rel] = true
-                                s.work = s.work.push(rel)[0]
+                                s.work = s.work.push(rel).value
                             }
                         }
 
@@ -138,7 +138,7 @@ export default function (in: Input): Output {
                 const span = analysis.private_spans[cur.idx]
                 const prev = cur.best
 
-                if (prev == null || span.start < prev.start) {
+                if (prev.isNull || span.start < prev.start) {
                     cur.best = span
                 }
             }
@@ -148,7 +148,7 @@ export default function (in: Input): Output {
         return: cur => cur.best
     })
 
-    if (unused_span != null) {
+    if (unused_span.isNotNull) {
         return {
             ...analysis,
             state: {

@@ -11,10 +11,10 @@
         }}
     />
 
-    <If on={$in.installation.interface != null}>
+    <If on={$in.installation.interface.isNotNull}>
         <If
-            on={$in.installation.interface.exports.count != 0 ||
-                $in.installation.interface.initializers.count != 0}
+            on={$in.installation.interface.exports.count.isNotZero ||
+                $in.installation.interface.initializers.count.isNotZero}
         >
             <Call
                 module="../interface/materialize"

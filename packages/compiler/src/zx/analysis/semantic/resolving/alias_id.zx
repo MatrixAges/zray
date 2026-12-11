@@ -14,7 +14,7 @@ export default function (in: Input): Output {
     const { aliases, row } = in
     const { group, rows, row_count } = aliases
 
-    if (group != null && row < row_count) {
+    if (group.isNotNull && row < row_count) {
         return readListU32({
             column: group.ids,
             row: group.owner,
@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (rows != null && row < row_count) {
+    if (rows.isNotNull && row < row_count) {
         return readRowId({
             rows: rows,
             index: row

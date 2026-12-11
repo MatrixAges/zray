@@ -97,17 +97,17 @@ export default function (in: Input): Output {
     const rb = in.active.root_block
 
     const b_first: u64 = match {
-        rb != null => in.active.control.block_first[rb],
+        rb.isNotNull => in.active.control.block_first[rb],
         _ => 0
     }
 
     const b_count: u64 = match {
-        rb != null => in.active.control.block_count[rb],
+        rb.isNotNull => in.active.control.block_count[rb],
         _ => 0
     }
 
     const env = match {
-        b_count != 0 => makeEnv({
+        b_count.isNotZero => makeEnv({
             count: in.active.symbol_count,
             arg: built.root
         }),

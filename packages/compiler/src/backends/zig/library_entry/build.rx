@@ -11,8 +11,8 @@
         }}
     />
 
-    <If on={$ctx.select != null && $in.function_id != null}>
-        <If on={$ctx.select.stores.types.length == 0}>
+    <If on={$ctx.select.isNotNull && $in.function_id.isNotNull}>
+        <If on={$ctx.select.stores.types.isEmpty}>
             <Call fn="parameter" in={$ctx.select.input_types} />
 
             <Call

@@ -19,7 +19,7 @@
         }}
     />
 
-    <If on={$ctx.result.state.diagnostic.message == ""}>
+    <If on={$ctx.result.state.diagnostic.message.isEmpty}>
         <Call
             fn="step/state"
             in={{
@@ -28,12 +28,12 @@
                 source: $ctx.bindings.source,
                 index: $ctx.bindings.index,
                 result: $ctx.result.value,
-                captures: $in.callback.captures.targets.length != 0,
+                captures: $in.callback.captures.targets.isNotEmpty,
                 span: $in.span
             }}
         />
 
-        <If on={$ctx.state.state.diagnostic.message == ""}>
+        <If on={$ctx.state.state.diagnostic.message.isEmpty}>
             <Call
                 fn="step/scope"
                 in={{

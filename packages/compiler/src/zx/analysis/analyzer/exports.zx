@@ -33,7 +33,7 @@ export default function (in: Input): Output {
         index: 0
     }, {
         while: current =>
-            current.index < current.count && current.state.diagnostic.message == "",
+            current.index < current.count && current.state.diagnostic.message.isEmpty,
         next: current => {
             const name = declaration({
                 source: current.state.types.context.source,
@@ -60,9 +60,9 @@ export default function (in: Input): Output {
             current.state.types.cache = resolved.cache
             current.state.diagnostic = resolved.diagnostic
 
-            if (resolved.diagnostic.message == "") {
-                current.names = current.names.push(name.text)[0]
-                current.types = current.types.push(resolved.result)[0]
+            if (resolved.diagnostic.message.isEmpty) {
+                current.names = current.names.push(name.text).value
+                current.types = current.types.push(resolved.result).value
             }
 
             current.index += 1

@@ -16,13 +16,13 @@ export default function (in: Input): Output {
     }
 
     const [failure, _] = try fs.writeFileAtomic({
-        path: bytes.fromText(path),
-        data: bytes.join(bytes.fromText(""), [
+        path: path.bytes,
+        data: bytes.join("".bytes, [
             checksum(payload),
             payload
         ]),
         make_path: true
     })
 
-    return failure == null
+    return failure.isNull
 }

@@ -15,7 +15,7 @@ export default function (in: Input): Output {
     const buckets = work.buckets ?? storage.buckets
     const base = storage.keys.length
 
-    if (buckets.length == 0) {
+    if (buckets.isEmpty) {
         return {
             slot: 0,
             found: false
@@ -37,15 +37,15 @@ export default function (in: Input): Output {
 
             const entry = buckets[slot]
             const current: u64? = match {
-                pending != null => work.rows[pending].key,
+                pending.isNotNull => work.rows[pending].key,
                 entry == max_u32 => null,
                 entry < base => storage.keys[entry],
                 _ => work.rows[entry - base].key
             }
 
-            if (current == null || current == key) {
+            if (current.isNull || current == key) {
                 state.done = true
-                state.found = current != null
+                state.found = current.isNotNull
             } else {
                 state.slot = (slot + 1) % buckets.length
             }

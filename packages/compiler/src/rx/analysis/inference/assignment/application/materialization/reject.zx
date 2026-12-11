@@ -32,10 +32,10 @@ export default function (in: Input): Output {
     }
 
     const node = issue.node
-    const node_location = node != null || edges == 0
+    const node_location = node.isNotNull || edges.isZero
 
     const row: u64 = match {
-        node != null => node,
+        node.isNotNull => node,
         node_location => 0,
         _ => issue.position
     }

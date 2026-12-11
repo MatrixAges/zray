@@ -10,7 +10,7 @@ export type Output = Selection
 export default function (in: Input): Output {
     const [source, pending, stored] = in
 
-    if (pending.length == 0) {
+    if (pending.isEmpty) {
         return {
             route: Route.Empty,
             position: 0
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
                 key
             })
 
-            if (previous == null) {
+            if (previous.isNull) {
                 state.route = Route.Select
             }
 

@@ -49,13 +49,17 @@ export default function (in: Input): Output {
 
             if (
                 (
-                    memory.readTextColumn(specifiers.items, row, false) ?? ""
+                    memory.readTextColumn(
+                        specifiers.items,
+                        row,
+                        false
+                    ).orEmpty
                 ) == specifier
             ) {
                 const export_name = memory.readTextColumn(exports, row, true)
                 const claimed = claim({
                     index: state.keys,
-                    key: bytes.fromText(export_name ?? ""),
+                    key: export_name.orEmpty.bytes,
                     value: 0
                 })
 
@@ -64,7 +68,7 @@ export default function (in: Input): Output {
                 const binding = bind({
                     export_name,
                     local,
-                    duplicate: claimed.previous != null,
+                    duplicate: claimed.previous.isNotNull,
                     count: state.bindings.length,
                     previous_default: state.previous_default
                 })
@@ -74,7 +78,7 @@ export default function (in: Input): Output {
                 if (binding.valid) {
                     const label = binding.namespace
 
-                    if (state.namespace == null && label != null) {
+                    if (state.namespace.isNull && label.isNotNull) {
                         state.namespace = label
                     }
 
@@ -82,7 +86,7 @@ export default function (in: Input): Output {
                         row,
                         name: binding.name,
                         namespace: state.namespace
-                    })[0]
+                    }).value
 
                     state.previous_default = binding.default_export
                 }

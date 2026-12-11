@@ -22,7 +22,7 @@ export default function (in: Input): Output {
 
     const source = in.expression.source.blocks.cases[frame.cases[frame.index]]
 
-    if (source.value != 0) {
+    if (source.value.isNotZero) {
         const val_idx = source.value - 1
         const val_node = in.expression.source.tree.nodes[val_idx]
 
@@ -96,16 +96,16 @@ export default function (in: Input): Output {
     const selections = in.selections.with(position, {
         ...frame,
         fallback: true,
-        values: frame.values.push(null)[0],
-        range_lo: frame.range_lo.push(no_opt)[0],
-        range_hi: frame.range_hi.push(no_opt)[0]
+        values: frame.values.push(null).value,
+        range_lo: frame.range_lo.push(no_opt).value,
+        range_hi: frame.range_hi.push(no_opt).value
     })
 
     return {
         ...in,
         blocks,
         selections: selections,
-        actions: in.actions.push(Action.Case)[0],
+        actions: in.actions.push(Action.Case).value,
         phase: Phase.Next
     }
 }

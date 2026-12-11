@@ -3,7 +3,7 @@
 
     <Args in={Walk.StepInput} out={Walk.Effect} />
 
-    <If on={$in.admit != null}>
+    <If on={$in.admit.isNotNull}>
         <Call
             fn="../load/admit"
             in={[
@@ -24,7 +24,7 @@
         <Return value={$ctx.initial_effect} />
     </If>
 
-    <If on={$in.cursor != null}>
+    <If on={$in.cursor.isNotNull}>
         <Call fn="walk" in={$in.cursor} />
 
         <Return value={$ctx.walk} />

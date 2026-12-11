@@ -33,7 +33,7 @@ export default function (in: Input): Output {
                 - current.active
                 - and current.complete
                 - and !current.failed
-                - and actions.length != 0
+                - and actions.isNotEmpty
             )
 
             return match {
@@ -66,12 +66,12 @@ export default function (in: Input): Output {
 
                 current.snapshots = combined.stack
                 current.values = current.values
-                    .push(current.value)[0]
+                    .push(current.value).value
                     .push(
                         uniform(
                             State.Copy
                         )
-                    )[0]
+                    ).value
                 current.work = push({
                     work: current.work,
                     frame: {
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
                 if (frame.index >= count) {
                     const fallback = optionalId(decodeOptional(extra[first + 1]))
 
-                    if (fallback != null) {
+                    if (fallback.isNotNull) {
                         current.work = push({
                             work: current.work,
                             frame: {
@@ -115,7 +115,7 @@ export default function (in: Input): Output {
                     const arm_symbol =
                         optionalId(decodeOptional(extra[pos + count]))
 
-                    if (arm_symbol != null) {
+                    if (arm_symbol.isNotNull) {
                         const subject_fact =
                             current.values[current.values.length - 2]
                         const variant: u64 = extra[pos]
@@ -182,7 +182,7 @@ export default function (in: Input): Output {
                     memory: current.memory,
                     stack: current.snapshots,
                     frame: current.snapshots.state_first.length - 1,
-                    merge: frame.index != 0
+                    merge: frame.index.isNotZero
                 })
 
                 current.memory = updated.memory

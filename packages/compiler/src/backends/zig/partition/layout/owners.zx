@@ -28,7 +28,7 @@ export default function (in: Input): Output {
         return: state => state.bytes
     })
 
-    const target = limit == 0 ? total : (total + limit - 1) / limit
+    const target = limit.isZero ? total : (total + limit - 1) / limit
     const empty_u32: u32[] = []
     const empty_members: u32[][] = []
 
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
             const items = in.top_callees[state.row]
 
             if (state.col < items.length) {
-                state.values = state.values.push(items[state.col])[0]
+                state.values = state.values.push(items[state.col]).value
                 state.col += 1
             } else {
                 state.row += 1
@@ -58,13 +58,13 @@ export default function (in: Input): Output {
     }, {
         while: state => state.node < node_count,
         next: state => {
-            state.values = state.values.push(integers.narrow(state.node))[0]
+            state.values = state.values.push(integers.narrow(state.node)).value
             state.node += 1
         },
         return: state => state.values
     })
 
-    const visited_init = in.sizes.map(size => false)[0]
+    const visited_init = in.sizes.map(size => false).value
 
     const order = loop({
         order: empty_u32,
@@ -76,9 +76,10 @@ export default function (in: Input): Output {
         edge_pos: 0
     }, {
         while: state =>
-            state.edge_pos > 0 || state.top > 0 || state.seed_index < seeds.length,
+            state.edge_pos.isPositive || state.top.isPositive ||
+            state.seed_index < seeds.length,
         next: state => {
-            if (state.edge_pos > 0) {
+            if (state.edge_pos.isPositive) {
                 state.edge_pos -= 1
 
                 const edge = in.callees[state.edge_node][state.edge_pos]
@@ -87,12 +88,12 @@ export default function (in: Input): Output {
                     if (state.top < state.stack.length) {
                         state.stack[state.top] = edge
                     } else {
-                        state.stack = state.stack.push(edge)[0]
+                        state.stack = state.stack.push(edge).value
                     }
 
                     state.top += 1
                 }
-            } else if (state.top > 0) {
+            } else if (state.top.isPositive) {
                 state.top -= 1
 
                 const node = state.stack[state.top]
@@ -100,7 +101,7 @@ export default function (in: Input): Output {
 
                 if (!state.visited[idx]) {
                     state.visited[idx] = true
-                    state.order = state.order.push(node)[0]
+                    state.order = state.order.push(node).value
                     state.edge_node = idx
                     state.edge_pos = in.callees[idx].length
                 }
@@ -110,10 +111,10 @@ export default function (in: Input): Output {
                 state.seed_index += 1
 
                 if (!state.visited[root]) {
-                    if (state.stack.length > 0) {
+                    if (state.stack.isNotEmpty) {
                         state.stack[0] = root
                     } else {
-                        state.stack = state.stack.push(root)[0]
+                        state.stack = state.stack.push(root).value
                     }
 
                     state.top = 1
@@ -124,7 +125,7 @@ export default function (in: Input): Output {
     })
 
     const zero: u32 = 0
-    const owners_init = in.sizes.map(size => zero)[0]
+    const owners_init = in.sizes.map(size => zero).value
 
     const owners = loop({
         pos: 0,
@@ -160,12 +161,12 @@ export default function (in: Input): Output {
                 if (owners[state.node] == state.bucket) {
                     state.current = state.current.push(
                         integers.narrow(state.node)
-                    )[0]
+                    ).value
                 }
 
                 state.node += 1
             } else {
-                state.rows = state.rows.push(state.current)[0]
+                state.rows = state.rows.push(state.current).value
                 state.current = empty_u32
                 state.node = 0
                 state.bucket += 1

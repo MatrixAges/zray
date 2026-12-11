@@ -26,7 +26,7 @@ export default function (in: Input): Output {
         ...in.work,
         frames: {
             ...in.work.frames,
-            statements: in.work.frames.statements.pop()[0]
+            statements: in.work.frames.statements.pop().value
         },
         phase: Phase.ScopeNext
     }
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
             ...work,
             state: result.state,
             scopes: match {
-                result.state.diagnostic.message == "" => evaluate({
+                result.state.diagnostic.message.isEmpty => evaluate({
                     scopes: work.scopes,
                     value: result.value
                 }),

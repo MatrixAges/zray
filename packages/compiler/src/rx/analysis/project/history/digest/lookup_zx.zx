@@ -17,9 +17,9 @@ export type Output = u8[]?
 export default function (in: Input): Output {
     const { retained, row } = in
 
-    if (retained != null) {
-        const previous = memory.readTextColumn(retained.earlier, row, false) ?? ""
-        const incoming = memory.readTextColumn(retained.current, row, false) ?? ""
+    if (retained.isNotNull) {
+        const previous = memory.readTextColumn(retained.earlier, row, false).orEmpty
+        const incoming = memory.readTextColumn(retained.current, row, false).orEmpty
 
         if (previous == incoming) {
             return match {

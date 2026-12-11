@@ -67,9 +67,9 @@ export default function (in: Input): Output {
             rhs: right,
             steps: w
         }, {
-            while: s => s.steps > 0,
+            while: s => s.steps.isPositive,
             next: s => {
-                if (integers.andBits(s.rhs.l0, 1) != 0) {
+                if (integers.andBits(s.rhs.l0, 1).isNotZero) {
                     s.acc = addOp({
                         op: ArithOp.Add,
                         left: s.acc,
@@ -140,7 +140,7 @@ export default function (in: Input): Output {
         })
     }
 
-    const r_hi_nz = right.l1 != 0 || right.l2 != 0 || right.l3 != 0
+    const r_hi_nz = right.l1.isNotZero || right.l2.isNotZero || right.l3.isNotZero
 
     if (r_hi_nz || right.l0 >= w) {
         if (op == BitOp.Ashr && traits(left).sign_bit) {
@@ -161,7 +161,7 @@ export default function (in: Input): Output {
             val: left,
             rem: right.l0
         }, {
-            while: s => s.rem > 0,
+            while: s => s.rem.isPositive,
             next: s => {
                 const c0 = integers.shiftRight(s.val.l0, 63)
                 const c1 = integers.shiftRight(s.val.l1, 63)
@@ -218,7 +218,7 @@ export default function (in: Input): Output {
         val: left,
         rem: right.l0
     }, {
-        while: s => s.rem > 0,
+        while: s => s.rem.isPositive,
         next: s => {
             const b1 = integers.shiftLeft(integers.andBits(s.val.l1, 1), 63)
             const b2 = integers.shiftLeft(integers.andBits(s.val.l2, 1), 63)
@@ -236,7 +236,7 @@ export default function (in: Input): Output {
         return: s => s.val
     })
 
-    const plain_shift = op == BitOp.Lshr || right.l0 == 0
+    const plain_shift = op == BitOp.Lshr || right.l0.isZero
 
     if (plain_shift || !traits(left).sign_bit) {
         return shifted
@@ -252,7 +252,7 @@ export default function (in: Input): Output {
         }),
         rem: w - right.l0
     }, {
-        while: s => s.rem > 0,
+        while: s => s.rem.isPositive,
         next: s => {
             const c0 = integers.shiftRight(s.val.l0, 63)
             const c1 = integers.shiftRight(s.val.l1, 63)

@@ -26,7 +26,7 @@ export default function (in: Input): Output {
     const visited_decls = loop(empty_bools, {
         while: items => items.length < decl_total,
         next: items => {
-            items = items.push(false)[0]
+            items = items.push(false).value
         }
     })
 
@@ -37,11 +37,11 @@ export default function (in: Input): Output {
         pending,
         found: false
     }, {
-        while: state => !state.found && state.pending.length > 0,
+        while: state => !state.found && state.pending.isNotEmpty,
         next: state => {
             const ref = state.pending[state.pending.length - 1]
 
-            state.pending = state.pending.pop()[0]
+            state.pending = state.pending.pop().value
 
             const cur = node({
                 source: in.source,
@@ -78,18 +78,18 @@ export default function (in: Input): Output {
                                 source: in.source,
                                 index: hit.index
                             }).value
-                        )[0]
+                        ).value
                     }
                 }
             } else if (single_child) {
-                state.pending = state.pending.push(cur.child)[0]
+                state.pending = state.pending.push(cur.child).value
             } else if (cur.kind == NodeKind.Intersection) {
                 state.pending = state.pending
-                    .push(cur.child)[0]
+                    .push(cur.child).value
                     .push({
                         enumeration: false,
                         index: cur.position
-                    })[0]
+                    }).value
             } else if (cur.kind == NodeKind.Tuple || cur.kind == NodeKind.Application) {
                 state.pending = loop({
                     pending: state.pending,
@@ -104,7 +104,7 @@ export default function (in: Input): Output {
                             reference: ref
                         })
 
-                        s.pending = s.pending.push(got.value)[0]
+                        s.pending = s.pending.push(got.value).value
                         s.pos = got.next
                         s.idx += 1
                     },
@@ -124,7 +124,7 @@ export default function (in: Input): Output {
                             reference: ref
                         })
 
-                        s.pending = s.pending.push(got.value)[0]
+                        s.pending = s.pending.push(got.value).value
                         s.pos = got.next
                         s.idx += 1
                     },
@@ -143,8 +143,8 @@ export default function (in: Input): Output {
                             index: s.idx
                         })
 
-                        if (got.value != null) {
-                            s.pending = s.pending.push(got.value)[0]
+                        if (got.value.isNotNull) {
+                            s.pending = s.pending.push(got.value).value
                         }
 
                         s.idx += 1

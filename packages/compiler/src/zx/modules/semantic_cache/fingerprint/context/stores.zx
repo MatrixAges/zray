@@ -22,25 +22,25 @@ export default function (in: Input): Output {
             const row = state.row
 
             const encoded = encodeStore({
-                handle: (memory.readTextColumn(in.handle, row, false) ?? ""),
-                path: (memory.readTextColumn(in.path, row, false) ?? ""),
+                handle: (memory.readTextColumn(in.handle, row, false).orEmpty),
+                path: (memory.readTextColumn(in.path, row, false).orEmpty),
                 type_name: memory.readTextColumn(in.type_name, row, true),
                 type_id: memory.readColumnOptionalU32(in.type_id, row),
                 readable: readByte({
                     column: in.readable,
                     row
-                }) != 0,
+                }).isNotZero,
                 writable: readByte({
                     column: in.writable,
                     row
-                }) != 0
+                }).isNotZero
             })
 
-            state.parts = state.parts.push(encoded)[0]
+            state.parts = state.parts.push(encoded).value
             state.row += 1
         },
         return: state => state.parts
     })
 
-    return bytes.join(bytes.fromText(""), collected)
+    return bytes.join("".bytes, collected)
 }

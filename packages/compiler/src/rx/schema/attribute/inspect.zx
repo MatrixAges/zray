@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import hasContent from "../content/check"
 import {
     name_attribute,
@@ -50,7 +48,7 @@ export default function (in: Input): Output {
                 }
 
                 if (
-                    check_empty && !hasContent(bytes.fromText(value(item)))
+                    check_empty && !hasContent(value(item).bytes)
                 ) {
                     state.issue = store_field ? Issue.EmptyField : Issue.Empty
                     state.index = row

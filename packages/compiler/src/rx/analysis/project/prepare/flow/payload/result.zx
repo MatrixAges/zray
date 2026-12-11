@@ -18,11 +18,11 @@ export default function (in: Input): Output {
     const value = find({
         layout: tree.layout,
         node: source,
-        key: implicit == null ? result_value : task_out
+        key: implicit.isNull ? result_value : task_out
     })
 
     return {
         row: implicit ?? event.item,
-        attribute: value ?? []
+        attribute: value.orEmpty
     }
 }

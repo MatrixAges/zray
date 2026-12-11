@@ -30,7 +30,7 @@ export type Input = Work
 export type Output = Work
 
 export default function (in: Input): Output {
-    if (in.frames.actions.length == 0) {
+    if (in.frames.actions.isEmpty) {
         return {
             ...in,
             phase: Phase.Done
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
         ...in,
         frames: {
             ...in.frames,
-            actions: in.frames.actions.pop()[0]
+            actions: in.frames.actions.pop().value
         }
     }
 

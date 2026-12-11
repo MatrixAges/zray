@@ -8,12 +8,12 @@ import type { Input, Output } from "./model"
 export default function (in: Input): Output {
     const claimed = claim({
         index: in.index,
-        key: bytes.fromText(in.name),
+        key: in.name.bytes,
         value: 0
     })
 
     return {
         index: claimed.index,
-        status: claimed.previous == null ? Status.Accepted : Status.Duplicate
+        status: claimed.previous.isNull ? Status.Accepted : Status.Duplicate
     }
 }

@@ -46,11 +46,11 @@ export default function (in: Input): Output {
                 result_name: name,
                 result_span: {
                     start: r_start,
-                    end: r_start + bytes.fromText(attr.value).length
+                    end: r_start + attr.value.length
                 }
             }
         }
-    )[0]
+    ).value
 
     const tasks: TaskSpec[] = mod.tasks.map(
         task => {
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
                 resolved.attribute,
                 layout.attribute_value,
                 false
-            ) ?? ""
+            ).orEmpty
             const r_start = mod.span_offset + val_offset
 
             return {
@@ -80,16 +80,16 @@ export default function (in: Input): Output {
                 result_name: resolved.name,
                 result_span: {
                     start: r_start,
-                    end: r_start + bytes.fromText(attr_val).length
+                    end: r_start + attr_val.length
                 }
             }
         }
-    )[0]
+    ).value
 
     const sc = mod.shortcut_attr
 
     const shortcut_name = match {
-        sc != null => selectResultName({
+        sc.isNotNull => selectResultName({
             reference: sc.value,
             function_target: sc.name == "fn"
         }),
@@ -97,9 +97,9 @@ export default function (in: Input): Output {
     }
 
     const shortcut_span: Span = match {
-        sc != null => {
+        sc.isNotNull => {
             start: mod.span_offset + sc.offset,
-            end: mod.span_offset + sc.offset + bytes.fromText(sc.value).length
+            end: mod.span_offset + sc.offset + sc.value.length
         },
         _ => {
             start: 0,

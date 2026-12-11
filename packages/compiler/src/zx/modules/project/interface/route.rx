@@ -14,7 +14,7 @@
     </If>
 
     <If
-        on={$ctx.lookup.selected == null &&
+        on={$ctx.lookup.selected.isNull &&
             (!$in.function_import || $in.binding_count != 1)}
     >
         <Return
@@ -33,8 +33,8 @@
         }}
     />
 
-    <If on={$ctx.lookup.selected != null}>
-        <If on={$ctx.select.first != null}>
+    <If on={$ctx.lookup.selected.isNotNull}>
+        <If on={$ctx.select.first.isNotNull}>
             <Return
                 value={{
                     route: Interface.Route.Conflict
@@ -50,7 +50,7 @@
         />
     </If>
 
-    <If on={$ctx.select.first == null}>
+    <If on={$ctx.select.first.isNull}>
         <Return
             value={{
                 route: Interface.Route.MissingLegacy

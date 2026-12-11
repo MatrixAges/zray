@@ -9,7 +9,7 @@ export type Input = FileRequest & FileProbe.Omit("path")
 export type Output = FileSelection
 
 export default function (in: Input): Output {
-    if (in.roots.length != 0 && in.owner == null) {
+    if (in.roots.length.isPositive && in.owner.isNull) {
         return {
             path: "",
             issue: missing_owner
@@ -27,7 +27,7 @@ export default function (in: Input): Output {
 
     const path = target.path
 
-    if (path == null) {
+    if (path.isNull) {
         return {
             path: "",
             issue: target.issue
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
 
     const capacity = target.fallback ? in.index.capacity : 0
 
-    if (capacity == 0 && in.roots.length == 0) {
+    if (capacity.isZero && in.roots.length.isZero) {
         return {
             path
         }

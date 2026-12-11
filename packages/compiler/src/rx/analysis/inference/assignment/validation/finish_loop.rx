@@ -3,7 +3,7 @@
 
     <Args in={Validation.LoopState} out={Validation.StepOutcome} />
 
-    <If on={$in.reject != null}>
+    <If on={$in.reject.isNotNull}>
         <Return
             value={{
                 resolved_nodes: $in.resolved_nodes,
@@ -12,7 +12,7 @@
         />
     </If>
 
-    <If on={$in.diagnostic != null}>
+    <If on={$in.diagnostic.isNotNull}>
         <Return
             value={{
                 resolved_nodes: $in.resolved_nodes,

@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import resolve from "../resolve_path"
 import probe from "./probe"
 
@@ -19,15 +17,15 @@ export default function (in: Input): Output {
     const path = resolve(in.pick("root", "path"))
 
     const row = match {
-        in.index.buckets.length == 0 => 0,
+        in.index.buckets.isEmpty => 0,
         _ => in.index
             .buckets[probe({
                 index: in.index,
-                key: bytes.fromText(path)
+                key: path.bytes
             })]
     }
 
-    if (row == 0) {
+    if (row.isZero) {
         return {
             row: 0,
             issue: {

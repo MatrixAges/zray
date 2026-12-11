@@ -15,7 +15,7 @@ export default function (in: Input): Output {
     const argument = in.unit ? ExpressionKind.Unit : ExpressionKind.Reference
 
     const stores =
-        in.store_types.map((type_id, index) => integers.narrow(index))[0]
+        in.store_types.map((type_id, index) => integers.narrow(index)).value
 
     const call: u32[] = [
         in.function_id,
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
             0,
             integers.narrow(stores.length)
         ],
-        extra: call.concat(stores)[0],
+        extra: call.concat(stores).value,
         strings: []
     }
 }

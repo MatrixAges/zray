@@ -9,11 +9,11 @@ export default function (in: Input): Output {
         next: range.next,
         count: 0
     }, {
-        while: state => state.next != null,
+        while: state => state.next.isNotNull,
         next: state => {
             const fragment = state.next
 
-            if (fragment != null) {
+            if (fragment.isNotNull) {
                 const row: u64 = fragment
 
                 state.count += layout.offsets[row + 1] - layout.offsets[row]

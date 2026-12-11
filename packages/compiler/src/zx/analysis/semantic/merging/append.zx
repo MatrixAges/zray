@@ -90,7 +90,7 @@ export default function (in: Input): Output {
                 type_kind == Kind.NativeReference ||
                 type_kind == Kind.TaggedUnion
 
-            if (is_nominal && request.origin_indices[index] == 0) {
+            if (is_nominal && request.origin_indices[index].isZero) {
                 current.state = {
                     ...current.state,
                     references: remapped,
@@ -119,12 +119,12 @@ export default function (in: Input): Output {
                 const delta_index = current.delta_index
                 const nominal_index = current.nominal_index
                 const key = match {
-                    !is_nominal && (base_index != null || delta_index != null) =>
+                    !is_nominal && (base_index.isNotNull || delta_index.isNotNull) =>
                         hash(entry(value)),
                     _ => 0
                 }
                 const identity_hash = match {
-                    is_nominal && nominal_index != null => nominalHash([
+                    is_nominal && nominal_index.isNotNull => nominalHash([
                         identity,
                         value.label
                     ]),
@@ -160,39 +160,38 @@ export default function (in: Input): Output {
                 } else {
                     const id =
                         match {
-                            result ==
-                                0 => integers.narrow(
-                                    request.base.kinds.length +
-                                        current.state.delta.kinds.length
-                                ),
+                            result.isZero => integers.narrow(
+                                request.base.kinds.length +
+                                    current.state.delta.kinds.length
+                            ),
                             _ => integers.narrow(
                                 result - 2
                             )
                         }
                     const added = match {
-                        result == 0 => delta({
+                        result.isZero => delta({
                             delta: current.state.delta,
                             candidate: value
                         }),
                         _ => current.state.delta
                     }
                     const bound = match {
-                        result == 0 && is_nominal => origin({
+                        result.isZero && is_nominal => origin({
                             bindings: current.state.origins,
                             origin: identity,
                             id
                         }),
                         _ => current.state.origins
                     }
-                    if (result == 0) {
-                        if (delta_index != null) {
+                    if (result.isZero) {
+                        if (delta_index.isNotNull) {
                             current.delta_index = insert([
                                 delta_index,
                                 key
                             ])
                         }
 
-                        if (is_nominal && nominal_index != null) {
+                        if (is_nominal && nominal_index.isNotNull) {
                             current.nominal_index = insert([
                                 nominal_index,
                                 identity_hash

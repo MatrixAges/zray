@@ -21,12 +21,12 @@ export type Output = Input.Omit("graph", "parents", "published")
 
 export default function (in: Input): Output {
     return loop(in, {
-        while: state => state.remaining != 0 && state.route == Route.Boundary,
+        while: state => state.remaining.isNotZero && state.route == Route.Boundary,
         next: state => {
             const published = state.published
             const fresh = state.value >= state.parents.length
             const parent = match {
-                fresh && published != null => state.value,
+                fresh && published.isNotNull => state.value,
                 _ => representative({
                     parents: state.parents,
                     value: state.value
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
                 state.remaining -= 1
             } else if (kind == Kind.Known) {
                 const argument = match {
-                    fresh && published != null => publishedType({
+                    fresh && published.isNotNull => publishedType({
                         batches: published,
                         node: index
                     }),

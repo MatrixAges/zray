@@ -17,7 +17,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    if (in.edits.length == 0) {
+    if (in.edits.isEmpty) {
         return {
             header: {
                 ...in.header,
@@ -40,8 +40,8 @@ export default function (in: Input): Output {
 
             state.total_added += edit.replacement.length
             state.total_removed += edit.end - edit.start
-            state.added = state.added.push(state.total_added)[0]
-            state.removed = state.removed.push(state.total_removed)[0]
+            state.added = state.added.push(state.total_added).value
+            state.removed = state.removed.push(state.total_removed).value
             state.index += 1
         }
     })
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
     const old_end = in.header.default_end
 
     const default_end: u64? = match {
-        old_end != null => remapOffset({
+        old_end.isNotNull => remapOffset({
             edits,
             added,
             removed,
@@ -116,7 +116,7 @@ export default function (in: Input): Output {
                     offset: item.end,
                     is_end: true
                 })
-            })[0]
+            }).value
             state.index += 1
         },
         return: state => state.out
@@ -170,7 +170,7 @@ export default function (in: Input): Output {
                     offset: b.right_end,
                     is_end: true
                 })
-            })[0]
+            }).value
             state.index += 1
         },
         return: state => state.out

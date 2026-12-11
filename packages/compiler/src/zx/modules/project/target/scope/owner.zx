@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import memory from "memory"
 
 import contains from "./contains"
@@ -21,7 +20,7 @@ export type Output = Owner
 export default function (in: Input): Output {
     const { roots, windows } = in
 
-    const path = bytes.fromText(in.path)
+    const path = in.path.bytes
     const index: u64? = null
 
     return loop({
@@ -31,8 +30,8 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < roots.length,
         next: state => {
-            const root = (memory.readTextColumn(roots.items, state.row, false) ?? "")
-            const preferred = state.index == null || root.length > state.width
+            const root = (memory.readTextColumn(roots.items, state.row, false).orEmpty)
+            const preferred = state.index.isNull || root.length > state.width
 
             if (preferred && contains({
                 path,

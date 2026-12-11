@@ -15,7 +15,7 @@ export default function (in: Input): Output {
     if (native || recursive({
         expressions: call_rows,
         candidate: id
-    }) == null) {
+    }).isNull) {
         return null
     }
 
@@ -32,8 +32,8 @@ export default function (in: Input): Output {
     if (
         source.root != last.root ||
             !bytes.equals(
-                bytes.fromText(source.control),
-                bytes.fromText(last.control)
+                source.control.bytes,
+                last.control.bytes
             )
     ) {
         return null

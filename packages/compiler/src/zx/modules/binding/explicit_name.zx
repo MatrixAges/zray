@@ -12,10 +12,10 @@ export default function (in: Input): Output {
 
     const native = names.native
 
-    if (native != null) {
+    if (native.isNotNull) {
         return {
-            original: (memory.readTextColumn(native.originals, index, false) ?? ""),
-            local: (memory.readTextColumn(native.locals, index, false) ?? ""),
+            original: (memory.readTextColumn(native.originals, index, false).orEmpty),
+            local: (memory.readTextColumn(native.locals, index, false).orEmpty),
             start: memory.readColumnIndex(native.starts, index),
             end: memory.readColumnIndex(native.ends, index)
         }

@@ -25,16 +25,16 @@ export default function (in: Input): Output {
         const type_expr = decls.constant_type_expr[slot]
         const value_expr = decls.constant_value[slot]
 
-        if (type_expr == null) {
+        if (type_expr.isNull) {
             return {
                 ...work,
-                exprs: work.exprs.push(value_expr)[0]
+                exprs: work.exprs.push(value_expr).value
             }
         }
 
         return {
             ...work,
-            exprs: work.exprs.push(type_expr)[0].push(value_expr)[0]
+            exprs: work.exprs.push(type_expr).value.push(value_expr).value
         }
     }
 
@@ -42,16 +42,16 @@ export default function (in: Input): Output {
         const type_expr = decls.variable_type_expr[slot]
         const value_expr = decls.variable_value[slot]
 
-        if (type_expr == null) {
+        if (type_expr.isNull) {
             return {
                 ...work,
-                exprs: work.exprs.push(value_expr)[0]
+                exprs: work.exprs.push(value_expr).value
             }
         }
 
         return {
             ...work,
-            exprs: work.exprs.push(type_expr)[0].push(value_expr)[0]
+            exprs: work.exprs.push(type_expr).value.push(value_expr).value
         }
     }
 
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
         }, {
             while: state => state.row < end,
             next: state => {
-                state.exprs = state.exprs.push(ast.fields.value[state.row])[0]
+                state.exprs = state.exprs.push(ast.fields.value[state.row]).value
                 state.row += 1
             },
             return: state => state.exprs
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
         }, {
             while: state => state.row < body_end,
             next: state => {
-                state.stmts = state.stmts.push(integers.narrow(state.row))[0]
+                state.stmts = state.stmts.push(integers.narrow(state.row)).value
                 state.row += 1
             },
             return: state => state.stmts
@@ -89,17 +89,17 @@ export default function (in: Input): Output {
         const cc = decls.function_calling_convention[slot]
         const ret_type = decls.function_return_type[slot]
 
-        if (cc == null) {
+        if (cc.isNull) {
             return {
                 ...work,
-                exprs: with_params.push(ret_type)[0],
+                exprs: with_params.push(ret_type).value,
                 stmts: with_body
             }
         }
 
         return {
             ...work,
-            exprs: with_params.push(cc)[0].push(ret_type)[0],
+            exprs: with_params.push(cc).value.push(ret_type).value,
             stmts: with_body
         }
     }
@@ -116,7 +116,7 @@ export default function (in: Input): Output {
             }, {
                 while: state => state.row < end,
                 next: state => {
-                    state.stmts = state.stmts.push(integers.narrow(state.row))[0]
+                    state.stmts = state.stmts.push(integers.narrow(state.row)).value
                     state.row += 1
                 },
                 return: state => state.stmts

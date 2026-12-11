@@ -19,7 +19,7 @@ export default function (in: Input): Output {
 
         const failed =
             parsed.control.expression_diagnostic ||
-            parsed.control.diagnostic.message != ""
+            parsed.control.diagnostic.message.isNotEmpty
 
         const phase = failed ? HeaderPhase.Done : HeaderPhase.ContractClose
 
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
     return {
         expression: state.expression,
         body: state.body,
-        contracts: state.contracts.push(contract)[0],
+        contracts: state.contracts.push(contract).value,
         control: state.control
     }
 }

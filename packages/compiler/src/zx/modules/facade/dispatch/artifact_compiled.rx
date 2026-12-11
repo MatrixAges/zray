@@ -7,7 +7,7 @@
 
     <Switch on={$in.op}>
         <Case value={Facade.Operation.CompiledLibrary}>
-            <If on={$in.compiled_library != null}>
+            <If on={$in.compiled_library.isNotNull}>
                 <Call module="../../compiled/execute.rx" in={$in.compiled_library} />
 
                 <Return
@@ -19,7 +19,7 @@
         </Case>
 
         <Case value={Facade.Operation.CompiledHeader}>
-            <If on={$in.compiled_header != null}>
+            <If on={$in.compiled_header.isNotNull}>
                 <Call
                     fn="../../compiled/validation/publication"
                     in={$in.compiled_header}

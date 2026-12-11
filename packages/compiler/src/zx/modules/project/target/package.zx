@@ -12,7 +12,7 @@ export type Output = PackageShape
 export default function (in: Input): Output {
     if (in.compiled) {
         const identified = (
-            - in.entry.length == 0
+            - in.entry.isEmpty
             - and in.instance
             - and in.artifact
             - and in.name
@@ -21,7 +21,7 @@ export default function (in: Input): Output {
         return identified ? PackageShape.Compiled : PackageShape.InvalidCompiled
     }
 
-    const entry = bytes.fromText(in.entry)
+    const entry = in.entry.bytes
     const width = module_extension.length
 
     if (entry.length < width) {

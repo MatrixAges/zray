@@ -10,7 +10,7 @@ export default function (in: Input): Output {
     return loop({
         names: in,
         slots,
-        capacity: in.length == 0 ? 0 : in.length * 2 + 1,
+        capacity: in.isEmpty ? 0 : in.length * 2 + 1,
         index: 0
     }, {
         while: current =>
@@ -18,7 +18,7 @@ export default function (in: Input): Output {
             current.index < current.names.length,
         next: current => {
             if (current.slots.length < current.capacity) {
-                current.slots = current.slots.push(null)[0]
+                current.slots = current.slots.push(null).value
             } else {
                 const selected = slot({
                     names: current.names,

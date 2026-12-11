@@ -10,7 +10,7 @@ export type Output = BindingColumns
 export default function (in: Input): Output {
     const rows = in.binding_rows
 
-    if (rows == null) {
+    if (rows.isNull) {
         return {
             binding_names: in.binding_names,
             binding_types: in.binding_types
@@ -28,14 +28,14 @@ export default function (in: Input): Output {
         while: state => state.row < rows.count,
         next: state => {
             const row = state.row
-            const name = memory.readTextColumn(rows.names, row, false) ?? ""
+            const name = memory.readTextColumn(rows.names, row, false).orEmpty
             const type_id = readU32({
                 ...rows.types,
                 row
             })
 
-            state.names = state.names.push(name)[0]
-            state.types = state.types.push(type_id)[0]
+            state.names = state.names.push(name).value
+            state.types = state.types.push(type_id).value
             state.row += 1
         },
         return: state => ({

@@ -22,7 +22,7 @@ export type Output = {
 export default function (in: Input): Output {
     const bytes = encoding.encodeUtf8(in.name.text)
 
-    if (bytes.length != 0 && bytes[0] == 36) {
+    if (bytes.isNotEmpty && bytes[0] == 36) {
         return {
             local: in.local,
             id: 0,
@@ -76,7 +76,7 @@ export default function (in: Input): Output {
         local: {
             ...in.local,
             symbols: symbol.table,
-            active: in.local.active.push(symbol.id)[0]
+            active: in.local.active.push(symbol.id).value
         },
         id: symbol.id,
         diagnostic: {

@@ -15,7 +15,7 @@
         out={Ops.EffectState}
     />
 
-    <If on={$in.res.outcome.reject != null}>
+    <If on={$in.res.outcome.reject.isNotNull}>
         <Return
             value={{
                 collect: {
@@ -111,7 +111,7 @@
                 }}
             />
 
-            <If on={$ctx.validate_name.reject != null}>
+            <If on={$ctx.validate_name.reject.isNotNull}>
                 <Return
                     value={{
                         collect: {
@@ -140,7 +140,7 @@
                 ]}
             />
 
-            <If on={$ctx.call_spec.callee_module != null}>
+            <If on={$ctx.call_spec.callee_module.isNotNull}>
                 <Call
                     fn="bind/append_port"
                     in={{
@@ -276,7 +276,7 @@
                 }}
             />
 
-            <If on={$ctx.resolve_graph_reject.reject != null}>
+            <If on={$ctx.resolve_graph_reject.reject.isNotNull}>
                 <Return
                     value={{
                         collect: {

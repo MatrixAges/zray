@@ -7,7 +7,7 @@
 
     <Switch on={$in.op}>
         <Case value={Facade.Operation.AnalysisPublishBody}>
-            <If on={$in.analysis_publish_body != null}>
+            <If on={$in.analysis_publish_body.isNotNull}>
                 <Call
                     module="@/zx/analysis/publication/body.rx"
                     in={$in.analysis_publish_body}
@@ -22,7 +22,7 @@
         </Case>
 
         <Case value={Facade.Operation.RecursiveForwardEntry}>
-            <If on={$in.recursive_forward_entry != null}>
+            <If on={$in.recursive_forward_entry.isNotNull}>
                 <Call
                     module="../../forward_entry/build.rx"
                     in={$in.recursive_forward_entry}

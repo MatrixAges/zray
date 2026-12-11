@@ -19,7 +19,7 @@ export type Output = {
 export default function (in: Input): Output {
     const { source, selection } = in
 
-    if (selection == null) {
+    if (selection.isNull) {
         return {
             status: Status.Ready,
             selection: null
@@ -40,7 +40,11 @@ export default function (in: Input): Output {
         next: current => {
             const module =
                 (
-                    memory.readTextColumn(selection.modules, current.index, false) ?? ""
+                    memory.readTextColumn(
+                        selection.modules,
+                        current.index,
+                        false
+                    ).orEmpty
                 )
             const row = lookup({
                 source,
@@ -48,7 +52,7 @@ export default function (in: Input): Output {
                 name: module
             })
 
-            if (row != null) {
+            if (row.isNotNull) {
                 const selected_rows = current.rows
                 const selected = loop({
                     index: 0
@@ -63,11 +67,11 @@ export default function (in: Input): Output {
                 })
 
                 if (selected == selected_rows.length) {
-                    current.rows = current.rows.push(row)[0]
-                    current.first = current.first.push(current.index)[0]
+                    current.rows = current.rows.push(row).value
+                    current.first = current.first.push(current.index).value
                 }
 
-                current.aliases = current.aliases.push(selected)[0]
+                current.aliases = current.aliases.push(selected).value
             } else {
                 current.found = false
             }

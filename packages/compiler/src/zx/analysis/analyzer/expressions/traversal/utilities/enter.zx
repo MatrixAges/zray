@@ -34,7 +34,7 @@ export default function (in: Input): Output {
 
     const operation = interpret(binding.intrinsic)
 
-    if (operation == null) {
+    if (operation.isNull) {
         return invalid({
             work,
             node: work.node
@@ -103,7 +103,7 @@ export default function (in: Input): Output {
         ...work,
         frames: {
             ...work.frames,
-            imported: work.frames.imported.push(frame)[0]
+            imported: work.frames.imported.push(frame).value
         }
     })
 }

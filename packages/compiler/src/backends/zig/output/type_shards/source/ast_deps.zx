@@ -45,27 +45,27 @@ export default function (in: Input): Output {
                 work: initial,
                 targets
             }, {
-                while: cur => cur.work.decls.length != 0 ||
-                    cur.work.stmts.length != 0 ||
-                    cur.work.exprs.length != 0,
+                while: cur => cur.work.decls.isNotEmpty ||
+                    cur.work.stmts.isNotEmpty ||
+                    cur.work.exprs.isNotEmpty,
                 next: cur => {
-                    if (cur.work.decls.length != 0) {
+                    if (cur.work.decls.isNotEmpty) {
                         const popped = cur.work.decls.pop()
 
                         cur.work = walkDecl({
                             ast: in.ast,
-                            decl_row: popped[1] ?? 0,
+                            decl_row: popped[1].orZero,
                             work: {
                                 ...cur.work,
                                 decls: popped[0]
                             }
                         })
-                    } else if (cur.work.stmts.length != 0) {
+                    } else if (cur.work.stmts.isNotEmpty) {
                         const popped = cur.work.stmts.pop()
 
                         cur.work = walkStmt({
                             ast: in.ast,
-                            stmt_row: popped[1] ?? 0,
+                            stmt_row: popped[1].orZero,
                             work: {
                                 ...cur.work,
                                 stmts: popped[0]
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
                         })
                     } else {
                         const popped = cur.work.exprs.pop()
-                        const id = popped[1] ?? 0
+                        const id = popped[1].orZero
                         const idx: u64 = id
                         const tag = in.ast.expressions.tags[idx]
 
@@ -91,12 +91,12 @@ export default function (in: Input): Output {
                                 })
 
                                 if (
-                                    target != null &&
+                                    target.isNotNull &&
                                         target != self_row
                                 ) {
                                     cur.targets = cur.targets.push(
                                         target
-                                    )[0]
+                                    ).value
                                 }
                             }
 
@@ -119,14 +119,14 @@ export default function (in: Input): Output {
                 return: cur => cur.targets
             })
 
-            const sorted = found.sort()[0]
+            const sorted = found.sort().value
             const distinct = sorted.filter(
-                (target, pos) => pos == 0 || target != sorted[pos - 1]
-            )[0]
+                (target, pos) => pos.isZero || target != sorted[pos - 1]
+            ).value
 
-            state.dep_starts = state.dep_starts.push(state.dep_targets.length)[0]
-            state.dep_counts = state.dep_counts.push(distinct.length)[0]
-            state.dep_targets = state.dep_targets.concat(distinct)[0]
+            state.dep_starts = state.dep_starts.push(state.dep_targets.length).value
+            state.dep_counts = state.dep_counts.push(distinct.length).value
+            state.dep_targets = state.dep_targets.concat(distinct).value
             state.row += 1
         },
         return: state => state.pick("dep_targets", "dep_starts", "dep_counts")

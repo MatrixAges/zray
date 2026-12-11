@@ -22,12 +22,12 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < in.names.length,
         next: state => {
-            const key = bytes.fromText(in.names[state.row])
+            const key = in.names[state.row].bytes
 
             if (get({
                 index: state.index,
                 key
-            }) == null) {
+            }).isNull) {
                 state.index = insert({
                     index: state.index,
                     key,

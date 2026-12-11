@@ -10,10 +10,10 @@ export type Input = WideInt
 export type Output = WideTraits
 
 export default function (in: Input): Output {
-    const lo_zero = in.l0 == 0 && in.l1 == 0
-    const hi_zero = in.l2 == 0 && in.l3 == 0
+    const lo_zero = in.l0.isZero && in.l1.isZero
+    const hi_zero = in.l2.isZero && in.l3.isZero
     const is_zero = lo_zero && hi_zero
-    const fits_u64 = in.l1 == 0 && hi_zero
+    const fits_u64 = in.l1.isZero && hi_zero
     const is_one = in.l0 == 1 && fits_u64
 
     const all = mask({
@@ -26,10 +26,10 @@ export default function (in: Input): Output {
 
     const same_lo = in.l0 == all.l0 && in.l1 == all.l1
     const same_hi = in.l2 == all.l2 && in.l3 == all.l3
-    const is_all_ones = in.width > 0 && same_lo && same_hi
+    const is_all_ones = in.width.isPositive && same_lo && same_hi
 
     const w: u64 = in.width
-    const sign_idx = w == 0 ? 0 : w - 1
+    const sign_idx = w.isZero ? 0 : w - 1
 
     const sign_limb = match {
         sign_idx < 64 => in.l0,
@@ -39,29 +39,30 @@ export default function (in: Input): Output {
     }
 
     const sign_bit =
-        w != 0 && integers.andBits(sign_limb, integers.bitMask(sign_idx % 64)) != 0
+        w.isNotZero &&
+        integers.andBits(sign_limb, integers.bitMask(sign_idx % 64)).isNotZero
 
-    const c0 = in.l0 != 0 ? 1 : 0
-    const c1 = in.l1 != 0 ? 1 : 0
-    const c2 = in.l2 != 0 ? 1 : 0
-    const c3 = in.l3 != 0 ? 1 : 0
+    const c0 = in.l0.isNotZero ? 1 : 0
+    const c1 = in.l1.isNotZero ? 1 : 0
+    const c2 = in.l2.isNotZero ? 1 : 0
+    const c3 = in.l3.isNotZero ? 1 : 0
 
     const nz_limb = match {
-        in.l0 != 0 => in.l0,
-        in.l1 != 0 => in.l1,
-        in.l2 != 0 => in.l2,
+        in.l0.isNotZero => in.l0,
+        in.l1.isNotZero => in.l1,
+        in.l2.isNotZero => in.l2,
         _ => in.l3
     }
 
     const nz_base = match {
-        in.l0 != 0 => 0,
-        in.l1 != 0 => 64,
-        in.l2 != 0 => 128,
+        in.l0.isNotZero => 0,
+        in.l1.isNotZero => 64,
+        in.l2.isNotZero => 128,
         _ => 192
     }
 
     const is_pow2 =
-        c0 + c1 + c2 + c3 == 1 && integers.andBits(nz_limb, nz_limb - 1) == 0
+        c0 + c1 + c2 + c3 == 1 && integers.andBits(nz_limb, nz_limb - 1).isZero
 
     const trailing_zeros = match is_zero {
         true => w,
@@ -69,7 +70,7 @@ export default function (in: Input): Output {
             val: nz_limb,
             cnt: 0
         }, {
-            while: s => s.val != 0 && integers.andBits(s.val, 1) == 0,
+            while: s => s.val.isNotZero && integers.andBits(s.val, 1).isZero,
             next: s => {
                 s.val = integers.shiftRight(s.val, 1)
                 s.cnt += 1

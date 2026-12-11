@@ -7,7 +7,7 @@
 
     <Switch on={$in.op}>
         <Case value={Facade.Operation.ParseCacheWorker}>
-            <If on={$in.parse_cache_worker != null}>
+            <If on={$in.parse_cache_worker.isNotNull}>
                 <Call
                     module="../../parse_cache/worker/run.rx"
                     in={$in.parse_cache_worker}
@@ -22,7 +22,7 @@
         </Case>
 
         <Case value={Facade.Operation.ParseCacheRetire}>
-            <If on={$in.parse_cache_retire != null}>
+            <If on={$in.parse_cache_retire.isNotNull}>
                 <Call fn="../../parse_cache/retire" in={$in.parse_cache_retire} />
 
                 <Return
@@ -34,7 +34,7 @@
         </Case>
 
         <Case value={Facade.Operation.ParseCacheReplacement}>
-            <If on={$in.parse_cache_replacement != null}>
+            <If on={$in.parse_cache_replacement.isNotNull}>
                 <Call
                     fn="../../parse_cache/replacement"
                     in={$in.parse_cache_replacement}
@@ -49,7 +49,7 @@
         </Case>
 
         <Case value={Facade.Operation.ParseCacheProbe}>
-            <If on={$in.parse_cache_probe != null}>
+            <If on={$in.parse_cache_probe.isNotNull}>
                 <Call module="../../parse_cache/probe.rx" in={$in.parse_cache_probe} />
 
                 <Return
@@ -61,7 +61,7 @@
         </Case>
 
         <Case value={Facade.Operation.CacheRetentionPublish}>
-            <If on={$in.cache_retention_publish != null}>
+            <If on={$in.cache_retention_publish.isNotNull}>
                 <Call
                     fn="../../cache_retention/publish"
                     in={$in.cache_retention_publish}

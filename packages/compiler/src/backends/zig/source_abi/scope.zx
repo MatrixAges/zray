@@ -15,7 +15,7 @@ export default function (in: Input): Output {
     return loop({
         roots: in.roots,
         count: in.count,
-        root: bytes.fromText(in.root),
+        root: in.root.bytes,
         selected: empty,
         index: 0,
         found: false
@@ -24,15 +24,11 @@ export default function (in: Input): Output {
         next: current => {
             if (
                 bytes.equals(
-                    bytes.fromText(
-                        (
-                            memory.readTextColumn(
-                                current.roots,
-                                current.index,
-                                false
-                            ) ?? ""
-                        )
-                    ),
+                    memory.readTextColumn(
+                        current.roots,
+                        current.index,
+                        false
+                    ).orEmpty.bytes,
                     current.root
                 )
             ) {

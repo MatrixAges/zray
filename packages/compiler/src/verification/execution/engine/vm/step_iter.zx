@@ -23,14 +23,14 @@ export default function (in: Input): Output {
     const exprs = f.active.expressions
     const row: u64 = f.expr_id
     const first: u64 = exprs.lhs[row]
-    const do_while = exprs.rhs[row] != 0
+    const do_while = exprs.rhs[row].isNotZero
     const init_expr = exprs.extra[first]
     const cond_sym = exprs.extra[first + 1]
     const body_sym = exprs.extra[first + 2]
     const cond_expr = exprs.extra[first + 4]
     const body_expr = exprs.extra[first + 5]
 
-    if (f.stage == 0) {
+    if (f.stage.isZero) {
         return {
             ...vm,
             stack: vm.stack
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
                     expr_id: init_expr,
                     depth: f.depth + 1,
                     call_depth: f.call_depth
-                }))[0]
+                })).value
         }
     }
 
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
 
     const vm1: Vm = {
         ...vm,
-        evals: vm.evals.pop()[0]
+        evals: vm.evals.pop().value
     }
 
     if (f.stage >= 3) {
@@ -93,7 +93,7 @@ export default function (in: Input): Output {
                         expr_id: cond_expr,
                         depth: f.depth + 1,
                         call_depth: f.call_depth
-                    }))[0]
+                    })).value
             }
         }
 
@@ -120,7 +120,7 @@ export default function (in: Input): Output {
                     expr_id: body_expr,
                     depth: f.depth + 1,
                     call_depth: f.call_depth
-                }))[0]
+                })).value
         }
     }
 
@@ -143,11 +143,11 @@ export default function (in: Input): Output {
     if (active1 == smt_false) {
         return {
             ...vm1,
-            stack: vm1.stack.pop()[0],
+            stack: vm1.stack.pop().value,
             evals: vm1.evals.push({
                 value: f.val_a,
                 safe: safe1
-            })[0]
+            }).value
         }
     }
 
@@ -172,6 +172,6 @@ export default function (in: Input): Output {
                 expr_id: body_expr,
                 depth: f.depth + 1,
                 call_depth: f.call_depth
-            }))[0]
+            })).value
     }
 }

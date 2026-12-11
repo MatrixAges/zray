@@ -1,6 +1,4 @@
 import bytes from "std:bytes"
-import floats from "std:float"
-import integer from "std:integer"
 
 import encodeExprKind from "./encode_expr_kind"
 import writeOptStrings from "./write_opt_strings"
@@ -24,15 +22,15 @@ export type Output = Chunk
 export default function (in: Input): Output {
     const zero: u8 = 0
     const one: u8 = 1
-    const c_names = in.constants.map(c => c.name)[0]
-    const c_types = in.constants.map(c => c.value.type_id)[0]
-    const c_kinds = in.constants.map(c => encodeExprKind(c.value.kind))[0]
-    const c_neg = in.constants.map(c => (c.value.negative ? one : zero))[0]
-    const c_ints = in.constants.map(c => c.value.integer)[0]
-    const c_floats = in.constants.map(c => floats.bits(c.value.floating))[0]
-    const c_texts = in.constants.map(c => c.value.text)[0]
-    const c_bools = in.constants.map(c => (c.value.boolean ? one : zero))[0]
-    const c_enums = in.constants.map(c => c.value.enumeration)[0]
+    const c_names = in.constants.map(c => c.name).value
+    const c_types = in.constants.map(c => c.value.type_id).value
+    const c_kinds = in.constants.map(c => encodeExprKind(c.value.kind)).value
+    const c_neg = in.constants.map(c => (c.value.negative ? one : zero)).value
+    const c_ints = in.constants.map(c => c.value.integer).value
+    const c_floats = in.constants.map(c => c.value.floating.bits).value
+    const c_texts = in.constants.map(c => c.value.text).value
+    const c_bools = in.constants.map(c => (c.value.boolean ? one : zero)).value
+    const c_enums = in.constants.map(c => c.value.enumeration).value
 
     const c1 = writeStrings({
         into: {
@@ -43,11 +41,11 @@ export default function (in: Input): Output {
                     bytes.encodeU32sLe(
                         in.types.map(
                             t => t.type_id
-                        )[0]
+                        ).value
                     )
-                )[0]
+                ).value
         },
-        values: in.types.map(t => t.name)[0]
+        values: in.types.map(t => t.name).value
     })
 
     const c2 = writeStrings({
@@ -55,29 +53,31 @@ export default function (in: Input): Output {
             meta: c1.meta,
             strings: c1.strings,
             cols: c1.cols
-                .push(bytes.encodeU32sLe(c_types))[0]
-                .push(c_kinds)[0]
+                .push(bytes.encodeU32sLe(c_types)).value
+                .push(
+                    c_kinds
+                ).value
                 .push(
                     c_neg
-                )[0]
+                ).value
                 .push(
                     bytes.encodeU64sLe(
                         c_ints
                     )
-                )[0]
+                ).value
                 .push(
                     bytes.encodeU64sLe(
                         c_floats
                     )
-                )[0]
+                ).value
                 .push(
                     c_bools
-                )[0]
+                ).value
                 .push(
                     bytes.encodeU32sLe(
                         c_enums
                     )
-                )[0]
+                ).value
         },
         values: c_names
     })
@@ -88,37 +88,37 @@ export default function (in: Input): Output {
     })
 
     const m_intrinsics: u8[] = in.members.map(
-        m => m.intrinsic == null ? zero : one
-    )[0]
+        m => m.intrinsic.isNull ? zero : one
+    ).value
 
-    const m_intr_vals: u8[] = in.members.map(m => m.intrinsic ?? zero)[0]
+    const m_intr_vals: u8[] = in.members.map(m => m.intrinsic ?? zero).value
 
     const c4 = writeStrings({
         into: {
             meta: c3.meta,
             strings: c3.strings,
-            cols: c3.cols.push(m_intrinsics)[0].push(m_intr_vals)[0]
+            cols: c3.cols.push(m_intrinsics).value.push(m_intr_vals).value
         },
-        values: in.members.map(m => m.name)[0]
+        values: in.members.map(m => m.name).value
     })
 
     const c5 = writeOptStrings({
         into: c4,
-        values: in.members.map(m => m.namespace)[0]
+        values: in.members.map(m => m.namespace).value
     })
 
     const c6 = writeOptU32s({
         into: c5,
-        values: in.members.map(m => m.id)[0]
+        values: in.members.map(m => m.id).value
     })
 
     const c7 = writeOptU32s({
         into: c6,
-        values: in.members.map(m => m.input_type)[0]
+        values: in.members.map(m => m.input_type).value
     })
 
     return writeOptU32s({
         into: c7,
-        values: in.members.map(m => m.output_type)[0]
+        values: in.members.map(m => m.output_type).value
     })
 }

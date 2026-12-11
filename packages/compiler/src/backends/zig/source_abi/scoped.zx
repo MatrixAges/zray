@@ -10,7 +10,7 @@ export default function (in: Input): Output {
     }, {
         while: current => !current.scoped && current.index < current.values.length,
         next: current => {
-            current.scoped = current.values[current.index] != null
+            current.scoped = current.values[current.index].isNotNull
             current.index += 1
         },
         return: state => state.scoped

@@ -19,16 +19,16 @@ export default function (in: Input): Output {
         aliases,
         remaining: in.count
     }, {
-        while: current => current.remaining != 0,
+        while: current => current.remaining.isNotZero,
         next: current => {
             current.remaining -= 1
             current.nodes =
                 current.nodes.push(
                     current.input.parameters[current.input.first +
                         current.remaining].value
-                )[0]
-            current.enumerations = current.enumerations.push(false)[0]
-            current.aliases = current.aliases.push(null)[0]
+                ).value
+            current.enumerations = current.enumerations.push(false).value
+            current.aliases = current.aliases.push(null).value
         }
     })
 

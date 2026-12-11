@@ -23,20 +23,20 @@ export default function (in: Input): Output {
         kind: Kind.Absent,
         done: false
     }, {
-        while: state => !state.done && state.cursor != 0,
+        while: state => !state.done && state.cursor.isNotZero,
         next: state => {
             const part = state.cursor - 1
             const explicit = in.parts.explicit[part]
             // Each unnamed part has one spread in source order.
             const spread: Spread? = match {
-                explicit == null => in.parts.spreads[state.remaining_spreads - 1],
+                explicit.isNull => in.parts.spreads[state.remaining_spreads - 1],
                 _ => null
             }
 
-            const aliases = spread != null && spread.aliases
+            const aliases = spread.isNotNull && spread.aliases
 
             const names: string[] = match {
-                spread != null => spread.names,
+                spread.isNotNull => spread.names,
                 _ => []
             }
 
@@ -61,12 +61,12 @@ export default function (in: Input): Output {
                 state.part = part
                 state.kind = clear ? Kind.Named : Kind.AmbiguousNamed
 
-                if (explicit != null) {
+                if (explicit.isNotNull) {
                     state.receiver = Receiver.Node
                     state.value = in.parts.explicit_values[part]
                 } else if (aliases) {
                     state.receiver = Receiver.Target
-                } else if (spread != null) {
+                } else if (spread.isNotNull) {
                     const shape = in.parts.shapes[spread.root]
 
                     state.receiver = shape == Shape.Known ? Receiver.Type : Receiver.Node
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
                 }
 
                 state.done = true
-            } else if (spread != null && spread.open) {
+            } else if (spread.isNotNull && spread.open) {
                 const previous = state.kind != Kind.Absent
                 const repeated = previous && spread.root == state.root
 
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
                 }
             }
 
-            if (spread != null) {
+            if (spread.isNotNull) {
                 state.remaining_spreads -= 1
             }
 

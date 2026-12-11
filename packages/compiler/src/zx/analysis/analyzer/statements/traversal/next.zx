@@ -39,7 +39,7 @@ export default function (in: Input): Output {
         statement: stepped.source
     }
 
-    if (stepped.diagnostic.message != "") {
+    if (stepped.diagnostic.message.isNotEmpty) {
         return body
     }
 
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
                 }
             },
             value: done.id,
-            phase: body.actions.length == 0 ? Phase.Done : Phase.Resume
+            phase: body.actions.isEmpty ? Phase.Done : Phase.Resume
         }
     }
 
@@ -92,7 +92,7 @@ export default function (in: Input): Output {
             index: body.statement
         }))
 
-        if (diagnostic.message != "") {
+        if (diagnostic.message.isNotEmpty) {
             return {
                 ...body,
                 expression: {
@@ -109,7 +109,7 @@ export default function (in: Input): Output {
             state: Prepared,
             id: u32
         } = match {
-            statement.annotation == 0 => {
+            statement.annotation.isZero => {
                 state,
                 id: 0
             },
@@ -131,12 +131,12 @@ export default function (in: Input): Output {
                 }
             },
             node: statement.first,
-            expected: statement.annotation == 0 ? null : resolved.id,
+            expected: statement.annotation.isZero ? null : resolved.id,
             action: Action.Constant
         })
     }
 
-    if (statement.kind == StatementKind.Result && statement.first == 0) {
+    if (statement.kind == StatementKind.Result && statement.first.isZero) {
         const completed = result({
             state,
             blocks: body.blocks,
@@ -172,7 +172,7 @@ export default function (in: Input): Output {
         }
 
         return match {
-            resolved.state.diagnostic.message != "" => prepared,
+            resolved.state.diagnostic.message.isNotEmpty => prepared,
             _ => request({
                 body: prepared,
                 node: statement.second,
@@ -198,7 +198,7 @@ export default function (in: Input): Output {
                         nonnull: 0,
                         captures: 0
                     }
-                })[0]
+                }).value
             },
             node: statement.first,
             expected: 1,

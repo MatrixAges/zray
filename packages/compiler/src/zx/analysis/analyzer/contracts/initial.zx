@@ -21,11 +21,11 @@ export default function (in: Input): Output {
         source: in.source,
         items: in.items,
         aliases: match {
-            in.items.length == 0 => aliases,
+            in.items.isEmpty => aliases,
             _ => {
                 ...aliases,
-                names: copy(aliases.names).concat(in.names)[0],
-                ids: copy(aliases.ids).concat(in.types)[0]
+                names: copy(aliases.names).concat(in.names).value,
+                ids: copy(aliases.ids).concat(in.types).value
             }
         },
         contracts: {

@@ -18,7 +18,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    if (in.types[input] == 0 || in.types[output] == 0) {
+    if (in.types[input].isZero || in.types[output].isZero) {
         return null
     }
 
@@ -26,7 +26,7 @@ export default function (in: Input): Output {
     const mapped_input = integers.narrow(in.types[input] - 1)
     const mapped_output = integers.narrow(in.types[output] - 1)
 
-    if (native_module == null) {
+    if (native_module.isNull) {
         return {
             input: mapped_input,
             output: mapped_output,
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    if (in.natives[owner] == 0) {
+    if (in.natives[owner].isZero) {
         return null
     }
 

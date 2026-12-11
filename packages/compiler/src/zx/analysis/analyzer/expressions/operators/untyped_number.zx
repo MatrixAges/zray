@@ -18,17 +18,17 @@ export default function (in: Input): Output {
         pending,
         untyped: true
     }, {
-        while: current => current.untyped && current.pending.length > 0,
+        while: current => current.untyped && current.pending.isNotEmpty,
         next: current => {
             const id = current.pending[current.pending.length - 1]
-            current.pending = current.pending.pop()[0]
+            current.pending = current.pending.pop().value
 
             const node = current.tree.nodes[id]
 
             if (node.kind == ExprKind.Number) {
                 current.untyped = true
             } else if (node.kind == ExprKind.Unary && node.flag) {
-                current.pending = current.pending.push(node.first)[0]
+                current.pending = current.pending.push(node.first).value
             } else if (node.kind == ExprKind.Binary) {
                 const arithmetic = match node.operator {
                     Operator.Add => true,
@@ -41,20 +41,20 @@ export default function (in: Input): Output {
 
                 if (arithmetic) {
                     current.pending =
-                        current.pending.push(node.first)[0].push(node.second)[0]
+                        current.pending.push(node.first).value.push(node.second).value
                 } else {
                     current.untyped = false
                 }
             } else if (node.kind == ExprKind.Conditional) {
                 current.pending =
-                    current.pending.push(node.second)[0].push(node.third)[0]
+                    current.pending.push(node.second).value.push(node.third).value
             } else if (node.kind == ExprKind.Match) {
                 const arms = loop({
                     tree: current.tree,
                     head: node.head,
                     count: node.count,
                     index: 0,
-                    pending: current.pending.push(node.second)[0]
+                    pending: current.pending.push(node.second).value
                 }, {
                     while: inner => inner.index < inner.count,
                     next: inner => {
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
                                     .extra_data[inner.head + inner.index]
                             ]
 
-                        inner.pending = inner.pending.push(arm.result)[0]
+                        inner.pending = inner.pending.push(arm.result).value
                         inner.index += 1
                     },
                     return: inner => inner.pending

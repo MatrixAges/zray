@@ -12,7 +12,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const ids = in.names.map(name => max_u32)[0]
+    const ids = in.names.map(name => max_u32).value
     const count = in.names.length
     const active_count = in.active.length
 
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
                         index: state.position
                     })
 
-                    if (id == null) {
+                    if (id.isNull) {
                         state.valid = false
                     } else {
                         state.ids[state.position] = id

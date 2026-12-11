@@ -40,10 +40,10 @@ export default function (in: Input): Output {
         expressions,
         root,
         index: root + 1,
-        required: expressions.kinds.map(kind => false)[0],
+        required: expressions.kinds.map(kind => false).value,
         diagnostic: empty
     }, {
-        while: current => current.index != 0 && current.diagnostic.message == "",
+        while: current => current.index.isNotZero && current.diagnostic.message.isEmpty,
         next: current => {
             current.index -= 1
             const index = current.index
@@ -119,7 +119,7 @@ export default function (in: Input): Output {
                             current.expressions.extra[lhs]
                         )
 
-                    if (subject != null) {
+                    if (subject.isNotNull) {
                         current.required[subject] = true
                     }
 

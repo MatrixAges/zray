@@ -10,20 +10,20 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
-    const frame_bytes = bytes.fromText(frame_domain)
-    const shape_bytes = bytes.fromText(shape_domain)
-    const manifest_bytes = bytes.fromText(in.manifest)
+    const frame_bytes = frame_domain.bytes
+    const shape_bytes = shape_domain.bytes
+    const manifest_bytes = in.manifest.bytes
     const manifest_len = bytes.encodeU64Le(manifest_bytes.length)
 
     return {
-        frame: bytes.join(bytes.fromText(""), [
+        frame: bytes.join("".bytes, [
             in.generator,
             bytes.encodeU64Le(frame_bytes.length),
             frame_bytes,
             manifest_len,
             manifest_bytes
         ]),
-        shape: bytes.join(bytes.fromText(""), [
+        shape: bytes.join("".bytes, [
             in.generator,
             bytes.encodeU64Le(shape_bytes.length),
             shape_bytes,

@@ -5,7 +5,13 @@ import { Kind } from "../../unification/model"
 import type { State } from "../../graph/model"
 import type { CollectSpans, Span } from "../../graph/span_model"
 
-export type Input = [State, CollectSpans, u64, u64, Span]
+export type Input = [
+    State,
+    CollectSpans,
+    u64,
+    u64,
+    Span
+]
 
 export type Output = {
     state: State,
@@ -14,7 +20,13 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const [state, spans, first, count, span] = in
+    const [
+        state,
+        spans,
+        first,
+        count,
+        span
+    ] = in
 
     const empty_u32: u32[] = []
 
@@ -41,16 +53,16 @@ export default function (in: Input): Output {
                 objects: {
                     ...prev_obj,
                     construction_results:
-                        prev_obj.construction_results.push(added.id)[0],
-                    part_first: prev_obj.part_first.push(first)[0],
-                    part_count: prev_obj.part_count.push(count)[0]
+                        prev_obj.construction_results.push(added.id).value,
+                    part_first: prev_obj.part_first.push(first).value,
+                    part_count: prev_obj.part_count.push(count).value
                 }
             }
         },
         spans: {
             ...spans,
-            nodes: spans.nodes.push(span)[0],
-            constructions: spans.constructions.push(span)[0]
+            nodes: spans.nodes.push(span).value,
+            constructions: spans.constructions.push(span).value
         },
         id: added.id
     }

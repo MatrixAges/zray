@@ -6,7 +6,7 @@
 
     <Call fn="find" in={$in} />
 
-    <If on={$ctx.find == null}>
+    <If on={$ctx.find.isNull}>
         <Call fn="pending" in={$in} />
 
         <Return value={$ctx.pending} />
@@ -16,14 +16,14 @@
         fn="check"
         in={{
             request: $in,
-            index: $ctx.find ?? 0
+            index: $ctx.find.orZero
         }}
     />
 
     <Return
         value={{
             status: $ctx.check ? Link.Status.Reuse : Link.Status.Conflict,
-            row: $ctx.find ?? 0
+            row: $ctx.find.orZero
         }}
     />
 </Module>

@@ -16,7 +16,7 @@ export default function (in: Input): Output {
         node: in.node
     })
 
-    if (prepared.diagnostic.message != "") {
+    if (prepared.diagnostic.message.isNotEmpty) {
         return {
             ...in,
             state: {
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
         ...in,
         node: prepared.initial,
         expected: match {
-            prepared.result_node != null => null,
+            prepared.result_node.isNotNull => null,
             _ => payload({
                 types: in.state.types,
                 expected: in.expected
@@ -73,8 +73,8 @@ export default function (in: Input): Output {
         phase: Phase.Evaluate,
         frames: {
             ...in.frames,
-            iterations: in.frames.iterations.push(frame)[0],
-            actions: in.frames.actions.push(Action.IterationInitial)[0]
+            iterations: in.frames.iterations.push(frame).value,
+            actions: in.frames.actions.push(Action.IterationInitial).value
         }
     }
 }

@@ -31,7 +31,7 @@ export default function (in: Input): Output {
                 - current.active
                 - and current.complete
                 - and !current.failed
-                - and actions.length != 0
+                - and actions.isNotEmpty
             )
 
             return match {
@@ -159,7 +159,7 @@ export default function (in: Input): Output {
                             ),
                             _ => current.values[current.values.length - 1]
                         }
-                    current.values = current.values.pop()[0]
+                    current.values = current.values.pop().value
                 }
             } else if (frame.action == WorkAction.SequenceResult) {
                 if (
@@ -191,7 +191,7 @@ export default function (in: Input): Output {
                     }
                 })
             } else if (frame.action == WorkAction.IndexTarget) {
-                current.values = current.values.push(current.value)[0]
+                current.values = current.values.push(current.value).value
                 current.work = push({
                     work: current.work,
                     frame: {
@@ -213,7 +213,7 @@ export default function (in: Input): Output {
                 })
             } else if (frame.action == WorkAction.IndexResult) {
                 current.value = current.values[current.values.length - 1]
-                current.values = current.values.pop()[0]
+                current.values = current.values.pop().value
             } else if (frame.action == WorkAction.UnionResult) {
                 current = unionResult([
                     current,

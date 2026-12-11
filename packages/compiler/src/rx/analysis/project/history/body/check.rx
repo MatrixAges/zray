@@ -3,7 +3,7 @@
 
     <Args in={Edit.Admission} out={Edit.Outcome} />
 
-    <If on={$in.opening == null}>
+    <If on={$in.opening.isNull}>
         <Call
             fn="../inputs"
             in={[
@@ -29,7 +29,7 @@
             ]}
         />
 
-        <If on={$ctx.source == null}>
+        <If on={$ctx.source.isNull}>
             <Return
                 value={{
                     admitted: false
@@ -78,7 +78,7 @@
         ]}
     />
 
-    <If on={$ctx.source == null}>
+    <If on={$ctx.source.isNull}>
         <Return
             value={{
                 admitted: false

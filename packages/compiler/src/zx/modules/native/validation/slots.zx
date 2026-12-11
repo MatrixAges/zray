@@ -7,11 +7,11 @@ export default function (in: Input): Output {
 
     return loop({
         slots,
-        remaining: in == 0 ? 0 : in * 2 + 1
+        remaining: in.isZero ? 0 : in * 2 + 1
     }, {
-        while: current => current.remaining != 0,
+        while: current => current.remaining.isNotZero,
         next: current => {
-            current.slots = current.slots.push(null)[0]
+            current.slots = current.slots.push(null).value
             current.remaining -= 1
         },
         return: state => state.slots

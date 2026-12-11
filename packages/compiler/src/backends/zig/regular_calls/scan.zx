@@ -17,7 +17,7 @@ export default function (in: Input): Output {
         while: s => s.idx < in.group_names.length,
         next: s => {
             if (!in.group_has_call[s.idx]) {
-                s.map = s.map.set(in.group_names[s.idx], s.idx)[0]
+                s.map = s.map.set(in.group_names[s.idx], s.idx).value
             }
 
             s.idx += 1
@@ -25,7 +25,7 @@ export default function (in: Input): Output {
         return: s => s.map
     })
 
-    if (name_to_group.size == 0) {
+    if (name_to_group.isEmpty) {
         return {
             group_has_call: in.group_has_call,
             ready_positions: []
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
         pending_groups: after_inits.pending_groups
     })
 
-    if (after_sources.pending_groups.length == 0) {
+    if (after_sources.pending_groups.isEmpty) {
         return {
             group_has_call: after_sources.group_has_call,
             ready_positions: []
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.idx < after_sources.pending_groups.length,
         next: s => {
-            s.set = s.set.add(after_sources.pending_groups[s.idx])[0]
+            s.set = s.set.add(after_sources.pending_groups[s.idx]).value
             s.idx += 1
         },
         return: s => s.set
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
             if (
                 in.unit_values[s.row] && pending_set.has(in.unit_group[s.row])
             ) {
-                s.positions = s.positions.push(s.row)[0]
+                s.positions = s.positions.push(s.row).value
             }
 
             s.row += 1

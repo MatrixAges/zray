@@ -31,7 +31,7 @@ export default function (in: Input): Output {
                 - current.active
                 - and current.complete
                 - and !current.failed
-                - and actions.length != 0
+                - and actions.isNotEmpty
             )
 
             return match {
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
                                     decodeOptional(
                                         current.program.expressions.extra[binding]
                                     )
-                                ) != null &&
+                                ).isNotNull &&
                                 !(
                                     current.program.expressions
                                         .extra[binding + 2 * rhs] == 1
@@ -149,7 +149,7 @@ export default function (in: Input): Output {
                         )
                     )
 
-                if (symbol != null) {
+                if (symbol.isNotNull) {
                     current.memory = place({
                         types: current.program.types,
                         layout: current.layout.tree,

@@ -38,7 +38,7 @@ export default function (in: Input): Output {
                 if (part.expression) {
                     state.values = state.values.push({
                         row: part.value
-                    })[0]
+                    }).value
                 }
             } else {
                 const arm = in.tree.arms[row]
@@ -46,11 +46,11 @@ export default function (in: Input): Output {
                 state.values = state.values.push({
                     row: arm.condition,
                     expected: in.subject
-                })[0]
+                }).value
                 state.values = state.values.push({
                     row: arm.result,
                     expected: in.result
-                })[0]
+                }).value
             }
 
             state.next += 1

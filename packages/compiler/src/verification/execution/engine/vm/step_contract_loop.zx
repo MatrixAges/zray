@@ -29,7 +29,7 @@ export default function (in: Input): Output {
 
         const vm1: Vm = {
             ...vm,
-            evals: vm.evals.pop()[0]
+            evals: vm.evals.pop().value
         }
 
         const term =
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
             }
 
             const viols1 = match {
-                unsafe_s != smt_false => f.violations.push(ud.name)[0],
+                unsafe_s != smt_false => f.violations.push(ud.name).value,
                 _ => f.violations
             }
 
@@ -168,7 +168,7 @@ export default function (in: Input): Output {
                     expr_id: f.active.contracts.predicates[next_i],
                     depth: 0,
                     call_depth: f.call_depth
-                }))[0]
+                })).value
         }
     }
 
@@ -176,9 +176,9 @@ export default function (in: Input): Output {
 
     return {
         ...vm,
-        stack: vm.stack.pop()[0],
-        block_paths: vm.block_paths.push(f.path)[0],
-        block_violations: vm.block_violations.push(f.violations)[0],
-        block_returns: vm.block_returns.push(empty_ret)[0]
+        stack: vm.stack.pop().value,
+        block_paths: vm.block_paths.push(f.path).value,
+        block_violations: vm.block_violations.push(f.violations).value,
+        block_returns: vm.block_returns.push(empty_ret).value
     }
 }

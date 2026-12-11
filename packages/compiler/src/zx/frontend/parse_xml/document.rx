@@ -3,7 +3,7 @@
 
     <Args in={Document.Input} out={Document.Output} />
 
-    <If on={$in.prepared != null}>
+    <If on={$in.prepared.isNotNull}>
         <Call module="@/rx/syntax/format/run" in={$in.prepared} />
 
         <Return
@@ -13,7 +13,7 @@
         />
     </If>
 
-    <If on={$in.schema != null}>
+    <If on={$in.schema.isNotNull}>
         <Call
             module="@/rx/syntax/format/prepare"
             in={[
@@ -24,7 +24,7 @@
 
         <Call fn="prepared" />
 
-        <If on={$in.format == true && $ctx.prepared.issue == null}>
+        <If on={$in.format == true && $ctx.prepared.issue.isNull}>
             <Call fn="format_document" in={$ctx.prepare} />
 
             <Call module="@/rx/syntax/format/run" />

@@ -15,7 +15,7 @@ export type Output = Node
 export default function (in: Input): Output {
     const native = in.source.native
 
-    if (native != null) {
+    if (native.isNotNull) {
         const row = native.nodes[in.reference.index]
 
         const name = row.name ?? {
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
                 NodeKind.TaggedUnion => row.variants.length,
                 _ => row.names.length
             },
-            position: row.right == null ? 0 : row.right.index
+            position: row.right.isNull ? 0 : row.right.index
         }
     }
 
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
             while: state => !state.found && state.index < count,
             next: state => {
                 state.found =
-                    in.source.indexed.member_types[first + state.index] != null
+                    in.source.indexed.member_types[first + state.index].isNotNull
                 state.index += 1
             },
             return: state => state.found

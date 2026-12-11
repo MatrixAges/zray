@@ -52,7 +52,7 @@ export default function (in: Input): Output {
 
                 const parent = layout.parents[current.id]
 
-                if (parent == 0) {
+                if (parent.isZero) {
                     current.root = current.id
                     current.ascending = false
                 } else {
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
 
                 const child = layout.children[current.id]
 
-                if (child == 0) {
+                if (child.isZero) {
                     current.leaving = true
                 } else {
                     current.id = child - 1
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
             } else {
                 const sibling = layout.siblings[current.id]
 
-                if (sibling == 0) {
+                if (sibling.isZero) {
                     current.id = layout.parents[current.id] - 1
                 } else {
                     current.id = sibling - 1

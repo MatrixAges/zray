@@ -30,7 +30,7 @@ export default function (in: Input): Output {
     const base_count = base.kinds.length
     const count = base_count + delta.kinds.length
 
-    if (previous == null || count < 64) {
+    if (previous.isNull || count < 64) {
         return null
     }
 
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
                 rows = rows.push({
                     slot: placed.slot,
                     hash: key
-                })[0]
+                }).value
             }
         })
 

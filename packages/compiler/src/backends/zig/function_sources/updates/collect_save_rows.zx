@@ -13,11 +13,11 @@ export default function (in: Input): Output {
         earlier: in.head,
         rows: empty
     }, {
-        while: state => state.earlier != 0,
+        while: state => state.earlier.isNotZero,
         next: state => {
             const previous = state.earlier - 1
 
-            state.rows = state.rows.push(in.positions[previous])[0]
+            state.rows = state.rows.push(in.positions[previous]).value
             state.earlier = in.prev[previous]
         },
         return: state => state.rows

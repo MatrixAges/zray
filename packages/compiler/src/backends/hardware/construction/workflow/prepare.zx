@@ -24,7 +24,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.count < target,
         next: s => {
-            s.arr = s.arr.push(unset_binding)[0]
+            s.arr = s.arr.push(unset_binding).value
             s.count += 1
         },
         return: s => s.arr
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.root_block == null) {
+    if (in.root_block.isNull) {
         return {
             ...base,
             valid: false,
@@ -84,7 +84,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.i < built.state.env.length,
         next: s => {
-            s.arr = s.arr.push(s.i == 0 ? built.value : built.state.env[s.i])[0]
+            s.arr = s.arr.push(s.i.isZero ? built.value : built.state.env[s.i]).value
             s.i += 1
         },
         return: s => s.arr

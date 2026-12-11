@@ -20,8 +20,8 @@ export default function equal(in: Input): Output {
     const name = layout.node_name
 
     if (
-        (columns.readBorrowedRowText(left, name, false) ?? "") !=
-            (columns.readBorrowedRowText(right, name, false) ?? "")
+        (columns.readBorrowedRowText(left, name, false).orEmpty) !=
+            (columns.readBorrowedRowText(right, name, false).orEmpty)
     ) {
         return false
     }

@@ -47,9 +47,9 @@ export default function (in: Input): Output {
                 ...inputs.widths,
                 row: s.row
             })
-            const name = (memory.readTextColumn(inputs.names, s.row, false) ?? "")
+            const name = (memory.readTextColumn(inputs.names, s.row, false).orEmpty)
 
-            s.parts = s.parts.push(`reg [${w - 1}:0] latched_${name};\n`)[0]
+            s.parts = s.parts.push(`reg [${w - 1}:0] latched_${name};\n`).value
             s.row += 1
         },
         return: s => s.parts
@@ -65,9 +65,9 @@ export default function (in: Input): Output {
                 ...outputs.widths,
                 row: s.row
             })
-            const name = (memory.readTextColumn(outputs.names, s.row, false) ?? "")
+            const name = (memory.readTextColumn(outputs.names, s.row, false).orEmpty)
 
-            s.parts = s.parts.push(`wire [${w - 1}:0] core_${name};\n`)[0]
+            s.parts = s.parts.push(`wire [${w - 1}:0] core_${name};\n`).value
             s.row += 1
         },
         return: s => s.parts
@@ -75,13 +75,13 @@ export default function (in: Input): Output {
 
     const with_inst_in = loop({
         row: 0,
-        parts: with_out_wires.push(`\n${core_name} core(\n`)[0]
+        parts: with_out_wires.push(`\n${core_name} core(\n`).value
     }, {
         while: s => s.row < inputs.count,
         next: s => {
-            const name = (memory.readTextColumn(inputs.names, s.row, false) ?? "")
+            const name = (memory.readTextColumn(inputs.names, s.row, false).orEmpty)
 
-            s.parts = s.parts.push(`    .${name}(latched_${name}),\n`)[0]
+            s.parts = s.parts.push(`    .${name}(latched_${name}),\n`).value
             s.row += 1
         },
         return: s => s.parts
@@ -93,9 +93,9 @@ export default function (in: Input): Output {
     }, {
         while: s => s.row < outputs.count,
         next: s => {
-            const name = (memory.readTextColumn(outputs.names, s.row, false) ?? "")
+            const name = (memory.readTextColumn(outputs.names, s.row, false).orEmpty)
 
-            s.parts = s.parts.push(`    .${name}(core_${name}),\n`)[0]
+            s.parts = s.parts.push(`    .${name}(core_${name}),\n`).value
             s.row += 1
         },
         return: s => s.parts
@@ -114,7 +114,7 @@ export default function (in: Input): Output {
 
     const with_reset_in = loop({
         row: 0,
-        parts: with_inst_out.push(reset_head)[0]
+        parts: with_inst_out.push(reset_head).value
     }, {
         while: s => s.row < inputs.count,
         next: s => {
@@ -122,9 +122,9 @@ export default function (in: Input): Output {
                 ...inputs.widths,
                 row: s.row
             })
-            const name = (memory.readTextColumn(inputs.names, s.row, false) ?? "")
+            const name = (memory.readTextColumn(inputs.names, s.row, false).orEmpty)
 
-            s.parts = s.parts.push(`        latched_${name} <= ${w}'d0;\n`)[0]
+            s.parts = s.parts.push(`        latched_${name} <= ${w}'d0;\n`).value
             s.row += 1
         },
         return: s => s.parts
@@ -140,9 +140,9 @@ export default function (in: Input): Output {
                 ...outputs.widths,
                 row: s.row
             })
-            const name = (memory.readTextColumn(outputs.names, s.row, false) ?? "")
+            const name = (memory.readTextColumn(outputs.names, s.row, false).orEmpty)
 
-            s.parts = s.parts.push(`        ${name} <= ${w}'d0;\n`)[0]
+            s.parts = s.parts.push(`        ${name} <= ${w}'d0;\n`).value
             s.row += 1
         },
         return: s => s.parts
@@ -160,14 +160,14 @@ export default function (in: Input): Output {
 
     const with_latch = loop({
         row: 0,
-        parts: with_reset_out.push(idle_head)[0]
+        parts: with_reset_out.push(idle_head).value
     }, {
         while: s => s.row < inputs.count,
         next: s => {
-            const name = (memory.readTextColumn(inputs.names, s.row, false) ?? "")
+            const name = (memory.readTextColumn(inputs.names, s.row, false).orEmpty)
 
             s.parts =
-                s.parts.push(`                    latched_${name} <= ${name};\n`)[0]
+                s.parts.push(`                    latched_${name} <= ${name};\n`).value
             s.row += 1
         },
         return: s => s.parts
@@ -186,14 +186,14 @@ export default function (in: Input): Output {
 
     const with_done = loop({
         row: 0,
-        parts: with_latch.push(busy_head)[0]
+        parts: with_latch.push(busy_head).value
     }, {
         while: s => s.row < outputs.count,
         next: s => {
-            const name = (memory.readTextColumn(outputs.names, s.row, false) ?? "")
+            const name = (memory.readTextColumn(outputs.names, s.row, false).orEmpty)
 
             s.parts =
-                s.parts.push(`                        ${name} <= core_${name};\n`)[0]
+                s.parts.push(`                        ${name} <= core_${name};\n`).value
             s.row += 1
         },
         return: s => s.parts
@@ -221,5 +221,5 @@ export default function (in: Input): Output {
         end_file
     ])
 
-    return strings.join("", with_done.push(tail)[0])
+    return strings.join("", with_done.push(tail).value)
 }

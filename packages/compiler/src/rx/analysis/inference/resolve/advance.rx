@@ -31,7 +31,7 @@
                 kind: Resolve.StepKind.Record,
                 state: $ctx.resume.omit("resolver"),
                 node: $ctx.walk.node,
-                type_id: $ctx.walk.completed ?? 0,
+                type_id: $ctx.walk.completed.orZero,
                 object: false
             }}
         />
@@ -39,7 +39,7 @@
 
     <Call fn="diagnostic" in={$ctx.walk.route} />
 
-    <If on={$ctx.diagnostic != null}>
+    <If on={$ctx.diagnostic.isNotNull}>
         <Return
             value={{
                 kind: Resolve.StepKind.Reject,

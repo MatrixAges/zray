@@ -6,7 +6,7 @@ import type { Output, State } from "./model"
 export type Input = State
 
 export default function (in: Input): Output {
-    if (in.failure != null) {
+    if (in.failure.isNotNull) {
         return {
             source: in.input.source,
             origins: [],
@@ -20,7 +20,7 @@ export default function (in: Input): Output {
         memory.borrowU8Range(source, in.original_end, source.length - in.original_end)
 
     return {
-        source: bytes.join([], in.segments.push(tail)[0]),
+        source: bytes.join([], in.segments.push(tail).value),
         origins: in.origins
     }
 }

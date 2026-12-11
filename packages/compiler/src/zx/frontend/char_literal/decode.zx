@@ -28,7 +28,7 @@ export default function (in: Input): Output {
 
     const inner = bytes.slice(in.source, 1, in.source.length - 1)
 
-    if (inner.length == 0) {
+    if (inner.isEmpty) {
         return {
             value: 0,
             message: "empty character literal"
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
     }
 
     if (inner[0] == ascii_backslash) {
-        if (inner.length == 1) {
+        if (inner.isSingle) {
             return {
                 value: 0,
                 message: "unsupported character escape"

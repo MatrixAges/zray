@@ -3,26 +3,38 @@ import { FrameKind } from "../model"
 
 import type { Frame } from "../model"
 
-export type Input = [Frame[], u32, u64, u64, bool]
+export type Input = [
+    Frame[],
+    u32,
+    u64,
+    u64,
+    bool
+]
 
 export type Output = Frame[]
 
 export default function (in: Input): Output {
-    const [stack, bool_id, left, right, is_and] = in
+    const [
+        stack,
+        bool_id,
+        left,
+        right,
+        is_and
+    ] = in
 
     return stack.push({
         ...emptyFrame(FrameKind.ReturnVal),
         value: bool_id
-    })[0].push({
+    }).value.push({
         ...emptyFrame(FrameKind.Guarded),
         node: left,
         first: right,
         expected: bool_id,
         flag: is_and
-    })[0].push({
+    }).value.push({
         ...emptyFrame(FrameKind.Eval),
         node: left,
         expected: bool_id,
         flag: true
-    })[0]
+    }).value
 }

@@ -73,9 +73,9 @@ export default function (in: Input): Output {
                     ]),
                     path: layout.paths[row],
                     method: rows.methods[row],
-                    service: services[row] ?? "",
+                    service: services[row].orEmpty,
                     service_index: conflicts.route_services[state.routes.length]
-                })[0]
+                }).value
             }
 
             state.row += 1

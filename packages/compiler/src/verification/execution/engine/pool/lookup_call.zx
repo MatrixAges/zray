@@ -23,7 +23,7 @@ export default function (in: Input): Output {
         i: 0,
         found: empty
     }, {
-        while: s => s.found == null && s.i < cache.length,
+        while: s => s.found.isNull && s.i < cache.length,
         next: s => {
             const entry = cache[s.i]
 
@@ -38,11 +38,11 @@ export default function (in: Input): Output {
                     stack: init,
                     ok: true
                 }, {
-                    while: q => q.ok && q.stack.length > 0,
+                    while: q => q.ok && q.stack.isNotEmpty,
                     next: q => {
                         const p = q.stack[q.stack.length - 1]
 
-                        q.stack = q.stack.pop()[0]
+                        q.stack = q.stack.pop().value
 
                         if (p.a != p.b) {
                             const na = pool.nodes[p.a]
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
                                 na.scalar != nb.scalar || na.count != nb.count
                             ) {
                                 q.ok = false
-                            } else if (na.count > 0) {
+                            } else if (na.count.isPositive) {
                                 const cnt: u64 = na.count
                                 const af: u64 = na.first
                                 const bf: u64 = nb.first
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
                                         r.arr = r.arr.push({
                                             a: pool.children[af + r.j],
                                             b: pool.children[bf + r.j]
-                                        })[0]
+                                        }).value
                                         r.j += 1
                                     },
                                     return: r => r.arr

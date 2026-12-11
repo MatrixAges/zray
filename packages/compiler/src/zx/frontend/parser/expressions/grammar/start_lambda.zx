@@ -31,7 +31,7 @@ export default function (in: Input): Output {
     }
 
     if (parenthesized) {
-        const frames = in.state.frames.push(continuation)[0]
+        const frames = in.state.frames.push(continuation).value
 
         return consume({
             state: {
@@ -54,13 +54,13 @@ export default function (in: Input): Output {
         }
     }
 
-    const parameters = in.state.tree.parameters.push(parameter)[0]
-    const scratch = in.state.control.scratch.push(row)[0]
+    const parameters = in.state.tree.parameters.push(parameter).value
+    const scratch = in.state.control.scratch.push(row).value
 
     const frames = in.state.frames.push({
         ...continuation,
         count: 1
-    })[0]
+    }).value
 
     const tree = {
         nodes: in.state.tree.nodes,

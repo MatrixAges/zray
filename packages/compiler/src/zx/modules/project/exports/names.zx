@@ -20,7 +20,7 @@ export default function (in: Input): Output {
         seen: empty_seen,
         cursor: 0
     }, {
-        while: state => state.invalid_name == null && state.cursor < keys.count,
+        while: state => state.invalid_name.isNull && state.cursor < keys.count,
         next: state => {
             const row = state.cursor
             const key = readKey({
@@ -28,16 +28,16 @@ export default function (in: Input): Output {
                 row
             })
 
-            if (roots && key.length == 0) {
+            if (roots && key.isEmpty) {
                 state.invalid_name = row
                 state.duplicate = key
             } else if (state.seen.has(key)) {
                 state.invalid_name = row
                 state.duplicate = key
             } else {
-                state.seen = state.seen.add(key)[0]
+                state.seen = state.seen.add(key).value
 
-                if (row >= keys.third_start && key.length == 0) {
+                if (row >= keys.third_start && key.isEmpty) {
                     state.default_member = row - keys.third_start
                 }
             }

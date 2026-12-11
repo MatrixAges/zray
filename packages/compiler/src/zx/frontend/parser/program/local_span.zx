@@ -12,7 +12,7 @@ export default function (in: Input): Output {
         index: 0,
         found
     }, {
-        while: state => state.index < prefix.imports.length && state.found == null,
+        while: state => state.index < prefix.imports.length && state.found.isNull,
         next: state => {
             const item = prefix.imports[state.index]
 
@@ -25,15 +25,15 @@ export default function (in: Input): Output {
         return: state => state.found
     })
 
-    if (first_import != null) {
+    if (first_import.isNotNull) {
         return first_import
     }
 
-    if (prefix.declarations.length != 0) {
+    if (prefix.declarations.isNotEmpty) {
         return prefix.declarations[0].span
     }
 
-    if (prefix.constants.length != 0) {
+    if (prefix.constants.isNotEmpty) {
         return prefix.constants[0].span
     }
 
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (prefix.private_functions.length != 0) {
+    if (prefix.private_functions.isNotEmpty) {
         return prefix.private_functions[0].span
     }
 

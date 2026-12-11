@@ -12,7 +12,7 @@ export type Output = Entry
 export default function (in: Input): Output {
     const [input, binding, rendering] = in
 
-    const bound: Bound? = binding == null ? null : binding.bound
+    const bound: Bound? = binding.isNull ? null : binding.bound
 
     return {
         ...input.pick(
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
             rendering.application_imports.length - 1
         ),
         bound: match {
-            bound == null => null,
+            bound.isNull => null,
             _ => {
                 ...bound.omit("indices", "writable"),
                 slots: {

@@ -18,10 +18,10 @@ export default function (in: Input): Output {
         next: state => {
             const found = get({
                 index,
-                key: bytes.fromText(paths[state.row])
+                key: paths[state.row].bytes
             })
 
-            if (found == null) {
+            if (found.isNull) {
                 state.status = Status.MissingInitializer
             } else if (found != types[state.row]) {
                 state.status = Status.InvalidInitializer

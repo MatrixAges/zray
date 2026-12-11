@@ -6,7 +6,8 @@ export type Input = Request
 export type Output = Cursor
 
 export default function (in: Input): Output {
-    const values: Value?[] = in.expressions.kinds.map(kind => null)[0]
+    const empty_value: Value? = null
+    const values: Value?[] = in.expressions.kinds.map(kind => empty_value).value
 
     return {
         frames: [{

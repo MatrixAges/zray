@@ -63,7 +63,7 @@
             ]}
         />
 
-        <If on={$in.hint != null}>
+        <If on={$in.hint.isNotNull}>
             <Call
                 module="../graph/expect"
                 in={{
@@ -92,7 +92,7 @@
                 }}
             />
 
-            <If on={$ctx.expect.reject != null}>
+            <If on={$ctx.expect.reject.isNotNull}>
                 <Return
                     value={{
                         ...$in.loop.omit(
@@ -176,7 +176,7 @@
                 }}
             />
 
-            <If on={$ctx.known.reject != null}>
+            <If on={$ctx.known.reject.isNotNull}>
                 <Return
                     value={{
                         ...$in.loop.omit(
@@ -263,7 +263,7 @@
             ]}
         />
 
-        <If on={$ctx.prep_binary_val.restrict_mask != null}>
+        <If on={$ctx.prep_binary_val.restrict_mask.isNotNull}>
             <Call
                 module="../graph/restrict"
                 in={{
@@ -277,7 +277,7 @@
                 }}
             />
 
-            <If on={$ctx.restrict.reject != null}>
+            <If on={$ctx.restrict.reject.isNotNull}>
                 <Return
                     value={{
                         ...$in.loop.omit(
@@ -368,7 +368,7 @@
             }}
         />
 
-        <If on={$ctx.known.reject != null}>
+        <If on={$ctx.known.reject.isNotNull}>
             <Return
                 value={{
                     ...$in.loop.omit(
@@ -419,7 +419,7 @@
         <Return value={$ctx.finish_direct} />
     </If>
 
-    <If on={$in.tree.nodes[$in.node_idx].first != 0}>
+    <If on={$in.tree.nodes[$in.node_idx].first.isNotZero}>
         <Call
             fn="comp/match_head_frames"
             in={[
@@ -473,7 +473,7 @@
         }}
     />
 
-    <If on={$ctx.known.reject != null}>
+    <If on={$ctx.known.reject.isNotNull}>
         <Return
             value={{
                 ...$in.loop.omit(

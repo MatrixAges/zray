@@ -54,11 +54,11 @@ export default function (in: Input): Output {
         acc: t.id,
         stack: init_stack
     }, {
-        while: s => s.st.valid && s.stack.length > 0,
+        while: s => s.st.valid && s.stack.isNotEmpty,
         next: s => {
             const pair = s.stack[s.stack.length - 1]
 
-            s.stack = s.stack.pop()[0]
+            s.stack = s.stack.pop().value
             const lv = s.st.values[pair.left_id]
             const rv = s.st.values[pair.right_id]
 
@@ -112,7 +112,7 @@ export default function (in: Input): Output {
                             p.arr = p.arr.push({
                                 left_id: s.st.children[lf + p.i],
                                 right_id: s.st.children[rf + p.i]
-                            })[0]
+                            }).value
                             p.i += 1
                         },
                         return: p => p.arr

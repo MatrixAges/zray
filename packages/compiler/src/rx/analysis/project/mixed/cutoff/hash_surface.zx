@@ -55,25 +55,23 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < side.exports.count,
         next: state => {
-            const raw = bytes.fromText(
-                readRowName({
-                    rows: side.exports,
-                    index: state.row
-                })
-            )
+            const raw = readRowName({
+                rows: side.exports,
+                index: state.row
+            }).bytes
             const tid = readRowId({
                 rows: side.exports,
                 index: state.row
             })
-            state.parts = state.parts.push(bytes.encodeU64Le(raw.length))[0]
-            state.parts = state.parts.push(raw)[0]
+            state.parts = state.parts.push(bytes.encodeU64Le(raw.length)).value
+            state.parts = state.parts.push(raw).value
             state.parts = state.parts.push(
                 hashType({
                     types,
                     tid,
                     depth: 0
                 })
-            )[0]
+            ).value
             state.row += 1
         },
         return: state => state.parts
@@ -81,18 +79,16 @@ export default function (in: Input): Output {
 
     const with_constants = loop({
         row: 0,
-        parts: with_exports.push(bytes.encodeU64Le(side.constants.count))[0]
+        parts: with_exports.push(bytes.encodeU64Le(side.constants.count)).value
     }, {
         while: state => state.row < side.constants.count,
         next: state => {
             const row = state.row
-            const raw = bytes.fromText(
-                memory.readTextColumn(
-                    side.constants.names,
-                    row,
-                    false
-                ) ?? ""
-            )
+            const raw = memory.readTextColumn(
+                side.constants.names,
+                row,
+                false
+            ).orEmpty.bytes
             const tid = readU32({
                 ...side.constants.types,
                 row
@@ -100,25 +96,23 @@ export default function (in: Input): Output {
             const kind = memory.readScalarKind(side.constants.values, row)
             const payload = memory.borrowScalarPayload(side.constants.values, row)
 
-            state.parts = state.parts.push(bytes.encodeU64Le(raw.length))[0]
-            state.parts = state.parts.push(raw)[0]
+            state.parts = state.parts.push(bytes.encodeU64Le(raw.length)).value
+            state.parts = state.parts.push(raw).value
             state.parts = state.parts.push(
                 hashType({
                     types,
                     tid,
                     depth: 0
                 })
-            )[0]
-            state.parts = state.parts.push([kind])[0]
+            ).value
+            state.parts = state.parts.push([kind]).value
 
             if (kind == scalar_string) {
-                const sraw = bytes.fromText(
-                    readBorrowedRowText(payload, 0, false) ?? ""
-                )
-                state.parts = state.parts.push(bytes.encodeU64Le(sraw.length))[0]
-                state.parts = state.parts.push(sraw)[0]
+                const sraw = readBorrowedRowText(payload, 0, false).orEmpty.bytes
+                state.parts = state.parts.push(bytes.encodeU64Le(sraw.length)).value
+                state.parts = state.parts.push(sraw).value
             } else if (kind == scalar_boolean) {
-                state.parts = state.parts.push([payload[0]])[0]
+                state.parts = state.parts.push([payload[0]]).value
             } else {
                 state.parts = state.parts.push(
                     bytes.encodeU64Le(
@@ -127,7 +121,7 @@ export default function (in: Input): Output {
                             kind
                         })
                     )
-                )[0]
+                ).value
             }
 
             state.row += 1
@@ -137,18 +131,16 @@ export default function (in: Input): Output {
 
     const with_inits = loop({
         row: 0,
-        parts: with_constants.push(bytes.encodeU64Le(side.initializers.count))[0]
+        parts: with_constants.push(bytes.encodeU64Le(side.initializers.count)).value
     }, {
         while: state => state.row < side.initializers.count,
         next: state => {
             const base = state.row * initializers.stride
-            const id_raw = bytes.fromText(
-                readBorrowedRowText(
-                    side.initializers.data,
-                    base + initializers.identity_offset,
-                    false
-                ) ?? ""
-            )
+            const id_raw = readBorrowedRowText(
+                side.initializers.data,
+                base + initializers.identity_offset,
+                false
+            ).orEmpty.bytes
             const version = bytes.readU32(
                 side.initializers.data,
                 base + initializers.schema_version,
@@ -160,18 +152,18 @@ export default function (in: Input): Output {
                 initializers.little_endian
             )
 
-            state.parts = state.parts.push(bytes.encodeU64Le(id_raw.length))[0]
-            state.parts = state.parts.push(id_raw)[0]
+            state.parts = state.parts.push(bytes.encodeU64Le(id_raw.length)).value
+            state.parts = state.parts.push(id_raw).value
             state.parts = state.parts.push(
                 bytes.encodeU64Le(version)
-            )[0]
+            ).value
             state.parts = state.parts.push(
                 hashFn({
                     types,
                     functions,
                     fid
                 })
-            )[0]
+            ).value
             state.row += 1
         },
         return: state => state.parts
@@ -182,15 +174,15 @@ export default function (in: Input): Output {
             members: side.members,
             types
         })
-    )[0]
+    ).value
 
     const fn_id = side.port.function
 
-    if (fn_id == null) {
-        return with_members.push([0])[0]
+    if (fn_id.isNull) {
+        return with_members.push([0]).value
     }
 
-    const with_tag = with_members.push([1])[0]
+    const with_tag = with_members.push([1]).value
 
     return with_tag.push(
         hashFn({
@@ -198,5 +190,5 @@ export default function (in: Input): Output {
             functions,
             fid: fn_id
         })
-    )[0]
+    ).value
 }

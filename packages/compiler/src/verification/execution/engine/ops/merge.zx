@@ -65,9 +65,9 @@ export default function (in: Input): Output {
     }
 
     const orow: u64 = output_type
-    const is_void = types.kinds[orow] == 0 && types.first[orow] == 0
+    const is_void = types.kinds[orow].isZero && types.first[orow].isZero
 
-    if (returns.length == 0) {
+    if (returns.isEmpty) {
         if (is_void) {
             const unit = pushUnit(safe_all.state.pool)
 
@@ -119,7 +119,7 @@ export default function (in: Input): Output {
         pool: safe_all.state.pool,
         acc: returns[last].value
     }, {
-        while: s => s.idx > 0,
+        while: s => s.idx.isPositive,
         next: s => {
             s.idx -= 1
             const item = returns[s.idx]

@@ -37,22 +37,22 @@ export default function (in: Input): Output {
                 }
 
                 state.parts = state.parts
-                    .push(text(symbols.names[state.index]))[0]
+                    .push(text(symbols.names[state.index])).value
                     .push(
                         typeKey({
                             prefix,
                             id: symbols.types[state.index]
                         })
-                    )[0]
+                    ).value
                     .push(
                         bytes.encodeU64Le(
                             ownership
                         )
-                    )[0]
+                    ).value
                 state.index += 1
             }
         }
     )
 
-    return bytes.join(bytes.fromText(""), parts)
+    return bytes.join("".bytes, parts)
 }

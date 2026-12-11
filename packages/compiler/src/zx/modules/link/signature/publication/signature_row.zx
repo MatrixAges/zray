@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     const raw = signature.external
 
     const external: FunctionNativeRow? = match {
-        native_module != null && raw != null => {
+        native_module.isNotNull && raw.isNotNull => {
             inputs: raw.parameters,
             modules: native_module,
             members: raw.members,

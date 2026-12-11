@@ -35,14 +35,14 @@ export default function (in: Input): Output {
 
     const initial = decodeOptional(expressions.extra[lhs + 3])
 
-    if (initial != null && initial >= context.index) {
+    if (initial.isNotNull && initial >= context.index) {
         return false
     }
 
     const not_reduce = operation != TransformKind.Reduce
 
     const condition = match {
-        initial == null => false,
+        initial.isNull => false,
         !not_reduce => false,
         _ => kind(
             table
@@ -58,14 +58,14 @@ export default function (in: Input): Output {
         return sorting(in)
     }
 
-    if (operation == TransformKind.Reduce && initial == null) {
+    if (operation == TransformKind.Reduce && initial.isNull) {
         return false
     }
 
     if (
         kind(table.kinds[source_type]) != Kind.List ||
             count != (
-                initial != null ? 2 : 1
+                initial.isNotNull ? 2 : 1
             )
     ) {
         return false
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
         operation,
         context_type:
             match {
-                initial != null => expressions.types[initial],
+                initial.isNotNull => expressions.types[initial],
                 _ => 0
             },
         element: table.first[source_type],
@@ -122,7 +122,7 @@ export default function (in: Input): Output {
             id: body,
             type_id: 1
         }),
-        TransformKind.Reduce => initial != null && typed({
+        TransformKind.Reduce => initial.isNotNull && typed({
             expressions,
             index: context.index,
             id: initial,

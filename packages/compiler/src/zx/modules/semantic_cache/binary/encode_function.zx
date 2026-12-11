@@ -40,40 +40,40 @@ export default function (in: Input): Output {
     const header = [
         bytes.encodeU32Le(f.ports.input),
         bytes.encodeU32Le(f.ports.output),
-        [f.ports.native_module == null ? zero : one]
+        [f.ports.native_module.isNull ? zero : one]
     ]
 
     const header2 = match {
-        f.ports.native_module == null => header,
-        _ => header.push(bytes.encodeU32Le(f.ports.native_module))[0]
+        f.ports.native_module.isNull => header,
+        _ => header.push(bytes.encodeU32Le(f.ports.native_module)).value
     }
 
     const header3 = header2
-        .push([own_tag])[0]
-        .push([mode_tag])[0]
+        .push([own_tag]).value
+        .push([mode_tag]).value
         .push(
             [
                 f.allocator_argument ? one : zero
             ]
-        )[0]
-        .push([f.io_argument ? one : zero])[0]
-        .push([f.process_argument ? one : zero])[0]
-        .push([f.expand_tuple ? one : zero])[0]
-        .push([f.fallible ? one : zero])[0]
-        .push([f.concurrent ? one : zero])[0]
-        .push([f.root == null ? zero : one])[0]
+        ).value
+        .push([f.io_argument ? one : zero]).value
+        .push([f.process_argument ? one : zero]).value
+        .push([f.expand_tuple ? one : zero]).value
+        .push([f.fallible ? one : zero]).value
+        .push([f.concurrent ? one : zero]).value
+        .push([f.root.isNull ? zero : one]).value
 
     const header4 = match {
-        f.root == null => header3,
-        _ => header3.push(bytes.encodeU32Le(f.root))[0]
+        f.root.isNull => header3,
+        _ => header3.push(bytes.encodeU32Le(f.root)).value
     }
 
     const header5 = header4
-        .push([f.external == null ? zero : one])[0]
-        .push([f.control == null ? zero : one])[0]
-        .push([f.store_table == null ? zero : one])[0]
+        .push([f.external.isNull ? zero : one]).value
+        .push([f.control.isNull ? zero : one]).value
+        .push([f.store_table.isNull ? zero : one]).value
 
-    const strings0 = in.into.strings.push(f.file)[0]
+    const strings0 = in.into.strings.push(f.file).value
 
     const meta0 = loop({
         index: 0,
@@ -81,7 +81,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < header5.length,
         next: state => {
-            state.items = state.items.push(header5[state.index])[0]
+            state.items = state.items.push(header5[state.index]).value
             state.index += 1
         },
         return: state => state.items
@@ -90,7 +90,7 @@ export default function (in: Input): Output {
     const c0: Chunk = {
         meta: meta0,
         strings: strings0,
-        cols: in.into.cols.push(bytes.encodeU32sLe(f.stores))[0]
+        cols: in.into.cols.push(bytes.encodeU32sLe(f.stores)).value
     }
 
     const c1 = encodeSymbols({
@@ -109,7 +109,7 @@ export default function (in: Input): Output {
     })
 
     const c4 = match {
-        f.control == null => c3,
+        f.control.isNull => c3,
         _ => encodeControl({
             into: c3,
             control: f.control
@@ -117,7 +117,7 @@ export default function (in: Input): Output {
     }
 
     const c5 = match {
-        f.store_table == null => c4,
+        f.store_table.isNull => c4,
         _ => encodeStores({
             into: c4,
             stores: f.store_table
@@ -126,7 +126,7 @@ export default function (in: Input): Output {
 
     const ext = f.external
 
-    if (ext == null) {
+    if (ext.isNull) {
         return c5
     }
 
@@ -135,22 +135,22 @@ export default function (in: Input): Output {
         values: ext.members
     })
 
-    const has_errors: u8 = ext.errors == null ? zero : one
-    const has_export_name: u8 = ext.export_name == null ? zero : one
-    const has_params: u8 = ext.parameters == null ? zero : one
+    const has_errors: u8 = ext.errors.isNull ? zero : one
+    const has_export_name: u8 = ext.export_name.isNull ? zero : one
+    const has_params: u8 = ext.parameters.isNull ? zero : one
 
     const c7_meta = c6.meta
-        .push([has_errors])[0]
-        .push([has_export_name])[0]
+        .push([has_errors]).value
+        .push([has_export_name]).value
         .push(
             [
                 has_params
             ]
-        )[0]
+        ).value
 
     const c7_strings = match {
-        ext.export_name == null => c6.strings,
-        _ => c6.strings.push(ext.export_name)[0]
+        ext.export_name.isNull => c6.strings,
+        _ => c6.strings.push(ext.export_name).value
     }
 
     const c7: Chunk = {
@@ -160,7 +160,7 @@ export default function (in: Input): Output {
     }
 
     const c8 = match {
-        ext.errors == null => c7,
+        ext.errors.isNull => c7,
         _ => writeStrings({
             into: c7,
             values: ext.errors
@@ -168,7 +168,7 @@ export default function (in: Input): Output {
     }
 
     return match {
-        ext.parameters == null => c8,
+        ext.parameters.isNull => c8,
         _ => writeOptStrings({
             into: c8,
             values: ext.parameters

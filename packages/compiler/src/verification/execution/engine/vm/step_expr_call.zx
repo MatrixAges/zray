@@ -28,14 +28,14 @@ export default function (in: Input): Output {
     if (f.stage == 2) {
         return {
             ...vm,
-            stack: vm.stack.pop()[0],
+            stack: vm.stack.pop().value,
             evals: vm.evals.push({
                 value: arg_val,
                 safe: conjoin({
                     left: f.safe_a,
                     right: arg_safe
                 })
-            })[0]
+            }).value
         }
     }
 
@@ -46,17 +46,17 @@ export default function (in: Input): Output {
         arg: arg_val
     })
 
-    if (cached != null) {
+    if (cached.isNotNull) {
         return {
             ...vm,
-            stack: vm.stack.pop()[0],
+            stack: vm.stack.pop().value,
             evals: vm.evals.push({
                 value: cached.value,
                 safe: conjoin({
                     left: arg_safe,
                     right: cached.safe
                 })
-            })[0]
+            }).value
         }
     }
 
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
 
     const empty_u32: u32[] = []
 
-    if (callee.contracts.kinds.length != 0) {
+    if (callee.contracts.kinds.isNotEmpty) {
         const base = exprFrame({
             active: callee,
             env: empty_u32,
@@ -91,24 +91,24 @@ export default function (in: Input): Output {
 
         return {
             ...vm,
-            stack: vm.stack.with(top, caller_waiting).push(mod_frame)[0]
+            stack: vm.stack.with(top, caller_waiting).push(mod_frame).value
         }
     }
 
     const rb = callee.root_block
 
     const b_first: u64 = match {
-        rb != null => callee.control.block_first[rb],
+        rb.isNotNull => callee.control.block_first[rb],
         _ => 0
     }
 
     const b_count: u64 = match {
-        rb != null => callee.control.block_count[rb],
+        rb.isNotNull => callee.control.block_count[rb],
         _ => 0
     }
 
     const c_env = match {
-        b_count != 0 => makeEnv({
+        b_count.isNotZero => makeEnv({
             count: callee.symbol_count,
             arg: arg_val
         }),
@@ -148,6 +148,8 @@ export default function (in: Input): Output {
     return {
         ...vm,
         stack:
-            vm.stack.with(top, caller_waiting).push(inline_frame)[0].push(blk)[0]
+            vm.stack.with(top, caller_waiting).push(inline_frame).value.push(
+                blk
+            ).value
     }
 }

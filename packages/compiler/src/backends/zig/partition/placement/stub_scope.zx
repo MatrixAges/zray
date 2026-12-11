@@ -34,7 +34,7 @@ export default function (in: Input): Output {
             state.files = state.files.push({
                 path,
                 source: ""
-            })[0]
+            }).value
             state.jobs = state.jobs.push({
                 destination,
                 stub: {
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
                     variants: demand.variants[index],
                     comptime_entry
                 }
-            })[0]
+            }).value
             state.index += 1
         },
         return: state => state.pick("files", "jobs")

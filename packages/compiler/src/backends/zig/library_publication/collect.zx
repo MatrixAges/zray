@@ -25,17 +25,17 @@ export default function (in: Input): Output {
             const module = current.module
             const entry = memory.readColumnOptionalU32(source.defaults, module)
 
-            if (entry != null) {
-                current.roots = current.roots.push(entry)[0]
+            if (entry.isNotNull) {
+                current.roots = current.roots.push(entry).value
             }
 
             const count = memory.listLength(source.member_ids, module)
             const constant_only = match {
                 !type_only => false,
-                entry != null => false,
-                count != 0 => false,
-                memory.listLength(constants, module) == 0 => false,
-                _ => memory.listLength(types, module) == 0
+                entry.isNotNull => false,
+                count.isNotZero => false,
+                memory.listLength(constants, module).isZero => false,
+                _ => memory.listLength(types, module).isZero
             }
 
             const selected = loop({
@@ -52,19 +52,19 @@ export default function (in: Input): Output {
                         member.row
                     )
 
-                    if (id != null) {
+                    if (id.isNotNull) {
                         const name = memory.readListText(
                             source.member_names,
                             module,
                             member.row
                         )
 
-                        member.roots = member.roots.push(id)[0]
-                        member.member_ids = member.member_ids.push(id)[0]
+                        member.roots = member.roots.push(id).value
+                        member.member_ids = member.member_ids.push(id).value
                         member.members = member.members.push({
                             name,
                             function: id
-                        })[0]
+                        }).value
                     }
 
                     member.row += 1
@@ -75,8 +75,8 @@ export default function (in: Input): Output {
             current.roots = selected.roots
             current.member_ids = selected.member_ids
             current.members = selected.members
-            current.ends = current.ends.push(current.member_ids.length)[0]
-            current.constant_only = current.constant_only.push(constant_only)[0]
+            current.ends = current.ends.push(current.member_ids.length).value
+            current.constant_only = current.constant_only.push(constant_only).value
             current.module += 1
         },
         return: current => current.pick(

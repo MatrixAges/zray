@@ -21,7 +21,7 @@
         }}
     />
 
-    <If on={$ctx.prepare != null}>
+    <If on={$ctx.prepare.isNotNull}>
         <Call
             module="batch"
             in={{
@@ -32,7 +32,7 @@
             }}
         />
 
-        <If on={$ctx.batch != null}>
+        <If on={$ctx.batch.isNotNull}>
             <Call
                 module="finish"
                 in={{
@@ -49,7 +49,7 @@
                 }}
             />
 
-            <If on={$ctx.finish != null}>
+            <If on={$ctx.finish.isNotNull}>
                 <Call
                     fn="combine"
                     in={[

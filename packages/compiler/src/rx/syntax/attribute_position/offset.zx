@@ -24,7 +24,7 @@ export default function (in: Input): Output {
 
     const relative: u64? = match {
         offset > in.decoded.length => null,
-        offset == 0 || in.expression => offset,
+        offset.isZero || in.expression => offset,
         _ => rawOffset(in.pick(
             "raw",
             "decoded",
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
         ))
     }
 
-    if (relative == null) {
+    if (relative.isNull) {
         return {
             offset: null,
             line,
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
     }
 
     const location = match {
-        in.locate && relative != 0 => coordinates({
+        in.locate && relative.isNotZero => coordinates({
             raw: in.raw,
             count: relative,
             line,

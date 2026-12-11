@@ -17,7 +17,7 @@ export type Output = Position
 
 export default function (in: Input): Output {
     const source = in.source
-    const separator = bytes.fromText(directory_separator)
+    const separator = directory_separator.bytes
     const spelling = in.spelling
 
     return loop({
@@ -28,25 +28,25 @@ export default function (in: Input): Output {
         parts: in.initial.parts,
         text_parts: in.initial.text_parts
     }, {
-        while: state => state.offset != 0,
+        while: state => state.offset.isNotZero,
         next: state => {
             const end = state.offset
             const start = loop({
                 offset: end
             }, {
                 while: segment =>
-                    segment.offset != 0 && source[segment.offset - 1] != ascii_slash,
+                    segment.offset.isNotZero && source[segment.offset - 1] != ascii_slash,
                 next: segment => {
                     segment.offset -= 1
                 },
                 return: segment => segment.offset
             })
 
-            state.offset = start == 0 ? 0 : start - 1
+            state.offset = start.isZero ? 0 : start - 1
 
             const width = end - start
 
-            if (width != 0) {
+            if (width.isNotZero) {
                 const dot = source[start] == ascii_dot
                 const current = dot && width == 1
                 const parent = dot && width == 2 && source[start + 1] == ascii_dot
@@ -54,18 +54,20 @@ export default function (in: Input): Output {
                 if (parent) {
                     state.parents += 1
                 } else if (!current) {
-                    if (state.parents != 0) {
+                    if (state.parents.isNotZero) {
                         state.parents -= 1
                     } else {
-                        if (state.length != 0 && !state.attached) {
+                        if (state.length.isPositive && !state.attached) {
                             state.length += 1
 
                             if (in.collect) {
-                                if (spelling == null) {
-                                    state.parts = state.parts.push(separator)[0]
+                                if (spelling.isNull) {
+                                    state.parts = state.parts.push(separator).value
                                 } else {
                                     state.text_parts =
-                                        state.text_parts.push(directory_separator)[0]
+                                        state.text_parts.push(
+                                            directory_separator
+                                        ).value
                                 }
                             }
                         }
@@ -74,14 +76,14 @@ export default function (in: Input): Output {
                         state.attached = false
 
                         if (in.collect) {
-                            if (spelling == null) {
+                            if (spelling.isNull) {
                                 state.parts = state.parts.push(
                                     bytes.readU8s(
                                         source,
                                         start,
                                         end
                                     )
-                                )[0]
+                                ).value
                             } else {
                                 state.text_parts = state.text_parts.push(
                                     encoding.sliceBytes(
@@ -89,7 +91,7 @@ export default function (in: Input): Output {
                                         start,
                                         end
                                     )
-                                )[0]
+                                ).value
                             }
                         }
                     }

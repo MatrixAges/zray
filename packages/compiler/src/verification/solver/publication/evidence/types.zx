@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import encoding from "std:encoding"
 
 import text from "./text"
@@ -13,58 +12,58 @@ export default function (in: Input): Output {
     const kinds = text({
         text: encoding.decodeUtf8(in.kinds),
         indent: "    ",
-        parts: [bytes.fromText("{\n    \"kinds\": ")]
+        parts: ["{\n    \"kinds\": ".bytes]
     })
 
-    const first = kinds.push(bytes.fromText(",\n    \"first\": "))[0]
+    const first = kinds.push(",\n    \"first\": ".bytes).value
         .concat(
             words(
                 in.first
             )
-        )[0]
+        ).value
 
-    const second = first.push(bytes.fromText(",\n    \"second\": "))[0]
+    const second = first.push(",\n    \"second\": ".bytes).value
         .concat(
             words(
                 in.second
             )
-        )[0]
+        ).value
 
-    const labels = second.push(bytes.fromText(",\n    \"labels\": "))[0]
+    const labels = second.push(",\n    \"labels\": ".bytes).value
         .concat(
             texts(
                 in.labels
             )
-        )[0]
+        ).value
 
-    const children = labels.push(bytes.fromText(",\n    \"children\": "))[0]
+    const children = labels.push(",\n    \"children\": ".bytes).value
         .concat(
             words(
                 in.children
             )
-        )[0]
+        ).value
 
-    const field_types = children.push(bytes.fromText(",\n    \"field_types\": "))[0]
+    const field_types = children.push(",\n    \"field_types\": ".bytes).value
         .concat(
             words(
                 in.field_types
             )
-        )[0]
+        ).value
 
     const field_names =
-        field_types.push(bytes.fromText(",\n    \"field_names\": "))[0]
+        field_types.push(",\n    \"field_names\": ".bytes).value
         .concat(
             texts(
                 in.field_names
             )
-        )[0]
+        ).value
 
-    const names = field_names.push(bytes.fromText(",\n    \"names\": "))[0]
+    const names = field_names.push(",\n    \"names\": ".bytes).value
         .concat(
             texts(
                 in.names
             )
-        )[0]
+        ).value
 
-    return names.push(bytes.fromText("\n  }"))[0]
+    return names.push("\n  }".bytes).value
 }

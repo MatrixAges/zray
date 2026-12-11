@@ -11,14 +11,14 @@ export type Input = {
 export type Output = u64?
 
 export default function (in: Input): Output {
-    if (in.index.capacity == 0) {
+    if (in.index.capacity.isZero) {
         return null
     }
 
     const found = probe({
         ...in.index,
-        key: bytes.fromText(in.path)
+        key: in.path.bytes
     })
 
-    return found.entry == 0 ? null : found.entry - 1
+    return found.entry.isZero ? null : found.entry - 1
 }

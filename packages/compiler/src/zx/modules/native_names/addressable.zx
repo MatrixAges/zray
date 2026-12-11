@@ -20,11 +20,11 @@ export default function (in: Input): Output {
         stack: [in.reference],
         valid: true
     }, {
-        while: current => current.valid && current.stack.length > 0,
+        while: current => current.valid && current.stack.isNotEmpty,
         next: current => {
             const ref = current.stack[current.stack.length - 1]
 
-            current.stack = current.stack.pop()[0]
+            current.stack = current.stack.pop().value
 
             const selected = node({
                 source: current.source,
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
                 selected.kind == NodeKind.List
 
             if (single) {
-                current.stack = current.stack.push(selected.child)[0]
+                current.stack = current.stack.push(selected.child).value
             } else if (selected.kind == NodeKind.Application) {
                 if (selected.count <= 1) {
                     const arg = match {
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
                         _ => selected.child
                     }
 
-                    current.stack = current.stack.push(arg)[0]
+                    current.stack = current.stack.push(arg).value
                 } else {
                     current.stack = loop({
                         stack: current.stack,
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
                                 reference: ref
                             })
 
-                            s.stack = s.stack.push(got.value)[0]
+                            s.stack = s.stack.push(got.value).value
                             s.pos = got.next
                             s.idx += 1
                         },

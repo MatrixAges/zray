@@ -23,7 +23,7 @@
         }}
     />
 
-    <If on={$ctx.next.ready != null}>
+    <If on={$ctx.next.ready.isNotNull}>
         <If on={$ctx.next.ready.lane == Watch.WatchLane.NonNull}>
             <Call fn="project_non_null" in={$in.request} />
 
@@ -57,7 +57,7 @@
                 <Return value={$ctx.normalize_non_null} />
             </If>
 
-            <If on={$ctx.next.update == null}>
+            <If on={$ctx.next.update.isNull}>
                 <Return
                     value={{
                         running: true,
@@ -103,7 +103,7 @@
                 }}
             />
 
-            <If on={$ctx.advance.diagnostic != null || !$ctx.advance.done}>
+            <If on={$ctx.advance.diagnostic.isNotNull || !$ctx.advance.done}>
                 <Call
                     fn="normalize_sequence"
                     in={[
@@ -123,7 +123,7 @@
                 <Return value={$ctx.normalize_sequence} />
             </If>
 
-            <If on={$ctx.next.update == null}>
+            <If on={$ctx.next.update.isNull}>
                 <Return
                     value={{
                         running: true,
@@ -189,7 +189,7 @@
                 <Return value={$ctx.normalize_length} />
             </If>
 
-            <If on={$ctx.next.update == null}>
+            <If on={$ctx.next.update.isNull}>
                 <Return
                     value={{
                         running: true,
@@ -254,7 +254,7 @@
             <Return value={$ctx.normalize_index} />
         </If>
 
-        <If on={$ctx.next.update == null}>
+        <If on={$ctx.next.update.isNull}>
             <Return
                 value={{
                     running: true,
@@ -289,7 +289,7 @@
     </If>
 
     <If on={$in.request.void_revision != $in.outcome.cursor.void_revision}>
-        <If on={$ctx.next.update == null}>
+        <If on={$ctx.next.update.isNull}>
             <Return
                 value={{
                     running: true,
@@ -333,7 +333,7 @@
         on={$in.request.has_objects &&
             $in.request.revision != $in.outcome.cursor.object_check_revision}
     >
-        <If on={$ctx.next.update == null}>
+        <If on={$ctx.next.update.isNull}>
             <Return
                 value={{
                     running: true,
@@ -375,7 +375,7 @@
         />
     </If>
 
-    <If on={$ctx.next.update == null}>
+    <If on={$ctx.next.update.isNull}>
         <Return
             value={{
                 running: true,

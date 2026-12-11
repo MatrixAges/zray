@@ -31,10 +31,10 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const same_values = in.frame.condition_captures.values.length == 0
-    const same_values_2 = in.frame.step_captures.values.length == 0
+    const same_values = in.frame.condition_captures.values.isEmpty
+    const same_values_2 = in.frame.step_captures.values.isEmpty
 
-    const valid_projection = in.projection == null || in.captures.values.length == 0
+    const valid_projection = in.projection.isNull || in.captures.values.isEmpty
 
     const unreferenced = (
         - same_values
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
         expressions: in.state.local.expressions,
         shared: step.shared,
         captures: match {
-            in.projection == null => ({
+            in.projection.isNull => ({
                 sources: [],
                 targets: [],
                 values: []
@@ -75,11 +75,11 @@ export default function (in: Input): Output {
         }
     })
 
-    if (selected.shared.values.length == 0) {
+    if (selected.shared.values.isEmpty) {
         return in.omit("captures", "span")
     }
 
-    const direct = selected.shared.values.length == 1
+    const direct = selected.shared.values.isSingle
 
     const environment = match {
         direct => {
@@ -110,7 +110,7 @@ export default function (in: Input): Output {
         value: environment.value
     })
 
-    const context: u32 = saved.frame.readonly == null ? 0 : saved.frame.readonly.reference
+    const context: u32 = saved.frame.readonly.isNull ? 0 : saved.frame.readonly.reference
 
     const predicate = bind({
         state: {
@@ -136,7 +136,7 @@ export default function (in: Input): Output {
     })
 
     const result = match {
-        in.projection == null => next,
+        in.projection.isNull => next,
         _ => bind({
             state: next.state,
             context,
@@ -156,7 +156,7 @@ export default function (in: Input): Output {
         },
         body: next.value,
         projection: match {
-            in.projection == null => null,
+            in.projection.isNull => null,
             _ => {
                 ...in.projection,
                 body: result.value

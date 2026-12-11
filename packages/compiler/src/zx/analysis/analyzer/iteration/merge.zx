@@ -60,16 +60,16 @@ export default function (in: Input): Output {
 
             if (index == current.shared.sources.length) {
                 current.shared = {
-                    sources: current.shared.sources.push(symbol)[0],
+                    sources: current.shared.sources.push(symbol).value,
                     targets:
                         current.shared.targets.push(
                             in.captures.targets[current.index]
-                        )[0],
-                    values: current.shared.values.push(value)[0]
+                        ).value,
+                    values: current.shared.values.push(value).value
                 }
             }
 
-            current.indices = current.indices.push(integers.narrow(index))[0]
+            current.indices = current.indices.push(integers.narrow(index)).value
             current.index += 1
         },
         return: current => current.pick("shared", "indices")

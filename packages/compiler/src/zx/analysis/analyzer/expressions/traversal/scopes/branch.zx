@@ -67,7 +67,7 @@ export default function (in: Input): Output {
             frames: {
                 ...work.frames,
                 branches: branches,
-                actions: work.frames.actions.push(Action.StateYes)[0]
+                actions: work.frames.actions.push(Action.StateYes).value
             }
         }
     }
@@ -106,10 +106,10 @@ export default function (in: Input): Output {
         const frames = {
             ...work.frames,
             branches: branches,
-            actions: work.frames.actions.push(Action.StateNo)[0]
+            actions: work.frames.actions.push(Action.StateNo).value
         }
 
-        if (statement.third == 0) {
+        if (statement.third.isZero) {
             const result = reference({
                 state,
                 symbol: frame.state_symbol,
@@ -179,7 +179,7 @@ export default function (in: Input): Output {
         phase: Phase.ScopeNext,
         frames: {
             ...work.frames,
-            branches: work.frames.branches.pop()[0]
+            branches: work.frames.branches.pop().value
         }
     }
 }

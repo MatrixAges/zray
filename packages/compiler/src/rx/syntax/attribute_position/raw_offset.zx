@@ -33,7 +33,7 @@ export default function (in: Input): Output {
                 const end = bytes.indexOfScalar(in.raw, state.raw, ascii_semicolon)
                 const width = leadingWidth(in.decoded[state.decoded])
 
-                if (end == null || width == 0) {
+                if (end.isNull || width.isZero) {
                     state.valid = false
                 } else if (!in.end_bias && in.offset - state.decoded < width) {
                     state.decoded = in.offset

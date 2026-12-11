@@ -10,12 +10,12 @@ export type Output = Input
 export default function (in: Input): Output {
     const { candidate, functions } = in
 
-    if (candidate == null) {
+    if (candidate.isNull) {
         return in
     }
 
     return {
         ...in,
-        functions: functions.push(candidate)[0]
+        functions: functions.push(candidate).value
     }
 }

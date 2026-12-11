@@ -12,13 +12,13 @@ export type Output = FormatOutput
 
 export default function (in: Input): Output {
     const decls = parseDecls(in.header)
-    const trimmed = strings.trim(in.reply)
-    const raw = bytes.fromText(trimmed)
+    const trimmed = in.reply.trimmed
+    const raw = trimmed.bytes
 
     const is_error = strings.startsWith(trimmed, "(error")
 
     const invalid_envelope = (
-        - decls.length == 0
+        - decls.isEmpty
         - or raw.length < 4
         - or raw[0] != 40
         - or raw[raw.length - 1] != 41
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
 
     const limit = raw.length - 1
     const empty_parts: string[] = []
-    const separators = bytes.fromText(" \r\n\t")
+    const separators = " \r\n\t".bytes
 
     const result = loop({
         pos: 1,
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
                         } else if (ch == 41) {
                             p.depth -= 1
 
-                            if (p.depth == 0) {
+                            if (p.depth.isZero) {
                                 p.found = p.cursor + 1
                                 p.done = true
                             }
@@ -76,39 +76,27 @@ export default function (in: Input): Output {
                     return: p => p.done ? p.found : 0
                 })
 
-                if (pair_end == 0) {
+                if (pair_end.isZero) {
                     s.failed = true
                 } else {
                     const pair =
-                        strings.trim(
-                            encoding.sliceBytes(
-                                trimmed,
-                                pos + 1,
-                                pair_end - 1
-                            )
-                        )
-                    const sp = bytes.indexOfAny(bytes.fromText(pair), 0, separators)
+                        encoding.sliceBytes(trimmed, pos + 1, pair_end - 1).trimmed
+                    const sp = bytes.indexOfAny(pair.bytes, 0, separators)
 
-                    if (sp == null) {
+                    if (sp.isNull) {
                         s.failed = true
                     } else {
                         const pair_name = encoding.sliceBytes(pair, 0, sp)
                         const val =
-                            strings.trimStart(
-                                encoding.sliceBytes(
-                                    pair,
-                                    sp,
-                                    pair.length
-                                )
-                            )
+                            encoding.sliceBytes(pair, sp, pair.length).trimmedStart
                         const decl = decls[s.count]
 
-                        if (pair_name != decl.name || val.length == 0) {
+                        if (pair_name != decl.name || val.isEmpty) {
                             s.failed = true
                         } else {
                             s.parts = s.parts.push(
                                 `  (define-fun ${decl.name} () ${decl.sort}\n    ${val}\n)\n`
-                            )[0]
+                            ).value
                             s.pos = pair_end
                             s.count += 1
                         }

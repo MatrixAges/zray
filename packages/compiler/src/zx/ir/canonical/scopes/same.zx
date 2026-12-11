@@ -24,20 +24,20 @@ export default function (in: Input): Output {
                 decodeU64({
                     lo: expressions.lhs[a],
                     hi: expressions.rhs[a]
-                }) == 0 && right == ExpressionKind.NegativeInteger &&
+                }).isZero && right == ExpressionKind.NegativeInteger &&
                 decodeU64({
                     lo: expressions.lhs[b],
                     hi: expressions.rhs[b]
-                }) == 0,
+                }).isZero,
             right == ExpressionKind.Integer =>
                 decodeU64({
                     lo: expressions.lhs[b],
                     hi: expressions.rhs[b]
-                }) == 0 && left == ExpressionKind.NegativeInteger &&
+                }).isZero && left == ExpressionKind.NegativeInteger &&
                 decodeU64({
                     lo: expressions.lhs[a],
                     hi: expressions.rhs[a]
-                }) == 0,
+                }).isZero,
             _ => false
         }
     }

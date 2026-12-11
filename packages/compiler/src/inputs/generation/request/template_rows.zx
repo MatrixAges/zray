@@ -15,10 +15,10 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < in.length,
         next: state => {
-            const source = bytes.fromText(in[state.row].source)
+            const source = in[state.row].source.bytes
 
-            if (bytes.indexOfText(source, 0, "templateFile") != null) {
-                state.rows = state.rows.push(state.row)[0]
+            if (bytes.indexOfText(source, 0, "templateFile").isNotNull) {
+                state.rows = state.rows.push(state.row).value
             }
 
             state.row += 1

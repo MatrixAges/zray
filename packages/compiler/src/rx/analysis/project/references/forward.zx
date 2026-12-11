@@ -18,7 +18,7 @@ export type Input = {
 export type Output = u64?
 
 export default function (in: Input): Output {
-    if (in.capacity == 0) {
+    if (in.capacity.isZero) {
         return null
     }
 
@@ -26,10 +26,10 @@ export default function (in: Input): Output {
         keys: in.keys,
         buckets: in.buckets,
         capacity: in.capacity,
-        key: bytes.fromText(in.path)
+        key: in.path.bytes
     })
 
-    if (found.entry == 0) {
+    if (found.entry.isZero) {
         return null
     }
 

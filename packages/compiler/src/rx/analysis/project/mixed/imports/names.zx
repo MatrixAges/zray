@@ -18,9 +18,9 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < item.first + item.count,
         next: state => {
-            state.locals = state.locals.push(declarations.names[state.row])[0]
+            state.locals = state.locals.push(declarations.names[state.row]).value
             state.originals =
-                state.originals.push(declarations.originals[state.row])[0]
+                state.originals.push(declarations.originals[state.row]).value
             state.row += 1
         },
         return: state => state.pick("locals", "originals")

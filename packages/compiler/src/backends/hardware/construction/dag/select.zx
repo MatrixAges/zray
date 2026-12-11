@@ -32,7 +32,7 @@ export default function (in: Input): Output {
 
     const cond_entry = builder.nodes[condition]
 
-    if (cond_entry.wide != null) {
+    if (cond_entry.wide.isNotNull) {
         return {
             builder,
             id: traits(cond_entry.wide).is_zero ? no : yes
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
     const f_entry = builder.nodes[f]
 
     if (t_entry.node.boolean) {
-        if (t_entry.wide != null && f_entry.wide != null) {
+        if (t_entry.wide.isNotNull && f_entry.wide.isNotNull) {
             if (!traits(t_entry.wide).is_zero && traits(f_entry.wide).is_zero) {
                 return {
                     builder,
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (t_entry.wide != null && !traits(t_entry.wide).is_zero) {
+        if (t_entry.wide.isNotNull && !traits(t_entry.wide).is_zero) {
             return binary({
                 builder,
                 op: Operator.logical_or,
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
             })
         }
 
-        if (f_entry.wide != null && traits(f_entry.wide).is_zero) {
+        if (f_entry.wide.isNotNull && traits(f_entry.wide).is_zero) {
             return binary({
                 builder,
                 op: Operator.logical_and,
@@ -93,7 +93,7 @@ export default function (in: Input): Output {
 
     const existing = builder.table.get(key)
 
-    if (existing != null) {
+    if (existing.isNotNull) {
         return {
             builder,
             id: existing
@@ -116,13 +116,13 @@ export default function (in: Input): Output {
         },
         origin,
         wide: null
-    })[0]
+    }).value
 
     return {
         builder: {
             ...builder,
             nodes,
-            table: builder.table.set(key, id)[0]
+            table: builder.table.set(key, id).value
         },
         id
     }

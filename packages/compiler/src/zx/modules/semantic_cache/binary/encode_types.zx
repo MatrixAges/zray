@@ -16,25 +16,25 @@ export default function (in: Input): Output {
     const { table } = in
 
     const cols = in.into.cols
-        .push(table.kinds)[0]
+        .push(table.kinds).value
         .push(bytes.encodeU32sLe(
             table.first
-        ))[0]
+        )).value
         .push(
             bytes.encodeU32sLe(
                 table.second
             )
-        )[0]
+        ).value
         .push(
             bytes.encodeU32sLe(
                 table.children
             )
-        )[0]
+        ).value
         .push(
             bytes.encodeU32sLe(
                 table.field_types
             )
-        )[0]
+        ).value
 
     const chunk1 = writeStrings({
         into: {

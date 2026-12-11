@@ -24,7 +24,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    if (!in.state.local.allow_store || in.state.local.lambda_depth != 0) {
+    if (!in.state.local.allow_store || in.state.local.lambda_depth.isNotZero) {
         return {
             state: {
                 ...in.state,
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
             node: in.node
         })
 
-        if (result.state.diagnostic.message != "") {
+        if (result.state.diagnostic.message.isNotEmpty) {
             return result
         }
 
