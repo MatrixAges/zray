@@ -40,7 +40,7 @@ pub fn runCheck(io: std.Io, backing: std.mem.Allocator, options: Options, stderr
     var all_ok = true;
 
     for (files) |file_path| {
-        if (!try inspectFile(io, backing, file_path, options.project, options.warn_loop_copy, options.warn_shortcuts, options.warn_redundant_widen, true, options.report_unreferenced, true, true, stderr)) all_ok = false;
+        if (!try inspectFile(io, backing, file_path, options.project, options.warn_loop_copy, options.warn_shortcuts, false, options.warn_redundant_widen, true, options.report_unreferenced, true, true, stderr)) all_ok = false;
     }
 
     try stderr.flush();
@@ -58,15 +58,15 @@ pub fn reportForInputs(io: std.Io, backing: std.mem.Allocator, options: Options,
 
     const files = (try collectFiles(io, arena.allocator(), options, false, stderr)).?;
 
-    for (files) |file_path| _ = try inspectFile(io, backing, file_path, options.project, options.warn_loop_copy, false, options.warn_redundant_widen, false, false, options.check_ownership, false, stderr);
+    for (files) |file_path| _ = try inspectFile(io, backing, file_path, options.project, options.warn_loop_copy, false, false, options.warn_redundant_widen, false, false, options.check_ownership, false, stderr);
     try stderr.flush();
 }
 
 /// Emits `--warn-loop-copy` / `--warn-shortcuts` / `--warn-redundant-widen` / `--check-ownership` diagnostics for a single source file after semantic checks succeed.
-pub fn reportForSource(io: std.Io, backing: std.mem.Allocator, path: []const u8, project_path: ?[]const u8, emit_loop_copy: bool, emit_shortcuts: bool, emit_redundant_widen: bool, fail_redundant_widen: bool, check_ownership: bool, stderr: *std.Io.Writer) !bool {
+pub fn reportForSource(io: std.Io, backing: std.mem.Allocator, path: []const u8, project_path: ?[]const u8, emit_loop_copy: bool, emit_shortcuts: bool, fail_shortcuts: bool, emit_redundant_widen: bool, fail_redundant_widen: bool, check_ownership: bool, stderr: *std.Io.Writer) !bool {
     if ((!std.mem.endsWith(u8, path, ".zx") and !std.mem.endsWith(u8, path, ".rx")) or std.mem.endsWith(u8, path, ".gateway.rx") or std.mem.endsWith(u8, path, ".store.rx")) return true;
 
-    const ok = try inspectFile(io, backing, path, project_path, emit_loop_copy, emit_shortcuts, emit_redundant_widen, fail_redundant_widen, false, check_ownership, false, stderr);
+    const ok = try inspectFile(io, backing, path, project_path, emit_loop_copy, emit_shortcuts, fail_shortcuts, emit_redundant_widen, fail_redundant_widen, false, check_ownership, false, stderr);
 
     try stderr.flush();
 
@@ -94,22 +94,29 @@ fn resolveSource(entry_path: []const u8, resolved_entry: []const u8, entry_sourc
     return .{ .path = entry_path, .source = entry_source };
 }
 
-fn reportProgram(allocator: std.mem.Allocator, backing: std.mem.Allocator, entry_path: []const u8, resolved_entry: []const u8, entry_source: []const u8, source_list: []const compiler.project.Source, analyzed: compiler.AnalysisResult, emit_loop_copy: bool, emit_shortcuts: bool, emit_redundant_widen: bool, fail_redundant_widen: bool, check_ownership: bool, stderr: *std.Io.Writer) !bool {
-    if (!emit_loop_copy and !emit_shortcuts and !emit_redundant_widen and !fail_redundant_widen and !check_ownership) return true;
+fn reportProgram(allocator: std.mem.Allocator, backing: std.mem.Allocator, entry_path: []const u8, resolved_entry: []const u8, entry_source: []const u8, source_list: []const compiler.project.Source, analyzed: compiler.AnalysisResult, emit_loop_copy: bool, emit_shortcuts: bool, fail_shortcuts: bool, emit_redundant_widen: bool, fail_redundant_widen: bool, check_ownership: bool, stderr: *std.Io.Writer) !bool {
+    if (!emit_loop_copy and !emit_shortcuts and !fail_shortcuts and !emit_redundant_widen and !fail_redundant_widen and !check_ownership) return true;
 
     const program = analyzed.value.ir;
     var exported_ids: std.ArrayList(zx.ir.FunctionId) = .empty;
 
     for (analyzed.public_functions) |item| if (item.id) |fn_id| try exported_ids.append(allocator, fn_id);
 
-    if (emit_shortcuts) {
-        const entry_spans = try shortcuts.reportFile(allocator, entry_path, entry_source, stderr);
+    var ok = true;
+
+    if (emit_shortcuts or fail_shortcuts) {
+        var shortcut_count: usize = 0;
+        const entry_spans = try shortcuts.reportFile(allocator, entry_path, entry_source, fail_shortcuts, stderr);
+        shortcut_count += entry_spans.len;
 
         for (source_list) |src| {
-            if (!std.mem.eql(u8, src.path, entry_path) and !std.mem.eql(u8, src.path, resolved_entry)) _ = try shortcuts.reportFile(allocator, src.path, src.original orelse src.source, stderr);
+            if (!std.mem.eql(u8, src.path, entry_path) and !std.mem.eql(u8, src.path, resolved_entry)) {
+                const src_spans = try shortcuts.reportFile(allocator, src.path, src.original orelse src.source, fail_shortcuts, stderr);
+                shortcut_count += src_spans.len;
+            }
         }
 
-        try shortcuts.reportSemanticTable(allocator, entry_path, entry_source, program.expressions, program.types, entry_spans, stderr);
+        shortcut_count += try shortcuts.reportSemanticTable(allocator, entry_path, entry_source, program.expressions, program.types, entry_spans, fail_shortcuts, stderr);
 
         for (program.functions.expressions, 0..) |exprs, idx| {
             const loc = resolveSource(entry_path, resolved_entry, entry_source, source_list, program, @intCast(idx));
@@ -117,12 +124,11 @@ fn reportProgram(allocator: std.mem.Allocator, backing: std.mem.Allocator, entry
             if (loc.source.len == 0) continue;
 
             const seen: []const zx.Span = if (std.mem.eql(u8, loc.path, entry_path)) entry_spans else &.{};
-
-            try shortcuts.reportSemanticTable(allocator, loc.path, loc.source, exprs, program.types, seen, stderr);
+            shortcut_count += try shortcuts.reportSemanticTable(allocator, loc.path, loc.source, exprs, program.types, seen, fail_shortcuts, stderr);
         }
-    }
 
-    var ok = true;
+        if (fail_shortcuts and shortcut_count > 0) ok = false;
+    }
 
     if (emit_redundant_widen or fail_redundant_widen) {
         var widen_count: usize = 0;
@@ -211,7 +217,7 @@ fn collectProjectSourceFiles(io: std.Io, allocator: std.mem.Allocator, root_dir:
     return paths.toOwnedSlice(allocator);
 }
 
-fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project_path: ?[]const u8, emit_loop_copy: bool, emit_shortcuts: bool, emit_redundant_widen: bool, fail_redundant_widen: bool, report_unreferenced: bool, check_ownership: bool, report_errors: bool, stderr: *std.Io.Writer) !bool {
+fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project_path: ?[]const u8, emit_loop_copy: bool, emit_shortcuts: bool, fail_shortcuts: bool, emit_redundant_widen: bool, fail_redundant_widen: bool, report_unreferenced: bool, check_ownership: bool, report_errors: bool, stderr: *std.Io.Writer) !bool {
     var arena = std.heap.ArenaAllocator.init(backing);
 
     defer arena.deinit();
@@ -278,7 +284,7 @@ fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project
             for (report.findings) |finding| try compiler.unreferenced.formatFinding(stderr, finding);
         }
 
-        return try reportProgram(allocator, backing, path, resolved_entry, entry_read.source, prepared.sources, prepared.analysis, emit_loop_copy, emit_shortcuts, emit_redundant_widen, fail_redundant_widen, check_ownership, stderr);
+        return try reportProgram(allocator, backing, path, resolved_entry, entry_read.source, prepared.sources, prepared.analysis, emit_loop_copy, emit_shortcuts, fail_shortcuts, emit_redundant_widen, fail_redundant_widen, check_ownership, stderr);
     }
 
     project_opts.compiled_libraries = libs.libraries.items;
@@ -307,7 +313,7 @@ fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project
                 for (report.findings) |finding| try compiler.unreferenced.formatFinding(stderr, finding);
             }
 
-            return try reportProgram(allocator, backing, path, resolved_entry, entry_read.source, detected.sources, analyzed, emit_loop_copy, emit_shortcuts, emit_redundant_widen, fail_redundant_widen, check_ownership, stderr);
+            return try reportProgram(allocator, backing, path, resolved_entry, entry_read.source, detected.sources, analyzed, emit_loop_copy, emit_shortcuts, fail_shortcuts, emit_redundant_widen, fail_redundant_widen, check_ownership, stderr);
         },
     }
 }

@@ -260,6 +260,103 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
             res = self._run_zxc(["lint", str(f)], root)
             self.assertNotEqual(res.returncode, 0, "nested ternary must be rejected by zxc lint")
 
+    def test_zx_shortcuts_rejected_by_default_lint(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            f = root / "dirty.zx"
+            f.write_text(
+                "export type Input = {\n"
+                "    opt?: u64,\n"
+                "    xs: u64[]\n"
+                "}\n"
+                "\n"
+                "export type Output = bool\n"
+                "\n"
+                "export default function (in: Input): Output {\n"
+                "    const next = in.xs.push(1)[0]\n"
+                "\n"
+                "    return in.opt == null || next.length == 0\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            res = self._run_zxc(["lint", str(f)], root)
+            self.assertNotEqual(res.returncode, 0, "ZX shortcuts must be rejected by default zxc lint")
+            self.assertIn("error[shortcut]:", res.stderr)
+
+    def test_rx_shortcuts_rejected_by_default_lint(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            f = root / "dirty.rx"
+            f.write_text(
+                "<Module>\n"
+                "    <Args in={{ items: u64[] }} out={bool} />\n"
+                "\n"
+                "    <Return value={$in.items.length == 0} />\n"
+                "</Module>\n",
+                encoding="utf-8",
+            )
+            res = self._run_zxc(["lint", str(f)], root)
+            self.assertNotEqual(res.returncode, 0, "RX shortcuts must be rejected by default zxc lint")
+            self.assertIn("error[shortcut]:", res.stderr)
+
+    def test_shortcuts_clean_passes_lint_and_fmt_ignores_shortcuts(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            clean = root / "clean.zx"
+            clean.write_text(
+                "export type Input = {\n"
+                "    opt?: u64,\n"
+                "    xs: u64[]\n"
+                "}\n"
+                "\n"
+                "export type Output = bool\n"
+                "\n"
+                "export default function (in: Input): Output {\n"
+                "    const next = in.xs.push(1).value\n"
+                "\n"
+                "    return in.opt.isNull || next.isEmpty\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            res = self._run_zxc(["lint", str(clean)], root)
+            self.assertEqual(res.returncode, 0, f"clean shortcut file must pass default lint: {res.stderr}")
+            self.assertEqual(res.stderr, "")
+
+            legacy_fmt = root / "legacy_fmt.zx"
+            legacy_fmt.write_text(
+                "export type Input = u64?\n"
+                "\n"
+                "export type Output = bool\n"
+                "\n"
+                "export default function (in: Input): Output {\n"
+                "    return in == null\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            fmt_res = self._run_zxc(["fmt", "--check", str(legacy_fmt)], root)
+            self.assertEqual(fmt_res.returncode, 0, f"zxc fmt --check must ignore shortcuts: {fmt_res.stderr}")
+
+    def test_semantic_shortcuts_rejected_by_default_semantic_lint(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            f = root / "pair_idx.zx"
+            f.write_text(
+                "export type Input = {\n"
+                "    pair: [u64, u64],\n"
+                "    flag: bool\n"
+                "}\n"
+                "\n"
+                "export type Output = u64\n"
+                "\n"
+                "export default function (in: Input): Output {\n"
+                "    return in.flag == true ? in.pair[0] : 0\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            res = self._run_zxc(["lint", str(f), "--semantic"], root)
+            self.assertNotEqual(res.returncode, 0, "semantic shortcuts must be rejected by zxc lint --semantic")
+            self.assertIn("error[shortcut]:", res.stderr)
+
     def test_call_invalid_out_attr_rejected_by_check_rx(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)

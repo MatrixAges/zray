@@ -43,6 +43,10 @@ pub fn run(context: Compile.Context) !Compile.Status {
 
                 if (context.options.linting) {
                     try reportDeepRelativeImports(allocator, input.input_path, input.source, context.stderr);
+
+                    const shortcut_spans = try @import("../shortcuts.zig").reportFile(allocator, input.input_path, input.source, true, context.stderr);
+
+                    if (shortcut_spans.len != 0) return .failed;
                 }
 
                 return .success;

@@ -104,14 +104,14 @@ flowchart TD
 
 ## 语言能力补齐专项：ZX / RX 表达力优化与零成本内建快捷属性（[方案](zx_ergonomics_and_builtin_properties_plan.md)）
 
-- [ ] **ZX / RX 表达力优化、零成本内建快捷属性、灵活换行与快捷属性 lint 全仓落地（前置：P0 Step B 收口；功能实现波，与 Ownership / ABI / 性能波分离；与 [整数拓宽方案](zx_integer_widening_plan.md) 重叠条目已按其 §7 修订，`.toU32`/`.toU64`/`.toI64` 与 `IntWiden*` 归并至整数拓宽）**
+- [x] **ZX / RX 表达力优化、零成本内建快捷属性、灵活换行与快捷属性 lint 全仓落地（前置：P0 Step B 收口；功能实现波，与 Ownership / ABI / 性能波分离；与 [整数拓宽方案](zx_integer_widening_plan.md) 重叠条目已按其 §7 修订，`.toU32`/`.toU64`/`.toI64` 与 `IntWiden*` 归并至整数拓宽）**
     - [x] Wave A：E1 二元组 `.value`/`.part`、E2 `T[]`/`string`/`Tuple` 序号属性 `.first`~`.sixth`/`.last`/`.last(n)`（单次求值保护）、E3 `pick`/`omit` 连续参数兼容期（ZX + RX 同时支持新旧写法）、E4 零新 IR 核心快捷属性（`T?` `.isNull`/`.isNotNull` 流敏感收窄含 RX `<If>`、数值谓词、`u8` ASCII、`bool.not`、集合 `.isEmpty`/`.tail`/`.init` 等、`Tuple.length`、类型级常量与 `Enum.count`）+ `test-ergonomics` 套件（自举源码零使用）
     - [x] Wave A：E5 函数参数/对象/数组灵活换行（单项不换行、`≤3` 项且不超 90 列不换行、`≥4` 项纵向多行；`tag_input.zx` 多行标记迁移；格式化幂等测试；本波不做全仓 `zxc fmt --write`）
     - [x] Wave B：统一内建一元原语（扩展 `UnaryOperator`）补齐整数/浮点/布尔/字符串/枚举/联合/错误集零成本属性（`.tryU32`/位指令/浮点数学/`.bytes`/`.trimmed`/`.isBlank`/`.ordinal`/`.name`/`.tagName` 等）+ 运行时、代码生成与反例测试（自举源码零使用）
     - [x] Wave B 收口：Tier 2 三阶段逐比特不动点并晋升新 `stage0`（与整数拓宽、联合分派 C1–C3、私有函数 A-1 / `walk` B-1 合并为同一次 Tier 2）
     - [x] Wave C：基于新 `stage0` 全仓 `.pick([...])`/`.omit([...])` 切换为连续参数并移除旧数组兼容路径；E6 语法级 + 语义级快捷属性 lint 规则（零误报，暂不默认开启）；同步更新 `packages/skills/rx/编码约定.md`、`rules/RX开发约定.md`、`rules/代码规范.md`
     - [x] Wave D1：底层包（`core` → `lint` → `genz`）改用快捷属性、清理多余 `std:*` 导入、`zxc fmt --write` 统一 E5 换行（`integers.widen*` 随整数拓宽 `redundant-widen` 同步清理）
-    - [ ] Wave D2：上层包（`compiler` → `cli` → `pkgs` → `test`）改造完成，快捷属性 lint 升为 `zxc lint` 默认硬门禁并全仓零告警
+    - [x] Wave D2：上层包（`compiler` → `cli` → `pkgs` → `test`）改造完成，快捷属性 lint 升为 `zxc lint` 默认硬门禁并全仓零告警
 
 ---
 
