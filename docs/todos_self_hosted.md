@@ -152,7 +152,7 @@ flowchart TD
     - [ ] 宿主 57 处 `IntegerOverflow → OutOfMemory` 改为独立错误，`check_repo_rules.py` 禁止新增
     - [ ] 基于编译器模块图的存量未引用文件/导出符号报告上线，清零后 `unref` 扩展为全量硬门禁
 - [ ] **包根别名 `@/` 替代深层相对导入（[方案](zx_package_root_imports_plan.md)；排在私有函数吸收、`walk` 迁移、重复文件合并之前；与 P0 / ABI / 性能波分离）**
-    - [ ] 确认或补齐多包自举构建中 `@/` = 当前包源码根的语义（如需改解析器，自举源码使用前须新 `stage0` 晋升）
+    - [x] 确认或补齐多包自举构建中 `@/` = 当前包源码根的语义（已完成 ZX/RX `@/` 与多根前缀解析，并随合并三阶段固定点晋升新 `stage0`）
     - [ ] `genz` → `compiler` → `cli` → `lint` 中 ≥3 层相对导入机械改写为 `@/`，生成物逐字节不变
     - [ ] `rules/代码规范.md`、`zxc lint` 规则与 `packages/skills/rx/编码约定.md` 同步
 - [ ] **ZX 生成器 `function*` / `yield`（[方案](zx_generators_plan.md)；G1 前置：P0 生命周期模型收口 + C3 `find`/`indexOf` 落地；G2 前置：`walk` B-1 + G2 评估通过；G1 排在 State 与 Hooks 方案 S0 之前；每阶段独立功能波；新 `stage0` 晋升前自举源码严禁使用）**
