@@ -1,7 +1,7 @@
 # Self-Hosting & Carbon Rectification Execution Handoff
 
-> **Updated**: 2026-12-11 (after Wave 271 = **Built-in `walk` Traversal Primitive (`docs/zx_private_helpers_and_walk_plan.md` Part B-1)**: `walk({ state, node, context, local }, { step, limit? })`, `Walk.Visit({ node, context })`, and `Walk.Done(value)` lowered 100% in the analyzer to `Scope` + `Iteration` IR over a flat `values` stack and zero-copy per-frame `base` slices, zero new `ExpressionKind`, `UnaryOperator.WalkLimit` + `WalkDepthExceeded` finite error (`ir_version 42 -> 43`), `2-arg Slice -> Role.flow`, pre-pop field reads for zero `list_pop` ownership conflicts, and `trim_active` symbol cleanup; `w271-stage1` `smoke_stage1.py` **`11.25s / 303MB / 11.22MB`** [`STAGE1_SMOKE=PASS`]; `test-walk` 8/8, 12 `packages/test` suites, `packages/compiler` `test-rx test`, `packages/cli` `test test-stores`, & `packages/pkgs` all passed with 0 leaks)
-> **Promoted Stage0 Generator**: `.zig-cache/verification-tmp/w259-stage3/bin/zxc-bootstrap` (`w259-stage3`, `10.75 MB`, SHA-256 `e134f1d689d614c8c1d7d58fc7d5fbd322a4b71300837331ce87f414c91508d9`, 4-stage `stage2 == stage3 == stage4` fixpoint verified; `w271-stage1` at `.zig-cache/verification-tmp/w271-stage1/bin/zxc-bootstrap`)
+> **Updated**: 2026-12-11 (after Wave 272 = **Merged Tier 2 Clean-Cache Fixpoint `stage0` Promotion (`w272-stage3`) + 3x Cold `zray -> bin` Benchmark + W263+ RSS Root-Cause Diagnosis + Cache Cleanup**: 3-stage clean `stage1 == stage2 == stage3` converged on first pass (`df62316a8473700e031fdd77e04f12cca838db245cfa7ab82a8f6ee087592b9a`, `11.22 MB`), 5-manifest byte parity (`PARITY=PASS`, `zx_weaken_=0`, `0` ownership conflicts), 3x `smoke_stage1.py` **`10.10–10.23s / 297–302MB`** [`STAGE1_SMOKE=PASS`], clean cold `bootstrap-stage` **`102.95s / 975.0 MiB`**, user `calc.zx` B1 **`1.38–1.40s / 310.5–312.3 MiB`** & hot **`0.01s / 12.2 MiB`**, `ZXC_PROFILE=1` proved `w259-stage3` vs `w272-stage3` parity `9.81s/296.1 MiB` vs `9.84s/296.2 MiB` on identical `main.json`, `.zig-cache` cleanup freed `+4.75 GiB`, full 4-package Tier 2 matrix passed with `w272-stage3`)
+> **Promoted Stage0 Generator**: `.zig-cache/verification-tmp/w272-stage3/bin/zxc-bootstrap` (`w272-stage3`, `11.22 MB`, SHA-256 `df62316a8473700e031fdd77e04f12cca838db245cfa7ab82a8f6ee087592b9a`, 3-stage clean-cache `stage1 == stage2 == stage3` fixpoint verified)
 > **Execution Mode**: `CODEX_DELEGATION=off` (Antigravity native coordinator + bounded verification via `scripts/run_bounded.py`; manually started `/goal` session has no 45–60m / 120m / 4-compaction / 1200-step limits and must NOT call `relay_goal_session.py`).
 
 ## 1. Current Completion State
@@ -48,23 +48,28 @@
     - Checked `[x]` in `SH2-E`: `packages/genz/src/zx/{loop_copy,string_append,map_runtime}.zig`.
     - Checked `[x]` in `SH4-D` & `SH4-E`: `packages/compiler/src/rx/analysis/inference/` is **100% `.zig`-free**.
 
-## 2. Wave 271 Summary & Verified Metrics
+## 2. Wave 272 Summary & Verified Metrics
 
-- **Scope (`core` `UnaryOperator.WalkLimit` + `genz` guard/`Role.flow` + `compiler` analyzer `walk` lowering + `test-walk`, self-hosted sources kept strictly `stage0`-compatible)**:
-    - **Core IR & Genz (`packages/{core,compiler,genz}/`)**: Added `UnaryOperator.WalkLimit` (`32`), `WalkDepthExceeded` / `bit_walk_depth_exceeded = 2048` in `core/error_effects`, canonical validation rules (`payloads.zx`, `unary_builtin.zx`), `ir_version 42 -> 43`, `genz/src/analysis/expressions/evaluate/walk_limit.zx` cold failure guard, `CollectionKind.Slice -> Role.flow` for 2-arg slices in `uniqueness/order/expression/collections.zx`, and version bumps (fingerprint `v106->v107`, uniqueness `v22->v23`, memo `v24->v25`).
-    - **Analyzer Lowering (`packages/compiler/src/zx/analysis/analyzer/`)**: Added non-reserved `walk` / `Walk.Visit` / `Walk.Done` resolution in `expressions/calls/{model,identifier}.zx` and `walk/{enter,constructor,resume,start_step,finish}.zx`, automatic `Walk.Done` return-type inference (`infer_done.zx` + `scan_{step,stmt,const}.zx` + `trim_active.zx`), and modular `Scope` + `Iteration` IR emission (`lower_{env,limit_init,init,cond,top,pop,branch,frame,captures,slice,visit,done,body,final}.zx`, `visit_{frames,guard}.zx`). Reading `top`/`values`/`state` before `Pop(iter.frames)` keeps `$walk_iter` free of `list_pop` ownership conflicts (`0` added `copy` calls).
-    - **Tests & Docs (`packages/test/` & `docs/`)**: Added `packages/test/tests/language/walk_test.zig` (`test-walk`, `8/8` passing with `0` leaks and `0` ownership conflicts: sibling-dependent binary tree, N-ary post-order `frame.values` + `frame.local`, diamond DAG memo state, `limit` boundary / `limit: 0` / `WalkDepthExceeded` / `try walk(...)`, optional `Done` inference + private helper calls inside `step`, hand-written stack loop equivalence, and 9 negative cases). Updated `docs/zx_private_helpers_and_walk_plan.md` §6, `docs/zx_design_doc.md` §8.1, `docs/deepthink_optimization.md` S3, `docs/todos_self_hosted.md`, `docs/perf_rss_100x_diagnosis.md` §5, `docs/自举执行计划/waves/wave-271.md`, and `HANDOFF.md`.
-- **Verified Benchmarks & Regressions (`w271-stage1`, `11.22 MB`, `-Doptimize=ReleaseSmall -Dgenerated-partitions=4`)**:
-    - **`smoke_stage1.py`**: `wall=11.25s, max_rss=303MB, bin=11.22MB` (`infer 4996ms, emit 4228ms, write 324ms`), `STAGE1_SMOKE=PASS`.
-    - **Tier 1 Matrix**: `packages/test` 12 suites (`test-walk` `8/8`, `test-private-functions` `7/7`, `test-collections-find-append`, `test-literals-patterns`, `test-rx-union-switch`, `test-rx-inference`, `test-ergonomics`, `test-integer-widening`, `test-ownership-contracts`, `test-loop-string-copy`, `test-map-set`, `test-rx-state-app`), `packages/compiler` (`zig build test-rx test`), `packages/cli` (`zig build test test-stores` & `zig build`), `packages/pkgs` (`zig build`) -> all `exit 0` (`0` leaks).
+- **Clean-Cache 3-Stage Fixpoint & `stage0` Promotion (`.zig-cache/verification-tmp/w272-stage3/bin/zxc-bootstrap`)**:
+    - Built `w272-stage1` (`101.73s / 979.3 MiB`, `smoke_stage1.py` `10.51s / 295MB / 11.22MB`), `w272-stage2` (`101.72s / 975.7 MiB`), and `w272-stage3` (`102.95s / 975.0 MiB`) with isolated clean `ZIG_GLOBAL_CACHE_DIR` & `--cache-dir` per stage (`-Doptimize=ReleaseSmall -Dgenerated-partitions=4`).
+    - Exact bit-for-bit convergence on first pass: **`stage1 == stage2 == stage3`** SHA-256 **`df62316a8473700e031fdd77e04f12cca838db245cfa7ab82a8f6ee087592b9a`** (`11,765,504 B` / `11.22 MB`).
+    - 5-manifest byte parity (`w272-stage2 == w272-stage3`, `diff -qr` `0` diffs): `compiler/main.json` (`4,108` entries / `4,175` generated), `execution.json` (`3,866` / `3,977`), `host.json` (`164` / `159`), `io.json` (`152` / `152`), `cli/main.json` (`4,108` / `4,175`), `zx_weaken_ = 0`, `0` ownership conflicts.
+- **Benchmarks & W263+ RSS Root-Cause Diagnosis**:
+    - **3x `smoke_stage1.py` (`w272-stage3`)**: `10.23s / 300MB`, `10.11s / 302MB`, `10.10s / 297MB` (`11.22MB`, all `STAGE1_SMOKE=PASS`).
+    - **Cold `zxc-bootstrap` `zray -> bin`**: **`102.95s real` / `1,022,394,368 B` (`~975.0 MiB`)**.
+    - **User `calc.zx` + `helper.zx` `zray -> bin` (`--mode app --optimize small`)**: Condition B1 clean-Zig-cache `--no-cache` **`1.56s / 311.8 MiB`** + 3x **`1.40s / 312.3 MiB`**, **`1.38s / 310.5 MiB`**, **`1.38s / 311.1 MiB`** (`167,272 B`); hot repeat **`0.01s / 12.2 MiB`**.
+    - **W263+ RSS Diagnosis (`ZXC_PROFILE=1` on current `main.json`)**: `w259-stage3` (`9.81s / 296.1 MiB`) and `w272-stage3` (`9.84s / 296.2 MiB`) match within `0.03s` / `0.11 MiB` (both peaking in Pass-2 `05c1_settle_done` `+296 MB`), proving zero binary/codegen RSS regression across W260–W271; `execution.json` peaks at `300.8 MiB` in `03d_solver_done`.
+- **Tier 2 Regressions & Cleanup**:
+    - `packages/test` 12/12 suites, `packages/compiler` (`test-rx test`), `packages/cli` (`test test-stores` & `zig build`), and `packages/pkgs` (`zig build -Dstage0=w272-stage3`) -> all `exit 0` (`0` leaks).
+    - Updated `.zig-cache/.cleanup-keep` to `w272-stage3`, removed old scratch artifacts, ran `clean_build_artifacts.py --apply` (`+4.75 GiB` freed); `REPO_RULES=PASS`, `AUDIT=PASS` (`PROD_ZIG NET=0`).
 
 ## 3. Next Wave Priority (Next Stage Queue)
 
-1. **Wave 272 (Merged Tier 2 `stage0` Promotion + Cold `zray -> bin` Benchmark + W263+ RSS Investigation)**:
-    - Run clean-cache 3-stage Tier 2 fixpoint verification (`stage1 == stage2 == stage3` binary SHA-256 identity) and promote new `stage0` (unlocking ergonomics Wave B, integer widening, C1–C3 literals/ranges/find/append, and A-1/B-1 private helpers + `walk` across all self-hosted compiler sources).
-    - Measure 3x end-to-end `zray -> bin` cold benchmark (`calc.zx` + `zxc-bootstrap`) and investigate the W263+ `main.json` RSS jump (`241 MB -> 287–303 MB`) + restore full 100x end-to-end RSS/latency trajectory.
-2. **Subsequent Queue (Post-Tier-2)**:
-    - Ergonomics Wave C + widening/find/append/private-fn warning lints -> `zx_package_root_imports_plan.md` `@/` aliases -> staged migrations (`A-2`/`B-2`/`C1`–`C3`/widening/ergonomics Wave D1-D2) -> `zx_generators_plan.md` (G0/G1) -> `zx_state_hooks_plan.md` (S0–S6) -> `SH-Phase 0`..`5.2`.
+1. **Wave 273 (Ergonomics Wave C — `pick`/`omit` Variadic Switch + E6 Shortcut Property Lint + Rule Docs)**:
+    - Now that `w272-stage3` is promoted, switch repo `.pick([...])` / `.omit([...])` calls to variadic `.pick(...)` / `.omit(...)` and remove legacy array compatibility (`docs/zx_ergonomics_and_builtin_properties_plan.md` Wave C).
+    - Land E6 syntax-level + semantic-level shortcut property lint rules (warning/targeted test mode first, zero false positives) and sync `packages/skills/rx/编码约定.md`, `rules/RX开发约定.md`, and `rules/代码规范.md`.
+2. **Subsequent Queue**:
+    - Warning lints (`redundant-widen`, C2/C3/private-fn) -> `docs/zx_package_root_imports_plan.md` (`@/` aliases) -> staged self-hosted migrations (`A-2`/`B-2`/`C1`–`C3`/widening/ergonomics Wave D1–D2) -> `zx_generators_plan.md` (G0/G1) -> `zx_state_hooks_plan.md` (S0–S6) -> `SH-Phase 0`..`5.2`.
 
 ## 4. 后续排期 / Next Stage Queue
 

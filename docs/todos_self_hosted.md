@@ -101,7 +101,7 @@ flowchart TD
     - [x] Wave A：E1 二元组 `.value`/`.part`、E2 `T[]`/`string`/`Tuple` 序号属性 `.first`~`.sixth`/`.last`/`.last(n)`（单次求值保护）、E3 `pick`/`omit` 连续参数兼容期（ZX + RX 同时支持新旧写法）、E4 零新 IR 核心快捷属性（`T?` `.isNull`/`.isNotNull` 流敏感收窄含 RX `<If>`、数值谓词、`u8` ASCII、`bool.not`、集合 `.isEmpty`/`.tail`/`.init` 等、`Tuple.length`、类型级常量与 `Enum.count`）+ `test-ergonomics` 套件（自举源码零使用）
     - [x] Wave A：E5 函数参数/对象/数组灵活换行（单项不换行、`≤3` 项且不超 90 列不换行、`≥4` 项纵向多行；`tag_input.zx` 多行标记迁移；格式化幂等测试；本波不做全仓 `zxc fmt --write`）
     - [x] Wave B：统一内建一元原语（扩展 `UnaryOperator`）补齐整数/浮点/布尔/字符串/枚举/联合/错误集零成本属性（`.tryU32`/位指令/浮点数学/`.bytes`/`.trimmed`/`.isBlank`/`.ordinal`/`.name`/`.tagName` 等）+ 运行时、代码生成与反例测试（自举源码零使用）
-    - [ ] Wave B 收口：Tier 2 三阶段逐比特不动点并晋升新 `stage0`（与整数拓宽、联合分派 C1–C3、私有函数 A-1 / `walk` B-1 合并为同一次 Tier 2）
+    - [x] Wave B 收口：Tier 2 三阶段逐比特不动点并晋升新 `stage0`（与整数拓宽、联合分派 C1–C3、私有函数 A-1 / `walk` B-1 合并为同一次 Tier 2）
     - [ ] Wave C：基于新 `stage0` 全仓 `.pick([...])`/`.omit([...])` 切换为连续参数并移除旧数组兼容路径；E6 语法级 + 语义级快捷属性 lint 规则（零误报，暂不默认开启）；同步更新 `packages/skills/rx/编码约定.md`、`rules/RX开发约定.md`、`rules/代码规范.md`
     - [ ] Wave D1：底层包（`core` → `lint` → `genz`）改用快捷属性、清理多余 `std:*` 导入、`zxc fmt --write` 统一 E5 换行（`integers.widen*` 随整数拓宽 `redundant-widen` 同步清理）
     - [ ] Wave D2：上层包（`compiler` → `cli` → `pkgs` → `test`）改造完成，快捷属性 lint 升为 `zxc lint` 默认硬门禁并全仓零告警
@@ -113,13 +113,13 @@ flowchart TD
 - [ ] **ZX 整数无损隐式拓宽落地并退役 `std:integer` 拓宽函数（前置：P0 Step B 收口；功能实现波，与 Ownership / ABI / 性能波分离；排期与 `zx_ergonomics_and_builtin_properties_plan.md` 衔接见方案 §7，启动前先修订该方案重叠条目）**
     - [x] Phase 1 试点：共享判定 `core/type_table/widens.zx` + `UnaryOperator.Widen` + `coerce` 单向拓宽 + genz 结构化 `@as` 生成 + 语义缓存/指纹版本升级 + `packages/test` `integer-widening` 正反例套件（自举源码零使用）
     - [x] Phase 2：二元算术/比较对称上确界统一（未定型字面量行为不变）+ 有损方向可操作诊断
-    - [ ] Tier 2 三阶段逐比特不动点并晋升新 `stage0`（优先与 ergonomics 方案引导器晋升合并为同一次 Tier 2）
+    - [x] Tier 2 三阶段逐比特不动点并晋升新 `stage0`（优先与 ergonomics 方案引导器晋升合并为同一次 Tier 2）
     - [ ] 类型驱动 `redundant-widen` 语义 lint 上线（warning），非自举包冗余调用清零
     - [ ] 自举包（`core` → `lint` → `genz` → `compiler` → `cli`）冗余调用分包清零，物理删除 `std:integer` 的 `widen`/`widenShort`/`widenByte`/`widenSigned`，lint 升默认硬门禁，更新 `packages/skills/rx/编码约定.md`
 - [ ] **ZX 文件内私有纯函数 + 内建结构化遍历原语 `walk`（[方案](zx_private_helpers_and_walk_plan.md)；前置：P0 Step B 收口；功能实现波，A/B 分波且与 Ownership / ABI / 性能波分离；保留零递归宪法，“一文件一函数”修订为“一文件一公开函数”）**
     - [x] 私有函数语言能力：解析/分析/文件内无环检测/genz 非 `pub fn` 生成/实现指纹与公开签名指纹隔离 + `packages/test` `private-functions` 正反例套件（自举源码零使用）
     - [x] `walk` 语言能力：分析器合成等价 Iteration IR（扁平值栈 + 帧 `base` 偏移零拷贝切片，零新 `ExpressionKind`）+ `packages/test` `walk` 正反例与手写栈等价性套件（自举源码零使用）
-    - [ ] Tier 2 三阶段逐比特不动点并晋升新 `stage0`（优先与 ergonomics / 整数拓宽合并为同一次 Tier 2）
+    - [x] Tier 2 三阶段逐比特不动点并晋升新 `stage0`（优先与 ergonomics / 整数拓宽合并为同一次 Tier 2）
     - [ ] 私有函数单目录试点吸收（仅模块图入度 = 1 单一消费者 helper，物理删除被吸收文件，指标无回退）
     - [ ] `walk` 单状态机目录试点端到端迁移（删除 `Action`/`Phase`/帧类型与对应文件，`ZXC_CHECK_OWNERSHIP` 不增，指标无回退）
     - [ ] 主要手写帧栈状态机目录逐个迁移完成，同步修订 `zx_design_doc.md`、`deepthink_optimization.md` 宪法措辞、`rules/代码规范.md`、`rules/RX开发约定.md` 与 `packages/skills/rx/编码约定.md`
@@ -128,7 +128,7 @@ flowchart TD
     - [x] 字符字面量 `'a'`（`u8`）+ 字节串字面量 `b"..."` + 包含式区间模式 + `switch case` 常量模式 + string → `u8[]` 零拷贝视图 + 测试（语义 lint 随新 `stage0` 晋升波收口）
     - [x] `find`/`findIndex`/`indexOf`/`includes`（包括 `string` 字节查找；在分析器中降级为带提前终止条件的 `Scope` + `Iteration` 循环，零分配、零新增 `core` 枚举）+ `test-collections-find-append` 测试
     - [x] `xs.append(v)` → `[T[], u32]`（仿 `Push` 路径，溢出抛 `TableFull`，严禁宿主重映射为 OOM）+ 测试
-    - [ ] 新 `stage0` 晋升（并入合并 Tier 2）
+    - [x] 新 `stage0` 晋升（并入合并 Tier 2）
     - [ ] facade 胶水端到端迁移清零（`unwrap_*`/`wrap_*`/`request_op`/`Op` 物理删除）
     - [ ] 字节魔数、`bytes.fromText("字面量")`、分散 ASCII 常量与纯线性查找 `loop` 存量清零，“`integers.narrow(xs.length)` + 追加”配对改写为 `append`，lint 升默认硬门禁
     - [ ] 推广已有能力：点路径展开替换 ≥2 层嵌套展开、string `==` 替换 `bytes.equals(fromText…)`、`scalar_*` 常量替换类型 ID 魔数；同步修订 `rx_design_doc.md`、`zx_design_doc.md`、`zx_match设计.md`、`rules/RX开发约定.md` 与 `packages/skills/rx/编码约定.md`
