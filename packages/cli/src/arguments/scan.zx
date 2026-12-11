@@ -17,6 +17,7 @@ import {
     flag_warn_loop_copy,
     flag_warn_shortcuts,
     flag_warn_redundant_widen,
+    flag_report_unreferenced,
     flag_check_ownership,
     flag_watch,
     flag_clocked,
@@ -86,6 +87,9 @@ export default function (in: Input): Output {
                 case flag_warn_redundant_widen:
                     state.valid = !state.warn_redundant_widen
                     state.warn_redundant_widen = true
+                case flag_report_unreferenced:
+                    state.valid = !state.report_unreferenced
+                    state.report_unreferenced = true
                 case flag_check_ownership:
                     state.valid = !state.check_ownership
                     state.check_ownership = true

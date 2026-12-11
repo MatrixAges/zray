@@ -28,6 +28,8 @@ pub const Options = struct {
     retain_entry_calls: bool = true,
     /// Keeps only RX modules reachable from `entry`, `exports`, and `stores`, avoiding a separate pre-pass.
     select_reachable_rx: bool = false,
+    /// Optional collector populated with full module-graph reachability and export references before compaction.
+    unreferenced_sink: ?*frontend.project.unreferenced.Collector = null,
 };
 
 pub const Export = struct { name: []const u8, path: []const u8 };
@@ -399,6 +401,10 @@ pub const Derivation = struct {
         if (result.value == .diagnostic) return self.fail(result.value.diagnostic);
 
         self.dependencies = result.value.graph;
+
+        if (options.unreferenced_sink) |sink| {
+            try sink.recordRxGraph(self.dependencies.?, options.sources, self.sources, options.stores, &self.prefetched, options.exports);
+        }
 
         if (options.select_reachable_rx) try self.compactReachableRx();
     }

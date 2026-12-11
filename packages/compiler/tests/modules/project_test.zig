@@ -125,3 +125,39 @@ test "modules: shared native interface preserves cache index after normalization
 
     try std.testing.expect(second.value == .ir);
 }
+
+test "modules: unreferenced.scanZxExports collects non-Input/Output exports, skips re-exports/comments/strings, and marks self_used" {
+    const src =
+        \\// export const comment_ignored: u64 = 1
+        \\import { keep } from "./dep"
+        \\export { keep } from "./dep"
+        \\export * from "./wild"
+        \\const text = "export const string_ignored: u64 = 2"
+        \\export const dead_const: u64 = 3
+        \\export const self_const: u64 = 4
+        \\export type Input = u64
+        \\export type Output = u64
+        \\export type UnusedType = { a: u64 }
+        \\export enum UnusedMode { Fast, Slow }
+        \\export default function (in: Input): Output {
+        \\    return in + self_const
+        \\}
+    ;
+
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const found = try project.unreferenced.scanZxExports(arena.allocator(), std.testing.allocator, "a.zx", src);
+
+    try std.testing.expectEqual(@as(usize, 4), found.len);
+    try std.testing.expectEqualStrings("dead_const", found[0].name);
+    try std.testing.expectEqual(project.unreferenced.ExportKind.constant, found[0].kind);
+    try std.testing.expect(!found[0].self_used);
+    try std.testing.expectEqualStrings("self_const", found[1].name);
+    try std.testing.expect(found[1].self_used);
+    try std.testing.expectEqualStrings("UnusedType", found[2].name);
+    try std.testing.expectEqual(project.unreferenced.ExportKind.@"type", found[2].kind);
+    try std.testing.expectEqualStrings("UnusedMode", found[3].name);
+    try std.testing.expectEqual(project.unreferenced.ExportKind.enumeration, found[3].kind);
+}

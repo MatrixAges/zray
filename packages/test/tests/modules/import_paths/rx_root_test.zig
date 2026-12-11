@@ -437,3 +437,88 @@ test "prefix-convention resolves RX module, function-package fallback, barrel, t
         return error.TestUnexpectedDiagnostic;
     }
 }
+
+test "unreferenced sink captures reachable RX/ZX graph and skips used RX type and named ZX imports" {
+    const alloc = std.testing.allocator;
+
+    const sources = [_]compiler.project.Source{
+        .{
+            .path = "types.zx",
+            .source = "export type Used = { v: u64 }\n\nexport type Unused = { v: u64 }\n",
+        },
+        .{
+            .path = "worker.zx",
+            .source =
+            \\export const dead_helper: u64 = 1
+            \\
+            \\export type Input = u64
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    return in + 1
+            \\}
+            \\
+            ,
+        },
+        .{
+            .path = "orphan.zx",
+            .source = "export const unreachable_const: u64 = 2\n",
+        },
+    };
+
+    const mods = [_]ModuleDef{
+        .{
+            .path = "entry.rx",
+            .source =
+            \\<Module>
+            \\    <Type from="types" as="T" />
+            \\    <Args in={T.Used} out={u64} />
+            \\    <Call fn="worker" in={$in.v} />
+            \\    <Return value={$ctx.worker} />
+            \\</Module>
+            ,
+        },
+        .{
+            .path = "orphan.rx",
+            .source = "<Module><Args in={u64} out={u64}/><Return value={$in}/></Module>",
+        },
+    };
+
+    var parsed: [2]ParsedXml = undefined;
+    const items = try parseModules(alloc, &mods, &parsed);
+
+    defer {
+        deinitParsed(&parsed);
+        alloc.free(items);
+    }
+
+    var collector = compiler.unreferenced.Collector.init(alloc);
+
+    defer collector.deinit();
+
+    var inferred = try rx_analysis.project.infer(alloc, .{
+        .entry = "entry.rx",
+        .modules = items,
+        .sources = &sources,
+        .project = .{ .entry = "entry.rx", .root_dir = "." },
+        .select_reachable_rx = true,
+        .unreferenced_sink = &collector,
+    });
+
+    defer inferred.deinit();
+
+    try std.testing.expect(inferred.value == .contract);
+
+    var report = try collector.buildReport(alloc, &.{});
+
+    defer report.deinit();
+
+    try std.testing.expectEqual(@as(usize, 4), report.findings.len);
+    try std.testing.expectEqualStrings("orphan.rx", report.findings[0].path);
+    try std.testing.expectEqualStrings("orphan.zx", report.findings[1].path);
+    try std.testing.expectEqualStrings("types.zx", report.findings[2].path);
+    try std.testing.expectEqualStrings("Unused", report.findings[2].name);
+    try std.testing.expectEqualStrings("worker.zx", report.findings[3].path);
+    try std.testing.expectEqualStrings("dead_helper", report.findings[3].name);
+}

@@ -28,6 +28,7 @@ pub const Options = struct {
     inputs: ?*Inputs = null,
     exports: []const analysis.project.Export = &.{},
     texts: ?*Sources.RetainedTexts = null,
+    unreferenced_sink: ?*compiler.unreferenced.Collector = null,
 };
 
 const State = struct {
@@ -199,6 +200,7 @@ fn inferPreparedProject(self: *State) !bool {
         .project = project,
         .parse_cache = options.parse_cache,
         .scratch_allocator = std.heap.smp_allocator,
+        .unreferenced_sink = options.unreferenced_sink,
     });
 
     const value = &self.inferred.?.value;

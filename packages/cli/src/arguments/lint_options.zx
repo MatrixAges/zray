@@ -18,6 +18,10 @@ export default function (in: Input): Output {
 
     const diag_flag = diag_warnings || in.check_ownership
 
+    if (in.report_unreferenced && in.command != Command.Check) {
+        return false
+    }
+
     if (diag_flag && unsupported_loop_copy) {
         return false
     }

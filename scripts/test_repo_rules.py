@@ -306,6 +306,142 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
             self.assertNotEqual(res.returncode, 0, "zxc build must reject contract verification with Store capabilities")
             self.assertIn("Store capabilities", res.stderr)
 
+    def test_report_unreferenced_merge_and_warning_hook(self) -> None:
+        import json
+        import report_unreferenced
+
+        m1 = {
+            "all_files": ["a.zx", "b.zx", "dead.zx", "iface.d.zx"],
+            "reachable_files": ["a.zx", "b.zx"],
+            "entry_files": ["a.zx"],
+            "wildcards": [],
+            "referenced": [{"path": "b.zx", "name": "used_in_m1"}],
+            "exports": [
+                {"path": "a.zx", "kind": "constant", "name": "entry_only", "line": 1, "col": 14, "self_used": False},
+                {"path": "b.zx", "kind": "constant", "name": "used_in_m1", "line": 2, "col": 14, "self_used": False},
+                {"path": "b.zx", "kind": "constant", "name": "used_in_m2", "line": 3, "col": 14, "self_used": False},
+                {"path": "b.zx", "kind": "type", "name": "DeadType", "line": 4, "col": 13, "self_used": False},
+                {"path": "b.zx", "kind": "constant", "name": "self_const", "line": 5, "col": 14, "self_used": True},
+            ],
+        }
+        m2 = {
+            "all_files": ["c.zx", "b.zx", "dead.zx"],
+            "reachable_files": ["c.zx", "b.zx"],
+            "entry_files": ["c.zx"],
+            "wildcards": [],
+            "referenced": [{"path": "b.zx", "name": "used_in_m2"}],
+            "exports": [],
+        }
+        merged = report_unreferenced.merge_reports([m1, m2])
+        self.assertEqual(merged["unreferenced_files"], ["dead.zx"])
+        self.assertEqual([d["name"] for d in merged["unreferenced_exports"]], ["DeadType"])
+
+        m_cli = report_unreferenced.normalize_payload(
+            {
+                "all_files": ["compiler_rules/compiled/alias.zx", "package_rules/lock/item.zx", "arguments/run.zx"],
+                "reachable_files": ["compiler_rules/compiled/alias.zx", "arguments/run.zx"],
+                "entry_files": ["arguments/run.zx"],
+                "wildcards": [],
+                "referenced": [],
+                "exports": [],
+            },
+            "cli",
+        )
+        m_pkgs = report_unreferenced.normalize_payload(
+            {
+                "all_files": ["lock/item.zx"],
+                "reachable_files": ["lock/item.zx"],
+                "entry_files": ["lock/item.zx"],
+                "wildcards": [],
+                "referenced": [],
+                "exports": [],
+            },
+            "pkgs",
+        )
+        merged_pkg = report_unreferenced.merge_reports(
+            [
+                {
+                    "all_files": ["zx/modules/compiled/alias.zx"],
+                    "reachable_files": [],
+                    "entry_files": [],
+                    "wildcards": [],
+                    "referenced": [],
+                    "exports": [],
+                },
+                m_cli,
+                m_pkgs,
+            ]
+        )
+        self.assertEqual(merged_pkg["unreferenced_files"], [])
+        self.assertIn("cli/arguments/run.zx", m_cli["reachable_files"])
+
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "m1.json"
+            p.write_text(json.dumps(m1), encoding="utf-8")
+            warns = rules.summarize_unreferenced_reports([str(p)])
+            self.assertTrue(any("dead.zx" in w for w in warns))
+            self.assertTrue(any("used_in_m2" in w for w in warns))
+
+    def test_zxc_check_report_unreferenced_zx_and_rx(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "pkg.yaml").write_text("name: sample_unref\nversion: 0.1.0\nentry: main.zx\n", encoding="utf-8")
+            (root / "dep.zx").write_text(
+                "export const used_const: u64 = 1\n\n"
+                "export const dead_const: u64 = 2\n\n"
+                "export enum DeadEnum { A, B }\n\n"
+                "export type Input = u64\n\n"
+                "export type Output = u64\n\n"
+                "export default function (in: Input): Output {\n"
+                "    return in + used_const\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            (root / "unused.zx").write_text(
+                "export type Dead = u64\n",
+                encoding="utf-8",
+            )
+            (root / "main.zx").write_text(
+                "import dep from \"./dep\"\n"
+                "import { used_const } from \"./dep\"\n\n"
+                "export const main_export: u64 = 3\n\n"
+                "export type Input = u64\n\n"
+                "export type Output = u64\n\n"
+                "export default function (in: Input): Output {\n"
+                "    return dep(in) + used_const\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            res = self._run_zxc(["check", "main.zx", "--project", "pkg.yaml", "--report-unreferenced"], root)
+            self.assertEqual(res.returncode, 0, f"zxc check failed:\n{res.stderr}")
+            self.assertIn("unused.zx:1:1: warning[unreferenced-file]", res.stderr)
+            self.assertIn("warning[unreferenced-export]: exported constant 'dead_const'", res.stderr)
+            self.assertIn("warning[unreferenced-export]: exported enum 'DeadEnum'", res.stderr)
+            self.assertNotIn("used_const", res.stderr)
+            self.assertNotIn("main_export", res.stderr)
+            self.assertNotIn("'Input'", res.stderr)
+            self.assertNotIn("'Output'", res.stderr)
+
+            (root / "types.zx").write_text(
+                "export type UsedPair = { v: u64 }\n\n"
+                "export type DeadPair = { v: u64 }\n",
+                encoding="utf-8",
+            )
+            (root / "flow.rx").write_text(
+                "<Module>\n"
+                "    <Type from=\"types\" as=\"T\" />\n"
+                "    <Args in={T.UsedPair} out={u64} />\n"
+                "    <Call fn=\"dep\" in={$in.v} />\n"
+                "    <Return value={$ctx.dep} />\n"
+                "</Module>\n",
+                encoding="utf-8",
+            )
+            res_rx = self._run_zxc(["check", "flow.rx", "--project", "pkg.yaml", "--report-unreferenced"], root)
+            self.assertEqual(res_rx.returncode, 0, f"zxc check rx failed:\n{res_rx.stderr}")
+            self.assertIn("unused.zx:1:1: warning[unreferenced-file]", res_rx.stderr)
+            self.assertIn("warning[unreferenced-export]: exported type 'DeadPair'", res_rx.stderr)
+            self.assertNotIn("UsedPair", res_rx.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

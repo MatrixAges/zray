@@ -620,6 +620,7 @@ fn containsAliasPath(path: []const u8, root: []const u8) bool {
 
 pub const ImportScope = Target.Scope;
 pub const ImportRoute = Target.Route;
+pub const unreferenced = @import("unreferenced.zig");
 pub const intrinsic_import = @import("function_import.zig").Intrinsic.specifier;
 pub const resolveScopedTarget = Target.resolveScoped;
 pub const resolveIndexedTarget = Target.resolveIndexed;

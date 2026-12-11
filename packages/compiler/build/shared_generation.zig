@@ -122,6 +122,10 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
     const selected = if (body_reused) history.?.previous.?.modules else partitioned.modules;
     // Retired analysis epochs and temporary analysis/graph arenas release pages immediately back to the OS.
     const analysis_allocator = if (resident.request == null) std.heap.page_allocator else default_backing;
+    const report_path = if (std.c.getenv("ZXC_REPORT_UNREFERENCED")) |val| std.mem.span(val) else "";
+    var unref_collector: ?compiler.unreferenced.Collector = if (report_path.len != 0) compiler.unreferenced.Collector.init(std.heap.page_allocator) else null;
+
+    defer if (unref_collector) |*u| u.deinit();
 
     var analyzed = try analysis.project.infer(analysis_allocator, .{
         .entry = roots[0],
@@ -135,6 +139,7 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
         .history = history,
         .retain_entry_calls = false,
         .select_reachable_rx = !body_reused,
+        .unreferenced_sink = if (unref_collector) |*u| u else null,
     });
 
     var kept = false;
@@ -148,6 +153,10 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
         std.debug.print("{s}:{d}:{d}: {s}: {s}\n", .{ issue.path, issue.location.line, issue.location.column, issue.code, issue.message });
 
         return error.InvalidParserSource;
+    }
+
+    if (unref_collector) |*u| {
+        try u.writeJson(target.io, report_path);
     }
 
     const contract = analyzed.value.contract;

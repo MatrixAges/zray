@@ -213,6 +213,7 @@ error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
 2. `scripts/check_repo_rules.py` 接入该报告：先作为 warning；存量清零后升为硬门禁，并把 `audit_wave.py` 的 `unref` 从“仅新增”扩展到全量。
 3. 按报告逐个确认后物理删除死文件和死导出。被宿主、测试或生成物间接使用的误报项，要把使用关系补进模块图，不能靠白名单压掉。
 4. 本项只改工具和脚本；如果需要编译器新增诊断模式，遵守自举顺序（新模式只用于报告，不影响生成结果）。
+5. **工具落地现状（Wave 295）**：已落地 `compiler.unreferenced`（[unreferenced.zig](../packages/compiler/src/zx/modules/unreferenced.zig)）、`ZXC_REPORT_UNREFERENCED`、`zxc check --report-unreferenced`、[report_unreferenced.py](../scripts/report_unreferenced.py)（支持 `compiler` 4 清单 + `cli`/`pkgs` 路径归一化合并）及 `check_repo_rules.py --report-unreferenced-json` warning 钩子，并完成全工作区 6 清单基线采集（`12,439 / 12,951` 可达、`457` 未引用文件 [含 `20` 个 `packages/test` 专用 `core/{bytes_index,u64_map}` 源码]、`211` 未引用导出 [经源码审计无一类误报]）；下波按该基线逐批确认清理并升为硬门禁。
 
 ---
 

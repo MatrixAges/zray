@@ -469,6 +469,21 @@ def check_serve_procs() -> list[str]:
     return errors
 
 
+def summarize_unreferenced_reports(report_paths: list[str]) -> list[str]:
+    """Read ZXC_REPORT_UNREFERENCED / report_unreferenced JSON files and return warning lines."""
+    import report_unreferenced
+
+    payloads = [
+        json.loads(Path(p).read_text(encoding="utf-8"))
+        for p in report_paths
+        if Path(p).is_file()
+    ]
+    if not payloads:
+        return []
+    merged = report_unreferenced.merge_reports(payloads)
+    return [f"WARN: {line}" for line in report_unreferenced.format_findings(merged)]
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Executable repository rules & invariants checker")
     ap.add_argument("-C", "--workdir", default=os.getcwd(), help="Repository root")
@@ -477,6 +492,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--check-serve", action="store_true", help="Fail if lingering zxc-bootstrap --serve or zig build/test processes are running")
     ap.add_argument("--check-worktrees", action="store_true", help="Fail if any extra git worktree exists")
     ap.add_argument("--check-commit-msg", default="", help="Validate commit message file")
+    ap.add_argument("--report-unreferenced-json", nargs="*", default=[], help="Emit non-fatal unreferenced-file/export warnings from JSON reports")
     args = ap.parse_args(argv)
 
     workdir = Path(args.workdir).resolve()
@@ -508,6 +524,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.check_serve:
         errors.extend(check_serve_procs())
+
+    if args.report_unreferenced_json:
+        for warn_line in summarize_unreferenced_reports(args.report_unreferenced_json):
+            print(warn_line, file=sys.stderr)
 
     if errors:
         for e in errors:
