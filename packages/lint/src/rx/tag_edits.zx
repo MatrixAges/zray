@@ -20,12 +20,12 @@ export default function (in: Input): Output {
         next: cursor => {
             const item = in.breaks[cursor.index]
 
-            if (item.index != 0) {
+            if (item.index.isNotZero) {
                 const left = in.prepared.tokens[item.index - 1].end
                 const right = in.prepared.tokens[item.index].start
                 const nl = bytes.indexOfScalar(in.prepared.source, left, 10)
 
-                if (nl == null || nl >= right) {
+                if (nl.isNull || nl >= right) {
                     const extra = item.index + 1 < in.prepared.tokens.length ? 1 : 0
                     const target = in.prepared.level + extra
 
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
                         count: target * 4,
                         crlf: in.prepared.crlf,
                         separate: false
-                    })[0]
+                    }).value
                 }
             }
 

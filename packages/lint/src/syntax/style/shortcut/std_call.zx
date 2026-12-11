@@ -14,7 +14,7 @@ export default function (in: Input): Output {
     const nodes = in.body.expressions.nodes
     const node = nodes[in.row]
 
-    if (node.kind != ExprKind.Call || node.type_argument != 0) {
+    if (node.kind != ExprKind.Call || node.type_argument.isNotZero) {
         return null
     }
 
@@ -37,10 +37,10 @@ export default function (in: Input): Output {
     const ns = sliceSpan({ source: in.source, span: recv.name })
     const method = sliceSpan({ source: in.source, span: callee.name })
 
-    if (bytes.equals(ns, bytes.fromText("utils"))) {
+    if (bytes.equals(ns, "utils".bytes)) {
         const msg = utilsMessage(method, node.count, isSecondArgOne(in, node))
 
-        if (msg == null) {
+        if (msg.isNull) {
             return null
         }
 
@@ -51,18 +51,18 @@ export default function (in: Input): Output {
         return null
     }
 
-    const is_from_text = bytes.equals(ns, bytes.fromText("bytes")) &&
-        bytes.equals(method, bytes.fromText("fromText"))
+    const is_from_text = bytes.equals(ns, "bytes".bytes) &&
+        bytes.equals(method, "fromText".bytes)
 
     const msg = match {
-        bytes.equals(ns, bytes.fromText("floats")) => floatsMessage(method),
-        bytes.equals(ns, bytes.fromText("math")) => mathMessage(method),
-        bytes.equals(ns, bytes.fromText("strings")) => stringsMessage(method),
+        bytes.equals(ns, "floats".bytes) => floatsMessage(method),
+        bytes.equals(ns, "math".bytes) => mathMessage(method),
+        bytes.equals(ns, "strings".bytes) => stringsMessage(method),
         is_from_text => "use .bytes instead of bytes.fromText",
         _ => null
     }
 
-    if (msg == null) {
+    if (msg.isNull) {
         return null
     }
 
@@ -71,19 +71,19 @@ export default function (in: Input): Output {
 
 function utilsMessage(method: u8[], argc: u64, arg1_is_one: bool): string? {
     if (argc == 1) {
-        if (bytes.equals(method, bytes.fromText("isNil"))) {
+        if (bytes.equals(method, "isNil".bytes)) {
             return "use .isNull instead of utils.isNil"
         }
 
-        if (bytes.equals(method, bytes.fromText("isNotNil"))) {
+        if (bytes.equals(method, "isNotNil".bytes)) {
             return "use .isNotNull instead of utils.isNotNil"
         }
 
-        if (bytes.equals(method, bytes.fromText("head"))) {
+        if (bytes.equals(method, "head".bytes)) {
             return "use .first instead of utils.head"
         }
 
-        if (bytes.equals(method, bytes.fromText("last"))) {
+        if (bytes.equals(method, "last".bytes)) {
             return "use .last instead of utils.last"
         }
 
@@ -91,11 +91,11 @@ function utilsMessage(method: u8[], argc: u64, arg1_is_one: bool): string? {
     }
 
     if (argc == 2 && arg1_is_one) {
-        if (bytes.equals(method, bytes.fromText("drop"))) {
+        if (bytes.equals(method, "drop".bytes)) {
             return "use .tail instead of utils.drop(x, 1)"
         }
 
-        if (bytes.equals(method, bytes.fromText("dropRight"))) {
+        if (bytes.equals(method, "dropRight".bytes)) {
             return "use .init instead of utils.dropRight(x, 1)"
         }
     }
@@ -104,19 +104,19 @@ function utilsMessage(method: u8[], argc: u64, arg1_is_one: bool): string? {
 }
 
 function floatsMessage(method: u8[]): string? {
-    if (bytes.equals(method, bytes.fromText("isFinite"))) {
+    if (bytes.equals(method, "isFinite".bytes)) {
         return "use .isFinite instead of floats.isFinite"
     }
 
-    if (bytes.equals(method, bytes.fromText("bits"))) {
+    if (bytes.equals(method, "bits".bytes)) {
         return "use .bits instead of floats.bits"
     }
 
-    if (bytes.equals(method, bytes.fromText("widen"))) {
+    if (bytes.equals(method, "widen".bytes)) {
         return "use .toF64 instead of floats.widen"
     }
 
-    if (bytes.equals(method, bytes.fromText("narrow"))) {
+    if (bytes.equals(method, "narrow".bytes)) {
         return "use .toF32 instead of floats.narrow"
     }
 
@@ -124,23 +124,23 @@ function floatsMessage(method: u8[]): string? {
 }
 
 function mathMessage(method: u8[]): string? {
-    if (bytes.equals(method, bytes.fromText("abs"))) {
+    if (bytes.equals(method, "abs".bytes)) {
         return "use .abs instead of math.abs"
     }
 
-    if (bytes.equals(method, bytes.fromText("floor"))) {
+    if (bytes.equals(method, "floor".bytes)) {
         return "use .floor instead of math.floor"
     }
 
-    if (bytes.equals(method, bytes.fromText("ceil"))) {
+    if (bytes.equals(method, "ceil".bytes)) {
         return "use .ceil instead of math.ceil"
     }
 
-    if (bytes.equals(method, bytes.fromText("round"))) {
+    if (bytes.equals(method, "round".bytes)) {
         return "use .round instead of math.round"
     }
 
-    if (bytes.equals(method, bytes.fromText("sqrt"))) {
+    if (bytes.equals(method, "sqrt".bytes)) {
         return "use .sqrt instead of math.sqrt"
     }
 
@@ -148,15 +148,15 @@ function mathMessage(method: u8[]): string? {
 }
 
 function stringsMessage(method: u8[]): string? {
-    if (bytes.equals(method, bytes.fromText("trim"))) {
+    if (bytes.equals(method, "trim".bytes)) {
         return "use .trimmed instead of strings.trim"
     }
 
-    if (bytes.equals(method, bytes.fromText("trimStart"))) {
+    if (bytes.equals(method, "trimStart".bytes)) {
         return "use .trimmedStart instead of strings.trimStart"
     }
 
-    if (bytes.equals(method, bytes.fromText("trimEnd"))) {
+    if (bytes.equals(method, "trimEnd".bytes)) {
         return "use .trimmedEnd instead of strings.trimEnd"
     }
 
@@ -174,5 +174,5 @@ function isSecondArgOne(req: Input, node: ExprNode): bool {
     const span_bytes = sliceSpan({ source: req.source, span: second.span })
 
     return second.kind == ExprKind.Number &&
-        bytes.equals(span_bytes, bytes.fromText("1"))
+        bytes.equals(span_bytes, "1".bytes)
 }

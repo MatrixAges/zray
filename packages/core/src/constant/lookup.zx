@@ -10,7 +10,7 @@ export type Output = Literal?
 export default function (in: Input): Output {
     const constants = in.constants
 
-    if (constants == null) {
+    if (constants.isNull) {
         return null
     }
 
@@ -23,7 +23,7 @@ export default function (in: Input): Output {
         value: missing
     }, {
         while: current =>
-            current.value == null && current.index < current.names.length,
+            current.value.isNull && current.index < current.names.length,
         next: current => {
             if (current.names[current.index] == current.name) {
                 current.value = current.index
@@ -34,5 +34,5 @@ export default function (in: Input): Output {
         return: state => state.value
     })
 
-    return found != null ? constants.values[found] : null
+    return found.isNotNull ? constants.values[found] : null
 }

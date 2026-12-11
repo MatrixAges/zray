@@ -30,14 +30,14 @@ export default function (in: Input): Output {
 
     if (visit.kind == Kind.Condition) {
         const anchor = visit.anchor
-        const head = anchor != null && node.condition_list && span.start == anchor
+        const head = anchor.isNotNull && node.condition_list && span.start == anchor
 
         if (head && node.kind == ExprKind.Unary) {
             return {
                 work: work.push({
                     ...visit,
                     row: node.first
-                })[0]
+                }).value
             }
         }
 
@@ -46,13 +46,13 @@ export default function (in: Input): Output {
                 ...visit,
                 kind: Kind.Item,
                 row: node.second
-            })[0]
+            }).value
 
             return {
                 work: right.push({
                     ...visit,
                     row: node.first
-                })[0]
+                }).value
             }
         }
 
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
             work: work.push({
                 ...visit,
                 kind: Kind.Item
-            })[0]
+            }).value
         }
     }
 
@@ -81,7 +81,7 @@ export default function (in: Input): Output {
             nested: visit.kind != Kind.Item
         })
 
-        if (message != null) {
+        if (message.isNotNull) {
             return {
                 work,
                 issue: {
@@ -97,7 +97,7 @@ export default function (in: Input): Output {
                 ...visit,
                 kind: Kind.Expression,
                 item: true
-            })[0]
+            }).value
         }
     }
 
@@ -108,14 +108,14 @@ export default function (in: Input): Output {
             ...visit,
             row: node.first,
             kind: next.kind == ExprKind.Pipeline ? Kind.Pipeline : Kind.Expression
-        })[0]
+        }).value
 
         return {
             work: previous.push({
                 ...visit,
                 row: node.second,
                 kind: Kind.Expression
-            })[0]
+            }).value
         }
     }
 
@@ -125,7 +125,7 @@ export default function (in: Input): Output {
                 ...visit,
                 kind: Kind.Condition,
                 anchor: span.start
-            })[0]
+            }).value
         }
     }
 
@@ -136,7 +136,7 @@ export default function (in: Input): Output {
         nested: visit.nested
     })
 
-    if (issue != null) {
+    if (issue.isNotNull) {
         return {
             work,
             issue
@@ -154,7 +154,7 @@ export default function (in: Input): Output {
             work: work.push({
                 ...visit,
                 kind: Kind.Pipeline
-            })[0],
+            }).value,
             issue
         }
     }

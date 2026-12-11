@@ -39,12 +39,12 @@ export default function (in: Input): Output {
         next: state => {
             const row = buckets.values[state.slot]
 
-            if (row == 0) {
+            if (row.isZero) {
                 state.done = true
             } else {
                 const rows = in.rows
                 const index: u64 = match {
-                    rows == null => row - 1,
+                    rows.isNull => row - 1,
                     _ => readU32({
                         ...rows,
                         row: row - 1

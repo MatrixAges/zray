@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     const capacity = in.index.buckets.length
 
     const existing_slot = match {
-        capacity == 0 => 0,
+        capacity.isZero => 0,
         _ => probe({
             arena: in.index.arena,
             offsets: in.index.offsets,
@@ -25,7 +25,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (capacity != 0) {
+    if (capacity.isNotZero) {
         const existing = in.index.buckets[existing_slot]
 
         if (existing != max_u32) {
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
     const empty_offsets: u64[] = [0]
 
     const base_offsets = match {
-        in.index.offsets.length == 0 => empty_offsets,
+        in.index.offsets.isEmpty => empty_offsets,
         _ => in.index.offsets
     }
 
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
                 buckets: in.index.buckets
             },
             capacity: match {
-                capacity == 0 => initial_capacity,
+                capacity.isZero => initial_capacity,
                 _ => capacity * growth_factor
             }
         }),
@@ -79,8 +79,8 @@ export default function (in: Input): Output {
     }
 
     const id = integers.narrow(entry_count)
-    const arena = prepared.arena.concat(in.key)[0]
-    const offsets = prepared.offsets.push(arena.length)[0]
+    const arena = prepared.arena.concat(in.key).value
+    const offsets = prepared.offsets.push(arena.length).value
     const buckets = prepared.buckets.with(slot, id)
 
     return {

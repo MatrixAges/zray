@@ -13,7 +13,7 @@ export default function (in: Input): Output {
     const { tag, text, marker, word, following } = in.step
 
     const with_tag = match {
-        tag != null => writeU64({
+        tag.isNotNull => writeU64({
             output: in.buf,
             value: tag
         }),
@@ -21,17 +21,17 @@ export default function (in: Input): Output {
     }
 
     const with_text = match {
-        text != null => with_tag.concat(text)[0],
+        text.isNotNull => with_tag.concat(text).value,
         _ => with_tag
     }
 
     const with_marker = match {
-        marker != null => with_text.push(marker)[0],
+        marker.isNotNull => with_text.push(marker).value,
         _ => with_text
     }
 
     const with_word = match {
-        word != null => writeU64({
+        word.isNotNull => writeU64({
             output: with_marker,
             value: word
         }),
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
     }
 
     return match {
-        following != null => writeU64({
+        following.isNotNull => writeU64({
             output: with_word,
             value: following
         }),

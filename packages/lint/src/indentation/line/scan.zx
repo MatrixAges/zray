@@ -9,7 +9,7 @@ export default function (in: Input): Output {
         has_tab: false
     }, {
         while: current =>
-            current.start > 0 &&
+            current.start.isPositive &&
             (
                 current.source[current.start - 1] == 32 ||
                     current.source[current.start - 1] == 9
@@ -25,7 +25,7 @@ export default function (in: Input): Output {
 
     return {
         start: scanned.start,
-        at_line_start: scanned.start == 0 || in.source[scanned.start - 1] == 10,
+        at_line_start: scanned.start.isZero || in.source[scanned.start - 1] == 10,
         has_tab: scanned.has_tab
     }
 }

@@ -18,7 +18,7 @@ export default function (in: Input): Output {
         next: state => {
             if (in.kinds[state.index] == ExpressionKind.Call) {
                 const first: u64 = in.lhs[state.index]
-                state.calls = state.calls.push(in.extra[first])[0]
+                state.calls = state.calls.push(in.extra[first]).value
             }
 
             state.index += 1

@@ -31,7 +31,7 @@ export default function (in: Input): Output {
                 exported: item.exported,
                 start: item.span.start,
                 end: item.span.end
-            })[0]
+            }).value
             state.row += 1
         },
         return: state => state.items
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < header.declarations.length,
         next: state => {
-            state.items = state.items.push(header.declarations[state.row].span)[0]
+            state.items = state.items.push(header.declarations[state.row].span).value
             state.row += 1
         },
         return: state => state.items
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < header.constants.length,
         next: state => {
-            state.items = state.items.push(header.constants[state.row].span)[0]
+            state.items = state.items.push(header.constants[state.row].span).value
             state.row += 1
         },
         return: state => state.items
@@ -73,8 +73,8 @@ export default function (in: Input): Output {
         next: state => {
             const item = header.private_functions[state.row]
 
-            state.spans = state.spans.push(item.span)[0]
-            state.before = state.before.push(item.before_default)[0]
+            state.spans = state.spans.push(item.span).value
+            state.before = state.before.push(item.before_default).value
             state.row += 1
         },
         return: state => state
@@ -83,7 +83,7 @@ export default function (in: Input): Output {
     const body = header.body
 
     const default_end: u64? = match {
-        body != null => header.blocks.blocks[body].span.end,
+        body.isNotNull => header.blocks.blocks[body].span.end,
         _ => null
     }
 

@@ -17,14 +17,14 @@ export default function (in: Input): Output {
     const capacity = in.index.buckets.length
 
     const existing_slot = match {
-        capacity == 0 => 0,
+        capacity.isZero => 0,
         _ => probe({
             ...in.index.omit("count"),
             key: in.key
         })
     }
 
-    if (capacity != 0) {
+    if (capacity.isNotZero) {
         const previous = in.index.buckets[existing_slot]
 
         if (previous != max_u32) {
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
         needs_growth => grow({
             index: in.index,
             capacity: match {
-                capacity == 0 => initial_capacity,
+                capacity.isZero => initial_capacity,
                 _ => capacity * capacity_growth
             }
         }),
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
     const keys = match {
         prepared.count < prepared.keys.length =>
             prepared.keys.with(prepared.count, in.key),
-        _ => prepared.keys.push(in.key)[0]
+        _ => prepared.keys.push(in.key).value
     }
 
     return {

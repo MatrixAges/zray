@@ -22,19 +22,19 @@ export default function (in: Input): Output {
 
     return {
         ...table,
-        destructure_values: table.destructure_values.push(in.value)[0],
+        destructure_values: table.destructure_values.push(in.value).value,
         destructure_first:
             table.destructure_first.push(
                 integers.narrow(
                     table.destructure_symbols.length
                 )
-            )[0],
+            ).value,
         destructure_count:
             table.destructure_count.push(
                 integers.narrow(
                     in.symbols.length
                 )
-            )[0],
-        destructure_symbols: table.destructure_symbols.concat(in.symbols)[0]
+            ).value,
+        destructure_symbols: table.destructure_symbols.concat(in.symbols).value
     }
 }

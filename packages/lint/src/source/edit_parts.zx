@@ -27,11 +27,11 @@ export default function (in: Input): Output {
                     edit.start - state.offset
                 )
 
-                state.parts = state.parts.push(kept)[0]
+                state.parts = state.parts.push(kept).value
             }
 
-            if (edit.replacement.length > 0) {
-                state.parts = state.parts.push(edit.replacement)[0]
+            if (edit.replacement.isNotEmpty) {
+                state.parts = state.parts.push(edit.replacement).value
             }
 
             state.offset = edit.end
@@ -49,8 +49,8 @@ export default function (in: Input): Output {
         _ => []
     }
 
-    const final_parts = match tail.length > 0 {
-        true => applied.parts.push(tail)[0],
+    const final_parts = match tail.isNotEmpty {
+        true => applied.parts.push(tail).value,
         _ => applied.parts
     }
 

@@ -21,8 +21,8 @@ export default function (in: Input): Output {
         memory.borrowU8Range(source, item.left_start, item.left - item.left_start)
 
     const right = memory.borrowU8Range(source, item.right, item.right_end - item.right)
-    const left_multiline = bytes.indexOfScalar(left, 0, 10) != null
-    const right_multiline = bytes.indexOfScalar(right, 0, 10) != null
+    const left_multiline = bytes.indexOfScalar(left, 0, 10).isNotNull
+    const right_multiline = bytes.indexOfScalar(right, 0, 10).isNotNull
 
     if (left_multiline || right_multiline) {
         return true

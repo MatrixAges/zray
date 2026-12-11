@@ -22,7 +22,7 @@ export default function (in: Input): Output {
             const token = tokens[planned.index]
             const offset = token.start
 
-            if (planned.index == 0 || token.newline) {
+            if (planned.index.isZero || token.newline) {
                 const scanned = lineScan({
                     source: source,
                     offset,
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
                             end: checked.end,
                             newline: false,
                             count: planned.count
-                        })[0]
+                        }).value
                     }
                 }
             } else {
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
                         end: offset,
                         newline: true,
                         count: planned.count
-                    })[0]
+                    }).value
                 }
             }
 

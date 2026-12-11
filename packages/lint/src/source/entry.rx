@@ -4,7 +4,7 @@
 
     <Args in={Request.Input} out={Source.Output} />
 
-    <If on={$in.edits != null}>
+    <If on={$in.edits.isNotNull}>
         <Call
             fn="edit_parts"
             in={[
@@ -41,7 +41,7 @@
 
         <Call fn="../syntax/style/walk" />
 
-        <If on={$ctx.walk != null}>
+        <If on={$ctx.walk.isNotNull}>
             <Call
                 fn="report"
                 in={{
@@ -57,7 +57,7 @@
         </If>
     </If>
 
-    <If on={$ctx.parsed_view.header != null}>
+    <If on={$ctx.parsed_view.header.isNotNull}>
         <Call
             fn="../syntax/spacing_header"
             in={[

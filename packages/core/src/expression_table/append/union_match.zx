@@ -20,22 +20,26 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const symbols = in.symbols.map(symbol => encodeOptional(symbol))[0]
+    const symbols = in.symbols.map(symbol => encodeOptional(symbol)).value
 
     const lhs = integers.narrow(in.table.extra.length)
 
     const extra = in.table.extra
-        .push(in.subject)[0]
-        .push(encodeOptional(in.fallback))[0]
+        .push(in.subject).value
+        .push(
+            encodeOptional(
+                in.fallback
+            )
+        ).value
         .concat(
             in.variants
-        )[0]
+        ).value
         .concat(
             symbols
-        )[0]
+        ).value
         .concat(
             in.results
-        )[0]
+        ).value
 
     return header({
         table: {

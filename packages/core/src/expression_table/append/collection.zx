@@ -22,11 +22,13 @@ export default function (in: Input): Output {
     const lhs = integers.narrow(in.table.extra.length)
 
     const extra = in.table.extra
-        .push(encodeCollectionKind(in.kind))[0]
-        .push(in.target)[0]
+        .push(encodeCollectionKind(in.kind)).value
+        .push(
+            in.target
+        ).value
         .concat(
             in.arguments
-        )[0]
+        ).value
 
     return header({
         table: {

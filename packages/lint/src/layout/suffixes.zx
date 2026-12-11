@@ -33,9 +33,9 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < current.count,
         next: current => {
-            current.widths = current.widths.push(0)[0]
-            current.flat_widths = current.flat_widths.push(0)[0]
-            current.flat_next = current.flat_next.push(current.count)[0]
+            current.widths = current.widths.push(0).value
+            current.flat_widths = current.flat_widths.push(0).value
+            current.flat_next = current.flat_next.push(current.count).value
             current.index += 1
         }
     })
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
         flat_next: empty.flat_next,
         remaining: count
     }, {
-        while: current => current.remaining > 0,
+        while: current => current.remaining.isPositive,
         next: current => {
             current.remaining -= 1
             const index = current.remaining
@@ -86,9 +86,9 @@ export default function (in: Input): Output {
             }
 
             const partner = current.graph.partners[index]
-            const closing_partner = partner != null && partner < index
+            const closing_partner = partner.isNotNull && partner < index
             const forced = current.graph.forced_wraps[index]
-            const nonempty = partner != null && partner > index + 1
+            const nonempty = partner.isNotNull && partner > index + 1
             const list_container =
                 token.text == open_list && !token.block && nonempty
             const obj_container = token.object && nonempty

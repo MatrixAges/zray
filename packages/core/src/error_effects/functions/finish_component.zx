@@ -22,7 +22,7 @@ export default function (in: Input): Output {
 
             current.state.membership[index] = current.component
             current.state.on_stack[index] = false
-            current.state.members = current.state.members.push(member)[0]
+            current.state.members = current.state.members.push(member).value
             current.index += 1
         }
     })
@@ -30,6 +30,6 @@ export default function (in: Input): Output {
     return {
         ...finished.state,
         stack_count: in.start,
-        first: finished.state.first.push(finished.state.members.length)[0]
+        first: finished.state.first.push(finished.state.members.length).value
     }
 }

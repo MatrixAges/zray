@@ -18,26 +18,24 @@ export default function (in: Input): Output {
         next: current => {
             const token = current.graph.input.tokens[current.index]
             const partner = current.graph.partners[current.index]
-            const opening = partner != null && partner > current.index
-            const nonempty = partner != null && partner > current.index + 1
+            const opening = partner.isNotNull && partner > current.index
+            const nonempty = partner.isNotNull && partner > current.index + 1
             const width =
                 match {
-                    opening &&
-                        partner !=
-                        null => current.graph.widths[partner] -
+                    opening => current.graph.widths[partner] -
                         current.graph.widths[current.index] +
                         current.graph.input.tokens[partner].text.length,
                     _ => 0
                 }
             const margin =
                 match {
-                    current.graph.depths[current.index] ==
-                        0 => current.graph.input.prefix + current.graph.input.suffix,
+                    current.graph.depths[current.index].isZero =>
+                        current.graph.input.prefix + current.graph.input.suffix,
                     _ => 0
                 }
             const tail =
                 match {
-                    opening && partner != null &&
+                    opening &&
                         partner + 1 < current.graph.trailers.length =>
                         current.graph.trailers[partner + 1],
                     _ => 0
@@ -47,11 +45,11 @@ export default function (in: Input): Output {
                 current.graph.depths[current.index] * indent_width +
                 current.graph.prefixes[current.index] + margin
             const children =
-                opening && partner != null &&
+                opening &&
                 current.graph.vertical_counts[partner] >
                 current.graph.vertical_counts[current.index]
             const limit = match {
-                current.graph.input.width == 0 => print_width,
+                current.graph.input.width.isZero => print_width,
                 _ => current.graph.input.width
             }
             const active = (
@@ -71,7 +69,7 @@ export default function (in: Input): Output {
                 - and (forced || measured)
             )
 
-            current.wraps = current.wraps.push(wrap)[0]
+            current.wraps = current.wraps.push(wrap).value
             current.index += 1
         }
     })

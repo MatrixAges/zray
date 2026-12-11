@@ -6,7 +6,7 @@
     <If on={$in.mode == Config.Mode.Length}>
         <Call fn="../length/count" in={$in.source} />
 
-        <If on={$in.maximum == null || $ctx.count > $in.maximum}>
+        <If on={$in.maximum.isNull || $ctx.count > $in.maximum}>
             <Return
                 value={{
                     lines: $ctx.count,
@@ -33,7 +33,7 @@
                 }}
             />
 
-            <If on={$ctx.edits.length == 0}>
+            <If on={$ctx.edits.isEmpty}>
                 <If on={$in.mode == Config.Mode.Format}>
                     <Return
                         value={{

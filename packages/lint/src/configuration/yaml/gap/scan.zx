@@ -55,7 +55,7 @@ export default function (in: Input): Output {
                 if (!current.locked && byte == 10) {
                     if (!current.has_newline) {
                         current.crlf =
-                            current.offset > 0 &&
+                            current.offset.isPositive &&
                             current.gap[current.offset - 1] == 13
                         current.newline_start =
                             current.offset - (

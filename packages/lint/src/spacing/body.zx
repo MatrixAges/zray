@@ -26,7 +26,7 @@ export default function (in: Input): Output {
                     item
                 })
 
-                if (separate != null) {
+                if (separate.isNotNull) {
                     const edit = resolve({
                         source: source,
                         comments: comments,
@@ -35,8 +35,8 @@ export default function (in: Input): Output {
                         separate
                     })
 
-                    if (edit != null) {
-                        state.edits = state.edits.push(edit)[0]
+                    if (edit.isNotNull) {
+                        state.edits = state.edits.push(edit).value
                     }
                 }
             } else if (source[item.left_start] == 123) {
@@ -48,8 +48,8 @@ export default function (in: Input): Output {
                     separate: false
                 })
 
-                if (opening != null) {
-                    state.edits = state.edits.push(opening)[0]
+                if (opening.isNotNull) {
+                    state.edits = state.edits.push(opening).value
                 }
 
                 const closing = resolve({
@@ -60,8 +60,8 @@ export default function (in: Input): Output {
                     separate: false
                 })
 
-                if (closing != null) {
-                    state.edits = state.edits.push(closing)[0]
+                if (closing.isNotNull) {
+                    state.edits = state.edits.push(closing).value
                 }
             }
 

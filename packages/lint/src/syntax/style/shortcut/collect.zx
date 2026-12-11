@@ -12,7 +12,7 @@ import type { Input, Output, ShortcutIssue } from "./model"
 export default function (in: Input): Output {
     const { source, body, header } = in
 
-    if (body == null) {
+    if (body.isNull) {
         return []
     }
 
@@ -20,17 +20,17 @@ export default function (in: Input): Output {
     const initial: Visit[] = []
 
     const start = match {
-        root != null => initial.push({
-            kind: header == null ? Kind.Expression : Kind.Block,
+        root.isNotNull => initial.push({
+            kind: header.isNull ? Kind.Expression : Kind.Block,
             row: root,
             nested: false,
             item: false
-        })[0],
+        }).value,
         _ => initial
     }
 
     const contracts: Contract[] = match {
-        header != null => header.contracts,
+        header.isNotNull => header.contracts,
         _ => []
     }
 
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
         remaining: contracts.length,
         work: start
     }, {
-        while: state => state.remaining != 0,
+        while: state => state.remaining.isNotZero,
         next: state => {
             state.remaining -= 1
 
@@ -47,18 +47,18 @@ export default function (in: Input): Output {
                 row: contracts[state.remaining].predicate,
                 nested: false,
                 item: false
-            })[0]
+            }).value
         },
         return: state => state.work
     })
 
     const visits = match {
-        header == null => with_contracts,
+        header.isNull => with_contracts,
         _ => loop({
             remaining: header.private_functions.length,
             work: with_contracts
         }, {
-            while: state => state.remaining != 0,
+            while: state => state.remaining.isNotZero,
             next: state => {
                 state.remaining -= 1
 
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
                     row: header.private_functions[state.remaining].body,
                     nested: false,
                     item: false
-                })[0]
+                }).value
             },
             return: state => state.work
         })
@@ -79,13 +79,13 @@ export default function (in: Input): Output {
         work: visits,
         issues
     }, {
-        while: state => state.work.length != 0,
+        while: state => state.work.isNotEmpty,
         next: state => {
             const [next_work, visit] = state.work.pop()
 
             state.work = next_work
 
-            if (visit != null) {
+            if (visit.isNotNull) {
                 const block = visit.kind == Kind.Block || visit.kind == Kind.Pattern
 
                 if (block) {
@@ -115,11 +115,11 @@ export default function (in: Input): Output {
                         ...visit,
                         row: node.first,
                         kind: prev_kind
-                    })[0].push({
+                    }).value.push({
                         ...visit,
                         row: node.second,
                         kind: Kind.Expression
-                    })[0]
+                    }).value
                 } else {
                     const checked = checkNode({
                         body,
@@ -127,8 +127,8 @@ export default function (in: Input): Output {
                         row: visit.row
                     })
 
-                    if (checked.issue != null) {
-                        state.issues = state.issues.push(checked.issue)[0]
+                    if (checked.issue.isNotNull) {
+                        state.issues = state.issues.push(checked.issue).value
                     }
 
                     if (!checked.skip_children) {
@@ -137,7 +137,7 @@ export default function (in: Input): Output {
                             node.kind == ExprKind.Pipeline => state.work.push({
                                 ...visit,
                                 kind: Kind.Pipeline
-                            })[0],
+                            }).value,
                             _ => children({
                                 body,
                                 source,

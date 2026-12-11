@@ -14,7 +14,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.idx < n,
         next: state => {
-            state.expected = state.expected.push(false)[0]
+            state.expected = state.expected.push(false).value
             state.idx += 1
         },
         return: state => state.expected
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
         next: state => {
             const val = in.control_results[state.k]
 
-            if (val != null && val < n) {
+            if (val.isNotNull && val < n) {
                 state.expected = state.expected.with(val, true)
             }
 
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
         next: state => {
             const val = in.control_case_values[state.k]
 
-            if (val != null && val < n) {
+            if (val.isNotNull && val < n) {
                 state.expected = state.expected.with(val, true)
             }
 

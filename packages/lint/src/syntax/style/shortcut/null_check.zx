@@ -45,8 +45,8 @@ export default function (in: Input): Output {
     const right_text = sliceSpan({ source: in.source, span: right.span })
 
     if (right.kind == ExprKind.Number) {
-        const zero = bytes.equals(right_text, bytes.fromText("0")) ||
-            bytes.equals(right_text, bytes.fromText("0.0"))
+        const zero = bytes.equals(right_text, "0".bytes) ||
+            bytes.equals(right_text, "0.0".bytes)
 
         if (zero) {
             return { span: node.span, message: msg_or_zero }
@@ -55,12 +55,12 @@ export default function (in: Input): Output {
 
     if (
         right.kind == ExprKind.String &&
-            bytes.equals(right_text, bytes.fromText("\"\""))
+            bytes.equals(right_text, "\"\"".bytes)
     ) {
         return { span: node.span, message: msg_or_empty }
     }
 
-    if (right.kind == ExprKind.List && right.count == 0) {
+    if (right.kind == ExprKind.List && right.count.isZero) {
         return { span: node.span, message: msg_or_empty }
     }
 

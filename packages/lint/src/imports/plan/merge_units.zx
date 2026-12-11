@@ -27,10 +27,10 @@ export default function (in: Input): Output {
                 left: left_item,
                 right: right_item
             })) {
-                state.out = state.out.push(left_item)[0]
+                state.out = state.out.push(left_item).value
                 state.left += 1
             } else {
-                state.out = state.out.push(right_item)[0]
+                state.out = state.out.push(right_item).value
                 state.right += 1
             }
         },
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
     }, {
         while: tail => tail.pos < in.mid,
         next: tail => {
-            tail.out = tail.out.push(in.source[tail.pos])[0]
+            tail.out = tail.out.push(in.source[tail.pos]).value
             tail.pos += 1
         },
         return: tail => tail.out
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
     }, {
         while: tail => tail.pos < in.end,
         next: tail => {
-            tail.out = tail.out.push(in.source[tail.pos])[0]
+            tail.out = tail.out.push(in.source[tail.pos]).value
             tail.pos += 1
         },
         return: tail => tail.out

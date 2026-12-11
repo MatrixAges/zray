@@ -20,14 +20,14 @@ export default function (in: Input): Output {
     return {
         table: {
             ...in.table,
-            kinds: in.table.kinds.push(in.kind)[0],
-            types: in.table.types.push(in.metadata.type_id)[0],
-            lhs: in.table.lhs.push(in.lhs)[0],
-            rhs: in.table.rhs.push(in.rhs)[0],
+            kinds: in.table.kinds.push(in.kind).value,
+            types: in.table.types.push(in.metadata.type_id).value,
+            lhs: in.table.lhs.push(in.lhs).value,
+            rhs: in.table.rhs.push(in.rhs).value,
             spans:
-                in.table.spans.push(in.metadata.span_start)[0].push(
+                in.table.spans.push(in.metadata.span_start).value.push(
                     in.metadata.span_end
-                )[0]
+                ).value
         },
         id
     }

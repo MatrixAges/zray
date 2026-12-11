@@ -18,7 +18,7 @@ export type Input = Table & {
 export default function (in: Input): Output {
     const { names, buckets, name, capacity } = in
 
-    const key = bytes.fromText(name)
+    const key = name.bytes
     const mask = capacity - 1
 
     return loop({
@@ -30,13 +30,13 @@ export default function (in: Input): Output {
         next: state => {
             const entry = buckets.values[state.slot]
 
-            if (entry == 0) {
+            if (entry.isZero) {
                 state.done = true
             } else {
                 const row = entry - 1
-                const candidate = (memory.readTextColumn(names, row, false) ?? "")
+                const candidate = (memory.readTextColumn(names, row, false).orEmpty)
 
-                if (bytes.equals(bytes.fromText(candidate), key)) {
+                if (bytes.equals(candidate.bytes, key)) {
                     state.entry = entry
                     state.done = true
                 } else {

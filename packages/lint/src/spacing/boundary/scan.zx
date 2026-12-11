@@ -7,7 +7,7 @@ export type Output = Scanned
 export default function (in: Input): Output {
     const first = bytes.indexOfScalar(in.gap, 0, 10)
 
-    if (first == null) {
+    if (first.isNull) {
         return {
             has_newline: false,
             start: in.start,
@@ -19,7 +19,7 @@ export default function (in: Input): Output {
     }
 
     const last = bytes.lastIndexOfScalar(in.gap, 10) ?? first
-    const crlf = first > 0 && in.gap[first - 1] == 13
+    const crlf = first.isPositive && in.gap[first - 1] == 13
 
     const newline_start = first - (crlf ? 1 : 0)
 

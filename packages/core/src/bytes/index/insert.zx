@@ -22,7 +22,7 @@ export type Output = Index
 export default function (in: Input): Output {
     const capacity = in.index.buckets.length
 
-    if (capacity > 0) {
+    if (capacity.isPositive) {
         const slot = probe({
             index: in.index,
             key: in.key
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
 
         const existing = in.index.buckets[slot]
 
-        if (existing != null) {
+        if (existing.isNotNull) {
             return {
                 ...in.index,
                 values: in.index.values.with(existing, in.value)
@@ -41,8 +41,8 @@ export default function (in: Input): Output {
 
         if ((count + 1) * load_denominator <= capacity * load_numerator) {
             return {
-                keys: in.index.keys.push(in.key)[0],
-                values: in.index.values.push(in.value)[0],
+                keys: in.index.keys.push(in.key).value,
+                values: in.index.values.push(in.value).value,
                 buckets: in.index.buckets.with(slot, integers.narrow(count))
             }
         }
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
     const prepared = grow({
         index: in.index,
         capacity: match {
-            capacity == 0 => initial_capacity,
+            capacity.isZero => initial_capacity,
             _ => capacity * capacity_growth
         }
     })
@@ -62,8 +62,8 @@ export default function (in: Input): Output {
     })
 
     return {
-        keys: prepared.keys.push(in.key)[0],
-        values: prepared.values.push(in.value)[0],
+        keys: prepared.keys.push(in.key).value,
+        values: prepared.values.push(in.value).value,
         buckets: prepared.buckets.with(
             slot,
             integers.narrow(prepared.keys.length)

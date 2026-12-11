@@ -30,14 +30,14 @@ export default function (in: Input): Output {
         work,
         valid: true
     }, {
-        while: state => state.valid && state.work.length != 0,
+        while: state => state.valid && state.work.isNotEmpty,
         next: state => {
             const popped = state.work.pop()
             const job = popped[1]
 
             state.work = popped[0]
 
-            if (job != null) {
+            if (job.isNotNull) {
                 const node = nodes[job.row]
                 const kind = node.kind
                 const call = kind == ExprKind.Call
@@ -54,23 +54,23 @@ export default function (in: Input): Output {
 
                 const allowed_call = !call || job.call
 
-                state.valid = allowed_call && (children != 0 || atom(kind))
+                state.valid = allowed_call && (children.isNotZero || atom(kind))
 
-                if (state.valid && children != 0) {
+                if (state.valid && children.isNotZero) {
                     state.work = state.work.push({
                         row: node.first,
                         call: job.call && !call
-                    })[0]
+                    }).value
 
                     if (children == 2) {
                         state.work = state.work.push({
                             row: node.second,
                             call: job.call
-                        })[0]
+                        }).value
                     }
                 }
 
-                const args_valid = state.valid && call && node.count != 0
+                const args_valid = state.valid && call && node.count.isNotZero
 
                 if (args_valid) {
                     const first = node.head
@@ -87,7 +87,7 @@ export default function (in: Input): Output {
                             args.work = args.work.push({
                                 row: edge,
                                 call: false
-                            })[0]
+                            }).value
                             args.index += 1
                         },
                         return: args => args.work

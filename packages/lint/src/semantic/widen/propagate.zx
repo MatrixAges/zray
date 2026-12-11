@@ -35,7 +35,7 @@ export default function (in: Input): Output {
         remaining: n,
         expected: seeded
     }, {
-        while: state => state.remaining > 0,
+        while: state => state.remaining.isPositive,
         next: state => {
             state.remaining -= 1
             const row = state.remaining
@@ -174,7 +174,7 @@ export default function (in: Input): Output {
                             state.expected = state.expected.with(right, true)
                         }
                     } else if (isPeerBinary(op)) {
-                        if (left < n && widen_tags[left] != 0) {
+                        if (left < n && widen_tags[left].isNotZero) {
                             if (peerPartner({
                                 input,
                                 target_type: input.expr_types[left],
@@ -184,7 +184,7 @@ export default function (in: Input): Output {
                             }
                         }
 
-                        if (right < n && widen_tags[right] != 0) {
+                        if (right < n && widen_tags[right].isNotZero) {
                             if (peerPartner({
                                 input,
                                 target_type: input.expr_types[right],
@@ -207,8 +207,8 @@ export default function (in: Input): Output {
                     extra_len
                 })
 
-                if (bounds != null) {
-                    if (bounds.fallback_offset != null) {
+                if (bounds.isNotNull) {
+                    if (bounds.fallback_offset.isNotNull) {
                         const fallback = input.expr_extra[bounds.fallback_offset]
 
                         if (fallback != none_id && fallback < n) {

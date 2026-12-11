@@ -29,23 +29,23 @@ export default function (in: Input): Output {
             const empty: u64? = null
 
             if (text == open_object) {
-                state.object_stack = state.object_stack.push(state.index)[0]
-                state.partners = state.partners.push(empty)[0]
+                state.object_stack = state.object_stack.push(state.index).value
+                state.partners = state.partners.push(empty).value
             } else if (text == open_list) {
-                state.list_stack = state.list_stack.push(state.index)[0]
-                state.partners = state.partners.push(empty)[0]
+                state.list_stack = state.list_stack.push(state.index).value
+                state.partners = state.partners.push(empty).value
             } else if (text == close_object) {
                 const popped = state.object_stack.pop()
 
                 state.object_stack = popped[0]
-                state.partners = state.partners.push(popped[1])[0]
+                state.partners = state.partners.push(popped[1]).value
             } else if (text == close_list) {
                 const popped = state.list_stack.pop()
 
                 state.list_stack = popped[0]
-                state.partners = state.partners.push(popped[1])[0]
+                state.partners = state.partners.push(popped[1]).value
             } else {
-                state.partners = state.partners.push(empty)[0]
+                state.partners = state.partners.push(empty).value
             }
 
             state.index += 1

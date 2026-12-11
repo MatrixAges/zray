@@ -9,11 +9,11 @@ export type Output = string?
 export default function (in: Input): Output {
     const raw = slice(in)
 
-    if (raw == null) {
+    if (raw.isNull) {
         return null
     }
 
     const [failure, decoded] = try encoding.decodeUtf8(raw)
 
-    return failure == null ? decoded : null
+    return failure.isNull ? decoded : null
 }

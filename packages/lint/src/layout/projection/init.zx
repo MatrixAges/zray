@@ -56,7 +56,7 @@ export default function (in: Input): Output {
                 const nl = bytes.indexOfScalar(in.source, state.previous, line_feed)
                 const gap: u64 = span.start > state.previous ? 1 : 0
                 const object = !comment && text == open_object
-                const newline = nl != null && nl < span.start
+                const newline = nl.isNotNull && nl < span.start
 
                 state.tokens = state.tokens.push({
                     text,
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
                     comment,
                     boundary: false,
                     newline
-                })[0]
+                }).value
                 state.previous = span.end
             }
         },

@@ -132,8 +132,8 @@ export default function (in: Input): Output {
                 separate
             })
 
-            if (edit != null) {
-                state.edits = state.edits.push(edit)[0]
+            if (edit.isNotNull) {
+                state.edits = state.edits.push(edit).value
             }
 
             state.import_index = next_ii
@@ -154,7 +154,7 @@ export default function (in: Input): Output {
                 const span = in.private_functions[state.row]
                 const cursor = state.cursor
 
-                if (cursor != null && cursor <= span.start) {
+                if (cursor.isNotNull && cursor <= span.start) {
                     const edit = resolve({
                         source: in.source,
                         comments: in.comments,
@@ -163,8 +163,8 @@ export default function (in: Input): Output {
                         separate: true
                     })
 
-                    if (edit != null) {
-                        state.edits = state.edits.push(edit)[0]
+                    if (edit.isNotNull) {
+                        state.edits = state.edits.push(edit).value
                     }
                 }
 

@@ -48,7 +48,7 @@ export default function (in: Input): Output {
                 source: in.source,
                 span: len_node.name
             }),
-            bytes.fromText("length")
+            "length".bytes
         )
     ) {
         return null
@@ -58,15 +58,15 @@ export default function (in: Input): Output {
     const recv = sliceSpan({ source: in.source, span: recv_span })
     const bound_text = sliceSpan({ source: in.source, span: nodes[bound_row].span })
 
-    if (recv.length == 0 || bound_text.length == 0) {
+    if (recv.isEmpty || bound_text.isEmpty) {
         return null
     }
 
     const yes = nodes[node.second]
     const no = nodes[node.third]
-    const zero_bound = bytes.equals(bound_text, bytes.fromText("0"))
+    const zero_bound = bytes.equals(bound_text, "0".bytes)
 
-    const empty_list = no.kind == ExprKind.List && no.count == 0
+    const empty_list = no.kind == ExprKind.List && no.count.isZero
     const slice_guard = empty_list && strict_gt && zero_bound
 
     if (slice_guard) {
@@ -77,7 +77,7 @@ export default function (in: Input): Output {
             recv: recv_span
         })
 
-        if (msg == null) {
+        if (msg.isNull) {
             return null
         }
 
@@ -117,7 +117,7 @@ export default function (in: Input): Output {
             if (bytes.equals(idx_text, bound_text)) {
                 const ord = ordinalMessage(idx_text)
 
-                if (ord != null) {
+                if (ord.isNotNull) {
                     return { span: node.span, message: ord }
                 }
             }
@@ -139,7 +139,7 @@ export default function (in: Input): Output {
     const sub_text = sliceSpan({ source: in.source, span: nodes[idx.second].span })
 
     if (bytes.equals(sub_text, bound_text)) {
-        const is_one = bytes.equals(bound_text, bytes.fromText("1"))
+        const is_one = bytes.equals(bound_text, "1".bytes)
 
         return {
             span: node.span,
@@ -160,7 +160,7 @@ function isLengthOf(req: Input, row: u64, recv: u8[]): bool {
 
     const field = sliceSpan({ source: req.source, span: node.name })
 
-    if (!bytes.equals(field, bytes.fromText("length"))) {
+    if (!bytes.equals(field, "length".bytes)) {
         return false
     }
 
@@ -191,7 +191,7 @@ function isLenMinusOne(req: Input, row: u64, recv: u8[]): bool {
 
     const one = bytes.equals(
         sliceSpan({ source: req.source, span: rhs.span }),
-        bytes.fromText("1")
+        "1".bytes
     )
 
     return one && isLengthOf(req, node.first, recv)
@@ -199,17 +199,17 @@ function isLenMinusOne(req: Input, row: u64, recv: u8[]): bool {
 
 function ordinalMessage(text: u8[]): string? {
     return match {
-        bytes.equals(text, bytes.fromText("0")) =>
+        bytes.equals(text, "0".bytes) =>
             "use .first instead of bounds-checked index",
-        bytes.equals(text, bytes.fromText("1")) =>
+        bytes.equals(text, "1".bytes) =>
             "use .second instead of bounds-checked index",
-        bytes.equals(text, bytes.fromText("2")) =>
+        bytes.equals(text, "2".bytes) =>
             "use .third instead of bounds-checked index",
-        bytes.equals(text, bytes.fromText("3")) =>
+        bytes.equals(text, "3".bytes) =>
             "use .fourth instead of bounds-checked index",
-        bytes.equals(text, bytes.fromText("4")) =>
+        bytes.equals(text, "4".bytes) =>
             "use .fifth instead of bounds-checked index",
-        bytes.equals(text, bytes.fromText("5")) =>
+        bytes.equals(text, "5".bytes) =>
             "use .sixth instead of bounds-checked index",
         _ => null
     }

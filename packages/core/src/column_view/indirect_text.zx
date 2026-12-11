@@ -12,5 +12,5 @@ export type Output = string
 export default function (in: Input): Output {
     const cell = columns.readReferencedBytes(in.column, in.index)
 
-    return columns.readBorrowedRowText(cell, 0, false) ?? ""
+    return columns.readBorrowedRowText(cell, 0, false).orEmpty
 }

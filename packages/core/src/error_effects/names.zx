@@ -16,8 +16,8 @@ export default function (in: Input): Output {
         while: current => current.sorted && current.index < in.length,
         next: current => {
             current.sorted = bytes.lessThan(
-                bytes.fromText(in[current.index - 1]),
-                bytes.fromText(in[current.index])
+                in[current.index - 1].bytes,
+                in[current.index].bytes
             )
             current.index += 1
         },
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
         return in
     }
 
-    const names = in.sort()[0]
+    const names = in.sort().value
     const values: string[] = []
 
     return loop({
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
         while: current => current.index < current.names.length,
         next: current => {
             if (
-                current.index == 0 ||
+                current.index.isZero ||
                     current.names[current.index] != current
                     .names[current.index -
                         1]
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
                 current.values =
                     current.values.push(
                         current.names[current.index]
-                    )[0]
+                    ).value
             }
 
             current.index += 1

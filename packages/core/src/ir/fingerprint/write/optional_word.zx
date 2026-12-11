@@ -8,12 +8,12 @@ export type Input = {
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    if (in.value == null) {
-        return in.output.push(0)[0]
+    if (in.value.isNull) {
+        return in.output.push(0).value
     }
 
     return writeU64({
-        output: in.output.push(1)[0],
+        output: in.output.push(1).value,
         value: in.value
     })
 }

@@ -10,12 +10,12 @@ export type Input = {
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    const raw = bytes.fromText(in.value)
+    const raw = in.value.bytes
 
     const headed = writeU64({
         output: in.output,
         value: raw.length
     })
 
-    return headed.concat(raw)[0]
+    return headed.concat(raw).value
 }

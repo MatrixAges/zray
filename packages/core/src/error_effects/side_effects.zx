@@ -24,7 +24,7 @@ export default function (in: Input): Output {
             ...in.frame,
             index: in.frame.index + 1,
             count: in.frame.count - 1
-        })[0]
+        }).value
     }
 
     if (control.statement_kinds[in.frame.index] == StatementKind.StoreSet) {
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
                 source: in.frame.source,
                 index: control.setter_values[payload],
                 count: 0
-            })[0]
+            }).value
         }
     }
 
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
         frames,
         index: count
     }, {
-        while: current => current.index != 0,
+        while: current => current.index.isNotZero,
         next: current => {
             current.index -= 1
             current.frames = current.frames.push({
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
                 source: in.frame.source,
                 index: control.parallel_values[first + current.index],
                 count: 0
-            })[0]
+            }).value
         },
         return: current => current.frames
     })

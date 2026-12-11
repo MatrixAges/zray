@@ -36,17 +36,17 @@ export default function (in: Input): Output {
             const bullet = token.boundary && token.text == condition_bullet
             const parent = graph.owners[current.index]
             const partner = graph.partners[current.index]
-            const closing = partner != null && partner < current.index
+            const closing = partner.isNotNull && partner < current.index
             const layout = !graph.input.indent_only
             const after_open =
                 (
                     - layout
-                    - and parent != null
+                    - and parent.isNotNull
                     - and parent + 1 == current.index
                     - and current.plan.wraps[parent]
                 )
             const previous_separator =
-                current.index != 0 &&
+                current.index.isNotZero &&
                 (
                     graph.input.tokens[current.index - 1].text == comma ||
                         graph.input.tokens[current.index - 1].separator
@@ -55,17 +55,12 @@ export default function (in: Input): Output {
                 (
                     - layout
                     - and previous_separator
-                    - and parent != null
+                    - and parent.isNotNull
                     - and current.plan.wraps[parent]
                 )
             const before_close =
-                (
-                    - layout
-                    - and closing
-                    - and partner != null
-                    - and current.plan.wraps[partner]
-                )
-            const width = graph.input.width == 0 ? print_width : graph.input.width
+                layout && closing && current.plan.wraps[partner]
+            const width = graph.input.width.isZero ? print_width : graph.input.width
             const limit = width > graph.input.suffix ? width - graph.input.suffix : 0
             const previous_operator =
                 current.previous_priority != no_operator && !token.boundary
@@ -104,10 +99,10 @@ export default function (in: Input): Output {
                 )
             const index_end = bracket ? graph.partners[following] : null
             const indexed =
-                layout && index_end != null && graph.input.tokens[following].block
+                layout && index_end.isNotNull && graph.input.tokens[following].block
 
             const index_width = match {
-                indexed && index_end != null =>
+                indexed =>
                     graph.widths[index_end] - graph.widths[following] +
                     graph.input.tokens[index_end].text.length,
                 _ => 0
@@ -134,21 +129,21 @@ export default function (in: Input): Output {
             const inline_comment = token.comment && !token.newline && !after_open
             const line = token.newline || (needed && !inline_comment)
             const selection =
-                parent != null &&
+                parent.isNotNull &&
                 (token.text == keyword_case || token.text == keyword_default)
 
-            if (current.index == 0 || line) {
+            if (current.index.isZero || line) {
                 const parent_level = match {
-                    parent != null => current.levels[parent] + 1,
+                    parent.isNotNull => current.levels[parent] + 1,
                     _ => graph.input.level
                 }
                 const selected =
-                    parent != null && graph.selections[parent] && !selection
+                    parent.isNotNull && graph.selections[parent] && !selection
 
                 const selected_base = parent_level + (selected ? 1 : 0)
 
                 const base = match {
-                    closing && partner != null => current.levels[partner],
+                    closing => current.levels[partner],
                     _ => selected_base
                 }
 
@@ -168,7 +163,7 @@ export default function (in: Input): Output {
                     current.level = base > resumed ? base : resumed
                 } else {
                     current.continuation = match {
-                        closing && partner != null => current.continuations[partner],
+                        closing => current.continuations[partner],
                         _ => null
                     }
                     current.level = base
@@ -179,9 +174,9 @@ export default function (in: Input): Output {
                 }
             }
 
-            current.levels = current.levels.push(current.level)[0]
+            current.levels = current.levels.push(current.level).value
             current.continuations =
-                current.continuations.push(current.continuation)[0]
+                current.continuations.push(current.continuation).value
 
             const wrap = shouldWrap({
                 graph,
@@ -195,7 +190,7 @@ export default function (in: Input): Output {
                 current.plan.wraps[current.index] = true
             }
 
-            const valid_index = current.index == 0 && graph.input.prefix == 0
+            const valid_index = current.index.isZero && graph.input.prefix.isZero
 
             const condition_4 = (
                 - line
@@ -207,14 +202,14 @@ export default function (in: Input): Output {
                     index: current.index,
                     level: current.level,
                     count: current.level * indent_width
-                })[0]
+                }).value
             }
 
             current.column += token.text.length + (line ? 0 : token.gap)
             current.pending = needed && inline_comment
 
             const paired_angle =
-                partner != null && (token.text == less || token.text == greater)
+                partner.isNotNull && (token.text == less || token.text == greater)
             const reset_priority = bullet || paired_angle
 
             if (!token.comment) {

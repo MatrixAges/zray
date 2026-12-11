@@ -17,7 +17,7 @@ export default function (in: Input): Output {
         index: in.frame.count
     })
 
-    if (value == null) {
+    if (value.isNull) {
         return in.state
     }
 
@@ -26,11 +26,11 @@ export default function (in: Input): Output {
         frames: in.state.frames.push({
             ...in.frame,
             count: in.frame.count + 1
-        })[0].push({
+        }).value.push({
             operation: Operation.Expression,
             source: in.frame.source,
             index: value,
             count: 0
-        })[0]
+        }).value
     }
 }

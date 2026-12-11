@@ -17,7 +17,7 @@ export default function (in: Input): Output {
 
     const previous = in.index.buckets[slot]
 
-    if (previous != null) {
+    if (previous.isNotNull) {
         return {
             ...in.index,
             values: in.index.values.with(previous, in.value)
@@ -25,8 +25,8 @@ export default function (in: Input): Output {
     }
 
     return {
-        keys: in.index.keys.push(in.key)[0],
-        values: in.index.values.push(in.value)[0],
+        keys: in.index.keys.push(in.key).value,
+        values: in.index.values.push(in.value).value,
         buckets: in.index.buckets.with(
             slot,
             integers.narrow(in.index.keys.length)

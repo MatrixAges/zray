@@ -19,19 +19,21 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const symbols = in.symbols.map(symbol => encodeOptional(symbol))[0]
+    const symbols = in.symbols.map(symbol => encodeOptional(symbol)).value
     const one: u32 = 1
-    const borrows = in.borrows.map(borrow => borrow ? one : 0)[0]
+    const borrows = in.borrows.map(borrow => borrow ? one : 0).value
 
     const lhs = integers.narrow(in.table.extra.length)
 
     const extra = in.table.extra
-        .push(in.result)[0]
-        .concat(symbols)[0]
-        .concat(in.values)[0]
+        .push(in.result).value
+        .concat(symbols).value
+        .concat(
+            in.values
+        ).value
         .concat(
             borrows
-        )[0]
+        ).value
 
     return header({
         table: {

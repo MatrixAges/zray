@@ -8,10 +8,10 @@ export type Input = BoundaryEdit[]
 export type Output = SourceEdit[]
 
 export default function (in: Input): Output {
-    const crlf_sep = bytes.fromText("\r\n\r\n")
-    const crlf = bytes.fromText("\r\n")
-    const lf_sep = bytes.fromText("\n\n")
-    const lf = bytes.fromText("\n")
+    const crlf_sep = "\r\n\r\n".bytes
+    const crlf = "\r\n".bytes
+    const lf_sep = "\n\n".bytes
+    const lf = "\n".bytes
     const initial: SourceEdit[] = []
 
     return loop({
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
                 start: item.start,
                 end: item.end,
                 replacement
-            })[0]
+            }).value
 
             state.index += 1
         },

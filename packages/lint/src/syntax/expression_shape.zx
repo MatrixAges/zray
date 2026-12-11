@@ -26,14 +26,14 @@ export default function (in: Input): Output {
         stack: pairs,
         equal: true
     }, {
-        while: state => state.equal && state.stack.length != 0,
+        while: state => state.equal && state.stack.isNotEmpty,
         next: state => {
             const popped = state.stack.pop()
             const pair = popped[1]
 
             state.stack = popped[0]
 
-            if (pair != null) {
+            if (pair.isNotNull) {
                 const left = nodes[pair.left]
                 const right = nodes[pair.right]
                 const both_atoms = atom(left.kind) && atom(right.kind)
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
                                     fields: left.kind == ExprKind.Object
                                 })
 
-                                if (next != null) {
+                                if (next.isNotNull) {
                                     state.stack = next
                                 } else {
                                     state.equal = false
@@ -99,28 +99,28 @@ export default function (in: Input): Output {
                                 state.equal = false
                             }
                         } else {
-                            state.equal = arity > 0
+                            state.equal = arity.isPositive
                         }
 
                         if (state.equal && arity >= 3) {
                             state.stack = state.stack.push({
                                 left: left.third,
                                 right: right.third
-                            })[0]
+                            }).value
                         }
 
                         if (state.equal && arity >= 2) {
                             state.stack = state.stack.push({
                                 left: left.second,
                                 right: right.second
-                            })[0]
+                            }).value
                         }
 
                         if (state.equal && arity >= 1) {
                             state.stack = state.stack.push({
                                 left: left.first,
                                 right: right.first
-                            })[0]
+                            }).value
                         }
                     }
                 }

@@ -61,12 +61,12 @@ export default function (in: Input): Output {
         next: current => {
             const token = current.input.tokens[current.index]
             const parent: u64? = match {
-                current.stack.length == 0 => null,
+                current.stack.isEmpty => null,
                 _ => current.stack[current.stack.length - 1]
             }
             const generic_close =
                 token.text == greater &&
-                parent != null &&
+                parent.isNotNull &&
                 current.input.tokens[parent].text == less
             const generic_open =
                 token.text == less &&
@@ -91,7 +91,7 @@ export default function (in: Input): Output {
                     - or token.text == open_list
                 )
             const previous = match {
-                current.index == 0 => "",
+                current.index.isZero => "",
                 _ => current.input.tokens[current.index - 1].text
             }
             const gap = gapWidth({
@@ -100,12 +100,11 @@ export default function (in: Input): Output {
                 actual: token.gap
             })
             const selection =
-                parent != null &&
+                parent.isNotNull &&
                 (
                     token.text == keyword_case || token.text == keyword_default
                 )
-            const prior_selection =
-                selection && parent != null && current.selections[parent]
+            const prior_selection = selection && current.selections[parent]
 
             const depth =
                 current.stack.length + current.selection_depth -
@@ -114,10 +113,10 @@ export default function (in: Input): Output {
                 )
 
             const previous_generic_open =
-                parent != null && parent + 1 == current.index && previous == less
+                parent.isNotNull && parent + 1 == current.index && previous == less
             const previous_generic_close =
-                current.index != 0 &&
-                current.partners[current.index - 1] != null &&
+                current.index.isNotZero &&
+                current.partners[current.index - 1].isNotNull &&
                 previous == greater
             const previous_operator =
                 operatorPriority(previous) != no_operator &&
@@ -139,26 +138,26 @@ export default function (in: Input): Output {
                 current.vertical_count += 1
             }
 
-            current.partners = current.partners.push(null)[0]
-            current.owners = current.owners.push(parent)[0]
-            current.depths = current.depths.push(depth)[0]
-            current.widths = current.widths.push(current.width + gap)[0]
-            current.prefixes = current.prefixes.push(current.prefix + gap)[0]
+            current.partners = current.partners.push(null).value
+            current.owners = current.owners.push(parent).value
+            current.depths = current.depths.push(depth).value
+            current.widths = current.widths.push(current.width + gap).value
+            current.prefixes = current.prefixes.push(current.prefix + gap).value
             current.vertical_counts =
                 current.vertical_counts.push(
                     current.vertical_count
-                )[0]
-            current.gaps = current.gaps.push(gap)[0]
-            current.selections = current.selections.push(false)[0]
-            current.item_counts = current.item_counts.push(0)[0]
-            current.has_pending = current.has_pending.push(false)[0]
-            current.direct_comments = current.direct_comments.push(false)[0]
+                ).value
+            current.gaps = current.gaps.push(gap).value
+            current.selections = current.selections.push(false).value
+            current.item_counts = current.item_counts.push(0).value
+            current.has_pending = current.has_pending.push(false).value
+            current.direct_comments = current.direct_comments.push(false).value
             current.forced_wraps =
-                current.forced_wraps.push(token.multiline && !token.block)[0]
+                current.forced_wraps.push(token.multiline && !token.block).value
             current.width += token.text.length + gap
             current.prefix += token.text.length + gap
 
-            if (parent != null && !closing) {
+            if (parent.isNotNull && !closing) {
                 if (token.comment) {
                     current.direct_comments[parent] = true
                 } else if (token.text == comma) {
@@ -169,22 +168,18 @@ export default function (in: Input): Output {
                 }
             }
 
-            const condition_2 = (
-                - selection
-                - and parent != null
-                - and !current.selections[parent]
-            )
+            const condition_2 = selection && !current.selections[parent]
 
             if (condition_2) {
                 current.selections[parent] = true
                 current.selection_depth += 1
             }
 
-            if (closing && current.stack.length != 0) {
+            if (closing && current.stack.isNotEmpty) {
                 const popped = current.stack.pop()
                 const first = popped[1]
 
-                if (first != null) {
+                if (first.isNotNull) {
                     current.partners[first] = current.index
                     current.partners[current.index] = first
                     current.selection_depth -= current.selections[first] ? 1 : 0
@@ -211,7 +206,7 @@ export default function (in: Input): Output {
             }
 
             if (opening) {
-                current.stack = current.stack.push(current.index)[0]
+                current.stack = current.stack.push(current.index).value
             }
 
             current.index += 1

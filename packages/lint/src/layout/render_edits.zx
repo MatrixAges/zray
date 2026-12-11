@@ -10,7 +10,7 @@ export type Output = SourceEdit[]
 export default function (in: Input): Output {
     const [edits, newline] = in
 
-    const empty = bytes.fromText("")
+    const empty = "".bytes
     const initial: SourceEdit[] = []
 
     return loop({
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
                 start: item.start,
                 end: item.end,
                 replacement
-            })[0]
+            }).value
 
             state.index += 1
         },

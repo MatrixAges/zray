@@ -14,7 +14,7 @@ export type Output = bool
 export default function (in: Input): Output {
     const { groups, index, first, count } = in
 
-    if (count == 0) {
+    if (count.isZero) {
         return true
     }
 
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
     }
 
     const released = loop(copied, {
-        while: cursor => cursor != 0,
+        while: cursor => cursor.isNotZero,
         next: cursor => {
             cursor = discard({
                 columns,

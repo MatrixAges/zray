@@ -30,7 +30,7 @@ export default function (in: Input): Output {
             if (comment.start >= in.left && comment.end <= in.right) {
                 const nl = bytes.indexOfScalar(in.source, state.start, 10)
 
-                if (nl == null || nl >= comment.start) {
+                if (nl.isNull || nl >= comment.start) {
                     state.start = comment.end
                 } else {
                     state.end = comment.start
@@ -69,10 +69,10 @@ export default function (in: Input): Output {
     }
 
     const replacement = match {
-        checked.crlf && checked.separate => bytes.fromText("\r\n\r\n"),
-        checked.crlf => bytes.fromText("\r\n"),
-        checked.separate => bytes.fromText("\n\n"),
-        _ => bytes.fromText("\n")
+        checked.crlf && checked.separate => "\r\n\r\n".bytes,
+        checked.crlf => "\r\n".bytes,
+        checked.separate => "\n\n".bytes,
+        _ => "\n".bytes
     }
 
     return {

@@ -52,8 +52,8 @@ export default function (in: Input): Output {
         return !in.list && in.terms > shortcut_terms ? complex_shortcut : null
     }
 
-    const multiline = bytes.indexOfScalar(in.text, 0, ascii_line_feed) != null ||
-        bytes.indexOfScalar(in.text, 0, ascii_carriage_return) != null
+    const multiline = bytes.indexOfScalar(in.text, 0, ascii_line_feed).isNotNull ||
+        bytes.indexOfScalar(in.text, 0, ascii_carriage_return).isNotNull
 
     if (in.mode == Mode.Ternary) {
         return in.nested || multiline ? complex_ternary : null

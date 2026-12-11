@@ -14,10 +14,10 @@ export type Input = {
 export type Output = Edit[]
 
 export default function (in: Input): Output {
-    const crlf = bytes.indexOfText(in.source, 0, "\r\n") != null
+    const crlf = bytes.indexOfText(in.source, 0, "\r\n").isNotNull
     const count = in.imports.length
 
-    const initially_pinned = count != 0 && loop({
+    const initially_pinned = count.isNotZero && loop({
         index: 0,
         pinned: false
     }, {
@@ -123,8 +123,8 @@ export default function (in: Input): Output {
                     crlf
                 })
 
-                if (edit != null) {
-                    state.edits = state.edits.push(edit)[0]
+                if (edit.isNotNull) {
+                    state.edits = state.edits.push(edit).value
                 }
 
                 state.start = index + 1

@@ -12,31 +12,31 @@ export type { CheckInput as Input, CheckResult as Output } from "./model"
 export default function (in: Input): Output {
     const tuple_issue = tupleIndex(in)
 
-    if (tuple_issue.issue != null) {
+    if (tuple_issue.issue.isNotNull) {
         return tuple_issue
     }
 
     const slice_issue = ordinalSlice(in)
 
-    if (slice_issue != null) {
+    if (slice_issue.isNotNull) {
         return { issue: slice_issue, skip_children: true }
     }
 
     const null_issue = nullCheck(in)
 
-    if (null_issue != null) {
+    if (null_issue.isNotNull) {
         return { issue: null_issue, skip_children: false }
     }
 
     const empty_issue = emptyCheck(in)
 
-    if (empty_issue != null) {
+    if (empty_issue.isNotNull) {
         return { issue: empty_issue, skip_children: false }
     }
 
     const numeric_issue = numericCheck(in)
 
-    if (numeric_issue != null) {
+    if (numeric_issue.isNotNull) {
         return { issue: numeric_issue, skip_children: false }
     }
 

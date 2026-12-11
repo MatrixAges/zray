@@ -21,7 +21,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.values.length < in.capacity,
         next: state => {
-            state.values = state.values.push(max_u32)[0]
+            state.values = state.values.push(max_u32).value
         },
         return: state => state.values
     })
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
     const empty_offsets: u64[] = [0]
 
     const offsets = match {
-        in.index.offsets.length == 0 => empty_offsets,
+        in.index.offsets.isEmpty => empty_offsets,
         _ => in.index.offsets
     }
 
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
             const [failure, key] = try bytes.slice(in.index.arena, start, end)
             const empty_slice: u8[] = []
             const slice: u8[] = match {
-                failure == null => key ?? empty_slice,
+                failure.isNull => key ?? empty_slice,
                 _ => empty_slice
             }
 

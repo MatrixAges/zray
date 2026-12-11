@@ -27,7 +27,7 @@ export default function (in: Input): Output {
         position: integers.hash(key) % slots.length
     }, {
         while: current =>
-            slots[current.position] != 0 &&
+            slots[current.position].isNotZero &&
             slots[current.position] != key,
         next: current =>
             { current.position =
@@ -35,7 +35,7 @@ export default function (in: Input): Output {
         return: state => state.position
     })
 
-    const fresh = slots[position] == 0
+    const fresh = slots[position].isZero
 
     return {
         slots: match {

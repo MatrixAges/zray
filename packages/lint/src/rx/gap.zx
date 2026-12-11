@@ -46,14 +46,14 @@ export default function (in: Input): Output {
                     level: in.level
                 })
 
-                if (indent_edit != null) {
-                    state.edits = state.edits.push(indent_edit)[0]
+                if (indent_edit.isNotNull) {
+                    state.edits = state.edits.push(indent_edit).value
                 }
 
                 state.comments = state.comments.push({
                     start: state.offset,
                     end
-                })[0]
+                }).value
                 state.offset = end
             } else {
                 const byte = in.source[state.offset]
@@ -87,7 +87,7 @@ export default function (in: Input): Output {
             if (comment.start >= in.left && comment.end <= in.right) {
                 const nl = bytes.indexOfScalar(in.source, state.start, 10)
 
-                if (nl == null || nl >= comment.start) {
+                if (nl.isNull || nl >= comment.start) {
                     state.start = comment.end
                 } else {
                     state.end = comment.start
@@ -127,5 +127,5 @@ export default function (in: Input): Output {
         count: 0,
         crlf: checked.crlf,
         separate: checked.separate
-    })[0]
+    }).value
 }

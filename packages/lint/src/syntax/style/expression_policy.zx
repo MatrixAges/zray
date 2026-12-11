@@ -32,7 +32,7 @@ export default function (in: Input): Output {
         nested: false
     })
 
-    if (shortcut != null) {
+    if (shortcut.isNotNull) {
         return {
             span: node.span,
             naming: false,
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
             if (callee.kind == ExprKind.Identifier) {
                 const text = borrowU8Range(in.source, start, end - start)
 
-                if (bytes.equals(text, bytes.fromText(loop_name))) {
+                if (bytes.equals(text, loop_name.bytes)) {
                     return {
                         span: {
                             start: target.span.end,
@@ -105,12 +105,12 @@ export default function (in: Input): Output {
     })
 
     const message: string? = match {
-        wide != null => wide,
+        wide.isNotNull => wide,
         in.nested => "nested conditional expressions are not allowed; use match",
         _ => null
     }
 
-    if (message == null) {
+    if (message.isNull) {
         return null
     }
 

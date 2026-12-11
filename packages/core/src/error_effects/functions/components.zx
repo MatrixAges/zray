@@ -19,9 +19,9 @@ export default function (in: Input): Output {
         root: 0
     }, {
         while: current =>
-            current.root < current.callees.length || current.state.frame_count != 0,
+            current.root < current.callees.length || current.state.frame_count.isNotZero,
         next: current => {
-            if (current.state.frame_count == 0) {
+            if (current.state.frame_count.isZero) {
                 if (current.state.order[current.root] == max_u32) {
                     const frame = current.state.frame_count
 
@@ -76,7 +76,7 @@ export default function (in: Input): Output {
 
                     current.state.frame_count -= 1
 
-                    if (current.state.frame_count != 0) {
+                    if (current.state.frame_count.isNotZero) {
                         const parent: u64 =
                             current.state.nodes[current.state.frame_count - 1]
 

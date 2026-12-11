@@ -56,7 +56,7 @@ export default function (in: Input): Output {
 
     const count = pattern ? body.blocks.names[row].count : body.blocks.blocks[row].count
 
-    if (count == 0) {
+    if (count.isZero) {
         return {
             work: in.work
         }
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
         remaining: count,
         work: in.work
     }, {
-        while: state => state.remaining != 0,
+        while: state => state.remaining.isNotZero,
         next: state => {
             state.remaining -= 1
 
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
                 ...visit,
                 kind: pattern ? Kind.Pattern : Kind.Statement,
                 row: edge
-            })[0]
+            }).value
         },
         return: state => state.work
     })

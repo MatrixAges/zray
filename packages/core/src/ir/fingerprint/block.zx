@@ -20,7 +20,7 @@ export default function block(in: Input): Output {
     }
 
     const stack: Frame[] = match {
-        count == 0 => [header],
+        count.isZero => [header],
         _ => [
             {
                 kind: FrameKind.Statements,
@@ -39,7 +39,7 @@ export default function block(in: Input): Output {
         buf,
         digest
     }, {
-        while: state => state.stack.length != 0,
+        while: state => state.stack.isNotEmpty,
         next: state => {
             const frame = state.stack[state.stack.length - 1]
             const step = frameStep({
@@ -48,18 +48,18 @@ export default function block(in: Input): Output {
                 frame
             })
 
-            state.stack = state.stack.pop()[0]
+            state.stack = state.stack.pop().value
 
-            if (step.resume != null) {
-                state.stack = state.stack.push(step.resume)[0]
+            if (step.resume.isNotNull) {
+                state.stack = state.stack.push(step.resume).value
             }
 
-            if (step.deferred != null) {
-                state.stack = state.stack.push(step.deferred)[0]
+            if (step.deferred.isNotNull) {
+                state.stack = state.stack.push(step.deferred).value
             }
 
-            if (step.child != null) {
-                state.stack = state.stack.push(step.child)[0]
+            if (step.child.isNotNull) {
+                state.stack = state.stack.push(step.child).value
             }
 
             state.buf = writeStep({
@@ -69,7 +69,7 @@ export default function block(in: Input): Output {
 
             if (state.buf.length >= chunk_limit) {
                 state.digest = match {
-                    state.digest.length == 0 => crypto.sha256(state.buf),
+                    state.digest.isEmpty => crypto.sha256(state.buf),
                     _ => crypto.sha256Parts([
                         state.digest,
                         state.buf
@@ -81,11 +81,11 @@ export default function block(in: Input): Output {
         return: state => state.pick("buf", "digest")
     })
 
-    if (finished.digest.length == 0) {
+    if (finished.digest.isEmpty) {
         return finished.buf
     }
 
-    if (finished.buf.length == 0) {
+    if (finished.buf.isEmpty) {
         return finished.digest
     }
 

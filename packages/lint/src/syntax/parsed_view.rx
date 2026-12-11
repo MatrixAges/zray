@@ -3,7 +3,7 @@
 
     <Args in={Request.ViewRequest} out={Request.View} />
 
-    <If on={$in.header != null || $in.tree != null}>
+    <If on={$in.header.isNotNull || $in.tree.isNotNull}>
         <Return
             value={{
                 header: $in.header,
@@ -23,7 +23,7 @@
 
     <Call module="../../zx/frontend/parser/program" />
 
-    <If on={$ctx.program.diagnostic != null}>
+    <If on={$ctx.program.diagnostic.isNotNull}>
         <Return
             value={{
                 header: null,

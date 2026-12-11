@@ -13,7 +13,7 @@ import type { Map as Output } from "./model"
 export type Input = u64
 
 export default function (in: Input): Output {
-    if (in == 0) {
+    if (in.isZero) {
         return {
             count: 0,
             states: [],
@@ -44,8 +44,8 @@ export default function (in: Input): Output {
     }, {
         while: state => state.keys.length < capacity,
         next: state => {
-            state.keys = state.keys.push(zero_key)[0]
-            state.values = state.values.push(zero_value)[0]
+            state.keys = state.keys.push(zero_key).value
+            state.values = state.values.push(zero_value).value
         },
         return: state => ({
             count: 0,

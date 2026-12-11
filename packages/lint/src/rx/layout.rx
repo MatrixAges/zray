@@ -3,13 +3,13 @@
 
     <Args in={Rx.EntryInput} out={Rx.LayoutOutput} />
 
-    <If on={$in.nodes.length == 0}>
+    <If on={$in.nodes.isEmpty}>
         <Return value={[]} />
 
         <Else>
             <Call fn="crlf" in={$in.source} />
 
-            <Loop on={$in.stack.length > 0}>
+            <Loop on={$in.stack.isNotEmpty}>
                 <Call
                     module="tag"
                     in={{

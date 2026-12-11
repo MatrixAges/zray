@@ -8,14 +8,14 @@ export type Output = u8[]
 
 export default function (in: Input): Output {
     if (in.layout.indent_only) {
-        return bytes.fromText("\n")
+        return "\n".bytes
     }
 
-    if (in.newline != null) {
+    if (in.newline.isNotNull) {
         return in.newline
     }
 
     const ending = crlf(in.source) ? "\r\n" : "\n"
 
-    return bytes.fromText(ending)
+    return ending.bytes
 }

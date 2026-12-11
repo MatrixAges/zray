@@ -31,7 +31,7 @@ export default function (in: Input): Output {
             row: 0,
             issue: empty
         }, {
-            while: names => names.row < count && names.issue == null,
+            while: names => names.row < count && names.issue.isNull,
             next: names => {
                 const edge: u64 = tree.extra_data[first_edge + names.row]
 
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
                 ...visit,
                 row: node.first,
                 nested: false
-            })[0],
+            }).value,
             issue: inspected
         }
     }
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
                 ...visit,
                 kind: Kind.Block,
                 row: node.first
-            })[0]
+            }).value
         }
     }
 
@@ -75,13 +75,13 @@ export default function (in: Input): Output {
             work: in.work.push({
                 ...child,
                 row: node.third
-            })[0].push({
+            }).value.push({
                 ...child,
                 row: node.second
-            })[0].push({
+            }).value.push({
                 ...child,
                 row: node.first
-            })[0]
+            }).value
         }
     }
 
@@ -91,7 +91,7 @@ export default function (in: Input): Output {
         match_value && node.flag => in.work.push({
             ...visit,
             row: node.second
-        })[0],
+        }).value,
         _ => in.work
     }
 
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
         remaining: kind == ExprKind.Map ? count * 2 : count,
         work: initial
     }, {
-        while: state => state.remaining != 0,
+        while: state => state.remaining.isNotZero,
         next: state => {
             state.remaining -= 1
 
@@ -111,10 +111,10 @@ export default function (in: Input): Output {
                 state.work = state.work.push({
                     ...visit,
                     row: arm.result
-                })[0].push({
+                }).value.push({
                     ...visit,
                     row: arm.condition
-                })[0]
+                }).value
             } else {
                 const row: u64? = match kind {
                     ExprKind.Call => edge,
@@ -126,23 +126,23 @@ export default function (in: Input): Output {
                     _ => null
                 }
 
-                if (row != null) {
+                if (row.isNotNull) {
                     state.work = state.work.push({
                         ...visit,
                         row
-                    })[0]
+                    }).value
                 }
             }
         },
         return: state => state.work
     })
 
-    if (match_value && node.first != 0) {
+    if (match_value && node.first.isNotZero) {
         return {
             work: work.push({
                 ...visit,
                 row: node.first - 1
-            })[0]
+            }).value
         }
     }
 
@@ -165,11 +165,11 @@ export default function (in: Input): Output {
         arity == 2 => work.push({
             ...visit,
             row: node.second
-        })[0],
+        }).value,
         _ => work
     }
 
-    if (arity == 0) {
+    if (arity.isZero) {
         return {
             work: children
         }
@@ -179,6 +179,6 @@ export default function (in: Input): Output {
         work: children.push({
             ...visit,
             row: node.first
-        })[0]
+        }).value
     }
 }

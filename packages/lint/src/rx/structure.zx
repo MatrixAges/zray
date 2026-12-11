@@ -15,7 +15,7 @@ export type Output = Edit[]
 export default function (in: Input): Output {
     const edits: Edit[] = []
 
-    if (in.nodes.length == 0) {
+    if (in.nodes.isEmpty) {
         return edits
     }
 
@@ -42,14 +42,14 @@ export default function (in: Input): Output {
         last_start: 0,
         last_end: 0
     }, {
-        while: state => state.stack.length > 0,
+        while: state => state.stack.isNotEmpty,
         next: state => {
             const popped = state.stack.pop()
             const top = popped[1]
 
             state.stack = popped[0]
 
-            if (top != null) {
+            if (top.isNotNull) {
                 const node = in.nodes[top.node]
 
                 if (!top.started) {
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
                             started: true,
                             open_end: opened.end,
                             previous_end: opened.end
-                        })[0]
+                        }).value
                     }
                 } else if (top.awaiting_child) {
                     const child = node.child_start + top.child_index
@@ -134,12 +134,12 @@ export default function (in: Input): Output {
                         has_previous: true,
                         child_index: top.child_index + 1,
                         awaiting_child: false
-                    })[0]
+                    }).value
                 } else if (top.child_index < node.child_count) {
                     state.stack = state.stack.push({
                         ...top,
                         awaiting_child: true
-                    })[0]
+                    }).value
 
                     state.stack = state.stack.push({
                         node: node.child_start + top.child_index,
@@ -154,7 +154,7 @@ export default function (in: Input): Output {
                         previous_child: 0,
                         has_previous: false,
                         awaiting_child: false
-                    })[0]
+                    }).value
                 } else {
                     const close_start = closingStart({
                         source: in.source,

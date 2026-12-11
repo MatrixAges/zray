@@ -5,13 +5,13 @@ import type { Input } from "./probe"
 export type Output = u32?
 
 export default function (in: Input): Output {
-    if (in.index.buckets.length == 0) {
+    if (in.index.buckets.isEmpty) {
         return null
     }
 
     const entry = in.index.buckets[probe(in)]
 
-    if (entry == null) {
+    if (entry.isNull) {
         return null
     }
 

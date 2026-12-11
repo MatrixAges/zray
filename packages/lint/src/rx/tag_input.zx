@@ -37,9 +37,9 @@ export default function (in: Input): Output {
                 count: end - attr.offset
             })
             const nl_attr = bytes.indexOfScalar(in.input.source, attr.offset, 10)
-            const has_nl_attr = nl_attr != null && nl_attr < end
+            const has_nl_attr = nl_attr.isNotNull && nl_attr < end
             const nl_gap = bytes.indexOfScalar(in.input.source, state.previous_end, 10)
-            const has_nl_gap = nl_gap != null && nl_gap < attr.offset
+            const has_nl_gap = nl_gap.isNotNull && nl_gap < attr.offset
 
             state.force = state.force || has_nl_attr || has_nl_gap
             state.tokens = state.tokens.push({
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
                 comment: false,
                 boundary: false,
                 newline: false
-            })[0]
+            }).value
             state.previous_end = end
             state.index += 1
         }
@@ -104,7 +104,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < scanned.tokens.length,
         next: state => {
-            state.tokens = state.tokens.push(scanned.tokens[state.index])[0]
+            state.tokens = state.tokens.push(scanned.tokens[state.index]).value
             state.index += 1
         },
         return: state => state.tokens
@@ -130,9 +130,9 @@ export default function (in: Input): Output {
         comment: false,
         boundary: false,
         newline: false
-    })[0]
+    }).value
 
-    const col0 = node.column > 0 ? node.column - 1 : 0
+    const col0 = node.column.isPositive ? node.column - 1 : 0
     const indent_cols = in.frame.level * 4
     const prefix = col0 > indent_cols ? col0 - indent_cols : 0
 

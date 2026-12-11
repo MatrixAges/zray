@@ -11,7 +11,7 @@ import type {
 export default function (in: Input): Output {
     const { header, source } = in
 
-    if (header == null) {
+    if (header.isNull) {
         return []
     }
 
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
                 state.issues = state.issues.push({
                     span: item.path,
                     message: deep_relative_message
-                })[0]
+                }).value
             }
 
             state.row += 1

@@ -58,7 +58,7 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.Parallel) {
         const mask = match {
-            expressions.types[in.index] == 0 => bit_concurrency_unavailable,
+            expressions.types[in.index].isZero => bit_concurrency_unavailable,
             _ => bit_concurrency_unavailable + bit_out_of_memory
         }
 
@@ -95,7 +95,7 @@ export default function (in: Input): Output {
         const bounds = in.proven_bounds
 
         const proven =
-            bounds != null &&
+            bounds.isNotNull &&
             in.index < bounds.length &&
             bounds[in.index]
 
@@ -210,7 +210,10 @@ export default function (in: Input): Output {
             UnaryOperator.WalkLimit => bit_walk_depth_exceeded,
             _ => 0
         },
-        ExpressionKind.Map => expressions.rhs[in.index] > 0 ? bit_out_of_memory : 0,
+        ExpressionKind.Map => match {
+            expressions.rhs[in.index].isPositive => bit_out_of_memory,
+            _ => 0
+        },
         ExpressionKind.Capture => bit_out_of_memory,
         ExpressionKind.List => bit_out_of_memory,
         ExpressionKind.Tuple => bit_out_of_memory,
@@ -221,7 +224,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        bits: extra_bit == 0 ? in.bits : integers.orBits(in.bits, extra_bit),
+        bits: extra_bit.isZero ? in.bits : integers.orBits(in.bits, extra_bit),
         names: in.names
     }
 }

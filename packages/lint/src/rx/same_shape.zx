@@ -21,14 +21,14 @@ export default function (in: Input): Output {
         stack,
         equal: true
     }, {
-        while: state => state.equal && state.stack.length > 0,
+        while: state => state.equal && state.stack.isNotEmpty,
         next: state => {
             const popped = state.stack.pop()
             const pair = popped[1]
 
             state.stack = popped[0]
 
-            if (pair != null) {
+            if (pair.isNotNull) {
                 const left = in.nodes[pair.left]
                 const right = in.nodes[pair.right]
 
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
                                 child.items = child.items.push({
                                     left: left.child_start + child.index,
                                     right: right.child_start + child.index
-                                })[0]
+                                }).value
                                 child.index += 1
                             },
                             return: child => child.items

@@ -32,12 +32,12 @@ export type Output = bool
 
 /// Detect whether `<` at `in.index` opens a balanced generic type argument list.
 export default function (in: Input): Output {
-    if (in.index == 0 || in.index >= in.tokens.length) {
+    if (in.index.isZero || in.index >= in.tokens.length) {
         return false
     }
 
     const token = in.tokens[in.index]
-    const invalid_open = token.text != less || token.gap != 0 || token.newline
+    const invalid_open = token.text != less || token.gap.isNotZero || token.newline
 
     if (invalid_open) {
         return false
@@ -117,9 +117,9 @@ export default function (in: Input): Output {
                     _ => false
                 }
             const flat =
-                state.paren == 0 &&
-                state.bracket == 0 &&
-                state.brace == 0
+                state.paren.isZero &&
+                state.bracket.isZero &&
+                state.brace.isZero
 
             if (current.comment) {
                 state.pos += 1
@@ -127,7 +127,7 @@ export default function (in: Input): Output {
                 state.paren += 1
                 state.pos += 1
             } else if (current.text == close_call) {
-                if (state.paren == 0) {
+                if (state.paren.isZero) {
                     state.done = true
                 } else {
                     state.paren -= 1
@@ -137,7 +137,7 @@ export default function (in: Input): Output {
                 state.bracket += 1
                 state.pos += 1
             } else if (current.text == close_list) {
-                if (state.bracket == 0) {
+                if (state.bracket.isZero) {
                     state.done = true
                 } else {
                     state.bracket -= 1
@@ -147,14 +147,14 @@ export default function (in: Input): Output {
                 state.brace += 1
                 state.pos += 1
             } else if (current.text == close_object) {
-                if (state.brace == 0) {
+                if (state.brace.isZero) {
                     state.done = true
                 } else {
                     state.brace -= 1
                     state.pos += 1
                 }
             } else if (flat && current.text == less) {
-                if (current.gap != 0 || current.newline) {
+                if (current.gap.isNotZero || current.newline) {
                     state.done = true
                 } else {
                     state.angle += 1
@@ -163,7 +163,7 @@ export default function (in: Input): Output {
             } else if (flat && current.text == greater) {
                 state.angle -= 1
 
-                if (state.angle == 0) {
+                if (state.angle.isZero) {
                     const next_pos = state.pos + 1
 
                     state.matched = match {

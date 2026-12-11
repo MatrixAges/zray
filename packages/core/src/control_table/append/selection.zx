@@ -24,21 +24,21 @@ export default function (in: Input): Output {
 
     return {
         ...table,
-        selection_subjects: table.selection_subjects.push(in.subject)[0],
-        selection_exhaustive: table.selection_exhaustive.push(in.exhaustive)[0],
+        selection_subjects: table.selection_subjects.push(in.subject).value,
+        selection_exhaustive: table.selection_exhaustive.push(in.exhaustive).value,
         selection_first:
             table.selection_first.push(
                 integers.narrow(
                     table.case_values.length
                 )
-            )[0],
+            ).value,
         selection_count:
             table.selection_count.push(
                 integers.narrow(
                     in.values.length
                 )
-            )[0],
-        case_values: table.case_values.concat(in.values)[0],
-        case_bodies: table.case_bodies.concat(in.bodies)[0]
+            ).value,
+        case_values: table.case_values.concat(in.values).value,
+        case_bodies: table.case_bodies.concat(in.bodies).value
     }
 }

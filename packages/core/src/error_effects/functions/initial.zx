@@ -7,18 +7,21 @@ export type Input = u32[][]
 export type Output = Workspace
 
 export default function (in: Input): Output {
+    const zero: u32 = 0
+    const zero_u64: u64 = 0
+
     return {
-        order: in.map(calls => max_u32)[0],
-        low: in.map(calls => 0)[0],
-        on_stack: in.map(calls => false)[0],
-        stack: in.map(calls => 0)[0],
+        order: in.map(calls => max_u32).value,
+        low: in.map(calls => zero).value,
+        on_stack: in.map(calls => false).value,
+        stack: in.map(calls => zero).value,
         stack_count: 0,
-        nodes: in.map(calls => 0)[0],
-        children: in.map(calls => 0)[0],
-        starts: in.map(calls => 0)[0],
+        nodes: in.map(calls => zero).value,
+        children: in.map(calls => zero_u64).value,
+        starts: in.map(calls => zero_u64).value,
         frame_count: 0,
         ordinal: 0,
-        membership: in.map(calls => 0)[0],
+        membership: in.map(calls => zero).value,
         members: [],
         first: [0]
     }

@@ -15,7 +15,7 @@ export default function (in: Input): Output {
     const capacity = in.map.states.length
 
     const initial_probe = match {
-        capacity == 0 => {
+        capacity.isZero => {
             slot: 0,
             found: false
         },
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
         needs_rehash => grow({
             map: in.map,
             capacity: match {
-                capacity == 0 => initial_capacity,
+                capacity.isZero => initial_capacity,
                 _ => capacity * growth_factor
             }
         }),

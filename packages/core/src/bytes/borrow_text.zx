@@ -20,9 +20,9 @@ export default function (in: Input): Output {
 
     const [failure, text] = try encoding.sliceBytes(source, first, first + count)
 
-    if (failure != null) {
+    if (failure.isNotNull) {
         columns.requireColumnBounds(false)
     }
 
-    return text ?? ""
+    return text.orEmpty
 }

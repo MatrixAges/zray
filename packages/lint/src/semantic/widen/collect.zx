@@ -7,7 +7,7 @@ import type { Input, Output } from "./model"
 export default function (in: Input): Output {
     const n = in.expr_kinds.length
 
-    if (n == 0) {
+    if (n.isZero) {
         return []
     }
 
@@ -25,9 +25,9 @@ export default function (in: Input): Output {
                 row: state.idx
             })
 
-            state.tags = state.tags.push(tag)[0]
+            state.tags = state.tags.push(tag).value
 
-            if (tag != 0) {
+            if (tag.isNotZero) {
                 state.any_widen = true
             }
 
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
             const i = state.idx
             const tag = widen_tags[i]
 
-            if (tag != 0 && propagated[i]) {
+            if (tag.isNotZero && propagated[i]) {
                 const span_idx = i * 2
 
                 if (span_idx + 1 < in.expr_spans.length) {
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
                         state.issues = state.issues.push({
                             span: { start, end },
                             message: widenMessage(tag)
-                        })[0]
+                        }).value
                     }
                 }
             }

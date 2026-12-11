@@ -16,14 +16,14 @@ export default function (in: Input): Output {
 
     const empty: Issue? = null
 
-    if (header.function_name != null) {
+    if (header.function_name.isNotNull) {
         const issue = binding({
             source,
             span: header.function_name,
             kind: NameKind.Callable
         })
 
-        if (issue != null) {
+        if (issue.isNotNull) {
             return issue
         }
     }
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
         row: 0,
         issue: empty
     }, {
-        while: state => state.issue == null && state.row < header.imports.length,
+        while: state => state.issue.isNull && state.row < header.imports.length,
         next: state => {
             const item = header.imports[state.row]
 
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
                 issue: state.issue
             }, {
                 while: names =>
-                    names.issue == null && names.row < item.first + item.count,
+                    names.issue.isNull && names.row < item.first + item.count,
                 next: names => {
                     names.issue = binding({
                         source,
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
         return: state => state.issue
     })
 
-    if (names != null) {
+    if (names.isNotNull) {
         return names
     }
 
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
         row: 0,
         issue: empty
     }, {
-        while: state => state.issue == null && state.row < header.declarations.length,
+        while: state => state.issue.isNull && state.row < header.declarations.length,
         next: state => {
             state.issue = binding({
                 source,
@@ -83,7 +83,7 @@ export default function (in: Input): Output {
         return: state => state.issue
     })
 
-    if (declarations != null) {
+    if (declarations.isNotNull) {
         return declarations
     }
 
@@ -91,7 +91,7 @@ export default function (in: Input): Output {
         row: 0,
         issue: empty
     }, {
-        while: state => state.issue == null && state.row < header.constants.length,
+        while: state => state.issue.isNull && state.row < header.constants.length,
         next: state => {
             state.issue = binding({
                 source,
@@ -103,7 +103,7 @@ export default function (in: Input): Output {
         return: state => state.issue
     })
 
-    if (constants != null) {
+    if (constants.isNotNull) {
         return constants
     }
 
@@ -112,7 +112,7 @@ export default function (in: Input): Output {
         issue: empty
     }, {
         while: state =>
-            state.issue == null && state.row < header.private_functions.length,
+            state.issue.isNull && state.row < header.private_functions.length,
         next: state => {
             const fn_item = header.private_functions[state.row]
 
@@ -130,7 +130,7 @@ export default function (in: Input): Output {
                     kind: NameKind.Callable
                 })
 
-                if (name_issue != null) {
+                if (name_issue.isNotNull) {
                     state.issue = name_issue
                 } else {
                     state.issue = loop({
@@ -138,7 +138,7 @@ export default function (in: Input): Output {
                         issue: empty
                     }, {
                         while: p =>
-                            p.issue == null && p.param < fn_item.parameter_count,
+                            p.issue.isNull && p.param < fn_item.parameter_count,
                         next: p => {
                             const param_item =
                                 header

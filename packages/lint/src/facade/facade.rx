@@ -5,7 +5,7 @@
 
     <Switch on={$in.op}>
         <Case value={Facade.Op.LoopPostfix}>
-            <If on={$in.loop_postfix != null}>
+            <If on={$in.loop_postfix.isNotNull}>
                 <Call module="../loop/postfix" in={$in.loop_postfix} />
 
                 <Return
@@ -19,7 +19,7 @@
         </Case>
 
         <Case value={Facade.Op.ConditionPolicy}>
-            <If on={$in.condition_policy != null}>
+            <If on={$in.condition_policy.isNotNull}>
                 <Call module="../condition/policy" in={$in.condition_policy} />
 
                 <Return
@@ -33,7 +33,7 @@
         </Case>
 
         <Case value={Facade.Op.LintLayout}>
-            <If on={$in.lint_layout != null}>
+            <If on={$in.lint_layout.isNotNull}>
                 <Call module="../layout/entry" in={$in.lint_layout} />
 
                 <Return
@@ -45,7 +45,7 @@
         </Case>
 
         <Case value={Facade.Op.LintRx}>
-            <If on={$in.lint_rx != null}>
+            <If on={$in.lint_rx.isNotNull}>
                 <Call module="../rx/entry" in={$in.lint_rx} />
 
                 <Return
@@ -57,7 +57,7 @@
         </Case>
 
         <Case value={Facade.Op.Naming}>
-            <If on={$in.naming != null}>
+            <If on={$in.naming.isNotNull}>
                 <Call module="../naming/check" in={$in.naming} />
 
                 <Return
@@ -71,7 +71,7 @@
         </Case>
 
         <Case value={Facade.Op.LintConfig}>
-            <If on={$in.lint_config != null}>
+            <If on={$in.lint_config.isNotNull}>
                 <Call module="../configuration/entry" in={$in.lint_config} />
 
                 <Return
@@ -83,7 +83,7 @@
         </Case>
 
         <Case value={Facade.Op.LintSource}>
-            <If on={$in.lint_source != null}>
+            <If on={$in.lint_source.isNotNull}>
                 <Call module="../source/entry" in={$in.lint_source} />
 
                 <Return
@@ -95,7 +95,7 @@
         </Case>
 
         <Case value={Facade.Op.LintShortcuts}>
-            <If on={$in.lint_shortcuts != null}>
+            <If on={$in.lint_shortcuts.isNotNull}>
                 <Call module="../syntax/style/shortcut/entry" in={$in.lint_shortcuts} />
 
                 <Return
@@ -109,7 +109,7 @@
         </Case>
 
         <Case value={Facade.Op.LintSemanticShortcuts}>
-            <If on={$in.lint_semantic_shortcuts != null}>
+            <If on={$in.lint_semantic_shortcuts.isNotNull}>
                 <Call
                     fn="../semantic/shortcut/collect"
                     in={$in.lint_semantic_shortcuts}
@@ -126,7 +126,7 @@
         </Case>
 
         <Case value={Facade.Op.LintRedundantWiden}>
-            <If on={$in.lint_redundant_widen != null}>
+            <If on={$in.lint_redundant_widen.isNotNull}>
                 <Call
                     fn="../semantic/widen/collect"
                     in={$in.lint_redundant_widen}
@@ -143,7 +143,7 @@
         </Case>
 
         <Case value={Facade.Op.LintDeepImports}>
-            <If on={$in.lint_deep_imports != null}>
+            <If on={$in.lint_deep_imports.isNotNull}>
                 <Call
                     module="../imports/deep_relative/entry"
                     in={$in.lint_deep_imports}

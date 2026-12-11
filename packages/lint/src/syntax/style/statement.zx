@@ -30,7 +30,7 @@ export default function (in: Input): Output {
     }
 
     if (node.kind == StatementKind.Result) {
-        if (node.first == 0) {
+        if (node.first.isZero) {
             return {
                 work: in.work
             }
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
             work: in.work.push({
                 ...expression,
                 row: node.first - 1
-            })[0]
+            }).value
         }
     }
 
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
             nested: false
         })
 
-        if (message != null) {
+        if (message.isNotNull) {
             return {
                 work: in.work,
                 issue: {
@@ -68,12 +68,12 @@ export default function (in: Input): Output {
         }
 
         const work = match {
-            node.third == 0 => in.work,
+            node.third.isZero => in.work,
             _ => in.work.push({
                 ...expression,
                 kind: Kind.Block,
                 row: node.third - 1
-            })[0]
+            }).value
         }
 
         return {
@@ -81,7 +81,7 @@ export default function (in: Input): Output {
                 ...expression,
                 kind: Kind.Block,
                 row: node.second
-            })[0].push(expression)[0]
+            }).value.push(expression).value
         }
     }
 
@@ -92,7 +92,7 @@ export default function (in: Input): Output {
             work: in.work,
             remaining: node.count
         }, {
-            while: state => state.remaining != 0,
+            while: state => state.remaining.isNotZero,
             next: state => {
                 state.remaining -= 1
 
@@ -104,26 +104,26 @@ export default function (in: Input): Output {
                     ...expression,
                     kind: Kind.Block,
                     row: item.body
-                })[0]
+                }).value
 
-                if (item.value != 0) {
+                if (item.value.isNotZero) {
                     state.work = state.work.push({
                         ...expression,
                         row: item.value - 1
-                    })[0]
+                    }).value
                 }
             },
             return: state => state.work
         })
 
         return {
-            work: work.push(expression)[0]
+            work: work.push(expression).value
         }
     }
 
     if (node.kind == StatementKind.Constant) {
         return {
-            work: in.work.push(expression)[0],
+            work: in.work.push(expression).value,
             issue: binding({
                 source: in.source,
                 span: node.name,
@@ -133,15 +133,15 @@ export default function (in: Input): Output {
     }
 
     if (node.kind == StatementKind.Destructure) {
-        const work = in.work.push(expression)[0]
+        const work = in.work.push(expression).value
 
-        if (node.second != 0) {
+        if (node.second.isNotZero) {
             return {
                 work: work.push({
                     ...expression,
                     kind: Kind.Pattern,
                     row: node.second - 1
-                })[0]
+                }).value
             }
         }
 
@@ -151,14 +151,14 @@ export default function (in: Input): Output {
             remaining: node.count,
             work
         }, {
-            while: state => state.remaining != 0,
+            while: state => state.remaining.isNotZero,
             next: state => {
                 state.remaining -= 1
                 state.work = state.work.push({
                     ...expression,
                     kind: Kind.Pattern,
                     row: rows.extra_data[start + state.remaining]
-                })[0]
+                }).value
             },
             return: state => state.work
         })
@@ -175,11 +175,11 @@ export default function (in: Input): Output {
         two => in.work.push({
             ...expression,
             row: node.second
-        })[0],
+        }).value,
         _ => in.work
     }
 
     return {
-        work: work.push(expression)[0]
+        work: work.push(expression).value
     }
 }

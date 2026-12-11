@@ -9,7 +9,7 @@ export type Output = State
 export default function (in: Input): Output {
     const functions = in.context.functions
 
-    if (functions.externals[in.index] != null) {
+    if (functions.externals[in.index].isNotNull) {
         return {
             context: in.context,
             sources: [],
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
         control: functions.control[in.index],
         root: functions.roots[in.index],
         contracts: functions.contracts[in.index],
-        stores: functions.stores[in.index].types.length != 0,
+        stores: functions.stores[in.index].types.isNotEmpty,
         expression: 0,
         program: true,
         proven_bounds: in.proven_bounds

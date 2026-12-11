@@ -23,13 +23,13 @@ export default function (in: Input): Output {
             const third = inspectRedundantBoolConditional(in, state.index)
 
             const issue = match {
-                first != null => first,
-                second != null => second,
+                first.isNotNull => first,
+                second.isNotNull => second,
                 _ => third
             }
 
-            if (issue != null) {
-                state.issues = state.issues.push(issue)[0]
+            if (issue.isNotNull) {
+                state.issues = state.issues.push(issue).value
             }
 
             state.index += 1
@@ -49,7 +49,7 @@ function ordinalHint(index: u32, arity: u32): string? {
         _ => ""
     }
 
-    if (base == "") {
+    if (base.isEmpty) {
         return null
     }
 
@@ -84,7 +84,7 @@ function inspectTupleField(req: Input, index: u64): ShortcutIssue? {
 
     const span = validSpan(req, index)
 
-    if (span == null || req.source[span.end - 1] != ascii_close_bracket) {
+    if (span.isNull || req.source[span.end - 1] != ascii_close_bracket) {
         return null
     }
 
@@ -108,13 +108,13 @@ function inspectTupleField(req: Input, index: u64): ShortcutIssue? {
     const field_index = req.expr_rhs[index]
 
     const message: string? = match {
-        arity == 2 && field_index == 0 => "use .value instead of [0] on 2-tuple",
+        arity == 2 && field_index.isZero => "use .value instead of [0] on 2-tuple",
         arity == 2 && field_index == 1 => "use .part instead of [1] on 2-tuple",
         arity >= 3 && arity <= 6 && field_index < 6 => ordinalHint(field_index, arity),
         _ => null
     }
 
-    if (message == null) {
+    if (message.isNull) {
         return null
     }
 
@@ -128,7 +128,7 @@ function inspectRedundantBoolBinary(req: Input, index: u64): ShortcutIssue? {
 
     const span = validSpan(req, index)
 
-    if (span == null) {
+    if (span.isNull) {
         return null
     }
 
@@ -182,7 +182,7 @@ function inspectRedundantBoolConditional(req: Input, index: u64): ShortcutIssue?
 
     const span = validSpan(req, index)
 
-    if (span == null) {
+    if (span.isNull) {
         return null
     }
 
@@ -212,7 +212,7 @@ function inspectRedundantBoolConditional(req: Input, index: u64): ShortcutIssue?
         req.expr_kinds[yes] == ExpressionKind.Boolean &&
         req.expr_kinds[no] == ExpressionKind.Boolean
 
-    if (same_bool && (req.expr_lhs[yes] != 0) != (req.expr_lhs[no] != 0)) {
+    if (same_bool && (req.expr_lhs[yes].isNotZero) != (req.expr_lhs[no].isNotZero)) {
         return {
             span,
             message:

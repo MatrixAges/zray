@@ -17,7 +17,7 @@ export type Frame = {
 export default function (in: Input): Output {
     const [body, privates] = in
 
-    if (body == null) {
+    if (body.isNull) {
         return []
     }
 
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
     const empty: BoundaryItem[] = []
     const root = body.root
 
-    if (root == null && privates.length == 0) {
+    if (root.isNull && privates.isEmpty) {
         return empty
     }
 
@@ -38,22 +38,22 @@ export default function (in: Input): Output {
         idx: privates.length,
         frames: base_frames
     }, {
-        while: state => state.idx != 0,
+        while: state => state.idx.isNotZero,
         next: state => {
             state.idx -= 1
             state.frames = state.frames.push({
                 block: privates[state.idx].body,
                 index: 0
-            })[0]
+            }).value
         },
         return: state => state.frames
     })
 
     const initial: Frame[] = match {
-        root != null => with_extras.push({
+        root.isNotNull => with_extras.push({
             block: root,
             index: 0
-        })[0],
+        }).value,
         _ => with_extras
     }
 
@@ -61,17 +61,17 @@ export default function (in: Input): Output {
         frames: initial,
         boundaries: empty
     }, {
-        while: state => state.frames.length != 0,
+        while: state => state.frames.isNotEmpty,
         next: state => {
             const popped = state.frames.pop()
             const frame = popped[1]
 
             state.frames = popped[0]
 
-            if (frame != null) {
+            if (frame.isNotNull) {
                 const block = blocks.blocks[frame.block]
 
-                if (block.count != 0) {
+                if (block.count.isNotZero) {
                     const first = block.head
                     const index = frame.index
 
@@ -87,12 +87,12 @@ export default function (in: Input): Output {
                             adjacent: false,
                             same_kind: false,
                             same_shape: false
-                        })[0]
+                        }).value
                     } else {
                         const id: u64 = edges[first + index]
                         const statement = blocks.statements[id]
 
-                        if (index != 0) {
+                        if (index.isNotZero) {
                             const prior: u64 = edges[first + index - 1]
                             const previous = blocks.statements[prior]
 
@@ -108,30 +108,30 @@ export default function (in: Input): Output {
                                     left: previous,
                                     right: statement
                                 })
-                            })[0]
+                            }).value
                         }
 
                         state.frames = state.frames.push({
                             block: frame.block,
                             index: index + 1
-                        })[0]
+                        }).value
 
                         if (statement.kind == StatementKind.Branch) {
-                            if (statement.third != 0) {
+                            if (statement.third.isNotZero) {
                                 state.frames = state.frames.push({
                                     block: statement.third - 1,
                                     index: 0
-                                })[0]
+                                }).value
                             }
 
                             state.frames = state.frames.push({
                                 block: statement.second,
                                 index: 0
-                            })[0]
+                            }).value
                         }
 
                         const has_cases = statement.kind == StatementKind.Switch &&
-                            statement.count != 0
+                            statement.count.isNotZero
 
                         if (has_cases) {
                             const start = statement.head
@@ -140,7 +140,7 @@ export default function (in: Input): Output {
                                 frames: state.frames,
                                 remaining: statement.count
                             }, {
-                                while: cases => cases.remaining != 0,
+                                while: cases => cases.remaining.isNotZero,
                                 next: cases => {
                                     cases.remaining -= 1
                                     const edge: u64 = edges[start + cases.remaining]
@@ -148,7 +148,7 @@ export default function (in: Input): Output {
                                     cases.frames = cases.frames.push({
                                         block: blocks.cases[edge].body,
                                         index: 0
-                                    })[0]
+                                    }).value
                                 },
                                 return: cases => cases.frames
                             })

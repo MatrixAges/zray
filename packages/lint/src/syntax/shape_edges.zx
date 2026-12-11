@@ -12,7 +12,7 @@ export type Input = {
 export type Output = Pair[]?
 
 export default function (in: Input): Output {
-    if (in.count == 0) {
+    if (in.count.isZero) {
         return in.stack
     }
 
@@ -40,13 +40,13 @@ export default function (in: Input): Output {
                     state.stack = state.stack.push({
                         left: a.value,
                         right: b.value
-                    })[0]
+                    }).value
                 }
             } else {
                 state.stack = state.stack.push({
                     left,
                     right
-                })[0]
+                }).value
             }
 
             state.index += 1

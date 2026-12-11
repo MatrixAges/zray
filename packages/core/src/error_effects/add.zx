@@ -8,7 +8,7 @@ export type Input = {
 export type Output = string[]
 
 export default function (in: Input): Output {
-    const target = bytes.fromText(in.name)
+    const target = in.name.bytes
 
     const search = loop({
         low: 0,
@@ -22,7 +22,7 @@ export default function (in: Input): Output {
 
             if (entry == in.name) {
                 current.found = true
-            } else if (bytes.lessThan(bytes.fromText(entry), target)) {
+            } else if (bytes.lessThan(entry.bytes, target)) {
                 current.low = mid + 1
             } else {
                 current.high = mid
@@ -35,8 +35,8 @@ export default function (in: Input): Output {
     }
 
     if (search.low == in.names.length) {
-        return in.names.push(in.name)[0]
+        return in.names.push(in.name).value
     }
 
-    return in.names.splice(search.low, 0, [in.name])[0]
+    return in.names.splice(search.low, 0, [in.name]).value
 }

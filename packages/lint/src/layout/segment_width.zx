@@ -40,7 +40,7 @@ export default function (in: Input): Output {
                     const owner = current.input.graph.owners[current.input.index]
                     const partner = current.input.graph.partners[current.index]
                     const same_owner = parent == owner
-                    const closing = partner != null && partner < current.index
+                    const closing = partner.isNotNull && partner < current.index
 
                     const end = (
                         - same_owner
@@ -75,7 +75,7 @@ export default function (in: Input): Output {
                         const forced =
                             current.input.graph.forced_wraps[current.index]
                         const nonempty =
-                            partner != null && partner > current.index + 1
+                            partner.isNotNull && partner > current.index + 1
                         const obj_container = token.object && nonempty
                         const list_container =
                             token.text == open_list && !token.block && nonempty

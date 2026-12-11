@@ -7,7 +7,7 @@ export type Input = u64[]
 export type Output = u64[]
 
 export default function (in: Input): Output {
-    const capacity = in.length == 0 ? initial_capacity : in.length * capacity_growth
+    const capacity = in.isEmpty ? initial_capacity : in.length * capacity_growth
     const slots: u64[] = []
 
     const empty = loop({
@@ -15,7 +15,7 @@ export default function (in: Input): Output {
         capacity
     }, {
         while: current => current.slots.length < current.capacity,
-        next: current => { current.slots = current.slots.push(0)[0] },
+        next: current => { current.slots = current.slots.push(0).value },
         return: state => state.slots
     })
 
@@ -28,13 +28,13 @@ export default function (in: Input): Output {
         next: current => {
             const key = current.previous[current.index]
 
-            if (key != 0) {
+            if (key.isNotZero) {
                 const slots = current.slots
 
                 const position = loop({
                     position: integers.hash(key) % current.slots.length
                 }, {
-                    while: item => slots[item.position] != 0,
+                    while: item => slots[item.position].isNotZero,
                     next: item =>
                         { item.position =
                             (item.position + 1) % slots.length },

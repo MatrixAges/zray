@@ -78,21 +78,21 @@ export default function (in: Input): Output {
         case ExpressionKind.Match:
             const subject = decodeOptional(extra[first])
 
-            if (subject != null && index == 0) {
+            if (subject.isNotNull && index.isZero) {
                 return subject
             }
 
-            const child = index - (subject == null ? 0 : 1)
+            const child = index - (subject.isNull ? 0 : 1)
 
             if (child < count * 2) {
                 const arm = first + 2 + child / 2
 
-                return child % 2 == 0 ? extra[arm] : extra[arm + count]
+                return child.isEven ? extra[arm] : extra[arm + count]
             }
 
             return child == count * 2 ? extra[first + 1] : null
         case ExpressionKind.UnionMatch:
-            if (index == 0) {
+            if (index.isZero) {
                 return extra[first]
             }
 
@@ -120,7 +120,7 @@ export default function (in: Input): Output {
                 _ => null
             }
         default:
-            if (index != 0) {
+            if (index.isNotZero) {
                 return null
             }
 

@@ -22,14 +22,14 @@ export type Output = {
 export default function (in: Input): Output {
     const { keys, buckets, text, capacity } = in
 
-    if (capacity == 0) {
+    if (capacity.isZero) {
         return {
             slot: 0,
             entry: 0
         }
     }
 
-    const key = bytes.fromText(text)
+    const key = text.bytes
     const mask = capacity - 1
 
     return loop({
@@ -43,15 +43,11 @@ export default function (in: Input): Output {
             const matches = match entry {
                 0 => true,
                 _ => bytes.equals(
-                    bytes.fromText(
-                        (
-                            memory.readTextColumn(
-                                keys,
-                                entry - 1,
-                                false
-                            ) ?? ""
-                        )
-                    ),
+                    (memory.readTextColumn(
+                        keys,
+                        entry - 1,
+                        false
+                    ).orEmpty).bytes,
                     key
                 )
             }

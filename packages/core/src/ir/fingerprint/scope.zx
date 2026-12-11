@@ -49,7 +49,7 @@ export default function (in: Input): Output {
                 while: state => state.index < end,
                 next: state => {
                     state.output =
-                        state.output.push(extra[state.index] != 0 ? 1 : 0)[0]
+                        state.output.push(extra[state.index].isNotZero ? 1 : 0).value
                     state.index += 1
                 }
             })
@@ -92,7 +92,7 @@ export default function (in: Input): Output {
                 value: extra[first + 5]
             })
 
-            return w4.push(expressions.rhs[payload] != 0 ? 1 : 0)[0]
+            return w4.push(expressions.rhs[payload].isNotZero ? 1 : 0).value
         case ExpressionKind.Match:
             const scrutinee = writeOptionalWord({
                 output: out,

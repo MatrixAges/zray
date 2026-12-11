@@ -19,8 +19,8 @@ export default function (in: Input): Output {
         next: current => {
             const count: u64 = current.control.block_count[current.block]
 
-            if (count == 0) {
-                current.returns = current.returns.push(false)[0]
+            if (count.isZero) {
+                current.returns = current.returns.push(false).value
             } else {
                 const statement =
                     current.control.block_first[current.block] + count - 1
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
                 const payload: u64 = current.control.statement_payloads[statement]
 
                 if (kind == StatementKind.Result) {
-                    current.returns = current.returns.push(true)[0]
+                    current.returns = current.returns.push(true).value
                 } else if (kind == StatementKind.Branch) {
                     const yes: u64 = current.control.branch_yes[payload]
                     const no: u64 = current.control.branch_no[payload]
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
                     current.returns =
                         current.returns.push(
                             current.returns[yes] && current.returns[no]
-                        )[0]
+                        ).value
                 } else if (kind == StatementKind.Switch) {
                     const all = selectionReturns({
                         control: current.control,
@@ -44,9 +44,9 @@ export default function (in: Input): Output {
                         returns: current.returns
                     })
 
-                    current.returns = current.returns.push(all)[0]
+                    current.returns = current.returns.push(all).value
                 } else {
-                    current.returns = current.returns.push(false)[0]
+                    current.returns = current.returns.push(false).value
                 }
             }
 

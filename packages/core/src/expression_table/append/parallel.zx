@@ -17,13 +17,13 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const fields = in.fields.map(field => encodeOptional(field))[0]
+    const fields = in.fields.map(field => encodeOptional(field)).value
 
     const lhs = integers.narrow(in.table.extra.length)
 
     const extra = in.table.extra
-        .concat(in.tasks)[0]
-        .concat(fields)[0]
+        .concat(in.tasks).value
+        .concat(fields).value
 
     return header({
         table: {

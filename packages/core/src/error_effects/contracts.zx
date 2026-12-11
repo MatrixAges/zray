@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         contracts: in.contracts,
         index: in.contracts.kinds.length
     }, {
-        while: current => current.index > 0,
+        while: current => current.index.isPositive,
         next: current => {
             current.index -= 1
 
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
                     index:
                         current.contracts.predicates[current.index],
                     count: 0
-                })[0]
+                }).value
             }
         },
         return: state => state.state

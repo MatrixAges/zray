@@ -21,13 +21,13 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.append.length,
         next: state => {
-            state.edits = state.edits.push(in.append[state.index])[0]
+            state.edits = state.edits.push(in.append[state.index]).value
             state.index += 1
         },
         return: state => state.edits
     })
 
-    if (in.close_offset == null) {
+    if (in.close_offset.isNull) {
         return merged
     }
 
@@ -37,9 +37,9 @@ export default function (in: Input): Output {
         level: in.level
     })
 
-    if (close_edit == null) {
+    if (close_edit.isNull) {
         return merged
     }
 
-    return merged.push(close_edit)[0]
+    return merged.push(close_edit).value
 }

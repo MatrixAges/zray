@@ -32,7 +32,7 @@ export default function (in: Input): Output {
     if (classifyCall({
         input,
         row: other
-    }) != 0) {
+    }).isNotZero) {
         return false
     }
 
@@ -59,16 +59,16 @@ function isArithmeticBinary(op: BinaryOperator): bool {
 
 function isUntypedLiteralExpr(source_in: Source, root: u32): bool {
     const empty: u32[] = []
-    const pending = empty.push(root)[0]
+    const pending = empty.push(root).value
 
     return loop({
         pending,
         untyped: true
     }, {
-        while: state => state.untyped && state.pending.length > 0,
+        while: state => state.untyped && state.pending.isNotEmpty,
         next: state => {
             const top = state.pending[state.pending.length - 1]
-            state.pending = state.pending.pop()[0]
+            state.pending = state.pending.pop().value
 
             if (top >= source_in.expr_kinds.length) {
                 state.untyped = false
@@ -85,7 +85,7 @@ function isUntypedLiteralExpr(source_in: Source, root: u32): bool {
                         decodeUnaryOperator(source_in.expr_rhs[top]) ==
                         UnaryOperator.Negate
                 ) {
-                    state.pending = state.pending.push(source_in.expr_lhs[top])[0]
+                    state.pending = state.pending.push(source_in.expr_lhs[top]).value
                 } else if (
                     kind == ExpressionKind.Binary &&
                         isArithmeticBinary(
@@ -101,11 +101,11 @@ function isUntypedLiteralExpr(source_in: Source, root: u32): bool {
                     } else {
                         state.pending = state.pending.push(
                             source_in.expr_extra[first]
-                        )[0]
+                        ).value
 
                         state.pending = state.pending.push(
                             source_in.expr_extra[first + 1]
-                        )[0]
+                        ).value
                     }
                 } else {
                     state.untyped = false

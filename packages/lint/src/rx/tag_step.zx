@@ -8,7 +8,7 @@ export default function (in: Input): Output {
     const popped = in.stack.pop()
     const frame = popped[1]
 
-    if (frame == null) {
+    if (frame.isNull) {
         return {
             state: {
                 ...in,
@@ -28,13 +28,13 @@ export default function (in: Input): Output {
         stack: popped[0],
         remaining: node.child_count
     }, {
-        while: state => state.remaining > 0,
+        while: state => state.remaining.isPositive,
         next: state => {
             state.remaining -= 1
             state.stack = state.stack.push({
                 node: node.child_start + state.remaining,
                 level: frame.level + 1
-            })[0]
+            }).value
         },
         return: state => state.stack
     })
@@ -45,6 +45,6 @@ export default function (in: Input): Output {
             stack: next_stack
         },
         frame,
-        run: node.attr_count != 0
+        run: node.attr_count.isNotZero
     }
 }

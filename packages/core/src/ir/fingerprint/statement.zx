@@ -29,7 +29,7 @@ export default function (in: Input): Output {
             const length: u64 = control.parallel_count[payload]
 
             const child: Frame? = match {
-                length == 0 => null,
+                length.isZero => null,
                 _ => {
                     kind: FrameKind.Parallel,
                     index,
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
             const length: u64 = control.destructure_count[payload]
             const value: u64 = control.destructure_values[payload]
 
-            if (length == 0) {
+            if (length.isZero) {
                 return {
                     word: length,
                     following: value
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
             const length: u64 = control.selection_count[payload]
 
             const child: Frame? = match {
-                length == 0 => null,
+                length.isZero => null,
                 _ => {
                     kind: FrameKind.Cases,
                     index,
@@ -112,8 +112,8 @@ export default function (in: Input): Output {
             const value = control.results[payload]
 
             return {
-                marker: value == null ? 0 : 1,
-                word: value == null ? null : value
+                marker: value.isNull ? 0 : 1,
+                word: value.isNull ? null : value
             }
     }
 }

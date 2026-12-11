@@ -42,7 +42,7 @@ export default function (in: Input): Output {
 
     const message = policy(check)
 
-    if (message != null) {
+    if (message.isNotNull) {
         return {
             span: nodes[in.root].span,
             naming: false,
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
         remaining: steps + 1,
         issue
     }, {
-        while: state => state.issue == null && state.remaining != 0,
+        while: state => state.issue.isNull && state.remaining.isNotZero,
         next: state => {
             const node = nodes[state.row]
             const pipeline = state.remaining > 1
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
                 text: borrowU8Range(in.source, span.start, span.end - span.start)
             })
 
-            if (message != null) {
+            if (message.isNotNull) {
                 state.issue = {
                     span,
                     naming: false,
