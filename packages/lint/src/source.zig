@@ -1,9 +1,12 @@
 const std = @import("std");
 const zx = @import("zx");
 const generated = zx.facade.Operation(@import("lint_facade"), "LintSource", "lint_source");
+const shortcuts_op = zx.facade.Operation(@import("lint_facade"), "LintShortcuts", "lint_shortcuts");
+const semantic_shortcuts_op = zx.facade.Operation(@import("lint_facade"), "LintSemanticShortcuts", "lint_semantic_shortcuts");
 const BorrowedRequest = generated.ValueInput;
 const Header = zx.syntax.header;
 pub const formatting_required = "import order, blank lines or indentation require formatting";
+pub const ShortcutWarning = struct { span: zx.Span, message: []const u8 };
 
 pub const Input = struct {
     source: []const u8,
@@ -66,6 +69,59 @@ fn prepareView(temporary: std.mem.Allocator, apply: bool, source: []const u8, vi
 
 pub fn checkIndexedExpression(text: []const u8, expression: anytype) ?zx.Diagnostic {
     return checkView(std.heap.page_allocator, text, {}, {}, {}, expression) catch @panic("out of memory checking expression style");
+}
+
+pub fn collectSourceShortcuts(allocator: std.mem.Allocator, text: []const u8) std.mem.Allocator.Error![]ShortcutWarning {
+    return collectShortcutsView(allocator, text, null, null, null);
+}
+
+pub fn collectIndexedExpressionShortcuts(allocator: std.mem.Allocator, text: []const u8, expression: anytype) std.mem.Allocator.Error![]ShortcutWarning {
+    return collectShortcutsView(allocator, text, {}, {}, expression);
+}
+
+pub fn collectSemanticShortcuts(allocator: std.mem.Allocator, source: []const u8, expressions: zx.ir.ExpressionTable, types: zx.ir.TypeTable) std.mem.Allocator.Error![]ShortcutWarning {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    const Req = semantic_shortcuts_op.ValueInput;
+    const req: Req = .{ .source = source, .expr_kinds = zx.columns.view(@FieldType(Req, "expr_kinds"), expressions.kinds), .expr_types = expressions.types, .expr_lhs = expressions.lhs, .expr_rhs = expressions.rhs, .expr_spans = expressions.spans, .type_kinds = types.kinds, .type_second = types.second };
+
+    const res = semantic_shortcuts_op.executeCanonical(arena.allocator(), req) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    return dupeWarnings(allocator, res.items);
+}
+
+fn collectShortcutsView(allocator: std.mem.Allocator, source: []const u8, view: anytype, contracts: anytype, body: anytype) std.mem.Allocator.Error![]ShortcutWarning {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    const tmp = arena.allocator();
+
+    const header, const tree = if (comptime @TypeOf(view) == @TypeOf(null)) .{ null, null } else blk: {
+        const full = try prepareView(tmp, false, source, view, contracts, body);
+
+        break :blk .{ full.header, full.tree };
+    };
+
+    const res = shortcuts_op.executeCanonical(tmp, .{ .source = source, .header = header, .tree = tree }) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    return dupeWarnings(allocator, res.items);
+}
+
+fn dupeWarnings(allocator: std.mem.Allocator, items: anytype) std.mem.Allocator.Error![]ShortcutWarning {
+    const result = try allocator.alloc(ShortcutWarning, items.len);
+
+    for (items, 0..) |item, i| result[i] = .{ .span = .{ .start = @intCast(item.span.start), .end = @intCast(item.span.end) }, .message = try allocator.dupe(u8, item.message) };
+
+    return result;
 }
 
 fn borrowedTree(allocator: std.mem.Allocator, context: anytype, root: ?u64) std.mem.Allocator.Error!@FieldType(BorrowedRequest, "tree") {

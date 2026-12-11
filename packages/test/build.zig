@@ -326,6 +326,29 @@ pub fn build(b: *std.Build) void {
     ergonomics_step.dependOn(&b.addRunArtifact(ergonomics_test).step);
     test_step.dependOn(ergonomics_step);
 
+    const shortcut_lint_step = b.step("test-shortcut-lint", "Validate E6 syntax and semantic shortcut property lint rules with zero false positives");
+
+    const shortcut_lint_mod = b.createModule(.{
+        .root_source_file = b.path("tests/ergonomics/shortcut_lint_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "lint", .module = compiler.module("lint") },
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+        },
+    });
+
+    const shortcut_lint_test = b.addTest(.{
+        .name = "shortcut-lint-tests",
+        .root_module = shortcut_lint_mod,
+    });
+
+    shortcut_lint_step.dependOn(&b.addRunArtifact(shortcut_lint_test).step);
+    test_step.dependOn(shortcut_lint_step);
+
     const integer_widening_step = b.step("test-integer-widening", "Validate lossless implicit integer widening coercions and @as lowering");
 
     const integer_widening_mod = b.createModule(.{

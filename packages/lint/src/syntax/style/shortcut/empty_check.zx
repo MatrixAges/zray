@@ -1,0 +1,118 @@
+import bytes from "std:bytes"
+
+import { Operator } from "../../../../zx/frontend/parser/expressions/prepare/model"
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import { msg_is_empty, msg_is_not_empty, msg_is_single } from "./const"
+import sliceSpan from "./slice_span"
+
+import type { ExprNode } from "../../../../zx/frontend/parser/expressions/state/model"
+import type { CheckInput as Input, ShortcutIssue } from "./model"
+
+export type { CheckInput as Input, ShortcutIssue } from "./model"
+
+export type Output = ShortcutIssue?
+
+export default function (in: Input): Output {
+    const nodes = in.body.expressions.nodes
+    const node = nodes[in.row]
+
+    if (node.kind != ExprKind.Binary) {
+        return null
+    }
+
+    const left = nodes[node.first]
+    const right = nodes[node.second]
+
+    const zero = bytes.fromText("0")
+    const one = bytes.fromText("1")
+
+    const left_zero =
+        isLengthOrSize(left, in.source) && isIntLiteral(right, in.source, zero)
+
+    const right_zero =
+        isLengthOrSize(right, in.source) && isIntLiteral(left, in.source, zero)
+
+    const len_eq_zero = left_zero || right_zero
+
+    const str_empty =
+        isEmptyStringLit(left, in.source) != isEmptyStringLit(right, in.source)
+
+    if (node.operator == Operator.Equal) {
+        if (len_eq_zero || str_empty) {
+            return { span: node.span, message: msg_is_empty }
+        }
+
+        const left_one =
+            isLengthField(left, in.source) && isIntLiteral(right, in.source, one)
+
+        const right_one =
+            isLengthField(right, in.source) && isIntLiteral(left, in.source, one)
+
+        if (left_one || right_one) {
+            return { span: node.span, message: msg_is_single }
+        }
+
+        return null
+    }
+
+    const has_empty = len_eq_zero || str_empty
+
+    if (node.operator == Operator.NotEqual && has_empty) {
+        return { span: node.span, message: msg_is_not_empty }
+    }
+
+    const gt_zero = node.operator == Operator.Greater &&
+        isLengthOrSize(left, in.source) &&
+        isIntLiteral(right, in.source, zero)
+
+    const lt_zero = node.operator == Operator.Less &&
+        isLengthOrSize(right, in.source) &&
+        isIntLiteral(left, in.source, zero)
+
+    if (gt_zero || lt_zero) {
+        return { span: node.span, message: msg_is_not_empty }
+    }
+
+    return null
+}
+
+function isLengthOrSize(node: ExprNode, source: u8[]): bool {
+    if (node.kind != ExprKind.Field) {
+        return false
+    }
+
+    const field = sliceSpan({ source, span: node.name })
+
+    return bytes.equals(field, bytes.fromText("length")) ||
+        bytes.equals(field, bytes.fromText("size"))
+}
+
+function isIntLiteral(node: ExprNode, source: u8[], expected: u8[]): bool {
+    if (node.kind != ExprKind.Number) {
+        return false
+    }
+
+    return bytes.equals(sliceSpan({ source, span: node.span }), expected)
+}
+
+function isEmptyStringLit(node: ExprNode, source: u8[]): bool {
+    if (node.kind != ExprKind.String) {
+        return false
+    }
+
+    return bytes.equals(
+        sliceSpan({ source, span: node.span }),
+        bytes.fromText("\"\"")
+    )
+}
+
+function isLengthField(node: ExprNode, source: u8[]): bool {
+    if (node.kind != ExprKind.Field) {
+        return false
+    }
+
+    return bytes.equals(
+        sliceSpan({ source, span: node.name }),
+        bytes.fromText("length")
+    )
+}

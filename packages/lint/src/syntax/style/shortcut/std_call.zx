@@ -1,0 +1,179 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import sliceSpan from "./slice_span"
+
+import type { ExprNode } from "../../../../zx/frontend/parser/expressions/state/model"
+import type { CheckInput as Input, ShortcutIssue } from "./model"
+
+export type { CheckInput as Input, ShortcutIssue } from "./model"
+
+export type Output = ShortcutIssue?
+
+export default function (in: Input): Output {
+    const nodes = in.body.expressions.nodes
+    const node = nodes[in.row]
+
+    if (node.kind != ExprKind.Call || node.type_argument != 0) {
+        return null
+    }
+
+    if (node.count != 1 && node.count != 2) {
+        return null
+    }
+
+    const callee = nodes[node.first]
+
+    if (callee.kind != ExprKind.Field) {
+        return null
+    }
+
+    const recv = nodes[callee.first]
+
+    if (recv.kind != ExprKind.Identifier) {
+        return null
+    }
+
+    const ns = sliceSpan({ source: in.source, span: recv.name })
+    const method = sliceSpan({ source: in.source, span: callee.name })
+
+    if (bytes.equals(ns, bytes.fromText("utils"))) {
+        const msg = utilsMessage(method, node.count, isSecondArgOne(in, node))
+
+        if (msg == null) {
+            return null
+        }
+
+        return { span: node.span, message: msg }
+    }
+
+    if (node.count != 1) {
+        return null
+    }
+
+    const is_from_text = bytes.equals(ns, bytes.fromText("bytes")) &&
+        bytes.equals(method, bytes.fromText("fromText"))
+
+    const msg = match {
+        bytes.equals(ns, bytes.fromText("floats")) => floatsMessage(method),
+        bytes.equals(ns, bytes.fromText("math")) => mathMessage(method),
+        bytes.equals(ns, bytes.fromText("strings")) => stringsMessage(method),
+        is_from_text => "use .bytes instead of bytes.fromText",
+        _ => null
+    }
+
+    if (msg == null) {
+        return null
+    }
+
+    return { span: node.span, message: msg }
+}
+
+function utilsMessage(method: u8[], argc: u64, arg1_is_one: bool): string? {
+    if (argc == 1) {
+        if (bytes.equals(method, bytes.fromText("isNil"))) {
+            return "use .isNull instead of utils.isNil"
+        }
+
+        if (bytes.equals(method, bytes.fromText("isNotNil"))) {
+            return "use .isNotNull instead of utils.isNotNil"
+        }
+
+        if (bytes.equals(method, bytes.fromText("head"))) {
+            return "use .first instead of utils.head"
+        }
+
+        if (bytes.equals(method, bytes.fromText("last"))) {
+            return "use .last instead of utils.last"
+        }
+
+        return null
+    }
+
+    if (argc == 2 && arg1_is_one) {
+        if (bytes.equals(method, bytes.fromText("drop"))) {
+            return "use .tail instead of utils.drop(x, 1)"
+        }
+
+        if (bytes.equals(method, bytes.fromText("dropRight"))) {
+            return "use .init instead of utils.dropRight(x, 1)"
+        }
+    }
+
+    return null
+}
+
+function floatsMessage(method: u8[]): string? {
+    if (bytes.equals(method, bytes.fromText("isFinite"))) {
+        return "use .isFinite instead of floats.isFinite"
+    }
+
+    if (bytes.equals(method, bytes.fromText("bits"))) {
+        return "use .bits instead of floats.bits"
+    }
+
+    if (bytes.equals(method, bytes.fromText("widen"))) {
+        return "use .toF64 instead of floats.widen"
+    }
+
+    if (bytes.equals(method, bytes.fromText("narrow"))) {
+        return "use .toF32 instead of floats.narrow"
+    }
+
+    return null
+}
+
+function mathMessage(method: u8[]): string? {
+    if (bytes.equals(method, bytes.fromText("abs"))) {
+        return "use .abs instead of math.abs"
+    }
+
+    if (bytes.equals(method, bytes.fromText("floor"))) {
+        return "use .floor instead of math.floor"
+    }
+
+    if (bytes.equals(method, bytes.fromText("ceil"))) {
+        return "use .ceil instead of math.ceil"
+    }
+
+    if (bytes.equals(method, bytes.fromText("round"))) {
+        return "use .round instead of math.round"
+    }
+
+    if (bytes.equals(method, bytes.fromText("sqrt"))) {
+        return "use .sqrt instead of math.sqrt"
+    }
+
+    return null
+}
+
+function stringsMessage(method: u8[]): string? {
+    if (bytes.equals(method, bytes.fromText("trim"))) {
+        return "use .trimmed instead of strings.trim"
+    }
+
+    if (bytes.equals(method, bytes.fromText("trimStart"))) {
+        return "use .trimmedStart instead of strings.trimStart"
+    }
+
+    if (bytes.equals(method, bytes.fromText("trimEnd"))) {
+        return "use .trimmedEnd instead of strings.trimEnd"
+    }
+
+    return null
+}
+
+function isSecondArgOne(req: Input, node: ExprNode): bool {
+    if (node.count != 2) {
+        return false
+    }
+
+    const row = integers.widen(req.body.expressions.extra_data[node.head + 1])
+    const second = req.body.expressions.nodes[row]
+
+    const span_bytes = sliceSpan({ source: req.source, span: second.span })
+
+    return second.kind == ExprKind.Number &&
+        bytes.equals(span_bytes, bytes.fromText("1"))
+}

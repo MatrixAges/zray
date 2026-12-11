@@ -156,6 +156,10 @@ fn compile(init: std.process.Init, args: []const []const u8, stdout: *std.Io.Wri
             try @import("cli/loop_copy.zig").reportForInputs(init.io, backing, options, stderr);
         }
 
+        if (ok and options.warn_shortcuts) {
+            try @import("cli/shortcuts.zig").reportForInputs(init.io, backing, options, stderr);
+        }
+
         return ok;
     } else {
         var arena = std.heap.ArenaAllocator.init(backing);
@@ -173,8 +177,8 @@ fn compile(init: std.process.Init, args: []const []const u8, stdout: *std.Io.Wri
             .stderr = stderr,
         });
 
-        if (result == .success and (options.warn_loop_copy or options.check_ownership) and (options.linting or (!options.formatting and !options.verifying and !options.fpga))) {
-            try @import("cli/loop_copy.zig").reportForSource(init.io, backing, options.input, options.project, options.warn_loop_copy, options.check_ownership, stderr);
+        if (result == .success and (options.warn_loop_copy or options.warn_shortcuts or options.check_ownership) and (options.linting or (!options.formatting and !options.verifying and !options.fpga))) {
+            try @import("cli/loop_copy.zig").reportForSource(init.io, backing, options.input, options.project, options.warn_loop_copy, options.warn_shortcuts, options.check_ownership, stderr);
         }
 
         return result == .success;

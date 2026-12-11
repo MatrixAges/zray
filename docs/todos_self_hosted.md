@@ -102,7 +102,7 @@ flowchart TD
     - [x] Wave A：E5 函数参数/对象/数组灵活换行（单项不换行、`≤3` 项且不超 90 列不换行、`≥4` 项纵向多行；`tag_input.zx` 多行标记迁移；格式化幂等测试；本波不做全仓 `zxc fmt --write`）
     - [x] Wave B：统一内建一元原语（扩展 `UnaryOperator`）补齐整数/浮点/布尔/字符串/枚举/联合/错误集零成本属性（`.tryU32`/位指令/浮点数学/`.bytes`/`.trimmed`/`.isBlank`/`.ordinal`/`.name`/`.tagName` 等）+ 运行时、代码生成与反例测试（自举源码零使用）
     - [x] Wave B 收口：Tier 2 三阶段逐比特不动点并晋升新 `stage0`（与整数拓宽、联合分派 C1–C3、私有函数 A-1 / `walk` B-1 合并为同一次 Tier 2）
-    - [ ] Wave C：基于新 `stage0` 全仓 `.pick([...])`/`.omit([...])` 切换为连续参数并移除旧数组兼容路径；E6 语法级 + 语义级快捷属性 lint 规则（零误报，暂不默认开启）；同步更新 `packages/skills/rx/编码约定.md`、`rules/RX开发约定.md`、`rules/代码规范.md`
+    - [x] Wave C：基于新 `stage0` 全仓 `.pick([...])`/`.omit([...])` 切换为连续参数并移除旧数组兼容路径；E6 语法级 + 语义级快捷属性 lint 规则（零误报，暂不默认开启）；同步更新 `packages/skills/rx/编码约定.md`、`rules/RX开发约定.md`、`rules/代码规范.md`
     - [ ] Wave D1：底层包（`core` → `lint` → `genz`）改用快捷属性、清理多余 `std:*` 导入、`zxc fmt --write` 统一 E5 换行（`integers.widen*` 随整数拓宽 `redundant-widen` 同步清理）
     - [ ] Wave D2：上层包（`compiler` → `cli` → `pkgs` → `test`）改造完成，快捷属性 lint 升为 `zxc lint` 默认硬门禁并全仓零告警
 

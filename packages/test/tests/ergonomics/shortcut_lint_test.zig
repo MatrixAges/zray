@@ -1,0 +1,339 @@
+const std = @import("std");
+const compiler = @import("compiler");
+const lint = @import("lint");
+const rx = @import("rx");
+const rx_analysis = @import("rx_analysis");
+
+fn collectZxSyntax(allocator: std.mem.Allocator, source: []const u8) ![]lint.source.ShortcutWarning {
+    return lint.source.collectSourceShortcuts(allocator, source);
+}
+
+fn collectZxSemantic(allocator: std.mem.Allocator, source: []const u8) ![]lint.source.ShortcutWarning {
+    var result = try compiler.analyzeProject(allocator, &.{.{ .path = "main.zx", .source = source }}, .{ .entry = "main.zx" });
+
+    defer result.deinit();
+
+    if (result.value == .diagnostic) {
+        std.debug.print("analyzeProject diagnostic ({s}): {s}\n", .{ @tagName(result.value.diagnostic.code), result.value.diagnostic.message });
+    }
+
+    try std.testing.expect(result.value == .ir);
+
+    const program = result.value.ir;
+    var out: std.ArrayList(lint.source.ShortcutWarning) = .empty;
+
+    for (try lint.source.collectSemanticShortcuts(allocator, source, program.expressions, program.types)) |item| {
+        try out.append(allocator, item);
+    }
+
+    for (program.functions.expressions) |exprs| {
+        for (try lint.source.collectSemanticShortcuts(allocator, source, exprs, program.types)) |item| {
+            try out.append(allocator, item);
+        }
+    }
+
+    return out.toOwnedSlice(allocator);
+}
+
+fn expectHasMessage(warnings: anytype, needle: []const u8) !void {
+    for (warnings) |item| {
+        const msg = if (@hasField(@TypeOf(item), "issue")) item.issue.message else item.message;
+
+        if (std.mem.indexOf(u8, msg, needle) != null) return;
+    }
+
+    std.debug.print("expected shortcut warning containing '{s}', got {d} warnings:\n", .{ needle, warnings.len });
+
+    for (warnings) |item| {
+        const msg = if (@hasField(@TypeOf(item), "issue")) item.issue.message else item.message;
+
+        std.debug.print("  - {s}\n", .{msg});
+    }
+
+    return error.TestExpectedShortcutWarning;
+}
+
+test "E6 Layer 1: ZX syntax shortcut rules cover all patterns and private functions" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+
+    const src =
+        \\import bytes from "std:bytes"
+        \\import floats from "std:float"
+        \\import math from "std:math"
+        \\import strings from "std:string"
+        \\import utils from "std:utils"
+        \\
+        \\export type Input = {
+        \\    xs: u64[],
+        \\    m: Map<string, u64>,
+        \\    s: string,
+        \\    n: u64,
+        \\    k: i64,
+        \\    f: f64,
+        \\    opt: u64?,
+        \\    opt_s: string?,
+        \\    opt_xs: u64[]?,
+        \\    opt_b: bool?,
+        \\    opt_t: bool?
+        \\}
+        \\
+        \\export type Output = bool
+        \\
+        \\function helperCheck(opt: u64?): bool {
+        \\    return null != opt
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const a = in.xs.push(10)[0]
+        \\    const b = in.xs.pop()[1]
+        \\    const c = in.xs.splice(0, 1, [])[0]
+        \\    const d = in.xs.append(9)[1]
+        \\    const n0 = in.opt == null
+        \\    const z0 = in.opt ?? 0
+        \\    const e0 = in.opt_s ?? ""
+        \\    const e1 = in.opt_xs ?? []
+        \\    const b0 = in.opt_b ?? false
+        \\    const b1 = in.opt_t ?? true
+        \\    const emp0 = in.xs.length == 0
+        \\    const emp1 = 0 < in.xs.length
+        \\    const emp2 = in.m.size == 0
+        \\    const emp3 = in.m.size != 0
+        \\    const emp4 = in.s == ""
+        \\    const emp5 = in.s != ""
+        \\    const sgl = in.xs.length == 1
+        \\    const ord0 = in.xs.length > 0 ? in.xs[0] : null
+        \\    const ord2 = in.xs.length > 2 ? in.xs[2] : null
+        \\    const lst = in.xs.length > 0 ? in.xs[in.xs.length - 1] : null
+        \\    const lst_n = in.xs.length >= in.n ? in.xs[in.xs.length - in.n] : null
+        \\    const li = in.xs.length > 0 ? in.xs.length - 1 : null
+        \\    const tl = in.xs.length > 0 ? in.xs.slice(1, in.xs.length) : []
+        \\    const ini = in.xs.length > 0 ? in.xs.slice(0, in.xs.length - 1) : []
+        \\    const ev = in.n % 2 == 0
+        \\    const od0 = in.n % 2 != 0
+        \\    const od1 = in.n % 2 == 1
+        \\    const nz0 = in.n == 0
+        \\    const nz1 = in.n != 0
+        \\    const pos = in.n > 0
+        \\    const neg = in.k < 0
+        \\    const u0 = utils.isNil(in.opt)
+        \\    const u1 = utils.head(in.xs)
+        \\    const u2 = utils.drop(in.xs, 1)
+        \\    const f0 = floats.isFinite(in.f)
+        \\    const f1 = floats.bits(in.f)
+        \\    const f2 = math.abs(in.f)
+        \\    const f3 = math.sqrt(in.f)
+        \\    const s0 = strings.trim(in.s)
+        \\    const s1 = bytes.fromText(in.s)
+        \\    const ok = a.length > 0 && b != null && c.length > 0 && d < 100
+        \\    const ok2 = n0 && z0 == z0 && e0 == e0 && e1 == e1 && b0 == b1
+        \\    const ok3 = emp0 && emp1 && emp2 && emp3 && emp4 && emp5 && sgl
+        \\    const ok4 = ord0 != ord0 && ord2 != ord2 && lst != lst && lst_n != lst_n
+        \\    const ok5 = li != li && tl == ini && ev && od0 && od1 && nz0 && nz1
+        \\    const ok6 = pos && neg && u0 && u1 == u1 && u2.length == f1
+        \\    const ok7 = f0 && f2 == f3 && s0 == s0 && s1.length > 0
+        \\
+        \\    return ok && ok2 && ok3 && ok4 && ok5 && ok6 && ok7 && helperCheck(in.opt)
+        \\}
+    ;
+
+    const warnings = try collectZxSyntax(alloc, src);
+
+    try expectHasMessage(warnings, "use .value instead of [0]");
+    try expectHasMessage(warnings, "use .part instead of [1]");
+    try expectHasMessage(warnings, "use .isNull instead of == null");
+    try expectHasMessage(warnings, "use .isNotNull instead of != null");
+    try expectHasMessage(warnings, "use .orZero");
+    try expectHasMessage(warnings, "use .orEmpty");
+    try expectHasMessage(warnings, "use .orFalse");
+    try expectHasMessage(warnings, "use .orTrue");
+    try expectHasMessage(warnings, "use .isEmpty");
+    try expectHasMessage(warnings, "use .isNotEmpty");
+    try expectHasMessage(warnings, "use .isSingle");
+    try expectHasMessage(warnings, "use .first");
+    try expectHasMessage(warnings, "use .third");
+    try expectHasMessage(warnings, "use .last ");
+    try expectHasMessage(warnings, "use .last(n)");
+    try expectHasMessage(warnings, "use .lastIndex");
+    try expectHasMessage(warnings, "use .tail");
+    try expectHasMessage(warnings, "use .init");
+    try expectHasMessage(warnings, "use .isEven");
+    try expectHasMessage(warnings, "use .isOdd");
+    try expectHasMessage(warnings, "use .isZero");
+    try expectHasMessage(warnings, "use .isNotZero");
+    try expectHasMessage(warnings, "use .isPositive");
+    try expectHasMessage(warnings, "use .isNegative");
+    try expectHasMessage(warnings, "utils.isNil");
+    try expectHasMessage(warnings, "utils.head");
+    try expectHasMessage(warnings, "utils.drop");
+    try expectHasMessage(warnings, "floats.isFinite");
+    try expectHasMessage(warnings, "floats.bits");
+    try expectHasMessage(warnings, "math.abs");
+    try expectHasMessage(warnings, "math.sqrt");
+    try expectHasMessage(warnings, "strings.trim");
+    try expectHasMessage(warnings, "bytes.fromText");
+}
+
+test "E6 Layer 1: RX attribute expressions cover fast_path and compound patterns" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+
+    const rx_src =
+        \\<Module>
+        \\    <Args in={{ user: u64?, items: u64[], a: u64?, count: u64 }} out={u64} />
+        \\
+        \\    <If on={$in.user != null}>
+        \\        <Return value={$in.items.length == 0 ? ($in.a ?? 0) : 1} />
+        \\    </If>
+        \\
+        \\    <Return value={$in.count == 0 ? 1 : 2} />
+        \\</Module>
+    ;
+
+    var parsed = try rx.parseXml(alloc, rx_src);
+
+    defer parsed.deinit();
+
+    try std.testing.expect(parsed.value == .node);
+
+    const warnings = try rx_analysis.expression.collectShortcuts(alloc, parsed.value.node, "main.rx");
+
+    try expectHasMessage(warnings, "use .isNotNull instead of != null");
+    try expectHasMessage(warnings, "use .isEmpty");
+    try expectHasMessage(warnings, "use .orZero");
+    try expectHasMessage(warnings, "use .isZero");
+}
+
+test "E6 Layer 2: semantic shortcut rules catch arbitrary tuple indexing" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+
+    const src =
+        \\export type Input = {
+        \\    pair: [u64, bool],
+        \\    tup: [u64, string, bool]
+        \\}
+        \\
+        \\export type Output = { a: u64, b: bool, c: u64, d: bool }
+        \\
+        \\export default function (in: Input): Output {
+        \\    return {
+        \\        a: in.pair[0],
+        \\        b: in.pair[1],
+        \\        c: in.tup[0],
+        \\        d: in.tup[2]
+        \\    }
+        \\}
+    ;
+
+    const warnings = try collectZxSemantic(alloc, src);
+
+    try expectHasMessage(warnings, "use .value instead of [0] on 2-tuple");
+    try expectHasMessage(warnings, "use .part instead of [1] on 2-tuple");
+    try expectHasMessage(warnings, "use .first instead of tuple index");
+    try expectHasMessage(warnings, "use .third or .last instead of tuple index");
+}
+
+test "E6 zero-false-positive and deduplication boundaries" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+
+    // Non-nullable array indexing, migrated shortcuts, short !flag, tuple destructuring, non-1 slice, push(v)[1]
+    const clean_src =
+        \\export type Input = {
+        \\    xs: u64[],
+        \\    pair: [u64, u64],
+        \\    tup: [u64, string, bool],
+        \\    flag: bool,
+        \\    opt: u64?,
+        \\    opt2: u64?,
+        \\    s: string,
+        \\    n: u64
+        \\}
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const [p0, p1] = in.pair
+        \\
+        \\    const head = in.xs.isNotEmpty ? in.xs[0] : 0
+        \\    const sliced = in.xs.slice(1, 2)
+        \\
+        \\    const [next, _] = in.xs.push(1)
+        \\
+        \\    const t0 = in.tup.first
+        \\    const t2 = in.tup.last
+        \\    const ok = !in.flag && in.opt.isNotNull
+        \\    const txt = in.s.trimmed.bytes
+        \\    const chk0 = in.n.isZero || in.n.isEven || in.opt2.isNull
+        \\    const chk1 = in.xs.isSingle || in.xs.isEmpty
+        \\    const chk = chk0 || chk1
+        \\    const ready = ok && chk
+        \\    const t2_val = t2 ? 1 : 0
+        \\    const extra = head + sliced.length + next.length + txt.length
+        \\
+        \\    if (in.xs.isNotEmpty && ready) {
+        \\        return in.xs[0] + in.pair.value + in.pair.part + p0 + p1 + t0 + t2_val + extra
+        \\    }
+        \\
+        \\    return in.opt.orZero
+        \\}
+    ;
+
+    const clean_syntax = try collectZxSyntax(alloc, clean_src);
+
+    try std.testing.expectEqual(@as(usize, 0), clean_syntax.len);
+
+    const utils_non_one = try collectZxSyntax(alloc,
+        \\import utils from "std:utils"
+        \\export type Input = u64[]
+        \\export type Output = u64[]
+        \\export default function (in: Input): Output { return utils.drop(in, 2) }
+    );
+
+    try std.testing.expectEqual(@as(usize, 0), utils_non_one.len);
+
+    const clean_semantic = try collectZxSemantic(alloc, clean_src);
+
+    try std.testing.expectEqual(@as(usize, 0), clean_semantic.len);
+
+    // Deduplication: x.length == 0 -> only isEmpty (1); n % 2 == 0 -> only isEven (1); bounds-checked last -> only .last (1)
+    const dup1 = try collectZxSyntax(alloc,
+        \\export type Input = u64[]
+        \\export type Output = bool
+        \\export default function (in: Input): Output { return in.length == 0 }
+    );
+
+    try std.testing.expectEqual(@as(usize, 1), dup1.len);
+    try expectHasMessage(dup1, "use .isEmpty");
+
+    const dup2 = try collectZxSyntax(alloc,
+        \\export type Input = u64
+        \\export type Output = bool
+        \\export default function (in: Input): Output { return in % 2 == 0 }
+    );
+
+    try std.testing.expectEqual(@as(usize, 1), dup2.len);
+    try expectHasMessage(dup2, "use .isEven");
+
+    const dup3 = try collectZxSyntax(alloc,
+        \\export type Input = u64[]
+        \\export type Output = u64?
+        \\export default function (in: Input): Output { return in.length > 0 ? in[in.length - 1] : null }
+    );
+
+    try std.testing.expectEqual(@as(usize, 1), dup3.len);
+    try expectHasMessage(dup3, "use .last");
+}

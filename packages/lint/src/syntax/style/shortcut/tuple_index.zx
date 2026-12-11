@@ -1,0 +1,86 @@
+import bytes from "std:bytes"
+
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import { msg_pair_part, msg_pair_value } from "./const"
+import sliceSpan from "./slice_span"
+
+import type { CheckInput as Input, CheckResult as Output } from "./model"
+
+export type { CheckInput as Input, CheckResult as Output } from "./model"
+
+export default function (in: Input): Output {
+    const nodes = in.body.expressions.nodes
+    const node = nodes[in.row]
+
+    if (node.kind != ExprKind.Index) {
+        return { skip_children: false }
+    }
+
+    const target = nodes[node.first]
+    const index = nodes[node.second]
+
+    if (target.kind != ExprKind.Call || index.kind != ExprKind.Number) {
+        return { skip_children: false }
+    }
+
+    const callee = nodes[target.first]
+
+    if (callee.kind != ExprKind.Field) {
+        return { skip_children: false }
+    }
+
+    const method = sliceSpan({ source: in.source, span: callee.name })
+    const idx = sliceSpan({ source: in.source, span: index.span })
+
+    if (bytes.equals(idx, bytes.fromText("0")) && isZeroMethod(method)) {
+        return {
+            issue: { span: node.span, message: msg_pair_value },
+            skip_children: false
+        }
+    }
+
+    if (bytes.equals(idx, bytes.fromText("1")) && isPartMethod(method)) {
+        return {
+            issue: { span: node.span, message: msg_pair_part },
+            skip_children: false
+        }
+    }
+
+    return { skip_children: false }
+}
+
+function isZeroMethod(name: u8[]): bool {
+    const push_pop = bytes.equals(name, bytes.fromText("push")) ||
+        bytes.equals(name, bytes.fromText("pop"))
+
+    if (push_pop || isPartMethod(name)) {
+        return true
+    }
+
+    const list_ops = bytes.equals(name, bytes.fromText("concat")) ||
+        bytes.equals(name, bytes.fromText("sort")) ||
+        bytes.equals(name, bytes.fromText("reverse"))
+
+    if (list_ops) {
+        return true
+    }
+
+    return bytes.equals(name, bytes.fromText("map")) ||
+        bytes.equals(name, bytes.fromText("filter"))
+}
+
+function isPartMethod(name: u8[]): bool {
+    const mut_ops = bytes.equals(name, bytes.fromText("pop")) ||
+        bytes.equals(name, bytes.fromText("splice")) ||
+        bytes.equals(name, bytes.fromText("append"))
+
+    if (mut_ops) {
+        return true
+    }
+
+    const kv_ops = bytes.equals(name, bytes.fromText("set")) ||
+        bytes.equals(name, bytes.fromText("add")) ||
+        bytes.equals(name, bytes.fromText("delete"))
+
+    return kv_ops || bytes.equals(name, bytes.fromText("reduce"))
+}

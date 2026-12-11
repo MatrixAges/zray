@@ -1,7 +1,9 @@
 const std = @import("std");
 const compiler = @import("compiler");
+const lint = @import("lint");
 const zx = @import("zx");
 const project_loader = @import("project.zig");
+const shortcuts = @import("shortcuts.zig");
 const sources = @import("sources.zig");
 const Libraries = @import("library/inputs.zig");
 const Options = std.meta.Child(@import("cli_source").arguments.Output);
@@ -29,11 +31,18 @@ pub fn runCheck(io: std.Io, backing: std.mem.Allocator, options: Options, stderr
 
     const files = (try collectFiles(io, arena.allocator(), options, true, stderr)) orelse return false;
 
-    if (files.len == 0) { try stderr.flush(); return false; }
+    if (files.len == 0) {
+        try stderr.flush();
+
+        return false;
+    }
 
     var all_ok = true;
 
-    for (files) |file_path| { if (!try inspectFile(io, backing, file_path, options.project, options.warn_loop_copy, true, true, stderr)) all_ok = false; }
+    for (files) |file_path| {
+        if (!try inspectFile(io, backing, file_path, options.project, options.warn_loop_copy, options.warn_shortcuts, true, true, stderr)) all_ok = false;
+    }
+
     try stderr.flush();
 
     return all_ok;
@@ -49,50 +58,73 @@ pub fn reportForInputs(io: std.Io, backing: std.mem.Allocator, options: Options,
 
     const files = (try collectFiles(io, arena.allocator(), options, false, stderr)).?;
 
-    for (files) |file_path| _ = try inspectFile(io, backing, file_path, options.project, options.warn_loop_copy, options.check_ownership, false, stderr);
+    for (files) |file_path| _ = try inspectFile(io, backing, file_path, options.project, options.warn_loop_copy, false, options.check_ownership, false, stderr);
     try stderr.flush();
 }
 
-/// Emits `--warn-loop-copy` / `--check-ownership` diagnostics for a single source file after semantic checks succeed.
-pub fn reportForSource(io: std.Io, backing: std.mem.Allocator, path: []const u8, project_path: ?[]const u8, emit_loop_copy: bool, check_ownership: bool, stderr: *std.Io.Writer) !void {
+/// Emits `--warn-loop-copy` / `--warn-shortcuts` / `--check-ownership` diagnostics for a single source file after semantic checks succeed.
+pub fn reportForSource(io: std.Io, backing: std.mem.Allocator, path: []const u8, project_path: ?[]const u8, emit_loop_copy: bool, emit_shortcuts: bool, check_ownership: bool, stderr: *std.Io.Writer) !void {
     if (!std.mem.endsWith(u8, path, ".zx") and !std.mem.endsWith(u8, path, ".rx")) return;
 
-    _ = try inspectFile(io, backing, path, project_path, emit_loop_copy, check_ownership, false, stderr);
+    _ = try inspectFile(io, backing, path, project_path, emit_loop_copy, emit_shortcuts, check_ownership, false, stderr);
 
     try stderr.flush();
 }
 
 const SourceLoc = struct { path: []const u8, source: []const u8 };
 
-fn resolveSource(entry_path: []const u8, entry_source: []const u8, source_list: []const compiler.project.Source, program: zx.ir.Program, fn_index: ?u32) SourceLoc {
+fn resolveSource(entry_path: []const u8, resolved_entry: []const u8, entry_source: []const u8, source_list: []const compiler.project.Source, program: zx.ir.Program, fn_index: ?u32) SourceLoc {
     const idx = fn_index orelse return .{ .path = entry_path, .source = entry_source };
 
     if (idx < program.functions.files.len) {
         const target = program.functions.files[idx];
+        const base = if (std.mem.indexOfScalar(u8, target, '#')) |hash| target[0..hash] else target;
+
+        if (std.mem.eql(u8, base, entry_path) or std.mem.eql(u8, base, resolved_entry)) return .{ .path = entry_path, .source = entry_source };
 
         for (source_list) |src| {
-            if (std.mem.eql(u8, src.path, target)) return .{ .path = target, .source = src.original orelse src.source };
+            if (std.mem.eql(u8, src.path, base)) return .{ .path = src.path, .source = src.original orelse src.source };
         }
 
-        return .{ .path = target, .source = "" };
+        return .{ .path = base, .source = "" };
     }
 
     return .{ .path = entry_path, .source = entry_source };
 }
 
-fn reportProgram(allocator: std.mem.Allocator, backing: std.mem.Allocator, entry_path: []const u8, entry_source: []const u8, source_list: []const compiler.project.Source, analyzed: compiler.AnalysisResult, emit_loop_copy: bool, check_ownership: bool, stderr: *std.Io.Writer) !bool {
-    if (!emit_loop_copy and !check_ownership) return true;
+fn reportProgram(allocator: std.mem.Allocator, backing: std.mem.Allocator, entry_path: []const u8, resolved_entry: []const u8, entry_source: []const u8, source_list: []const compiler.project.Source, analyzed: compiler.AnalysisResult, emit_loop_copy: bool, emit_shortcuts: bool, check_ownership: bool, stderr: *std.Io.Writer) !bool {
+    if (!emit_loop_copy and !emit_shortcuts and !check_ownership) return true;
 
     const program = analyzed.value.ir;
     var exported_ids: std.ArrayList(zx.ir.FunctionId) = .empty;
 
     for (analyzed.public_functions) |item| if (item.id) |fn_id| try exported_ids.append(allocator, fn_id);
 
+    if (emit_shortcuts) {
+        const entry_spans = try shortcuts.reportFile(allocator, entry_path, entry_source, stderr);
+
+        for (source_list) |src| {
+            if (!std.mem.eql(u8, src.path, entry_path) and !std.mem.eql(u8, src.path, resolved_entry)) _ = try shortcuts.reportFile(allocator, src.path, src.original orelse src.source, stderr);
+        }
+
+        try shortcuts.reportSemanticTable(allocator, entry_path, entry_source, program.expressions, program.types, entry_spans, stderr);
+
+        for (program.functions.expressions, 0..) |exprs, idx| {
+            const loc = resolveSource(entry_path, resolved_entry, entry_source, source_list, program, @intCast(idx));
+
+            if (loc.source.len == 0) continue;
+
+            const seen: []const zx.Span = if (std.mem.eql(u8, loc.path, entry_path)) entry_spans else &.{};
+
+            try shortcuts.reportSemanticTable(allocator, loc.path, loc.source, exprs, program.types, seen, stderr);
+        }
+    }
+
     if (emit_loop_copy) {
         const warnings = try compiler.loop_copy.analyze(allocator, backing, program, exported_ids.items);
 
         for (warnings) |w| {
-            const loc = resolveSource(entry_path, entry_source, source_list, program, w.function_index);
+            const loc = resolveSource(entry_path, resolved_entry, entry_source, source_list, program, w.function_index);
 
             try compiler.loop_copy.formatWarning(stderr, loc.path, loc.source, w);
         }
@@ -102,7 +134,7 @@ fn reportProgram(allocator: std.mem.Allocator, backing: std.mem.Allocator, entry
         const conflicts = try compiler.loop_copy.analyzeOwnershipConflicts(allocator, backing, program, exported_ids.items);
 
         for (conflicts) |c| {
-            const loc = resolveSource(entry_path, entry_source, source_list, program, c.function_index);
+            const loc = resolveSource(entry_path, resolved_entry, entry_source, source_list, program, c.function_index);
 
             try compiler.loop_copy.formatConflict(stderr, loc.path, loc.source, c);
         }
@@ -113,7 +145,7 @@ fn reportProgram(allocator: std.mem.Allocator, backing: std.mem.Allocator, entry
     return true;
 }
 
-fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project_path: ?[]const u8, emit_loop_copy: bool, check_ownership: bool, report_errors: bool, stderr: *std.Io.Writer) !bool {
+fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project_path: ?[]const u8, emit_loop_copy: bool, emit_shortcuts: bool, check_ownership: bool, report_errors: bool, stderr: *std.Io.Writer) !bool {
     var arena = std.heap.ArenaAllocator.init(backing);
 
     defer arena.deinit();
@@ -167,7 +199,7 @@ fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project
 
         defer prepared.analysis.deinit();
 
-        return try reportProgram(allocator, backing, path, entry_read.source, prepared.sources, prepared.analysis, emit_loop_copy, check_ownership, stderr);
+        return try reportProgram(allocator, backing, path, resolved_entry, entry_read.source, prepared.sources, prepared.analysis, emit_loop_copy, emit_shortcuts, check_ownership, stderr);
     }
 
     project_opts.compiled_libraries = libs.libraries.items;
@@ -186,6 +218,6 @@ fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project
 
             return false;
         },
-        .ir => return try reportProgram(allocator, backing, path, entry_read.source, detected.sources, analyzed, emit_loop_copy, check_ownership, stderr),
+        .ir => return try reportProgram(allocator, backing, path, resolved_entry, entry_read.source, detected.sources, analyzed, emit_loop_copy, emit_shortcuts, check_ownership, stderr),
     }
 }

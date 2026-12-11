@@ -1,0 +1,116 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import { Operator } from "../../../../zx/frontend/parser/expressions/prepare/model"
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import { msg_init, msg_tail } from "./const"
+import sliceSpan from "./slice_span"
+
+import type { Span } from "../../../source/model"
+import type { Body } from "../../model"
+
+export type Input = {
+    body: Body,
+    source: u8[],
+    yes_row: u64,
+    recv: Span
+}
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const nodes = in.body.expressions.nodes
+    const yes = nodes[in.yes_row]
+
+    const slice_call =
+        yes.kind == ExprKind.Call && yes.type_argument == 0 && yes.count == 2
+
+    if (!slice_call) {
+        return null
+    }
+
+    const callee = nodes[yes.first]
+
+    if (callee.kind != ExprKind.Field) {
+        return null
+    }
+
+    const fn_name = sliceSpan({ source: in.source, span: callee.name })
+
+    if (!bytes.equals(fn_name, bytes.fromText("slice"))) {
+        return null
+    }
+
+    const recv_bytes = sliceSpan({ source: in.source, span: in.recv })
+
+    const target_bytes = sliceSpan(
+        { source: in.source, span: nodes[callee.first].span }
+    )
+
+    if (!bytes.equals(target_bytes, recv_bytes)) {
+        return null
+    }
+
+    const extra = in.body.expressions.extra_data
+    const a0 = integers.widen(extra[yes.head])
+    const a1 = integers.widen(extra[yes.head + 1])
+
+    if (isLit(in, a0, bytes.fromText("1")) && isLenOf(in, a1, recv_bytes)) {
+        return msg_tail
+    }
+
+    if (isLit(in, a0, bytes.fromText("0")) && isLenSubOne(in, a1, recv_bytes)) {
+        return msg_init
+    }
+
+    return null
+}
+
+function isLit(req: Input, row: u64, expected: u8[]): bool {
+    const node = req.body.expressions.nodes[row]
+
+    return node.kind == ExprKind.Number &&
+        bytes.equals(sliceSpan({ source: req.source, span: node.span }), expected)
+}
+
+function isLenOf(req: Input, row: u64, recv: u8[]): bool {
+    const nodes = req.body.expressions.nodes
+    const node = nodes[row]
+
+    if (node.kind != ExprKind.Field) {
+        return false
+    }
+
+    if (
+        !bytes.equals(
+            sliceSpan({ source: req.source, span: node.name }),
+            bytes.fromText("length")
+        )
+    ) {
+        return false
+    }
+
+    return bytes.equals(
+        sliceSpan(
+            {
+                source: req.source,
+                span: nodes[node.first].span
+            }
+        ),
+        recv
+    )
+}
+
+function isLenSubOne(req: Input, row: u64, recv: u8[]): bool {
+    const node = req.body.expressions.nodes[row]
+
+    if (node.kind != ExprKind.Binary || node.operator != Operator.Subtract) {
+        return false
+    }
+
+    return isLit(req, node.second, bytes.fromText("1")) && isLenOf(
+        req,
+        node.first,
+        recv
+    )
+}

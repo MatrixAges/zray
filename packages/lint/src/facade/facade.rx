@@ -93,6 +93,37 @@
                 />
             </If>
         </Case>
+
+        <Case value={Facade.Op.LintShortcuts}>
+            <If on={$in.lint_shortcuts != null}>
+                <Call module="../syntax/style/shortcut/entry" in={$in.lint_shortcuts} />
+
+                <Return
+                    value={{
+                        lint_shortcuts: {
+                            items: $ctx.entry
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LintSemanticShortcuts}>
+            <If on={$in.lint_semantic_shortcuts != null}>
+                <Call
+                    fn="../semantic/shortcut/collect"
+                    in={$in.lint_semantic_shortcuts}
+                />
+
+                <Return
+                    value={{
+                        lint_semantic_shortcuts: {
+                            items: $ctx.collect
+                        }
+                    }}
+                />
+            </If>
+        </Case>
     </Switch>
 
     <Return value={{}} />

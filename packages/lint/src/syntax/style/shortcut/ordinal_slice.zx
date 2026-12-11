@@ -1,0 +1,216 @@
+import bytes from "std:bytes"
+
+import { Operator } from "../../../../zx/frontend/parser/expressions/prepare/model"
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import { msg_last, msg_last_index, msg_last_n } from "./const"
+import checkSliceCall from "./slice_call"
+import sliceSpan from "./slice_span"
+
+import type { CheckInput as Input, ShortcutIssue } from "./model"
+
+export type { CheckInput as Input, ShortcutIssue } from "./model"
+
+export type Output = ShortcutIssue?
+
+export default function (in: Input): Output {
+    const nodes = in.body.expressions.nodes
+    const node = nodes[in.row]
+
+    if (node.kind != ExprKind.Conditional) {
+        return null
+    }
+
+    const cond = nodes[node.first]
+
+    if (cond.kind != ExprKind.Binary) {
+        return null
+    }
+
+    const gt = cond.operator == Operator.Greater || cond.operator == Operator.GreaterEqual
+    const lt = cond.operator == Operator.Less || cond.operator == Operator.LessEqual
+
+    if (!gt && !lt) {
+        return null
+    }
+
+    const strict_gt = cond.operator == Operator.Greater || cond.operator == Operator.Less
+    const len_row = gt ? cond.first : cond.second
+    const bound_row = gt ? cond.second : cond.first
+    const len_node = nodes[len_row]
+
+    if (len_node.kind != ExprKind.Field) {
+        return null
+    }
+
+    if (
+        !bytes.equals(
+            sliceSpan({
+                source: in.source,
+                span: len_node.name
+            }),
+            bytes.fromText("length")
+        )
+    ) {
+        return null
+    }
+
+    const recv_span = nodes[len_node.first].span
+    const recv = sliceSpan({ source: in.source, span: recv_span })
+    const bound_text = sliceSpan({ source: in.source, span: nodes[bound_row].span })
+
+    if (recv.length == 0 || bound_text.length == 0) {
+        return null
+    }
+
+    const yes = nodes[node.second]
+    const no = nodes[node.third]
+    const zero_bound = bytes.equals(bound_text, bytes.fromText("0"))
+
+    const empty_list = no.kind == ExprKind.List && no.count == 0
+    const slice_guard = empty_list && strict_gt && zero_bound
+
+    if (slice_guard) {
+        const msg = checkSliceCall({
+            body: in.body,
+            source: in.source,
+            yes_row: node.second,
+            recv: recv_span
+        })
+
+        if (msg == null) {
+            return null
+        }
+
+        return { span: node.span, message: msg }
+    }
+
+    if (no.kind != ExprKind.Null) {
+        return null
+    }
+
+    const last_idx = strict_gt && zero_bound && isLenMinusOne(in, node.second, recv)
+
+    if (last_idx) {
+        return { span: node.span, message: msg_last_index }
+    }
+
+    if (yes.kind != ExprKind.Index) {
+        return null
+    }
+
+    const yes_recv = sliceSpan({ source: in.source, span: nodes[yes.first].span })
+
+    if (!bytes.equals(yes_recv, recv)) {
+        return null
+    }
+
+    if (strict_gt) {
+        if (zero_bound && isLenMinusOne(in, yes.second, recv)) {
+            return { span: node.span, message: msg_last }
+        }
+
+        const idx_node = nodes[yes.second]
+
+        if (idx_node.kind == ExprKind.Number) {
+            const idx_text = sliceSpan({ source: in.source, span: idx_node.span })
+
+            if (bytes.equals(idx_text, bound_text)) {
+                const ord = ordinalMessage(idx_text)
+
+                if (ord != null) {
+                    return { span: node.span, message: ord }
+                }
+            }
+        }
+
+        return null
+    }
+
+    const idx = nodes[yes.second]
+
+    if (idx.kind != ExprKind.Binary || idx.operator != Operator.Subtract) {
+        return null
+    }
+
+    if (!isLengthOf(in, idx.first, recv)) {
+        return null
+    }
+
+    const sub_text = sliceSpan({ source: in.source, span: nodes[idx.second].span })
+
+    if (bytes.equals(sub_text, bound_text)) {
+        const is_one = bytes.equals(bound_text, bytes.fromText("1"))
+
+        return {
+            span: node.span,
+            message: is_one ? msg_last : msg_last_n
+        }
+    }
+
+    return null
+}
+
+function isLengthOf(req: Input, row: u64, recv: u8[]): bool {
+    const nodes = req.body.expressions.nodes
+    const node = nodes[row]
+
+    if (node.kind != ExprKind.Field) {
+        return false
+    }
+
+    const field = sliceSpan({ source: req.source, span: node.name })
+
+    if (!bytes.equals(field, bytes.fromText("length"))) {
+        return false
+    }
+
+    return bytes.equals(
+        sliceSpan(
+            {
+                source: req.source,
+                span: nodes[node.first].span
+            }
+        ),
+        recv
+    )
+}
+
+function isLenMinusOne(req: Input, row: u64, recv: u8[]): bool {
+    const nodes = req.body.expressions.nodes
+    const node = nodes[row]
+
+    if (node.kind != ExprKind.Binary || node.operator != Operator.Subtract) {
+        return false
+    }
+
+    const rhs = nodes[node.second]
+
+    if (rhs.kind != ExprKind.Number) {
+        return false
+    }
+
+    const one = bytes.equals(
+        sliceSpan({ source: req.source, span: rhs.span }),
+        bytes.fromText("1")
+    )
+
+    return one && isLengthOf(req, node.first, recv)
+}
+
+function ordinalMessage(text: u8[]): string? {
+    return match {
+        bytes.equals(text, bytes.fromText("0")) =>
+            "use .first instead of bounds-checked index",
+        bytes.equals(text, bytes.fromText("1")) =>
+            "use .second instead of bounds-checked index",
+        bytes.equals(text, bytes.fromText("2")) =>
+            "use .third instead of bounds-checked index",
+        bytes.equals(text, bytes.fromText("3")) =>
+            "use .fourth instead of bounds-checked index",
+        bytes.equals(text, bytes.fromText("4")) =>
+            "use .fifth instead of bounds-checked index",
+        bytes.equals(text, bytes.fromText("5")) =>
+            "use .sixth instead of bounds-checked index",
+        _ => null
+    }
+}

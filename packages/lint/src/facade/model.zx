@@ -16,8 +16,15 @@ import type {
 } from "../loop/check"
 import type { Input as NamingInput } from "../naming/check"
 import type { EntryInput as LintRxInput, EntryOutput as LintRxOutput } from "../rx/model"
+import type {
+    Input as LintSemanticShortcutsInput
+} from "../semantic/shortcut/model"
 import type { Output as LintSourceOutput } from "../source/model"
-import type { Input as LintSourceInput } from "../syntax/input"
+import type {
+    Input as LintSourceInput,
+    ViewRequest as LintShortcutsInput
+} from "../syntax/input"
+import type { ShortcutIssue } from "../syntax/style/shortcut/model"
 
 export enum Op {
     LoopPostfix,
@@ -27,6 +34,8 @@ export enum Op {
     Naming,
     LintConfig,
     LintSource,
+    LintShortcuts,
+    LintSemanticShortcuts,
 }
 
 export type Request = {
@@ -38,6 +47,8 @@ export type Request = {
     naming?: NamingInput,
     lint_config?: LintConfigInput,
     lint_source?: LintSourceInput,
+    lint_shortcuts?: LintShortcutsInput,
+    lint_semantic_shortcuts?: LintSemanticShortcutsInput,
 }
 
 export type Response = {
@@ -54,4 +65,10 @@ export type Response = {
     },
     lint_config?: LintConfigOutput,
     lint_source?: LintSourceOutput,
+    lint_shortcuts?: {
+        items: ShortcutIssue[]
+    },
+    lint_semantic_shortcuts?: {
+        items: ShortcutIssue[]
+    },
 }

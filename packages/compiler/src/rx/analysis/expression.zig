@@ -15,47 +15,73 @@ pub const Result = struct {
     }
 };
 
-pub fn checkValues(allocator: std.mem.Allocator, input: anytype, owner: []const u8) std.mem.Allocator.Error!?Diagnostic {
+fn collectValueAttributes(scratch: std.mem.Allocator, input: anytype) std.mem.Allocator.Error!struct { node: @TypeOf(rx.ast.view(input)), items: zx.facade.Operation(@import("generated_execution_rx_facade"), "RxCheckValueAttributes", "rx_check_value_attributes").Output } {
     const node = rx.ast.view(input);
     const raw = @TypeOf(node) == rx.ast.View;
     const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxCheckValueAttributes", "rx_check_value_attributes");
     const Input = rule.ValueInput;
-    const TreeField = @FieldType(Input, "tree");
-    const Tree = zx.facade.DerefOne(TreeField);
-    const LayoutOptChild = @typeInfo(@FieldType(Tree, "layout")).optional.child;
-    const RootField = @FieldType(Input, "root");
+    const Tree = zx.facade.DerefOne(@FieldType(Input, "tree"));
     const view = if (raw) {} else node.schemaChildren();
-    const layout = if (raw) comptime rx.astLayout(zx.facade.DerefOne(LayoutOptChild)) else {};
+    const layout = if (raw) comptime rx.astLayout(zx.facade.DerefOne(@typeInfo(@FieldType(Tree, "layout")).optional.child)) else {};
+    const tree: Tree = if (raw) .{ .layout = layout, .source = "", .decoded = "", .nodes = &.{}, .attributes = &.{}, .first = &.{}, .next = &.{} } else .{ .layout = null, .source = view.source, .decoded = view.decoded, .nodes = zx.columns.slice(@FieldType(Tree, "nodes"), view.nodes), .attributes = zx.columns.slice(@FieldType(Tree, "attributes"), view.attributes), .first = view.first, .next = view.next };
+    const root_val: zx.facade.DerefOne(@FieldType(Input, "root")) = if (raw) .{ .rows = std.mem.asBytes(&node.node), .head = 0 } else .{ .rows = &.{}, .head = node.index + 1 };
 
-    const tree: Tree = if (raw)
-        .{ .layout = layout, .source = "", .decoded = "", .nodes = &.{}, .attributes = &.{}, .first = &.{}, .next = &.{} }
-
-    else
-        .{ .layout = null, .source = view.source, .decoded = view.decoded, .nodes = zx.columns.slice(@FieldType(Tree, "nodes"), view.nodes), .attributes = zx.columns.slice(@FieldType(Tree, "attributes"), view.attributes), .first = view.first, .next = view.next };
-
-    const root_val: zx.facade.DerefOne(RootField) = if (raw) .{ .rows = std.mem.asBytes(&node.node), .head = 0 } else .{ .rows = &.{}, .head = node.index + 1 };
-    var scratch = std.heap.ArenaAllocator.init(allocator);
-
-    defer scratch.deinit();
-
-    const items = rule.executeCanonical(scratch.allocator(), .{
-        .tree = tree,
-        .root = root_val,
-    }) catch |err| switch (@as(anyerror, err)) {
+    const items = rule.executeCanonical(scratch, .{ .tree = tree, .root = root_val }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => unreachable,
     };
 
-    for (items) |item| {
-        const attribute = if (raw)
-            @import("project/flow.zig").borrow(rx.ast.Attribute, item.bytes).*
-        else
-            node.schemaNode(@intCast(item.node - 1)).schemaAttribute(@intCast(item.attribute));
+    return .{ .node = node, .items = items };
+}
 
-        if (try checkAttribute(allocator, attribute, owner)) |issue| return issue;
+inline fn readAttribute(node: anytype, item: anytype) rx.ast.Attribute {
+    return if (comptime @TypeOf(node) == rx.ast.View)
+        @import("project/flow.zig").borrow(rx.ast.Attribute, item.bytes).*
+    else
+        node.schemaNode(@intCast(item.node - 1)).schemaAttribute(@intCast(item.attribute));
+}
+
+pub fn checkValues(allocator: std.mem.Allocator, input: anytype, owner: []const u8) std.mem.Allocator.Error!?Diagnostic {
+    var scratch = std.heap.ArenaAllocator.init(allocator);
+
+    defer scratch.deinit();
+
+    const found = try collectValueAttributes(scratch.allocator(), input);
+
+    for (found.items) |item| {
+        if (try checkAttribute(allocator, readAttribute(found.node, item), owner)) |issue| return issue;
     }
 
     return null;
+}
+
+pub fn collectShortcuts(allocator: std.mem.Allocator, input: anytype, owner: []const u8) std.mem.Allocator.Error![]Diagnostic {
+    var scratch = std.heap.ArenaAllocator.init(allocator);
+
+    defer scratch.deinit();
+
+    const found = try collectValueAttributes(scratch.allocator(), input);
+    var out: std.ArrayList(Diagnostic) = .empty;
+
+    for (found.items) |item| {
+        const attribute = readAttribute(found.node, item);
+
+        if (attribute.kind == .string) continue;
+
+        var parsed = try parseAttr(allocator, attribute, owner, true);
+
+        defer parsed.arena.deinit();
+
+        if (parsed.diagnostic != null or parsed.expression == null) continue;
+
+        const view = frontend.ExpressionInput.View.init(parsed.source, parsed.expression.?);
+
+        for (try @import("lint").source.collectIndexedExpressionShortcuts(allocator, parsed.source, view.expression(parsed.expression.?.result))) |w| {
+            try out.append(allocator, diagnostic(attribute, .{ .code = .style, .span = w.span, .message = w.message }));
+        }
+    }
+
+    return out.toOwnedSlice(allocator);
 }
 
 fn parseAttr(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, owner: []const u8, comptime borrowed: bool) std.mem.Allocator.Error!struct {

@@ -1,0 +1,121 @@
+import bytes from "std:bytes"
+
+import { Operator } from "../../../../zx/frontend/parser/expressions/prepare/model"
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import {
+    msg_is_even,
+    msg_is_negative,
+    msg_is_not_zero,
+    msg_is_odd,
+    msg_is_positive,
+    msg_is_zero
+} from "./const"
+import sliceSpan from "./slice_span"
+
+import type { ExprNode } from "../../../../zx/frontend/parser/expressions/state/model"
+import type { CheckInput as Input, ShortcutIssue } from "./model"
+
+export type { CheckInput as Input, ShortcutIssue } from "./model"
+
+export type Output = ShortcutIssue?
+
+export default function (in: Input): Output {
+    const nodes = in.body.expressions.nodes
+    const node = nodes[in.row]
+
+    if (node.kind != ExprKind.Binary) {
+        return null
+    }
+
+    const left = nodes[node.first]
+    const right = nodes[node.second]
+
+    const mz_left = isModTwo(nodes, in.source, node.first) && isZeroLit(right, in.source)
+    const mz_right = isModTwo(nodes, in.source, node.second) && isZeroLit(left, in.source)
+    const mod_zero = mz_left || mz_right
+
+    if (mod_zero && node.operator == Operator.Equal) {
+        return { span: node.span, message: msg_is_even }
+    }
+
+    const mo_left = isModTwo(nodes, in.source, node.first) && isOneLit(right, in.source)
+    const mo_right = isModTwo(nodes, in.source, node.second) && isOneLit(left, in.source)
+    const mod_one = node.operator == Operator.Equal && (mo_left || mo_right)
+
+    const is_odd = (mod_zero && node.operator == Operator.NotEqual) || mod_one
+
+    if (is_odd) {
+        return { span: node.span, message: msg_is_odd }
+    }
+
+    if (left.kind == ExprKind.Number && right.kind == ExprKind.Number) {
+        return null
+    }
+
+    const lz = isZeroLit(left, in.source) && !isLengthOrSizeField(right, in.source)
+    const rz = isZeroLit(right, in.source) && !isLengthOrSizeField(left, in.source)
+
+    if (!lz && !rz) {
+        return null
+    }
+
+    return match node.operator {
+        Operator.Equal => { span: node.span, message: msg_is_zero },
+        Operator.NotEqual => { span: node.span, message: msg_is_not_zero },
+        Operator.Greater => {
+            span: node.span,
+            message: rz ? msg_is_positive : msg_is_negative
+        },
+        Operator.Less => {
+            span: node.span,
+            message: rz ? msg_is_negative : msg_is_positive
+        },
+        _ => null
+    }
+}
+
+function isZeroLit(node: ExprNode, source: u8[]): bool {
+    if (node.kind != ExprKind.Number) {
+        return false
+    }
+
+    const text = sliceSpan({ source, span: node.span })
+
+    return bytes.equals(text, bytes.fromText("0")) ||
+        bytes.equals(text, bytes.fromText("0.0"))
+}
+
+function isOneLit(node: ExprNode, source: u8[]): bool {
+    if (node.kind != ExprKind.Number) {
+        return false
+    }
+
+    return bytes.equals(sliceSpan({ source, span: node.span }), bytes.fromText("1"))
+}
+
+function isModTwo(nodes: ExprNode[], source: u8[], row: u64): bool {
+    const node = nodes[row]
+
+    if (node.kind != ExprKind.Binary || node.operator != Operator.Remainder) {
+        return false
+    }
+
+    const rhs = nodes[node.second]
+
+    if (rhs.kind != ExprKind.Number) {
+        return false
+    }
+
+    return bytes.equals(sliceSpan({ source, span: rhs.span }), bytes.fromText("2"))
+}
+
+function isLengthOrSizeField(node: ExprNode, source: u8[]): bool {
+    if (node.kind != ExprKind.Field) {
+        return false
+    }
+
+    const field = sliceSpan({ source, span: node.name })
+
+    return bytes.equals(field, bytes.fromText("length")) ||
+        bytes.equals(field, bytes.fromText("size"))
+}

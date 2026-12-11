@@ -1,0 +1,18 @@
+import { borrowU8Range } from "memory"
+
+import type { Span } from "../../../source/model"
+
+export type Input = {
+    source: u8[],
+    span: Span
+}
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    if (in.span.end < in.span.start || in.span.end > in.source.length) {
+        return []
+    }
+
+    return borrowU8Range(in.source, in.span.start, in.span.end - in.span.start)
+}

@@ -1,0 +1,27 @@
+import type { Program } from "../../../../zx/frontend/parser/syntax/model"
+import type { Span } from "../../../source/model"
+import type { Body } from "../../model"
+
+export type ShortcutIssue = {
+    span: Span,
+    message: string
+}
+
+export type Input = {
+    source: u8[],
+    body?: Body,
+    header?: Program
+}
+
+export type Output = ShortcutIssue[]
+
+export type CheckInput = {
+    body: Body,
+    source: u8[],
+    row: u64
+}
+
+export type CheckResult = {
+    issue?: ShortcutIssue,
+    skip_children: bool
+}

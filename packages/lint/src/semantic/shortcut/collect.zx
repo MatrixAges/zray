@@ -1,0 +1,109 @@
+import integers from "std:integer"
+import { ascii_close_bracket } from "core/ascii/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+import kindOf from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { ShortcutIssue } from "../../syntax/style/shortcut/model"
+import type { Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const empty: ShortcutIssue[] = []
+
+    return loop({
+        index: 0,
+        issues: empty
+    }, {
+        while: state => state.index < in.expr_kinds.length,
+        next: state => {
+            const issue = inspectTupleField(in, state.index)
+
+            if (issue != null) {
+                state.issues = state.issues.push(issue)[0]
+            }
+
+            state.index += 1
+        },
+        return: state => state.issues
+    })
+}
+
+function ordinalHint(index: u32, arity: u32): string? {
+    const base = match index {
+        0 => "use .first",
+        1 => "use .second",
+        2 => "use .third",
+        3 => "use .fourth",
+        4 => "use .fifth",
+        5 => "use .sixth",
+        _ => ""
+    }
+
+    if (base == "") {
+        return null
+    }
+
+    if (index + 1 == arity) {
+        return `${base} or .last instead of tuple index`
+    }
+
+    return `${base} instead of tuple index`
+}
+
+function inspectTupleField(req: Input, index: u64): ShortcutIssue? {
+    if (req.expr_kinds[index] != ExpressionKind.TupleField) {
+        return null
+    }
+
+    const span_index = index * 2
+
+    if (span_index + 1 >= req.expr_spans.length) {
+        return null
+    }
+
+    const start = req.expr_spans[span_index]
+    const end = req.expr_spans[span_index + 1]
+
+    if (start >= end || end > req.source.length) {
+        return null
+    }
+
+    if (req.source[end - 1] != ascii_close_bracket) {
+        return null
+    }
+
+    const target_row = integers.widen(req.expr_lhs[index])
+
+    if (target_row >= req.expr_types.length) {
+        return null
+    }
+
+    const target_type = integers.widen(req.expr_types[target_row])
+
+    if (target_type >= req.type_kinds.length || target_type >= req.type_second.length) {
+        return null
+    }
+
+    if (kindOf(req.type_kinds[target_type]) != Kind.Tuple) {
+        return null
+    }
+
+    const arity = req.type_second[target_type]
+    const field_index = req.expr_rhs[index]
+
+    const message: string? = match {
+        arity == 2 && field_index == 0 => "use .value instead of [0] on 2-tuple",
+        arity == 2 && field_index == 1 => "use .part instead of [1] on 2-tuple",
+        arity >= 3 && arity <= 6 && field_index < 6 => ordinalHint(field_index, arity),
+        _ => null
+    }
+
+    if (message == null) {
+        return null
+    }
+
+    return {
+        span: { start, end },
+        message
+    }
+}
