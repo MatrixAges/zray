@@ -8,7 +8,7 @@ const ConstructionIndex = @import("../../types/hash_index.zig");
 const Merge = zx.facade.Operation(@import("generated_frontend_modules_facade"), "TypeMerge", "type_merge");
 const MergeInput = Merge.ValueInput;
 pub const Preparation = @FieldType(MergeInput, "preparation");
-pub const Error = std.mem.Allocator.Error || error{InvalidModule};
+pub const Error = zx.HostError || error{InvalidModule};
 const scalars = std.enums.values(ir.Scalar);
 
 const scalar_ids = blk: {
@@ -33,26 +33,26 @@ pub fn initializeScalars(allocator: std.mem.Allocator, target: *ir.TypeStorage) 
     target.publishDelta(scalar_rows);
 }
 
-pub fn copy(allocator: std.mem.Allocator, values: ir.TypeTable) std.mem.Allocator.Error!ir.TypeTable {
+pub fn copy(allocator: std.mem.Allocator, values: ir.TypeTable) zx.HostError!ir.TypeTable {
     const result = try storage(allocator, values);
 
     return result.view();
 }
 
-pub fn storage(allocator: std.mem.Allocator, table: ir.TypeTable) std.mem.Allocator.Error!ir.TypeStorage {
+pub fn storage(allocator: std.mem.Allocator, table: ir.TypeTable) zx.HostError!ir.TypeStorage {
     return snapshot(allocator, table, true);
 }
 
 /// Borrows the text of an existing type table and owns its column storage.
-pub fn columns(allocator: std.mem.Allocator, table: ir.TypeTable) std.mem.Allocator.Error!ir.TypeStorage {
+pub fn columns(allocator: std.mem.Allocator, table: ir.TypeTable) zx.HostError!ir.TypeStorage {
     return snapshot(allocator, table, false);
 }
 
-pub fn append(allocator: std.mem.Allocator, target: *ir.TypeStorage, origins: ?*Origins.Storage, delta: anytype, bindings: anytype) std.mem.Allocator.Error!void {
+pub fn append(allocator: std.mem.Allocator, target: *ir.TypeStorage, origins: ?*Origins.Storage, delta: anytype, bindings: anytype) zx.HostError!void {
     try appendWithPayload(allocator, allocator, target, origins, delta, bindings);
 }
 
-pub fn appendWithPayload(allocator: std.mem.Allocator, payload: std.mem.Allocator, target: *ir.TypeStorage, origins: ?*Origins.Storage, delta: anytype, bindings: anytype) std.mem.Allocator.Error!void {
+pub fn appendWithPayload(allocator: std.mem.Allocator, payload: std.mem.Allocator, target: *ir.TypeStorage, origins: ?*Origins.Storage, delta: anytype, bindings: anytype) zx.HostError!void {
     const base = View.offsets(target);
 
     try write(.{
@@ -77,7 +77,7 @@ pub fn commitPlan(allocator: std.mem.Allocator, target: *ir.TypeStorage, origins
     try view.commit(plan);
 }
 
-pub fn snapshot(allocator: std.mem.Allocator, table: ir.TypeTable, comptime own_text: bool) std.mem.Allocator.Error!ir.TypeStorage {
+pub fn snapshot(allocator: std.mem.Allocator, table: ir.TypeTable, comptime own_text: bool) zx.HostError!ir.TypeStorage {
     var target: ir.TypeStorage = .{};
 
     if (table.count() == 0) return target;
@@ -129,7 +129,8 @@ pub fn merge(request: Request) MergeError![]const ir.TypeId {
     const input = registration.bind(MergeInput);
 
     const result = Merge.executeCanonical(arena.allocator(), input) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
         else => return error.InvalidModule,
     };
 
@@ -150,7 +151,7 @@ pub fn merge(request: Request) MergeError![]const ir.TypeId {
     return @ptrCast(mapping);
 }
 
-pub fn write(options: Options, table: ir.TypeTable, bindings: anytype) std.mem.Allocator.Error!void {
+pub fn write(options: Options, table: ir.TypeTable, bindings: anytype) zx.HostError!void {
     var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
     defer scratch.deinit();
@@ -169,7 +170,7 @@ const Table = @FieldType(Data, "source");
 const Bindings = @FieldType(Data, "origins");
 const Limits = @typeInfo(@FieldType(Preparation, "validation")).optional.child;
 const Index = @typeInfo(@FieldType(MergeInput, "base_index")).optional.child;
-pub const MergeError = std.mem.Allocator.Error || error{ InvalidModule, MissingNominalOrigin, ConflictingNominalType };
+pub const MergeError = zx.HostError || error{ InvalidModule, MissingNominalOrigin, ConflictingNominalType };
 
 pub const Request = struct {
     allocator: std.mem.Allocator,

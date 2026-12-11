@@ -169,7 +169,7 @@ fn compileValue(self: *Self, parsed: *const frontend.ExpressionInput.Result, att
     return program;
 }
 
-pub fn takeTypeStorage(self: *Self) std.mem.Allocator.Error!zx.ir.TypeStorage {
+pub fn takeTypeStorage(self: *Self) zx.HostError!zx.ir.TypeStorage {
     try self.ensureTypeStorage();
 
     const storage = self.type_storage;
@@ -179,7 +179,7 @@ pub fn takeTypeStorage(self: *Self) std.mem.Allocator.Error!zx.ir.TypeStorage {
     return storage;
 }
 
-fn ensureTypeStorage(self: *Self) std.mem.Allocator.Error!void {
+fn ensureTypeStorage(self: *Self) zx.HostError!void {
     if (viewed(self.type_storage, self.types)) return;
 
     self.type_storage = try frontend.type_table.columns(self.allocator, self.types);

@@ -79,6 +79,7 @@ pub const bytes = struct {
 pub const Sha256 = @import("sha256_backend").Sha256;
 pub const Diagnostic = source.Diagnostic;
 pub const Reporter = source.Reporter;
+pub const HostError = source.HostError;
 pub const Error = source.Error;
 pub const Span = source.Span;
 pub const ir_version: u32 = 43;

@@ -141,7 +141,7 @@ pub const Range = struct {
     native_modules: u32,
 };
 
-pub fn range(first: usize, count: usize, prefix: usize, types: usize, native_modules: usize) std.mem.Allocator.Error!Range {
+pub fn range(first: usize, count: usize, prefix: usize, types: usize, native_modules: usize) zx.HostError!Range {
     const rule = zx.facade.OperationWith(@import("generated_frontend_modules_facade"), "FunctionLinkRange", "function_link_range", .{ .wrap_out = true });
 
     const input: rule.ValueInput = .{
@@ -156,7 +156,8 @@ pub fn range(first: usize, count: usize, prefix: usize, types: usize, native_mod
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
     const result = zx.columns.invoke(rule.executeCanonical, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
         else => unreachable,
     };
 

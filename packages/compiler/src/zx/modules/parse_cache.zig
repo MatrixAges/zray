@@ -237,13 +237,13 @@ pub fn currentCapacity(self: *const Self) usize {
     return capacity;
 }
 
-pub fn get(self: *Self, source: []const u8, path: []const u8) std.mem.Allocator.Error!*const parser.Result {
+pub fn get(self: *Self, source: []const u8, path: []const u8) zx.HostError!*const parser.Result {
     const entry = try self.getEntry(true, source, path);
 
     return &entry.result.native;
 }
 
-pub fn getModule(self: *Self, source: []const u8, path: []const u8) std.mem.Allocator.Error!*const ModuleResult {
+pub fn getModule(self: *Self, source: []const u8, path: []const u8) zx.HostError!*const ModuleResult {
     const entry = try self.getEntry(false, source, path);
 
     return &entry.result;
@@ -278,7 +278,7 @@ pub const Prefetched = struct {
     }
 };
 
-pub fn getModuleVersion(self: *Self, source: []const u8, path: []const u8) std.mem.Allocator.Error!Version {
+pub fn getModuleVersion(self: *Self, source: []const u8, path: []const u8) zx.HostError!Version {
     const entry = try self.getEntry(false, source, path);
 
     return .{ .result = &entry.result, .digest = entry.digest };
@@ -296,7 +296,7 @@ pub fn initPrefetched(self: *Self, allocator: std.mem.Allocator, sources: []cons
     return .{ .cache = self, .sources = sources, .paths = paths, .entries = entries };
 }
 
-pub fn prefetchSubset(self: *Self, batch: *Prefetched, rows: []const usize) std.mem.Allocator.Error!void {
+pub fn prefetchSubset(self: *Self, batch: *Prefetched, rows: []const usize) zx.HostError!void {
     if (rows.len == 0) return;
 
     const sub_sources = try self.allocator.alloc(Source, rows.len);
@@ -323,7 +323,7 @@ pub fn prefetchSubset(self: *Self, batch: *Prefetched, rows: []const usize) std.
     }
 }
 
-pub fn prefetchSlice(self: *Self, sources: []const Source, paths: []const []const u8) std.mem.Allocator.Error!void {
+pub fn prefetchSlice(self: *Self, sources: []const Source, paths: []const []const u8) zx.HostError!void {
     if (sources.len == 0) return;
 
     const out = try self.allocator.alloc(*const Entry, sources.len);
@@ -334,7 +334,7 @@ pub fn prefetchSlice(self: *Self, sources: []const Source, paths: []const []cons
 }
 
 /// Parses missing modules in parallel. The source and canonical path columns are borrowed until all workers finish.
-pub fn prefetchRegistered(self: *Self, allocator: std.mem.Allocator, sources: []const Source, paths: []const []const u8) std.mem.Allocator.Error!Prefetched {
+pub fn prefetchRegistered(self: *Self, allocator: std.mem.Allocator, sources: []const Source, paths: []const []const u8) zx.HostError!Prefetched {
     var batch = try self.initPrefetched(allocator, sources, paths);
 
     errdefer batch.deinit(allocator);
@@ -354,7 +354,7 @@ pub fn prefetchRegistered(self: *Self, allocator: std.mem.Allocator, sources: []
     return batch;
 }
 
-fn prefetchInto(self: *Self, sources: []const Source, paths: []const []const u8, output: []*const Entry) std.mem.Allocator.Error!void {
+fn prefetchInto(self: *Self, sources: []const Source, paths: []const []const u8, output: []*const Entry) zx.HostError!void {
     const jobs = try self.allocator.alloc(?*Entry, output.len);
 
     defer self.allocator.free(jobs);
@@ -438,7 +438,7 @@ const Work = struct {
 
         self.fill() catch self.failed.store(true, .monotonic);
     }
-    fn parseMiss(self: *Work, active_chunk: *?*SyntaxChunk, scratch: *zx.Arena, source: []const u8, path: []const u8, digest: Digest) std.mem.Allocator.Error!*Entry {
+    fn parseMiss(self: *Work, active_chunk: *?*SyntaxChunk, scratch: *zx.Arena, source: []const u8, path: []const u8, digest: Digest) zx.HostError!*Entry {
         const entry = try default_backing.create(Entry);
 
         errdefer default_backing.destroy(entry);
@@ -474,7 +474,7 @@ const Work = struct {
 
         return entry;
     }
-    fn fill(self: *Work) std.mem.Allocator.Error!void {
+    fn fill(self: *Work) zx.HostError!void {
         var scratch = zx.Arena.init(std.heap.page_allocator);
         var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
         var active_chunk: ?*SyntaxChunk = null;
@@ -493,7 +493,8 @@ const Work = struct {
             defer _ = arena.reset(.retain_capacity);
 
             const plan = rule.executeCanonical(temporary.allocator(), input) catch |err| switch (@as(anyerror, err)) {
-                error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+                error.OutOfMemory => return error.OutOfMemory,
+                error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
                 else => unreachable,
             };
 
@@ -519,7 +520,7 @@ const Work = struct {
     }
 };
 
-fn adopt(self: *Self, path: []const u8, found: Index.Slot, value: *const Entry) std.mem.Allocator.Error!*Entry {
+fn adopt(self: *Self, path: []const u8, found: Index.Slot, value: *const Entry) zx.HostError!*Entry {
     const entry = if (found.existing) |previous| entry: {
         const rule = zx.facade.Operation(facade, "ParseCacheReplacement", "parse_cache_replacement");
         var buffer: [2048]u8 = undefined;
@@ -577,7 +578,7 @@ fn adopt(self: *Self, path: []const u8, found: Index.Slot, value: *const Entry) 
     return entry;
 }
 
-fn getEntry(self: *Self, comptime native: bool, source: []const u8, path: []const u8) std.mem.Allocator.Error!*Entry {
+fn getEntry(self: *Self, comptime native: bool, source: []const u8, path: []const u8) zx.HostError!*Entry {
     const Probe = zx.facade.Operation(facade, "ParseCacheProbe", "parse_cache_probe");
     const Input = Probe.ValueInput;
     const Cached = @typeInfo(@FieldType(Input, "cached")).optional.child;

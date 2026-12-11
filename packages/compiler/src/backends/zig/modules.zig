@@ -1100,14 +1100,14 @@ pub const Backend = struct {
 
         return @import("genz").zx.bundle(allocator, program);
     }
-    fn validate(allocator: std.mem.Allocator, program: zx.ir.Program) (std.mem.Allocator.Error || error{ InvalidIr, UnverifiedContracts })!void {
+    fn validate(allocator: std.mem.Allocator, program: zx.ir.Program) (std.mem.Allocator.Error || error{ InvalidIr, UnverifiedContracts, InternalOverflow })!void {
         if (try @import("frontend").validateIr(allocator, program) != null) return error.InvalidIr;
 
         return verified(program);
     }
 
     /// Libraries and analysis results were validated where they entered the process, so only debug builds fully re-check their IR.
-    fn trusted(allocator: std.mem.Allocator, program: zx.ir.Program) (std.mem.Allocator.Error || error{ InvalidIr, UnverifiedContracts })!void {
+    fn trusted(allocator: std.mem.Allocator, program: zx.ir.Program) (std.mem.Allocator.Error || error{ InvalidIr, UnverifiedContracts, InternalOverflow })!void {
         if (program.version != zx.ir_version) return error.InvalidIr;
         if (@import("frontend").checks_internal_ir) return validate(allocator, program);
 

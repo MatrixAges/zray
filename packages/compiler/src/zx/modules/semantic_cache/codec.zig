@@ -12,14 +12,14 @@ const maximum_file_size = @import("generated_bootstrap_constants").@"zx.constant
 
 pub const marker: []const u8 = "ZXCM";
 pub const Decoded = struct { result: Artifact.Result, context_digest: [32]u8 };
-pub const Error = std.mem.Allocator.Error || error{InvalidCache};
+pub const Error = zx.HostError || error{InvalidCache};
 
 const architecture: u32 = (@as(u32, @sizeOf(usize)) << 8) | switch (builtin.cpu.arch.endian()) {
     .little => 1,
     .big => 2,
 };
 
-pub fn encode(allocator: std.mem.Allocator, module: Artifact.Module, context_digest: [32]u8, compiler_digest: [32]u8) std.mem.Allocator.Error![]u8 {
+pub fn encode(allocator: std.mem.Allocator, module: Artifact.Module, context_digest: [32]u8, compiler_digest: [32]u8) zx.HostError![]u8 {
     var out: std.Io.Writer.Allocating = .init(allocator);
 
     defer out.deinit();
@@ -29,7 +29,7 @@ pub fn encode(allocator: std.mem.Allocator, module: Artifact.Module, context_dig
     return out.toOwnedSlice();
 }
 
-pub fn encodeInto(out: *std.Io.Writer.Allocating, module: Artifact.Module, context_digest: [32]u8, compiler_digest: [32]u8) std.mem.Allocator.Error!void {
+pub fn encodeInto(out: *std.Io.Writer.Allocating, module: Artifact.Module, context_digest: [32]u8, compiler_digest: [32]u8) zx.HostError!void {
     var arena = std.heap.ArenaAllocator.init(out.allocator);
 
     defer arena.deinit();
@@ -129,7 +129,8 @@ pub fn encodeInto(out: *std.Io.Writer.Allocating, module: Artifact.Module, conte
         .stores = stores,
         .function = if (module.function != null) function else null,
     }) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -165,7 +166,8 @@ pub fn decodeForPath(allocator: std.mem.Allocator, bytes: []const u8, compiler_d
         .maximum_count = std.math.maxInt(u32),
         .max_offset = std.math.maxInt(usize),
     }) catch |err| return switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+        error.OutOfMemory => error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow => error.InternalOverflow,
         else => error.InvalidCache,
     };
 

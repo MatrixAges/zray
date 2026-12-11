@@ -8,7 +8,7 @@ const Project = @import("../project.zig").Options;
 const Rule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "CompiledImportExecute", "compiled_import_execute");
 const Input = Rule.ValueInput;
 pub const Initializers = std.ArrayList(compiled.StoreInitializer);
-pub const Error = std.mem.Allocator.Error || error{ MissingLibrary, ConflictingArtifact, InvalidLibrary, MissingPublicModule };
+pub const Error = zx.HostError || error{ MissingLibrary, ConflictingArtifact, InvalidLibrary, MissingPublicModule };
 const ResolutionError = std.mem.Allocator.Error || error{ MissingLibrary, ConflictingArtifact };
 
 pub const Unit = struct {
@@ -56,7 +56,8 @@ pub fn load(allocator: std.mem.Allocator, project: *const Project, target: compi
     };
 
     const result = Rule.executeCanonical(scratch.allocator(), input) catch |err| return switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+        error.OutOfMemory => error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow => error.InternalOverflow,
         else => unreachable,
     };
 
@@ -81,7 +82,7 @@ pub fn resolve(allocator: std.mem.Allocator, project: *const Project, target: co
     };
 }
 
-fn install(allocator: std.mem.Allocator, index: usize, library: *const compiled.Library, destination: Destination, cache: *Snapshot, initializers: *Initializers, capacity: usize) (std.mem.Allocator.Error || error{InvalidLibrary})!*const Unit {
+fn install(allocator: std.mem.Allocator, index: usize, library: *const compiled.Library, destination: Destination, cache: *Snapshot, initializers: *Initializers, capacity: usize) (zx.HostError || error{InvalidLibrary})!*const Unit {
     try cache.ensureUnusedCapacity(allocator, 1);
 
     const names = try Index.init(allocator, library.exports.len);
@@ -96,7 +97,7 @@ fn install(allocator: std.mem.Allocator, index: usize, library: *const compiled.
     const linked = @import("host/root.zig").load(allocator, library.*, destination, .{
         .export_buckets = names.storage,
         .initializer_tail = initializers.unusedCapacitySlice()[0..count],
-    }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else error.InvalidLibrary;
+    }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else if (err == error.InternalOverflow) error.InternalOverflow else error.InvalidLibrary;
 
     const added = cache.getOrPutAssumeCapacity(index);
 
@@ -115,6 +116,7 @@ pub fn message(err: Error) []const u8 {
         error.InvalidLibrary => "compiled library has invalid IR or conflicting identities",
         error.MissingPublicModule => "compiled library does not export this public module",
         error.OutOfMemory => unreachable,
+        error.InternalOverflow => "internal integer overflow (compiler bug) while loading compiled library",
     };
 }
 
@@ -124,7 +126,7 @@ pub const ExportIndex = struct {
     const Self = @This();
 
     storage: []u64 = &.{},
-    pub fn init(allocator: std.mem.Allocator, count: usize) std.mem.Allocator.Error!Self {
+    pub fn init(allocator: std.mem.Allocator, count: usize) zx.HostError!Self {
         const size = if (count > 1) count else 0;
 
         return .{ .storage = try Names.bucketsFor(allocator, size) };

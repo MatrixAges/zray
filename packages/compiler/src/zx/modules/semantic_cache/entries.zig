@@ -47,7 +47,7 @@ pub fn find(entries: *const Map, path: []const u8, source_digest: *const [32]u8,
     return if (zx.columns.invoke(rule.executeCanonical, scratch.allocator(), &input) catch unreachable) entry else null;
 }
 
-pub fn put(allocator: std.mem.Allocator, entries: *Map, result: Artifact.Result, context_digest: [32]u8) std.mem.Allocator.Error!void {
+pub fn put(allocator: std.mem.Allocator, entries: *Map, result: Artifact.Result, context_digest: [32]u8) zx.HostError!void {
     try install(allocator, entries, .{ .result = result, .context_digest = context_digest });
 }
 
@@ -86,7 +86,7 @@ pub const Pending = struct {
         }
     }
 
-    pub fn stage(self: *Pending, previous: u64) std.mem.Allocator.Error!void {
+    pub fn stage(self: *Pending, previous: u64) zx.HostError!void {
         const path = self.value.?.result.value.path;
         const bucket = try self.entries.prepare(self.allocator, path, @intCast(previous));
         const key = try self.allocator.dupe(u8, path);
@@ -117,7 +117,7 @@ pub const Pending = struct {
     }
 };
 
-fn install(allocator: std.mem.Allocator, entries: *Map, value: Entry) std.mem.Allocator.Error!void {
+fn install(allocator: std.mem.Allocator, entries: *Map, value: Entry) zx.HostError!void {
     var slot: Pending = .{ .allocator = allocator, .entries = entries, .value = value };
     const position = entries.position(value.result.value.path);
     const replacement: ?u64 = if (position.row) |row| row else null;

@@ -11,7 +11,7 @@ pub const InitializerRegistry = struct {
     const fields = .{ .identity = "identity", .schema_version = "schema_version", .function = "function" };
     pub const Range = struct { first: usize = 0, count: usize = 0, prefix: usize = 0 };
     pub const Functions = struct { prefix: *const ir.FunctionTable = &.{}, local: *const ir.FunctionStorage };
-    pub const Error = std.mem.Allocator.Error || error{ InvalidModule, ConflictingInitializer };
+    pub const Error = zx.HostError || error{ InvalidModule, ConflictingInitializer };
 
     rows: std.ArrayList(StoreInitializer) = .empty,
     allocator: std.mem.Allocator = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator,
@@ -52,7 +52,7 @@ pub const InitializerRegistry = struct {
             .range = range_view,
             .functions = table.input,
             .end = values.len,
-        }) catch |err| return if (err == error.OutOfMemory or err == error.IntegerOverflow) error.OutOfMemory else error.InvalidModule;
+        }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else if (err == error.IntegerOverflow or err == error.Overflow) error.InternalOverflow else error.InvalidModule;
 
         try @import("compiled/host/root.zig").installInitializers(self, allocator, plan, own);
 

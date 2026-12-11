@@ -136,7 +136,7 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
 
     var buffer: [768]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, walk.paths.allocator());
-    var outcome = entry.executeCanonical(scratch.allocator(), request) catch |err| return if (err == error.IntegerOverflow or err == error.Overflow) error.OutOfMemory else owner.executionError(err);
+    var outcome = entry.executeCanonical(scratch.allocator(), request) catch |err| return owner.executionError(err);
 
     if (outcome.route) |published| {
         frame.route.publish(published.slots);
@@ -166,7 +166,7 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
 
         request.route = null;
         request.selected_package = selected;
-        outcome = entry.executeCanonical(scratch.allocator(), request) catch |err| return if (err == error.IntegerOverflow or err == error.Overflow) error.OutOfMemory else owner.executionError(err);
+        outcome = entry.executeCanonical(scratch.allocator(), request) catch |err| return owner.executionError(err);
     }
 
     if (outcome.reject) |issue| {
@@ -336,7 +336,8 @@ fn bindLegacy(frame: *Self, row: u64, name: []const u8, namespace: ?[]const u8) 
         .implementation = impl_view,
         .binding = binding_view,
     }) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
         else => return project.reporter.fail(.contract, span, try std.fmt.allocPrint(allocator, "internal compiler error: generated external delivery failed with {s}", .{@errorName(err)})),
     };
 

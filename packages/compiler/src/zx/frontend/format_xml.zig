@@ -6,20 +6,20 @@ pub const Parsed = IndexedSyntax.Result;
 pub const references = adapter.references;
 pub const IndexedXml = struct { xml: dsl.XmlResult, references: ?*const references.Index = null };
 
-pub fn parseXml(allocator: std.mem.Allocator, source: []const u8) std.mem.Allocator.Error!dsl.XmlResult {
+pub fn parseXml(allocator: std.mem.Allocator, source: []const u8) zx.HostError!dsl.XmlResult {
     return (try parseDocument(allocator, source, false, false)).xml;
 }
 
-pub fn parseIndexedXml(allocator: std.mem.Allocator, source: []const u8) std.mem.Allocator.Error!IndexedXml {
+pub fn parseIndexedXml(allocator: std.mem.Allocator, source: []const u8) zx.HostError!IndexedXml {
     return parseDocument(allocator, source, true, false);
 }
 
 /// The caller keeps the immutable source bytes alive for the returned document.
-pub fn parseBorrowedIndexedXml(allocator: std.mem.Allocator, source: []const u8) std.mem.Allocator.Error!IndexedXml {
+pub fn parseBorrowedIndexedXml(allocator: std.mem.Allocator, source: []const u8) zx.HostError!IndexedXml {
     return parseDocument(allocator, source, true, true);
 }
 
-fn parseDocument(allocator: std.mem.Allocator, source: []const u8, comptime with_references: bool, comptime borrow_source: bool) std.mem.Allocator.Error!IndexedXml {
+fn parseDocument(allocator: std.mem.Allocator, source: []const u8, comptime with_references: bool, comptime borrow_source: bool) zx.HostError!IndexedXml {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();
@@ -54,11 +54,11 @@ fn parseDocument(allocator: std.mem.Allocator, source: []const u8, comptime with
 
 pub const Result = union(enum) { source: []u8, diagnostic: zx.Diagnostic };
 
-pub fn formatText(allocator: std.mem.Allocator, source: []const u8) std.mem.Allocator.Error!Result {
+pub fn formatText(allocator: std.mem.Allocator, source: []const u8) zx.HostError!Result {
     return formatIndexedText(allocator, source, null);
 }
 
-fn formatIndexedText(allocator: std.mem.Allocator, source: []const u8, document: ?*const IndexedSyntax.Document) std.mem.Allocator.Error!Result {
+fn formatIndexedText(allocator: std.mem.Allocator, source: []const u8, document: ?*const IndexedSyntax.Document) zx.HostError!Result {
     const Diagnostics = @import("parse.zig").Diagnostics;
     const rule = zx.facade.Operation(@import("generated_parser"), "XmlFormatText", "xml_format_text");
     const Input = rule.ValueInput;
@@ -70,7 +70,8 @@ fn formatIndexedText(allocator: std.mem.Allocator, source: []const u8, document:
         .source = source,
         .prepared = zx.columns.view(@FieldType(Input, "prepared"), document),
     }) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
         else => {
             if (document != null) unreachable;
 
@@ -92,7 +93,7 @@ pub fn schemaRoot(parsed: *const Parsed) IndexedSyntax.Node {
     return .{ .document = parsed.value.document, .index = @intCast(parsed.value.document.syntax.control.result) };
 }
 
-pub fn formatParsed(allocator: std.mem.Allocator, source: []const u8, parsed: *?Parsed) std.mem.Allocator.Error![]u8 {
+pub fn formatParsed(allocator: std.mem.Allocator, source: []const u8, parsed: *?Parsed) zx.HostError![]u8 {
     const value = &parsed.*.?;
 
     defer release(parsed);
@@ -102,7 +103,7 @@ pub fn formatParsed(allocator: std.mem.Allocator, source: []const u8, parsed: *?
     return (try formatIndexedText(allocator, source, value.value.document)).source;
 }
 
-pub fn parse(allocator: std.mem.Allocator, source: []const u8, comptime schema: bool) std.mem.Allocator.Error!Parsed {
+pub fn parse(allocator: std.mem.Allocator, source: []const u8, comptime schema: bool) zx.HostError!Parsed {
     return IndexedSyntax.parse(allocator, source, schema);
 }
 
@@ -254,13 +255,14 @@ pub const IndexedSyntax = struct {
     fn failureMessage(allocator: std.mem.Allocator, err: anyerror) std.mem.Allocator.Error![]const u8 {
         return std.fmt.allocPrint(allocator, "internal compiler error: generated XML parser failed with {s}", .{@errorName(err)});
     }
-    pub fn parse(allocator: std.mem.Allocator, source: []const u8, schema: ?bool) std.mem.Allocator.Error!IndexedSyntax.Result {
+    pub fn parse(allocator: std.mem.Allocator, source: []const u8, schema: ?bool) zx.HostError!IndexedSyntax.Result {
         var arena = std.heap.ArenaAllocator.init(allocator);
 
         errdefer arena.deinit();
 
         const output = generated.executeCanonical(arena.allocator(), .{ .source = source, .schema = schema, .format = null, .prepared = null }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
             else => {
                 const message = try failureMessage(arena.allocator(), err);
 

@@ -17,7 +17,7 @@ pub const Metadata = struct {
     natives: usize,
     initializers: usize,
     /// Detaches the entry observations from the growable project columns before linking.
-    fn capture(flow: *@import("flow_compile.zig")) std.mem.Allocator.Error!?*Self {
+    fn capture(flow: *@import("flow_compile.zig")) rx.HostError!?*Self {
         const calls = flow.calls.items;
 
         if (calls.len == 0 and flow.root_return == null) return null;

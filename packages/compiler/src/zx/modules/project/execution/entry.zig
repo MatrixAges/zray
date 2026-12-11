@@ -10,7 +10,7 @@ const Rule = zx.facade.Operation(@import("generated_execution_frontend_facade"),
 const Input = Rule.ValueInput;
 const CacheRule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ProjectPublishEntryCache", "project_publish_entry_cache");
 
-pub fn run(project: *Project, root: usize) std.mem.Allocator.Error!Analysis.Result {
+pub fn run(project: *Project, root: usize) zx.HostError!Analysis.Result {
     const unit = &project.units[root];
     var program = project.entry_program.?;
     program.types = project.types.view();
@@ -53,7 +53,8 @@ pub fn run(project: *Project, root: usize) std.mem.Allocator.Error!Analysis.Resu
         .publication = pub_view,
         .verified = project.verified.functions,
     }) catch |err| return switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+        error.OutOfMemory => error.OutOfMemory,
+        error.IntegerOverflow, error.Overflow => error.InternalOverflow,
         else => unreachable,
     };
 
@@ -75,7 +76,7 @@ pub fn run(project: *Project, root: usize) std.mem.Allocator.Error!Analysis.Resu
     return result;
 }
 
-fn publishCache(project: *Project, result: *Analysis.Result) std.mem.Allocator.Error!void {
+fn publishCache(project: *Project, result: *Analysis.Result) zx.HostError!void {
     const cache = project.semantic_cache.?;
     var buffer: [512]u8 = undefined;
     var arena = std.heap.ArenaAllocator.init(project.scratch());
@@ -95,7 +96,7 @@ fn publishCache(project: *Project, result: *Analysis.Result) std.mem.Allocator.E
         const digest = if (project.cache_root == row) project.cache_context.root else project.cache_context.dependency;
 
         const artifact = Artifact.extractWithOriginIndex(cache.allocator, result, result.modules[row], project.cacheContextDigest(digest), origin_index) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
+            error.OutOfMemory, error.InternalOverflow => return @errorCast(err),
             error.MissingNominalOrigin => {
                 cache.uncacheable += 1;
 
@@ -118,7 +119,8 @@ fn publishCache(project: *Project, result: *Analysis.Result) std.mem.Allocator.E
         const slot_input = pending.installView(CacheRule.ValueInput, artifact.value.path);
 
         const plan = CacheRule.executeCanonical(temporary.allocator(), slot_input) catch |err| return switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+            error.OutOfMemory => error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow => error.InternalOverflow,
             else => unreachable,
         };
 

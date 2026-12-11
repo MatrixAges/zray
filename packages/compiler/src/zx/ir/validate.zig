@@ -19,16 +19,16 @@ pub const Verified = struct {
     native: bool = false,
 };
 
-pub fn validate(allocator: std.mem.Allocator, program: zx.ir.Program) std.mem.Allocator.Error!?zx.Diagnostic {
+pub fn validate(allocator: std.mem.Allocator, program: zx.ir.Program) zx.HostError!?zx.Diagnostic {
     return validateProjectPrefix(allocator, program, .{});
 }
 
-pub fn validateExtending(allocator: std.mem.Allocator, program: zx.ir.Program, verified: zx.ir.FunctionTable) std.mem.Allocator.Error!?zx.Diagnostic {
+pub fn validateExtending(allocator: std.mem.Allocator, program: zx.ir.Program, verified: zx.ir.FunctionTable) zx.HostError!?zx.Diagnostic {
     return diagnose(allocator, &program, .{}, &verified);
 }
 
 /// Verified rows and bindings must still refer to the unchanged parts of this program.
-pub fn validateProjectPrefix(allocator: std.mem.Allocator, program: zx.ir.Program, verified: Verified) std.mem.Allocator.Error!?zx.Diagnostic {
+pub fn validateProjectPrefix(allocator: std.mem.Allocator, program: zx.ir.Program, verified: Verified) zx.HostError!?zx.Diagnostic {
     return diagnose(allocator, &program, verified, null);
 }
 
@@ -40,7 +40,7 @@ pub const Verification = struct {
     stores_owned: ?bool,
 };
 
-pub fn verifyGenerated(allocator: std.mem.Allocator, program: *const ir.Program, verified: Verified, previous: ?*const ir.FunctionTable) std.mem.Allocator.Error!?Verification {
+pub fn verifyGenerated(allocator: std.mem.Allocator, program: *const ir.Program, verified: Verified, previous: ?*const ir.FunctionTable) zx.HostError!?Verification {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
@@ -49,7 +49,7 @@ pub fn verifyGenerated(allocator: std.mem.Allocator, program: *const ir.Program,
 }
 
 /// Uses the caller's scratch storage for a bounded verification pass.
-pub fn verifyIn(scratch: std.mem.Allocator, program: *const ir.Program, verified: Verified, previous: ?*const ir.FunctionTable) std.mem.Allocator.Error!?Verification {
+pub fn verifyIn(scratch: std.mem.Allocator, program: *const ir.Program, verified: Verified, previous: ?*const ir.FunctionTable) zx.HostError!?Verification {
     const output = try execute(scratch, program, verified, previous, true) orelse return null;
     const result = output.verified orelse return null;
 
@@ -63,7 +63,7 @@ pub fn verifyIn(scratch: std.mem.Allocator, program: *const ir.Program, verified
     };
 }
 
-fn diagnose(allocator: std.mem.Allocator, program: *const ir.Program, verified: Verified, previous: ?*const ir.FunctionTable) std.mem.Allocator.Error!?zx.Diagnostic {
+fn diagnose(allocator: std.mem.Allocator, program: *const ir.Program, verified: Verified, previous: ?*const ir.FunctionTable) zx.HostError!?zx.Diagnostic {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
@@ -73,7 +73,7 @@ fn diagnose(allocator: std.mem.Allocator, program: *const ir.Program, verified: 
     return if (result.valid) null else invalid;
 }
 
-fn execute(scratch: std.mem.Allocator, program: *const ir.Program, verified: Verified, previous: ?*const ir.FunctionTable, details: bool) std.mem.Allocator.Error!?generated.Output {
+fn execute(scratch: std.mem.Allocator, program: *const ir.Program, verified: Verified, previous: ?*const ir.FunctionTable, details: bool) zx.HostError!?generated.Output {
     const Storage = @import("canonical/validation/input.zig").Storage(
         @typeInfo(@FieldType(Request, "program")).optional.child,
     );
@@ -92,7 +92,8 @@ fn execute(scratch: std.mem.Allocator, program: *const ir.Program, verified: Ver
     });
 
     return generated.executeCanonical(scratch, v_in) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
         else => return null,
     };
 }

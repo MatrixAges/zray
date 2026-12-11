@@ -43,38 +43,38 @@ pub fn analyzeBody(input: anytype, context: *HostContext, file_name: []const u8)
     return (try host.analyze(context, input.source, input.output, file_name, null)).program;
 }
 
-pub fn analyze(allocator: std.mem.Allocator, parsed: Parsed) std.mem.Allocator.Error!Result {
+pub fn analyze(allocator: std.mem.Allocator, parsed: Parsed) zx.HostError!Result {
     return analyzeWithContext(allocator, parsed, .{});
 }
 
-pub fn analyzeWithContext(allocator: std.mem.Allocator, parsed: Parsed, context: Context) std.mem.Allocator.Error!Result {
+pub fn analyzeWithContext(allocator: std.mem.Allocator, parsed: Parsed, context: Context) zx.HostError!Result {
     return analyzeInput(allocator, parsed, parsed.file_name, context);
 }
 
-pub fn analyzeModule(allocator: std.mem.Allocator, parsed: *const ModuleResult.Result, context: Context) std.mem.Allocator.Error!Result {
+pub fn analyzeModule(allocator: std.mem.Allocator, parsed: *const ModuleResult.Result, context: Context) zx.HostError!Result {
     return switch (parsed.*) {
         .native => |result| analyzeWithContext(allocator, result.value.parsed, context),
         .indexed => |*result| analyzeInput(allocator, result, result.file_name, context),
     };
 }
 
-pub fn analyzeResolvedIn(allocator: std.mem.Allocator, parsed: *const ModuleResult.Result, context: Context, resolved: Resolved.Input) std.mem.Allocator.Error!ResolvedResult {
+pub fn analyzeResolvedIn(allocator: std.mem.Allocator, parsed: *const ModuleResult.Result, context: Context, resolved: Resolved.Input) zx.HostError!ResolvedResult {
     return analyzeResolved(allocator, parsed, context, resolved, null, true);
 }
 
 /// The body borrows scratch until the caller finishes linking it with its signature declarations.
-pub fn analyzeSharedBody(allocator: std.mem.Allocator, parsed: *const ModuleResult.Result, context: Context, resolved: Resolved.Input, scratch: *zx.Arena, retain_scratch: bool) std.mem.Allocator.Error!ResolvedResult {
+pub fn analyzeSharedBody(allocator: std.mem.Allocator, parsed: *const ModuleResult.Result, context: Context, resolved: Resolved.Input, scratch: *zx.Arena, retain_scratch: bool) zx.HostError!ResolvedResult {
     return analyzeResolved(allocator, parsed, context, resolved, if (@import("../ir/validate.zig").internal) null else scratch, retain_scratch);
 }
 
-fn analyzeResolved(allocator: std.mem.Allocator, parsed: *const ModuleResult.Result, context: Context, resolved: Resolved.Input, scratch: ?*zx.Arena, retain_scratch: bool) std.mem.Allocator.Error!ResolvedResult {
+fn analyzeResolved(allocator: std.mem.Allocator, parsed: *const ModuleResult.Result, context: Context, resolved: Resolved.Input, scratch: ?*zx.Arena, retain_scratch: bool) zx.HostError!ResolvedResult {
     return switch (parsed.*) {
         .native => |result| analyzeInputIn(allocator, result.value.parsed, result.value.parsed.file_name, context, resolved, null, true),
         .indexed => |*result| analyzeInputIn(allocator, result, result.file_name, context, resolved, scratch, retain_scratch),
     };
 }
 
-fn analyzeInput(allocator: std.mem.Allocator, input: anytype, file_name: []const u8, context: Context) std.mem.Allocator.Error!Result {
+fn analyzeInput(allocator: std.mem.Allocator, input: anytype, file_name: []const u8, context: Context) zx.HostError!Result {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();
@@ -84,7 +84,7 @@ fn analyzeInput(allocator: std.mem.Allocator, input: anytype, file_name: []const
     return .{ .arena = arena, .value = result.value, .nominal_types = result.nominal_types, .store_initializers = result.store_initializers, .entry_function = result.entry_function };
 }
 
-fn analyzeInputIn(allocator: std.mem.Allocator, input: anytype, file_name: []const u8, context: Context, resolved: ?Resolved.Input, scratch: ?*zx.Arena, retain_scratch: bool) std.mem.Allocator.Error!ResolvedResult {
+fn analyzeInputIn(allocator: std.mem.Allocator, input: anytype, file_name: []const u8, context: Context, resolved: ?Resolved.Input, scratch: ?*zx.Arena, retain_scratch: bool) zx.HostError!ResolvedResult {
     var reporter: zx.Reporter = .{};
     var copied_types: zx.ir.TypeStorage = .{};
     var origins = Origins{ .allocator = allocator };

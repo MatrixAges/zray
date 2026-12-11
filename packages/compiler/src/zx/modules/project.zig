@@ -335,7 +335,7 @@ pub const Project = struct {
     }
 
     /// Indexes the unit paths for `find`; reports whether they are unique.
-    fn indexUnits(self: *Project) std.mem.Allocator.Error!bool {
+    fn indexUnits(self: *Project) zx.HostError!bool {
         self.unit_indices = try source_index.Map.init(self.scratch(), self.units.len);
 
         const paths = zx.memory.borrowTextColumn("path", self.units);
@@ -365,7 +365,7 @@ const OpenState = union(enum) {
     diagnostic: zx.Diagnostic,
 };
 
-fn openShared(allocator: std.mem.Allocator, context: *const Analysis.Context) std.mem.Allocator.Error!OpenState {
+fn openShared(allocator: std.mem.Allocator, context: *const Analysis.Context) zx.HostError!OpenState {
     const generated = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ProjectStateOpen", "project_state_open");
     const Input = generated.ValueInput;
     const table = ir.TypeTable.borrow(@FieldType(Input, "table"), context.types);
@@ -382,7 +382,8 @@ fn openShared(allocator: std.mem.Allocator, context: *const Analysis.Context) st
     };
 
     const opened = zx.columns.invoke(generated.executeCanonical, allocator, &input) catch |err| return switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+        error.OutOfMemory => error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow => error.InternalOverflow,
         else => unreachable,
     };
 
@@ -397,7 +398,7 @@ fn openShared(allocator: std.mem.Allocator, context: *const Analysis.Context) st
     } };
 }
 
-pub fn analyze(allocator: std.mem.Allocator, sources: []const Source, options: Options) std.mem.Allocator.Error!Analysis.Result {
+pub fn analyze(allocator: std.mem.Allocator, sources: []const Source, options: Options) zx.HostError!Analysis.Result {
     var cache = ParseCache{ .allocator = allocator };
 
     defer cache.deinit();
@@ -405,31 +406,31 @@ pub fn analyze(allocator: std.mem.Allocator, sources: []const Source, options: O
     return analyzeWithCache(allocator, sources, options, &cache);
 }
 
-pub fn analyzeWithCache(allocator: std.mem.Allocator, sources: []const Source, options: Options, cache: *ParseCache) std.mem.Allocator.Error!Analysis.Result {
+pub fn analyzeWithCache(allocator: std.mem.Allocator, sources: []const Source, options: Options, cache: *ParseCache) zx.HostError!Analysis.Result {
     return analyzeWithCaches(allocator, sources, options, cache, null);
 }
 
-pub fn analyzeIncremental(allocator: std.mem.Allocator, sources: []const Source, options: Options, cache: *SemanticCache) std.mem.Allocator.Error!Analysis.Result {
+pub fn analyzeIncremental(allocator: std.mem.Allocator, sources: []const Source, options: Options, cache: *SemanticCache) zx.HostError!Analysis.Result {
     return analyzeWithCaches(allocator, sources, options, &cache.parse_cache, cache);
 }
 
-pub fn analyzeSignatures(allocator: std.mem.Allocator, sources: []const Source, entries: []const []const u8, options: Options) std.mem.Allocator.Error!signature_project.Result {
+pub fn analyzeSignatures(allocator: std.mem.Allocator, sources: []const Source, entries: []const []const u8, options: Options) zx.HostError!signature_project.Result {
     return analyzeSignaturesWithCache(allocator, sources, entries, options, null);
 }
 
 /// A shared cache must outlive the returned signatures, since they may borrow parsed syntax.
-pub fn analyzeSignaturesWithCache(allocator: std.mem.Allocator, sources: []const Source, entries: []const []const u8, options: Options, shared: ?*ParseCache) std.mem.Allocator.Error!signature_project.Result {
+pub fn analyzeSignaturesWithCache(allocator: std.mem.Allocator, sources: []const Source, entries: []const []const u8, options: Options, shared: ?*ParseCache) zx.HostError!signature_project.Result {
     return analyzeSignatureEntries(allocator, sources, .{ .paths = entries }, options, shared, null, null);
 }
 
 /// The batch and registry come from the same graph scan. Their cache is unchanged until analysis finishes.
-pub fn analyzePrefetchedSignatures(allocator: std.mem.Allocator, prefetched: ParseCache.Prefetched, entries: []const u64, options: Options, registered: *const source_index.Map) std.mem.Allocator.Error!signature_project.Result {
+pub fn analyzePrefetchedSignatures(allocator: std.mem.Allocator, prefetched: ParseCache.Prefetched, entries: []const u64, options: Options, registered: *const source_index.Map) zx.HostError!signature_project.Result {
     std.debug.assert(prefetched.paths.len == 0 or prefetched.paths.ptr == registered.keys.ptr);
 
     return analyzeSignatureEntries(allocator, prefetched.sources, .{ .rows = entries }, options, prefetched.cache.?, registered, prefetched);
 }
 
-fn analyzeSignatureEntries(allocator: std.mem.Allocator, sources: []const Source, entries: signature_project.Entries, options: Options, shared: ?*ParseCache, registered: ?*const source_index.Map, prefetched: ?ParseCache.Prefetched) std.mem.Allocator.Error!signature_project.Result {
+fn analyzeSignatureEntries(allocator: std.mem.Allocator, sources: []const Source, entries: signature_project.Entries, options: Options, shared: ?*ParseCache, registered: ?*const source_index.Map, prefetched: ?ParseCache.Prefetched) zx.HostError!signature_project.Result {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();
@@ -496,7 +497,7 @@ fn analyzeSignatureEntries(allocator: std.mem.Allocator, sources: []const Source
     } } };
 }
 
-fn analyzeWithCaches(allocator: std.mem.Allocator, raw_sources: []const Source, options: Options, cache: *ParseCache, semantic_cache: ?*SemanticCache) std.mem.Allocator.Error!Analysis.Result {
+fn analyzeWithCaches(allocator: std.mem.Allocator, raw_sources: []const Source, options: Options, cache: *ParseCache, semantic_cache: ?*SemanticCache) zx.HostError!Analysis.Result {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();
@@ -627,6 +628,7 @@ pub const PackageMatch = Target.PackageMatch;
 pub fn executionError(err: anyerror) zx.Error {
     return switch (err) {
         error.OutOfMemory => error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow, error.InternalOverflow => error.InternalOverflow,
         error.InvalidSource => error.InvalidSource,
         else => unreachable,
     };

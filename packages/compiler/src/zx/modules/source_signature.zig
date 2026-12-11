@@ -140,7 +140,7 @@ pub const Project = struct {
     pub const Ports = SignaturePorts;
     pub const missing_entry: zx.Diagnostic = .{ .code = .module, .span = .{ .start = 0, .end = 0 }, .message = "signature entry module is missing" };
 
-    pub fn runGenerated(state: *@import("project.zig").Project, entries: Entries, registered: bool, modules: []Module) std.mem.Allocator.Error!?zx.Diagnostic {
+    pub fn runGenerated(state: *@import("project.zig").Project, entries: Entries, registered: bool, modules: []Module) zx.HostError!?zx.Diagnostic {
         const rule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ProjectSignaturesBatch", "project_signatures_batch");
         const Walk = @import("project/load/host.zig").Walk;
         var arena = std.heap.ArenaAllocator.init(state.scratch());
@@ -162,7 +162,7 @@ pub const Project = struct {
             .paths = if (entries == .paths) entries.paths else &.{},
             .root = if (entries == .paths and !registered) state.options.root_dir else null,
             .index = index_view,
-        }) catch |err| return if (err == error.OutOfMemory or err == error.Overflow or err == error.IntegerOverflow) error.OutOfMemory else unreachable;
+        }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else if (err == error.Overflow or err == error.IntegerOverflow) error.InternalOverflow else unreachable;
 
         if (!loaded.complete) return missing_entry;
 
@@ -170,7 +170,8 @@ pub const Project = struct {
             const row: usize = @intCast(source);
 
             Walk.run(state, row, .signature) catch |err| return switch (@as(anyerror, err)) {
-                error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+                error.OutOfMemory => error.OutOfMemory,
+                error.Overflow, error.IntegerOverflow, error.InternalOverflow => error.InternalOverflow,
                 error.InvalidSource => diagnostic(state),
                 else => unreachable,
             };
@@ -282,7 +283,8 @@ pub const Generated = struct {
             .request = req_view,
             .surface = null,
         }) catch |err| switch (err) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
             else => return types.reporter.fail(.contract, .{ .start = 0, .end = 0 }, try std.fmt.allocPrint(types.allocator, "internal compiler error: generated signature analysis failed with {s}", .{@errorName(err)})),
         };
 
@@ -311,7 +313,7 @@ pub const Generated = struct {
             };
         }
 
-        const published = generated.executeCanonical(types.allocator, .{ .request = null, .surface = output.surface }) catch |err| return if (err == error.OutOfMemory or err == error.IntegerOverflow or err == error.Overflow) error.OutOfMemory else unreachable;
+        const published = generated.executeCanonical(types.allocator, .{ .request = null, .surface = output.surface }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else if (err == error.IntegerOverflow or err == error.Overflow) error.InternalOverflow else unreachable;
 
         return .{
             .ports = .{ .input_type = @fromBackingInt(output.input_type), .output_type = @fromBackingInt(output.output_type) },

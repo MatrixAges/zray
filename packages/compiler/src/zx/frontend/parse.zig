@@ -26,31 +26,31 @@ pub const Result = struct {
 pub const ModuleResult = @import("module_result.zig").Result;
 const Mode = enum { native, analysis, format };
 
-pub fn parse(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!Result {
+pub fn parse(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) zx.HostError!Result {
     return (try parseWithMode(.native, false, allocator, allocator, null, source, file_name)).native;
 }
 
-pub fn parseModule(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!ModuleResult {
+pub fn parseModule(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) zx.HostError!ModuleResult {
     return parseWithMode(.format, false, allocator, allocator, null, source, file_name);
 }
 
-pub fn parseAnalysisModule(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!ModuleResult {
+pub fn parseAnalysisModule(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) zx.HostError!ModuleResult {
     return parseWithMode(.analysis, false, allocator, allocator, null, source, file_name);
 }
 
 /// Parses with the generated parser's working memory in `scratch`, which is reset afterwards but keeps its pages, so a
 /// thread parsing module after module reuses them instead of mapping and faulting fresh ones.
-pub fn parseAnalysisModuleIn(allocator: std.mem.Allocator, scratch: *zx.Arena, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!ModuleResult {
+pub fn parseAnalysisModuleIn(allocator: std.mem.Allocator, scratch: *zx.Arena, source: []const u8, file_name: []const u8) zx.HostError!ModuleResult {
     return parseWithMode(.analysis, false, allocator, allocator, scratch, source, file_name);
 }
 
-pub fn parseAnalysisModuleSplit(allocator: std.mem.Allocator, syntax_allocator: std.mem.Allocator, scratch: *zx.Arena, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!ModuleResult {
+pub fn parseAnalysisModuleSplit(allocator: std.mem.Allocator, syntax_allocator: std.mem.Allocator, scratch: *zx.Arena, source: []const u8, file_name: []const u8) zx.HostError!ModuleResult {
     return parseWithMode(.analysis, true, allocator, syntax_allocator, scratch, source, file_name);
 }
 
 const scratch_limit = 256 << 10;
 
-fn parseWithMode(comptime mode: Mode, comptime borrow_source: bool, allocator: std.mem.Allocator, syntax_allocator: std.mem.Allocator, reused: ?*zx.Arena, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!ModuleResult {
+fn parseWithMode(comptime mode: Mode, comptime borrow_source: bool, allocator: std.mem.Allocator, syntax_allocator: std.mem.Allocator, reused: ?*zx.Arena, source: []const u8, file_name: []const u8) zx.HostError!ModuleResult {
     const generated = zx.facade.Operation(@import("generated_parser"), "Program", "program");
     var temporary = zx.Arena.init(Retention.scratch_backing);
     const scratch = reused orelse &temporary;
@@ -137,9 +137,10 @@ pub const Diagnostics = struct {
 
         return reporter.fail(saved.code, saved.span, saved.message);
     }
-    pub fn generatedFailure(allocator: std.mem.Allocator, comptime stage: []const u8, err: anyerror) std.mem.Allocator.Error!zx.Diagnostic {
+    pub fn generatedFailure(allocator: std.mem.Allocator, comptime stage: []const u8, err: anyerror) zx.HostError!zx.Diagnostic {
         return switch (err) {
-            error.OutOfMemory, error.Overflow => error.OutOfMemory,
+            error.OutOfMemory => error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => error.InternalOverflow,
             else => .{
                 .code = .contract,
                 .span = .{ .start = 0, .end = 0 },
@@ -333,11 +334,11 @@ pub const Retention = struct {
     pub fn Retained(comptime Syntax: type) type {
         return struct { arena: zx.Arena, output: Syntax };
     }
-    pub fn retain(comptime rule: type, allocator: std.mem.Allocator, syntax: anytype) std.mem.Allocator.Error!Retained(@TypeOf(syntax)) {
+    pub fn retain(comptime rule: type, allocator: std.mem.Allocator, syntax: anytype) zx.HostError!Retained(@TypeOf(syntax)) {
         return retainWithExtra(rule, allocator, syntax, 0);
     }
     /// Retains `syntax` in a pre-sized arena plus `extra_capacity` bytes for caller-owned trailing slices.
-    pub fn retainWithExtra(comptime rule: type, allocator: std.mem.Allocator, syntax: anytype, extra_capacity: usize) std.mem.Allocator.Error!Retained(@TypeOf(syntax)) {
+    pub fn retainWithExtra(comptime rule: type, allocator: std.mem.Allocator, syntax: anytype, extra_capacity: usize) zx.HostError!Retained(@TypeOf(syntax)) {
         const Input = rule.ValueInput;
         const Layout = @typeInfo(@FieldType(Input, "layout")).optional.child;
         const Syntax = @TypeOf(syntax);
@@ -355,7 +356,7 @@ pub const Retention = struct {
 
         return .{ .arena = arena, .output = output };
     }
-    pub fn copyInto(comptime rule: type, allocator: std.mem.Allocator, syntax: anytype, keep_lexical: bool) std.mem.Allocator.Error!@TypeOf(syntax) {
+    pub fn copyInto(comptime rule: type, allocator: std.mem.Allocator, syntax: anytype, keep_lexical: bool) zx.HostError!@TypeOf(syntax) {
         const Input = rule.ValueInput;
 
         const input: Input = .{
@@ -372,9 +373,10 @@ pub const Retention = struct {
     /// Scratch backing for generated parser runs. Releasing the arena returns its memory to the heap.
     pub const scratch_backing = std.heap.page_allocator;
 
-    fn retentionError(err: anyerror) std.mem.Allocator.Error {
+    fn retentionError(err: anyerror) zx.HostError {
         return switch (err) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+            error.OutOfMemory => error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => error.InternalOverflow,
             else => unreachable,
         };
     }

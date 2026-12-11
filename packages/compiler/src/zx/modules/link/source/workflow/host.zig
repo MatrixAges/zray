@@ -106,7 +106,8 @@ pub fn merge(comptime form: source.Form, program: *const ir.Program, origins: Or
     };
 
     const prepared = preparation.executeCanonical(temporary, check) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
         else => return error.InvalidModule,
     };
 
@@ -137,7 +138,8 @@ pub fn merge(comptime form: source.Form, program: *const ir.Program, origins: Or
     };
 
     const result = execute(rows.*, destination.functions, &destination.allocator, &mappings_view, null, temporary) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
         else => return error.InvalidModule,
     };
 

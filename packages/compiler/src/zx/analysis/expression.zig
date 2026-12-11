@@ -56,15 +56,15 @@ pub const Result = struct {
     }
 };
 
-pub fn analyze(allocator: std.mem.Allocator, parsed: Parsed, options: Options) std.mem.Allocator.Error!Result {
+pub fn analyze(allocator: std.mem.Allocator, parsed: Parsed, options: Options) zx.HostError!Result {
     return Generated.analyze(allocator, parsed, options);
 }
 
-pub fn compile(allocator: std.mem.Allocator, parsed: Parsed, options: Options) std.mem.Allocator.Error!ProgramResult {
+pub fn compile(allocator: std.mem.Allocator, parsed: Parsed, options: Options) zx.HostError!ProgramResult {
     return Generated.compile(allocator, parsed, options, false);
 }
 
-pub fn compileInput(allocator: std.mem.Allocator, input: *const @import("../frontend/parse_expression.zig").ExpressionInput.Result, options: Options, comptime linking: bool) std.mem.Allocator.Error!ProgramResult {
+pub fn compileInput(allocator: std.mem.Allocator, input: *const @import("../frontend/parse_expression.zig").ExpressionInput.Result, options: Options, comptime linking: bool) zx.HostError!ProgramResult {
     return switch (input.*) {
         .native => |result| Generated.compile(allocator, result.value.parsed, options, linking),
         .indexed => |result| Generated.compile(allocator, result, options, linking),
@@ -81,15 +81,15 @@ const Generated = struct {
     const body_publication = @import("analyzer/host/root.zig").Published;
     const type_table = @import("semantic/merging/commit.zig");
 
-    pub fn compile(allocator: std.mem.Allocator, parsed: anytype, options: Options, comptime linking: bool) std.mem.Allocator.Error!ProgramResult {
+    pub fn compile(allocator: std.mem.Allocator, parsed: anytype, options: Options, comptime linking: bool) zx.HostError!ProgramResult {
         return run(if (linking) .Linking else .Program, allocator, parsed, options);
     }
 
-    pub fn analyze(allocator: std.mem.Allocator, parsed: Parsed, options: Options) std.mem.Allocator.Error!Result {
+    pub fn analyze(allocator: std.mem.Allocator, parsed: Parsed, options: Options) zx.HostError!Result {
         return run(.Expression, allocator, parsed, options);
     }
 
-    fn run(comptime mode: Mode, allocator: std.mem.Allocator, parsed: anytype, options: Options) std.mem.Allocator.Error!(if (mode == .Expression) Result else ProgramResult) {
+    fn run(comptime mode: Mode, allocator: std.mem.Allocator, parsed: anytype, options: Options) zx.HostError!(if (mode == .Expression) Result else ProgramResult) {
         var arena = std.heap.ArenaAllocator.init(allocator);
 
         errdefer arena.deinit();
@@ -99,7 +99,7 @@ const Generated = struct {
         defer scratch.deinit();
 
         const output = execute(mode, &scratch, parsed, options) catch |err| {
-            if (err == error.IntegerOverflow) return error.OutOfMemory;
+            if (err == error.IntegerOverflow or err == error.Overflow) return error.InternalOverflow;
 
             const issue = try diagnostic.generatedFailure(arena.allocator(), "expression analysis", err);
 
@@ -125,7 +125,8 @@ const Generated = struct {
         };
 
         const published = borrow.invoke(rule.executeCanonical, arena.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
             else => unreachable,
         };
 

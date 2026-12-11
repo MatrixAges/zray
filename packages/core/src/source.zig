@@ -55,7 +55,8 @@ pub const Diagnostic = struct {
     }
 };
 
-pub const Error = error{ InvalidSource, OutOfMemory };
+pub const HostError = std.mem.Allocator.Error || error{InternalOverflow};
+pub const Error = error{ InvalidSource, OutOfMemory, InternalOverflow };
 
 pub const Reporter = struct {
     diagnostic: ?Diagnostic = null,

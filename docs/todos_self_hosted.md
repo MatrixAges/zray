@@ -148,7 +148,7 @@ flowchart TD
     - [x] 其余模块私有探测表替换完成（保留 `core` 共享驻留池；热路径保留项写明理由）
     - [x] 冗余布尔写法 lint 上线并清零（只针对非可选 `bool`）
     - [ ] 模块说明符注册表改为“前缀约定 + 例外表”：`source_packages.zig` 与 `cli`/`pkgs` 的 `source.json` 删除恒等映射，生成物零差异（如需生成器前缀回退解析，删除条目要等新 `stage0`）
-    - [ ] 宿主 57 处 `IntegerOverflow → OutOfMemory` 改为独立错误，`check_repo_rules.py` 禁止新增
+    - [x] 宿主 57 处 `IntegerOverflow → OutOfMemory` 改为独立错误，`check_repo_rules.py` 禁止新增
     - [ ] 基于编译器模块图的存量未引用文件/导出符号报告上线，清零后 `unref` 扩展为全量硬门禁
 - [ ] **包根别名 `@/` 替代深层相对导入（[方案](zx_package_root_imports_plan.md)；排在私有函数吸收、`walk` 迁移、重复文件合并之前；与 P0 / ABI / 性能波分离）**
     - [x] 确认或补齐多包自举构建中 `@/` = 当前包源码根的语义（已完成 ZX/RX `@/` 与多根前缀解析，并随合并三阶段固定点晋升新 `stage0`）

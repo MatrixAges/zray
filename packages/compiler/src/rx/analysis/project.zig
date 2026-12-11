@@ -52,8 +52,8 @@ pub fn infer(allocator: std.mem.Allocator, options: Options) rx.HostError!Module
     return .{ .arena = arena, .value = value };
 }
 
-pub fn report(allocator: std.mem.Allocator, source_map: SourceMap, reporter: zx.Reporter, err: zx.Error) std.mem.Allocator.Error!Module.Value {
-    if (err == error.OutOfMemory) return error.OutOfMemory;
+pub fn report(allocator: std.mem.Allocator, source_map: SourceMap, reporter: zx.Reporter, err: zx.Error) rx.HostError!Module.Value {
+    if (err == error.OutOfMemory or err == error.InternalOverflow) return @errorCast(err);
 
     const issue = reporter.diagnostic.?;
     const origin = source_map.find(issue.span.start).?;
@@ -400,7 +400,7 @@ pub const Derivation = struct {
 
         if (options.select_reachable_rx) try self.compactReachableRx();
     }
-    fn compactReachableRx(self: *Derivation) std.mem.Allocator.Error!void {
+    fn compactReachableRx(self: *Derivation) rx.HostError!void {
         const Solver = @import("project/constraints.zig").Solver;
         const CompactInput = zx.facade.DerefOne(@FieldType(Solver.RuleInput, "Compact"));
         const graph_model = @import("project/source_graph/model.zig");

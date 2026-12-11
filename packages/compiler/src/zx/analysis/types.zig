@@ -115,7 +115,8 @@ const Construction = struct {
         defer arena.deinit();
 
         const result = zx.columns.invoke(rule.executeCanonical, arena.allocator(), &input) catch |err| switch (err) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
             else => unreachable,
         };
 

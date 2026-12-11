@@ -331,7 +331,8 @@ pub const Initializers = struct {
         };
 
         const result = plan.executeCanonical(temporary, input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
             else => return error.InvalidModule,
         };
 

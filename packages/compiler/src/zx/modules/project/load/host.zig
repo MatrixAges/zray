@@ -36,7 +36,7 @@ pub fn RouteView(comptime Input: type) type {
         interfaces: Interfaces,
         target: TargetInput,
         input: Input,
-        pub fn bind(self: *Self, allocator: std.mem.Allocator, claims: *Claims, internal: []const interface.Native, scoped: []const interface.Native, externals: []const interface.External, item: anytype) std.mem.Allocator.Error!void {
+        pub fn bind(self: *Self, allocator: std.mem.Allocator, claims: *Claims, internal: []const interface.Native, scoped: []const interface.Native, externals: []const interface.External, item: anytype) zx.HostError!void {
             const indexed = @hasField(@TypeOf(item.header), "storage");
             self.claims = claims;
             self.pending_names = &.{};
@@ -293,7 +293,7 @@ pub const ImportIndex = struct {
 
     state: union(enum) { empty, spans: []u64, names: source_index.Map } = .empty,
     claimed: usize = 0,
-    pub fn buckets(self: *Self, allocator: std.mem.Allocator, count: usize) std.mem.Allocator.Error![]u64 {
+    pub fn buckets(self: *Self, allocator: std.mem.Allocator, count: usize) zx.HostError![]u64 {
         if (self.state == .empty) self.state = .{ .spans = try source_index.Fixed.bucketsFor(allocator, count) };
 
         return self.state.spans;

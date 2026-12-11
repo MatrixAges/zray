@@ -48,7 +48,7 @@ pub fn request(self: *const Self, comptime Layout: type, delta: @FieldType(Layou
     };
 }
 
-pub fn prepare(self: *const Self, scratch: std.mem.Allocator, table: ir.TypeTable, bindings: anytype) std.mem.Allocator.Error!Pending {
+pub fn prepare(self: *const Self, scratch: std.mem.Allocator, table: ir.TypeTable, bindings: anytype) zx.HostError!Pending {
     const Table = @FieldType(Input, "delta");
     const Bindings = @FieldType(Input, "origins");
     const types = ir.TypeTable.borrow(Table, table);
@@ -56,7 +56,8 @@ pub fn prepare(self: *const Self, scratch: std.mem.Allocator, table: ir.TypeTabl
     const input = self.request(Input, types, nominal);
 
     const plan = Rule.executeCanonical(scratch, input) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
         else => unreachable,
     };
 

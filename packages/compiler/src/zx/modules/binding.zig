@@ -72,7 +72,8 @@ pub fn deliver(project: *owner.Project, active: *owner.LoadFrame, item: anytype,
     };
 
     const result = Delivery.executeCanonical(temporary, input) catch |err| {
-        if (err == error.OutOfMemory or err == error.Overflow) return error.OutOfMemory;
+        if (err == error.OutOfMemory) return error.OutOfMemory;
+        if (err == error.Overflow or err == error.IntegerOverflow) return error.InternalOverflow;
 
         const message = std.fmt.allocPrint(allocator, "internal compiler error: generated import binding failed with {s}", .{@errorName(err)}) catch return error.OutOfMemory;
 

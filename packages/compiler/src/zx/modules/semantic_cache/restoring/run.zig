@@ -16,7 +16,7 @@ const Target = @FieldType(Input, "target");
 
 pub const Result = struct { program: zx.ir.Program, recursive: ?zx.ir.FunctionId };
 
-pub fn run(entry: *const Entry, project: *Project, load: *const LoadFrame) std.mem.Allocator.Error!?Result {
+pub fn run(entry: *const Entry, project: *Project, load: *const LoadFrame) zx.HostError!?Result {
     if (!std.meta.eql(entry.result.value.compiled_context_digest, project.cacheContextDigest(entry.context_digest))) return null;
 
     var arena = std.heap.ArenaAllocator.init(project.scratch());

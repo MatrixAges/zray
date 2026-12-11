@@ -63,7 +63,7 @@ pub fn load(self: *Self, allocator: std.mem.Allocator, entry: Native, current: C
             self.reused += 1;
 
             return restored;
-        } else |err| if (err == error.OutOfMemory) return error.OutOfMemory;
+        } else |err| if (err == error.OutOfMemory or err == error.InternalOverflow) return @errorCast(err);
     }
 
     self.analyzed += 1;
@@ -89,7 +89,8 @@ pub fn load(self: *Self, allocator: std.mem.Allocator, entry: Native, current: C
         .namespace_bytes = entry.namespace,
         .target = zx.columns.pointer(@FieldType(rule.ValueInput, "target"), @as(*const TypeTail.Target, &tail.target)),
     }) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
         else => unreachable,
     };
 

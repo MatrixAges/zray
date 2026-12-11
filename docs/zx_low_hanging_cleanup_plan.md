@@ -241,5 +241,5 @@ error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
 - [x] F1：其余模块私有探测表替换完成（热路径保留项写明理由）。
 - [ ] H5：冗余布尔写法 lint 上线并清零。
 - [ ] H1：模块说明符按前缀约定解析，`source_packages.zig` 与 `cli`/`pkgs` 的 `source.json` 只保留例外，生成结果零差异。
-- [ ] H3：57 处 `IntegerOverflow → OutOfMemory` 替换为独立错误，禁止新增规则上线。
+- [x] H3：57 处 `IntegerOverflow → OutOfMemory` 替换为独立错误，禁止新增规则上线。
 - [ ] H4：基于模块图的存量未引用报告上线，存量死文件/死导出清零后升为硬门禁。

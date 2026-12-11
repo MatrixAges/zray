@@ -34,7 +34,7 @@ pub fn get(self: *const Self, path: []const u8, source_digest: [32]u8, context_d
     return entry_store.get(&self.entries, path, source_digest, context_digest);
 }
 
-pub fn put(self: *Self, result: Artifact.Result, context_digest: [32]u8) std.mem.Allocator.Error!void {
+pub fn put(self: *Self, result: Artifact.Result, context_digest: [32]u8) zx.HostError!void {
     return entry_store.put(self.allocator, &self.entries, result, context_digest);
 }
 

@@ -65,7 +65,8 @@ fn execute(types: *Types, view: anytype, request: ResolveRequest(@TypeOf(view)))
     };
 
     const result = generated.executeCanonical(arena.allocator(), input) catch |err| switch (err) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
         else => unreachable,
     };
 

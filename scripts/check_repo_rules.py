@@ -61,10 +61,11 @@ STD_OPAQUE_RE = re.compile(
 )
 CONSTCAST_ANYOPAQUE_RE = re.compile(r"^\+.*@constCast\([^)]*anyopaque", re.M)
 RAWCODE_BYPASS_RE = re.compile(r"^\+.*\bRawCode\b", re.M)
-OVERFLOW_TO_OOM_RE = re.compile(
-    r"^\+.*\berror\.(?:Integer)?Overflow\b[^\n]*=>[^\n]*\berror\.OutOfMemory\b",
-    re.M,
+OVERFLOW_TO_OOM_LINE_PATTERN = (
+    r"\berror\.(?:Integer)?Overflow\b[^\n]*(?:=>[^\n]*|\)\s*(?:return\s+)?)\berror\.OutOfMemory\b"
 )
+OVERFLOW_TO_OOM_RE = re.compile(r"^\+.*" + OVERFLOW_TO_OOM_LINE_PATTERN, re.M)
+OVERFLOW_TO_OOM_LINE_RE = re.compile(OVERFLOW_TO_OOM_LINE_PATTERN)
 OP_SWITCH_PLUS_RE = re.compile(r"^\+.*switch\s*\([^)]*\.(?:operation|step|kind|action)\b", re.M)
 OP_SWITCH_MINUS_RE = re.compile(r"^-.*switch\s*\([^)]*\.(?:operation|step|kind|action)\b", re.M)
 COMMIT_FN_PLUS_RE = re.compile(r"^\+\s*pub\s+fn\s+commit\s*\(", re.M)
@@ -301,6 +302,20 @@ def check_overflow_to_oom_diff(diff_text: str) -> list[str]:
     return []
 
 
+def check_overflow_to_oom_files(workdir: Path, files: list[str]) -> list[str]:
+    errors: list[str] = []
+    for rel in files:
+        if not rel.startswith("packages/") or not rel.endswith(".zig") or is_test_path(rel):
+            continue
+        txt = (workdir / rel).read_text(encoding="utf-8", errors="replace")
+        for i, ln in enumerate(txt.splitlines(), 1):
+            if OVERFLOW_TO_OOM_LINE_RE.search(ln):
+                errors.append(
+                    f"forbidden IntegerOverflow/Overflow -> OutOfMemory mapping: {rel}:{i}"
+                )
+    return errors
+
+
 def check_diff_governance(workdir: Path, base: str) -> list[str]:
     errors: list[str] = []
     diff_pkg = run_git(workdir, ["diff", base, "--", "packages/"], check=False).stdout
@@ -481,6 +496,7 @@ def main(argv: list[str] | None = None) -> int:
         errors.extend(check_user_request_log(workdir))
         errors.extend(check_user_docs_boundary(workdir, files))
         errors.extend(check_deprecated_zig_reflection(workdir, files))
+        errors.extend(check_overflow_to_oom_files(workdir, files))
         errors.extend(check_store_contract_mixing(workdir, files))
         errors.extend(check_readme_local_links(workdir))
         errors.extend(check_no_extra_worktrees(workdir))

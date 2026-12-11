@@ -86,11 +86,11 @@ pub const Result = union(enum) {
     }
 };
 
-pub fn compile(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!Result {
+pub fn compile(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) zx.HostError!Result {
     return compileWithContext(allocator, source, file_name, .{});
 }
 
-pub fn compileWithContext(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8, context: Context) std.mem.Allocator.Error!Result {
+pub fn compileWithContext(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8, context: Context) zx.HostError!Result {
     var parsed = try frontend.parseAnalysisModule(allocator, source, file_name);
 
     defer parsed.deinit();
@@ -114,7 +114,7 @@ pub fn compileWithContext(allocator: std.mem.Allocator, source: []const u8, file
     };
 }
 
-pub fn checkAndFormatSource(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!Result {
+pub fn checkAndFormatSource(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) zx.HostError!Result {
     if (std.mem.endsWith(u8, file_name, ".d.zx")) {
         return switch (try frontend.formatNative(allocator, source)) {
             .diagnostic => |issue| .{ .diagnostic = issue },
@@ -149,7 +149,7 @@ pub fn checkAndFormatSource(allocator: std.mem.Allocator, source: []const u8, fi
     return .{ .source = try parsed.format(allocator) };
 }
 
-pub fn privateFunctionCount(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!usize {
+pub fn privateFunctionCount(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) zx.HostError!usize {
     if (!std.mem.endsWith(u8, file_name, ".zx") or std.mem.endsWith(u8, file_name, ".d.zx")) return 0;
 
     var parsed = try frontend.parseModule(allocator, source, file_name);
@@ -159,7 +159,7 @@ pub fn privateFunctionCount(allocator: std.mem.Allocator, source: []const u8, fi
     return parsed.privateFunctionCount();
 }
 
-pub fn format(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!Result {
+pub fn format(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) zx.HostError!Result {
     if (std.mem.endsWith(u8, file_name, ".d.zx")) {
         return switch (try frontend.formatNative(allocator, source)) {
             .source => |formatted| .{ .source = formatted.text },
@@ -185,7 +185,7 @@ pub fn format(allocator: std.mem.Allocator, source: []const u8, file_name: []con
 
 pub const project = frontend.project;
 
-pub fn analyzeProject(allocator: std.mem.Allocator, sources: []const project.Source, options: project.Options) std.mem.Allocator.Error!AnalysisResult {
+pub fn analyzeProject(allocator: std.mem.Allocator, sources: []const project.Source, options: project.Options) zx.HostError!AnalysisResult {
     var cache = project.ParseCache{ .allocator = allocator };
 
     defer cache.deinit();
@@ -193,13 +193,13 @@ pub fn analyzeProject(allocator: std.mem.Allocator, sources: []const project.Sou
     return analyzeProjectWithCache(allocator, sources, options, &cache);
 }
 
-pub fn analyzeProjectWithCache(allocator: std.mem.Allocator, sources: []const project.Source, options: project.Options, cache: *project.ParseCache) std.mem.Allocator.Error!AnalysisResult {
+pub fn analyzeProjectWithCache(allocator: std.mem.Allocator, sources: []const project.Source, options: project.Options, cache: *project.ParseCache) zx.HostError!AnalysisResult {
     if (try checkProjectSources(allocator, sources, options, cache)) |issue| return analysisDiagnostic(allocator, issue);
 
     return project.analyzeWithCache(allocator, sources, options, cache);
 }
 
-pub fn analyzeProjectIncremental(allocator: std.mem.Allocator, sources: []const project.Source, options: project.Options, cache: *project.SemanticCache) std.mem.Allocator.Error!AnalysisResult {
+pub fn analyzeProjectIncremental(allocator: std.mem.Allocator, sources: []const project.Source, options: project.Options, cache: *project.SemanticCache) zx.HostError!AnalysisResult {
     if (try checkProjectSources(allocator, sources, options, &cache.parse_cache)) |issue| return analysisDiagnostic(allocator, issue);
 
     return project.analyzeIncremental(allocator, sources, options, cache);
@@ -219,7 +219,7 @@ fn analysisDiagnostic(allocator: std.mem.Allocator, issue: Diagnostic) std.mem.A
     return .{ .arena = arena, .value = .{ .diagnostic = owned } };
 }
 
-fn checkProjectSources(allocator: std.mem.Allocator, sources: []const project.Source, options: project.Options, cache: *project.ParseCache) std.mem.Allocator.Error!?Diagnostic {
+fn checkProjectSources(allocator: std.mem.Allocator, sources: []const project.Source, options: project.Options, cache: *project.ParseCache) zx.HostError!?Diagnostic {
     for (sources, 0..) |source, index| {
         const path = try std.fs.path.resolve(allocator, &.{ options.root_dir, source.path });
 
@@ -249,7 +249,7 @@ fn checkProjectSources(allocator: std.mem.Allocator, sources: []const project.So
     return null;
 }
 
-pub fn compileProject(allocator: std.mem.Allocator, sources: []const project.Source, options: project.Options) std.mem.Allocator.Error!Result {
+pub fn compileProject(allocator: std.mem.Allocator, sources: []const project.Source, options: project.Options) zx.HostError!Result {
     var analyzed = try analyzeProject(allocator, sources, options);
 
     defer analyzed.deinit();

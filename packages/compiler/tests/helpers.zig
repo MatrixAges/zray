@@ -27,7 +27,7 @@ pub fn parseInvalid(source: []const u8, code: @FieldType(zx.Diagnostic, "code"))
     try std.testing.expectEqual(code, result.value.diagnostic.code);
 }
 
-pub fn analyze(allocator: std.mem.Allocator, parsed: anytype) std.mem.Allocator.Error!compiler.AnalysisResult {
+pub fn analyze(allocator: std.mem.Allocator, parsed: anytype) zx.HostError!compiler.AnalysisResult {
     if (parsed.ast.imports.len == 0) return compiler.analyze(allocator, parsed);
 
     return compiler.project.analyze(allocator, &.{.{ .path = parsed.file_name, .source = parsed.source }}, .{ .entry = parsed.file_name });

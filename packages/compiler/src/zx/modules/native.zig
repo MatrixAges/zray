@@ -167,7 +167,8 @@ pub const Installation = struct {
             .maximum_count = std.math.maxInt(u32),
             .destination = dest_view,
         }) catch |err| return switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+            error.OutOfMemory => error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => error.InternalOverflow,
             else => error.InvalidModule,
         };
 
@@ -213,7 +214,8 @@ pub fn deliver(project: *@import("project.zig").Project, entry: *const Native, m
     };
 
     const delivered = generated.executeCanonical(allocator, input) catch |err| switch (err) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
         else => return project.reporter.fail(.contract, span, try std.fmt.allocPrint(allocator, "{s}:1:1: internal compiler error: generated native delivery failed with {s}", .{ entry.path, @errorName(err) })),
     };
 
@@ -231,17 +233,18 @@ pub fn deliver(project: *@import("project.zig").Project, entry: *const Native, m
 }
 
 pub const Context = struct {
-    pub fn copy(allocator: std.mem.Allocator, modules: ir.NativeModuleTable) std.mem.Allocator.Error!ir.NativeModuleTable {
+    pub fn copy(allocator: std.mem.Allocator, modules: ir.NativeModuleTable) zx.HostError!ir.NativeModuleTable {
         var result = try storage(allocator, modules);
 
         return result.view();
     }
-    pub fn storage(allocator: std.mem.Allocator, modules: ir.NativeModuleTable) std.mem.Allocator.Error!ir.NativeModuleStorage {
+    pub fn storage(allocator: std.mem.Allocator, modules: ir.NativeModuleTable) zx.HostError!ir.NativeModuleStorage {
         const entry = zx.facade.Operation(@import("generated_frontend_modules_facade"), "NativeContextCopy", "native_context_copy");
         const source = zx.columns.columns(entry.ValueInput, modules);
 
         const copied = entry.executeCanonical(allocator, source) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
             else => unreachable,
         };
 

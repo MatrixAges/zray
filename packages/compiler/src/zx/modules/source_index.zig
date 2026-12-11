@@ -9,7 +9,7 @@ pub const Fixed = struct {
     keys: [][]const u8,
     buckets: []u64,
     owns_keys: bool = true,
-    pub fn init(allocator: std.mem.Allocator, count: usize) std.mem.Allocator.Error!Self {
+    pub fn init(allocator: std.mem.Allocator, count: usize) zx.HostError!Self {
         if (count == 0) return empty;
 
         const keys = try allocator.alloc([]const u8, count);
@@ -18,7 +18,7 @@ pub const Fixed = struct {
 
         return .{ .keys = keys, .buckets = try bucketsFor(allocator, count) };
     }
-    pub fn bucketsFor(allocator: std.mem.Allocator, count: usize) std.mem.Allocator.Error![]u64 {
+    pub fn bucketsFor(allocator: std.mem.Allocator, count: usize) zx.HostError![]u64 {
         if (count == 0) return &.{};
 
         const capacity = try fixedCapacity(count);
@@ -28,13 +28,13 @@ pub const Fixed = struct {
 
         return buckets;
     }
-    fn fixedCapacity(count: usize) std.mem.Allocator.Error!usize {
+    fn fixedCapacity(count: usize) zx.HostError!usize {
         const rule = zx.facade.OperationWith(facade, "SourceIndexFixedCapacity", "source_index_fixed_capacity", .{ .wrap_out = true });
         const capacity = fixed(rule, .{ .rows = count, .maximum = std.math.maxInt(usize) });
 
         return @intCast(capacity orelse return error.OutOfMemory);
     }
-    pub fn borrowKeys(allocator: std.mem.Allocator, keys: [][]const u8) std.mem.Allocator.Error!Self {
+    pub fn borrowKeys(allocator: std.mem.Allocator, keys: [][]const u8) zx.HostError!Self {
         return .{ .keys = keys, .buckets = try bucketsFor(allocator, keys.len), .owns_keys = false };
     }
     pub fn deinit(self: Self, allocator: std.mem.Allocator) void {
@@ -43,7 +43,7 @@ pub const Fixed = struct {
         if (self.owns_keys) allocator.free(self.keys);
     }
     /// Registers the borrowed paths in an empty index and identifies the first duplicate.
-    pub fn registerPaths(self: *Self, allocator: std.mem.Allocator, paths: *const @import("zx").memory.TextColumn) std.mem.Allocator.Error!?usize {
+    pub fn registerPaths(self: *Self, allocator: std.mem.Allocator, paths: *const @import("zx").memory.TextColumn) zx.HostError!?usize {
         const unique = zx.facade.Operation(facade, "ByteIndexUnique", "byte_index_unique");
         var arena = std.heap.ArenaAllocator.init(allocator);
 
@@ -56,7 +56,8 @@ pub const Fixed = struct {
         };
 
         const indexed = unique.executeCanonical(arena.allocator(), input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => return error.InternalOverflow,
             else => unreachable,
         };
 
@@ -109,7 +110,7 @@ pub fn Growing(comptime Value: type) type {
                 .row = if (located.found) |row| @intCast(row) else null,
             };
         }
-        pub fn prepare(self: *Self, allocator: std.mem.Allocator, key: []const u8, slot: usize) std.mem.Allocator.Error!usize {
+        pub fn prepare(self: *Self, allocator: std.mem.Allocator, key: []const u8, slot: usize) zx.HostError!usize {
             try self.keys.ensureUnusedCapacity(allocator, 1);
             try self.values.ensureUnusedCapacity(allocator, 1);
 
@@ -131,7 +132,8 @@ pub fn Growing(comptime Value: type) type {
             var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
 
             const prepared = (rule.executeCanonical(scratch.allocator(), input) catch |err| switch (@as(anyerror, err)) {
-                error.OutOfMemory, error.IntegerOverflow => return error.OutOfMemory,
+                error.OutOfMemory => return error.OutOfMemory,
+                error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
                 else => unreachable,
             }) orelse return error.OutOfMemory;
 

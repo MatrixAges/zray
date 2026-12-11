@@ -6,7 +6,7 @@ const Module = @import("../artifact.zig").Module;
 const table = @import("../../analysis/semantic/merging/commit.zig");
 const ConstructionIndex = @import("../../analysis/types/hash_index.zig");
 const Self = @This();
-pub const Error = std.mem.Allocator.Error || error{ InvalidModule, MissingNominalOrigin, ConflictingNominalType };
+pub const Error = zx.HostError || error{ InvalidModule, MissingNominalOrigin, ConflictingNominalType };
 
 allocator: std.mem.Allocator,
 items: ir.TypeStorage = .{},

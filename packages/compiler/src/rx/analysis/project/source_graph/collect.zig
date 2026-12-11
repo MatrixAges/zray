@@ -116,7 +116,7 @@ pub const Scan = struct {
     pub fn deinit(self: *Scan) void {
         self.finish(false);
     }
-    pub fn prefetch(self: *Scan) std.mem.Allocator.Error!void {
+    pub fn prefetch(self: *Scan) rx.HostError!void {
         const paths = self.collector.modules.items(.path);
 
         self.parsed = try self.cache.?.prefetchRegistered(self.collector.backing, self.sources, paths[0..self.sources.len]);
@@ -127,7 +127,7 @@ pub const Scan = struct {
 
         self.parsed = try self.cache.?.initPrefetched(self.collector.backing, self.sources, paths[0..self.sources.len]);
     }
-    pub fn prefetchRows(self: *Scan, rows: []const usize) std.mem.Allocator.Error!void {
+    pub fn prefetchRows(self: *Scan, rows: []const usize) rx.HostError!void {
         try self.cache.?.prefetchSubset(&self.parsed, rows);
     }
 

@@ -25,7 +25,7 @@ pub const Result = struct {
     }
 };
 
-pub fn string(allocator: std.mem.Allocator, value: []const u8, file_name: []const u8) std.mem.Allocator.Error!Result {
+pub fn string(allocator: std.mem.Allocator, value: []const u8, file_name: []const u8) zx.HostError!Result {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();
@@ -34,7 +34,8 @@ pub fn string(allocator: std.mem.Allocator, value: []const u8, file_name: []cons
     const node = try temporary.create(zx.ast.Expression);
 
     const quoted = zx.facade.Operation(@import("generated_parser"), "ExpressionQuote", "expression_quote").executeCanonical(temporary, value) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
         else => unreachable,
     };
 
@@ -94,22 +95,22 @@ pub const ExpressionInput = struct {
 
 pub const InputResult = ExpressionInput.Result;
 
-pub fn parse(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!Result {
+pub fn parse(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) zx.HostError!Result {
     const result = try parseWithMode(false, true, allocator, source, file_name);
 
     return result.native;
 }
 
-pub fn parseInput(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!InputResult {
+pub fn parseInput(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) zx.HostError!InputResult {
     return parseWithMode(true, true, allocator, source, file_name);
 }
 
 /// The caller keeps the source and filename alive until it releases the parse result.
-pub fn parseBorrowedInput(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!InputResult {
+pub fn parseBorrowedInput(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) zx.HostError!InputResult {
     return parseWithMode(true, false, allocator, source, file_name);
 }
 
-fn parseWithMode(comptime indexed: bool, copy_input: bool, allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!InputResult {
+fn parseWithMode(comptime indexed: bool, copy_input: bool, allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) zx.HostError!InputResult {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();

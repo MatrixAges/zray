@@ -95,7 +95,7 @@ pub fn prepare(state: *State, bindings: std.mem.Allocator, cache: *frontend.proj
 }
 
 /// Analyzes a prepared body against the shared tables, which it only reads, so bodies that depend on none of each other may run at once.
-pub fn analyze(state: *const State, temporary: std.mem.Allocator, check_alloc: std.mem.Allocator, scratch: *zx.Arena, retain_scratch: bool, prepared: Prepared, stores: @FieldType(frontend.Context, "stores")) std.mem.Allocator.Error!Outcome {
+pub fn analyze(state: *const State, temporary: std.mem.Allocator, check_alloc: std.mem.Allocator, scratch: *zx.Arena, retain_scratch: bool, prepared: Prepared, stores: @FieldType(frontend.Context, "stores")) @import("rx").HostError!Outcome {
     if (!prepared.checked) if (try prepared.parsed.check(check_alloc)) |issue| return .{ .diagnostic = issue };
 
     const base = state.functions.view();

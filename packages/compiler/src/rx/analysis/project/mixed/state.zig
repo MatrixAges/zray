@@ -155,7 +155,7 @@ pub const Entry = struct {
 
         self.install(&program, null);
     }
-    pub fn installFunction(self: *const Entry, id: ir.FunctionId, visible: usize, entry: ?ir.FunctionId) std.mem.Allocator.Error!void {
+    pub fn installFunction(self: *const Entry, id: ir.FunctionId, visible: usize, entry: ?ir.FunctionId) rx.HostError!void {
         const state = self.state;
         var program = try programView(state.allocator, self.table.get(id), id, self.table.prefix(visible), state.types.items.view(), state.native_modules.view());
 
@@ -236,7 +236,7 @@ pub fn historySurfaces(comptime Target: type, current: *const Finished, previous
     };
 }
 
-pub fn programView(allocator: std.mem.Allocator, function: ir.Function, id: ir.FunctionId, functions: ir.FunctionTable, types: ir.TypeTable, native_modules: ir.NativeModuleTable) std.mem.Allocator.Error!ir.Program {
+pub fn programView(allocator: std.mem.Allocator, function: ir.Function, id: ir.FunctionId, functions: ir.FunctionTable, types: ir.TypeTable, native_modules: ir.NativeModuleTable) rx.HostError!ir.Program {
     var program = ir.Program{
         .file_name = function.file_name,
         .types = types,

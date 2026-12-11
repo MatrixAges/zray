@@ -4,7 +4,7 @@ const zx = @import("zx");
 const ir = zx.ir;
 const compiled = frontend.project.compiled;
 const Self = @This();
-const Error = std.mem.Allocator.Error;
+const Error = zx.HostError;
 
 pub const Bound = struct {
     functions: ir.FunctionStorage = .{},

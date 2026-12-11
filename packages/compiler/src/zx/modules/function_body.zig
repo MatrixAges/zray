@@ -18,7 +18,7 @@ pub fn value(program: ir.Program) ir.Function {
     };
 }
 
-pub fn externalEntry(allocator: std.mem.Allocator, program: *ir.Program, id: ir.FunctionId) std.mem.Allocator.Error!void {
+pub fn externalEntry(allocator: std.mem.Allocator, program: *ir.Program, id: ir.FunctionId) zx.HostError!void {
     const parameter: ir.Symbol = .{ .name = "$in", .type_id = program.input_type, .span = .{ .start = 0, .end = 0 } };
 
     try writeForward(allocator, program, .{
@@ -73,7 +73,7 @@ pub const Call = struct {
     store_types: []const u32 = &.{},
 };
 
-pub fn writeForward(allocator: std.mem.Allocator, program: *ir.Program, call: Call) std.mem.Allocator.Error!void {
+pub fn writeForward(allocator: std.mem.Allocator, program: *ir.Program, call: Call) zx.HostError!void {
     const generated = zx.facade.Operation(@import("generated_frontend_modules_facade"), "RecursiveForwardEntry", "recursive_forward_entry");
     const Input = generated.ValueInput;
     const Parameter = @FieldType(Input, "parameter");
@@ -102,7 +102,8 @@ pub fn writeForward(allocator: std.mem.Allocator, program: *ir.Program, call: Ca
     };
 
     const wrapper = zx.columns.invoke(generated.executeCanonical, allocator, &input) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
         else => unreachable,
     };
 

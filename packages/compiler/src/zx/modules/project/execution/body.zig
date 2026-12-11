@@ -74,7 +74,7 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
             .exports = null,
             .installation = null,
             .merge = null,
-        }) catch |err| return if (err == error.IntegerOverflow or err == error.Overflow) error.OutOfMemory else errorSet(err);
+        }) catch |err| return errorSet(err);
 
         if (probe.fingerprint) |fingerprint| {
             const target = if (fingerprint.root) &project.cache_context.root else &project.cache_context.dependency;
@@ -166,7 +166,7 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
         .exports = null,
         .installation = install_view,
         .merge = merge_view,
-    }) catch |err| return if (err == error.IntegerOverflow or err == error.Overflow) error.OutOfMemory else errorSet(err);
+    }) catch |err| return errorSet(err);
 
     if (outcome.append) try project.functions.append(project.allocator, @import("../../function_body.zig").value(program));
 

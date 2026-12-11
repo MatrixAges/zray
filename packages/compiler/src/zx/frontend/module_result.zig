@@ -162,13 +162,13 @@ pub const Result = union(enum) {
             .message = message,
         };
     }
-    pub fn check(self: *const Self, allocator: std.mem.Allocator) std.mem.Allocator.Error!?zx.Diagnostic {
+    pub fn check(self: *const Self, allocator: std.mem.Allocator) zx.HostError!?zx.Diagnostic {
         return self.checkFiltered(allocator, false);
     }
-    pub fn checkStyle(self: *const Self, allocator: std.mem.Allocator) std.mem.Allocator.Error!?zx.Diagnostic {
+    pub fn checkStyle(self: *const Self, allocator: std.mem.Allocator) zx.HostError!?zx.Diagnostic {
         return self.checkFiltered(allocator, true);
     }
-    fn checkFiltered(self: *const Self, allocator: std.mem.Allocator, ignore_spacing: bool) std.mem.Allocator.Error!?zx.Diagnostic {
+    fn checkFiltered(self: *const Self, allocator: std.mem.Allocator, ignore_spacing: bool) zx.HostError!?zx.Diagnostic {
         if (self.diagnostic()) |issue| return issue;
 
         var arena = std.heap.ArenaAllocator.init(allocator);
@@ -181,7 +181,7 @@ pub const Result = union(enum) {
 
         return parser.Diagnostics.borrow(finding);
     }
-    pub fn format(self: *const Self, allocator: std.mem.Allocator) std.mem.Allocator.Error![]u8 {
+    pub fn format(self: *const Self, allocator: std.mem.Allocator) zx.HostError![]u8 {
         var arena = std.heap.ArenaAllocator.init(allocator);
 
         defer arena.deinit();
@@ -196,7 +196,7 @@ pub const Result = union(enum) {
     fn syntax(self: *const Self) ProgramRule.Output {
         return if (self.* == .native) self.native.value.parsed.output else self.indexed.output;
     }
-    fn document(self: *const Self, allocator: std.mem.Allocator, check_source: bool) std.mem.Allocator.Error!document_rule.ValueOutput {
+    fn document(self: *const Self, allocator: std.mem.Allocator, check_source: bool) zx.HostError!document_rule.ValueOutput {
         const Input = document_rule.ValueInput;
         const syn = self.syntax();
 
@@ -211,9 +211,10 @@ pub const Result = union(enum) {
 pub const IndexedSyntax = struct {
     const operator = BinaryOperator;
 
-    fn generationError(err: anyerror) std.mem.Allocator.Error {
+    fn generationError(err: anyerror) zx.HostError {
         return switch (err) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+            error.OutOfMemory => error.OutOfMemory,
+            error.Overflow, error.IntegerOverflow => error.InternalOverflow,
             else => unreachable,
         };
     }
@@ -425,13 +426,14 @@ pub const IndexedSyntax = struct {
 const NativeFormatted = struct { text: []u8, first_change: ?zx.Span };
 const NativeFormatResult = union(enum) { source: NativeFormatted, diagnostic: zx.Diagnostic };
 
-pub fn formatNative(allocator: std.mem.Allocator, source: []const u8) std.mem.Allocator.Error!NativeFormatResult {
+pub fn formatNative(allocator: std.mem.Allocator, source: []const u8) zx.HostError!NativeFormatResult {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
 
     const parsed = zx.facade.Operation(@import("generated_frontend_modules_facade"), "NativeSyntax", "native_syntax").executeCanonical(arena.allocator(), source) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
         else => unreachable,
     };
 

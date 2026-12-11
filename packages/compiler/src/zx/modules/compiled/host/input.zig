@@ -129,7 +129,7 @@ pub const GraphView = struct {
 
 pub const Validation = struct {
     const View = @import("input.zig").GraphView.View;
-    pub const Error = std.mem.Allocator.Error || error{InvalidLibrary};
+    pub const Error = zx.HostError || error{InvalidLibrary};
     pub const LinkError = Error || error{ InvalidIr, ConflictingStore };
 
     pub fn validate(allocator: std.mem.Allocator, library: model.Graph) Error!void {
@@ -151,7 +151,8 @@ pub const Validation = struct {
         const input: ValidationInput = .{ .graph = graph.input, .index_capacity = buckets.len };
 
         const accepted = rule.executeCanonical(temporary, input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
             else => return error.InvalidLibrary,
         };
 
@@ -171,7 +172,8 @@ pub const Validation = struct {
         try graph.init(temporary, &library);
 
         const status = rule.executeCanonical(temporary, .{ .graph = graph.input, .stage = .Ir }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            error.OutOfMemory => return error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
             else => return error.InvalidIr,
         };
 
@@ -199,7 +201,7 @@ pub const Validation = struct {
     }
 };
 
-pub fn digest(allocator: std.mem.Allocator, libraries: []const model.Library) std.mem.Allocator.Error![32]u8 {
+pub fn digest(allocator: std.mem.Allocator, libraries: []const model.Library) zx.HostError![32]u8 {
     const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SemanticCompiledContext", "semantic_compiled_context");
     const Fingerprint = rule.ValueInput;
     const Rows = @typeInfo(@FieldType(Fingerprint, "libraries")).optional.child;
@@ -219,7 +221,7 @@ pub fn digest(allocator: std.mem.Allocator, libraries: []const model.Library) st
         row.* = .{ .instance = library.instance, .artifact = library.artifact, .file = library.program.file_name, .stores = zx.columns.pointer(@FieldType(Library, "stores"), &library.program.stores), .graph = graph.input };
     }
 
-    const result = rule.executeCanonical(scratch, .{ .libraries = rows, .base = null, .libraries_digest = null }) catch |err| return if (err == error.OutOfMemory or err == error.Overflow or err == error.IntegerOverflow) error.OutOfMemory else unreachable;
+    const result = rule.executeCanonical(scratch, .{ .libraries = rows, .base = null, .libraries_digest = null }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else if (err == error.Overflow or err == error.IntegerOverflow) error.InternalOverflow else unreachable;
 
     return result[0..32].*;
 }

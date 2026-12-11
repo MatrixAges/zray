@@ -71,7 +71,7 @@ const Indexed = struct {
     const preparation = zx.facade.Operation(@import("generated_parser"), "ResourcePrepare", "resource_prepare");
     const Batch = preparation.ValueOutput;
 
-    fn batch(allocator: std.mem.Allocator, inputs: []const project.Source, options: project.Options, refs: ?[]const Reference) std.mem.Allocator.Error!Batch {
+    fn batch(allocator: std.mem.Allocator, inputs: []const project.Source, options: project.Options, refs: ?[]const Reference) zx.HostError!Batch {
         const Input = preparation.ValueInput;
         const roots = zx.memory.borrowTextColumn("root", options.package_scopes);
         const sources = zx.memory.borrowReadFields(.{ .paths = "path", .contents = "source" }, inputs);
@@ -104,7 +104,7 @@ const Indexed = struct {
 
         return zx.columns.invoke(preparation.executeCanonical, allocator, &input) catch |err| expansionError(err);
     }
-    fn prepare(allocator: std.mem.Allocator, inputs: []const project.Source, options: project.Options) std.mem.Allocator.Error!Preparation {
+    fn prepare(allocator: std.mem.Allocator, inputs: []const project.Source, options: project.Options) zx.HostError!Preparation {
         const output = try batch(allocator, inputs, options, null);
 
         if (output.failure) |failure| {
@@ -125,9 +125,10 @@ const Indexed = struct {
 
         return .{ .sources = updated };
     }
-    fn expansionError(err: anyerror) std.mem.Allocator.Error {
+    fn expansionError(err: anyerror) zx.HostError {
         return switch (err) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+            error.OutOfMemory => error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow => error.InternalOverflow,
             else => unreachable,
         };
     }
@@ -135,7 +136,7 @@ const Indexed = struct {
     const locator = zx.facade.Operation(@import("generated_parser"), "ResourceLocate", "resource_locate");
     const Remapped = locator.ValueOutput;
 
-    fn remap(allocator: std.mem.Allocator, source: project.Source, offset: usize, issue: ?zx.Diagnostic) std.mem.Allocator.Error!Remapped {
+    fn remap(allocator: std.mem.Allocator, source: project.Source, offset: usize, issue: ?zx.Diagnostic) zx.HostError!Remapped {
         const Input = locator.ValueInput;
         const rows = source.template_origins;
         const starts = zx.memory.borrowNestedColumn(usize, &.{ "expanded", "start" }, rows);
@@ -187,7 +188,7 @@ pub fn locate(source: project.Source, offset: usize) Location {
     };
 }
 
-pub fn diagnostic(allocator: std.mem.Allocator, source: project.Source, issue: zx.Diagnostic) std.mem.Allocator.Error!zx.Diagnostic {
+pub fn diagnostic(allocator: std.mem.Allocator, source: project.Source, issue: zx.Diagnostic) zx.HostError!zx.Diagnostic {
     var result = issue;
     var scratch = std.heap.ArenaAllocator.init(allocator);
 
@@ -204,6 +205,6 @@ pub fn diagnostic(allocator: std.mem.Allocator, source: project.Source, issue: z
 
 pub const Preparation = union(enum) { sources: []const project.Source, diagnostic: zx.Diagnostic };
 
-pub fn prepareSources(allocator: std.mem.Allocator, inputs: []const project.Source, options: project.Options) std.mem.Allocator.Error!Preparation {
+pub fn prepareSources(allocator: std.mem.Allocator, inputs: []const project.Source, options: project.Options) zx.HostError!Preparation {
     return Indexed.prepare(allocator, inputs, options);
 }

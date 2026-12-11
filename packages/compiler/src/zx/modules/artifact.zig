@@ -145,11 +145,12 @@ pub fn extractWithOriginIndex(allocator: std.mem.Allocator, analysis: *const Ana
 
 const zx = @import("zx");
 const ir = zx.ir;
-pub const Error = std.mem.Allocator.Error || error{ InvalidAnalysis, InvalidModule, InvalidIr, MissingNominalOrigin };
+pub const Error = zx.HostError || error{ InvalidAnalysis, InvalidModule, InvalidIr, MissingNominalOrigin };
 
 pub fn publicationError(err: anyerror) Error {
     return switch (err) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+        error.OutOfMemory => error.OutOfMemory,
+        error.Overflow, error.IntegerOverflow => error.InternalOverflow,
         else => error.InvalidModule,
     };
 }

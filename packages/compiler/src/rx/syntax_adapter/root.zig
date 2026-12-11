@@ -57,7 +57,8 @@ pub fn convert(comptime rules: anytype, allocator: std.mem.Allocator, temporary:
     };
 
     const published = rules.publish(temporary, publication) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.IntegerOverflow, error.Overflow => return error.InternalOverflow,
         else => unreachable,
     };
 
