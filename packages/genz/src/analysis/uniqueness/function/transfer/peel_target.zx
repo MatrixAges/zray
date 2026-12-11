@@ -71,9 +71,13 @@ function peelOne(body: Body, start_node: u32, start_slot: u32): Peeled {
                     index: expressions.rhs[idx]
                 })
 
-                state.node = selected.node
-                state.slot = selected.slot
-                state.steps += 1
+                if (selected.isNull) {
+                    state.active = false
+                } else {
+                    state.node = selected.node
+                    state.slot = selected.slot
+                    state.steps += 1
+                }
             } else if (kind == ExpressionKind.Scope) {
                 if (usage({
                     body,

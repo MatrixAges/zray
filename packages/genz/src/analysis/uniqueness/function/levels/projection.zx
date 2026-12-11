@@ -9,12 +9,20 @@ export type Input = {
     index: u32
 }
 
-export type Output = Request
+export type Output = Request?
 
 export default function (in: Input): Output {
+    const type_id = in.body.expressions.types[in.target]
+    const owner: u64 = in.body.layout.unwrapped[type_id]
+    const index: u64 = in.index
+
+    if (index >= in.body.layout.offsets[owner].length) {
+        return null
+    }
+
     const selected = member({
         body: in.body,
-        type_id: in.body.expressions.types[in.target],
+        type_id,
         index: in.index
     })
 

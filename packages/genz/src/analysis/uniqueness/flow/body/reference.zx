@@ -49,13 +49,20 @@ export default function (in: Input): Output {
     if (kind == Definition.Value || kind == Definition.Part) {
         const target = body.definitions.value[symbol]
 
-        const shift = match {
+        const shift: u32? = match {
             kind == Definition.Part => offset({
                 body,
                 node: target,
                 index: body.definitions.index[symbol]
             }),
             _ => 0
+        }
+
+        if (shift.isNull) {
+            return {
+                ...state,
+                every: true
+            }
         }
 
         return {

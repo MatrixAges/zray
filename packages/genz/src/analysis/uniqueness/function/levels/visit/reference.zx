@@ -49,25 +49,30 @@ export default function (in: Input): Output {
         empty: empty_collection
     }
 
-    if (definition == Definition.Value || definition == Definition.Part) {
-        const selected = match {
-            definition == Definition.Part => projection({
-                body,
-                slot: request.slot,
-                target,
-                index: body.facts.definitions.index[symbol_index]
-            }),
-            _ => {
-                node: target,
-                slot: request.slot,
-                raw: false
-            }
+    if (definition == Definition.Part) {
+        const selected = projection({
+            body,
+            slot: request.slot,
+            target,
+            index: body.facts.definitions.index[symbol_index]
+        })
+
+        if (selected.isNull) {
+            return reference
         }
 
         return {
             ...reference,
             child_node: selected.node,
             child_slot: selected.slot
+        }
+    }
+
+    if (definition == Definition.Value) {
+        return {
+            ...reference,
+            child_node: target,
+            child_slot: request.slot
         }
     }
 

@@ -57,6 +57,10 @@ export default function emptyWalk(in: Input): Output {
             index: expressions.rhs[node]
         })
 
+        if (selected.isNull) {
+            return false
+        }
+
         return emptyWalk({
             ...in,
             node: selected.node,
@@ -175,6 +179,10 @@ export default function emptyWalk(in: Input): Output {
             target,
             index: defs.index[sym_idx]
         })
+
+        if (selected.isNull) {
+            return false
+        }
 
         return emptyWalk({
             ...in,

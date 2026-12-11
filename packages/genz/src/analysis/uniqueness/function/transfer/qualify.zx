@@ -60,6 +60,10 @@ export default function qualify(in: Input): Output {
             index: expressions.rhs[node]
         })
 
+        if (selected.isNull) {
+            return false
+        }
+
         return qualify({ ...in, node: selected.node, slot: selected.slot })
     }
 

@@ -6,12 +6,17 @@ export type Input = {
     index: u32
 }
 
-export type Output = u32
+export type Output = u32?
 
 export default function (in: Input): Output {
     const type_id = in.body.expressions.types[in.node]
-
     const return_input: u64 = in.body.layout.unwrapped[type_id]
+    const offsets = in.body.layout.offsets[return_input]
+    const index: u64 = in.index
 
-    return in.body.layout.offsets[return_input][in.index]
+    if (index >= offsets.length) {
+        return null
+    }
+
+    return offsets[index]
 }

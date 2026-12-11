@@ -45,6 +45,19 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
         const target = expressions.lhs[node]
 
+        const shift = offset({
+            body,
+            node: target,
+            index: expressions.rhs[node]
+        })
+
+        if (shift.isNull) {
+            return {
+                ...in.state,
+                every: true
+            }
+        }
+
         return {
             ...in.state,
             queue: push({
@@ -52,11 +65,7 @@ export default function (in: Input): Output {
                 first: body.prepared.first,
                 point: {
                     node: target,
-                    slot: offset({
-                        body,
-                        node: target,
-                        index: expressions.rhs[node]
-                    }) + slot
+                    slot: shift + slot
                 }
             })
         }

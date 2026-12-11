@@ -101,6 +101,16 @@ export default function (in: Input): Output {
             index: body.facts.definitions.index[index]
         })
 
+        if (selected.isNull) {
+            return {
+                done: true,
+                valid: false,
+                next_node: 0,
+                next_slot: 0,
+                body_node: null
+            }
+        }
+
         return {
             done: false,
             valid: true,

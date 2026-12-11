@@ -5,6 +5,7 @@ import typeKind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import projection from "../levels/projection"
+import provide from "./provide"
 import aggregateChild from "./trace/aggregate_child"
 import prepare from "./trace/prepare"
 import reference from "./trace/reference"
@@ -48,6 +49,17 @@ export default function trace(in: Input): Output {
             target: lhs,
             index: rhs
         })
+
+        if (selected.isNull) {
+            return match {
+                request.repeated => provide({
+                    source: in.source,
+                    working,
+                    request: active
+                }),
+                _ => working
+            }
+        }
 
         return trace({
             source: in.source,

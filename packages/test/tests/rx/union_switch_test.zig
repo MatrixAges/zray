@@ -543,3 +543,104 @@ test "rx/union-switch: negative diagnostics for exhaustiveness, narrowing, and c
     try expectRxError(allocator, neg_duplicate_case, sources, "context", "Duplicate");
     try expectRxError(allocator, neg_bad_arity_two, sources, "unsupported", "RX values");
 }
+
+test "rx/union-switch: owned aggregate payloads (list/string/struct) through Switch Call and Default" {
+    const allocator = std.testing.allocator;
+
+    const owned_types_zx =
+        \\export type OwnedPayload = {
+        \\    values: u64[],
+        \\    label: string
+        \\}
+        \\
+        \\export type OwnedOut = {
+        \\    values: u64[],
+        \\    count: u64
+        \\}
+        \\
+        \\export enum OwnedReq {
+        \\    Items(OwnedPayload),
+        \\    Label(string),
+        \\    Empty
+        \\}
+        \\
+        \\export enum OwnedResp {
+        \\    Items(OwnedOut),
+        \\    Text(string),
+        \\    Empty(bool)
+        \\}
+    ;
+
+    const append_item_zx =
+        \\import type { OwnedOut, OwnedPayload } from "./owned_types"
+        \\
+        \\export type Input = OwnedPayload
+        \\
+        \\export type Output = OwnedOut
+        \\
+        \\export default function (in: Input): Output {
+        \\    const label_len = in.label.length
+        \\    const next_values = in.values.push(label_len).value
+        \\
+        \\    return {
+        \\        values: next_values,
+        \\        count: next_values.length
+        \\    }
+        \\}
+    ;
+
+    const main_rx =
+        \\<Module>
+        \\    <Type from="owned_types" as="T" />
+        \\
+        \\    <Args in={T.OwnedReq} out={T.OwnedResp} />
+        \\
+        \\    <Switch on={$in}>
+        \\        <Case value={T.OwnedReq.Items}>
+        \\            <Call fn="append_item" in={$in.Items} />
+        \\
+        \\            <Return value={T.OwnedResp.Items($ctx.append_item)} />
+        \\        </Case>
+        \\
+        \\        <Case value={T.OwnedReq.Label}>
+        \\            <Return value={T.OwnedResp.Text($in.Label)} />
+        \\        </Case>
+        \\
+        \\        <Default>
+        \\            <Return value={T.OwnedResp.Empty(false)} />
+        \\        </Default>
+        \\    </Switch>
+        \\</Module>
+    ;
+
+    const code = try compileRx(allocator, main_rx, &.{
+        .{ .path = "owned_types.zx", .source = owned_types_zx },
+        .{ .path = "append_item.zx", .source = append_item_zx },
+    });
+
+    defer allocator.free(code);
+
+    const runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "owned aggregate union switch runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    const alloc = arena.allocator();
+        \\
+        \\    const initial = [_]u64{ 10, 20 };
+        \\    const r1 = try gen.executeIn(alloc, .{ .Items = .{ .values = &initial, .label = "abc" } });
+        \\    try std.testing.expectEqual(@as(u64, 3), r1.Items.count);
+        \\    try std.testing.expectEqualSlices(u64, &.{ 10, 20, 3 }, r1.Items.values);
+        \\
+        \\    const r2 = try gen.executeIn(alloc, .{ .Label = "zray" });
+        \\    try std.testing.expectEqualStrings("zray", r2.Text);
+        \\
+        \\    const r3 = try gen.executeIn(alloc, .Empty);
+        \\    try std.testing.expectEqual(gen.Output{ .Empty = false }, r3);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, code, runner);
+}
