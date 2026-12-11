@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ascii_digit_first, ascii_digit_last, decimal_radix } from "core/const"
 
 export type Input = {
@@ -31,7 +30,7 @@ export default function (in: Input): Output {
             if (digit < ascii_digit_first || digit > ascii_digit_last) {
                 state.valid = false
             } else {
-                const value = integers.widenByte(digit - ascii_digit_first)
+                const value: u64 = digit - ascii_digit_first
 
                 state.value = state.value * decimal_radix + value
                 state.valid = state.value < in.count

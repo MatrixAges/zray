@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
@@ -39,9 +37,9 @@ export type Observation = Read & {
 export default function (in: Input): Output {
     const { expressions, types, store: context } = in
 
-    const row = integers.widen(in.id)
+    const row: u64 = in.id
     const slot = expressions.lhs[row]
-    const type_index = integers.widen(in.type_id)
+    const type_index: u64 = in.type_id
     const getters = context.ephemeral_getters
 
     return {

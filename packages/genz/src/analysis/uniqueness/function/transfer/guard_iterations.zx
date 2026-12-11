@@ -31,22 +31,24 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < scope.repeated.length,
         next: state => {
-            const node = integers.widen(scope.repeated[state.index])
+            const node: u64 = scope.repeated[state.index]
 
             if (scope.expressions.kinds[node] == ExpressionKind.Iteration) {
-                const lhs = integers.widen(scope.expressions.lhs[node])
+                const lhs: u64 = scope.expressions.lhs[node]
                 const cond_sym = scope.expressions.extra[lhs + 1]
-                const body_node = integers.widen(scope.expressions.extra[lhs + 5])
+                const body_node: u64 = scope.expressions.extra[lhs + 5]
                 const base = scope.first[scope.symbols + body_node]
                 const end = scope.first[scope.symbols + body_node + 1]
-                const count = integers.widen(end - base)
+                const count: u64 = end - base
 
                 if (count != 0) {
+                    const arg_base: u64 = base - scope.base_first
+
                     const slot_scope = {
                         body: scope.body,
                         cond_sym,
                         count,
-                        arg_base: integers.widen(base - scope.base_first)
+                        arg_base
                     }
 
                     state.transfers = loop({
@@ -84,24 +86,22 @@ export default function (in: Input): Output {
                     node < scope.iterations.length.length &&
                         scope.iterations.length[node] != 0
                 ) {
-                    const iter_count =
-                        integers.widen(scope.iterations.length[node])
-                    const initial_node =
-                        integers.widen(scope.expressions.extra[lhs])
+                    const iter_count: u64 = scope.iterations.length[node]
+                    const initial_node: u64 = scope.expressions.extra[lhs]
                     const init_base = scope.first[scope.symbols + initial_node]
                     const init_end =
                         scope.first[scope.symbols + initial_node + 1]
-                    const init_count = integers.widen(init_end - init_base)
+                    const init_count: u64 = init_end - init_base
 
                     if (init_count != 0 && init_count == iter_count) {
+                        const iter_offset: u64 = scope.iterations.offset[node]
+                        const init_arg_base: u64 = init_base - scope.base_first
+
                         const init_scope = {
                             iterations: scope.iterations,
-                            iter_offset:
-                                integers.widen(scope.iterations.offset[node]),
+                            iter_offset,
                             count: iter_count,
-                            arg_base: integers.widen(
-                                init_base - scope.base_first
-                            )
+                            arg_base: init_arg_base
                         }
 
                         state.transfers = loop({

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Operation } from "../model"
 import aggregate from "./aggregate"
 import buffer from "./buffer/finish"
@@ -16,7 +14,7 @@ export type Input = {
 export type Output = State
 
 export default function (in: Input): Output {
-    const node = integers.widen(in.source.plan.events[in.state.index])
+    const node: u64 = in.source.plan.events[in.state.index]
 
     const step = {
         ...in,

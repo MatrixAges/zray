@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { max_u32 } from "core/const"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
@@ -39,48 +38,35 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Conditional) {
-        return in
-            .states[in.input.expressions
-                .extra[in.input.expressions.lhs[in.index]]] &&
-            in
-            .states[in.input.expressions
-                .extra[integers.widen(
-                    in.input.expressions.lhs[in.index]
-                ) + 1]]
+        const lhs_base: u64 = in.input.expressions.lhs[in.index]
+
+        return in.states[in.input.expressions.extra[lhs_base]] &&
+            in.states[in.input.expressions.extra[lhs_base + 1]]
     }
 
     if (kind == ExpressionKind.Match) {
-        return in
-            .states[in.input.expressions
-                .extra[integers.widen(
-                    in.input.expressions.lhs[in.index]
-                ) + 1]] && all({
-                    safe: in.states,
-                    values: in.input.expressions.extra,
-                    first:
-                        integers.widen(in.input.expressions.lhs[in.index]) + 2 +
-                        in.input.expressions.rhs[in.index],
-                    count: in.input.expressions.rhs[in.index]
-                })
+        const lhs_base: u64 = in.input.expressions.lhs[in.index]
+        const rhs_count: u64 = in.input.expressions.rhs[in.index]
+
+        return in.states[in.input.expressions.extra[lhs_base + 1]] && all({
+            safe: in.states,
+            values: in.input.expressions.extra,
+            first: lhs_base + 2 + rhs_count,
+            count: in.input.expressions.rhs[in.index]
+        })
     }
 
     if (kind == ExpressionKind.UnionMatch) {
-        const fallback =
-            decodeOptional(
-                in.input.expressions
-                    .extra[integers.widen(
-                        in.input.expressions.lhs[in.index]
-                    ) + 1]
-            )
+        const lhs_base: u64 = in.input.expressions.lhs[in.index]
+        const rhs_count: u64 = in.input.expressions.rhs[in.index]
+        const fallback = decodeOptional(in.input.expressions.extra[lhs_base + 1])
 
         const base = fallback == null || in.states[fallback]
 
         return base && all({
             safe: in.states,
             values: in.input.expressions.extra,
-            first:
-                integers.widen(in.input.expressions.lhs[in.index]) + 2 +
-                2 * integers.widen(in.input.expressions.rhs[in.index]),
+            first: lhs_base + 2 + 2 * rhs_count,
             count: in.input.expressions.rhs[in.index]
         })
     }
@@ -89,8 +75,8 @@ export default function (in: Input): Output {
         return false
     }
 
-    const first = integers.widen((in.input.expressions.lhs[in.index] + 1))
-    const count = integers.widen(in.input.expressions.rhs[in.index])
+    const first: u64 = in.input.expressions.lhs[in.index] + 1
+    const count: u64 = in.input.expressions.rhs[in.index]
 
     return loop({
         table: in.input.expressions,

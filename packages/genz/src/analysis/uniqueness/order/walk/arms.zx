@@ -6,6 +6,7 @@ import push from "../push"
 import batch from "./batch"
 import { arm_match, arm_switch } from "./const"
 
+import type { Expressions } from "core/expression_table/model"
 import type { Frame, Input as Source } from "../model"
 import type { Batch } from "./model"
 
@@ -19,25 +20,20 @@ export type Output = Batch
 export default function (in: Input): Output {
     const { source, event } = in
 
-    const index = integers.widen(event.first)
-    const cursor = integers.widen(event.second)
+    const index: u64 = event.first
+    const cursor: u64 = event.second
     const fork = event.third
     const kind = event.fourth
     const selection = kind == arm_switch
 
-    const count = integers.widen(
-        match {
-            selection => source.control.selection_count[index],
-            _ => source.expressions.rhs[index]
-        }
-    )
+    const count: u64 = match {
+        selection => source.control.selection_count[index],
+        _ => source.expressions.rhs[index]
+    }
 
     const arm_pos: u64 = match {
         selection => source.control.selection_first[index] + cursor,
-        kind == arm_match =>
-            integers.widen(source.expressions.lhs[index]) + 2 + cursor + count,
-        _ =>
-            integers.widen(source.expressions.lhs[index]) + 2 + cursor + 2 * count
+        _ => exprArmPos(source.expressions, event, count)
     }
 
     const child = match {
@@ -66,4 +62,19 @@ export default function (in: Input): Output {
             fourth: child
         })
     })
+}
+
+function exprArmPos (
+    expressions: Expressions,
+    event: Frame,
+    count: u64
+): u64 {
+    const index: u64 = event.first
+    const cursor: u64 = event.second
+    const lhs: u64 = expressions.lhs[index]
+
+    return match {
+        event.fourth == arm_match => lhs + 2 + cursor + count,
+        _ => lhs + 2 + cursor + 2 * count
+    }
 }

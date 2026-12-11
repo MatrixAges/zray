@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Shape as Input } from "./model"
 
 export type Output = bool
@@ -14,7 +12,7 @@ export default function (in: Input): Output {
         while: state => state.valid && state.index < counts.length,
         next: state => {
             const index = state.index
-            const count = integers.widen(counts[index])
+            const count: u64 = counts[index]
             const supplied = count == 0 || complete[index]
 
             const group = lengths[index]

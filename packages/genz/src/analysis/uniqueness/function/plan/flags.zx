@@ -18,7 +18,7 @@ export default function (in: Input): Output {
         next: state => {
             const source = in.source
             const expressions = source.context.body.expressions
-            const node = integers.widen(source.operations[state.index])
+            const node: u64 = source.operations[state.index]
             const kind = expressions.kinds[node]
             const writable = (
                 match kind {
@@ -30,20 +30,12 @@ export default function (in: Input): Output {
             )
 
             if (writable) {
+                const lhs: u64 = expressions.lhs[node]
 
                 const target = match kind {
-                    ExpressionKind.ListUpdate =>
-                        expressions.rhs[node],
-                    ExpressionKind.Transform =>
-                        expressions
-                        .extra[integers.widen(
-                            expressions.lhs[node]
-                        ) + 1],
-                    _ =>
-                        expressions
-                        .extra[integers.widen(
-                            expressions.lhs[node]
-                        ) + 1]
+                    ExpressionKind.ListUpdate => expressions.rhs[node],
+                    ExpressionKind.Transform => expressions.extra[lhs + 1],
+                    _ => expressions.extra[lhs + 1]
                 }
 
                 const result = query({

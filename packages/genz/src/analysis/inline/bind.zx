@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import scope from "core/expression_table/append/scope"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -24,7 +23,7 @@ export type Output = {
 
 export default function (in: Input): Output {
     const table = in.state.tables.expressions
-    const index = integers.widen(in.result)
+    const index: u64 = in.result
     const nested = table.kinds[index] == ExpressionKind.Scope
 
     const result =

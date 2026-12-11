@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import aggregate from "../emit/aggregate"
 import enter from "../emit/enter"
 import optional from "../emit/optional"
@@ -10,7 +8,7 @@ import type { Event as Output, Walk as Input } from "./model"
 export default function (in: Input): Output {
     const source = in.source.source
     const state = in.state.emitted
-    const node = integers.widen(source.plan.events[state.index])
+    const node: u64 = source.plan.events[state.index]
 
     const kind = source.plan.kinds[node]
     const is_object = kind == Operation.Object

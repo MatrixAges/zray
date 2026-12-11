@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import push from "./push"
@@ -8,16 +7,14 @@ import type { State as Output, Step as Input } from "./model"
 export default function (in: Input): Output {
     const body = in.context.body
     const expressions = body.expressions
-    const node = integers.widen(in.point.node)
+    const node: u64 = in.point.node
 
-    const owner = integers.widen(
-        body.layout.unwrapped[expressions.types[node]]
-    )
+    const owner: u64 = body.layout.unwrapped[expressions.types[node]]
 
     const offsets = body.layout.offsets[owner]
 
     const slot = in.point.slot
-    const candidate = integers.widen(slot)
+    const candidate: u64 = slot
     const next = candidate + 1
     const in_range = candidate < offsets.length
 
@@ -71,9 +68,9 @@ export default function (in: Input): Output {
 
     const object = expressions.kinds[node] == ExpressionKind.Object
 
-    const first = match object {
+    const first: u64 = match object {
         true => body.prepared.object_first[node],
-        _ => integers.widen(expressions.lhs[node])
+        _ => expressions.lhs[node]
     }
 
     return {

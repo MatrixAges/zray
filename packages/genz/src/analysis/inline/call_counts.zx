@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Program } from "../model"
@@ -27,10 +26,7 @@ export default function (in: Input): Output {
 
             if (state.position < table.kinds.length) {
                 if (table.kinds[state.position] == ExpressionKind.Call) {
-                    const callee =
-                        integers.widen(
-                            table.extra[table.lhs[state.position]]
-                        )
+                    const callee: u64 = table.extra[table.lhs[state.position]]
 
                     state.counts[callee] = state.counts[callee] + 1
                 }

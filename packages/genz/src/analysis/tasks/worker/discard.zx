@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import discard from "@/ast/context/discard"
 import initialize from "@/ast/context/initialize"
@@ -76,7 +75,7 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < in.captures.length,
         next: current => {
-            const symbol = integers.widen(in.captures[current.index])
+            const symbol: u64 = in.captures[current.index]
 
             if (!in.used[symbol]) {
                 current.state = discard({

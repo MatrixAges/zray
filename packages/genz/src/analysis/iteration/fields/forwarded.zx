@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -28,11 +27,11 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Match) {
-        const offset = integers.widen(in.table.lhs[in.id])
+        const offset: u64 = in.table.lhs[in.id]
         const subject = decodeOptional(in.table.extra[offset])
         const first = subject == null ? 0 : 1
 
-        const count = integers.widen(in.table.rhs[in.id])
+        const count: u64 = in.table.rhs[in.id]
 
         return in.index >= first && (
             in.index == first + count * 2 ||

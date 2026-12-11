@@ -27,7 +27,7 @@ export default function (in: Input): Output {
 
     const native_call = table.kinds.some(
         (kind, row) => {
-            const first = integers.widen(table.lhs[row])
+            const first: u64 = table.lhs[row]
 
             return kind == ExpressionKind.Call &&
                 externals[table.extra[first]] != null
@@ -77,7 +77,7 @@ export default function (in: Input): Output {
                         if (next == null) {
                             state.complete = true
                         } else {
-                            const parent = integers.widen(next)
+                            const parent: u64 = next
 
                             switch (table.kinds[parent]) {
                                 case ExpressionKind.Call:

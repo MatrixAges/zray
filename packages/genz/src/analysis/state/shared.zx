@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import {
@@ -40,18 +39,17 @@ export default function (in: Input): Output {
                 current.expressions.kinds[current.index] ==
                     ExpressionKind.ListOperation
             ) {
-                const first = integers.widen(expressions.lhs[current.index])
+                const first: u64 = expressions.lhs[current.index]
                 const operation = decodeCollectionKind(expressions.extra[first])
-                const target =
-                    integers.widen(expressions.extra[first + 1])
+                const target: u64 = expressions.extra[first + 1]
 
-                const list = integers.widen(expressions.types[target])
+                const list: u64 = expressions.types[target]
 
                 const is_list = kind(current.types.kinds[list]) == Kind.List
 
                 const child =
                     current.types.first[list]
-                const index = integers.widen(child)
+                const index: u64 = child
 
                 const not_pop = operation != CollectionKind.Pop
 
@@ -97,14 +95,13 @@ export default function (in: Input): Output {
             if (
                 current.expressions.kinds[current.index] == ExpressionKind.ListUpdate
             ) {
-                const target =
-                    integers.widen(current.expressions.rhs[current.index])
+                const target: u64 = current.expressions.rhs[current.index]
 
-                const list = integers.widen(current.expressions.types[target])
+                const list: u64 = current.expressions.types[target]
 
                 const child =
                     current.types.first[list]
-                const index = integers.widen(child)
+                const index: u64 = child
 
                 const object_type = match {
                     in.element_storage[list] && current.records[index] =>
@@ -112,15 +109,15 @@ export default function (in: Input): Output {
                     _ => false
                 }
 
-                if (object_type && !fresh({
-                    expressions: current.expressions,
-                    id:
-                        current.expressions
-                        .extra[integers.widen(
-                            current.expressions.lhs[current.index]
-                        ) + 1]
-                })) {
-                    current.roots = current.roots.push(child)[0]
+                if (object_type) {
+                    const lhs_base: u64 = current.expressions.lhs[current.index]
+
+                    if (!fresh({
+                        expressions: current.expressions,
+                        id: current.expressions.extra[lhs_base + 1]
+                    })) {
+                        current.roots = current.roots.push(child)[0]
+                    }
                 }
             }
 
@@ -142,25 +139,23 @@ export default function (in: Input): Output {
             if (
                 current.expressions.kinds[current.index] == ExpressionKind.Transform
             ) {
-                const first = integers.widen(expressions.lhs[current.index])
+                const first: u64 = expressions.lhs[current.index]
                 const operation = decodeTransformKind(expressions.extra[first])
-                const target = integers.widen(
-                    expressions.extra[first + 1]
-                )
+                const target: u64 = expressions.extra[first + 1]
 
-                const list = integers.widen(expressions.types[target])
+                const list: u64 = expressions.types[target]
                 const body = expressions.extra[first + 2]
                 const child = match {
                     operation == TransformKind.Map =>
                         expressions.types[body],
                     _ => current.types.first[list]
                 }
-                const output_list = match {
+                const output_list: u64 = match {
                     operation == TransformKind.Map =>
-                        integers.widen(expressions.types[current.index]),
+                        expressions.types[current.index],
                     _ => list
                 }
-                const index = integers.widen(child)
+                const index: u64 = child
 
                 const target_record =
                     in.element_storage[output_list] &&
@@ -202,16 +197,16 @@ export default function (in: Input): Output {
             const expressions = in.expressions
 
             if (expressions.kinds[current.index] == ExpressionKind.List) {
-                const list = integers.widen(expressions.types[current.index])
+                const list: u64 = expressions.types[current.index]
                 const child = in.types.first[list]
-                const index = integers.widen(child)
+                const index: u64 = child
                 const record =
                     in.element_storage[list] &&
                     in.records[index] &&
                     kind(in.types.kinds[index]) == Kind.Object
 
                 if (record) {
-                    const first = integers.widen(expressions.lhs[current.index])
+                    const first: u64 = expressions.lhs[current.index]
                     const end =
                         first + expressions.rhs[current.index]
                     const reused = loop({

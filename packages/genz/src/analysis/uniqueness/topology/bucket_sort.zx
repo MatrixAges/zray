@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 export type Input = {
     scc_nodes: u32[],
     scc_of: u32[],
@@ -20,7 +18,8 @@ export default function (in: Input): Output {
         }
     }
 
-    const num_layers = integers.widen(in.max_depth) + 1
+    const max_depth: u64 = in.max_depth
+    const num_layers = max_depth + 1
 
     const empty_counts: u64[] = []
 
@@ -43,8 +42,8 @@ export default function (in: Input): Output {
     }, {
         while: s => s.i < s.in.scc_nodes.length,
         next: s => {
-            const u = integers.widen(s.in.scc_nodes[s.i])
-            const d = integers.widen(s.in.depth[s.in.scc_of[u]])
+            const u: u64 = s.in.scc_nodes[s.i]
+            const d: u64 = s.in.depth[s.in.scc_of[u]]
 
             s.counts[d] += 1
             s.i += 1
@@ -81,8 +80,8 @@ export default function (in: Input): Output {
     }, {
         while: s => s.i < s.in.scc_nodes.length,
         next: s => {
-            const u = integers.widen(s.in.scc_nodes[s.i])
-            const d = integers.widen(s.in.depth[s.in.scc_of[u]])
+            const u: u64 = s.in.scc_nodes[s.i]
+            const d: u64 = s.in.depth[s.in.scc_of[u]]
             const pos = s.starts[d]
 
             s.order[pos] = u

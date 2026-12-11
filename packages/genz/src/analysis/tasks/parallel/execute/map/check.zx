@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import decodeKind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -21,7 +20,7 @@ export type Output = Match?
 
     /// Returns map/set lowering metadata when `id` is a `Map` literal, `.length` on `Map`/`Set`, or `Map`/`Set` collection op.
 export default function (in: Input): Output {
-    const idx = integers.widen(in.id)
+    const idx: u64 = in.id
     const kind = in.kinds[idx]
 
     if (kind == ExpressionKind.Map) {
@@ -36,7 +35,7 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.Length) {
         const target_id = in.lhs[idx]
-        const target_type = integers.widen(in.expr_types[target_id])
+        const target_type: u64 = in.expr_types[target_id]
 
         if (target_type >= in.type_kinds.length) {
             return null
@@ -61,7 +60,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const first = integers.widen(in.lhs[idx])
+    const first: u64 = in.lhs[idx]
     const raw_op = in.extra[first]
 
     if (raw_op < 7 || raw_op > 13) {

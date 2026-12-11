@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import { ascii_line_feed } from "core/ascii/const"
 
 import emitName from "./chunks/emit_name"
@@ -134,10 +133,9 @@ export default function (in: Input): Output {
                             id: frame.id
                         })
                     } else if (frame.action == Action.Expression) {
-                        const expr_idx = integers.widen(frame.id)
+                        const expr_idx: u64 = frame.id
                         const ekind = expressions_tree.tags[expr_idx]
-                        const erow =
-                            integers.widen(expressions_tree.offsets[expr_idx])
+                        const erow: u64 = expressions_tree.offsets[expr_idx]
 
                         const push_expr = (
                             match ekind {

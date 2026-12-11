@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Role } from "../order/model"
 import pushRepeated from "./classify/push_repeated"
 import consumes from "./consumes"
@@ -48,18 +46,12 @@ export default function (in: Input): Output {
     }, {
         while: current => current.root + 1 < current.query.plan.first.length,
         next: current => {
-            const slot_count = integers.widen(
-                current.query.plan.slot_first[current.root + 1] -
-                    current.query.plan.slot_first[current.root]
-            )
+            const slot_count: u64 = current.query.plan.slot_first[current.root + 1] -
+                current.query.plan.slot_first[current.root]
 
             if (slot_count != 0) {
-                const first = integers.widen(
-                    current.query.plan.first[current.root]
-                )
-                const end = integers.widen(
-                    current.query.plan.first[current.root + 1]
-                )
+                const first: u64 = current.query.plan.first[current.root]
+                const end: u64 = current.query.plan.first[current.root + 1]
 
                 if (first == end) {
                     current.states = pushRepeated({
@@ -89,8 +81,8 @@ export default function (in: Input): Output {
                                 value: Usage.Observed
                             })
                         } else {
-                            const lo = integers.widen(sites.lo[first])
-                            const hi = integers.widen(sites.hi[first])
+                            const lo: u64 = sites.lo[first]
+                            const hi: u64 = sites.hi[first]
                             const repeated =
                                 current.query.nodes
                                 .repeated[sites.top[first]] != home
@@ -153,8 +145,8 @@ export default function (in: Input): Output {
                                     s.all_observe = false
                                 }
 
-                                const lo = integers.widen(s.sites.lo[s.idx])
-                                const hi = integers.widen(s.sites.hi[s.idx])
+                                const lo: u64 = s.sites.lo[s.idx]
+                                const hi: u64 = s.sites.hi[s.idx]
                                 const not_uniform = (
                                     - r == Role.argument
                                     - or r == Role.initial

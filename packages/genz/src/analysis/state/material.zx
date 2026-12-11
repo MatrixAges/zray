@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -23,7 +22,7 @@ export type Output = {
 
 export default function (in: Input): Output {
     const target = kind(in.types.kinds[in.index])
-    const first = integers.widen(in.types.first[in.index])
+    const first: u64 = in.types.first[in.index]
 
     const direct_children: u64[]? = match {
         target == Kind.Optional || target == Kind.List || target == Kind.Set => [first],
@@ -78,13 +77,15 @@ export default function (in: Input): Output {
         }
     }
 
+    const count: u64 = in.types.second[in.index]
+
     return loop({
         types: in.types,
         keys: in.keys,
         bytes: in.bytes,
         object: target == Kind.Object,
         first,
-        count: integers.widen(in.types.second[in.index]),
+        count,
         position: 0,
         has_forward: false
     }, {
@@ -97,7 +98,7 @@ export default function (in: Input): Output {
                             current.position],
                     _ => current.types.children[current.first + current.position]
                 }
-            const child_id = integers.widen(child)
+            const child_id: u64 = child
             const needed = child_id * state_key_size + state_key_size
 
             if (needed > current.keys.length) {

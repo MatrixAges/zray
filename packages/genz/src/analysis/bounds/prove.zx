@@ -39,9 +39,9 @@ export default function (in: Input): Output {
 
     const { expressions, control } = in
 
-    const root = integers.widen(in.root)
-    const first = integers.widen(control.block_first[root])
-    const count = integers.widen(control.block_count[root])
+    const root: u64 = in.root
+    const first: u64 = control.block_first[root]
+    const count: u64 = control.block_count[root]
 
     const facts: Fact[] = []
     const aliases: Alias[] = []
@@ -181,7 +181,7 @@ export default function (in: Input): Output {
                     })
 
                     if (next_child != null) {
-                        const cid = integers.widen(next_child)
+                        const cid: u64 = next_child
 
                         s.frames = s.frames.push({
                             ...top,

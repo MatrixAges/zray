@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { ExpressionKind, CollectionKind } from "core/expression_table/kinds"
 
@@ -32,7 +31,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const appended_id = integers.widen(appended)
+    const appended_id: u64 = appended
 
     if (
         expressions.kinds[appended_id] != ExpressionKind.TupleField ||
@@ -41,10 +40,10 @@ export default function (in: Input): Output {
         return null
     }
 
-    const push_id = integers.widen(expressions.lhs[appended_id])
+    const push_id: u64 = expressions.lhs[appended_id]
+    const iteration_base: u64 = expressions.lhs[in.iteration]
 
-    const parameter =
-        expressions.extra[integers.widen(expressions.lhs[in.iteration]) + 2]
+    const parameter = expressions.extra[iteration_base + 2]
 
     if (
         expressions.kinds[push_id] != ExpressionKind.ListOperation ||
@@ -55,19 +54,18 @@ export default function (in: Input): Output {
         return null
     }
 
+    const push_base: u64 = expressions.lhs[push_id]
+
     if (expressions.rhs[push_id] != 1 || field({
         expressions,
-        subject: expressions.extra[integers.widen(expressions.lhs[push_id]) + 1],
+        subject: expressions.extra[push_base + 1],
         symbol: parameter
     }) != in.result_index) {
         return null
     }
 
     return {
-        callback:
-            expressions.extra[(
-                expressions.lhs[push_id] + 2
-            )],
+        callback: expressions.extra[push_base + 2],
         parameter
     }
 }

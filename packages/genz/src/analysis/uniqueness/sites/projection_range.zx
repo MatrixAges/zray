@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Input as Source, Frame } from "./model"
 
 export type Input = {
@@ -18,10 +16,9 @@ export default function (in: Input): Output {
     const source = in.source
     const frame = in.frame
 
-    const type_id =
-        integers.widen(source.expressions.types[frame.node])
+    const type_id: u64 = source.expressions.types[frame.node]
 
-    const owner = integers.widen(source.layout.unwrapped[type_id])
+    const owner: u64 = source.layout.unwrapped[type_id]
     const member = in.member
 
     if (member >= source.layout.offsets[owner].length) {
@@ -36,17 +33,17 @@ export default function (in: Input): Output {
     const member_type = source.layout.members[owner][member]
     const start = offset - frame.delta
 
-    const first = match {
+    const first: i64 = match {
         start > frame.lo => start,
-        _ => integers.widenSigned(frame.lo)
+        _ => frame.lo
     }
 
     const limit =
         start + source.counts[member_type]
 
-    const clipped = match {
+    const clipped: i64 = match {
         limit < frame.hi => limit,
-        _ => integers.widenSigned(frame.hi)
+        _ => frame.hi
     }
 
     return {

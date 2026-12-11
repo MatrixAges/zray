@@ -68,8 +68,10 @@ export default function (in: Input): Output {
         id: reference.id
     })
 
-    const first = integers.widen(control.destructure_first[payload])
-    const tuple = integers.widen(tuple_type)
+    const first: u64 = control.destructure_first[payload]
+    const tuple: u64 = tuple_type
+
+    const destructure_count: u64 = control.destructure_count[payload]
 
     const fields = loop({
         state: prepared,
@@ -80,7 +82,7 @@ export default function (in: Input): Output {
         tuple,
         frame: in.frame,
         result: in.frame.b - 1,
-        position: integers.widen(control.destructure_count[payload])
+        position: destructure_count
     }, {
         while: current => current.position != 0,
         next: current => {
@@ -130,7 +132,7 @@ export default function (in: Input): Output {
                 })
 
                 current.state = bound.state
-                current.result = integers.widen(bound.id)
+                current.result = bound.id
             }
         }
     })
@@ -145,12 +147,14 @@ export default function (in: Input): Output {
         span_end: in.frame.e
     })
 
+    const result_id: u64 = result.id
+
     return {
         ...result.state,
         frames: result.state.frames.push({
             ...in.frame,
             op: InlineOp.LowerStep,
-            b: integers.widen(result.id) + 1
+            b: result_id + 1
         })[0]
     }
 }

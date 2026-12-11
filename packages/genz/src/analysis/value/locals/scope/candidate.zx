@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import get from "core/integer/index/get"
 import kind from "core/type_table/kind"
@@ -18,9 +17,9 @@ export default function (in: Input): Output {
     const scope = in.scan.source
     const source = scope.source
     const flags = in.scan.flags
-    const symbol = integers.widen(in.symbol)
+    const symbol: u64 = in.symbol
     const type_id = source.symbol_types[symbol]
-    const index = integers.widen(type_id)
+    const index: u64 = type_id
     const result = source.expressions.types[scope.result]
     const snapshot = flags.local_root && type_id == result
     const target = kind(source.types.kinds[index])

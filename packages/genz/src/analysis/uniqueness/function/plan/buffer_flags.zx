@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.owners.length,
         next: state => {
-            const owner = integers.widen(in.owners[state.index])
+            const owner: u64 = in.owners[state.index]
 
             state.flags = state.flags.with(
                 owner,
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
         while: state => state.index < in.stage.source.operations.length,
         next: state => {
             const expressions = in.context.body.expressions
-            const node = integers.widen(in.stage.source.operations[state.index])
+            const node: u64 = in.stage.source.operations[state.index]
             const kind = expressions.kinds[node]
             const collection = kind == ExpressionKind.ListOperation
 
@@ -62,13 +62,10 @@ export default function (in: Input): Output {
             }
 
             if (writable) {
+                const lhs: u64 = expressions.lhs[node]
 
                 const target = match {
-                    collection =>
-                        expressions
-                        .extra[integers.widen(
-                            expressions.lhs[node]
-                        ) + 1],
+                    collection => expressions.extra[lhs + 1],
                     _ => expressions.rhs[node]
                 }
 

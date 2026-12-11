@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -43,7 +42,7 @@ export default function (in: Input): Output {
         while: current => current.finds.length != 0,
         next: current => {
             const call_id = current.finds[current.finds.length - 1]
-            const id = integers.widen(call_id)
+            const id: u64 = call_id
             const kind = table.kinds[id]
 
             current.finds = current.finds.pop()[0]
@@ -52,10 +51,7 @@ export default function (in: Input): Output {
                 current.seen[id] = true
 
                 if (kind == ExpressionKind.Call) {
-                    const callee =
-                        integers.widen(
-                            table.extra[table.lhs[id]]
-                        )
+                    const callee: u64 = table.extra[table.lhs[id]]
                     const callee_cost = in.costs[callee]
 
                     if (callee_cost != 0) {
@@ -73,8 +69,8 @@ export default function (in: Input): Output {
                 }
 
                 if (kind == ExpressionKind.Scope) {
-                    const first = integers.widen((table.lhs[id] + 1))
-                    const count = integers.widen(table.rhs[id])
+                    const first: u64 = table.lhs[id] + 1
+                    const count: u64 = table.rhs[id]
 
                     if (count != 0) {
                         const symbol = decodeOptional(table.extra[first + count - 1])
@@ -123,9 +119,10 @@ export default function (in: Input): Output {
                 }
 
                 if (kind == ExpressionKind.Iteration) {
-                    const initial = table.extra[table.lhs[id]]
-                    const body = table.extra[integers.widen(table.lhs[id]) + 5]
-                    const cond = table.extra[integers.widen(table.lhs[id]) + 4]
+                    const base: u64 = table.lhs[id]
+                    const initial = table.extra[base]
+                    const body = table.extra[base + 5]
+                    const cond = table.extra[base + 4]
                     const loop_targets = [
                         body,
                         cond
@@ -144,16 +141,13 @@ export default function (in: Input): Output {
                         while: scan => scan.pos < scan.targets.length,
                         next: scan => {
                             const call_node = scan.targets[scan.pos]
-                            const tid = integers.widen(call_node)
+                            const tid: u64 = call_node
 
                             if (
                                 scan.table.kinds[tid] == ExpressionKind.Call
                             ) {
-                                const callee =
-                                    integers.widen(
-                                        scan.table
-                                            .extra[scan.table.lhs[tid]]
-                                    )
+                                const callee: u64 = scan.table
+                                    .extra[scan.table.lhs[tid]]
                                 const cost = scan.costs[callee]
 
                                 if (cost != 0) {

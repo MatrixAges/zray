@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import { borrowU32Range } from "memory"
 
@@ -7,8 +6,9 @@ import type { Input as Output, Request as Input } from "./workflow"
 export default function (in: Input): Output {
     const { expressions, id } = in
 
-    const first = integers.widen((expressions.lhs[id] + 2))
-    const count = integers.widen(expressions.rhs[id])
+    const base: u64 = expressions.lhs[id]
+    const first: u64 = expressions.lhs[id] + 2
+    const count: u64 = expressions.rhs[id]
 
     return {
         ...in.pick("frame", "writer", "layout"),
@@ -20,19 +20,11 @@ export default function (in: Input): Output {
                 "rhs"
             ),
             types: in.types,
-            subject:
-                decodeOptional(
-                    expressions
-                        .extra[expressions.lhs[id]]
-                ),
+            subject: decodeOptional(expressions.extra[base]),
             conditions: borrowU32Range(expressions.extra, first, count)
         },
         binary_expressions: expressions.pick("kinds", "types"),
-        fallback:
-            expressions
-            .extra[integers.widen(
-                expressions.lhs[id]
-            ) + 1],
+        fallback: expressions.extra[base + 1],
         results: borrowU32Range(expressions.extra, first + count, count)
     }
 }

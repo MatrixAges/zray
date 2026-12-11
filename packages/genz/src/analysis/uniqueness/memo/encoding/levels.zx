@@ -10,10 +10,10 @@ export type Output = u8
 export default function (in: Input): Output {
     const [row, index] = in
 
-    const lower = integers.widenByte(row[index] % level_modulus)
+    const lower: u64 = row[index] % level_modulus
 
-    const upper = match {
-        index + 1 < row.length => integers.widenByte(row[index + 1] % level_modulus),
+    const upper: u64 = match {
+        index + 1 < row.length => row[index + 1] % level_modulus,
         _ => 0
     }
 

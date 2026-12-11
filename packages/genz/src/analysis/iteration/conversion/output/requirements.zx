@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Mode } from "@/analysis/construction/model"
 import policy from "@/analysis/construction/policy"
 
@@ -26,7 +24,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.plan.kinds.length,
         next: state => {
-            const type_id = integers.widen(in.plan.types[state.index])
+            const type_id: u64 = in.plan.types[state.index]
             const kind = in.plan.kinds[state.index]
             const mode = match {
                 kind == Operation.Object || kind == Operation.Tuple => policy({

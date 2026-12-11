@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import { queued, retained_queued, unlisted } from "./const"
@@ -34,8 +33,8 @@ export default function (in: Input): Output {
                         if (
                             expressions.kinds[call.row] == ExpressionKind.Call
                         ) {
-                            const first = integers.widen(expressions.lhs[call.row])
-                            const target = integers.widen(expressions.extra[first])
+                            const first: u64 = expressions.lhs[call.row]
+                            const target: u64 = expressions.extra[first]
 
                             call.found = match statuses[target] {
                                 unlisted => false,

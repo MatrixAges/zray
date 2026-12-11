@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import span from "@/analysis/node_headers/block/span"
 
 export type Input = [u32, u32]
@@ -9,8 +7,11 @@ export type Output = u64
 export default function (in: Input): Output {
     const [first, end] = in
 
+    const first_u64: u64 = first
+    const end_u64: u64 = end
+
     return span([
         first,
-        integers.widen(end) - integers.widen(first)
+        end_u64 - first_u64
     ])
 }

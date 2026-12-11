@@ -14,9 +14,9 @@ export default function (in: Input): Output {
     }, {
         while: state => state.ready && state.row < tags.length,
         next: state => {
-            const byte = integers.widenByte(tags[state.row])
+            const byte: u64 = tags[state.row]
             const group = integers.andBits(byte, mask)
-            const index = integers.widen(offsets[state.row])
+            const index: u64 = offsets[state.row]
 
             state.ready = copy({
                 groups,

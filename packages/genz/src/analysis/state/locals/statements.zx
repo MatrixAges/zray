@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { StatementKind } from "core/control_table/model"
 
 import { Property } from "../queries/model"
@@ -24,18 +23,23 @@ export default function (in: Input): Output {
         while: current => current.position < end,
         next: current => {
             const position = current.position
-            const payload = integers.widen(control.statement_payloads[position])
+            const payload: u64 = control.statement_payloads[position]
+            const statement_kind = control.statement_kinds[position]
 
-            current.index = match control.statement_kinds[position] {
-                StatementKind.Constant => add({
+            if (statement_kind == StatementKind.Constant) {
+                current.index = add({
                     facts,
                     index: current.index,
                     symbol: control.constant_symbols[payload]
-                }),
-                StatementKind.Destructure => loop({
+                })
+            } else if (statement_kind == StatementKind.Destructure) {
+                const start_position: u64 = control.destructure_first[payload]
+                const remaining: u64 = control.destructure_count[payload]
+
+                current.index = loop({
                     index: current.index,
-                    position: integers.widen(control.destructure_first[payload]),
-                    remaining: integers.widen(control.destructure_count[payload]),
+                    position: start_position,
+                    remaining,
                     represented: read({
                         value: facts
                             .queries[in
@@ -59,8 +63,7 @@ export default function (in: Input): Output {
                         item.remaining -= 1
                     },
                     return: item => item.index
-                }),
-                _ => current.index
+                })
             }
             current.position += 1
         },

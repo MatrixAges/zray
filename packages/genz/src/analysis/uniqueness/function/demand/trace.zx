@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind, BinaryOperator } from "core/expression_table/kinds"
@@ -24,7 +23,7 @@ export default function trace(in: Input): Output {
     const working = prepared.working
     const request = in.request
     const expressions = working.context.body.expressions
-    const node = integers.widen(request.node)
+    const node: u64 = request.node
     const kind = expressions.kinds[node]
     const lhs = expressions.lhs[node]
     const rhs = expressions.rhs[node]
@@ -164,8 +163,9 @@ export default function trace(in: Input): Output {
     const selection = kind == ExpressionKind.Match || kind == ExpressionKind.UnionMatch
 
     if (paired || selection) {
-        const first = integers.widen(lhs)
-        const count = paired ? 2 : integers.widen(rhs)
+        const first: u64 = lhs
+        const rhs_u64: u64 = rhs
+        const count: u64 = paired ? 2 : rhs_u64
 
         const results = match kind {
             ExpressionKind.Match => first + 2 + count,

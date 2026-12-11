@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { type_id_u64 } from "core/const"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import {
@@ -24,16 +23,16 @@ export default function (in: Input): Output {
 
     const consumer = in.consumer
     const expressions = in.expressions
-    const subject = integers.widen(in.subject)
+    const subject: u64 = in.subject
 
     if (consumer == null || expressions.kinds[subject] != ExpressionKind.Iteration) {
         return rejected
     }
 
     const iteration = subject
-    const iteration_first = integers.widen(expressions.lhs[subject])
+    const iteration_first: u64 = expressions.lhs[subject]
     const output = expressions.types[consumer.result]
-    const output_position = integers.widen(output)
+    const output_position: u64 = output
 
     if (
         expressions.rhs[subject] != 0 ||
@@ -43,7 +42,7 @@ export default function (in: Input): Output {
     }
 
     const scalar = in.types.first[output_position]
-    const scalar_position = integers.widen(scalar)
+    const scalar_position: u64 = scalar
     const scalar_info = scalarInfo(in.types.first[scalar_position])
     const scalar_kind = kind(in.types.kinds[scalar_position])
 
@@ -57,7 +56,7 @@ export default function (in: Input): Output {
         symbol: consumer.symbol
     })
 
-    const condition = integers.widen(expressions.extra[iteration_first + 4])
+    const condition: u64 = expressions.extra[iteration_first + 4]
 
     if (result_index == null) {
         return rejected
@@ -71,7 +70,7 @@ export default function (in: Input): Output {
     }
 
     const symbol = expressions.extra[iteration_first + 1]
-    const comparison = integers.widen(expressions.lhs[condition])
+    const comparison: u64 = expressions.lhs[condition]
 
     const index_index = field({
         expressions,
@@ -119,9 +118,9 @@ export default function (in: Input): Output {
         return rejected
     }
 
-    const body_row = integers.widen(body)
+    const body_row: u64 = body
     const next = expressions.extra[expressions.lhs[body_row]]
-    const bindings = integers.widen(expressions.rhs[body_row])
+    const bindings: u64 = expressions.rhs[body_row]
 
     if (
         expressions.kinds[next] != ExpressionKind.Object ||
@@ -170,8 +169,8 @@ export default function (in: Input): Output {
         return rejected
     }
 
-    const index_type = integers.widen(expressions.types[start])
-    const empty_id = integers.widen(empty)
+    const index_type: u64 = expressions.types[start]
+    const empty_id: u64 = empty
 
     if (
         kind(in.types.kinds[index_type]) != Kind.Scalar ||
@@ -199,6 +198,7 @@ export default function (in: Input): Output {
     }
 
     const parameter = appended.parameter
+    const body_first: u64 = expressions.lhs[body_row]
 
     return {
         valid: true,
@@ -208,7 +208,7 @@ export default function (in: Input): Output {
         floating: scalar_info.floating,
         signed: scalar_info.signed,
         context: {
-            first: integers.widen(expressions.lhs[body_row]) + 1,
+            first: body_first + 1,
             size: bindings,
             count: bindings,
             element: null,

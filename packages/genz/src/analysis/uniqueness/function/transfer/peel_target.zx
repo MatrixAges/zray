@@ -60,7 +60,7 @@ function peelOne(body: Body, start_node: u32, start_slot: u32): Peeled {
     }, {
         while: state => state.active && state.steps < 8,
         next: state => {
-            const idx = integers.widen(state.node)
+            const idx: u64 = state.node
             const kind = expressions.kinds[idx]
 
             if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
@@ -81,7 +81,7 @@ function peelOne(body: Body, start_node: u32, start_slot: u32): Peeled {
                     slot: state.slot,
                     observe: false
                 })) {
-                    const offset = integers.widen(expressions.lhs[idx])
+                    const offset: u64 = expressions.lhs[idx]
 
                     state.node = expressions.extra[offset]
                     state.steps += 1
@@ -119,7 +119,7 @@ function peelOne(body: Body, start_node: u32, start_slot: u32): Peeled {
         }
     })
 
-    const final_idx = integers.widen(final.node)
+    const final_idx: u64 = final.node
     const is_ref = expressions.kinds[final_idx] == ExpressionKind.Reference
 
     return {

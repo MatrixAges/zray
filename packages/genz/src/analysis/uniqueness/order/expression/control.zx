@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import { ExpressionKind, TransformKind } from "core/expression_table/kinds"
@@ -52,7 +51,7 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Transform) {
-        const extra_pos = integers.widen(table.lhs[payload])
+        const extra_pos: u64 = table.lhs[payload]
         const initial = decodeOptional(table.extra[extra_pos + 3])
         const transform_kind = decodeTransformKind(table.extra[extra_pos])
         const source_expr = table.extra[extra_pos + 1]
@@ -109,7 +108,7 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Match) {
-        const extra_pos = integers.widen(table.lhs[payload])
+        const extra_pos: u64 = table.lhs[payload]
         const subject = decodeOptional(table.extra[extra_pos])
 
         const conditions: Frame? = match {

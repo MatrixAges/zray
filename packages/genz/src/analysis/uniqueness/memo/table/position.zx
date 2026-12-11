@@ -45,7 +45,8 @@ export default function (in: Input): Output {
                 state.done = true
             } else {
                 const row = entry - 1
-                const offset = integers.widen(row) * sha256_digest_width
+                const row_u64: u64 = row
+                const offset = row_u64 * sha256_digest_width
                 const candidate =
                     memory.borrowU8Range(keys, offset, sha256_digest_width)
 

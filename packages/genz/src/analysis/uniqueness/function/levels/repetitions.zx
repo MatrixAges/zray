@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import { ExpressionKind, TransformKind } from "core/expression_table/kinds"
@@ -18,27 +17,16 @@ export default function (in: Input): Output {
         next: state => {
             const expressions = in.context.body.expressions
             const owner = in.repeated[state.index]
-            const node = integers.widen(owner)
+            const node: u64 = owner
             if (expressions.kinds[node] == ExpressionKind.Iteration) {
+                const lhs: u64 = expressions.lhs[node]
+
                 state.values = state.values.push({
                     owner,
-                    initial:
-                        expressions.extra[expressions.lhs[node]],
-                    body:
-                        expressions
-                        .extra[integers.widen(
-                            expressions.lhs[node]
-                        ) + 5],
-                    parameter:
-                        expressions
-                        .extra[integers.widen(
-                            expressions.lhs[node]
-                        ) + 2],
-                    condition:
-                        expressions
-                        .extra[integers.widen(
-                            expressions.lhs[node]
-                        ) + 1]
+                    initial: expressions.extra[lhs],
+                    body: expressions.extra[lhs + 5],
+                    parameter: expressions.extra[lhs + 2],
+                    condition: expressions.extra[lhs + 1]
                 })[0]
             } else if (
                 expressions.kinds[node] == ExpressionKind.Transform &&
@@ -46,27 +34,15 @@ export default function (in: Input): Output {
                         expressions.extra[expressions.lhs[node]]
                     ) == TransformKind.Reduce
             ) {
-                const initial =
-                    decodeOptional(
-                        expressions
-                            .extra[integers.widen(
-                                expressions.lhs[node]
-                            ) + 3]
-                    )
+                const lhs: u64 = expressions.lhs[node]
+                const initial = decodeOptional(expressions.extra[lhs + 3])
 
                 if (initial != null) {
                     state.values = state.values.push({
                         owner,
                         initial,
-                        body:
-                            expressions
-                            .extra[integers.widen(
-                                expressions.lhs[node]
-                            ) + 2],
-                        parameter: expressions
-                            .extra[(
-                                expressions.lhs[node] + 4
-                            )],
+                        body: expressions.extra[lhs + 2],
+                        parameter: expressions.extra[lhs + 4],
                         condition: null
                     })[0]
                 }

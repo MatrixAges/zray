@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Role } from "../order/model"
 import iterationSiteConsumes from "./iteration_site_consumes"
 
@@ -45,8 +43,8 @@ export default function (in: Input): Output {
     }
 
     const iter_root = in.symbols + in.iter
-    const iter_first = integers.widen(in.plan.first[iter_root])
-    const iter_end = integers.widen(in.plan.first[iter_root + 1])
+    const iter_first: u64 = in.plan.first[iter_root]
+    const iter_end: u64 = in.plan.first[iter_root + 1]
 
     const iter_safe = loop({
         index: iter_first,
@@ -54,8 +52,8 @@ export default function (in: Input): Output {
     }, {
         while: state => state.safe && state.index < iter_end,
         next: state => {
-            const lo = integers.widen(scope.sites.lo[state.index])
-            const hi = integers.widen(scope.sites.hi[state.index])
+            const lo: u64 = scope.sites.lo[state.index]
+            const hi: u64 = scope.sites.hi[state.index]
 
             if (scope.slot >= lo && scope.slot < hi) {
                 state.safe = false
@@ -70,8 +68,8 @@ export default function (in: Input): Output {
         return false
     }
 
-    const cond_first = integers.widen(in.plan.first[in.cond_sym])
-    const cond_end = integers.widen(in.plan.first[in.cond_sym + 1])
+    const cond_first: u64 = in.plan.first[in.cond_sym]
+    const cond_end: u64 = in.plan.first[in.cond_sym + 1]
 
     const cond_safe = loop({
         index: cond_first,
@@ -79,8 +77,8 @@ export default function (in: Input): Output {
     }, {
         while: state => state.safe && state.index < cond_end,
         next: state => {
-            const lo = integers.widen(scope.sites.lo[state.index])
-            const hi = integers.widen(scope.sites.hi[state.index])
+            const lo: u64 = scope.sites.lo[state.index]
+            const hi: u64 = scope.sites.hi[state.index]
             const in_range = scope.slot >= lo && scope.slot < hi
 
             if (
@@ -113,8 +111,8 @@ export default function (in: Input): Output {
         return false
     }
 
-    const param_first = integers.widen(in.plan.first[in.param_sym])
-    const param_end = integers.widen(in.plan.first[in.param_sym + 1])
+    const param_first: u64 = in.plan.first[in.param_sym]
+    const param_end: u64 = in.plan.first[in.param_sym + 1]
 
     return loop({
         index: param_first,
@@ -122,8 +120,8 @@ export default function (in: Input): Output {
     }, {
         while: state => state.safe && state.index < param_end,
         next: state => {
-            const lo = integers.widen(scope.sites.lo[state.index])
-            const hi = integers.widen(scope.sites.hi[state.index])
+            const lo: u64 = scope.sites.lo[state.index]
+            const hi: u64 = scope.sites.hi[state.index]
             const in_range = scope.slot >= lo && scope.slot < hi
 
             if (in_range) {

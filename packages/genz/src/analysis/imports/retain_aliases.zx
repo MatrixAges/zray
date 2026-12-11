@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import retain from "../../ast/rows/retain_text"
 
 import type { AstWriter } from "ast_rows"
@@ -29,7 +27,7 @@ export default function (in: Input): Output {
 
     const aliases = in.offsets.map(
         offset => {
-            const index = integers.widen(offset)
+            const index: u64 = offset
 
             return match {
                 index < prelude_count => in.prelude_names[index],

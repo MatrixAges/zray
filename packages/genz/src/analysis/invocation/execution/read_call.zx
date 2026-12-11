@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { borrowU32Range } from "memory"
 
 import type { CallColumns, Operation as Output } from "./model"
@@ -11,18 +10,13 @@ export type Input = {
 export default function (in: Input): Output {
     const { expressions } = in
 
-    const first = integers.widen((expressions.lhs[in.id] + 2))
-    const count = integers.widen(expressions.rhs[in.id])
+    const base: u64 = expressions.lhs[in.id]
+    const first: u64 = expressions.lhs[in.id] + 2
+    const count: u64 = expressions.rhs[in.id]
 
     return {
-        function:
-            expressions
-            .extra[expressions.lhs[in.id]],
-        operand:
-            expressions
-            .extra[integers.widen(
-                expressions.lhs[in.id]
-            ) + 1],
+        function: expressions.extra[base],
+        operand: expressions.extra[base + 1],
         mapping: borrowU32Range(expressions.extra, first, count)
     }
 }

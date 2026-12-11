@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import member from "core/integer/index/get"
 
@@ -43,14 +42,10 @@ export default function (in: Input): Output {
     }
 
     if (category == ExpressionKind.Call) {
-        const argument =
-            integers.widen(
-                expressions.extra[integers.widen(
-                    expressions.lhs[row]
-                ) + 1]
-            )
+        const lhs_base: u64 = expressions.lhs[row]
+        const argument: u64 = expressions.extra[lhs_base + 1]
 
-        const type_id = integers.widen(expressions.types[argument])
+        const type_id: u64 = expressions.types[argument]
 
         const represented = query({
             value: source.layouts[type_id],

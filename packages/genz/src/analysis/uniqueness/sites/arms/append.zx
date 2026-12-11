@@ -21,12 +21,14 @@ export default function (in: Input): Output {
     }
 
     const dst_first = integers.narrow(in.dst_pool.length)
+    const base: u64 = in.first
+    const count: u64 = in.count
 
     return loop({
         src: in.src_pool,
         pool: in.dst_pool,
-        base: integers.widen(in.first),
-        count: integers.widen(in.count),
+        base,
+        count,
         index: 0
     }, {
         while: state => state.index < state.count,

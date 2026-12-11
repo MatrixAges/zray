@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { DeclarationsKind } from "../../printer/model/declarations"
 import { ExpressionsKind, ExpressionsBuiltinName } from "../../printer/model/expressions"
 
@@ -20,15 +18,15 @@ export default function (in: Input): Output {
         return null
     }
 
-    const offset = integers.widen(declarations.offsets[row])
-    const value = integers.widen(declarations.constant_value[offset])
+    const offset: u64 = declarations.offsets[row]
+    const value: u64 = declarations.constant_value[offset]
     const expressions = in.source.expressions
 
     if (expressions.tags[value] != ExpressionsKind.Builtin) {
         return null
     }
 
-    const builtin = integers.widen(expressions.offsets[value])
+    const builtin: u64 = expressions.offsets[value]
     const arguments = expressions.builtin_arguments[builtin]
 
     if (
@@ -38,7 +36,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const argument = integers.widen(arguments[0])
+    const argument: u64 = arguments[0]
 
     if (expressions.tags[argument] != ExpressionsKind.String) {
         return null

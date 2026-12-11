@@ -1,16 +1,25 @@
-import integers from "std:integer"
 import { max_u32 } from "core/const"
 import { requireAllocation } from "memory"
 import columns from "memory/columns"
 
-export type Input = [u64, u64, u64, u64]
+export type Input = [
+    u64,
+    u64,
+    u64,
+    u64
+]
 
 export type Output = void
 
 export default function (in: Input): Output {
-    const [end, count, starts, counts] = in
+    const [
+        end,
+        count,
+        starts,
+        counts
+    ] = in
 
-    const limit = integers.widen(max_u32)
+    const limit: u64 = max_u32
 
     columns.requireColumnBounds(starts == counts)
     requireAllocation(end <= limit && count <= limit - end)

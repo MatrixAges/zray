@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 
@@ -23,7 +22,7 @@ export default function (in: Input): Output {
         next: state => {
             const row = state.row
             const kind = expressions.kinds[row]
-            const first = integers.widen(expressions.lhs[row])
+            const first: u64 = expressions.lhs[row]
 
             if (kind == ExpressionKind.ListOperation) {
                 const operation = decodeCollectionKind(expressions.extra[first])
@@ -42,7 +41,7 @@ export default function (in: Input): Output {
             } else if (kind == ExpressionKind.Map) {
                 state.found = expressions.rhs[row] != 0
             } else if (kind == ExpressionKind.Call) {
-                const callee = integers.widen(expressions.extra[first])
+                const callee: u64 = expressions.extra[first]
 
                 state.found = callee >= limit || grows[callee]
             } else {

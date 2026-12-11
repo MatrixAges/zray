@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import represented from "./layout_represented"
 
 import type { Table } from "core/type_table/model"
@@ -21,7 +19,7 @@ export default function (in: Input): Output {
     }, {
         while: current => !current.found && current.stack.length != 0,
         next: current => {
-            const index = integers.widen(current.stack[current.stack.length - 1])
+            const index: u64 = current.stack[current.stack.length - 1]
             const kind = current.types.kinds[index]
 
             current.stack = current.stack.pop()[0]
@@ -32,16 +30,15 @@ export default function (in: Input): Output {
                     id: current.types.first[index]
                 })
             } else if (kind == 1 || kind == 4) {
+                const position: u64 = current.types.first[index]
+                const count: u64 = current.types.second[index]
+
                 current.stack = loop({
                     types: current.types,
                     stack: current.stack,
                     object: kind == 1,
-                    position: integers.widen(current.types.first[index]),
-                    end:
-                        integers.widen(current.types.first[index]) +
-                        integers.widen(
-                            current.types.second[index]
-                        )
+                    position,
+                    end: position + count
                 }, {
                     while: members => members.position < members.end,
                     next: members => {

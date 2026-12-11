@@ -16,10 +16,16 @@ export enum Output {
 
 export default function (in: Input): Output {
     const operation = integers.andBits(in.route, operation_mask)
+    const evaluate: u64 = evaluate_operation
+    const destructure: u64 = destructure_operation
 
-    return match operation {
-        integers.widenByte(evaluate_operation) => Output.Evaluate,
-        integers.widenByte(destructure_operation) => Output.Destructure,
-        _ => Output.Other
+    if (operation == evaluate) {
+        return Output.Evaluate
     }
+
+    if (operation == destructure) {
+        return Output.Destructure
+    }
+
+    return Output.Other
 }

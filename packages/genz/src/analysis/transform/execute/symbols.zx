@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { TransformKind } from "core/expression_table/kinds"
 
 import type { Input as Request, Symbols as Output } from "./model"
@@ -14,7 +13,7 @@ export type Input = Request.Pick(
 export default function (in: Input): Output {
     const reduced = in.kind == TransformKind.Reduce
     const context = !reduced && in.initial != null
-    const context_symbol = context ? integers.widen(in.parameters[1]) : 0
+    const context_symbol: u64 = context ? in.parameters[1] : 0
     const context_used = context && in.ast.used[context_symbol]
     const element_symbol = reduced ? in.parameters[1] : in.parameters[0]
 

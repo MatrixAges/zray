@@ -53,7 +53,7 @@ export default function (in: Input): Output {
             while: state => state.index < in.marks.length,
             next: state => {
                 const mark = in.marks[state.index]
-                const site = integers.widen(mark.site)
+                const site: u64 = mark.site
 
                 state.parent[site] = mark.boundary
                 state.edge[site] = integers.narrow(in.edge_count + state.index)

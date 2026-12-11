@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { shallow_edge_bit } from "../flow/body/const"
 import { Role } from "../order/model"
 import slotLiveShallow from "./slot_live_shallow"
@@ -29,10 +27,7 @@ export default function (in: Input): Output {
     const expressions = in.expressions
     const call_node = in.call_node
 
-    const callee =
-        integers.widen(
-            expressions.extra[expressions.lhs[call_node]]
-        )
+    const callee: u64 = expressions.extra[expressions.lhs[call_node]]
 
     if (callee >= in.held.length || callee >= in.written.length) {
         return true
@@ -75,8 +70,8 @@ export default function (in: Input): Output {
     }
 
     const matrix = in.out_held[callee]
-    const out_type = integers.widen(expressions.types[call_node])
-    const out_count = integers.widen(in.counts[out_type])
+    const out_type: u64 = expressions.types[call_node]
+    const out_count: u64 = in.counts[out_type]
 
     const hdr_ok = out_count >= 1 && matrix.length >= out_count + 1
     const base_ok = hdr_ok && matrix[0] == out_count + 1
@@ -87,8 +82,8 @@ export default function (in: Input): Output {
     }
 
     const root = in.symbols + call_node
-    const first = integers.widen(in.plan.first[root])
-    const end = integers.widen(in.plan.first[root + 1])
+    const first: u64 = in.plan.first[root]
+    const end: u64 = in.plan.first[root + 1]
 
     const scope = {
         expressions,
@@ -126,9 +121,10 @@ export default function (in: Input): Output {
                 ) {
                     state.k += 1
                 } else {
-                    const raw_hi = integers.widen(scope.hi[state.k])
+                    const raw_hi: u64 = scope.hi[state.k]
+                    const lo: u64 = scope.lo[state.k]
 
-                    state.o = integers.widen(scope.lo[state.k])
+                    state.o = lo
                     state.hi = raw_hi < scope.out_count ? raw_hi : scope.out_count
                     state.k_ready = true
                     state.o_ready = false
@@ -152,8 +148,11 @@ export default function (in: Input): Output {
                     if (!live_out) {
                         state.o += 1
                     } else {
-                        state.p = integers.widen(scope.matrix[state.o])
-                        state.p_end = integers.widen(scope.matrix[state.o + 1])
+                        const p: u64 = scope.matrix[state.o]
+                        const p_end: u64 = scope.matrix[state.o + 1]
+
+                        state.p = p
+                        state.p_end = p_end
 
                         if (
                             state.p > state.p_end ||

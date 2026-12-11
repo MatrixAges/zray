@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
@@ -49,10 +48,7 @@ export default function (in: Input): Output {
             if (condition) {
                 current.valid = false
             } else if (kind == ExpressionKind.Call) {
-                const target =
-                    integers.widen(
-                        current.extra[current.lhs[current.index]]
-                    )
+                const target: u64 = current.extra[current.lhs[current.index]]
 
                 const is_self_function = match {
                     current.self_function != null => target == current.self_function,

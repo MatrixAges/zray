@@ -34,7 +34,7 @@ export default function (in: Input): Output {
 
     const source = in.walk.source
     const edges = source.edges
-    const edge = integers.widen(in.walk.consumers.items[in.cursor])
+    const edge: u64 = in.walk.consumers.items[in.cursor]
     const role = edges.role[edge]
 
     const none: Output = {
@@ -67,18 +67,18 @@ export default function (in: Input): Output {
     }
 
     const zero: u32 = 0
+    const first: i64 = frame.lo
+    const last: i64 = frame.hi
 
     const base_window = {
-        first: integers.widenSigned(frame.lo),
-        last: integers.widenSigned(frame.hi),
+        first,
+        last,
         offset: zero
     }
 
     if (role == Role.flow || role == Role.member) {
-        const type_id =
-            integers.widen(source.expressions.types[parent])
-
-        const owner = integers.widen(source.layout.unwrapped[type_id])
+        const type_id: u64 = source.expressions.types[parent]
+        const owner: u64 = source.layout.unwrapped[type_id]
 
         const offset = match {
             role == Role.member => source.layout.offsets[owner][
@@ -87,7 +87,7 @@ export default function (in: Input): Output {
             _ => 0
         }
 
-        const next_idx = integers.widen(parent)
+        const next_idx: u64 = parent
         const next_first = in.walk.consumers.first[next_idx]
         const next_end = in.walk.consumers.first[next_idx + 1]
 
@@ -111,7 +111,7 @@ export default function (in: Input): Output {
     }
 
     if (role == Role.bind || role == Role.part) {
-        const symbol = integers.widen(edges.index[edge])
+        const symbol: u64 = edges.index[edge]
 
         const window = match {
             role == Role.part => projectedRange({
@@ -141,7 +141,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const parent_index = integers.widen(parent)
+    const parent_index: u64 = parent
 
     const target = match {
         parent == max_u32 => ExpressionKind.Unit,

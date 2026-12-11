@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 export type Input = {
     used: bool[],
     members: u32[],
@@ -20,7 +18,7 @@ export default function (in: Input): Output {
         while: state => state.index < in.nodes.length,
         next: state => {
             const value = in.nodes[state.index]
-            const node = integers.widen(value)
+            const node: u64 = value
 
             if (!state.used[node]) {
                 state.used[node] = true

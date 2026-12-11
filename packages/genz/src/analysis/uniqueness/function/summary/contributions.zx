@@ -63,17 +63,17 @@ export default function (in: Input): Output {
         next: state => {
             const expressions = outer_scope.expressions
 
-            const node = integers.widen(outer_scope.operations[state.index])
+            const node: u64 = outer_scope.operations[state.index]
+            const lhs: u64 = expressions.lhs[node]
 
-            const callee = expressions.extra[expressions.lhs[node]]
+            const callee = expressions.extra[lhs]
             const count =
                 memory.readColumnIndex(
                     outer_scope.input_lengths,
                     callee
                 )
             const levels: u8[] = []
-            const argument =
-                expressions.extra[integers.widen(expressions.lhs[node]) + 1]
+            const argument = expressions.extra[lhs + 1]
             const arg_root = argument + outer_scope.symbols
             const arg_first = outer_scope.slot_first[arg_root]
             const arg_end = outer_scope.slot_first[arg_root + 1]

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
@@ -17,8 +16,10 @@ export default function (in: Input): Output {
         return false
     }
 
+    const start_index: u64 = value
+
     const expression = loop({
-        index: integers.widen(value)
+        index: start_index
     }, {
         while: current =>
             in.expressions.kinds[current.index] == ExpressionKind.Scope,

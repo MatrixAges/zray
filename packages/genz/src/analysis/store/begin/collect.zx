@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import { StoreMode } from "core/function_table/complete"
 
@@ -27,7 +26,7 @@ export default function (in: Input): Output {
             if (node == null) {
                 current.running = false
             } else {
-                const row = integers.widen(node)
+                const row: u64 = node
                 const kind = in.values.kinds[row]
                 if (kind == ExpressionKind.StoreGet) {
                     current.slots = selectSlot({
@@ -35,16 +34,11 @@ export default function (in: Input): Output {
                         slot: in.values.lhs[row]
                     })
                 } else if (kind == ExpressionKind.Call) {
-                    const callee =
-                        integers.widen(
-                            in.values.extra[in.values.lhs[row]]
-                        )
+                    const callee: u64 = in.values.extra[in.values.lhs[row]]
 
                     if (in.function_modes[callee] == StoreMode.transaction) {
-                        const first =
-                            integers.widen((in.values.lhs[row] + 2))
-                        const count =
-                            integers.widen(in.values.rhs[row])
+                        const first: u64 = in.values.lhs[row] + 2
+                        const count: u64 = in.values.rhs[row]
 
                         current.slots = loop({
                             slots: current.slots,

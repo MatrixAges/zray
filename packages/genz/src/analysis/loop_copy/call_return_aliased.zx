@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import stepSlot from "./step_slot"
@@ -46,7 +45,7 @@ export default function (in: Input): Output {
                 s.slot = peeled.slot
                 s.depth += 1
             } else {
-                const id = integers.widen(s.expr_id)
+                const id: u64 = s.expr_id
 
                 if (id >= in.expressions.kinds.length) {
                     s.done = true
@@ -54,19 +53,19 @@ export default function (in: Input): Output {
                     const kind = in.expressions.kinds[id]
 
                     if (kind == ExpressionKind.Call) {
-                        const lhs = integers.widen(in.expressions.lhs[id])
-                        const callee = integers.widen(in.expressions.extra[lhs])
+                        const lhs: u64 = in.expressions.lhs[id]
+                        const callee: u64 = in.expressions.extra[lhs]
 
                         if (callee < in.fn_return_aliases.length) {
                             const row = in.fn_return_aliases[callee]
-                            const slot_i = integers.widen(s.slot)
+                            const slot_i: u64 = s.slot
 
                             s.aliased = slot_i < row.length && row[slot_i]
                         }
 
                         s.done = true
                     } else if (kind == ExpressionKind.Reference) {
-                        const sym = integers.widen(in.expressions.lhs[id])
+                        const sym: u64 = in.expressions.lhs[id]
 
                         if (
                             sym < in.bindings.has_rhs.length &&

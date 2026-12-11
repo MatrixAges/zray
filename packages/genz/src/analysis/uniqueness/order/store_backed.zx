@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { max_u32 } from "core/const"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -67,12 +66,12 @@ export default function (in: Input): Output {
                 next: pass => {
                     if (pass.edge < edges.child.length) {
                         const parent = edges.parent[pass.edge]
-                        const child = integers.widen(edges.child[pass.edge])
+                        const child: u64 = edges.child[pass.edge]
                         const carries = parent != max_u32 && pass.values[child]
                         const evaluates = edges.role[pass.edge] == Role.evaluation
 
                         if (carries && !evaluates) {
-                            const row = integers.widen(parent)
+                            const row: u64 = parent
 
                             if (reachable[row] && !pass.values[row]) {
                                 pass.values[row] = true

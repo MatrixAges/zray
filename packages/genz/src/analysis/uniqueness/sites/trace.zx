@@ -40,7 +40,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const start = integers.widen(in.node)
+    const start: u64 = in.node
     const first = in.walk.consumers.first[start]
     const end = in.walk.consumers.first[start + 1]
 
@@ -109,7 +109,7 @@ export default function (in: Input): Output {
         next: c => {
             if (c.queue_ready) {
                 c.queue_ready = false
-                const t_idx = integers.widen(c.queue_target)
+                const t_idx: u64 = c.queue_target
 
                 if (c.node_pops[t_idx] < max_node_pops) {
                     const entry_idx = integers.narrow(c.pending_frames.length)
@@ -182,15 +182,15 @@ export default function (in: Input): Output {
                 })
 
                 c.heap = popped.heap
-                const u_idx = integers.widen(popped.node)
+                const u_idx: u64 = popped.node
                 const head = c.node_heads[u_idx]
 
                 c.node_heads[u_idx] = max_u32
                 c.node_pops[u_idx] += 1
 
-                const ef = integers.widen(c.walk.consumers.first[u_idx])
-                const ee = integers.widen(c.walk.consumers.first[u_idx + 1])
-                const h_idx = integers.widen(head)
+                const ef: u64 = c.walk.consumers.first[u_idx]
+                const ee: u64 = c.walk.consumers.first[u_idx + 1]
+                const h_idx: u64 = head
 
                 if (c.pending_next[h_idx] == max_u32) {
                     c.active_frame = c.pending_frames[h_idx]

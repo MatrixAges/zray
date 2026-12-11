@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -27,7 +26,7 @@ export type Output = {
 /// Peels one transparent structural layer (`Field`, `TupleField`, `Object`, `Tuple`, `Scope`,
 /// `Some`, `OptionalValue`) and adjusts `in.slot` to the corresponding child expression slot.
 export default function (in: Input): Output {
-    const id = integers.widen(in.expr_id)
+    const id: u64 = in.expr_id
 
     if (id >= in.expressions.kinds.length) {
         return {
@@ -61,13 +60,13 @@ export default function (in: Input): Output {
         kind == ExpressionKind.Field || kind == ExpressionKind.TupleField
     ) {
         const target = in.expressions.lhs[id]
-        const tgt_i = integers.widen(target)
+        const tgt_i: u64 = target
 
         if (tgt_i < in.expressions.types.length) {
-            const tgt_type = integers.widen(in.expressions.types[tgt_i])
-            const owner = integers.widen(in.slot_layout.unwrapped[tgt_type])
+            const tgt_type: u64 = in.expressions.types[tgt_i]
+            const owner: u64 = in.slot_layout.unwrapped[tgt_type]
             const offsets = in.slot_layout.offsets[owner]
-            const member_idx = integers.widen(in.expressions.rhs[id])
+            const member_idx: u64 = in.expressions.rhs[id]
 
             if (member_idx < offsets.length) {
                 return {
@@ -86,8 +85,8 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
-        const type_id = integers.widen(in.expressions.types[id])
-        const owner = integers.widen(in.slot_layout.unwrapped[type_id])
+        const type_id: u64 = in.expressions.types[id]
+        const owner: u64 = in.slot_layout.unwrapped[type_id]
         const offsets = in.slot_layout.offsets[owner]
 
         if (offsets.length == 0 || in.slot >= in.slot_counts[type_id]) {
@@ -103,9 +102,9 @@ export default function (in: Input): Output {
             slot: in.slot
         })
 
-        const mi = integers.widen(member_index)
+        const mi: u64 = member_index
         const member_offset = offsets[mi]
-        const member_type = integers.widen(in.slot_layout.members[owner][mi])
+        const member_type: u64 = in.slot_layout.members[owner][mi]
 
         const out_of_bounds =
             in.slot < member_offset ||
@@ -119,7 +118,7 @@ export default function (in: Input): Output {
             }
         }
 
-        const lhs = integers.widen(in.expressions.lhs[id])
+        const lhs: u64 = in.expressions.lhs[id]
 
         if (kind == ExpressionKind.Object) {
             const target = objectMember({
@@ -156,17 +155,17 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Reference) {
-        const sym = integers.widen(in.expressions.lhs[id])
+        const sym: u64 = in.expressions.lhs[id]
 
         if (sym < in.bindings.is_part.length && in.bindings.is_part[sym]) {
             const dv = in.bindings.part_rhs[sym]
-            const dvi = integers.widen(dv)
+            const dvi: u64 = dv
 
             if (dvi < in.expressions.types.length) {
-                const dv_type = integers.widen(in.expressions.types[dvi])
-                const owner = integers.widen(in.slot_layout.unwrapped[dv_type])
+                const dv_type: u64 = in.expressions.types[dvi]
+                const owner: u64 = in.slot_layout.unwrapped[dv_type]
                 const offsets = in.slot_layout.offsets[owner]
-                const p_idx = integers.widen(in.bindings.part_index[sym])
+                const p_idx: u64 = in.bindings.part_index[sym]
 
                 if (p_idx < offsets.length) {
                     return {

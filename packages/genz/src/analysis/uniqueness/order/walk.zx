@@ -35,7 +35,7 @@ export default function (in: Input): Output {
 
             const { action, first, second, third, fourth, role } = event
             const { expressions, control } = source
-            const index = integers.widen(first)
+            const index: u64 = first
 
             const dispatch = match action {
                 Action.ValueArm => Action.BlockArm,
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
 
             switch (dispatch) {
                 case Action.Operand:
-                    const child = integers.widen(second)
+                    const child: u64 = second
 
                     if (detailed) {
                         current.edge_parent = current.edge_parent.push(first)[0]

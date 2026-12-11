@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import anchorValue from "./anchor"
 import emitFieldPath from "./emit_field_path"
 import emitIndex from "./emit_index"
@@ -81,8 +79,8 @@ export default function (in: Input): Output {
         _ => source.first_index
     }
 
-    const step_row = match {
-        step_index != null => integers.widen(step_index),
+    const step_row: u64 = match {
+        step_index != null => step_index,
         _ => source.proven_bounds.length
     }
 

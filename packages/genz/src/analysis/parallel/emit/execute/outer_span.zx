@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { word_radix } from "@/analysis/node_headers/block/const"
 
 export type Input = [u32, u64, u32]
@@ -9,11 +7,13 @@ export type Output = u64
 export default function (in: Input): Output {
     const [first, length, inner_count] = in
 
-    const span = integers.widen(first) * word_radix + length
+    const first_u64: u64 = first
+
+    const span = first_u64 * word_radix + length
 
     const start = span / word_radix
     const count = span % word_radix
-    const inner = integers.widen(inner_count)
+    const inner: u64 = inner_count
 
     return (start + inner) * word_radix + count - inner
 }

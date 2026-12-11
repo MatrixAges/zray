@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
@@ -28,10 +27,7 @@ export default function (in: Input): Output {
                 marked[current.position] &&
                     table.kinds[current.position] == ExpressionKind.Call
             ) {
-                const callee =
-                    integers.widen(
-                        table.extra[table.lhs[current.position]]
-                    )
+                const callee: u64 = table.extra[table.lhs[current.position]]
 
                 current.cost = match {
                     current.cost > limit => current.cost,

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { StatementKind } from "core/control_table/model"
 
 import type { Control } from "core/control_table/model"
@@ -26,24 +25,18 @@ export default function (in: Input): Output {
     }, {
         while: current => !current.found && current.blocks.length != 0,
         next: current => {
-            const block =
-                integers.widen(
-                    current.blocks[current.blocks.length - 1]
-                )
+            const block: u64 = current.blocks[current.blocks.length - 1]
 
             current.blocks = current.blocks.pop()[0]
+
+            const block_first: u64 = current.control.block_first[block]
+            const block_count: u64 = current.control.block_count[block]
 
             const scanned = loop({
                 control: current.control,
                 blocks: current.blocks,
-                position: integers.widen(
-                    current.control.block_first[block]
-                ),
-                end:
-                    integers.widen(current.control.block_first[block]) +
-                    integers.widen(
-                        current.control.block_count[block]
-                    ),
+                position: block_first,
+                end: block_first + block_count,
                 found: false
             }, {
                 while: statements =>
@@ -51,10 +44,8 @@ export default function (in: Input): Output {
                 next: statements => {
                     const kind =
                         statements.control.statement_kinds[statements.position]
-                    const payload =
-                        integers.widen(
-                            statements.control.statement_payloads[statements.position]
-                        )
+                    const payload: u64 =
+                        statements.control.statement_payloads[statements.position]
 
                     if (kind == StatementKind.Parallel) {
                         statements.found = true
@@ -67,20 +58,16 @@ export default function (in: Input): Output {
                                 ]
                             )[0]
                     } else if (kind == StatementKind.Switch) {
+                        const selection_first: u64 =
+                            statements.control.selection_first[payload]
+                        const selection_count: u64 =
+                            statements.control.selection_count[payload]
+
                         statements.blocks = loop({
                             control: statements.control,
                             blocks: statements.blocks,
-                            item:
-                                integers.widen(
-                                    statements.control.selection_first[payload]
-                                ),
-                            end:
-                                integers.widen(
-                                    statements.control.selection_first[payload]
-                                ) +
-                                integers.widen(
-                                    statements.control.selection_count[payload]
-                                )
+                            item: selection_first,
+                            end: selection_first + selection_count
                         }, {
                             while: cases => cases.item < cases.end,
                             next: cases => {

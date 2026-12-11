@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Control } from "core/control_table/model"
 
 export type Input = {
@@ -12,8 +10,8 @@ export type Input = {
 export type Output = u64
 
 export default function (in: Input): Output {
-    const first = integers.widen(in.control.selection_first[in.payload])
-    const count = integers.widen(in.control.selection_count[in.payload])
+    const first: u64 = in.control.selection_first[in.payload]
+    const count: u64 = in.control.selection_count[in.payload]
 
     return loop({
         control: in.control,

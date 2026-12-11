@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { StatementKind } from "core/control_table/model"
 
 import type { Control } from "core/control_table/model"
@@ -18,13 +17,13 @@ export default function writes(in: Input): Output {
         next: state => {
             const index = first + state.index
             const kind = control.statement_kinds[index]
-            const payload = integers.widen(control.statement_payloads[index])
+            const payload: u64 = control.statement_payloads[index]
 
             if (kind == StatementKind.StoreSet) {
                 state.found = true
             } else if (kind == StatementKind.Branch) {
-                const yes = integers.widen(control.branch_yes[payload])
-                const no = integers.widen(control.branch_no[payload])
+                const yes: u64 = control.branch_yes[payload]
+                const no: u64 = control.branch_no[payload]
 
                 state.found = writes([
                     control,
@@ -36,8 +35,8 @@ export default function writes(in: Input): Output {
                     control.block_count[no]
                 ])
             } else if (kind == StatementKind.Switch) {
-                const first = integers.widen(control.selection_first[payload])
-                const count = integers.widen(control.selection_count[payload])
+                const first: u64 = control.selection_first[payload]
+                const count: u64 = control.selection_count[payload]
 
                 state.found = loop({
                     index: 0,
@@ -45,9 +44,7 @@ export default function writes(in: Input): Output {
                 }, {
                     while: cases => !cases.found && cases.index < count,
                     next: cases => {
-                        const child = integers.widen(
-                            control.case_bodies[first + cases.index]
-                        )
+                        const child: u64 = control.case_bodies[first + cases.index]
 
                         cases.found = writes([
                             control,

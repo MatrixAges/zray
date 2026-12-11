@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { StatementKind } from "core/control_table/model"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -23,7 +22,7 @@ export default function (in: Input): Output {
     const { control, expressions, row } = in
 
     const sk = control.statement_kinds[row]
-    const pl = integers.widen(control.statement_payloads[row])
+    const pl: u64 = control.statement_payloads[row]
 
     const is_branch = sk == StatementKind.Branch
     const is_switch = sk == StatementKind.Switch

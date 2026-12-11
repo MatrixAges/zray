@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -43,7 +42,7 @@ export default function (in: Input): Output {
                             current.types.field_types[current.pos],
                         _ => current.types.children[current.pos]
                     }
-                    const child_idx = integers.widen(raw_child)
+                    const child_idx: u64 = raw_child
 
                     if (child_idx >= current.values.length) {
                         current.forward = true
@@ -71,7 +70,7 @@ export default function (in: Input): Output {
                     target == Kind.Object ||
                     target == Kind.Tuple ||
                     target == Kind.TaggedUnion
-                const first = integers.widen(current.types.first[index])
+                const first: u64 = current.types.first[index]
 
                 if (product) {
                     current.scanning = true
@@ -170,7 +169,7 @@ export default function (in: Input): Output {
                     target == Kind.Object ||
                     target == Kind.Tuple ||
                     target == Kind.TaggedUnion
-                const first = integers.widen(cur.types.first[index])
+                const first: u64 = cur.types.first[index]
 
                 if (product) {
                     cur.scanning = true

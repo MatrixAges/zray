@@ -6,9 +6,11 @@ import { guard_rows } from "./const"
 import type { Branch as Output, Input } from "./model"
 
 export default function (in: Input): Output {
+    const statement_base: u64 = in.statement_base
+
     return branch({
         condition: in.condition,
-        start: integers.narrow(integers.widen(in.statement_base) + guard_rows),
+        start: integers.narrow(statement_base + guard_rows),
         count: integers.narrow(in.prefix_count + 1)
     })
 }

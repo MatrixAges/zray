@@ -29,11 +29,13 @@ export default function (in: Input): Output {
         }
     }
 
+    const fork_id: u64 = in.fork_id
+
     const arm_scan = loop({
         candidate: in.candidate,
         arm_pool: in.arm_pool,
         regions: in.regions,
-        fork_id: integers.widen(in.fork_id),
+        fork_id,
         p: 0,
         hit: false,
         region: zero_u32
@@ -42,7 +44,7 @@ export default function (in: Input): Output {
         next: a => {
             const r = a
                 .arm_pool[a.candidate.arm_first + a.p]
-            const r_fork = integers.widen(a.regions.fork[r])
+            const r_fork: u64 = a.regions.fork[r]
 
             if (r_fork == a.fork_id) {
                 a.hit = true

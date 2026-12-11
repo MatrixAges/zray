@@ -17,15 +17,14 @@ export default function (in: Input): Output {
         return false
     }
 
-    const parent = integers.widen(site.parent)
+    const parent: u64 = site.parent
     const expressions = input.source.expressions
 
     if (expressions.kinds[parent] != ExpressionKind.Call) {
         return false
     }
 
-    const callee =
-        integers.widen(expressions.extra[expressions.lhs[parent]])
+    const callee: u64 = expressions.extra[expressions.lhs[parent]]
 
     const effects = input.source.effects
 
@@ -35,7 +34,7 @@ export default function (in: Input): Output {
 
     const first = site.lo + site.delta
     const end = site.hi + site.delta
-    const limit = integers.widenSigned(effects.limit[callee])
+    const limit: i64 = effects.limit[callee]
 
     if (first < 0 || end > limit) {
         return false

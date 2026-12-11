@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import children from "../../ir/children"
@@ -34,7 +33,7 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Task) {
-        const cap_first = integers.widen((exprs.lhs[id] + 1))
+        const cap_first: u64 = exprs.lhs[id] + 1
         const cap_end = cap_first + exprs.rhs[id]
 
         const task_ok = loop({
@@ -64,7 +63,7 @@ export default function (in: Input): Output {
         is_tuple ? ExpressionKind.TupleField : ExpressionKind.Field
 
     if (kind == match_kind) {
-        const target = integers.widen(exprs.lhs[id])
+        const target: u64 = exprs.lhs[id]
 
         const target_ref =
             target >= start && exprs.kinds[target] == ExpressionKind.Reference
@@ -107,7 +106,7 @@ export default function (in: Input): Output {
     }, {
         while: scan => scan.ok && scan.pos < scan.nested.length,
         next: scan => {
-            const child = integers.widen(scan.nested[scan.pos])
+            const child: u64 = scan.nested[scan.pos]
 
             if (child >= scan.start) {
                 const ck = scan.exprs.kinds[child]

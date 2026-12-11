@@ -30,9 +30,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const bit =
-        integers.widen(base) - integers.widen(sym_root) +
-        in.slot
+    const base_u64: u64 = base
+    const sym_root_u64: u64 = sym_root
+    const slot_u64: u64 = in.slot
+    const bit = base_u64 - sym_root_u64 + slot_u64
 
     const word = bit / bits_per_word
 

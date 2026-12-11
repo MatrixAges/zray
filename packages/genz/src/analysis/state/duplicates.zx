@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -103,7 +102,7 @@ export default function (in: Input): Output {
                     state.stack.push(state.pending[state.pending_rem])[0]
             } else if (state.reached_step < state.reached.length) {
                 const child = state.reached[state.reached_step]
-                const idx = integers.widen(child)
+                const idx: u64 = child
                 const k = types.kinds[idx]
                 const n = types.second[idx]
                 const keep = (
@@ -130,7 +129,7 @@ export default function (in: Input): Output {
                 state.reached_step = 0
             } else if (state.stack.length != 0) {
                 const id = state.stack[state.stack.length - 1]
-                const idx = integers.widen(id)
+                const idx: u64 = id
                 const node_kind = kind(types.kinds[idx])
 
                 state.stack = state.stack.pop()[0]
@@ -176,7 +175,7 @@ export default function (in: Input): Output {
                     is_root => in.program.output_type,
                     _ => outputs[state.index - 1]
                 }
-                const root = integers.widen(id_u32)
+                const root: u64 = id_u32
                 const generation = state.index + 1
                 const already = !is_root && state.seen[root] != 0
                 const target = kind(types.kinds[root])

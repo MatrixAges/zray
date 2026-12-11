@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { StatementKind } from "core/control_table/model"
 
 import type { Control } from "core/control_table/model"
@@ -26,22 +25,20 @@ export default function (in: Input): Output {
         next: state => {
             const stmt_kinds = state.source.control.statement_kinds
             const kind = stmt_kinds[state.index]
-            const payload =
-                integers.widen(state.source.control.statement_payloads[state.index])
+            const payload: u64 = state.source.control.statement_payloads[state.index]
 
             if (kind == StatementKind.StoreSet) {
                 const expr = state.source.control.setter_values[payload]
-                const idx = integers.widen(expr)
-                const typ = integers.widen(state.source.expressions.types[idx])
+                const idx: u64 = expr
+                const typ: u64 = state.source.expressions.types[idx]
 
                 if (state.source.seen[idx] && state.source.counts[typ] != 0) {
                     state.roots = state.roots.push(expr)[0]
                 }
             } else if (kind == StatementKind.Switch) {
                 const subj = state.source.control.selection_subjects[payload]
-                const subj_idx = integers.widen(subj)
-                const subj_type =
-                    integers.widen(state.source.expressions.types[subj_idx])
+                const subj_idx: u64 = subj
+                const subj_type: u64 = state.source.expressions.types[subj_idx]
 
                 if (
                     state.source.seen[subj_idx] &&
@@ -50,10 +47,8 @@ export default function (in: Input): Output {
                     state.roots = state.roots.push(subj)[0]
                 }
 
-                const first =
-                    integers.widen(state.source.control.selection_first[payload])
-                const count =
-                    integers.widen(state.source.control.selection_count[payload])
+                const first: u64 = state.source.control.selection_first[payload]
+                const count: u64 = state.source.control.selection_count[payload]
 
                 state.roots = loop({
                     roots: state.roots,
@@ -66,9 +61,8 @@ export default function (in: Input): Output {
                         const val = s.source.control.case_values[s.pos]
 
                         if (val != null) {
-                            const v_idx = integers.widen(val)
-                            const v_type =
-                                integers.widen(s.source.expressions.types[v_idx])
+                            const v_idx: u64 = val
+                            const v_type: u64 = s.source.expressions.types[v_idx]
 
                             if (
                                 s.source.seen[v_idx] &&
@@ -83,10 +77,8 @@ export default function (in: Input): Output {
                     return: s => s.roots
                 })
             } else if (kind == StatementKind.Parallel) {
-                const first =
-                    integers.widen(state.source.control.parallel_first[payload])
-                const count =
-                    integers.widen(state.source.control.parallel_count[payload])
+                const first: u64 = state.source.control.parallel_first[payload]
+                const count: u64 = state.source.control.parallel_count[payload]
 
                 state.roots = loop({
                     roots: state.roots,
@@ -97,9 +89,8 @@ export default function (in: Input): Output {
                     while: s => s.pos < s.end,
                     next: s => {
                         const val = s.source.control.parallel_values[s.pos]
-                        const v_idx = integers.widen(val)
-                        const v_type =
-                            integers.widen(s.source.expressions.types[v_idx])
+                        const v_idx: u64 = val
+                        const v_type: u64 = s.source.expressions.types[v_idx]
 
                         if (
                             s.source.seen[v_idx] &&

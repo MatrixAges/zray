@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import {
@@ -35,7 +34,7 @@ export default function (in: Input): Output {
     const source = resolve(in.pick("expressions", "context", "subject"))
 
     const expressions = in.expressions
-    const subject = integers.widen(source)
+    const subject: u64 = source
 
     const initial: Output = {
         operation: Operation.Invalid,
@@ -111,10 +110,12 @@ export default function (in: Input): Output {
         _ => Operation.Invalid
     }
 
+    const base: u64 = expressions.lhs[subject]
+
     return {
         ...initial,
         operation: operation,
-        left: expressions.extra[expressions.lhs[subject]],
-        right: expressions.extra[integers.widen(expressions.lhs[subject]) + 1]
+        left: expressions.extra[base],
+        right: expressions.extra[base + 1]
     }
 }

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind, BinaryOperator } from "core/expression_table/kinds"
 import {
     scalar_string,
@@ -19,10 +18,10 @@ import { Mode } from "./model"
 import type { Input, Policy as Output } from "./model"
 
 export default function (in: Input): Output {
-    const left = integers.widen(in.left_ir)
-    const right = integers.widen(in.right_ir)
+    const left: u64 = in.left_ir
+    const right: u64 = in.right_ir
     const type_id = in.expressions.types[left]
-    const index = integers.widen(type_id)
+    const index: u64 = type_id
     const target = kind(in.types.kinds[index])
     const first = in.types.first[index]
 

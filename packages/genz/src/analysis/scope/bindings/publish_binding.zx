@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Action } from "./model"
 
 import type { Input as Publication } from "../../binding/execute/model"
@@ -30,7 +28,7 @@ export default function (in: Input): Output {
     const { frame, writer, selection, variables, names } = source
     const { action, position, symbol, used } = binding
 
-    const row = integers.widen(symbol ?? 0)
+    const row: u64 = symbol ?? 0
     const fields = source.loop_fields
     const loop_field = fields != null && symbol != null && fields.symbols[row]
 

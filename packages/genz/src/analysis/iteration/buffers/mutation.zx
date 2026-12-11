@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { ExpressionKind, CollectionKind } from "core/expression_table/kinds"
 
@@ -33,11 +32,17 @@ export default function (in: Input): Output {
         return false
     }
 
-    const target = match {
-        update => in.expressions.rhs[in.index],
-        _ => in.expressions.extra[integers.widen(in.expressions.lhs[in.index]) + 1]
+    if (update) {
+        const list_type = in.expressions.types[in.expressions.rhs[in.index]]
+
+        return represented({
+            types: in.types,
+            id: in.types.first[list_type]
+        })
     }
 
+    const lhs_base: u64 = in.expressions.lhs[in.index]
+    const target = in.expressions.extra[lhs_base + 1]
     const list_type = in.expressions.types[target]
 
     return represented({

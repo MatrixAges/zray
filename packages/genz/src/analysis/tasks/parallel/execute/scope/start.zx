@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { borrowU32Range } from "memory"
 
 import { Request } from "@/analysis/scope/bindings/step_model"
@@ -22,9 +21,9 @@ export type Output = {
 export default function (in: Input): Output {
     const e = in.evaluation
     const sc = in.scope
-    const row = integers.widen(e.id)
-    const first = integers.widen(e.expressions.lhs[row])
-    const count = integers.widen(e.expressions.rhs[row])
+    const row: u64 = e.id
+    const first: u64 = e.expressions.lhs[row]
+    const count: u64 = e.expressions.rhs[row]
     const result = e.expressions.extra[first]
     const symbols = borrowU32Range(e.expressions.extra, first + 1, count)
     const values = borrowU32Range(e.expressions.extra, first + 1 + count, count)

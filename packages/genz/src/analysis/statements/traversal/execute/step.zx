@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import unpackSpan from "@/analysis/tasks/worker/execute/reference"
 import publishBasic from "@/ast/statements/publish_basic"
 
@@ -26,9 +24,10 @@ export default function (in: Input): Output {
         in
 
     if (action == Action.Condition) {
-        const scope_first = state.scope_firsts[scope]
-        const row = integers.widen(scope_first) + integers.widen(first)
-        const payload = integers.widen(context.control.statement_payloads[row])
+        const scope_first: u64 = state.scope_firsts[scope]
+        const first_u64: u64 = first
+        const row = scope_first + first_u64
+        const payload: u64 = context.control.statement_payloads[row]
 
         const cond = in.operand
 

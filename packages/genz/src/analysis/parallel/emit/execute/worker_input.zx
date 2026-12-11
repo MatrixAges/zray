@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Input as Worker } from "../../worker/execute/model"
 import type { Branch } from "./model"
 
@@ -11,7 +9,7 @@ export default function (in: Input): Output {
     const [branch, callee, context_name] = in
     const { source } = branch
 
-    const row = integers.widen(source.functions[branch.index])
+    const row: u64 = source.functions[branch.index]
 
     return {
         frame: source.frame,

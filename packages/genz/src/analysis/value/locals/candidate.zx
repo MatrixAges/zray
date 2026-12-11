@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { StatementKind } from "core/control_table/model"
 import get from "core/integer/index/get"
 import kind from "core/type_table/kind"
@@ -21,10 +20,10 @@ export default function (in: Input): Output {
         return skipped
     }
 
-    const payload = integers.widen(control.statement_payloads[position])
+    const payload: u64 = control.statement_payloads[position]
     const symbol = control.constant_symbols[payload]
     const type_id = in.source.symbol_types[symbol]
-    const index = integers.widen(type_id)
+    const index: u64 = type_id
 
     if (in.source.active && in.source.selected[index]) {
         return skipped

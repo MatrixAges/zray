@@ -19,12 +19,14 @@ export type Output = {
 export default function (in: Input): Output {
     const first_frame = in.bucket[0]
     const common_first = integers.narrow(in.arm_pool.length)
+    const first_arm_first: u64 = first_frame.arm_first
+    const first_arms: u64 = first_frame.arms
 
     const intersected = loop({
         bucket: in.bucket,
         arm_pool: in.arm_pool,
-        first_arm_first: integers.widen(first_frame.arm_first),
-        first_arms: integers.widen(first_frame.arms),
+        first_arm_first,
+        first_arms,
         idx: 0,
         kept: 0
     }, {
@@ -42,11 +44,13 @@ export default function (in: Input): Output {
                 while: chk => chk.ok && chk.b < chk.bucket.length,
                 next: chk => {
                     const bf = chk.bucket[chk.b]
+                    const base: u64 = bf.arm_first
+                    const count: u64 = bf.arms
 
                     chk.ok = loop({
                         pool: chk.arm_pool,
-                        base: integers.widen(bf.arm_first),
-                        count: integers.widen(bf.arms),
+                        base,
+                        count,
                         target: chk.target,
                         p: 0,
                         hit: false

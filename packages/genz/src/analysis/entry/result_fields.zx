@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -13,7 +12,7 @@ export type Input = {
 export type Output = u64
 
 export default function fields(in: Input): Output {
-    const row = integers.widen(in.type_id)
+    const row: u64 = in.type_id
     const category = kind(in.types.kinds[row])
 
     if (category == Kind.Optional) {
@@ -32,8 +31,8 @@ export default function fields(in: Input): Output {
         return 0
     }
 
-    const first = integers.widen(in.types.first[row])
-    const count = integers.widen(in.types.second[row])
+    const first: u64 = in.types.first[row]
+    const count: u64 = in.types.second[row]
     const types = in.types
 
     if (count > in.limit) {

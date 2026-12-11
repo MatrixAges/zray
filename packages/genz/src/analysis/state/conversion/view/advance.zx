@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import integer from "@/printer/text/integer"
 
@@ -13,7 +12,7 @@ export default function (in: Input): Output {
     const top = state.depth - 1
     const node = state.nodes[top]
     const next = state.next[top]
-    const row = integers.widen(node)
+    const row: u64 = node
     const size = state.plan.count[row]
 
     if (next == size) {
@@ -30,8 +29,8 @@ export default function (in: Input): Output {
     }
 
     const types = in.source.source.types
-    const owner = integers.widen(state.plan.types[row])
-    const first = integers.widen(types.first[owner])
+    const owner: u64 = state.plan.types[row]
+    const first: u64 = types.first[owner]
     const position = first + next
     const category = state.plan.kinds[row]
 

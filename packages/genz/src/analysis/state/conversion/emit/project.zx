@@ -20,7 +20,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const row = integers.widen(parent)
+    const row: u64 = parent
     const category = in.source.plan.kinds[row]
 
     if (category == Operation.Rows && in.source.plan.count[row] == 2) {
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
     }
 
     const parent_mode = in.source.plan.modes[row]
-    const parent_type = integers.widen(in.source.plan.types[row])
+    const parent_type: u64 = in.source.plan.types[row]
     const parent_outbound = !isInput(parent_mode) && !isView(parent_mode)
 
     if (parent_outbound && in.source.unboxed[parent_type]) {

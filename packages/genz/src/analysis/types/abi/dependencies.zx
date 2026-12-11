@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { max_u32 } from "core/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -29,7 +28,7 @@ export default function (in: Input): Output {
         next: current => {
             const top_idx = current.stack.length - 1
             const top = current.stack[top_idx]
-            const index = integers.widen(top.id)
+            const index: u64 = top.id
             const cached = current.source.cached[index]
 
             const already_ordered = cached != max_u32 || loop({

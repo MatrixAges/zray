@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 
@@ -25,14 +24,12 @@ export default function (in: Input): Output {
         while: state => state.walking || state.index < expressions.kinds.length,
         next: state => {
             if (state.walking) {
-                const row = integers.widen(state.walk_id)
+                const row: u64 = state.walk_id
                 const node_kind = expressions.kinds[row]
 
                 if (node_kind == ExpressionKind.Field) {
                     const owner = expressions.lhs[row]
-                    const owner_type = integers.widen(
-                        expressions.types[owner]
-                    )
+                    const owner_type: u64 = expressions.types[owner]
 
                     state.grown[owner_type] = true
                     state.walk_id = owner
@@ -89,15 +86,12 @@ export default function (in: Input): Output {
                         map_set_op
 
                     if (!slice_view) {
-                        state.walk_id = match {
-                            expr_kind == ExpressionKind.ListOperation =>
-                                expressions
-                                .extra[
-                                    integers.widen(
-                                        expressions.lhs[state.index]
-                                    ) + 1
-                                ],
-                            _ => expressions.rhs[state.index]
+                        if (expr_kind == ExpressionKind.ListOperation) {
+                            const lhs_base: u64 = expressions.lhs[state.index]
+
+                            state.walk_id = expressions.extra[lhs_base + 1]
+                        } else {
+                            state.walk_id = expressions.rhs[state.index]
                         }
                         state.walking = true
                     }

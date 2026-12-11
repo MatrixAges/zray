@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { AstPayloadOwnership } from "ast_rows"
 
 import emptyExpressions from "@/ast/expressions/empty"
@@ -53,7 +52,8 @@ export default function (in: Input): Output {
         }
     ])
 
-    const span = integers.widen(stmt_base) * word_radix + 1
+    const stmt_base_u64: u64 = stmt_base
+    const span = stmt_base_u64 * word_radix + 1
 
     return finishStored([
         frame,

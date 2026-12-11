@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Operation } from "../../state/elements/model"
 
 import type { Execute as Output } from "../../state/elements/execute_model"
@@ -8,7 +6,7 @@ import type { ElementCapture as Input } from "./model"
 export default function (in: Input): Output {
     const { ast, list } = in
 
-    const symbol = integers.widen(in.symbol)
+    const symbol: u64 = in.symbol
     const used = ast.used[symbol]
 
     const name: u8[] = match {

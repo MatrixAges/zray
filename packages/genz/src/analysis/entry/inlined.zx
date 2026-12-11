@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -22,8 +21,8 @@ export type Output = bool
 
 export default function (in: Input): Output {
     const owner = in.self_function
-    const input = integers.widen(in.input_type)
-    const output = integers.widen(in.output_type)
+    const input: u64 = in.input_type
+    const output: u64 = in.output_type
 
     const has_kinds = in.expressions.kinds.length > maximum_body_expressions
 
@@ -99,7 +98,7 @@ export default function (in: Input): Output {
             )
 
             if (expression == ExpressionKind.Object) {
-                const fields = integers.widen(in.expressions.rhs[state.index])
+                const fields: u64 = in.expressions.rhs[state.index]
 
                 if (fields > maximum_body_expressions - state.cost) {
                     state.bounded = false

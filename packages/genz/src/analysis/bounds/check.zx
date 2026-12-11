@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeU64 from "core/expression_table/decode/u64"
 import {
@@ -28,8 +27,8 @@ export default function (in: Input): Output {
 
     const target_id = expressions.lhs[id]
     const idx_id = expressions.rhs[id]
-    const target = integers.widen(target_id)
-    const idx = integers.widen(idx_id)
+    const target: u64 = target_id
+    const idx: u64 = idx_id
 
     if (
         expressions.kinds[target] == ExpressionKind.List &&
@@ -79,51 +78,7 @@ export default function (in: Input): Output {
             hi: expressions.rhs[idx]
         }) == 0
 
-    const len_minus_one: PathKey = match {
-        expressions.kinds[idx] == ExpressionKind.Binary &&
-            decodeBinaryOperator(expressions.rhs[idx]) == BinaryOperator.Subtract =>
-            match {
-                expressions
-                    .kinds[expressions.extra[expressions.lhs[idx]]] ==
-                    ExpressionKind.Length &&
-                    expressions
-                    .kinds[expressions.extra[integers.widen(
-                        expressions.lhs[idx]
-                    ) + 1]] == ExpressionKind.Integer &&
-                    decodeU64({
-                        lo: expressions
-                            .lhs[expressions
-                                .extra[integers.widen(
-                                    expressions.lhs[idx]
-                                ) + 1]],
-                        hi: expressions
-                            .rhs[expressions
-                                .extra[integers.widen(
-                                    expressions.lhs[idx]
-                                ) + 1]]
-                    }) == 1 => resolveKey({
-                        expressions,
-                        aliases,
-                        id: expressions
-                            .lhs[expressions
-                                .extra[expressions.lhs[idx]]]
-                    }),
-                _ => {
-                    valid: false,
-                    symbol: 0,
-                    field_depth: 0,
-                    field0: 0,
-                    field1: 0
-                }
-            },
-        _ => {
-            valid: false,
-            symbol: 0,
-            field_depth: 0,
-            field0: 0,
-            field1: 0
-        }
-    }
+    const len_minus_one = resolveLenMinusOne(expressions, aliases, idx)
 
     return loop({
         facts,
@@ -167,5 +122,52 @@ export default function (in: Input): Output {
             }
         },
         return: s => s.proven
+    })
+}
+
+function resolveLenMinusOne(
+    expressions: Expressions,
+    aliases: Alias[],
+    idx: u64
+): PathKey {
+    const invalid: PathKey = {
+        valid: false,
+        symbol: 0,
+        field_depth: 0,
+        field0: 0,
+        field1: 0
+    }
+
+    if (
+        expressions.kinds[idx] != ExpressionKind.Binary ||
+            decodeBinaryOperator(expressions.rhs[idx]) != BinaryOperator.Subtract
+    ) {
+        return invalid
+    }
+
+    const base: u64 = expressions.lhs[idx]
+    const lhs_id: u64 = expressions.extra[base]
+    const rhs_id: u64 = expressions.extra[base + 1]
+
+    if (
+        expressions.kinds[lhs_id] != ExpressionKind.Length ||
+            expressions.kinds[rhs_id] != ExpressionKind.Integer
+    ) {
+        return invalid
+    }
+
+    if (
+        decodeU64({
+            lo: expressions.lhs[rhs_id],
+            hi: expressions.rhs[rhs_id]
+        }) != 1
+    ) {
+        return invalid
+    }
+
+    return resolveKey({
+        expressions,
+        aliases,
+        id: expressions.lhs[lhs_id]
     })
 }

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import memory from "memory"
 
 import type { Expressions } from "core/expression_table/model"
@@ -26,11 +25,10 @@ export type Output = Comparator
 export default function (in: Input): Output {
     const rows = in.expressions
 
-    const target =
-        rows.extra[integers.widen(rows.lhs[in.transform]) + 1]
+    const base: u64 = rows.lhs[in.transform]
 
-    const body =
-        rows.extra[integers.widen(rows.lhs[in.transform]) + 2]
+    const target = rows.extra[base + 1]
+    const body = rows.extra[base + 2]
 
     return {
         ...in.omit("transform", "expressions"),

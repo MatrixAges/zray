@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { shallow_edge_bit } from "./const"
 import slotWalk from "./slot_walk"
 
@@ -65,7 +63,7 @@ export default function (in: Input): Output {
 
             if (entry >= shallow_edge_bit) {
                 const slot_u32 = entry - shallow_edge_bit
-                const idx = integers.widen(slot_u32)
+                const idx: u64 = slot_u32
 
                 if (idx < in.in_count && !s.reached[idx]) {
                     s.reached[idx] = true

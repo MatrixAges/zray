@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { FixpointWork as Output, Visit } from "./model"
 
 export type Input = [Output, Visit]
@@ -11,7 +9,7 @@ export default function (in: Input): Output {
         return work
     }
 
-    const index = integers.widen(visit.index)
+    const index: u64 = visit.index
 
     const rows = {
         held: work.rows.held.with(index, visit.rows.held),
@@ -40,7 +38,7 @@ export default function (in: Input): Output {
         while: state => state.position < end,
         next: state => {
             const caller = work.queue.items[state.position]
-            const slot = integers.widen(caller)
+            const slot: u64 = caller
 
             if (state.queued[slot] == 0) {
                 state.queued = state.queued.with(slot, 1)

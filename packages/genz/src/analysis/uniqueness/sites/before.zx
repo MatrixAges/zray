@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { max_u32 } from "core/const"
 
 import { Role } from "../order/model"
@@ -16,8 +15,8 @@ export type Output = bool
 export default function (in: Input): Output {
     const sites = in.query.plan.sites
     const nodes = in.query.nodes
-    const observation = integers.widen(sites.top[in.observation])
-    const consumer = integers.widen(sites.top[in.consumer])
+    const observation: u64 = sites.top[in.observation]
+    const consumer: u64 = sites.top[in.consumer]
     const seen = nodes.time[observation]
     const other_parent = sites.parent[in.observation]
 
@@ -27,9 +26,9 @@ export default function (in: Input): Output {
         sites.role[in.observation] == Role.initial
 
     if (extended) {
-        const boundary = match {
+        const boundary: u64 = match {
             other_parent == max_u32 => observation,
-            _ => integers.widen(other_parent)
+            _ => other_parent
         }
 
         return nodes.finish[boundary] <= nodes.time[consumer] ||
@@ -46,7 +45,7 @@ export default function (in: Input): Output {
             return false
         }
 
-        const other_idx = integers.widen(other_parent)
+        const other_idx: u64 = other_parent
         const consumer_time = nodes.time[consumer]
 
         if (

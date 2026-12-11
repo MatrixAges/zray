@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -15,8 +14,8 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
-    const id = integers.widen(in.id)
-    const count = integers.widen(in.types.second[id])
+    const id: u64 = in.id
+    const count: u64 = in.types.second[id]
 
     if (kind(in.types.kinds[id]) == Kind.Tuple) {
         return {

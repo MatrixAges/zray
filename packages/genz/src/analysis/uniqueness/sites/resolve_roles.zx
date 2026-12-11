@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Role } from "../order/model"
 
 import type { Input as Source, Trace } from "./model"
@@ -27,18 +25,15 @@ export default function (in: Input): Output {
             current.role = site.role
 
             if (current.role == Role.argument) {
-                const parent = integers.widen(site.parent)
+                const parent: u64 = site.parent
 
-                const callee =
-                    integers.widen(
-                        source.expressions
-                            .extra[source.expressions.lhs[parent]]
-                    )
+                const callee: u64 = source.expressions
+                    .extra[source.expressions.lhs[parent]]
 
                 const kind = source.effects.kind[callee]
                 const first = site.lo + site.delta
                 const end = site.hi + site.delta
-                const limit = integers.widenSigned(source.effects.limit[callee])
+                const limit: i64 = source.effects.limit[callee]
                 const known = first >= 0 && end <= limit
                 const root = source.symbols.length + parent
                 const observes = kind == Role.observe ||

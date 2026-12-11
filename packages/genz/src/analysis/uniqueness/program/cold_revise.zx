@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import type { Layout } from "../summaries/model"
 import type { Revisions } from "./driver/effect"
@@ -142,9 +141,7 @@ export default function (in: Input): Output {
                             !inner.hit &&
                             inner.position < in.callees[state.body].length,
                         next: inner => {
-                            const callee = integers.widen(
-                                in.callees[state.body][inner.position]
-                            )
+                            const callee: u64 = in.callees[state.body][inner.position]
 
                             if (next_inputs[callee] == epoch) {
                                 inner.hit = true

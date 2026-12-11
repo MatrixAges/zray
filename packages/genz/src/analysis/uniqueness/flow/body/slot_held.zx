@@ -26,9 +26,9 @@ export type Output = {
 export default function (in: Input): Output {
     const in_count = in.current.held.length
     const has_results = in.body.results.length != 0
-    const r0 = has_results ? integers.widen(in.body.results[0]) : 0
+    const r0: u64 = has_results ? in.body.results[0] : 0
     const first = in.body.prepared.first
-    const out_count = has_results ? integers.widen(first[r0 + 1] - first[r0]) : 0
+    const out_count: u64 = has_results ? first[r0 + 1] - first[r0] : 0
     const prev_len = in.current.out_held.length
     const prev_ok = prev_len >= out_count + 1
 

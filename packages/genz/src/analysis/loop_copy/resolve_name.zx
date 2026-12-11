@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -19,16 +18,17 @@ export type Output = string
 /// Resolves a human-readable target name (e.g. `state.items`) from `in.expr_id`.
 export default function (in: Input): Output {
     const empty_parts: string[] = []
+    const start_cur: u64 = in.expr_id
 
     const walk = loop({
-        cur: integers.widen(in.expr_id),
+        cur: start_cur,
         parts: empty_parts
     }, {
         while: s => in.expressions.kinds[s.cur] == ExpressionKind.Field,
         next: s => {
-            const target = integers.widen(in.expressions.lhs[s.cur])
-            const f_idx = integers.widen(in.expressions.rhs[s.cur])
-            const bt = integers.widen(in.expressions.types[target])
+            const target: u64 = in.expressions.lhs[s.cur]
+            const f_idx: u64 = in.expressions.rhs[s.cur]
+            const bt: u64 = in.expressions.types[target]
             const valid_obj =
                 kind(in.types.kinds[bt]) == Kind.Object &&
                 f_idx < in.types.second[bt]

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import builtin from "@/ast/context/builtin"
 import conditional from "@/ast/context/conditional"
 import nullValue from "@/ast/context/null_value"
@@ -10,7 +8,7 @@ import type { Step as Input, Value as Output } from "./model"
 export default function (in: Input): Output {
     const state = in.state
     const plan = state.source.plan
-    const child = integers.widen(plan.children[plan.first[in.node]])
+    const child: u64 = plan.children[plan.first[in.node]]
     const absent = nullValue(state.context)
 
     const selected = conditional({

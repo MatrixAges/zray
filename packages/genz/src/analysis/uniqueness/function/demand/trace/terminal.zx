@@ -20,7 +20,7 @@ export default function (in: Input): Output {
     const request = in.request
     const working = in.working
     const expressions = working.context.body.expressions
-    const node = integers.widen(request.node)
+    const node: u64 = request.node
     const kind = expressions.kinds[node]
 
     if (kind == ExpressionKind.ListOperation) {
@@ -37,13 +37,13 @@ export default function (in: Input): Output {
         }))
 
         if (retained) {
+            const lhs: u64 = expressions.lhs[node]
+
             return {
                 working,
                 request: {
                     ...request,
-                    node:
-                        expressions
-                        .extra[integers.widen(expressions.lhs[node]) + 1],
+                    node: expressions.extra[lhs + 1],
                     slot: buffer_slot
                 }
             }
@@ -92,7 +92,7 @@ export default function (in: Input): Output {
         const function_index =
             expressions.extra[expressions.lhs[node]]
 
-        const callee = integers.widen(function_index)
+        const callee: u64 = function_index
         const exchange = in.source.exchange
 
         const marked = match {

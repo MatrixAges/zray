@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -33,7 +32,7 @@ export default function (in: Input): Output {
         next: state => {
             const index = state.index
             const target = kind(state.types.kinds[index])
-            const first = integers.widen(state.types.first[index])
+            const first: u64 = state.types.first[index]
 
             const leaf_pure = (
                 - target == Kind.Scalar

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
@@ -42,8 +41,8 @@ export default function (in: Input): Output {
             while: s => s.index < count,
             next: s => {
                 const pair = first + s.index * 2
-                const key_ir = integers.widen(eval.expressions.extra[pair])
-                const val_ir = integers.widen(eval.expressions.extra[pair + 1])
+                const key_ir: u64 = eval.expressions.extra[pair]
+                const val_ir: u64 = eval.expressions.extra[pair + 1]
 
                 s.items = s.items.push({
                     key_expr: lowered[s.index * 2],

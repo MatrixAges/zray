@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import { ExpressionKind, BinaryOperator } from "core/expression_table/kinds"
 
@@ -39,11 +38,8 @@ export default function (in: Input): Output {
             const kind = current.expressions.kinds[current.index]
 
             if (kind == ExpressionKind.Call) {
-                const target =
-                    integers.widen(
-                        current.expressions
-                            .extra[current.expressions.lhs[current.index]]
-                    )
+                const target: u64 = current.expressions
+                    .extra[current.expressions.lhs[current.index]]
 
                 current.valid = target == current.limit ||
                     (target < current.limit && current.allowed[target])
@@ -55,18 +51,9 @@ export default function (in: Input): Output {
                     operator == BinaryOperator.Equal ||
                         operator == BinaryOperator.NotEqual
                 ) {
-                    const left =
-                        integers.widen(
-                            current.expressions
-                                .extra[current.expressions.lhs[current.index]]
-                        )
-                    const right =
-                        integers.widen(
-                            current.expressions
-                                .extra[integers.widen(
-                                    current.expressions.lhs[current.index]
-                                ) + 1]
-                        )
+                    const base: u64 = current.expressions.lhs[current.index]
+                    const left: u64 = current.expressions.extra[base]
+                    const right: u64 = current.expressions.extra[base + 1]
 
                     if (
                         current.expressions.kinds[left] != ExpressionKind.None &&

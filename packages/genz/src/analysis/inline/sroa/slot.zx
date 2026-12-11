@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Expressions } from "core/expression_table/model"
 
 export type Input = {
@@ -14,7 +12,7 @@ export type Output = u64
 
 export default function (in: Input): Output {
     if (in.is_tuple) {
-        const idx = integers.widen(in.exprs.rhs[in.id])
+        const idx: u64 = in.exprs.rhs[in.id]
 
         return idx < in.arg_count ? idx : in.arg_count
     }

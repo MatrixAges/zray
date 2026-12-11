@@ -12,8 +12,9 @@ import type { Input, Output } from "./model"
 export default function (in: Input): Output {
     const expressions = in.body.expressions
     const request = in.request
-    const node = integers.widen(request.node)
-    const target = expressions.extra[integers.widen(expressions.lhs[node]) + 1]
+    const node: u64 = request.node
+    const lhs: u64 = expressions.lhs[node]
+    const target = expressions.extra[lhs + 1]
 
     if (request.slot != buffer_slot) {
         const retained = request.slot == splice_retained_slot && prefix({
@@ -31,10 +32,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const operation =
-        decodeCollectionKind(
-            expressions.extra[expressions.lhs[node]]
-        )
+    const operation = decodeCollectionKind(expressions.extra[lhs])
 
     if (operation == CollectionKind.Splice) {
         return {

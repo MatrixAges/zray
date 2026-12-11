@@ -52,12 +52,15 @@ export default function (in: Input): Output {
             if (search.found) {
                 const template = state.bucket[search.base_frame_idx]
                 const base_first = integers.narrow(state.arm_pool.length)
+                const src_first: u64 = template.arm_first
+                const src_count: u64 = template.arms
+                const skip: u64 = search.skip_pos
 
                 const copied = loop({
                     pool: state.arm_pool,
-                    src_first: integers.widen(template.arm_first),
-                    src_count: integers.widen(template.arms),
-                    skip: integers.widen(search.skip_pos),
+                    src_first,
+                    src_count,
+                    skip,
                     idx: 0
                 }, {
                     while: cp => cp.idx < cp.src_count,

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -22,7 +21,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.walking,
         next: state => {
-            const index = integers.widen(state.current)
+            const index: u64 = state.current
 
             if (expressions.kinds[index] == ExpressionKind.Field) {
                 state.current = expressions.lhs[index]
@@ -33,7 +32,7 @@ export default function (in: Input): Output {
         return: state => state.current
     })
 
-    const root_index = integers.widen(root)
+    const root_index: u64 = root
 
     if (expressions.kinds[root_index] != ExpressionKind.Reference) {
         return false

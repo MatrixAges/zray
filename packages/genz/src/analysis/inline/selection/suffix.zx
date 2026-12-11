@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { StatementKind } from "core/control_table/model"
 
 import type { Control } from "core/control_table/model"
@@ -33,8 +32,7 @@ export default function (in: Input): Output {
     const returned = control
         .results[control.statement_payloads[in.first + in.count - 1]]
 
-    const binding =
-        integers.widen(control.statement_payloads[in.first + in.count - 2])
+    const binding: u64 = control.statement_payloads[in.first + in.count - 2]
 
     if (returned == null) {
         return null

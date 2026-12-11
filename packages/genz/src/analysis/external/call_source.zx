@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -10,11 +9,11 @@ import type { Call as Output, Declaration as Input } from "./declaration_model"
 export default function (in: Input): Output {
     const { signatures, types, aliases } = in
 
-    const index = integers.widen(in.id)
-    const input = integers.widen(signatures.input_types[index])
-    const output = integers.widen(signatures.output_types[index])
-    const ext = integers.widen(requireRow(signatures.externals[index]))
-    const module = integers.widen(signatures.external.modules[ext])
+    const index: u64 = in.id
+    const input: u64 = signatures.input_types[index]
+    const output: u64 = signatures.output_types[index]
+    const ext: u64 = requireRow(signatures.externals[index])
+    const module: u64 = signatures.external.modules[ext]
 
     return {
         native: aliases[module],

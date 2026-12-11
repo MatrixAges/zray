@@ -16,7 +16,7 @@ export default function (in: Input): Output {
         trailing
     ] = in
 
-    const own_count = integers.widen(integers.narrow(own.length))
+    const own_count: u64 = integers.narrow(own.length)
     const own_size = word_width + (own_count + 1) / 2
     const own_row = trailing ? callees.length : 0
 
@@ -27,7 +27,7 @@ export default function (in: Input): Output {
         while: state => state.index < callees.length,
         next: state => {
             const row = rows[callees[state.index]]
-            const count = integers.widen(integers.narrow(row.length))
+            const count: u64 = integers.narrow(row.length)
 
             state.length += word_width + (count + 1) / 2
             state.index += 1

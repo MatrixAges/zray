@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import plain from "./plain"
@@ -23,7 +22,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.valid && !state.done,
         next: state => {
-            const node = integers.widen(state.id)
+            const node: u64 = state.id
 
             if (!plain({
                 flags: in.flags,

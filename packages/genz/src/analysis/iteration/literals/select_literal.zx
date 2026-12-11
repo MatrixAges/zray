@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import { borrowU32Range } from "memory"
 
@@ -9,7 +8,7 @@ import type { Input as Output, Source as Input } from "./evaluate_model"
 export default function (in: Input): Output {
     const { expressions, id } = in
 
-    const row = integers.widen(id)
+    const row: u64 = id
     const kind = expressions.kinds[row]
 
     const target = {
@@ -18,8 +17,8 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Object) {
-        const first = integers.widen((expressions.lhs[row] + 1))
-        const count = integers.widen(expressions.rhs[row])
+        const first: u64 = expressions.lhs[row] + 1
+        const count: u64 = expressions.rhs[row]
 
         return {
             ...target,

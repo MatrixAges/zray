@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import child from "core/expression_table/child"
 
 import allowed from "./allowed"
@@ -15,7 +14,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.valid && state.pending.length != 0,
         next: state => {
-            const id = integers.widen(state.pending[state.pending.length - 1])
+            const id: u64 = state.pending[state.pending.length - 1]
 
             state.pending = state.pending.pop()[0]
 

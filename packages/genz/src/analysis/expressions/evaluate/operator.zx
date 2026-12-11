@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import { UnaryOperator } from "core/expression_table/kinds"
@@ -47,6 +46,8 @@ export default function (in: Input): Output {
     const { frame, writer, expressions, types, id } = in
 
     if (in.binary) {
+        const base: u64 = expressions.lhs[id]
+
         return {
             binary: {
                 frame,
@@ -54,14 +55,8 @@ export default function (in: Input): Output {
                 expressions: expressions.pick("kinds", "types"),
                 types,
                 operator: decodeBinaryOperator(expressions.rhs[id]),
-                left_ir:
-                    expressions
-                    .extra[expressions.lhs[id]],
-                right_ir:
-                    expressions
-                    .extra[integers.widen(
-                        expressions.lhs[id]
-                    ) + 1]
+                left_ir: expressions.extra[base],
+                right_ir: expressions.extra[base + 1]
             }
         }
     }

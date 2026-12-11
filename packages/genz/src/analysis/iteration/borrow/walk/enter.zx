@@ -22,12 +22,10 @@ export default function (in: Input): Output {
         root: in.type_id
     })
 
-    const count = match selected {
+    const count: u64 = match selected {
         Operation.Optional => 1,
-        Operation.Object =>
-            integers.widen(in.step.source.types.second[in.type_id]),
-        Operation.Tuple =>
-            integers.widen(in.step.source.types.second[in.type_id]),
+        Operation.Object => in.step.source.types.second[in.type_id],
+        Operation.Tuple => in.step.source.types.second[in.type_id],
         _ => 0
     }
 

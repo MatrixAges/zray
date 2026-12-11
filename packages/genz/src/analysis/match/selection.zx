@@ -45,6 +45,8 @@ export default function (in: Input): Output {
         }
     })
 
+    const base_u64: u64 = in.base
+
     return {
         nodes: {
             tags: [
@@ -66,6 +68,6 @@ export default function (in: Input): Output {
         },
         arms: arms.pick("value", "capture", "result"),
         root: in.base + 1,
-        valid: integers.widen(in.base) + 1 < max_u32
+        valid: base_u64 + 1 < max_u32
     }
 }

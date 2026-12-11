@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -30,7 +29,7 @@ export default function (in: Input): Output {
     }, {
         while: state => !state.done && state.depth < 16,
         next: state => {
-            const id = integers.widen(state.expr_id)
+            const id: u64 = state.expr_id
 
             if (id >= in.expressions.kinds.length) {
                 state.done = true
@@ -52,9 +51,8 @@ export default function (in: Input): Output {
                     kind == ExpressionKind.Object ||
                         kind == ExpressionKind.Tuple
                 ) {
-                    const type_id = integers.widen(in.expressions.types[id])
-                    const owner =
-                        integers.widen(in.layout.unwrapped[type_id])
+                    const type_id: u64 = in.expressions.types[id]
+                    const owner: u64 = in.layout.unwrapped[type_id]
                     const offsets = in.layout.offsets[owner]
 
                     if (
@@ -67,10 +65,9 @@ export default function (in: Input): Output {
                             offsets,
                             slot: state.slot
                         })
-                        const mi = integers.widen(member_index)
+                        const mi: u64 = member_index
                         const member_offset = offsets[mi]
-                        const member_type =
-                            integers.widen(in.layout.members[owner][mi])
+                        const member_type: u64 = in.layout.members[owner][mi]
 
                         if (
                             state.slot < member_offset ||
@@ -79,7 +76,7 @@ export default function (in: Input): Output {
                         ) {
                             state.done = true
                         } else if (kind == ExpressionKind.Object) {
-                            const lhs = integers.widen(in.expressions.lhs[id])
+                            const lhs: u64 = in.expressions.lhs[id]
                             const count = in.expressions.rhs[id]
                             const target = objectMember({
                                 expressions: in.expressions,
@@ -104,7 +101,7 @@ export default function (in: Input): Output {
                                 }
                             }
                         } else if (member_index < in.expressions.rhs[id]) {
-                            const lhs = integers.widen(in.expressions.lhs[id])
+                            const lhs: u64 = in.expressions.lhs[id]
 
                             state.expr_id = in.expressions.extra[lhs + mi]
                             state.slot -= member_offset

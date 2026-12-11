@@ -41,14 +41,14 @@ export default function (in: Input): Output {
         prefix_expr: 0
     }
 
-    const id = integers.widen(in.expr_id)
+    const id: u64 = in.expr_id
 
     if (in.expressions.kinds[id] != ExpressionKind.Template) {
         return empty_out
     }
 
-    const first = integers.widen(in.expressions.lhs[id])
-    const count = integers.widen(in.expressions.rhs[id])
+    const first: u64 = in.expressions.lhs[id]
+    const count: u64 = in.expressions.rhs[id]
 
     const prefix_pos = loop({
         pos: 0,
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
     }, {
         while: state => !state.found && state.pos < count,
         next: state => {
-            const item = integers.widen(in.expressions.extra[first + state.pos])
+            const item: u64 = in.expressions.extra[first + state.pos]
             const empty_str =
                 in.expressions.kinds[item] == ExpressionKind.String &&
                 in.expressions.strings[in.expressions.lhs[item]].length == 0
@@ -75,7 +75,7 @@ export default function (in: Input): Output {
     }
 
     const prefix_expr = in.expressions.extra[first + prefix_pos]
-    const p_id = integers.widen(prefix_expr)
+    const p_id: u64 = prefix_expr
 
     const valid_field =
         in.expressions.kinds[p_id] == ExpressionKind.Field &&
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
         return empty_out
     }
 
-    const target_id = integers.widen(in.expressions.lhs[p_id])
+    const target_id: u64 = in.expressions.lhs[p_id]
 
     const is_target =
         in.expressions.kinds[target_id] == ExpressionKind.Reference &&
@@ -102,13 +102,13 @@ export default function (in: Input): Output {
     }, {
         while: state => state.valid && state.pos < count,
         next: state => {
-            const item = integers.widen(in.expressions.extra[first + state.pos])
+            const item: u64 = in.expressions.extra[first + state.pos]
             const empty_str =
                 in.expressions.kinds[item] == ExpressionKind.String &&
                 in.expressions.strings[in.expressions.lhs[item]].length == 0
 
             if (!empty_str) {
-                const t_id = integers.widen(in.expressions.types[item])
+                const t_id: u64 = in.expressions.types[item]
                 const scalar_id = in.types.first[t_id]
 
                 const supported_scalar =

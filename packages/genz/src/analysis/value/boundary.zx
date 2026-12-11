@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import inputLeaf from "../types/input_leaf"
 import outputLeaf from "../types/output_leaf"
 
@@ -18,7 +16,7 @@ export default function (in: Input): Output {
     const types = in.program.types
 
     const ext_slot = functions.externals[in.position]
-    const ext = ext_slot != null ? integers.widen(ext_slot) : 0
+    const ext: u64 = ext_slot != null ? ext_slot : 0
     const io = ext_slot != null && functions.external.io[ext]
     const process = ext_slot != null && functions.external.process[ext]
     const expand_tuple = ext_slot != null && functions.external.tuples[ext]
@@ -51,21 +49,20 @@ export default function (in: Input): Output {
         })
     }
 
-    const type_index = integers.widen(input)
+    const type_index: u64 = input
 
     if (types.kinds[type_index] != 4) {
         return false
     }
 
+    const position: u64 = types.first[type_index]
+    const count: u64 = types.second[type_index]
+
     return loop({
         types,
         borrowed: in.borrowed,
-        position: integers.widen(types.first[type_index]),
-        end:
-            integers.widen(types.first[type_index]) +
-            integers.widen(
-                types.second[type_index]
-            ),
+        position,
+        end: position + count,
         valid: true
     }, {
         while: current => current.valid && current.position < current.end,

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import finishStored from "@/analysis/aggregate/execute/finish_stored"
 import { word_radix } from "@/analysis/node_headers/block/const"
 import effects from "@/ast/rows/effects"
@@ -21,10 +19,12 @@ export default function (in: Input): Output {
     const current = readAstOrigin(writer)
 
     if (preparation == Preparation.Block) {
+        const statement_base: u64 = current.statement_base
+
         return withoutStatements(finishStored([
             frame,
             writer,
-            integers.widen(current.statement_base) * word_radix,
+            statement_base * word_radix,
             state,
             null
         ]))

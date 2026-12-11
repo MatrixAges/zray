@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { max_u32 } from "core/const"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -22,8 +21,7 @@ export default function (in: Input): Output {
         return true
     }
 
-    const edge =
-        integers.widen(in.walk.consumers.items[in.edge_first])
+    const edge: u64 = in.walk.consumers.items[in.edge_first]
 
     const source = in.walk.source
     const edges = source.edges
@@ -46,7 +44,7 @@ export default function (in: Input): Output {
         return true
     }
 
-    const parent_idx = integers.widen(parent)
+    const parent_idx: u64 = parent
     const kind = source.expressions.kinds[parent_idx]
 
     if (kind == ExpressionKind.Length) {

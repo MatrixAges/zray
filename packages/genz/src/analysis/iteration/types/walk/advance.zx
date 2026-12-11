@@ -45,7 +45,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const type_index = integers.widen(id)
+    const type_index: u64 = id
 
     const selected = operation({
         types: in.source.types,
@@ -69,10 +69,10 @@ export default function (in: Input): Output {
         })
     }
 
-    const count = match selected {
+    const count: u64 = match selected {
         Operation.Optional => 1,
         Operation.List => 1,
-        _ => integers.widen(in.source.types.second[type_index])
+        _ => in.source.types.second[type_index]
     }
 
     if (next < count) {

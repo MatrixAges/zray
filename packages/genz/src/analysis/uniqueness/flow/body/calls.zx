@@ -19,7 +19,7 @@ export default function (in: Input): Output {
         next: state => {
             const expressions = in.body.expressions
             if (expressions.kinds[state.index] == ExpressionKind.Call) {
-                const first = integers.widen(expressions.lhs[state.index])
+                const first: u64 = expressions.lhs[state.index]
                 const callee = expressions.extra[first]
 
                 const values = in.text_held[callee]

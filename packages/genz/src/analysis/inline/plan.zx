@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import { inline_budget, small_inline_budget } from "../../const"
@@ -40,7 +39,7 @@ export default function (in: Input): Output {
             const index = current.order[current.step]
             const { functions } = current
             const input_type = functions.input_types[index]
-            const input = integers.widen(input_type)
+            const input: u64 = input_type
             const same_kinds = functions.contracts[index].kinds.length == 0
             const local = functions.externals[index] == null
             const no_stores = functions.stores[index].paths.length == 0
@@ -104,11 +103,8 @@ export default function (in: Input): Output {
                         if (expr_kind == ExpressionKind.Iteration) {
                             items.has_loop = true
                         } else if (expr_kind == ExpressionKind.Call) {
-                            const child =
-                                integers.widen(
-                                    items.table
-                                        .extra[items.table.lhs[items.position]]
-                                )
+                            const child: u64 = items.table
+                                .extra[items.table.lhs[items.position]]
 
                             if (
                                 current.costs[child] == 0 &&

@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import type { Member } from "./selection/model"
 
@@ -26,7 +25,7 @@ export default function (in: Input): Output {
         while: state => state.index < end,
         next: state => {
             const index = state.index
-            const row = integers.widen(members[index].row)
+            const row: u64 = members[index].row
             const path = paths[row]
             const next = index + 1
 

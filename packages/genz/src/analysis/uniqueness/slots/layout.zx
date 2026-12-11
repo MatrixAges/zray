@@ -30,21 +30,20 @@ export default function (in: Input): Output {
         while: current => current.index < current.types.kinds.length,
         next: current => {
             const target = kind(current.types.kinds[current.index])
-            const first = integers.widen(current.types.first[current.index])
+            const first: u64 = current.types.first[current.index]
             const product = target == Kind.Object || target == Kind.Tuple
+
+            const count: u64 = match {
+                product => current.types.second[current.index],
+                _ => 0
+            }
 
             const values = loop({
                 types: current.types,
                 counts: current.counts,
                 object: target == Kind.Object,
                 first,
-                count:
-                    match {
-                        product => integers.widen(
-                            current.types.second[current.index]
-                        ),
-                        _ => 0
-                    },
+                count,
                 index: 0,
                 total: zero,
                 offsets: current.empty,

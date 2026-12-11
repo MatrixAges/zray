@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Action, ByteSource } from "../model"
 import { DeclarationsKind } from "../model/declarations"
 import { Token } from "../model/token"
@@ -21,11 +19,11 @@ export default function (in: Input): Output {
     const base = emptyFrame({})
 
     const tree = ast[0].declarations
-    const decl_idx = integers.widen(id)
+    const decl_idx: u64 = id
     const decl_kind = tree.tags[decl_idx]
     const is_const = decl_kind == DeclarationsKind.Constant
     const decl_id = tree.offsets[decl_idx]
-    const decl_row = integers.widen(decl_id)
+    const decl_row: u64 = decl_id
 
     const exported = match {
         is_const => tree.constant_exported[decl_row],

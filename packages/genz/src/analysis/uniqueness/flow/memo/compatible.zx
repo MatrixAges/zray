@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Summary } from "../body/model"
 
 export type Input = {
@@ -22,7 +20,7 @@ export default function (in: Input): Output {
     const lens_ok = same_base && same_read
     const out_empty = cached.out_held.length == 0
     const has_csr_len = cached.out_held.length >= 2
-    const row_bound = has_csr_len ? integers.widen(cached.out_held[0]) : 0
+    const row_bound: u64 = has_csr_len ? cached.out_held[0] : 0
 
     const bound_ok =
         has_csr_len && row_bound >= 2 && row_bound <= cached.out_held.length

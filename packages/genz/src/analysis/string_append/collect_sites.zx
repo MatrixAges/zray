@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 import { scalar_string } from "core/type_table/const"
@@ -17,32 +16,32 @@ export type Output = SelfAppendSite[]
 /// for `--warn-loop-copy` diagnostic reporting.
 export default function (in: Input): Output {
     const empty_sites: SelfAppendSite[] = []
-    const iter_idx = integers.widen(in.iter_id)
+    const iter_idx: u64 = in.iter_id
 
     if (in.expressions.kinds[iter_idx] != ExpressionKind.Iteration) {
         return empty_sites
     }
 
-    const iter_first = integers.widen(in.expressions.lhs[iter_idx])
+    const iter_first: u64 = in.expressions.lhs[iter_idx]
     const state_sym = in.expressions.extra[iter_first + 2]
     const body = in.expressions.extra[iter_first + 5]
-    const body_idx = integers.widen(body)
+    const body_idx: u64 = body
 
     if (in.expressions.kinds[body_idx] != ExpressionKind.Scope) {
         return empty_sites
     }
 
     const state_type = in.symbols.types[state_sym]
-    const st_idx = integers.widen(state_type)
+    const st_idx: u64 = state_type
 
     if (kind(in.types.kinds[st_idx]) != Kind.Object) {
         return empty_sites
     }
 
-    const field_base = integers.widen(in.types.first[st_idx])
-    const field_count = integers.widen(in.types.second[st_idx])
-    const scope_first = integers.widen(in.expressions.lhs[body_idx])
-    const binding_count = integers.widen(in.expressions.rhs[body_idx])
+    const field_base: u64 = in.types.first[st_idx]
+    const field_count: u64 = in.types.second[st_idx]
+    const scope_first: u64 = in.expressions.lhs[body_idx]
+    const binding_count: u64 = in.expressions.rhs[body_idx]
 
     const empty_matches: TemplateMatch[] = []
     const plan = in.fused
@@ -61,16 +60,15 @@ export default function (in: Input): Output {
         next: state => {
             const sym =
                 decodeOptional(in.expressions.extra[scope_first + 1 + state.b_idx])
-            const val = integers.widen(
+            const val: u64 =
                 in.expressions.extra[scope_first + 1 + binding_count + state.b_idx]
-            )
             const is_obj =
                 in.expressions.types[val] == state_type &&
                 in.expressions.kinds[val] == ExpressionKind.Object
 
             if (is_obj) {
-                const obj_first = integers.widen(in.expressions.lhs[val])
-                const obj_count = integers.widen(in.expressions.rhs[val])
+                const obj_first: u64 = in.expressions.lhs[val]
+                const obj_count: u64 = in.expressions.rhs[val]
 
                 state.sites = loop({
                     f_i: 0,
@@ -79,15 +77,12 @@ export default function (in: Input): Output {
                     while: f => f.f_i < obj_count,
                     next: f => {
                         const fld_index = in.expressions.extra[obj_first + 1 + f.f_i]
-                        const f_idx = integers.widen(fld_index)
+                        const f_idx: u64 = fld_index
                         const f_val =
                             in.expressions.extra[obj_first + 1 + obj_count + f.f_i]
 
                         if (f_idx < field_count) {
-                            const ft_idx =
-                                integers.widen(
-                                    in.types.field_types[field_base + f_idx]
-                                )
+                            const ft_idx: u64 = in.types.field_types[field_base + f_idx]
                             const is_str =
                                 kind(in.types.kinds[ft_idx]) == Kind.Scalar &&
                                 in.types.first[ft_idx] == scalar_string

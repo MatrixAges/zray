@@ -14,16 +14,16 @@ export default function (in: Input): Output {
     const [step, arm_base, bases] = in
     const { context, state, placement } = step
 
-    const payload = integers.widen(state.selection_payloads[placement])
+    const payload: u64 = state.selection_payloads[placement]
     const cases = state.selection_cases[placement]
     const fallback = state.selection_fallbacks[placement]
     const block = unpackSpan(fallback ?? 0)
-    const subject_ir = integers.widen(state.selection_subjects[placement])
-    const subject_type = integers.widen(context.expressions.types[subject_ir])
+    const subject_ir: u64 = state.selection_subjects[placement]
+    const subject_type: u64 = context.expressions.types[subject_ir]
     const union_switch = typeKind(context.types.kinds[subject_type]) == Kind.TaggedUnion
 
-    const variant_count = match {
-        union_switch => integers.widen(context.types.second[subject_type]),
+    const variant_count: u64 = match {
+        union_switch => context.types.second[subject_type],
         _ => 0
     }
 

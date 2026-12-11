@@ -79,11 +79,11 @@ export default function (in: Input): Output {
     }
 
     const cursor = frame.cursor - 1
-    const payload = integers.widen(rows.statement_payloads[cursor])
+    const payload: u64 = rows.statement_payloads[cursor]
 
     if (rows.statement_kinds[cursor] == StatementKind.Switch) {
-        const first = integers.widen(rows.selection_first[payload])
-        const count = integers.widen(rows.selection_count[payload])
+        const first: u64 = rows.selection_first[payload]
+        const count: u64 = rows.selection_count[payload]
 
         return {
             ...frame,

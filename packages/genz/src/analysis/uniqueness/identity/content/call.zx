@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import words from "core/ir/fingerprint/words"
 import memory from "memory"
 
@@ -10,14 +9,14 @@ export type Output = u8[]
 export default function (in: Input): Output {
     const { expressions, payload } = in
 
+    const lhs: u64 = expressions.lhs[payload]
+
     return bytes.join(
         bytes.fromText(""),
         [
             bytes.encodeU64sLe([
-                expressions.extra[expressions.lhs[payload]],
-                expressions.extra[integers.widen(
-                    expressions.lhs[payload]
-                ) + 1]
+                expressions.extra[lhs],
+                expressions.extra[lhs + 1]
             ]),
             words(
                 memory.borrowU32Range(

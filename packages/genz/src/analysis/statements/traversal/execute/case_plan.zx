@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { BinaryOperator } from "core/expression_table/kinds"
 import typeKind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -20,12 +19,12 @@ export default function (in: Input): Output {
         return {}
     }
 
-    const last = integers.widen(count) + 1 == state.selection_counts[placement]
+    const count_u64: u64 = count
+    const last = count_u64 + 1 == state.selection_counts[placement]
 
     const subject_ir = state.selection_subjects[placement]
 
-    const subject_type =
-        integers.widen(context.expressions.types[subject_ir])
+    const subject_type: u64 = context.expressions.types[subject_ir]
 
     const is_union = typeKind(context.types.kinds[subject_type]) == Kind.TaggedUnion
 

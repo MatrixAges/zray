@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import {
     type_name_void,
     type_name_bool,
@@ -51,7 +50,7 @@ export type Output = {
 export default function (in: Input): Output {
     const types = in.source.types
     const tag = kind(types.kinds[in.index])
-    const first = integers.widen(types.first[in.index])
+    const first: u64 = types.first[in.index]
 
     const type_tag = match tag {
         Kind.Scalar => scalar_kind_tag,
@@ -171,7 +170,7 @@ export default function (in: Input): Output {
                     )[0]
                 }
 
-                const child_idx = integers.widen(child)
+                const child_idx: u64 = child
 
                 if (child_idx >= current.digests.length) {
                     current.has_forward = true

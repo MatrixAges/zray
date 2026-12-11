@@ -30,6 +30,7 @@ export default function (in: Input): Output {
     const steps: Step[] = []
     const entries: Entry[] = []
     const buckets: u32[] = []
+    const initial_base: u64 = in.abi.base
 
     const result = loop({
         source: in,
@@ -37,7 +38,7 @@ export default function (in: Input): Output {
         steps,
         entries,
         buckets,
-        base: integers.widen(in.abi.base),
+        base: initial_base,
         valid: true
     }, {
         while: current => current.valid && current.stack.length != 0,
@@ -69,7 +70,7 @@ export default function (in: Input): Output {
                 } else if (decision.advance) {
                     current.stack[top].next += 1
                 } else {
-                    const index = integers.widen(frame.request.id)
+                    const index: u64 = frame.request.id
                     const target = kind(current.source.abi.types.kinds[index])
                     const named = isNamed(target)
                     const string = target == Kind.Scalar &&

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import pureLeaf from "./pure_leaf"
@@ -23,16 +22,16 @@ export default function (in: Input): Output {
         return null
     }
 
-    const target = integers.widen(mapped[0])
+    const target: u64 = mapped[0]
     const target_kind = target_table.kinds[target]
 
     if (
         kind == ExpressionKind.TupleField &&
             target_kind == ExpressionKind.Tuple
     ) {
-        const raw_lhs = integers.widen(target_table.lhs[target])
-        const count = integers.widen(target_table.rhs[target])
-        const slot = integers.widen(source.rhs[id])
+        const raw_lhs: u64 = target_table.lhs[target]
+        const count: u64 = target_table.rhs[target]
+        const slot: u64 = source.rhs[id]
 
         if (slot >= count) {
             return null
@@ -51,8 +50,7 @@ export default function (in: Input): Output {
             while: state => state.ok && state.pos < count,
             next: state => {
                 if (state.pos != slot) {
-                    const child =
-                        integers.widen(target_table.extra[raw_lhs + state.pos])
+                    const child: u64 = target_table.extra[raw_lhs + state.pos]
 
                     if (!pureLeaf(target_table.kinds[child])) {
                         state.ok = false
@@ -68,8 +66,8 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Field && target_kind == ExpressionKind.Object) {
-        const raw_lhs = integers.widen(target_table.lhs[target])
-        const count = integers.widen(target_table.rhs[target])
+        const raw_lhs: u64 = target_table.lhs[target]
+        const count: u64 = target_table.rhs[target]
 
         if (target_table.extra[raw_lhs] != 0) {
             return null
@@ -86,10 +84,7 @@ export default function (in: Input): Output {
             while: state => state.ok && state.pos < count,
             next: state => {
                 const idx = target_table.extra[first + state.pos]
-                const val =
-                    integers.widen(
-                        target_table.extra[first + count + state.pos]
-                    )
+                const val: u64 = target_table.extra[first + count + state.pos]
 
                 if (idx == field_index) {
                     state.slot = state.pos

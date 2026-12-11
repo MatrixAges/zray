@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import effects from "@/ast/rows/effects"
@@ -15,7 +14,7 @@ export default function (in: Input): Output {
     const { context, statement } = in
     const { control, writer } = context
 
-    const payload = integers.widen(control.statement_payloads[statement])
+    const payload: u64 = control.statement_payloads[statement]
     const value = control.destructure_values[payload]
 
     const current = readAstOrigin(writer)

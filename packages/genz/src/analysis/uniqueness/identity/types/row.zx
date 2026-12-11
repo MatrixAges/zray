@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -15,8 +14,8 @@ export type Output = u8[]
 
 export default function (in: Input): Output {
     const target = kind(in.types.kinds[in.index])
-    const first = integers.widen(in.types.first[in.index])
-    const second = integers.widen(in.types.second[in.index])
+    const first: u64 = in.types.first[in.index]
+    const second: u64 = in.types.second[in.index]
     const header = frame(bytes.fromText(tag(target)))
 
     if (target == Kind.Object) {

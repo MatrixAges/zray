@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import bound from "./bound"
 import { slot_stride, sort_owner_stride } from "./const"
 
@@ -15,8 +13,9 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const group = integers.widen(in.owner) * (sort_owner_stride / slot_stride) +
-        (in.value ? 1 : 0)
+    const owner: u64 = in.owner
+    const flag_offset: u64 = in.value ? 1 : 0
+    const group = owner * (sort_owner_stride / slot_stride) + flag_offset
 
     const first = bound({
         keys: in.keys,

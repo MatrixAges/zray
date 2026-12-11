@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import { Variant } from "@/analysis/functions/requests/model"
@@ -18,7 +17,7 @@ export type Input = {
 export type Output = Source
 
 export default function (in: Input): Output {
-    const row = integers.widen(in.step)
+    const row: u64 = in.step
 
     if (in.expressions.kinds[row] != ExpressionKind.Call) {
         return {

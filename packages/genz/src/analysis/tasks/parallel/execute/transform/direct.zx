@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import decodeTransform from "core/expression_table/decode/transform_kind"
 import { TransformKind } from "core/expression_table/kinds"
@@ -14,9 +13,9 @@ export type Output = TransformInput?
 
     /// Builds non-sort `TransformInput` (with `Reduce` renewal facts) from `Evaluation`, or `null` for `Sort`.
 export default function (in: Input): Output {
-    const idx = integers.widen(in.id)
-    const first = integers.widen(in.expressions.lhs[idx])
-    const count = integers.widen(in.expressions.rhs[idx])
+    const idx: u64 = in.id
+    const first: u64 = in.expressions.lhs[idx]
+    const count: u64 = in.expressions.rhs[idx]
     const kind = decodeTransform(in.expressions.extra[first])
 
     if (kind == TransformKind.Sort) {

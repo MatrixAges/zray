@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import { Kind } from "core/type_table/model"
 
 import integer from "@/printer/text/integer"
@@ -16,8 +15,8 @@ export type Output = {
 
 export default function (in: Input): Output {
     const types = in.state.source.types
-    const index = integers.widen(in.state.source.id)
-    const first = integers.widen(types.first[index])
+    const index: u64 = in.state.source.id
+    const first: u64 = types.first[index]
     const position = first + in.position
 
     if (in.state.kind == Kind.Tuple) {

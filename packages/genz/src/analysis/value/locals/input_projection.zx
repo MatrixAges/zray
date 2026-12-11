@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import { input_symbol } from "./const"
@@ -15,7 +14,7 @@ export default function (in: Input): Output {
     }, {
         while: current => !current.complete,
         next: current => {
-            const position = integers.widen(current.value)
+            const position: u64 = current.value
             const target = in.expressions.kinds[position]
             const projection = target == ExpressionKind.Field ||
                 target == ExpressionKind.TupleField

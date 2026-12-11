@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
@@ -11,11 +10,11 @@ export type Input = {
 export type Output = u32
 
 export default function (in: Input): Output {
-    const node = integers.widen(in.node)
+    const node: u64 = in.node
+    const lhs: u64 = in.table.lhs[node]
 
     return match in.table.kinds[node] {
-        ExpressionKind.Conditional =>
-            in.table.extra[integers.widen(in.table.lhs[node]) + 1],
-        _ => in.table.extra[integers.widen(in.table.lhs[node]) + 1]
+        ExpressionKind.Conditional => in.table.extra[lhs + 1],
+        _ => in.table.extra[lhs + 1]
     }
 }

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { word_radix } from "../../analysis/node_headers/block/const"
 import { astStatementCount } from "../rows/counts"
 import publishAstRows from "../rows/publish"
@@ -37,5 +35,7 @@ export default function (in: Input): Output {
         ])
     }
 
-    return integers.widen(start) * word_radix + count
+    const start_u64: u64 = start
+
+    return start_u64 * word_radix + count
 }

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import {
     CollectionKind,
@@ -17,17 +16,19 @@ import type { State as Output, Step as Input } from "./model"
 export default function (in: Input): Output {
     const body = in.context.body
     const expressions = body.expressions
-    const node = integers.widen(in.point.node)
+    const node: u64 = in.point.node
     const kind = expressions.kinds[node]
     const contents = in.context.contents
 
     if (kind == ExpressionKind.ListOperation) {
+        const lhs: u64 = expressions.lhs[node]
+
         const operation =
             decodeCollectionKind(
-                expressions.extra[expressions.lhs[node]]
+                expressions.extra[lhs]
             )
 
-        const target = expressions.extra[integers.widen(expressions.lhs[node]) + 1]
+        const target = expressions.extra[lhs + 1]
 
         const removed = operation == CollectionKind.Splice &&
             in.point.slot == splice_retained_slot
@@ -64,8 +65,8 @@ export default function (in: Input): Output {
             }
         }
 
-        const first = integers.widen((expressions.lhs[node] + 2))
-        const count = integers.widen(expressions.rhs[node])
+        const first: u64 = expressions.lhs[node] + 2
+        const count: u64 = expressions.rhs[node]
 
         const result_initial = {
             queue,
@@ -122,6 +123,8 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.ListUpdate) {
+        const lhs: u64 = expressions.lhs[node]
+
         const queue = push({
             queue: in.state.queue,
             first: body.prepared.first,
@@ -137,11 +140,7 @@ export default function (in: Input): Output {
                 contents => whole({
                     queue,
                     first: body.prepared.first,
-                    node:
-                        expressions
-                        .extra[integers.widen(
-                            expressions.lhs[node]
-                        ) + 1]
+                    node: expressions.extra[lhs + 1]
                 }),
                 _ => queue
             }
@@ -170,11 +169,12 @@ export default function (in: Input): Output {
         }
     }
 
-    const first = integers.widen(expressions.lhs[node])
+    const first: u64 = expressions.lhs[node]
+    const rhs: u64 = expressions.rhs[node]
 
-    const count = match kind {
-        ExpressionKind.Map => integers.widen(expressions.rhs[node]) * 2,
-        _ => integers.widen(expressions.rhs[node])
+    const count: u64 = match kind {
+        ExpressionKind.Map => rhs * 2,
+        _ => rhs
     }
 
     const end = first + count

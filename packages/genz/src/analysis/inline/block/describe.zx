@@ -111,17 +111,14 @@ export default function (in: Input): Output {
                     no: integers.narrow(list[values + 2])
                 })
             } else if (code == 5) {
+                const selection_first: u64 = source.selection_first[payload]
+                const selection_count: u64 = source.selection_count[payload]
+
                 const cases = loop({
                     source,
                     list,
-                    position: integers.widen(
-                        source.selection_first[payload]
-                    ),
-                    end:
-                        integers.widen(source.selection_first[payload]) +
-                        integers.widen(
-                            source.selection_count[payload]
-                        ),
+                    position: selection_first,
+                    end: selection_first + selection_count,
                     index: values,
                     values: current.optional,
                     bodies: current.none

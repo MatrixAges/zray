@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import typeKind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -45,7 +44,7 @@ export default function (in: Input): Output {
         valid: in.state.valid && literal.valid
     }
 
-    const index = integers.widen(in.type_id)
+    const index: u64 = in.type_id
 
     const child_name_value: string? =
         match typeKind(in.state.source.types.kinds[index]) {

@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import { max_u32 } from "core/const"
 
 import emptyConstants from "@/ast/declarations/empty"
@@ -16,7 +15,7 @@ export default function (in: Input): Output {
     const value: u64 = in.value == null ? 0 : 1
     const thread: u64 = in.thread == null ? 0 : 1
     const count = regular + value + thread
-    const limit = integers.widen(max_u32)
+    const limit: u64 = max_u32
 
     const expression_end =
         in.expression_base +

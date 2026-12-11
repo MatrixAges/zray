@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 export type Input = {
     count: u64,
     owners: u32[]
@@ -28,7 +26,7 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < current.owners.length,
         next: current => {
-            const owner = integers.widen(current.owners[current.index])
+            const owner: u64 = current.owners[current.index]
 
             current.first[owner] += 1
             current.index += 1

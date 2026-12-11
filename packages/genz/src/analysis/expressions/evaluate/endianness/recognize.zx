@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
@@ -14,35 +13,32 @@ export type Output = Comparison?
 export default function (in: Input): Output {
     const { expressions, functions, native_names } = in
 
-    const row = integers.widen(in.id)
+    const row: u64 = in.id
 
     if (expressions.kinds[row] != ExpressionKind.Binary) {
         return null
     }
 
+    const lhs_base: u64 = expressions.lhs[row]
+
     if (!candidate({
         operator: decodeBinaryOperator(expressions.rhs[row]),
         kinds: expressions.kinds,
-        left: expressions.extra[expressions.lhs[row]],
-        right: expressions.extra[integers.widen(expressions.lhs[row]) + 1]
+        left: expressions.extra[lhs_base],
+        right: expressions.extra[lhs_base + 1]
     })) {
         return null
     }
 
-    const left =
-        integers.widen(expressions.extra[expressions.lhs[row]])
+    const left: u64 = expressions.extra[lhs_base]
 
-    const right =
-        integers.widen(
-            expressions.extra[integers.widen(expressions.lhs[row]) + 1]
-        )
+    const right: u64 = expressions.extra[lhs_base + 1]
 
     const string_first = expressions.kinds[left] == ExpressionKind.String
     const literal = string_first ? left : right
     const call = string_first ? right : left
 
-    const callee =
-        integers.widen(expressions.extra[expressions.lhs[call]])
+    const callee: u64 = expressions.extra[expressions.lhs[call]]
 
     const ext_slot = functions.externals[callee]
 
@@ -50,7 +46,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const ext = integers.widen(ext_slot)
+    const ext: u64 = ext_slot
     const module = functions.external.modules[ext]
 
     if (native_names[module] != standard_module) {
@@ -80,12 +76,8 @@ export default function (in: Input): Output {
         return null
     }
 
-    const argument =
-        integers.widen(
-            expressions.extra[integers.widen(
-                expressions.lhs[call]
-            ) + 1]
-        )
+    const call_base: u64 = expressions.lhs[call]
+    const argument: u64 = expressions.extra[call_base + 1]
 
     if (expressions.kinds[argument] != ExpressionKind.Unit) {
         return null

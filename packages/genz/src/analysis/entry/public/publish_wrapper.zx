@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import count from "@/ast/rows/count/declarations"
 import publishAstRows from "@/ast/rows/publish"
 
@@ -27,5 +25,7 @@ export default function (in: Input): Output {
         }
     ])
 
-    return integers.widen(first) * word_radix + in.declarations.tags.length
+    const first_u64: u64 = first
+
+    return first_u64 * word_radix + in.declarations.tags.length
 }

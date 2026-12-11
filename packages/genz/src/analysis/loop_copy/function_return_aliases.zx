@@ -36,17 +36,16 @@ export default function (in: Input): Output {
         while: st => st.si < control.statement_kinds.length,
         next: st => {
             if (control.statement_kinds[st.si] == StatementKind.Result) {
-                const pl = integers.widen(control.statement_payloads[st.si])
+                const pl: u64 = control.statement_payloads[st.si]
                 const rv = control.results[pl]
 
                 if (rv != null) {
-                    const rvi = integers.widen(rv)
+                    const rvi: u64 = rv
 
                     if (rvi < expressions.types.length) {
-                        const ot = integers.widen(expressions.types[rvi])
-                        const oc = match {
-                            ot < in.slot_counts.length =>
-                                integers.widen(in.slot_counts[ot]),
+                        const ot: u64 = expressions.types[rvi]
+                        const oc: u64 = match {
+                            ot < in.slot_counts.length => in.slot_counts[ot],
                             _ => 0
                         }
 
@@ -107,11 +106,10 @@ export default function (in: Input): Output {
         while: lc => lc.ci < candidates.length,
         next: lc => {
             const cand = candidates[lc.ci]
-            const cand_i = integers.widen(cand)
-            const ot = integers.widen(expressions.types[cand_i])
-            const oc = match {
-                ot < in.slot_counts.length =>
-                    integers.widen(in.slot_counts[ot]),
+            const cand_i: u64 = cand
+            const ot: u64 = expressions.types[cand_i]
+            const oc: u64 = match {
+                ot < in.slot_counts.length => in.slot_counts[ot],
                 _ => 0
             }
             const empty_origins: SlotOrigin[] = []

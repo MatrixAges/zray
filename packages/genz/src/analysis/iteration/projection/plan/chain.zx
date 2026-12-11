@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Input, Chain as Output } from "../model"
@@ -14,7 +13,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.active,
         next: state => {
-            const id = integers.widen(state.id)
+            const id: u64 = state.id
             const kind = in.table.kinds[id]
             if (kind == ExpressionKind.Reference) {
                 state.valid = in.table.lhs[id] == in.symbol

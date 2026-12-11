@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -35,7 +34,7 @@ export default function (in: Input): Output {
             const target = kind(current.types.kinds[index])
             const unboxed_object =
                 target == Kind.Object && !current.boxed[index]
-            const count = integers.widen(current.types.second[index])
+            const count: u64 = current.types.second[index]
             const small_built =
                 !current.has_list[index] || count < max_inline_fields
             const check_optional = (
@@ -45,24 +44,8 @@ export default function (in: Input): Output {
                 - and count > 0
             )
             const all_optional = match {
-                check_optional => loop({
-                    pos: integers.widen(current.types.first[index]),
-                    end: current.types.first[index] + count,
-                    ok: true
-                }, {
-                    while: field => field.ok && field.pos < field.end,
-                    next: field => {
-                        const field_id =
-                            current.types.field_types[field.pos]
-                        const field_type = integers.widen(field_id)
-
-                        field.ok =
-                            kind(current.types.kinds[field_type]) ==
-                            Kind.Optional
-                        field.pos += 1
-                    },
-                    return: field => field.ok
-                }),
+                check_optional =>
+                    allFieldsOptional(current.types, index, count),
                 _ => false
             }
             const compact =
@@ -80,5 +63,27 @@ export default function (in: Input): Output {
             current.index += 1
         },
         return: state => state.boxed
+    })
+}
+
+function allFieldsOptional(types: Table, index: u64, count: u64): bool {
+    const pos: u64 = types.first[index]
+
+    return loop({
+        types,
+        pos,
+        end: pos + count,
+        ok: true
+    }, {
+        while: field => field.ok && field.pos < field.end,
+        next: field => {
+            const field_id = field.types.field_types[field.pos]
+            const field_type: u64 = field_id
+
+            field.ok =
+                kind(field.types.kinds[field_type]) == Kind.Optional
+            field.pos += 1
+        },
+        return: field => field.ok
     })
 }

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import scanUse from "./scan_use"
@@ -53,7 +52,7 @@ export default function (in: Input): Output {
         return fail
     }
 
-    const sym_idx = integers.widen(in.symbol)
+    const sym_idx: u64 = in.symbol
 
     if (sym_idx >= tables.symbols.types.length) {
         return fail
@@ -77,9 +76,9 @@ export default function (in: Input): Output {
         return fail
     }
 
-    const raw_lhs = integers.widen(exprs.lhs[in.argument])
+    const raw_lhs: u64 = exprs.lhs[in.argument]
     const arg_first = is_tuple ? raw_lhs : raw_lhs + 1
-    const arg_count = integers.widen(exprs.rhs[in.argument])
+    const arg_count: u64 = exprs.rhs[in.argument]
 
     const initial_used = loop({
         remaining: arg_count,

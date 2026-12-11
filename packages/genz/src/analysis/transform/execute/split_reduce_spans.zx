@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { word_radix } from "../../node_headers/block/const"
 
 import type { Input as Emission } from "../reduce/model"
@@ -20,8 +18,8 @@ export type Output = Emission.Pick(
 }
 
 export default function (in: Input): Output {
-    const start = integers.widen(in.start)
-    const prefix = integers.widen(in.callback)
+    const start: u64 = in.start
+    const prefix: u64 = in.callback
     const count = in.element + prefix
 
     return {

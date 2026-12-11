@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { max_u32 } from "core/const"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -24,24 +23,24 @@ export default function (in: Input): Output {
             if (
                 kind == ExpressionKind.Field || kind == ExpressionKind.TupleField
             ) {
-                const target = integers.widen(table.lhs[state.index])
+                const target: u64 = table.lhs[state.index]
 
                 state.aliases[state.index] = target < state.index &&
                     state.aliases[target]
             } else if (kind == ExpressionKind.OptionalValue) {
-                const child = integers.widen(table.lhs[state.index])
+                const child: u64 = table.lhs[state.index]
 
                 state.aliases[state.index] = child < state.index &&
                     state.aliases[child]
             } else if (kind == ExpressionKind.Reference) {
-                const symbol = integers.widen(table.lhs[state.index])
+                const symbol: u64 = table.lhs[state.index]
                 const binding = in.bindings.values[symbol]
 
                 if (symbol == 0) {
                     state.aliases[state.index] = true
                 } else {
                     const repeated = in.bindings.repeated
-                    const position = integers.widen(binding)
+                    const position: u64 = binding
                     const earlier = (
                         - !repeated[symbol]
                         - and binding != max_u32

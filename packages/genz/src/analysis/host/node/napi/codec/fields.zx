@@ -1,13 +1,10 @@
-import integers from "std:integer"
-
 import read from "./read_field"
 import write from "./write_field"
 
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const count =
-        integers.widen(in.source.types.second[in.source.id])
+    const count: u64 = in.source.types.second[in.source.id]
 
     return loop({
         state: in,

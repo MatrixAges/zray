@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -23,7 +22,7 @@ export default function (in: Input): Output {
 
     const object = facts.argument_kind == ExpressionKind.Object
     const uncached = lookup(facts.cache) == null
-    const input_index = integers.widen(facts.input)
+    const input_index: u64 = facts.input
     const value_adapt = !boundary.legacy && boundary.transition && boundary.input_value
 
     const empty_object =

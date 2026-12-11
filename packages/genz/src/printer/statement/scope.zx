@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Action, ByteSource } from "../model"
 import { StatementsKind } from "../model/statements"
 import { Token } from "../model/token"
@@ -14,7 +12,7 @@ export default function (in: Input): Output {
     const tree = in.ast[0].statements
     const kind = tree.tags[in.frame.id]
     const id = tree.offsets[in.frame.id]
-    const row = integers.widen(id)
+    const row: u64 = id
 
     const frame: Frame = {
         action: Action.Text,

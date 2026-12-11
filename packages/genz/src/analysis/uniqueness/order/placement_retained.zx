@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { max_u32 } from "core/const"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -38,7 +37,7 @@ export default function (in: Input): Output {
                 expressions.kinds[row] == ExpressionKind.Reference &&
                     time[row] != max_u32
             ) {
-                const binding = integers.widen(expressions.lhs[row])
+                const binding: u64 = expressions.lhs[row]
 
                 state.aliases[row] = match definitions.kind[binding] {
                     Definition.Value => definitions.value[binding],
@@ -90,7 +89,7 @@ export default function (in: Input): Output {
                 next: pass => {
                     if (pass.edge < uses.length) {
                         const position = pass.edge
-                        const child = integers.widen(edges.child[position])
+                        const child: u64 = edges.child[position]
                         const use = uses[position]
 
                         const escapes = use == Use.Escape ||
@@ -113,7 +112,7 @@ export default function (in: Input): Output {
                         const outlives_alias = crosses[row] || pass.retained[row]
 
                         if (alias != max_u32 && outlives_alias) {
-                            const value = integers.widen(alias)
+                            const value: u64 = alias
 
                             if (!pass.retained[value]) {
                                 pass.retained[value] = true

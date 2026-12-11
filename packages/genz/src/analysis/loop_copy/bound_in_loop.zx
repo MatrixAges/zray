@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { max_u32 } from "core/const"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
@@ -18,9 +17,9 @@ export type Output = bool
 
 /// Returns whether `in.sym` is bound inside `in.loop_expr` or its `in.loop_body` (excluding captures).
 export default function (in: Input): Output {
-    const l_idx = integers.widen(in.loop_expr)
+    const l_idx: u64 = in.loop_expr
     const is_iter = in.expressions.kinds[l_idx] == ExpressionKind.Iteration
-    const l_lhs = integers.widen(in.expressions.lhs[l_idx])
+    const l_lhs: u64 = in.expressions.lhs[l_idx]
     const cond_sym = is_iter ? in.expressions.extra[l_lhs + 1] : max_u32
     const param_sym = is_iter ? in.expressions.extra[l_lhs + 2] : max_u32
 
@@ -71,8 +70,7 @@ export default function (in: Input): Output {
                     next: st => {
                         if (st.mask[st.idx]) {
                             const kind = st.expressions.kinds[st.idx]
-                            const lhs =
-                                integers.widen(st.expressions.lhs[st.idx])
+                            const lhs: u64 = st.expressions.lhs[st.idx]
 
                             if (kind == ExpressionKind.Iteration) {
                                 if (
@@ -85,8 +83,7 @@ export default function (in: Input): Output {
                                     st.bound = true
                                 }
                             } else if (kind == ExpressionKind.Scope) {
-                                const bc =
-                                    integers.widen(st.expressions.rhs[st.idx])
+                                const bc: u64 = st.expressions.rhs[st.idx]
 
                                 const sc = loop({
                                     expressions: st.expressions,
@@ -176,9 +173,11 @@ function peelExpression (expressions: Expressions, expr_id: u32): {
     kind: ExpressionKind,
     id: u64
 } {
+    const start_cur: u64 = expr_id
+
     return loop({
         expressions,
-        cur: integers.widen(expr_id),
+        cur: start_cur,
         steps: 0,
         done: false
     }, {
@@ -191,7 +190,7 @@ function peelExpression (expressions: Expressions, expr_id: u32): {
                 rk == ExpressionKind.OptionalValue
 
             if (is_proj) {
-                state.cur = integers.widen(state.expressions.lhs[state.cur])
+                state.cur = state.expressions.lhs[state.cur]
                 state.steps += 1
             } else {
                 state.done = true

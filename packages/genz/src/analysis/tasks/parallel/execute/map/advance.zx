@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeKind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -69,12 +68,12 @@ export default function (in: Input): Output {
         _ => false
     }
 
-    const target_type = match {
-        needs_elem => integers.widen(expr_types[cursor.target_id]),
+    const target_type: u64 = match {
+        needs_elem => expr_types[cursor.target_id],
         _ => 0
     }
 
-    const val_t = needs_elem ? integers.widen(type_second[target_type]) : 0
+    const val_t: u64 = needs_elem ? type_second[target_type] : 0
 
     const is_list_elem = needs_elem &&
         val_t < type_kinds.length &&

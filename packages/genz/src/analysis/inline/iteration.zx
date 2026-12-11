@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import supported from "../types/list_supported"
@@ -36,8 +35,10 @@ export default function (in: Input): Output {
         return empty
     }
 
+    const base: u64 = in.table.lhs[in.id]
+
     return [
-        in.table.extra[integers.widen(in.table.lhs[in.id]) + 4],
-        in.table.extra[integers.widen(in.table.lhs[in.id]) + 5]
+        in.table.extra[base + 4],
+        in.table.extra[base + 5]
     ]
 }

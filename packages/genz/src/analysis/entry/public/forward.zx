@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { StatementKind } from "core/control_table/model"
 import { ExpressionKind } from "core/expression_table/kinds"
 import { scalar_void } from "core/type_table/const"
@@ -61,14 +60,14 @@ export default function (in: Input): Output {
         return null
     }
 
-    const block = integers.widen(root)
+    const block: u64 = root
     const control = in.control
 
     if (control.block_count[block] != 1) {
         return null
     }
 
-    const first = integers.widen(control.block_first[block])
+    const first: u64 = control.block_first[block]
 
     if (control.statement_kinds[first] != StatementKind.Result) {
         return null
@@ -81,15 +80,16 @@ export default function (in: Input): Output {
         return null
     }
 
-    const row = integers.widen(result)
+    const row: u64 = result
     const expressions = in.expressions
 
     if (expressions.kinds[row] != ExpressionKind.Call) {
         return null
     }
 
-    const argument = expressions.extra[integers.widen(expressions.lhs[row]) + 1]
-    const function_id = expressions.extra[expressions.lhs[row]]
+    const base: u64 = expressions.lhs[row]
+    const argument = expressions.extra[base + 1]
+    const function_id = expressions.extra[base]
 
     const safety = {
         flags: in.flags,
@@ -111,7 +111,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const callee = integers.widen(function_id)
+    const callee: u64 = function_id
     const functions = in.functions
 
     if (!in.values[callee] || functions.stores[callee].types.length != 0) {
@@ -132,7 +132,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const arg = integers.widen(argument)
+    const arg: u64 = argument
 
     if (expressions.kinds[arg] == ExpressionKind.Reference) {
         if (expressions.lhs[arg] == 0) {
@@ -140,7 +140,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const input_type = integers.widen(functions.input_types[callee])
+    const input_type: u64 = functions.input_types[callee]
     const unit = expressions.kinds[arg] == ExpressionKind.Unit
     const scalar = kind(in.ownership.types.kinds[input_type]) == Kind.Scalar
 

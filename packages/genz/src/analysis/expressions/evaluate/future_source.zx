@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions as AllExpressions } from "./model"
@@ -43,7 +42,7 @@ export type Resolved = {
 export default function (in: Input): Output {
     const { expressions } = in
 
-    const row = integers.widen(in.id)
+    const row: u64 = in.id
     const cancelling = in.kind == ExpressionKind.CancelTask
 
     const child = expressions.lhs[row]

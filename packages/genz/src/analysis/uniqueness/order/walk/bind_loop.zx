@@ -21,11 +21,11 @@ export type Output = DefStep
 export default function (in: Input): Output {
     const table = in.table
     const first = in.event.first
-    const expr = integers.widen(first)
-    const lhs = integers.widen(table.lhs[expr])
+    const expr: u64 = first
+    const lhs: u64 = table.lhs[expr]
     const parameter_first = lhs + 4
-    const parameter_count = integers.widen(table.rhs[expr])
-    const cursor = integers.widen(in.event.second)
+    const parameter_count: u64 = table.rhs[expr]
+    const cursor: u64 = in.event.second
     const kind = decodeTransformKind(table.extra[lhs])
 
     const context: u32? = match {
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
     }
 
     const reduce = kind == TransformKind.Reduce
-    const target = integers.widen(table.extra[parameter_first + cursor])
+    const target: u64 = table.extra[parameter_first + cursor]
     const carried = reduce && cursor == 0
     const captured = context != null && cursor == 2
 

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -37,7 +36,7 @@ export default function (in: Input): Output {
                         current.object => types.field_types[current.pos],
                         _ => types.children[current.pos]
                     }
-                    const child_idx = integers.widen(id)
+                    const child_idx: u64 = id
 
                     if (child_idx >= current.values.length) {
                         current.forward = true
@@ -71,7 +70,7 @@ export default function (in: Input): Output {
             } else {
                 const types = current.source.types
                 const target = kind(types.kinds[current.index])
-                const first = integers.widen(types.first[current.index])
+                const first: u64 = types.first[current.index]
                 const optional = target == Kind.Optional
                 const product = target == Kind.Object || target == Kind.Tuple
 
@@ -160,7 +159,7 @@ export default function (in: Input): Output {
                         cur.object => cur.types.field_types[cur.pos],
                         _ => cur.types.children[cur.pos]
                     }
-                    const cidx = integers.widen(id)
+                    const cidx: u64 = id
 
                     cur.found =
                         cur.found ||
@@ -196,7 +195,7 @@ export default function (in: Input): Output {
                 cur.index = 0
             } else {
                 const target = kind(cur.types.kinds[cur.index])
-                const first = integers.widen(cur.types.first[cur.index])
+                const first: u64 = cur.types.first[cur.index]
                 const product = target == Kind.Object || target == Kind.Tuple
                 const optional = target == Kind.Optional
 

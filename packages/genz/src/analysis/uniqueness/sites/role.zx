@@ -20,7 +20,7 @@ export default function (in: Input): Output {
     const role = sites.role[in.site]
 
     if (role == Role.initial) {
-        const parent = integers.widen(sites.parent[in.site])
+        const parent: u64 = sites.parent[in.site]
 
         const slot_signed =
             in.slot + sites.delta[in.site]
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
         }
 
         const base = query.iterations.offset[parent]
-        const limit = integers.widenSigned(query.iterations.length[parent])
+        const limit: i64 = query.iterations.length[parent]
 
         const out_of_bounds = (
             - base == max_u32
@@ -42,9 +42,9 @@ export default function (in: Input): Output {
             return Role.use
         }
 
-        const idx =
-            integers.widen(base) +
-            integers.widen(integers.narrowSigned(slot_signed))
+        const base_u64: u64 = base
+        const slot_u64: u64 = integers.narrowSigned(slot_signed)
+        const idx = base_u64 + slot_u64
 
         return query.iterations.readonly[idx] ? Role.observe : Role.use
     }
@@ -53,14 +53,14 @@ export default function (in: Input): Output {
         return role
     }
 
-    const parent = integers.widen(sites.parent[in.site])
+    const parent: u64 = sites.parent[in.site]
     const slot_signed = in.slot + sites.delta[in.site]
 
     if (slot_signed < 0) {
         return Role.use
     }
 
-    const slot = integers.widen(integers.narrowSigned(slot_signed))
+    const slot: u64 = integers.narrowSigned(slot_signed)
 
     const consumed = callSlotHeld({
         plan: query.plan,

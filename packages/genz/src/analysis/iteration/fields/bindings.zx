@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { max_u32 } from "core/const"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
@@ -17,8 +16,9 @@ export default function (in: Input): Output {
         while: current => current.row < expressions.kinds.length,
         next: current => {
             if (expressions.kinds[current.row] == ExpressionKind.Scope) {
-                const first = integers.widen(expressions.lhs[current.row]) + 1
-                const count = integers.widen(expressions.rhs[current.row])
+                const lhs_base: u64 = expressions.lhs[current.row]
+                const first = lhs_base + 1
+                const count: u64 = expressions.rhs[current.row]
 
                 current.bindings = loop({
                     bindings: current.bindings,

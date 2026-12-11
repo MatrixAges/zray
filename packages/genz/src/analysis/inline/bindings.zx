@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -33,8 +32,9 @@ export default function (in: Input): Output {
         }
     }
 
-    const first = integers.widen(in.table.lhs[in.id]) + 1
-    const count = integers.widen(in.table.rhs[in.id])
+    const lhs: u64 = in.table.lhs[in.id]
+    const first = lhs + 1
+    const count: u64 = in.table.rhs[in.id]
 
     const result = loop({
         table: in.table,

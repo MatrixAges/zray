@@ -25,15 +25,14 @@ export default function (in: Input): Output {
         while: state => state.index < in.source.operations.length,
         next: state => {
             const source = in.source
-            const node = integers.widen(source.operations[state.index])
+            const node: u64 = source.operations[state.index]
             const expressions = source.context.body.expressions
+            const lhs: u64 = expressions.lhs[node]
             const target = match expressions.kinds[node] {
-                ExpressionKind.Call =>
-                    expressions.extra[integers.widen(expressions.lhs[node]) + 1],
+                ExpressionKind.Call => expressions.extra[lhs + 1],
                 ExpressionKind.ListUpdate => expressions.rhs[node],
-                ExpressionKind.Transform =>
-                    expressions.extra[integers.widen(expressions.lhs[node]) + 1],
-                _ => expressions.extra[integers.widen(expressions.lhs[node]) + 1]
+                ExpressionKind.Transform => expressions.extra[lhs + 1],
+                _ => expressions.extra[lhs + 1]
             }
 
             state.selected[target] = true
@@ -54,16 +53,13 @@ export default function (in: Input): Output {
         while: state => state.index < readonly_source.repeated.length,
         next: state => {
             const expressions = readonly_source.context.body.expressions
-            const node = integers.widen(readonly_source.repeated[state.index])
+            const node: u64 = readonly_source.repeated[state.index]
 
             if (expressions.kinds[node] == ExpressionKind.Iteration) {
-                state
-                    .selected[expressions.extra[expressions.lhs[node]]] = true
-                state
-                    .selected[expressions
-                        .extra[integers.widen(
-                            expressions.lhs[node]
-                        ) + 5]] = true
+                const lhs: u64 = expressions.lhs[node]
+
+                state.selected[expressions.extra[lhs]] = true
+                state.selected[expressions.extra[lhs + 5]] = true
             }
 
             state.index += 1

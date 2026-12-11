@@ -40,11 +40,11 @@ export default function (in: Input): Output {
         in_place: false
     }
 
-    const id = integers.widen(in.expr_id)
+    const id: u64 = in.expr_id
     const kind = in.expressions.kinds[id]
 
     if (kind == ExpressionKind.ListOperation) {
-        const first = integers.widen(in.expressions.lhs[id])
+        const first: u64 = in.expressions.lhs[id]
         const op = decodeCollectionKind(in.expressions.extra[first])
 
         const skip =
@@ -111,7 +111,7 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Transform) {
-        const first = integers.widen(in.expressions.lhs[id])
+        const first: u64 = in.expressions.lhs[id]
         const tk = decodeTransformKind(in.expressions.extra[first])
         const target = in.expressions.extra[first + 1]
 

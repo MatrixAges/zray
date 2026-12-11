@@ -17,7 +17,7 @@ export type Output = {
 
 export default function (in: Input): Output {
     const zero: u32 = 0
-    const count = integers.widen(in.tarjan.scc_count)
+    const count: u64 = in.tarjan.scc_count
 
     if (count == 0) {
         return {
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
         while: s => s.sid < count,
         next: s => {
             if (!s.in_node) {
-                const k1 = integers.widen(scope.tarjan.scc_starts[s.sid + 1])
+                const k1: u64 = scope.tarjan.scc_starts[s.sid + 1]
 
                 if (s.k < k1) {
                     s.in_node = true
@@ -73,15 +73,17 @@ export default function (in: Input): Output {
                     s.best = zero
 
                     if (s.sid < count) {
-                        s.k = integers.widen(scope.tarjan.scc_starts[s.sid])
+                        const k: u64 = scope.tarjan.scc_starts[s.sid]
+
+                        s.k = k
                     }
                 }
             } else {
-                const u = integers.widen(scope.tarjan.scc_nodes[s.k])
+                const u: u64 = scope.tarjan.scc_nodes[s.k]
                 const row = scope.callees[u]
 
                 if (s.j < row.length) {
-                    const v = integers.widen(row[s.j])
+                    const v: u64 = row[s.j]
 
                     s.j += 1
 
@@ -105,10 +107,11 @@ export default function (in: Input): Output {
     })
 
     const first_sid = count - 1
+    const first_k: u64 = scope.tarjan.scc_starts[first_sid]
 
     const td = loop({
         rem: count,
-        k: integers.widen(scope.tarjan.scc_starts[first_sid]),
+        k: first_k,
         j: 0,
         cur: zero,
         in_node: false,
@@ -120,7 +123,7 @@ export default function (in: Input): Output {
             const sid = s.rem - 1
 
             if (!s.in_node) {
-                const k1 = integers.widen(scope.tarjan.scc_starts[sid + 1])
+                const k1: u64 = scope.tarjan.scc_starts[sid + 1]
 
                 if (s.k < k1) {
                     s.cur = s.depth[sid]
@@ -135,15 +138,17 @@ export default function (in: Input): Output {
                     s.rem = sid
 
                     if (sid > 0) {
-                        s.k = integers.widen(scope.tarjan.scc_starts[sid - 1])
+                        const k: u64 = scope.tarjan.scc_starts[sid - 1]
+
+                        s.k = k
                     }
                 }
             } else {
-                const u = integers.widen(scope.tarjan.scc_nodes[s.k])
+                const u: u64 = scope.tarjan.scc_nodes[s.k]
                 const row = scope.callees[u]
 
                 if (s.j < row.length) {
-                    const v = integers.widen(row[s.j])
+                    const v: u64 = row[s.j]
 
                     s.j += 1
 
@@ -151,7 +156,7 @@ export default function (in: Input): Output {
                         const vs_u32 = scope.tarjan.scc_of[v]
 
                         if (vs_u32 != integers.narrow(sid)) {
-                            const vs = integers.widen(vs_u32)
+                            const vs: u64 = vs_u32
                             const cand = s.cur + 1
 
                             if (cand > s.depth[vs]) {

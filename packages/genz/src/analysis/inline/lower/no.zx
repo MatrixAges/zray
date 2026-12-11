@@ -57,12 +57,14 @@ export default function (in: Input): Output {
         })
     }
 
+    const made_id: u64 = made.id
+
     return {
         ...counted,
         frames: counted.frames.push({
             ...in.frame,
             op: InlineOp.LowerStep,
-            b: integers.widen(made.id) + 1
+            b: made_id + 1
         })[0]
     }
 }

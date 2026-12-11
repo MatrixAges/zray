@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import {
     convertStateValue,
     StateValueMode
@@ -48,10 +47,10 @@ export type Output = Plan
 export default function (in: Input): Output {
     const { frame, writer, types, expressions } = in
 
-    const row = integers.widen(in.id)
+    const row: u64 = in.id
     const child = expressions.lhs[row]
     const type_id = expressions.types[row]
-    const payload = integers.widen(expressions.types[child])
+    const payload: u64 = expressions.types[child]
     const layout = host.materializeType(frame, type_id, StoredType.Layout)
     const origin = readAstOrigin(writer)
 

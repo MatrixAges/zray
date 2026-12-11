@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -57,8 +56,8 @@ export default function (in: Input): Output {
                 0 => in.boundaries.output_type,
                 _ => state.outputs[state.exported[state.index - 1]]
             }
-            const in_row = integers.widen(input_id)
-            const out_row = integers.widen(output_id)
+            const in_row: u64 = input_id
+            const out_row: u64 = output_id
 
             if (state.built[in_row]) {
                 state.grown[in_row] = true
@@ -72,10 +71,10 @@ export default function (in: Input): Output {
                 kind(in.program.types.kinds[in_row]) == Kind.Object &&
                     kind(in.program.types.kinds[out_row]) == Kind.Object
             ) {
-                const in_first = integers.widen(in.program.types.first[in_row])
+                const in_first: u64 = in.program.types.first[in_row]
                 const in_end =
                     in_first + in.program.types.second[in_row]
-                const out_first = integers.widen(in.program.types.first[out_row])
+                const out_first: u64 = in.program.types.first[out_row]
                 const out_end =
                     out_first + in.program.types.second[out_row]
 
@@ -86,7 +85,7 @@ export default function (in: Input): Output {
                     while: left => left.pos < in_end,
                     next: left => {
                         const field_id = in.program.types.field_types[left.pos]
-                        const field_row = integers.widen(field_id)
+                        const field_row: u64 = field_id
 
                         if (state.built[field_row]) {
                             const matched = loop({
@@ -129,7 +128,7 @@ export default function (in: Input): Output {
             const pos = state.fn_index
             const input_id = state.functions.input_types[pos]
             const output_id = state.functions.output_types[pos]
-            const row = integers.widen(input_id)
+            const row: u64 = input_id
 
             const local = state.functions.externals[pos] == null
             const is_object = kind(in.program.types.kinds[row]) == Kind.Object

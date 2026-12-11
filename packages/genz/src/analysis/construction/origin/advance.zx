@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import conditional from "@/ast/context/conditional"
 import nullValue from "@/ast/context/null_value"
 import tuple from "@/ast/context/tuple"
@@ -15,19 +13,15 @@ export default function (in: Input): Output {
     const raw = state.ids[frame]
     const generated = raw >= state.context.source.expression_base
 
-    const id = integers.widen(
-        match {
-            generated => raw - state.context.source.expression_base,
-            _ => raw
-        }
-    )
+    const id: u64 = match {
+        generated => raw - state.context.source.expression_base,
+        _ => raw
+    }
 
-    const payload = integers.widen(
-        match {
-            generated => state.context.expressions.offsets[id],
-            _ => in.source.table.offsets[id]
-        }
-    )
+    const payload: u64 = match {
+        generated => state.context.expressions.offsets[id],
+        _ => in.source.table.offsets[id]
+    }
 
     const kind = match {
         generated => state.context.expressions.tags[id],

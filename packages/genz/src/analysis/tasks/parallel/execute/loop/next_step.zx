@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import { Ownership } from "core/symbol_table/model"
 
@@ -30,8 +29,8 @@ export type Output = {
 export default function (in: Input): Output {
     const { eval, pending, next } = in
 
-    const idx = integers.widen(eval.id)
-    const first = integers.widen(eval.expressions.lhs[idx])
+    const idx: u64 = eval.id
+    const first: u64 = eval.expressions.lhs[idx]
     const param = eval.expressions.extra[first + 2]
     const body = eval.expressions.extra[first + 5]
     const upd = next.update
@@ -49,7 +48,7 @@ export default function (in: Input): Output {
     }
 
     const child_id: u32? = next.child != null ? next.child.id : null
-    const body_idx = integers.widen(body)
+    const body_idx: u64 = body
 
     const body_scope = child_id != null &&
         child_id == body &&

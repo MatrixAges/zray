@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 
@@ -22,15 +21,9 @@ export default function (in: Input): Output {
     const initial = in.bound.initial
     const source = in.bound.source
 
-    const first =
-        integers.widen(
-            (expressions.lhs[body] + 1)
-        )
+    const first: u64 = expressions.lhs[body] + 1
 
-    const count =
-        integers.widen(
-            expressions.rhs[body]
-        )
+    const count: u64 = expressions.rhs[body]
 
     const found: Capacity? = null
 
@@ -47,25 +40,21 @@ export default function (in: Input): Output {
         while: current => current.found == null && current.position < current.count,
         next: current => {
             const slot = current.first + current.position
-            const value =
-                integers.widen(current.expressions.extra[slot + count])
+            const value: u64 = current.expressions.extra[slot + count]
 
             if (current.expressions.kinds[value] == ExpressionKind.TupleField) {
                 const operation = current.expressions.lhs[value]
-                const operation_index = integers.widen(operation)
+                const operation_index: u64 = operation
 
                 if (
                     current.expressions.rhs[value] == 0 &&
                         current.expressions.kinds[operation_index] ==
                         ExpressionKind.ListOperation
                 ) {
+                    const op_lhs: u64 = current.expressions.lhs[operation_index]
                     const target = field({
                         expressions: current.expressions,
-                        value:
-                            current.expressions
-                            .extra[integers.widen(
-                                current.expressions.lhs[operation_index]
-                            ) + 1],
+                        value: current.expressions.extra[op_lhs + 1],
                         parameter: current.parameter
                     })
                     const initial = member({
@@ -89,7 +78,7 @@ export default function (in: Input): Output {
                     }
 
                     if (pushed && initial != null) {
-                        const initial_index = integers.widen(initial)
+                        const initial_index: u64 = initial
 
                         if (
                             expressions.kinds[initial_index] == ExpressionKind.List

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { max_u32 } from "core/const"
 
 import { Action } from "../model"
@@ -25,7 +24,7 @@ export default function (in: Input): Output {
     const { control, returns, detailed, event } = in
 
     const block = event.action == Action.BlockArm
-    const target = integers.widen(event.fourth)
+    const target: u64 = event.fourth
     const parent = in.active_region
 
     if (!detailed) {

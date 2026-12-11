@@ -23,15 +23,14 @@ export default function (in: Input): Output {
         return role == Role.observe
     }
 
-    const parent = integers.widen(site.parent)
+    const parent: u64 = site.parent
     const expressions = source.expressions
 
     if (expressions.kinds[parent] != ExpressionKind.Call) {
         return role == Role.observe
     }
 
-    const callee =
-        integers.widen(expressions.extra[expressions.lhs[parent]])
+    const callee: u64 = expressions.extra[expressions.lhs[parent]]
 
     const effects = source.effects
 
@@ -47,7 +46,7 @@ export default function (in: Input): Output {
     // See docs/所有权推导论文.md for the projection and lifetime invariants.
     const first = site.lo + site.delta
     const end = site.hi + site.delta
-    const limit = integers.widenSigned(effects.limit[callee])
+    const limit: i64 = effects.limit[callee]
 
     if (first < 0 || end > limit) {
         return false

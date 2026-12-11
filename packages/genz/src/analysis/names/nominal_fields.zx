@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -62,12 +61,14 @@ export default function (in: Input): Output {
         return with_name
     }
 
+    const first_u64: u64 = in.source.types.first[in.index]
+    const count_u64: u64 = in.source.types.second[in.index]
+
     return loop({
         types: in.source.types,
         fields: with_name,
-        index: integers.widen(in.source.types.first[in.index]),
-        end: integers.widen(in.source.types.first[in.index]) +
-            integers.widen(in.source.types.second[in.index])
+        index: first_u64,
+        end: first_u64 + count_u64
     }, {
         while: current => current.index < current.end,
         next: current => {

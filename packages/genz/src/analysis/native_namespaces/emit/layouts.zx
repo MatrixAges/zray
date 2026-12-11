@@ -33,9 +33,8 @@ export default function (in: Input): Output {
                 while: item => item.declarations.valid && item.index < item.types.length,
                 next: item => {
                     const binding = item.types[item.index]
-                    const id = integers.widen(
+                    const id: u64 =
                         item.source.modules.type_ids[binding.module][binding.binding]
-                    )
                     item.declarations = constant({
                         state: item.declarations,
                         name: bytes.fromText(

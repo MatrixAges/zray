@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import stepSlot from "./step_slot"
@@ -51,7 +50,7 @@ export default function (in: Input): Output {
                 s.slot = peeled.slot
                 s.depth += 1
             } else {
-                const id = integers.widen(s.expr_id)
+                const id: u64 = s.expr_id
                 const is_ref =
                     id < in.expressions.kinds.length &&
                     in.expressions.kinds[id] == ExpressionKind.Reference
@@ -60,13 +59,13 @@ export default function (in: Input): Output {
                     s.done = true
                 } else {
                     const sym = in.expressions.lhs[id]
-                    const si = integers.widen(sym)
+                    const si: u64 = sym
 
                     if (
                         si < in.bindings.has_rhs.length && in.bindings.has_rhs[si]
                     ) {
                         const rhs_id = in.bindings.rhs[si]
-                        const rhs_i = integers.widen(rhs_id)
+                        const rhs_i: u64 = rhs_id
                         const rk = match {
                             rhs_i < in.expressions.kinds.length =>
                                 in.expressions.kinds[rhs_i],

@@ -41,9 +41,9 @@ export default function (in: Input): Output {
         while: state => state.index < in.repeated.length,
         next: state => {
             const owner = in.repeated[state.index]
-            const owner_idx = integers.widen(owner)
+            const owner_idx: u64 = owner
             const kind = expressions.kinds[owner_idx]
-            const lhs = integers.widen(expressions.lhs[owner_idx])
+            const lhs: u64 = expressions.lhs[owner_idx]
             const is_rep =
                 kind == ExpressionKind.Iteration ||
                 (
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
 
             const base = first[symbols + owner_idx]
             const end = first[symbols + owner_idx + 1]
-            const count = integers.widen(end - base)
+            const count: u64 = end - base
 
             if (!is_rep || state.slot >= count) {
                 state.index += 1

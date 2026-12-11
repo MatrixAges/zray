@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeOptional from "core/expression_table/decode/optional"
 import {
@@ -43,8 +42,8 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Scope) {
-        const first = integers.widen(expressions.lhs[id])
-        const count = integers.widen(expressions.rhs[id])
+        const first: u64 = expressions.lhs[id]
+        const count: u64 = expressions.rhs[id]
 
         const body_frame: Frame = {
             ...zero,
@@ -71,9 +70,7 @@ export default function (in: Input): Output {
                 const sym = decodeOptional(
                     expressions.extra[first + 1 + s.pos]
                 )
-                const val = integers.widen(
-                    expressions.extra[first + 1 + count + s.pos]
-                )
+                const val: u64 = expressions.extra[first + 1 + count + s.pos]
 
                 if (sym != null) {
                     s.frames = s.frames.push({
@@ -94,7 +91,7 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Iteration) {
-        const first = integers.widen(expressions.lhs[id])
+        const first: u64 = expressions.lhs[id]
         const initial = expressions.extra[first]
         const cond_param = expressions.extra[first + 1]
         const param = expressions.extra[first + 2]
@@ -144,7 +141,7 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.Conditional) {
         const cond = expressions.rhs[id]
-        const first = integers.widen(expressions.lhs[id])
+        const first: u64 = expressions.lhs[id]
         const yes = expressions.extra[first]
         const no = expressions.extra[first + 1]
 
@@ -183,7 +180,7 @@ export default function (in: Input): Output {
         if (
             op == BinaryOperator.LogicalAnd || op == BinaryOperator.LogicalOr
         ) {
-            const first = integers.widen(expressions.lhs[id])
+            const first: u64 = expressions.lhs[id]
             const lhs = expressions.extra[first]
             const rhs = expressions.extra[first + 1]
             const neg: u64 = op == BinaryOperator.LogicalOr ? 1 : 0

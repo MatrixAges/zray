@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import bindFilter from "./bind_filter"
 
 import type { Frame, Walk } from "./model"
@@ -34,7 +32,7 @@ export default function (in: Input): Output {
         next: s => {
             s.bind_end -= 1
             const target = s.walk.references.items[s.bind_end]
-            const target_idx = integers.widen(target)
+            const target_idx: u64 = target
             const nf = s.walk.consumers.first[target_idx]
             const ne = s.walk.consumers.first[target_idx + 1]
 
@@ -48,12 +46,13 @@ export default function (in: Input): Output {
                         edge_end: ne
                     })
             ) {
+                const ne_u64: u64 = ne
                 s.ready = true
                 s.target = target
                 s.frame = {
                     ...s.bind_path,
                     node: target,
-                    end: integers.widen(ne)
+                    end: ne_u64
                 }
             }
         },

@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -34,12 +33,12 @@ export type Output = Dispatch
 export default function (in: Input): Output {
     const { frame, writer, expressions, types, id, state_active, layout } = in
 
-    const row = integers.widen(id)
+    const row: u64 = id
     const kind = expressions.kinds[row]
 
     if (kind == ExpressionKind.UnionValue) {
         const type_id = expressions.types[row]
-        const variant = integers.widen(expressions.lhs[row])
+        const variant: u64 = expressions.lhs[row]
         const payload_ir = decodeOptional(expressions.rhs[row])
 
         const name_index =
@@ -88,15 +87,13 @@ export default function (in: Input): Output {
         }
     }
 
-    const offset = integers.widen(expressions.lhs[row])
-    const count = integers.widen(expressions.rhs[row])
+    const offset: u64 = expressions.lhs[row]
+    const count: u64 = expressions.rhs[row]
     const subject_ir = expressions.extra[offset]
     const fallback = decodeOptional(expressions.extra[offset + 1])
 
-    const subject_type =
-        integers.widen(expressions.types[subject_ir])
-
-    const variant_first = integers.widen(types.first[subject_type])
+    const subject_type: u64 = expressions.types[subject_ir]
+    const variant_first: u64 = types.first[subject_type]
 
     const empty_names: u8[][] = []
     const empty_symbols: u32?[] = []
@@ -110,8 +107,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.position < count,
         next: state => {
-            const variant =
-                integers.widen(expressions.extra[offset + 2 + state.position])
+            const variant: u64 = expressions.extra[offset + 2 + state.position]
             const symbol = decodeOptional(
                 expressions.extra[offset + 2 + count + state.position]
             )

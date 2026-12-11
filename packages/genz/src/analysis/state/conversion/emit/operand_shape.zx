@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import {
     ExpressionsBuiltinName,
     ExpressionsKind
@@ -45,9 +43,9 @@ export default function describe(in: Input): Output {
         return null
     }
 
-    const row = integers.widen(local ? in.value - base : in.value)
+    const row: u64 = local ? in.value - base : in.value
     const kind = table.tags[row]
-    const offset = integers.widen(table.offsets[row])
+    const offset: u64 = table.offsets[row]
 
     if (kind == ExpressionsKind.Builtin) {
         if (table.builtin_name[offset] == ExpressionsBuiltinName.As) {
@@ -67,7 +65,7 @@ export default function describe(in: Input): Output {
 
     if (kind == ExpressionsKind.Object) {
         const first = table.object_fields_start[offset]
-        const start = integers.widen(local ? first - source.field_base : first)
+        const start: u64 = local ? first - source.field_base : first
         const end = start + table.object_fields_len[offset]
 
         return {

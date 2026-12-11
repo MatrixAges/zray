@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Expressions } from "core/expression_table/model"
 
 export type Input = {
@@ -13,7 +11,9 @@ export type Output = u32?
 
 export default function (in: Input): Output {
     if (in.index < in.count) {
-        const position = integers.widen(in.first) + integers.widen(in.index)
+        const first: u64 = in.first
+        const index: u64 = in.index
+        const position = first + index
 
         if (in.expressions.extra[position] == in.index) {
             return in.expressions.extra[position + in.count]

@@ -24,12 +24,12 @@ export default function (in: Input): Output {
             const expressions = state.working.context.body.expressions
             const owner = readonly_source.operations[state.index]
 
-            const node = integers.widen(owner)
+            const node: u64 = owner
             const kind = expressions.kinds[node]
 
             if (kind == ExpressionKind.Call && exchange != null) {
-                const function_index =
-                    expressions.extra[expressions.lhs[node]]
+                const lhs: u64 = expressions.lhs[node]
+                const function_index = expressions.extra[lhs]
                 const count = memory.readColumnIndex(
                     exchange.input_lengths,
                     function_index
@@ -45,11 +45,7 @@ export default function (in: Input): Output {
                     inputs: exchange.inputs,
                     count,
                     function_index,
-                    argument:
-                        expressions
-                        .extra[integers.widen(
-                            expressions.lhs[node]
-                        ) + 1]
+                    argument: expressions.extra[lhs + 1]
                 }
 
                 state.working = loop(loop_initial, {
@@ -116,14 +112,11 @@ export default function (in: Input): Output {
                 )
 
                 if (append || write) {
+                    const lhs: u64 = expressions.lhs[node]
                     const target = match {
                         kind == ExpressionKind.ListUpdate =>
                             expressions.rhs[node],
-                        _ =>
-                            expressions
-                            .extra[integers.widen(
-                                expressions.lhs[node]
-                            ) + 1]
+                        _ => expressions.extra[lhs + 1]
                     }
 
                     state.working = trace({

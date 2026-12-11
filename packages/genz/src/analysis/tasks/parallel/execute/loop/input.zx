@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Mode } from "@/analysis/iteration/layout/model"
 
 import type { Source as RenewalSource } from "@/analysis/iteration/deferred/model"
@@ -19,8 +17,8 @@ export type Output = PlanInput
 export default function (in: Input): Output {
     const { eval, mode } = in
 
-    const idx = integers.widen(eval.id)
-    const first = integers.widen(eval.expressions.lhs[idx])
+    const idx: u64 = eval.id
+    const first: u64 = eval.expressions.lhs[idx]
     const extra = eval.expressions.extra
 
     const initial = extra[first]

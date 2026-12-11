@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -16,8 +15,9 @@ export type Output = ExprOutput
 
 export default function (in: Input): Output {
     const table = in.table
-    const payload = integers.widen(in.id)
+    const payload: u64 = in.id
     const kind = table.kinds[payload]
+    const lhs: u64 = table.lhs[payload]
 
     const operand: u32? = match kind {
         ExpressionKind.Some => table.lhs[payload],
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
         ExpressionKind.Length => table.lhs[payload],
         ExpressionKind.Field => table.lhs[payload],
         ExpressionKind.TupleField => table.lhs[payload],
-        ExpressionKind.Call => table.extra[integers.widen(table.lhs[payload]) + 1],
+        ExpressionKind.Call => table.extra[lhs + 1],
         ExpressionKind.Unary => table.lhs[payload],
         ExpressionKind.UnionValue => decodeOptional(table.rhs[payload]),
         _ => null
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Binary) {
-        const extra_pos = integers.widen(table.lhs[payload])
+        const extra_pos: u64 = table.lhs[payload]
 
         return batch({
             first: push({
@@ -88,7 +88,7 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.ListUpdate) {
-        const extra_pos = integers.widen(table.lhs[payload])
+        const extra_pos: u64 = table.lhs[payload]
 
         return batch({
             first: push({

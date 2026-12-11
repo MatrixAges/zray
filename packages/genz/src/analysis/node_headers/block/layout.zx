@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import packed from "./sequence/borrow"
 import sequence from "./sequence/layout"
 
@@ -27,10 +25,10 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.counts.length,
         next: state => {
-            const length = integers.widen(in.counts[state.index])
+            const length: u64 = in.counts[state.index]
 
             if (length != 0) {
-                const start = integers.widen(in.starts[state.index])
+                const start: u64 = in.starts[state.index]
 
                 if (state.count == 0) {
                     state.start = start

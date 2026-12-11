@@ -74,9 +74,9 @@ export default function (in: Input): Output {
         })
     }
 
-    const row = integers.widen(id)
+    const row: u64 = id
     const kind = expressions.kinds[row]
-    const type_id = integers.widen(expressions.types[row])
+    const type_id: u64 = expressions.types[row]
 
     if (kind == ExpressionKind.Binary) {
         const folded = endianness({
@@ -107,7 +107,7 @@ export default function (in: Input): Output {
         _ => false
     }
 
-    const flags = row < in.flags.length ? integers.widenByte(in.flags[row]) : 0
+    const flags: u64 = row < in.flags.length ? in.flags[row] : 0
 
     const routed = dispatch({
         active: in.active,

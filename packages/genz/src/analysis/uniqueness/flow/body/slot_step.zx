@@ -26,11 +26,9 @@ export type Output = SlotState
 export default function (in: Input): Output {
     const out_slot = integers.narrow(in.slot)
 
-    const prev_start =
-        in.has_prev ? integers.widen(in.current.out_held[in.slot]) : 0
+    const prev_start: u64 = in.has_prev ? in.current.out_held[in.slot] : 0
 
-    const prev_end =
-        in.has_prev ? integers.widen(in.current.out_held[in.slot + 1]) : 0
+    const prev_end: u64 = in.has_prev ? in.current.out_held[in.slot + 1] : 0
 
     const seeded = loop({
         reached: in.reached,
@@ -42,7 +40,7 @@ export default function (in: Input): Output {
         next: s => {
             const entry = in.current.out_held[s.index]
             const slot_u32 = entry >= shallow_edge_bit ? entry - shallow_edge_bit : entry
-            const idx = integers.widen(slot_u32)
+            const idx: u64 = slot_u32
 
             if (idx < in.in_count && !s.reached[idx]) {
                 s.reached[idx] = true
@@ -125,7 +123,7 @@ export default function (in: Input): Output {
         while: s => s.index < in.text_slots.length,
         next: s => {
             const slot_u32 = in.text_slots[s.index]
-            const slot_idx = integers.widen(slot_u32)
+            const slot_idx: u64 = slot_u32
 
             if (!s.reached[slot_idx]) {
                 s.reached[slot_idx] = true

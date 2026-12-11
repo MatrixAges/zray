@@ -23,11 +23,10 @@ export default function (in: Input): Output {
         }, {
             while: state => state.index < in.source.plan.count[in.node],
             next: state => {
-                const child = integers.widen(
-                    in.source.plan.children[
+                const child: u64 = in.source.plan
+                    .children[
                         in.source.plan.first[in.node] + state.index
                     ]
-                )
                 const value = in.state.nodes[child].result
 
                 state.fields = append({
@@ -68,11 +67,10 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.source.plan.count[in.node],
         next: state => {
-            const child = integers.widen(
-                in.source.plan.children[
+            const child: u64 = in.source.plan
+                .children[
                     in.source.plan.first[in.node] + state.index
                 ]
-            )
             const value = in.state.nodes[child].result
 
             state.values = state.values.push(value)[0]

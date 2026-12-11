@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import represented from "../../state/list/selected"
 import sourceFlags from "../workflow/source_flags"
 
@@ -18,7 +16,7 @@ export default function (in: Input): Output {
     const expressions = in.buffer.table
     const target = expressions.rhs[in.id]
     const source_type = expressions.types[target]
-    const source_index = integers.widen(source_type)
+    const source_index: u64 = source_type
     const elements = in.ast.elements
     const chosen = elements.active && elements.selected[source_index]
 
@@ -26,6 +24,8 @@ export default function (in: Input): Output {
         id: in.id,
         flags: in.flags
     })
+
+    const base: u64 = expressions.lhs[in.id]
 
     return {
         ast: in.ast,
@@ -38,14 +38,8 @@ export default function (in: Input): Output {
         shared: in.shared,
         source_type,
         target,
-        index:
-            expressions
-            .extra[expressions.lhs[in.id]],
-        value:
-            expressions
-            .extra[integers.widen(
-                expressions.lhs[in.id]
-            ) + 1],
+        index: expressions.extra[base],
+        value: expressions.extra[base + 1],
         buffer: {
             ...in.buffer,
             types: elements.types,

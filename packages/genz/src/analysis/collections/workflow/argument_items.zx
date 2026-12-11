@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import boundItems from "../../state/list/bound_items"
 import selected from "../../state/list/selected"
 
@@ -15,7 +13,7 @@ export type Output = u32
 export default function (in: Input): Output {
     const { ast, expression_types, origin, value } = in
 
-    const type_id = integers.widen(expression_types[origin])
+    const type_id: u64 = expression_types[origin]
 
     const represented = match {
         ast.elements.active => selected({

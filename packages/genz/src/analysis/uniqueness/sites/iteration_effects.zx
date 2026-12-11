@@ -103,31 +103,21 @@ export default function (in: Input): Output {
         while: state => state.iter_index < compute_scope.sorted.length,
         next: state => {
             const iter = compute_scope.sorted[state.iter_index].id
-            const iter_idx = integers.widen(iter)
-            const lhs = integers.widen(compute_scope.expressions.lhs[iter_idx])
-            const initial = integers.widen(compute_scope.expressions.extra[lhs])
-            const cond_sym =
-                integers.widen(compute_scope.expressions.extra[lhs + 1])
-            const param_sym =
-                integers.widen(compute_scope.expressions.extra[lhs + 2])
+            const iter_idx: u64 = iter
+            const lhs: u64 = compute_scope.expressions.lhs[iter_idx]
+            const initial: u64 = compute_scope.expressions.extra[lhs]
+            const cond_sym: u64 = compute_scope.expressions.extra[lhs + 1]
+            const param_sym: u64 = compute_scope.expressions.extra[lhs + 2]
 
-            const count = integers.widen(
-                compute_scope
-                    .counts[compute_scope.expressions.types[iter_idx]]
-            )
+            const count: u64 = compute_scope
+                .counts[compute_scope.expressions.types[iter_idx]]
 
-            const init_count = integers.widen(
-                compute_scope
-                    .counts[compute_scope.expressions.types[initial]]
-            )
-            const cond_count = integers.widen(
-                compute_scope
-                    .counts[compute_scope.symbols[cond_sym]]
-            )
-            const param_count = integers.widen(
-                compute_scope
-                    .counts[compute_scope.symbols[param_sym]]
-            )
+            const init_count: u64 = compute_scope
+                .counts[compute_scope.expressions.types[initial]]
+            const cond_count: u64 = compute_scope
+                .counts[compute_scope.symbols[cond_sym]]
+            const param_count: u64 = compute_scope
+                .counts[compute_scope.symbols[param_sym]]
 
             const valid = (
                 - count != 0

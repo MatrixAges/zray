@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import readU32 from "core/column_view/u32"
 import memory from "memory"
 
@@ -16,12 +15,10 @@ import type { Item as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const source = in.state.source
 
-    const function_id = integers.widen(
-        readU32({
-            ...source.functions,
-            row: in.index
-        })
-    )
+    const function_id: u64 = readU32({
+        ...source.functions,
+        row: in.index
+    })
 
     const member_name = memory.readTextColumn(source.names, in.index, false) ?? ""
     const path = in.state.source.paths[function_id]

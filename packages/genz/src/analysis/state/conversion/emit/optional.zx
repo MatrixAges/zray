@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import binary from "@/ast/context/binary"
 import builtin from "@/ast/context/builtin"
 import conditional from "@/ast/context/conditional"
@@ -14,8 +12,7 @@ import finish from "./finish"
 import type { Step as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const child =
-        integers.widen(in.source.plan.children[in.source.plan.first[in.node]])
+    const child: u64 = in.source.plan.children[in.source.plan.first[in.node]]
 
     const absent = nullValue(in.state.context)
 

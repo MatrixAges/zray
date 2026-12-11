@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { kind_tuple } from "core/type_table/const"
 
 import type { ExpressionsKind } from "ast_rows"
@@ -26,7 +25,7 @@ export type Output = {
 
 export default function (in: Input): Output {
     const types = in.borrow.types
-    const index = integers.widen(in.id)
+    const index: u64 = in.id
     const is_tuple = types.kinds[index] == kind_tuple
 
     const pruned =

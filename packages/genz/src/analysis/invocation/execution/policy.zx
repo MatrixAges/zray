@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import header from "core/expression_table/header"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -35,7 +34,7 @@ export type Output = {
 
 export default function (in: Input): Output {
     const signatures = in.signatures
-    const index = integers.widen(in.function)
+    const index: u64 = in.function
     const input = signatures.input_types[index]
     const output = signatures.output_types[index]
     const ext = signatures.externals[index]
@@ -47,7 +46,7 @@ export default function (in: Input): Output {
     })
 
     const external = ext != null
-    const input_index = integers.widen(input)
+    const input_index: u64 = input
 
     const eligible_input =
         !external &&
@@ -59,9 +58,9 @@ export default function (in: Input): Output {
     const borrowed_input =
         input_index < in.borrowed_types.length && in.borrowed_types[input_index]
 
-    const operand_row = integers.widen(in.operand)
+    const operand_row: u64 = in.operand
     const operand_symbol = in.expressions.lhs[operand_row]
-    const operand_sym_idx = integers.widen(operand_symbol)
+    const operand_sym_idx: u64 = operand_symbol
     const borrow_self = in.caller_borrow_input && operand_symbol == 0
     const borrow_len = in.caller_borrowed_symbols.length
 

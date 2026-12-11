@@ -22,8 +22,8 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const index = integers.widen(in.id)
-    const flags = index < in.flags.length ? integers.widenByte(in.flags[index]) : 0
+    const index: u64 = in.id
+    const flags: u64 = index < in.flags.length ? in.flags[index] : 0
 
     return {
         frontier: integers.andBits(flags, frontier_flag) != 0,

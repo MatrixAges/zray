@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -18,7 +17,7 @@ export type Input = {
 
 export default function (in: Input): Output {
     const source = in.source
-    const id = integers.widen(in.id)
+    const id: u64 = in.id
     const expression_kind = source.table.kinds[id]
     const type_id = source.table.types[id]
 
@@ -26,9 +25,9 @@ export default function (in: Input): Output {
         expression_kind == ExpressionKind.Field ||
             expression_kind == ExpressionKind.TupleField
     ) {
-        const parent = integers.widen(source.table.lhs[id])
-        const parent_type = integers.widen(source.table.types[parent])
-        const member = integers.widen(source.table.rhs[id])
+        const parent: u64 = source.table.lhs[id]
+        const parent_type: u64 = source.table.types[parent]
+        const member: u64 = source.table.rhs[id]
 
         const name = match expression_kind {
             ExpressionKind.Field => bytes.fromText(
@@ -64,7 +63,7 @@ export default function (in: Input): Output {
         _ => source.table.lhs[id]
     }
 
-    const parent_type = integers.widen(source.table.types[parent])
+    const parent_type: u64 = source.table.types[parent]
 
     const buffered =
         source.inline_lists && kind(source.types.kinds[parent_type]) == Kind.List

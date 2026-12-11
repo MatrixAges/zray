@@ -18,9 +18,9 @@ export default function (in: Input): Output {
     const body = in.body
     const request = in.request
     const expressions = body.expressions
-    const node = integers.widen(request.node)
+    const node: u64 = request.node
     const symbol = expressions.lhs[node]
-    const symbol_index = integers.widen(symbol)
+    const symbol_index: u64 = symbol
 
     if (crosses({
         parents: body.facts.repeated.parent,
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
 
     const definition = body.facts.definitions.kind[symbol_index]
     const target = body.facts.definitions.value[symbol_index]
-    const target_index = integers.widen(target)
+    const target_index: u64 = target
 
     const empty_collection = definition == Definition.Value &&
         expressions.rhs[target_index] == 0 &&
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
 
     switch (definition) {
         case Definition.Input:
-            const row = integers.widen(in.function_index)
+            const row: u64 = in.function_index
 
             if (
                 row >= body.input_lengths.count ||

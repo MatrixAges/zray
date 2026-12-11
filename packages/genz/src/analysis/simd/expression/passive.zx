@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import { borrowU32Range } from "memory"
 
@@ -27,7 +26,7 @@ export default function (in: Input): Output {
             })
 
             const expressions = current.source.expressions
-            const index = integers.widen(id)
+            const index: u64 = id
             const tag = expressions.kinds[index]
 
             if (tag == ExpressionKind.Field || tag == ExpressionKind.TupleField) {
@@ -35,8 +34,8 @@ export default function (in: Input): Output {
                     expressions.lhs[index]
                 )[0]
             } else if (tag == ExpressionKind.Tuple) {
-                const first = integers.widen(expressions.lhs[index])
-                const count = integers.widen(expressions.rhs[index])
+                const first: u64 = expressions.lhs[index]
+                const count: u64 = expressions.rhs[index]
 
                 current.roots = current.roots.concat(
                     borrowU32Range(

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { scalar_string } from "core/type_table/const"
 import typeKind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -22,7 +21,7 @@ export type Input = {
 export type Output = string
 
 export default function (in: Input): Output {
-    const index = integers.widen(in.type_id)
+    const index: u64 = in.type_id
 
     return match typeKind(in.types.kinds[index]) {
         Kind.Scalar => in.types.first[index] == scalar_string ? string_kind : scalar_kind,

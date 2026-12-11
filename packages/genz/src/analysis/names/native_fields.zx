@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import { native_tag } from "./const"
 
@@ -14,9 +13,9 @@ export type Input = {
 export type Output = u8[][]
 
 export default function (in: Input): Output {
-    const ext = integers.widen(in.ext)
+    const ext: u64 = in.ext
     const external = in.source.functions.external
-    const position = integers.widen(external.modules[ext])
+    const position: u64 = external.modules[ext]
     const members = external.members[ext]
     const renamed = external.exports[ext]
 

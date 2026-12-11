@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import type { Source } from "./declaration_model"
 
@@ -15,7 +14,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const index = integers.widen(in.id)
+    const index: u64 = in.id
 
     const { signatures } = in
 
@@ -32,7 +31,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const ext = integers.widen(ext_slot)
+    const ext: u64 = ext_slot
     const errors = signatures.external.errors[ext]
 
     return {

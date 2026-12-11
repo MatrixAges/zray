@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import text from "@/ast/context/text"
 import result from "@/ast/statements/builder/result"
@@ -11,11 +10,8 @@ import memberBranch from "./error_member"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const first =
-        integers.widen(in.source.types.first[in.source.id])
-
-    const count =
-        integers.widen(in.source.types.second[in.source.id])
+    const first: u64 = in.source.types.first[in.source.id]
+    const count: u64 = in.source.types.second[in.source.id]
 
     const changed = loop({
         state: in,

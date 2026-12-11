@@ -46,6 +46,8 @@ export default function (in: Input): Output {
         _ => emitted.nodes
     })
 
+    const emitted_root: u64 = emitted.root
+
     return {
         expression: {
             source: columns.rows,
@@ -53,7 +55,7 @@ export default function (in: Input): Output {
             ownership: AstPayloadOwnership.BorrowingText
         },
         root: match {
-            floating => integers.narrow(integers.widen(emitted.root) + 1),
+            floating => integers.narrow(emitted_root + 1),
             _ => emitted.root
         },
         valid: emitted.valid

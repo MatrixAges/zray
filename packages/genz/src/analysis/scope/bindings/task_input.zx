@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Input as Output } from "../../tasks/start/execute/request"
 import type { Binding, Input as Scope } from "./model"
 
@@ -8,7 +6,7 @@ export type Input = [Scope, Binding]
 export default function (in: Input): Output {
     const [source, binding] = in
 
-    const row = integers.widen(binding.symbol ?? 0)
+    const row: u64 = binding.symbol ?? 0
 
     return {
         writer: source.writer,

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { scalar_string, scalar_void } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -33,8 +32,8 @@ export default function (in: Input): Output {
         next: state => {
             const index = state.index
             const target = kind(in.types.kinds[index])
-            const first = integers.widen(in.types.first[index])
-            const count = integers.widen(in.types.second[index])
+            const first: u64 = in.types.first[index]
+            const count: u64 = in.types.second[index]
             const aggregate = target == Kind.Object || target == Kind.Tuple
 
             const fields_scope = {
@@ -61,7 +60,7 @@ export default function (in: Input): Output {
                         _ => fields_scope.types.children[fields.index]
                     }
 
-                    const child_index = integers.widen(child)
+                    const child_index: u64 = child
 
                     if (child_index >= fields.words.length) {
                         fields.forward = true

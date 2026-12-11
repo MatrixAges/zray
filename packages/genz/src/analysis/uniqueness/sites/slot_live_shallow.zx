@@ -29,19 +29,19 @@ export default function (in: Input): Output {
         return true
     }
 
-    const parent = integers.widen(in.parent)
+    const parent: u64 = in.parent
 
     if (parent >= in.expressions.lhs.length) {
         return true
     }
 
-    const lhs = integers.widen(in.expressions.lhs[parent])
+    const lhs: u64 = in.expressions.lhs[parent]
 
     if (lhs >= in.expressions.extra.length) {
         return true
     }
 
-    const callee = integers.widen(in.expressions.extra[lhs])
+    const callee: u64 = in.expressions.extra[lhs]
 
     const tables_ok = (
         - callee < in.held.length
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
     const h = in.held[callee]
     const w = in.written[callee]
     const r = in.read[callee]
-    const target = integers.widen(integers.narrowSigned(slot_signed))
+    const target: u64 = integers.narrowSigned(slot_signed)
 
     const out_of_range =
         target >= h.length || target >= w.length || target >= r.length

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import batchPublish from "./batch_publish"
 
 import type { LayeredTail, LayeredWork as Output, Work } from "./model"
@@ -24,7 +22,7 @@ export default function (in: Input): Output {
             const visit = visits[state.position]
 
             if (visit.rows.changed || visit.rows.hit) {
-                const index = integers.widen(visit.index)
+                const index: u64 = visit.index
 
                 state.held = state.held.with(index, visit.rows.held)
                 state.text_held = state.text_held.with(index, visit.rows.text_held)

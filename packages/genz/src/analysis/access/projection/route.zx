@@ -23,10 +23,10 @@ export type Output = Route
 export default function (in: Input): Output {
     const { source, id } = in
 
-    const row = integers.widen(id)
+    const row: u64 = id
 
-    const flags = match {
-        row < source.flags.length => integers.widenByte(source.flags[row]),
+    const flags: u64 = match {
+        row < source.flags.length => source.flags[row],
         _ => no_flags
     }
 

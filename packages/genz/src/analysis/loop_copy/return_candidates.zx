@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -30,11 +29,11 @@ export default function (in: Input): Output {
             c.stack = popped[0]
 
             if (cur != null) {
-                const ci = integers.widen(cur)
+                const ci: u64 = cur
 
                 if (ci < expressions.kinds.length) {
                     const k = expressions.kinds[ci]
-                    const off = integers.widen(expressions.lhs[ci])
+                    const off: u64 = expressions.lhs[ci]
 
                     if (k == ExpressionKind.Scope) {
                         c.stack = c.stack.push(expressions.extra[off])[0]
@@ -45,7 +44,7 @@ export default function (in: Input): Output {
                         k == ExpressionKind.Match ||
                             k == ExpressionKind.UnionMatch
                     ) {
-                        const count = integers.widen(expressions.rhs[ci])
+                        const count: u64 = expressions.rhs[ci]
                         const first = match {
                             k == ExpressionKind.UnionMatch =>
                                 off + 2 + 2 * count,
@@ -76,35 +75,11 @@ export default function (in: Input): Output {
                             ExpressionKind.Object => match {
                                 decodeOptional(expressions.extra[off]) == null =>
                                     true,
-                                _ => loop({
-                                    fi: 0,
-                                    count: integers.widen(expressions.rhs[ci]),
-                                    base:
-                                        off + 1 + expressions.rhs[ci],
-                                    any: false
-                                }, {
-                                    while: f => !f.any && f.fi < f.count,
-                                    next: f => {
-                                        const val = integers.widen(
-                                            expressions.extra[f.base + f.fi]
-                                        )
-
-                                        if (val < expressions.types.length) {
-                                            const vt = integers.widen(
-                                                expressions.types[val]
-                                            )
-
-                                            if (
-                                                vt < slot_counts.length &&
-                                                    slot_counts[vt] != 0
-                                            ) {
-                                                f.any = true
-                                            }
-                                        }
-
-                                        f.fi += 1
-                                    },
-                                    return: f => f.any
+                                _ => objectHasMultiSlotField({
+                                    expressions,
+                                    slot_counts,
+                                    ci,
+                                    off
                                 })
                             },
                             _ => false
@@ -118,5 +93,39 @@ export default function (in: Input): Output {
             }
         },
         return: c => c.leaves
+    })
+}
+
+function objectHasMultiSlotField(req: {
+    expressions: Expressions,
+    slot_counts: u32[],
+    ci: u64,
+    off: u64
+}): bool {
+    const { expressions, slot_counts, ci, off } = req
+
+    const count: u64 = expressions.rhs[ci]
+
+    return loop({
+        fi: 0,
+        count,
+        base: off + 1 + count,
+        any: false
+    }, {
+        while: f => !f.any && f.fi < f.count,
+        next: f => {
+            const val: u64 = expressions.extra[f.base + f.fi]
+
+            if (val < expressions.types.length) {
+                const vt: u64 = expressions.types[val]
+
+                if (vt < slot_counts.length && slot_counts[vt] != 0) {
+                    f.any = true
+                }
+            }
+
+            f.fi += 1
+        },
+        return: f => f.any
     })
 }

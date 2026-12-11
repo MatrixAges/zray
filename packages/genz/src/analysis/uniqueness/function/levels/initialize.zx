@@ -47,7 +47,7 @@ export default function (in: Input): Output {
         while: state => state.index < in.repetitions.length,
         next: state => {
             const repetition = in.repetitions[state.index]
-            const owner = integers.widen(repetition.owner)
+            const owner: u64 = repetition.owner
             const type_id = in.context.body.expressions.types[owner]
 
             const size = in.context.body.counts[type_id]

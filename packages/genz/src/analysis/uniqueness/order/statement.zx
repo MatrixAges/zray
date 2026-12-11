@@ -21,9 +21,9 @@ export type Output = Batch
 
 export default function (in: Input): Output {
     const table = in.table
-    const index = integers.widen(in.index)
+    const index: u64 = in.index
     const kind = table.statement_kinds[index]
-    const payload = integers.widen(table.statement_payloads[index])
+    const payload: u64 = table.statement_payloads[index]
 
     if (kind == StatementKind.Evaluate) {
         return batch({

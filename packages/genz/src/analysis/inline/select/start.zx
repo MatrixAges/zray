@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ValueKind } from "core/expression_table/append/model"
 import value from "core/expression_table/append/value"
 import append from "core/symbol_table/append"
@@ -28,7 +27,7 @@ export default function (in: Input): Output {
     const control = bodyControl(address)
     const expressions = bodyExpressions(address)
     const payload = in.frame.f
-    const first = integers.widen(control.selection_first[payload])
+    const first: u64 = control.selection_first[payload]
 
     const returning = loop({
         control,
@@ -48,7 +47,8 @@ export default function (in: Input): Output {
     })
 
     const continuing = !returning
-    const selected_type = continuing ? integers.widen(state.void_type) : in.frame.c
+    const void_type: u64 = state.void_type
+    const selected_type = continuing ? void_type : in.frame.c
     const continuation = continuing ? 0 : in.frame.b
 
     const subject_type =
@@ -87,12 +87,15 @@ export default function (in: Input): Output {
         id: reference.id
     })
 
+    const header_symbol: u64 = symbol.id
+    const header_reference: u64 = reference.id
+
     const header = {
         ...in.frame,
         op: InlineOp.SwitchDefault,
         g: subject,
-        h: integers.widen(symbol.id),
-        i: integers.widen(reference.id),
+        h: header_symbol,
+        i: header_reference,
         j: continuation,
         k: 0,
         l: selected_type,

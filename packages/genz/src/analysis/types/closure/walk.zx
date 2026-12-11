@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import children from "../children"
 
 import type { Table } from "core/type_table/model"
@@ -38,7 +36,7 @@ export default function (in: Input): Output {
                 while: pending => pending.index < pending.children.length,
                 next: pending => {
                     const child = pending.children[pending.index]
-                    const index = integers.widen(child)
+                    const index: u64 = child
 
                     if (!pending.boxed[index]) {
                         pending.boxed[index] = true

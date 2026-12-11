@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import item from "./item"
 
 import type { Indexed, State as Output } from "./model"
@@ -18,7 +16,7 @@ export default function (in: Input): Output {
             current.state.expressions.valid &&
             current.index < in.source.entries.length,
         next: current => {
-            const row = integers.widen(in.source.entries[current.index])
+            const row: u64 = in.source.entries[current.index]
 
             current.state = item({
                 state: current.state,

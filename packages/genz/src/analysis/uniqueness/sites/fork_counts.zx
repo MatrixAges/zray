@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { max_u32 } from "core/const"
 
 import type { Walk } from "./model"
@@ -22,7 +21,8 @@ export default function (in: Input): Output {
             const f = s.forks[s.idx]
 
             if (f != max_u32) {
-                const needed = integers.widen(f) + 1
+                const f_u64: u64 = f
+                const needed = f_u64 + 1
 
                 if (needed > s.limit) {
                     s.limit = needed
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
             const f = s.forks[s.idx]
 
             if (f != max_u32) {
-                const f_idx = integers.widen(f)
+                const f_idx: u64 = f
 
                 s.counts[f_idx] += 1
 

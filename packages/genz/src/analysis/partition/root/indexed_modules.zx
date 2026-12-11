@@ -19,8 +19,8 @@ export default function (in: Input): Output {
     const all = in.source.callees == null
     const rows = in.source.callees ?? []
     const length = all ? in.source.paths.length : rows.length
-    const limit_u32 = integers.widen(max_u32)
-    const decl_base = integers.widen(in.state.declarations.base)
+    const limit_u32: u64 = max_u32
+    const decl_base: u64 = in.state.declarations.base
     const no_type: u32? = null
 
     return loop({
@@ -40,9 +40,9 @@ export default function (in: Input): Output {
     }, {
         while: current => current.valid && current.index < length,
         next: current => {
-            const row = match all {
+            const row: u64 = match all {
                 true => current.index,
-                _ => integers.widen(rows[current.index])
+                _ => rows[current.index]
             }
             const expr_over = current.expr_tags.length + 2 > limit_u32
             const decl_over = decl_base + current.decl_tags.length >= limit_u32

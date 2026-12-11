@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import body from "../calls/body"
 import noParallel from "../control/no_parallel"
 import returnOnlyTypes from "./return_only_types"
@@ -40,9 +38,9 @@ export default function (in: Input): Output {
             const store_free = state.functions.stores[index].paths.length == 0
 
             if (ext != null) {
-                const ext_idx = integers.widen(ext)
-                const in_id = integers.widen(state.functions.input_types[index])
-                const out_id = integers.widen(state.functions.output_types[index])
+                const ext_idx: u64 = ext
+                const in_id: u64 = state.functions.input_types[index]
+                const out_id: u64 = state.functions.output_types[index]
                 const both_lists =
                     state.counts[in_id] != 0 && state.counts[out_id] != 0
                 const flat_in = !state.type_info.nested_collection[in_id]

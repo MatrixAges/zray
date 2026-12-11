@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import readByte from "core/column_view/byte"
 
 import storedKey from "@/analysis/uniqueness/function/levels/growth/stored_key"
@@ -70,10 +69,10 @@ export default function (in: Input): Output {
                 wide,
                 index: row
             })
-            const want = integers.widenByte(readByte({
+            const want: u64 = readByte({
                 column: columns.wants,
                 row
-            }) % level_modulus)
+            }) % level_modulus
 
             state.h0 = mix([
                 mix([

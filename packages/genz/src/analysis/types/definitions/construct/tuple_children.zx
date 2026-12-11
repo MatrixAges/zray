@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 export type Input = {
     source: u32[],
     values: u32[],
@@ -11,10 +9,12 @@ export type Output = u32[]
 
 export default function (in: Input): Output {
     const items: u32[] = []
+    const index: u64 = in.first
+    const count: u64 = in.count
 
     return loop({
-        index: integers.widen(in.first),
-        end: integers.widen(in.first) + integers.widen(in.count),
+        index,
+        end: index + count,
         items
     }, {
         while: state => state.index < state.end,

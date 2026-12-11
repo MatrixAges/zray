@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import append from "@/ast/fields/append"
 
@@ -11,9 +10,9 @@ import type { State as Input, State as Output, Node } from "./model"
 
 export default function (in: Input): Output {
     const source = in.source
-    const index = integers.widen(source.type_id)
-    const first = integers.widen(source.types.first[index])
-    const count = integers.widen(source.types.second[index])
+    const index: u64 = source.type_id
+    const first: u64 = source.types.first[index]
+    const count: u64 = source.types.second[index]
 
     return loop({
         state: in,

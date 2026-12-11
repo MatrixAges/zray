@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import children from "../ir/children"
@@ -69,8 +68,8 @@ export default function (in: Input): Output {
             while: st => !st.hit && st.pos < count,
             next: st => {
                 if (in.expressions.kinds[st.pos] == ExpressionKind.Call) {
-                    const lhs = integers.widen(in.expressions.lhs[st.pos])
-                    const callee = integers.widen(in.expressions.extra[lhs])
+                    const lhs: u64 = in.expressions.lhs[st.pos]
+                    const callee: u64 = in.expressions.extra[lhs]
 
                     if (
                         callee < in.fn_return_aliases.length &&
@@ -115,7 +114,7 @@ export default function (in: Input): Output {
             state.stack = popped[0]
 
             if (frame != null) {
-                const idx = integers.widen(frame.expr)
+                const idx: u64 = frame.expr
 
                 if (idx < count && !state.visited[idx]) {
                     state.visited[idx] = true
@@ -148,7 +147,7 @@ export default function (in: Input): Output {
                     }
 
                     if (kind == ExpressionKind.Iteration) {
-                        const iter_first = integers.widen(in.expressions.lhs[idx])
+                        const iter_first: u64 = in.expressions.lhs[idx]
                         const iter_initial = in.expressions.extra[iter_first]
                         const iter_cond = in.expressions.extra[iter_first + 4]
                         const iter_body = in.expressions.extra[iter_first + 5]

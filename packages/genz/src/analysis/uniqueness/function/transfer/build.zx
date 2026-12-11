@@ -101,12 +101,12 @@ export default function (in: Input): Output {
         while: state => state.index < op_scope.operations.length,
         next: state => {
             const expressions = op_scope.body.expressions
-            const call_node = integers.widen(op_scope.operations[state.index])
+            const call_node: u64 = op_scope.operations[state.index]
 
             if (expressions.kinds[call_node] == ExpressionKind.Call) {
-                const lhs = integers.widen(expressions.lhs[call_node])
-                const callee = integers.widen(expressions.extra[lhs])
-                const argument = integers.widen(expressions.extra[lhs + 1])
+                const lhs: u64 = expressions.lhs[call_node]
+                const callee: u64 = expressions.extra[lhs]
+                const argument: u64 = expressions.extra[lhs + 1]
 
                 const return_only =
                     callee < op_scope.body.return_only.length &&
@@ -125,7 +125,7 @@ export default function (in: Input): Output {
                     const written = op_scope.body.written[callee]
                     const base = op_scope.first[op_scope.symbols + argument]
                     const end = op_scope.first[op_scope.symbols + argument + 1]
-                    const count = integers.widen(end - base)
+                    const count: u64 = end - base
 
                     const matching_slots = (
                         - count != 0
@@ -134,17 +134,18 @@ export default function (in: Input): Output {
                     )
 
                     if (matching_slots) {
+                        const call_start: u64 =
+                            op_scope.first[op_scope.symbols + call_node]
+                        const call_end: u64 =
+                            op_scope.first[op_scope.symbols + call_node + 1]
+
                         const call_scope = {
                             states: op_scope.body.facts.usage.states,
-                            end: integers.widen(
-                                op_scope.first[op_scope.symbols + call_node + 1]
-                            )
+                            end: call_end
                         }
 
                         const call_observed = loop({
-                            idx: integers.widen(
-                                op_scope.first[op_scope.symbols + call_node]
-                            ),
+                            idx: call_start,
                             observed: true
                         }, {
                             while: st => st.observed && st.idx < call_scope.end,
@@ -156,12 +157,14 @@ export default function (in: Input): Output {
                             return: st => st.observed
                         })
 
+                        const arg_base: u64 = base - op_scope.base_first
+
                         const slot_scope = {
                             held,
                             written,
                             call_observed,
                             count,
-                            arg_base: integers.widen(base - op_scope.base_first)
+                            arg_base
                         }
 
                         state.transfers = loop({

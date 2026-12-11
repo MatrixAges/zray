@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { AstWriter } from "ast_rows"
@@ -55,8 +54,8 @@ export type Output = Sequence
 export default function (in: Input): Output {
     const { expressions } = in
 
-    const first = integers.widen(expressions.lhs[in.id])
-    const count = integers.widen(expressions.rhs[in.id])
+    const first: u64 = expressions.lhs[in.id]
+    const count: u64 = expressions.rhs[in.id]
 
     const selected = in.kind == ExpressionKind.Tuple &&
         in.active && in.selected[in.type_id]

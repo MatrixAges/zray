@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -53,7 +52,7 @@ export default function (in: Input): Output {
     const target = kind(source.types.kinds[type_id])
 
     if (target == Kind.List) {
-        const child = integers.widen(source.types.first[type_id])
+        const child: u64 = source.types.first[type_id]
 
         if (kind(source.types.kinds[child]) != Kind.List) {
             return Representation.BorrowList

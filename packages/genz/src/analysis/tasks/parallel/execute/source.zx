@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 import { borrowStringRange, borrowU32Range } from "memory"
@@ -11,10 +10,10 @@ export default function (in: Input): Output {
     const [source, type_id] = in
     const { expressions: parallel, types, id, frame, writer } = source
 
-    const first = integers.widen(parallel.lhs[id])
-    const count = integers.widen(parallel.rhs[id])
+    const first: u64 = parallel.lhs[id]
+    const count: u64 = parallel.rhs[id]
 
-    const type_index = integers.widen(type_id)
+    const type_index: u64 = type_id
     const object = kind(types.kinds[type_index]) == Kind.Object
 
     const names: string[]? = match {

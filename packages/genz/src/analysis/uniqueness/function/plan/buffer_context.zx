@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { slot_stride } from "../../renewals/const"
 import sort from "../levels/growth/sort"
 import { Knowledge } from "../levels/model"
@@ -42,8 +40,11 @@ export default function (in: Input): Output {
                     (loop_scope.context.body
                         .counts[loop_scope.type_id]),
                 next: slot => {
+                    const owner: u64 = loop_scope.owner
+                    const slot_idx: u64 = slot.slot
+
                     slot.renewed = slot.renewed.push({
-                        key: integers.widen(loop_scope.owner) * slot_stride + slot.slot,
+                        key: owner * slot_stride + slot_idx,
                         value: Knowledge.All
                     })[0]
                     slot.slot += 1

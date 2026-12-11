@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import builtin from "../expression/builtin"
 import operator from "../expression/operator"
 import { Action, ByteSource } from "../model"
@@ -23,10 +21,10 @@ export default function (in: Input): Output {
     const base = emptyFrame({})
 
     const tree = ast[0].expressions
-    const expr_idx = integers.widen(id)
+    const expr_idx: u64 = id
     const ekind = tree.tags[expr_idx]
     const eid = tree.offsets[expr_idx]
-    const erow = integers.widen(eid)
+    const erow: u64 = eid
 
     if (ekind == ExpressionsKind.Field) {
         return in.stack.push({

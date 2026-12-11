@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import decodeOptional from "core/expression_table/decode/optional"
@@ -37,21 +36,21 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.ListUpdate) {
+        const lhs_base: u64 = in.input.expressions.lhs[in.index]
+
         return !represented({
             types: in.input.types,
             id:
                 in.input.expressions
-                .types[in.input.expressions
-                    .extra[integers.widen(
-                        in.input.expressions.lhs[in.index]
-                    ) + 1]]
+                .types[in.input.expressions.extra[lhs_base + 1]]
         })
     }
 
     if (kind == ExpressionKind.ListOperation) {
+        const lhs_base: u64 = in.input.expressions.lhs[in.index]
+
         const op_kind = decodeCollectionKind(
-            in.input.expressions
-                .extra[in.input.expressions.lhs[in.index]]
+            in.input.expressions.extra[lhs_base]
         )
 
         const non_list_op = match op_kind {
@@ -71,10 +70,7 @@ export default function (in: Input): Output {
         }
 
         const type_id = in.input.expressions
-            .types[in.input.expressions
-                .extra[integers.widen(
-                    in.input.expressions.lhs[in.index]
-                ) + 1]]
+            .types[in.input.expressions.extra[lhs_base + 1]]
 
         return !represented({
             types: in.input.types,
@@ -83,11 +79,8 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Call) {
-        const callee =
-            integers.widen(
-                in.input.expressions
-                    .extra[in.input.expressions.lhs[in.index]]
-            )
+        const callee: u64 = in.input.expressions
+            .extra[in.input.expressions.lhs[in.index]]
 
         return !escape({
             types: in.input.types,
@@ -98,20 +91,11 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.Binary) {
         const operator = decodeBinaryOperator(in.input.expressions.rhs[in.index])
+        const lhs_base: u64 = in.input.expressions.lhs[in.index]
 
-        const left =
-            integers.widen(
-                in.input.expressions
-                    .extra[in.input.expressions.lhs[in.index]]
-            )
+        const left: u64 = in.input.expressions.extra[lhs_base]
 
-        const right =
-            integers.widen(
-                in.input.expressions
-                    .extra[integers.widen(
-                        in.input.expressions.lhs[in.index]
-                    ) + 1]
-            )
+        const right: u64 = in.input.expressions.extra[lhs_base + 1]
 
         if (operator == BinaryOperator.Coalesce) {
             return true

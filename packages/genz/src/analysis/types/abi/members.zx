@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 export type Input = {
     names: string[],
@@ -11,12 +10,14 @@ export type Output = u8[][]
 
 export default function (in: Input): Output {
     const names: u8[][] = []
+    const index: u64 = in.start
+    const count: u64 = in.count
 
     return loop({
         source: in.names,
         names,
-        index: integers.widen(in.start),
-        end: integers.widen(in.start) + integers.widen(in.count)
+        index,
+        end: index + count
     }, {
         while: current => current.index < current.end,
         next: current => {

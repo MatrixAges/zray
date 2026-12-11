@@ -57,12 +57,10 @@ export default function (in: Input): Output {
                         }
 
                     if (writes) {
+                        const lhs: u64 = expressions.lhs[index]
+
                         state.roots = state.roots.push({
-                            node:
-                                expressions
-                                .extra[integers.widen(
-                                    expressions.lhs[index]
-                                ) + 1],
+                            node: expressions.extra[lhs + 1],
                             slot: buffer_slot
                         })[0]
                     }
@@ -79,18 +77,16 @@ export default function (in: Input): Output {
                         }
 
                     if (writes_transform) {
+                        const lhs: u64 = expressions.lhs[index]
+
                         state.roots = state.roots.push({
-                            node:
-                                expressions
-                                .extra[integers.widen(
-                                    expressions.lhs[index]
-                                ) + 1],
+                            node: expressions.extra[lhs + 1],
                             slot: buffer_slot
                         })[0]
                     }
                 } else if (kind == ExpressionKind.Call) {
-                    const callee =
-                        expressions.extra[expressions.lhs[index]]
+                    const lhs: u64 = expressions.lhs[index]
+                    const callee = expressions.extra[lhs]
 
                     const values = in.written[callee]
 
@@ -101,11 +97,7 @@ export default function (in: Input): Output {
 
                     const loop_scope = {
                         values,
-                        argument:
-                            expressions
-                            .extra[integers.widen(
-                                expressions.lhs[index]
-                            ) + 1]
+                        argument: expressions.extra[lhs + 1]
                     }
 
                     state.roots = loop(loop_initial, {

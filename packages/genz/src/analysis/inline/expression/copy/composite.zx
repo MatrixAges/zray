@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import binary from "core/expression_table/append/binary"
 import call from "core/expression_table/append/call"
 import collection from "core/expression_table/append/collection"
@@ -40,8 +39,8 @@ export type Output = Result
 export default function (in: Input): Output {
     const { source, kind, id, mapped, offset } = in
 
-    const first = integers.widen(source.lhs[id])
-    const count = integers.widen(source.rhs[id])
+    const first: u64 = source.lhs[id]
+    const count: u64 = source.rhs[id]
 
     return match kind {
         ExpressionKind.Task => task({

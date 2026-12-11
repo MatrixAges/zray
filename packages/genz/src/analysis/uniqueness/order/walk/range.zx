@@ -33,12 +33,12 @@ export default function (in: Input): Output {
     const kind = event.fourth
     const control = source.control
     const expressions = source.expressions
-    const cursor = integers.widen(event.second)
+    const cursor: u64 = event.second
 
     if (kind == range_switch_cases) {
-        const payload = integers.widen(event.third)
-        const base = integers.widen(control.selection_first[payload])
-        const count = integers.widen(control.selection_count[payload])
+        const payload: u64 = event.third
+        const base: u64 = control.selection_first[payload]
+        const count: u64 = control.selection_count[payload]
         const initial_value: u32? = null
 
         const found = loop({
@@ -90,9 +90,9 @@ export default function (in: Input): Output {
     }
 
     if (kind == range_parallel_stmt) {
-        const payload = integers.widen(event.third)
-        const base = integers.widen(control.parallel_first[payload])
-        const count = integers.widen(control.parallel_count[payload])
+        const payload: u64 = event.third
+        const base: u64 = control.parallel_first[payload]
+        const count: u64 = control.parallel_count[payload]
 
         const next_frame: Frame? = match {
             cursor + 1 < count => push({
@@ -118,9 +118,9 @@ export default function (in: Input): Output {
         })
     }
 
-    const id = integers.widen(event.third)
-    const lhs = integers.widen(expressions.lhs[id])
-    const rhs = integers.widen(expressions.rhs[id])
+    const id: u64 = event.third
+    const lhs: u64 = expressions.lhs[id]
+    const rhs: u64 = expressions.rhs[id]
 
     const base = match kind {
         range_object_evals => lhs + 1 + 2 * rhs,
@@ -130,8 +130,8 @@ export default function (in: Input): Output {
         _ => lhs
     }
 
-    const count = match kind {
-        range_object_evals => integers.widen(expressions.extra[lhs]),
+    const count: u64 = match kind {
+        range_object_evals => expressions.extra[lhs],
         range_map => 2 * rhs,
         _ => rhs
     }

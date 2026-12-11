@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import child from "core/expression_table/child"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -24,7 +23,7 @@ export default function (in: Input): Output {
     }, {
         while: current => current.valid && current.pending.length != 0,
         next: current => {
-            const id = integers.widen(current.pending[current.pending.length - 1])
+            const id: u64 = current.pending[current.pending.length - 1]
 
             current.pending = current.pending.pop()[0]
 

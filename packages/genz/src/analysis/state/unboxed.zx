@@ -37,7 +37,7 @@ export default function (in: Input): Output {
             if (
                 state.expressions.kinds[state.index] == ExpressionKind.Iteration
             ) {
-                const row = integers.widen(state.expressions.types[state.index])
+                const row: u64 = state.expressions.types[state.index]
 
                 state.flags[row] = true
             }
@@ -65,9 +65,7 @@ export default function (in: Input): Output {
                         inner.expressions.kinds[inner.index] ==
                             ExpressionKind.Iteration
                     ) {
-                        const row = integers.widen(
-                            inner.expressions.types[inner.index]
-                        )
+                        const row: u64 = inner.expressions.types[inner.index]
 
                         inner.flags[row] = true
                     }

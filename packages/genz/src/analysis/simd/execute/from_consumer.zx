@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Attempt } from "../../consumer/execute/attempt"
 import type { Input as ConsumerSource } from "../../consumer/execute/run_model"
 import type { Host, Scoped as Output } from "./model"
@@ -14,7 +12,7 @@ export default function (in: Input): Output {
     const { host, source, attempt } = in
 
     const result_type = source.table.types[attempt.result]
-    const row = integers.widen(result_type)
+    const row: u64 = result_type
     const active = host.state_active && !attempt.layout
 
     return {

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -45,16 +44,13 @@ export default function (in: Input): Output {
 
                 state.walking = false
             } else {
-                const row = integers.widen(id)
+                const row: u64 = id
                 if (selected == Route.Field) {
                     const target = in.lhs[row]
                     const type_id = in.types[target]
-                    const first = in.type_first[type_id]
-                    const position = in.rhs[row]
-                    const name = in
-                        .field_names[
-                            integers.widen(first) + integers.widen(position)
-                        ]
+                    const first: u64 = in.type_first[type_id]
+                    const position: u64 = in.rhs[row]
+                    const name = in.field_names[first + position]
 
                     state.fields = state.fields.push(name)[0]
                     state.id = target
@@ -73,7 +69,7 @@ export default function (in: Input): Output {
                     state.index_rows = state.index_rows.push(id)[0]
                     state.id = in.lhs[row]
 
-                    const type_id = integers.widen(in.types[row])
+                    const type_id: u64 = in.types[row]
                     const elem_kind = kind(in.type_kinds[type_id])
 
                     if (elem_kind == Kind.Object || elem_kind == Kind.Tuple) {

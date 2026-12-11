@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import child from "core/expression_table/child"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -11,14 +10,12 @@ export default function (in: Input): Output {
         return child(in)
     }
 
-    const evaluations =
-        integers.widen(in.table.extra[in.table.lhs[in.id]])
+    const evaluations: u64 = in.table.extra[in.table.lhs[in.id]]
 
-    const fields = integers.widen(in.table.rhs[in.id])
+    const fields: u64 = in.table.rhs[in.id]
 
     if (in.index < evaluations) {
-        const first =
-            integers.widen((in.table.lhs[in.id] + 1 + 2 * in.table.rhs[in.id]))
+        const first: u64 = in.table.lhs[in.id] + 1 + 2 * in.table.rhs[in.id]
 
         return in.table.extra[first + in.index]
     }
@@ -29,7 +26,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const first = integers.widen((in.table.lhs[in.id] + 1))
+    const first: u64 = in.table.lhs[in.id] + 1
 
     return in.table.extra[first + fields + index]
 }

@@ -16,32 +16,32 @@ export type Output = Plan?
     /// Inspects an `Iteration` expression for an exclusive chain of `Object` updates containing
     /// unaliased self-prefix template appends (`s.acc = `${s.acc}${piece}``).
 export default function (in: Input): Output {
-    const iter_idx = integers.widen(in.expr_id)
+    const iter_idx: u64 = in.expr_id
 
     if (in.expressions.kinds[iter_idx] != ExpressionKind.Iteration) {
         return null
     }
 
-    const iter_first = integers.widen(in.expressions.lhs[iter_idx])
+    const iter_first: u64 = in.expressions.lhs[iter_idx]
     const param = in.expressions.extra[iter_first + 2]
     const body = in.expressions.extra[iter_first + 5]
     const state_type = in.symbols.types[param]
-    const st_idx = integers.widen(state_type)
+    const st_idx: u64 = state_type
 
     if (kind(in.types.kinds[st_idx]) != Kind.Object) {
         return null
     }
 
-    const field_count = integers.widen(in.types.second[st_idx])
-    const field_base = integers.widen(in.types.first[st_idx])
-    const body_idx = integers.widen(body)
+    const field_count: u64 = in.types.second[st_idx]
+    const field_base: u64 = in.types.first[st_idx]
+    const body_idx: u64 = body
 
     if (field_count == 0 || in.expressions.kinds[body_idx] != ExpressionKind.Scope) {
         return null
     }
 
-    const scope_first = integers.widen(in.expressions.lhs[body_idx])
-    const binding_count = integers.widen(in.expressions.rhs[body_idx])
+    const scope_first: u64 = in.expressions.lhs[body_idx]
+    const binding_count: u64 = in.expressions.rhs[body_idx]
 
     if (binding_count == 0) {
         return null
@@ -80,9 +80,8 @@ export default function (in: Input): Output {
         next: s => {
             const sym =
                 decodeOptional(in.expressions.extra[scope_first + 1 + s.b_idx])
-            const val = integers.widen(
+            const val: u64 =
                 in.expressions.extra[scope_first + 1 + binding_count + s.b_idx]
-            )
             const obj_match =
                 sym != null &&
                 in.expressions.types[val] == state_type &&
@@ -129,7 +128,7 @@ export default function (in: Input): Output {
     }
 
     const scope_result = in.expressions.extra[scope_first]
-    const sr_idx = integers.widen(scope_result)
+    const sr_idx: u64 = scope_result
 
     const valid_result =
         in.expressions.kinds[sr_idx] == ExpressionKind.Reference &&
@@ -173,7 +172,7 @@ export default function (in: Input): Output {
         while: s => s.pos < scan.raw_matches.length,
         next: s => {
             const entry = scan.raw_matches[s.pos]
-            const f_idx = integers.widen(entry.field_index)
+            const f_idx: u64 = entry.field_index
             const keep =
                 scan.used[f_idx] && !scan.disqualified[f_idx] &&
                 !check.disqualified[f_idx]

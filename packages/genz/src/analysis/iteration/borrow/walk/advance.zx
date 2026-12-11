@@ -12,7 +12,7 @@ export default function (in: Input): Output {
     const state = in.state
     const depth = state.depth - 1
     const node = state.stack[depth]
-    const index = integers.widen(node)
+    const index: u64 = node
     const next = state.next[depth]
 
     if (next == state.plan.count[index]) {
@@ -26,7 +26,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const target = integers.widen(state.plan.types[index])
+    const target: u64 = state.plan.types[index]
     const first = in.source.types.first[target]
     const position = first + next
     const selected = state.plan.kinds[index]

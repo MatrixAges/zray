@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 export type Input = u32[][]
 
 export type Output = u64[][]
@@ -28,7 +26,7 @@ export default function (in: Input): Output {
             const changed = loop(changed_initial, {
                 while: current => current.child < changed_scope.row.length,
                 next: current => {
-                    const target = integers.widen(changed_scope.row[current.child])
+                    const target: u64 = changed_scope.row[current.child]
 
                     current.callers[target] =
                         current.callers[target].push(changed_scope.index)[0]

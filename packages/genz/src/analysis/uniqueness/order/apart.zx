@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Regions } from "./plan"
 
 export type Input = {
@@ -31,8 +29,8 @@ export default function (in: Input): Output {
                     parent[current.right]
             ),
         next: current => {
-            const left = integers.widen(current.left)
-            const right = integers.widen(current.right)
+            const left: u64 = current.left
+            const right: u64 = current.right
             const left_depth = depth[left]
             const right_depth = depth[right]
 
@@ -48,8 +46,8 @@ export default function (in: Input): Output {
         }
     })
 
-    const left = integers.widen(result.left)
-    const right = integers.widen(result.right)
+    const left: u64 = result.left
+    const right: u64 = result.right
     const different = left != right
 
     const fork = regions.fork

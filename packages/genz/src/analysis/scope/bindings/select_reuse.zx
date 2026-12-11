@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Binding, Change, Input as Scope } from "./model"
 
 export type Input = {
@@ -18,10 +16,10 @@ export default function (in: Input): Output {
         return null
     }
 
-    const row = integers.widen(change)
+    const row: u64 = change
     const previous = candidates.previous[row]
     const type_id = candidates.types[row]
-    const type_index = integers.widen(type_id)
+    const type_index: u64 = type_id
 
     const pruned =
         type_index < in.source.element_storage.length &&

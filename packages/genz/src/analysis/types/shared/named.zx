@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import named from "../abi/emit/named"
 import stateKey from "../state/key"
@@ -19,7 +18,7 @@ export type Input = {
 export type Output = Expressions
 
 export default function (in: Input): Output {
-    const index = integers.widen(in.step.request.id)
+    const index: u64 = in.step.request.id
 
     const state = stateName({
         names: in.source.abi.names,

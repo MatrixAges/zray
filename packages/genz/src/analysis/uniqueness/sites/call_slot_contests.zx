@@ -36,15 +36,12 @@ export default function (in: Input): Output {
         return true
     }
 
-    const call_node = integers.widen(parent)
-    const in_slot = integers.widen(integers.narrowSigned(slot_signed))
+    const call_node: u64 = parent
+    const in_slot: u64 = integers.narrowSigned(slot_signed)
 
     const { expressions } = query
 
-    const callee =
-        integers.widen(
-            expressions.extra[expressions.lhs[call_node]]
-        )
+    const callee: u64 = expressions.extra[expressions.lhs[call_node]]
 
     if (callee >= query.held.length || callee >= query.written.length) {
         return true
@@ -77,8 +74,8 @@ export default function (in: Input): Output {
     }
 
     const matrix = query.out_held[callee]
-    const out_type = integers.widen(expressions.types[call_node])
-    const out_count = integers.widen(query.counts[out_type])
+    const out_type: u64 = expressions.types[call_node]
+    const out_count: u64 = query.counts[out_type]
 
     const hdr_ok = out_count >= 1 && matrix.length >= out_count + 1
     const base_ok = hdr_ok && matrix[0] == out_count + 1
@@ -89,8 +86,8 @@ export default function (in: Input): Output {
     }
 
     const root = query.symbols + call_node
-    const first = integers.widen(query.plan.first[root])
-    const end = integers.widen(query.plan.first[root + 1])
+    const first: u64 = query.plan.first[root]
+    const end: u64 = query.plan.first[root + 1]
 
     const scope = {
         query,
@@ -132,10 +129,10 @@ export default function (in: Input): Output {
                 if (is_excl || dead_obs) {
                     state.k += 1
                 } else {
-                    const raw_hi =
-                        integers.widen(scope.query.plan.sites.hi[state.k])
+                    const raw_hi: u64 = scope.query.plan.sites.hi[state.k]
+                    const lo: u64 = scope.query.plan.sites.lo[state.k]
 
-                    state.o = integers.widen(scope.query.plan.sites.lo[state.k])
+                    state.o = lo
                     state.hi = raw_hi < scope.out_count ? raw_hi : scope.out_count
                     state.k_ready = true
                     state.o_ready = false
@@ -154,8 +151,11 @@ export default function (in: Input): Output {
                     if (!slot_contests) {
                         state.o += 1
                     } else {
-                        state.p = integers.widen(scope.matrix[state.o])
-                        state.p_end = integers.widen(scope.matrix[state.o + 1])
+                        const p: u64 = scope.matrix[state.o]
+                        const p_end: u64 = scope.matrix[state.o + 1]
+
+                        state.p = p
+                        state.p_end = p_end
 
                         if (
                             state.p > state.p_end ||

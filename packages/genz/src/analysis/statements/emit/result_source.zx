@@ -19,9 +19,9 @@ export default function (in: Input): Output {
     const { context, statement, route } = in
     const { control } = context
 
-    const payload = integers.widen(control.statement_payloads[statement])
+    const payload: u64 = control.statement_payloads[statement]
     const source = control.results[payload]
-    const bits = integers.widenByte(route)
+    const bits: u64 = route
     const fuse = integers.andBits(bits, fuse_route) != 0
 
     if (source == null || !fuse) {
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const previous = integers.widen(control.statement_payloads[statement - 1])
+    const previous: u64 = control.statement_payloads[statement - 1]
 
     return {
         source,

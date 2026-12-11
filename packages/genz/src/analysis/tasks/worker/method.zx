@@ -8,6 +8,9 @@ import { run_name } from "../../parallel/worker/const"
 import type { State as Input, State as Output } from "./finish_model"
 
 export default function (in: Input): Output {
+    const statement_base: u64 = in.source.bases.statement_base
+    const body_first: u64 = in.source.body_first
+
     const declaration = appendFunction({
         table: in.declarations,
         value: {
@@ -18,8 +21,8 @@ export default function (in: Input): Output {
             return_type: in.return_type,
             body_start: in.source.body_first,
             body_count: integers.narrow(
-                integers.widen(in.source.bases.statement_base) -
-                    integers.widen(in.source.body_first) +
+                statement_base -
+                    body_first +
                     in.context.statements.tags.length
             ),
             exported: false,

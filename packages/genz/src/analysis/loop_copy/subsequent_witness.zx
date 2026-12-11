@@ -34,12 +34,12 @@ export type Output = {
 
 /// Diagnoses why `(in.root_symbol, in.root_field)` lacks exclusive ownership at `in.op_expr_id`.
 export default function (in: Input): Output {
-    const op_i = integers.widen(in.op_expr_id)
+    const op_i: u64 = in.op_expr_id
     const zero_u64: u64 = 0
     const op_span_ok = op_i * 2 + 1 < in.expressions.spans.length
     const op_start = op_span_ok ? in.expressions.spans[op_i * 2] : zero_u64
     const op_end = op_span_ok ? in.expressions.spans[op_i * 2 + 1] : zero_u64
-    const rsi = integers.widen(in.root_symbol)
+    const rsi: u64 = in.root_symbol
     const root_raw = rsi < in.symbols.names.length ? in.symbols.names[rsi] : ""
     const root_name = root_raw.length != 0 ? root_raw : "value"
 
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
             loop_body: in.loop_body,
             sym: in.root_symbol
         })) {
-            const le_i = integers.widen(in.loop_expr)
+            const le_i: u64 = in.loop_expr
             const l_span_ok = le_i * 2 + 1 < in.expressions.spans.length
             const l_start = l_span_ok ? in.expressions.spans[le_i * 2] : op_start
 
@@ -179,21 +179,21 @@ export default function (in: Input): Output {
     }, {
         while: s => !s.borrowed && s.steps < 8,
         next: s => {
-            const si = integers.widen(s.sym)
+            const si: u64 = s.sym
 
             if (si >= bindings.is_local.length || !bindings.is_local[si]) {
                 s.borrowed = true
             } else if (!bindings.has_rhs[si]) {
                 s.steps = 8
             } else {
-                const rhs_i = integers.widen(bindings.rhs[si])
+                const rhs_i: u64 = bindings.rhs[si]
                 const rk = in.expressions.kinds[rhs_i]
 
                 if (rk == ExpressionKind.Reference) {
                     s.sym = in.expressions.lhs[rhs_i]
                     s.steps += 1
                 } else if (rk == ExpressionKind.Field) {
-                    const tgt = integers.widen(in.expressions.lhs[rhs_i])
+                    const tgt: u64 = in.expressions.lhs[rhs_i]
 
                     if (in.expressions.kinds[tgt] == ExpressionKind.Reference) {
                         s.sym = in.expressions.lhs[tgt]

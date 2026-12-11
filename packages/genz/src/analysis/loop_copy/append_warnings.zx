@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import analyzeLoop from "../string_append/analyze_loop"
 import collectSites from "../string_append/collect_sites"
 import aliasWitness from "./alias_witness"
@@ -52,7 +50,7 @@ export default function (in: Input): Output {
             const site = sites[w.pos]
 
             if (!site.fused) {
-                const s_idx = integers.widen(site.expr_id)
+                const s_idx: u64 = site.expr_id
                 const ok_span = s_idx * 2 + 1 < in.expressions.spans.length
                 const span_start = match {
                     ok_span => in.expressions.spans[s_idx * 2],
@@ -62,7 +60,7 @@ export default function (in: Input): Output {
                     ok_span => in.expressions.spans[s_idx * 2 + 1],
                     _ => zero_u64
                 }
-                const s_sym_i = integers.widen(site.state_symbol)
+                const s_sym_i: u64 = site.state_symbol
                 const raw_s = match {
                     s_sym_i < in.symbols.names.length =>
                         in.symbols.names[s_sym_i],

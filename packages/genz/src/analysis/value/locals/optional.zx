@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -38,9 +37,9 @@ export default function (in: Input): Output {
         return false
     }
 
-    const position = integers.widen(in.value)
+    const position: u64 = in.value
     const type_id = source.expressions.types[position]
-    const index = integers.widen(type_id)
+    const index: u64 = type_id
     const optional = kind(source.types.kinds[index]) == Kind.Optional
     const call = source.expressions.kinds[position] == ExpressionKind.Call
 
@@ -55,7 +54,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    const child = integers.widen(source.types.first[index])
+    const child: u64 = source.types.first[index]
     const target = kind(source.types.kinds[child])
 
     if (target != Kind.Object && target != Kind.Tuple) {
@@ -70,11 +69,8 @@ export default function (in: Input): Output {
         return false
     }
 
-    const callee =
-        integers.widen(
-            source.expressions
-                .extra[source.expressions.lhs[position]]
-        )
+    const callee: u64 = source.expressions
+        .extra[source.expressions.lhs[position]]
 
     return source.value_functions[callee]
 }

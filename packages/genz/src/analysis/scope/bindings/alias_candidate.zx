@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 import get from "core/integer/index/get"
@@ -47,7 +46,7 @@ export default function (in: Input): Output {
 
     const sym = decodeOptional(source.selection.symbols[pos])
     const val = source.selection.values[pos]
-    const row = integers.widen(val)
+    const row: u64 = val
     const is_ref = source.expressions.kinds[row] == ExpressionKind.Reference
 
     const has_borrow =
@@ -76,9 +75,9 @@ export default function (in: Input): Output {
     }
 
     const sym_id = sym
-    const sym_idx = integers.widen(sym_id)
+    const sym_idx: u64 = sym_id
     const src = source.expressions.lhs[row]
-    const src_idx = integers.widen(src)
+    const src_idx: u64 = src
     const fields = source.loop_fields
 
     const not_loop_field =

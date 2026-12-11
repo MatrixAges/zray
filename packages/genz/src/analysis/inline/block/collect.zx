@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { StatementKind } from "core/control_table/model"
 
 import bodyControl from "../body/control"
@@ -7,6 +6,7 @@ import truncate from "../truncate"
 import append from "./append"
 import copy from "./copy"
 
+import type { Control } from "core/control_table/model"
 import type { Inline, Step } from "../model"
 
 export type Input = Step
@@ -39,32 +39,10 @@ export default function (in: Input): Output {
         _ => 7,
     }
 
-    const count = match kind {
-        StatementKind.Parallel => integers.widen(control.parallel_count[payload]),
+    const count: u64 = match kind {
+        StatementKind.Parallel => control.parallel_count[payload],
         StatementKind.Branch => 3,
-        StatementKind.Switch =>
-            1 + integers.widen(
-                control.selection_count[payload]
-            ) + loop({
-                control,
-                position: integers.widen(control.selection_first[payload]),
-                end:
-                    integers.widen(control.selection_first[payload]) +
-                    integers.widen(
-                        control.selection_count[payload]
-                    ),
-                valued: 0
-            }, {
-                while: current => current.position < current.end,
-                next: current => {
-                    if (current.control.case_values[current.position] != null) {
-                        current.valued += 1
-                    }
-
-                    current.position += 1
-                },
-                return: state => state.valued
-            }),
+        StatementKind.Switch => switchCount(control, payload),
         StatementKind.Result => control.results[payload] == null ? 0 : 1,
         _ => 1,
     }
@@ -101,4 +79,26 @@ export default function (in: Input): Output {
             a: in.frame.a + 1
         })[0]
     }
+}
+
+function switchCount(control: Control, payload: u64): u64 {
+    const first: u64 = control.selection_first[payload]
+    const count: u64 = control.selection_count[payload]
+
+    return 1 + count + loop({
+        control,
+        position: first,
+        end: first + count,
+        valued: 0
+    }, {
+        while: current => current.position < current.end,
+        next: current => {
+            if (current.control.case_values[current.position] != null) {
+                current.valued += 1
+            }
+
+            current.position += 1
+        },
+        return: state => state.valued
+    })
 }

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { StatementKind } from "core/control_table/model"
 
 import bodyControl from "../body/control"
@@ -20,11 +19,9 @@ export default function (in: Input): Output {
         index: state.mappings.units[in.frame.mapping]
     })
 
-    const count = match {
+    const count: u64 = match {
         in.frame.id == 0 => 0,
-        _ => integers.widen(
-            control.block_count[in.frame.id - 1]
-        )
+        _ => control.block_count[in.frame.id - 1]
     }
 
     if (in.frame.a == count) {
@@ -36,7 +33,7 @@ export default function (in: Input): Output {
 
     const position = control.block_first[in.frame.id - 1] + in.frame.a
     const kind = control.statement_kinds[position]
-    const payload = integers.widen(control.statement_payloads[position])
+    const payload: u64 = control.statement_payloads[position]
 
     const collect = {
         ...in.frame,
@@ -68,24 +65,35 @@ export default function (in: Input): Output {
             mapping: in.frame.mapping,
             id: control.setter_values[payload]
         }))[0],
-        StatementKind.Branch => scheduled.concat([
+        _ => scheduled,
+    }
+
+    if (kind == StatementKind.Branch) {
+        const no_branch: u64 = control.branch_no[payload]
+        const yes_branch: u64 = control.branch_yes[payload]
+
+        const branch_frames = pending.concat([
             frame({
                 op: InlineOp.BlockStart,
                 mapping: in.frame.mapping,
-                id: integers.widen(control.branch_no[payload]) + 1
+                id: no_branch + 1
             }),
             frame({
                 op: InlineOp.BlockStart,
                 mapping: in.frame.mapping,
-                id: integers.widen(control.branch_yes[payload]) + 1
+                id: yes_branch + 1
             }),
             frame({
                 op: map,
                 mapping: in.frame.mapping,
                 id: control.branch_conditions[payload]
             })
-        ])[0],
-        _ => scheduled,
+        ])[0]
+
+        return {
+            ...state,
+            frames: state.frames.concat(branch_frames)[0]
+        }
     }
 
     if (kind == StatementKind.Result) {
@@ -105,12 +113,15 @@ export default function (in: Input): Output {
     }
 
     if (kind == StatementKind.Parallel) {
+        const parallel_first: u64 = control.parallel_first[payload]
+        const parallel_count: u64 = control.parallel_count[payload]
+
         const values = loop({
             control,
             frames: pending,
             mapping: in.frame.mapping,
-            first: integers.widen(control.parallel_first[payload]),
-            remaining: integers.widen(control.parallel_count[payload])
+            first: parallel_first,
+            remaining: parallel_count
         }, {
             while: current => current.remaining != 0,
             next: current => {
@@ -140,12 +151,15 @@ export default function (in: Input): Output {
             id: control.selection_subjects[payload]
         }))[0]
 
+        const selection_first: u64 = control.selection_first[payload]
+        const selection_count: u64 = control.selection_count[payload]
+
         const cases = loop({
             control,
             frames: subject,
             mapping: in.frame.mapping,
-            first: integers.widen(control.selection_first[payload]),
-            remaining: integers.widen(control.selection_count[payload])
+            first: selection_first,
+            remaining: selection_count
         }, {
             while: current => current.remaining != 0,
             next: current => {
@@ -153,14 +167,12 @@ export default function (in: Input): Output {
 
                 const position = current.first + current.remaining
                 const value = current.control.case_values[position]
+                const case_body: u64 = current.control.case_bodies[position]
 
                 current.frames = current.frames.push(frame({
                     op: InlineOp.BlockStart,
                     mapping: current.mapping,
-                    id:
-                        integers.widen(
-                            current.control.case_bodies[position]
-                        ) + 1
+                    id: case_body + 1
                 }))[0]
 
                 if (value != null) {

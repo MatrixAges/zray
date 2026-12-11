@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 
@@ -44,7 +43,7 @@ export type Output = Warning?
 
     /// Inspects an expression for loop copies or ownership-conflict implicit COW sites.
 export default function (in: Input): Output {
-    const id = integers.widen(in.expr_id)
+    const id: u64 = in.expr_id
     const kind = in.expressions.kinds[id]
 
     if (kind == ExpressionKind.Call) {
@@ -78,8 +77,8 @@ export default function (in: Input): Output {
 
     const zero_u64: u64 = 0
 
-    const raw_flags = match {
-        id < in.plan.flags.length => integers.widenByte(in.plan.flags[id]),
+    const raw_flags: u64 = match {
+        id < in.plan.flags.length => in.plan.flags[id],
         _ => zero_u64
     }
 
@@ -93,7 +92,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const t_idx = integers.widen(classified.target)
+    const t_idx: u64 = classified.target
     const zero_offset: u64 = 0
     const zero_u32: u32 = 0
 

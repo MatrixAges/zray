@@ -77,12 +77,14 @@ export default function (in: Input): Output {
         })
     }
 
+    const selected_id: u64 = selected.id
+
     return {
         ...selected.state,
         frames: selected.state.frames.push({
             ...in.frame,
             op: InlineOp.LowerStep,
-            b: integers.widen(selected.id) + 1
+            b: selected_id + 1
         })[0]
     }
 }

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import bodySource from "./body_source"
 
 import type { Input as Source } from "../../order/model"
@@ -20,7 +18,7 @@ export type Output = {
 export default function (in: Input): Output {
     const next_count = in.queue.count - 1
     const index = in.queue.indices[next_count]
-    const slot = integers.widen(index)
+    const slot: u64 = index
 
     const queued = in.queue.queued.with(slot, 0)
 

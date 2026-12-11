@@ -1,9 +1,15 @@
-import integers from "std:integer"
-
 import type { Output as LeadNames } from "./lead_names"
 import type { Branch } from "./model"
 
-export type Input = [Branch, u32, u32, LeadNames, u8[], u32?, u8[]?]
+export type Input = [
+    Branch,
+    u32,
+    u32,
+    LeadNames,
+    u8[],
+    u32?,
+    u8[]?
+]
 
 export type Output = Branch
 
@@ -18,7 +24,7 @@ export default function (in: Input): Output {
         context_name
     ] = in
 
-    const row = integers.widen(cursor.source.functions[cursor.index])
+    const row: u64 = cursor.source.functions[cursor.index]
     const index = cursor.index + 1
 
     const records = cursor.records.push({

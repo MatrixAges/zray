@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind, BinaryOperator } from "core/expression_table/kinds"
@@ -25,14 +24,11 @@ export default function (in: Input): Output {
             return false
         }
 
-        const left =
-            in.table
-            .types[in.table.extra[in.table.lhs[in.index]]]
+        const lhs_base: u64 = in.table.lhs[in.index]
 
-        const right = in.table
-            .types[in.table.extra[integers.widen(
-                in.table.lhs[in.index]
-            ) + 1]]
+        const left = in.table.types[in.table.extra[lhs_base]]
+
+        const right = in.table.types[in.table.extra[lhs_base + 1]]
 
         if (left == in.root || right == in.root) {
             return true

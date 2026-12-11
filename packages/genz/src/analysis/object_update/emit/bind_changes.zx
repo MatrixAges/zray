@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import binding from "@/ast/context/binding"
 
 import valueName from "./value_name"
@@ -19,7 +17,7 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < changes.values.length,
         next: current => {
-            const position = integers.widen(changes.positions[current.index])
+            const position: u64 = changes.positions[current.index]
 
             current.context = binding({
                 state: current.context,

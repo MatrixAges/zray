@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { word_radix } from "./const"
 
 import type { Destination as Input, Published as Output } from "./model"
@@ -18,11 +16,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < total,
         next: state => {
-            const word = match {
-                state.index < counts.length => integers.widen(starts[state.index]) *
-                    word_radix + counts[state.index],
-                _ => parts[state.index - counts.length]
-            }
+            const word = blockWord(in, state.index)
             const count = word % word_radix
 
             if (count != 0) {
@@ -84,4 +78,15 @@ export default function (in: Input): Output {
             offsets: inner.offsets
         })
     })
+}
+
+function blockWord(source: Input, index: u64): u64 {
+    if (index < source.counts.length) {
+        const start: u64 = source.starts[index]
+        const count: u64 = source.counts[index]
+
+        return start * word_radix + count
+    }
+
+    return source.parts[index - source.counts.length]
 }

@@ -1,9 +1,7 @@
-import integers from "std:integer"
-
 import type { Put as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const index = integers.widen(in.key)
+    const index: u64 = in.key
     const gen = in.state.current_gen == 0 ? 1 : in.state.current_gen
 
     const extended = loop({

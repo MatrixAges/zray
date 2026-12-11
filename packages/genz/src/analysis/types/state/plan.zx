@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -31,8 +30,8 @@ export default function (in: Input): Output {
             const target = kind(current.source.types.kinds[index])
             const selected = current.source.selected[index]
             const unboxed = current.source.unboxed[index]
-            const first = integers.widen(current.source.types.first[index])
-            const count = integers.widen(current.source.types.second[index])
+            const first: u64 = current.source.types.first[index]
+            const count: u64 = current.source.types.second[index]
             const aggregate = target == Kind.Object || target == Kind.Tuple
             const child = target == Kind.Optional ? current.changed[first] : false
 
@@ -55,7 +54,7 @@ export default function (in: Input): Output {
                                 children.source.field_types[children.index],
                             _ => children.source.children[children.index]
                         }
-                        const child_idx = integers.widen(raw)
+                        const child_idx: u64 = raw
 
                         if (child_idx >= children.changed.length) {
                             children.forward = true
@@ -141,8 +140,8 @@ export default function (in: Input): Output {
                         const target = kind(in.types.kinds[index])
                         const selected = in.selected[index]
                         const unboxed = in.unboxed[index]
-                        const first = integers.widen(in.types.first[index])
-                        const count = integers.widen(in.types.second[index])
+                        const first: u64 = in.types.first[index]
+                        const count: u64 = in.types.second[index]
                         const aggregate = target == Kind.Object || target == Kind.Tuple
 
                         const hit = match {

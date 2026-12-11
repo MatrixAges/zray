@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 export type Input = {
@@ -53,7 +52,7 @@ export default function (in: Input): Output {
                 }, {
                     while: step => !step.done,
                     next: step => {
-                        const row = integers.widen(step.current)
+                        const row: u64 = step.current
                         const kind = kinds[row]
 
                         const atomic = match kind {

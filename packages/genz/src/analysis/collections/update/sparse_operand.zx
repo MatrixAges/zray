@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 
@@ -20,14 +19,16 @@ export type Output = Edit?
 export default function (in: Input): Output {
     const { table } = in
 
-    const row = integers.widen(in.value)
+    const row: u64 = in.value
     const kind = table.kinds[row]
 
     if (kind == ExpressionKind.ListUpdate) {
+        const base: u64 = table.lhs[row]
+
         return {
             target: table.rhs[row],
-            index: table.extra[table.lhs[row]],
-            value: table.extra[integers.widen(table.lhs[row]) + 1]
+            index: table.extra[base],
+            value: table.extra[base + 1]
         }
     }
 
@@ -39,7 +40,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const append = integers.widen(table.lhs[row])
+    const append: u64 = table.lhs[row]
 
     if (table.kinds[append] != ExpressionKind.ListOperation) {
         return null
@@ -53,9 +54,10 @@ export default function (in: Input): Output {
         return null
     }
 
+    const base: u64 = table.lhs[append]
+
     return {
-        target: table.extra[integers.widen(table.lhs[append]) + 1],
-        value:
-            table.extra[(table.lhs[append] + 2)]
+        target: table.extra[base + 1],
+        value: table.extra[base + 2]
     }
 }

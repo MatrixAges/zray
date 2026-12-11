@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { scalar_string, scalar_void } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -30,8 +29,7 @@ export default function (in: Input): Output {
                     (current.valid || !current.forward)
 
                 if (more_fields) {
-                    const child =
-                        integers.widen(current.types.field_types[current.pos])
+                    const child: u64 = current.types.field_types[current.pos]
 
                     if (child >= current.values.length) {
                         current.forward = true
@@ -50,7 +48,7 @@ export default function (in: Input): Output {
                 }
             } else {
                 const target = kind(current.types.kinds[current.index])
-                const first = integers.widen(current.types.first[current.index])
+                const first: u64 = current.types.first[current.index]
 
                 if (target == Kind.Object) {
                     current.scanning = true
@@ -100,7 +98,7 @@ export default function (in: Input): Output {
         next: cur => {
             if (cur.scanning) {
                 if (cur.ok && cur.pos < cur.end) {
-                    const child = integers.widen(cur.types.field_types[cur.pos])
+                    const child: u64 = cur.types.field_types[cur.pos]
 
                     cur.ok =
                         cur.values[child] &&
@@ -121,7 +119,7 @@ export default function (in: Input): Output {
                 cur.index = 0
             } else {
                 const target = kind(cur.types.kinds[cur.index])
-                const first = integers.widen(cur.types.first[cur.index])
+                const first: u64 = cur.types.first[cur.index]
 
                 if (target == Kind.Optional) {
                     const next_val =

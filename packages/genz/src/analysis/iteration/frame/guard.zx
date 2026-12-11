@@ -5,8 +5,10 @@ import branch from "./branch"
 import type { Guard as Output, Input } from "./model"
 
 export default function (in: Input): Output {
-    const condition = integers.narrow(integers.widen(in.expression_base) + 1)
-    const stop = integers.narrow(integers.widen(in.statement_base) + 1)
+    const expression_base: u64 = in.expression_base
+    const statement_base: u64 = in.statement_base
+    const condition = integers.narrow(expression_base + 1)
+    const stop = integers.narrow(statement_base + 1)
 
     return {
         exit: branch({

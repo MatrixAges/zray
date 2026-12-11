@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Input as Operation } from "./model"
 
 export type Input = Operation.Pick(
@@ -17,7 +15,7 @@ export type Output = Input.Omit("target", "store_backed") & {
 }
 
 export default function (in: Input): Output {
-    const target = integers.widen(in.target)
+    const target: u64 = in.target
 
     if (in.store_backed.length == 0 || !in.store_backed[target]) {
         return {

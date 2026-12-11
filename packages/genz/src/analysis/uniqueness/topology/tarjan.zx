@@ -55,7 +55,7 @@ export default function (in: Input): Output {
             if (st.popping) {
                 const next_t = st.tarjan_len - 1
                 const w_u32 = st.tarjan[next_t]
-                const w = integers.widen(w_u32)
+                const w: u64 = w_u32
 
                 st.tarjan_len = next_t
                 st.on_stack[w] = false
@@ -93,13 +93,13 @@ export default function (in: Input): Output {
                 }
             } else {
                 const top = st.dfs_len - 1
-                const u = integers.widen(st.dfs_node[top])
-                const ei = integers.widen(st.dfs_edge[top])
+                const u: u64 = st.dfs_node[top]
+                const ei: u64 = st.dfs_edge[top]
                 const row = scope.callees[u]
 
                 if (ei < row.length) {
                     st.dfs_edge[top] = integers.narrow(ei + 1)
-                    const v = integers.widen(row[ei])
+                    const v: u64 = row[ei]
 
                     if (scope.active[v]) {
                         if (st.index_of[v] == max_u32) {
@@ -124,7 +124,7 @@ export default function (in: Input): Output {
                     st.dfs_len = top
 
                     if (top > 0) {
-                        const parent = integers.widen(st.dfs_node[top - 1])
+                        const parent: u64 = st.dfs_node[top - 1]
 
                         if (u_low < st.low[parent]) {
                             st.low[parent] = u_low
@@ -132,7 +132,7 @@ export default function (in: Input): Output {
                     }
 
                     if (u_low == st.index_of[u]) {
-                        const top_t = integers.widen(st.tarjan[st.tarjan_len - 1])
+                        const top_t: u64 = st.tarjan[st.tarjan_len - 1]
 
                         st.popping = true
                         st.pop_root = u

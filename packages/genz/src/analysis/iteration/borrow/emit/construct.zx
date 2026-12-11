@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Operation } from "../model"
 import aggregate from "./aggregate"
 import bind from "./bind"
@@ -15,7 +13,7 @@ export default function (in: Input): Output {
         while: state =>
             state.context.valid && state.index < state.source.plan.order.length,
         next: state => {
-            const node = integers.widen(state.source.plan.order[state.index])
+            const node: u64 = state.source.plan.order[state.index]
             const kind = state.source.plan.kinds[node]
             const value = match kind {
                 Operation.Value => ({

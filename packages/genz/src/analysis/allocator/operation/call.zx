@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import call from "@/ast/context/call"
 import field from "@/ast/context/field"
@@ -13,7 +12,7 @@ import type { Prepared as Input, Called as Output } from "./model"
 
 export default function (in: Input): Output {
     const arguments: u32[] = []
-    const first = integers.widen(in.first - in.state.source.bases.field_base)
+    const first: u64 = in.first - in.state.source.bases.field_base
 
     const parameters = loop({
         context: in.state.context,

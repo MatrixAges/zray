@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import encode from "../levels/encode"
 import cell from "../updates/cell"
 import lookup from "../updates/pending/lookup"
@@ -28,8 +26,8 @@ export default function (in: Input): Output {
     const { output } = in.mark
 
     const rows = output ? in.exchange.outputs : in.exchange.inputs
-    const row = integers.widen(in.mark.function_index)
-    const slot = integers.widen(in.mark.slot)
+    const row: u64 = in.mark.function_index
+    const slot: u64 = in.mark.slot
     const pending = in.working.pending
 
     const previous = lookup({

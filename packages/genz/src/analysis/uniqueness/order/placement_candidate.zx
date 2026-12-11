@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { max_u32 } from "core/const"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import decodeTransformKind from "core/expression_table/decode/transform_kind"
@@ -118,9 +117,9 @@ export default function (in: Input): Output {
         return true
     }
 
-    const region = integers.widen(repetition)
+    const region: u64 = repetition
     const repeats = order.graph.repeated
-    const owner = integers.widen(repeats.owner[region])
+    const owner: u64 = repeats.owner[region]
 
     return !repeats.concurrent[region] &&
         expressions.kinds[owner] == ExpressionKind.Iteration

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Phase } from "./model"
 
 import type { Cursor, Visits } from "./model"
@@ -14,7 +12,7 @@ export default function (in: Input): Output {
     const { body, phase, visit } = in.cursor
 
     if (phase != Phase.Demanded) {
-        const first = integers.widen(in.settled[body])
+        const first: u64 = in.settled[body]
         const index = phase == Phase.Settled ? visit + 1 : first
 
         if (index < in.settled[body + 1]) {
@@ -26,7 +24,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const first = integers.widen(in.demanded[body])
+    const first: u64 = in.demanded[body]
     const index = phase == Phase.Demanded ? visit + 1 : first
 
     if (index < in.demanded[body + 1]) {

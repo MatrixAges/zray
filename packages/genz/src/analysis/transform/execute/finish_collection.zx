@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import finishStored from "../../aggregate/execute/finish_stored"
 import { word_radix } from "../../node_headers/block/const"
 import emitOwned from "../../state/list/emit_owned"
@@ -30,7 +28,8 @@ export default function (in: Input): Output {
         owned: in.owned
     })
 
-    const span = (integers.widen(in.start) * word_radix) + in.count
+    const start: u64 = in.start
+    const span = start * word_radix + in.count
 
     return finishStored([
         ast.lower,

@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < tags.length,
         next: state => {
-            const byte = integers.widenByte(tags[state.index])
+            const byte: u64 = tags[state.index]
             const tag = integers.andBits(byte, mask)
 
             state.offsets[state.index] = bases[tag] + offsets[state.index]

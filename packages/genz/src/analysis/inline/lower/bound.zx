@@ -25,12 +25,14 @@ export default function (in: Input): Output {
         span_end: in.frame.e
     })
 
+    const bound_id: u64 = bound.id
+
     return {
         ...bound.state,
         frames: bound.state.frames.push({
             ...in.frame,
             op: InlineOp.LowerStep,
-            b: integers.widen(bound.id) + 1
+            b: bound_id + 1
         })[0]
     }
 }

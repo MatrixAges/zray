@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -36,21 +35,20 @@ export default function (in: Input): Output {
             }, {
                 while: row => row.node < expressions.kinds.length,
                 next: row => {
-                    if (expressions.kinds[row.node] == ExpressionKind.ListUpdate &&
-                        nestedAppend({
+                    if (
+                        expressions.kinds[row.node] == ExpressionKind.ListUpdate
+                    ) {
+                        const lhs_base: u64 = expressions.lhs[row.node]
+
+                        if (nestedAppend({
                             expressions,
-                            value:
-                                expressions
-                                .extra[integers.widen(
-                                    expressions.lhs[row.node]
-                                ) + 1]
+                            value: expressions.extra[lhs_base + 1]
                         })) {
-                            const target = integers.widen(
-                                expressions.rhs[row.node]
-                            )
+                            const target: u64 = expressions.rhs[row.node]
 
                             row.values[expressions.types[target]] = true
                         }
+                    }
 
                     row.node += 1
                 },
@@ -71,7 +69,7 @@ export default function (in: Input): Output {
         while: state => state.index < readonly_types.kinds.length,
         next: state => {
             if (kind(readonly_types.kinds[state.index]) == Kind.List) {
-                const child = integers.widen(readonly_types.first[state.index])
+                const child: u64 = readonly_types.first[state.index]
                 const child_kind = kind(readonly_types.kinds[child])
 
                 const visible_row =

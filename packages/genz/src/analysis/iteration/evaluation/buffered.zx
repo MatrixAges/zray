@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -20,17 +19,27 @@ export default function (in: Input): Output {
     const category = expressions.kinds[row]
 
     if (category == ExpressionKind.List) {
-        const type_id = integers.widen(expressions.types[row])
+        const type_id: u64 = expressions.types[row]
 
         return kind(source.type_kinds[type_id]) == Kind.List ? Route.List : Route.Inspect
+    }
+
+    if (category == ExpressionKind.ListOperation) {
+        const lhs_base: u64 = expressions.lhs[row]
+        const target = expressions.extra[lhs_base + 1]
+        const type_id: u64 = expressions.types[target]
+
+        if (kind(source.type_kinds[type_id]) != Kind.List) {
+            return Route.Inspect
+        }
+
+        return Route.Mutation
     }
 
     const target: u32? = match category {
         ExpressionKind.Index => expressions.lhs[row],
         ExpressionKind.Length => expressions.lhs[row],
         ExpressionKind.ListUpdate => expressions.rhs[row],
-        ExpressionKind.ListOperation =>
-            expressions.extra[integers.widen(expressions.lhs[row]) + 1],
         _ => null
     }
 
@@ -38,7 +47,7 @@ export default function (in: Input): Output {
         return Route.Inspect
     }
 
-    const type_id = integers.widen(expressions.types[target])
+    const type_id: u64 = expressions.types[target]
 
     if (kind(source.type_kinds[type_id]) != Kind.List) {
         return Route.Inspect

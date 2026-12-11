@@ -9,7 +9,7 @@ import type { ConstantBatch as Input, Result as Output } from "./model"
 export default function (in: Input): Output {
     const count = in.source.offsets.length
     const first = in.state.tags.length
-    const limit = integers.widen(max_u32)
+    const limit: u64 = max_u32
 
     if (count > limit - first) {
         return {
@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         while: current => current.tags.length < first + count,
         next: current => {
             const index = current.tags.length - first
-            const row = integers.widen(in.source.offsets[index])
+            const row: u64 = in.source.offsets[index]
             const name = in.source.constant_name[row]
             const offset = integers.narrow(current.constant_name.length)
 

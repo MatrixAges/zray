@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 export type Update = {
     symbol: u32,
     name: u8[]
@@ -41,8 +39,8 @@ export default function (in: Input): Output {
         while: state => state.index < in.symbols.length,
         next: state => {
             const symbol = in.symbols[state.index]
-            const position = integers.widen(symbol)
-            const source = integers.widen(in.sources[state.index])
+            const position: u64 = symbol
+            const source: u64 = in.sources[state.index]
             const name = state.names[source]
 
             state.restore = state.restore.push({

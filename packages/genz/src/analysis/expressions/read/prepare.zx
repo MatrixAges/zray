@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import lowerType from "../../types/type_expression"
 import requireRow from "../require_row"
 import evaluate from "./evaluate"
@@ -11,7 +9,7 @@ import type { Outcome as Output } from "./progress"
 export default function (in: Input): Output {
     const { expressions, frame, action, iteration } = in
 
-    const row = integers.widen(in.row)
+    const row: u64 = in.row
     const type_id = expressions.types[row]
     const bounds = in.proven_bounds
     const in_range = bounds != null && row < bounds.length

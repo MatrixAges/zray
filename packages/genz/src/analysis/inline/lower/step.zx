@@ -47,7 +47,7 @@ export default function (in: Input): Output {
     const position = current.a - 1
     const statement = control.block_first[current.id - 1] + position
     const kind = control.statement_kinds[statement]
-    const payload = integers.widen(control.statement_payloads[statement])
+    const payload: u64 = control.statement_payloads[statement]
 
     const next = {
         ...current,
@@ -68,11 +68,13 @@ export default function (in: Input): Output {
                 span_end: current.e
             })
 
+            const made_id: u64 = made.id
+
             return {
                 ...made.state,
                 frames: made.state.frames.push({
                     ...next,
-                    b: integers.widen(made.id) + 1
+                    b: made_id + 1
                 })[0]
             }
         }

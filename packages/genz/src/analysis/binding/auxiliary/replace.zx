@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import replace from "@/ast/declarations/table/replace"
 
 import type { Columns } from "@/ast/declarations/model"
@@ -16,7 +14,7 @@ export type Output = Result & {
 }
 
 export default function (in: Input): Output {
-    const row = integers.widen(in.source.offsets[0])
+    const row: u64 = in.source.offsets[0]
     const name = in.source.constant_name[row]
 
     const result = replace({

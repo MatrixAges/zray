@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import {
     AstPayloadOwnership
 } from "ast_rows"
@@ -32,7 +31,7 @@ export default function (in: Input): Output {
     const { frame, writer, projection, members, type_id, target_type, index } = in
 
     const active = projection != null && !in.iteration && projection.active
-    const target_index = integers.widen(target_type)
+    const target_index: u64 = target_type
     const known = target_index < members.unboxed.length
 
     const unboxed = (

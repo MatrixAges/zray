@@ -57,10 +57,12 @@ export default function (in: Input): Output {
     const costs: u64[] = []
     const root = bodyRoot(address)
 
+    const root_id: u64 = root == null ? 0 : root
+
     const tail = frame({
         op: InlineOp.BlockStart,
         mapping: 0,
-        id: root == null ? 0 : integers.widen(root) + 1
+        id: root == null ? 0 : root_id + 1
     })
 
     const scheduled = loop({

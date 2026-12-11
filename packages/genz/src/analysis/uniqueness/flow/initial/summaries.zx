@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import row from "./row"
 
 import type { Input, Plan as Output } from "./model"
@@ -21,8 +19,8 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.input_types.length,
         next: state => {
-            const input = integers.widen(in.input_types[state.index])
-            const output = integers.widen(in.output_types[state.index])
+            const input: u64 = in.input_types[state.index]
+            const output: u64 = in.output_types[state.index]
             const value = row({
                 program: in,
                 index: state.index,

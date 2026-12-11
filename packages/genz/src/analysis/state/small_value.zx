@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import closure from "../types/closure"
 import smallTable from "./small_value_table"
 
@@ -30,7 +28,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.pos < state.exported.length,
         next: state => {
-            const fn_idx = integers.widen(state.exported[state.pos])
+            const fn_idx: u64 = state.exported[state.pos]
 
             state.roots = state.roots
                 .push(state.functions.input_types[fn_idx])[0]

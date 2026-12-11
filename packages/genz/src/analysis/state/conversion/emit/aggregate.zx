@@ -30,9 +30,7 @@ export default function (in: Input): Output {
         .unboxed[in.source.plan.types[in.node]]
 
     if (unboxed && provenance_field) {
-        const child0 = integers.widen(
-            in.source.plan.children[in.source.plan.first[in.node]]
-        )
+        const child0: u64 = in.source.plan.children[in.source.plan.first[in.node]]
 
         return {
             ...in.state,
@@ -58,7 +56,7 @@ export default function (in: Input): Output {
         while: current => current.index < in.source.plan.count[in.node],
         next: current => {
             const position = in.source.plan.first[in.node] + current.index
-            const child = integers.widen(in.source.plan.children[position])
+            const child: u64 = in.source.plan.children[position]
             const value = in.state.nodes[child].result
 
             if (category == Operation.Object) {

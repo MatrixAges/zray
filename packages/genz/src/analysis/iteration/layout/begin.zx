@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import scalar from "core/type_table/scalar"
 
 import projection from "../../consumer/projection"
@@ -16,9 +15,9 @@ export type Input = [Request, bool]
 export default function (in: Input): Output {
     const [request, projected_output] = in
 
-    const row = integers.widen(request.subject)
+    const row: u64 = request.subject
     const type_id = request.expressions.types[row]
-    const index = integers.widen(type_id)
+    const index: u64 = type_id
     const value = request.layouts[index]
     const selected = request.consumer
 

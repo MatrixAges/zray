@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { sha256_digest_width } from "core/const"
 import memory from "memory"
 
@@ -24,7 +23,7 @@ export default function (in: Input): Output {
         _ => Kind.Planned
     }
 
-    const row = integers.widen(index.order[cursor.visit])
+    const row: u64 = index.order[cursor.visit]
     const state = memory.borrowListBytes(index.states, row)
 
     const result = probe({

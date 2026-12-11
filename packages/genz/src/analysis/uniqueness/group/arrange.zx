@@ -21,11 +21,11 @@ export default function (in: Input): Output {
         next: state => {
             state.index -= 1
 
-            const owner = integers.widen(in.owners[state.index])
+            const owner: u64 = in.owners[state.index]
 
             state.first[owner] -= 1
 
-            const position = integers.widen(state.first[owner])
+            const position: u64 = state.first[owner]
 
             if (supplied == null) {
                 state.items[position] = integers.narrow(state.index)

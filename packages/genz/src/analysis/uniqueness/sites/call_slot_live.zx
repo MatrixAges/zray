@@ -29,15 +29,12 @@ export default function (in: Input): Output {
         return true
     }
 
-    const parent_idx = integers.widen(parent)
+    const parent_idx: u64 = parent
 
-    const callee =
-        integers.widen(
-            query.expressions
-                .extra[query.expressions.lhs[parent_idx]]
-        )
+    const callee: u64 = query.expressions
+        .extra[query.expressions.lhs[parent_idx]]
 
-    const in_slot = integers.widen(integers.narrowSigned(slot_signed))
+    const in_slot: u64 = integers.narrowSigned(slot_signed)
 
     if (callee >= query.read.length) {
         return true

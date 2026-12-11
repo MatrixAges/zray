@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import { Kind } from "core/type_table/model"
 
 import path from "@/ast/context/path"
@@ -26,8 +25,7 @@ export default function (in: Input): Output {
 
     const tuple = in.kind == Kind.Tuple
 
-    const count =
-        integers.widen(in.source.types.second[in.source.id])
+    const count: u64 = in.source.types.second[in.source.id]
 
     const guarded = recordGuard({
         state: {

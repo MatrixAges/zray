@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import { ExpressionKind, TransformKind } from "core/expression_table/kinds"
@@ -26,9 +25,9 @@ export type Output = {
 
 /// Resolves repetition initial/body expressions, using precomputed `rep_body_ok` when available.
 export default function (in: Input): Output {
-    const owner_idx = integers.widen(in.owner)
+    const owner_idx: u64 = in.owner
     const kind = in.body.expressions.kinds[owner_idx]
-    const lhs = integers.widen(in.body.expressions.lhs[owner_idx])
+    const lhs: u64 = in.body.expressions.lhs[owner_idx]
     const is_iter = kind == ExpressionKind.Iteration
 
     const is_reduce =

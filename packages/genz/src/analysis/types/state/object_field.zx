@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import type { Table } from "core/type_table/model"
 import type { Field } from "@/ast/fields/model"
@@ -17,7 +16,7 @@ export type Output = Field
 
 export default function (in: Input): Output {
     const field = in.source.first[in.record.owner] + in.member
-    const child = integers.widen(in.source.field_types[field])
+    const child: u64 = in.source.field_types[field]
 
     return {
         name: bytes.fromText(in.source.field_names[field]),

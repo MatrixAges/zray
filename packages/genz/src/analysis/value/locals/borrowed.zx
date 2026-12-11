@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import { Property } from "../../state/queries/model"
@@ -11,7 +10,7 @@ import type { Candidate as Input, Decision as Output } from "./model"
 
 export default function (in: Input): Output {
     const source = in.source
-    const position = integers.widen(in.value)
+    const position: u64 = in.value
 
     const owned: Output = {
         borrowed: false,
@@ -19,8 +18,7 @@ export default function (in: Input): Output {
     }
 
     if (in.phase == Resource.None) {
-        const type_id =
-            integers.widen(source.symbol_types[in.symbol])
+        const type_id: u64 = source.symbol_types[in.symbol]
 
         if (source.active && query({
             value: source.queries[type_id],
@@ -32,11 +30,8 @@ export default function (in: Input): Output {
         const target = source.expressions.kinds[position]
 
         if (target == ExpressionKind.Call) {
-            const callee =
-                integers.widen(
-                    source.expressions
-                        .extra[source.expressions.lhs[position]]
-                )
+            const callee: u64 = source.expressions
+                .extra[source.expressions.lhs[position]]
 
             return {
                 ...owned,

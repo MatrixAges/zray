@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -13,7 +12,7 @@ import save from "./save"
 import type { Step as Input, State as Output } from "./model"
 
 export default function collect(in: Input): Output {
-    const index = integers.widen(in.type_id)
+    const index: u64 = in.type_id
 
     const unboxed = scalarWrapper({
         types: in.source.types,
@@ -37,8 +36,8 @@ export default function collect(in: Input): Output {
         return save(in.omit("source", "type_id"))
     }
 
-    const first = integers.widen(types.first[index])
-    const count = integers.widen(types.second[index])
+    const first: u64 = types.first[index]
+    const count: u64 = types.second[index]
 
     const collected = loop({
         state: in.state,

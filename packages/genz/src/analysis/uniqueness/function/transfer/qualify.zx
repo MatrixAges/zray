@@ -32,7 +32,7 @@ export type Output = bool
 export default function qualify(in: Input): Output {
     const body = in.body
     const expressions = body.expressions
-    const node = integers.widen(in.node)
+    const node: u64 = in.node
 
     if (node < in.limit && in.needed[node]) {
         const cached = cachedTransfer({
@@ -50,7 +50,7 @@ export default function qualify(in: Input): Output {
     }
 
     const kind = expressions.kinds[node]
-    const offset = integers.widen(expressions.lhs[node])
+    const offset: u64 = expressions.lhs[node]
 
     if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
         const selected = projection({
@@ -110,7 +110,7 @@ export default function qualify(in: Input): Output {
     }
 
     if (kind == ExpressionKind.Match || kind == ExpressionKind.UnionMatch) {
-        const count = integers.widen(expressions.rhs[node])
+        const count: u64 = expressions.rhs[node]
         const union_match = kind == ExpressionKind.UnionMatch
         const first = union_match ? offset + 2 + 2 * count : offset + 2 + count
         const fallback = decodeOptional(expressions.extra[offset + 1])

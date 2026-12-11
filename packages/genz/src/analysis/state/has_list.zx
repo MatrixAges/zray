@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -33,7 +32,7 @@ export default function (in: Input): Output {
                         state.object => state.types.field_types[state.pos],
                         _ => state.types.children[state.pos]
                     }
-                    const child = integers.widen(id)
+                    const child: u64 = id
 
                     if (child >= state.values.length) {
                         state.forward = true
@@ -49,7 +48,7 @@ export default function (in: Input): Output {
                 }
             } else {
                 const target = kind(state.types.kinds[state.index])
-                const first = integers.widen(state.types.first[state.index])
+                const first: u64 = state.types.first[state.index]
                 const product = target == Kind.Object || target == Kind.Tuple
 
                 if (product) {
@@ -60,7 +59,7 @@ export default function (in: Input): Output {
                         first + state.types.second[state.index]
                     state.found = false
                 } else {
-                    const second = integers.widen(state.types.second[state.index])
+                    const second: u64 = state.types.second[state.index]
                     const listed = match target {
                         Kind.List => true,
                         Kind.Optional => state.values[first],
@@ -119,7 +118,7 @@ export default function (in: Input): Output {
             } else {
                 if (!cur.values[cur.index]) {
                     const target = kind(cur.types.kinds[cur.index])
-                    const first = integers.widen(cur.types.first[cur.index])
+                    const first: u64 = cur.types.first[cur.index]
                     const product =
                         target == Kind.Object || target == Kind.Tuple
 
@@ -131,7 +130,7 @@ export default function (in: Input): Output {
                             first + cur.types.second[cur.index]
                         cur.found = false
                     } else {
-                        const second = integers.widen(cur.types.second[cur.index])
+                        const second: u64 = cur.types.second[cur.index]
                         const has_nested = match target {
                             Kind.Optional => cur.values[first],
                             Kind.Set => cur.values[first],

@@ -32,19 +32,19 @@ export default function (in: Input): Output {
         return true
     }
 
-    const parent_idx = integers.widen(parent)
+    const parent_idx: u64 = parent
 
     if (parent_idx >= query.expressions.lhs.length) {
         return true
     }
 
-    const lhs = integers.widen(query.expressions.lhs[parent_idx])
+    const lhs: u64 = query.expressions.lhs[parent_idx]
 
     if (lhs >= query.expressions.extra.length) {
         return true
     }
 
-    const callee = integers.widen(query.expressions.extra[lhs])
+    const callee: u64 = query.expressions.extra[lhs]
 
     const tables_ok = (
         - callee < query.held.length
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
     const h = query.held[callee]
     const w = query.written[callee]
     const r = query.read[callee]
-    const target = integers.widen(integers.narrowSigned(slot_signed))
+    const target: u64 = integers.narrowSigned(slot_signed)
 
     const out_of_range =
         target >= h.length || target >= w.length || target >= r.length

@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -32,7 +31,7 @@ export default function (in: Input): Output {
                 const field = current.field_index
 
                 const name = bytes.fromText(current.source.field_names[field])
-                const field_type = integers.widen(current.source.field_types[field])
+                const field_type: u64 = current.source.field_types[field]
 
                 current.fields.name = current.fields.name.push(name)[0]
                 current.fields.value =
@@ -48,9 +47,11 @@ export default function (in: Input): Output {
                 const type_kind = kind(current.source.kinds[index])
 
                 if (type_kind == Kind.Object || type_kind == Kind.TaggedUnion) {
-                    current.field_index = integers.widen(current.source.first[index])
-                    current.field_end = current.field_index +
-                        current.source.second[index]
+                    const first: u64 = current.source.first[index]
+                    const count: u64 = current.source.second[index]
+
+                    current.field_index = first
+                    current.field_end = first + count
                 }
 
                 current.type_index += 1

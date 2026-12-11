@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Regions } from "../../order/plan"
 
 export type Input = {
@@ -16,7 +14,8 @@ export default function (in: Input): Output {
         return 0
     }
 
-    const base = integers.widen(in.first)
+    const base: u64 = in.first
+    const count: u64 = in.count
     const first_arm = in.arm_pool[base]
 
     return loop({
@@ -24,7 +23,7 @@ export default function (in: Input): Output {
         best_depth: in.regions.depth[first_arm],
         index: 1,
         base,
-        count: integers.widen(in.count),
+        count,
         regions: in.regions,
         pool: in.arm_pool
     }, {

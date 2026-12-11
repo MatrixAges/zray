@@ -15,9 +15,8 @@ export default function (in: Input): Output {
         while: current => current.valid && current.index < in.plan.states.length,
         next: current => {
             const index = current.index
-            const flag = match {
-                index < in.source.flags.length =>
-                    integers.widenByte(in.source.flags[index]),
+            const flag: u64 = match {
+                index < in.source.flags.length => in.source.flags[index],
                 _ => 0
             }
             const updated = integers.andBits(flag, normalize_flag + renew_flag) != 0

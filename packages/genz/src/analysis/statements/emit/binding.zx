@@ -16,13 +16,13 @@ export default function (in: Input): Output {
     const [source, prepared] = in
     const { context, statement, route } = source
 
-    const bits = integers.widenByte(route)
-    const payload = integers.widen(context.control.statement_payloads[statement])
+    const bits: u64 = route
+    const payload: u64 = context.control.statement_payloads[statement]
     const symbol = context.control.constant_symbols[payload]
 
     const by_value = integers.andBits(bits, value_route) != 0
 
-    const row = integers.widen(symbol)
+    const row: u64 = symbol
     const used = context.used[row]
 
     return {

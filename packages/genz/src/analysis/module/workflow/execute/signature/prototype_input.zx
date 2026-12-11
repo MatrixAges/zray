@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import type { Input as EntryInput } from "@/analysis/entry/model"
 import type { Flags as EntryFlags } from "@/analysis/entry/model"
@@ -35,7 +34,7 @@ export type VariantOutput = Prototype?
 
 export default function (in: Input): Output {
     const row = in.rows[in.index]
-    const id = integers.widen(row.id)
+    const id: u64 = row.id
     const program = in.program
     const functions = program.functions
     const input_id = functions.input_types[id]

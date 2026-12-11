@@ -28,11 +28,9 @@ export default function (in: Input): Output {
         index: deeper.mappings.units[in.frame.mapping]
     })
 
-    const count = match {
+    const count: u64 = match {
         in.frame.id == 0 => 0,
-        _ => integers.widen(
-            control.block_count[in.frame.id - 1]
-        )
+        _ => control.block_count[in.frame.id - 1]
     }
 
     const type_index = in.frame.c
@@ -48,13 +46,15 @@ export default function (in: Input): Output {
             span_end: in.frame.e
         })
 
+        const made_id: u64 = made.id
+
         return {
             ...made.state,
             frames: made.state.frames.push({
                 ...in.frame,
                 op: InlineOp.LowerStep,
                 a: count,
-                b: integers.widen(made.id) + 1
+                b: made_id + 1
             })[0]
         }
     }

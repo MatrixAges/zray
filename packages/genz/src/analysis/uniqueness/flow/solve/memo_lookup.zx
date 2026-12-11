@@ -29,7 +29,8 @@ export default function (in: Input): Output {
     }
 
     const expressions = in.source.expressions
-    const offset = integers.widen(in.index) * sha256_digest_width
+    const index: u64 = in.index
+    const offset = index * sha256_digest_width
 
     const parts: u8[][] = [
         bytes.fromText(identity_domain),
@@ -48,8 +49,8 @@ export default function (in: Input): Output {
         while: state => state.cursor < expressions.kinds.length,
         next: state => {
             if (expressions.kinds[state.cursor] == ExpressionKind.Call) {
-                const first = integers.widen(expressions.lhs[state.cursor])
-                const callee = integers.widen(expressions.extra[first])
+                const first: u64 = expressions.lhs[state.cursor]
+                const callee: u64 = expressions.extra[first]
                 const held = in.rows.held[callee]
                 const text = in.rows.text_held[callee]
                 const out_held = in.rows.out_held[callee]

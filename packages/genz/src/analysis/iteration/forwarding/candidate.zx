@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -17,7 +16,7 @@ export default function (in: Input): Output {
         while: state => state.valid &&
             table.kinds[state.id] == ExpressionKind.Scope,
         next: state => {
-            const payload = integers.widen(state.id)
+            const payload: u64 = state.id
 
             const next = scope({
                 table,
@@ -37,13 +36,14 @@ export default function (in: Input): Output {
     }
 
     const candidate = resolved.id
-    const index = integers.widen(candidate)
+    const index: u64 = candidate
 
     if (table.kinds[index] != ExpressionKind.Call) {
         return null
     }
 
-    const callee = integers.widen(table.extra[table.lhs[index]])
+    const lhs_base: u64 = table.lhs[index]
+    const callee: u64 = table.extra[lhs_base]
     const output = in.source.function_outputs[callee]
 
     if (
@@ -56,8 +56,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const argument =
-        integers.widen(table.extra[integers.widen(table.lhs[index]) + 1])
+    const argument: u64 = table.extra[lhs_base + 1]
 
     if (table.kinds[argument] != ExpressionKind.Reference) {
         return null

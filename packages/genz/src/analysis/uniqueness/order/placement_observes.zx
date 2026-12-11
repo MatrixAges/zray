@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { max_u32 } from "core/const"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
@@ -38,7 +37,7 @@ export default function (in: Input): Output {
     const region = repeated[child]
 
     if (role == Role.bind) {
-        const symbol = integers.widen(edges.index[edge])
+        const symbol: u64 = edges.index[edge]
 
         const local = definitions.kind[symbol] == Definition.Value &&
             definitions.value[symbol] == child && definitions.repeated[symbol] == region
@@ -51,7 +50,8 @@ export default function (in: Input): Output {
     }
 
     const table = source.expressions
-    const row = integers.widen(parent)
+    const row: u64 = parent
+    const lhs: u64 = table.lhs[row]
 
     const storage_free = storageFree([
         source.types,
@@ -86,7 +86,7 @@ export default function (in: Input): Output {
                 CollectionKind.Splice => true,
                 _ => false
             } => Use.Borrow,
-            table.extra[integers.widen(table.lhs[row]) + 1] != child => Use.Escape,
+            table.extra[lhs + 1] != child => Use.Escape,
             match decodeCollectionKind(
                 table.extra[table.lhs[row]]
             ) {

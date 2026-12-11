@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -36,9 +35,10 @@ export default function (in: Input): Output {
                 return: current => current.id
             })
 
-            const row = integers.widen(owner)
-            const member = integers.widen(in.types.first[row]) +
-                integers.widen(in.path[state.index])
+            const row: u64 = owner
+            const first: u64 = in.types.first[row]
+            const offset: u64 = in.path[state.index]
+            const member = first + offset
             const category = kind(in.types.kinds[row])
 
             if (category == Kind.Object) {

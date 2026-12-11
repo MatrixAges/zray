@@ -41,16 +41,16 @@ export type Output = Warning?
 
     /// Checks whether a `Call` expression passes a shared/non-transferred argument to a mutating slot.
 export default function (in: Input): Output {
-    const id = integers.widen(in.expr_id)
-    const lhs = integers.widen(in.expressions.lhs[id])
-    const callee = integers.widen(in.expressions.extra[lhs])
+    const id: u64 = in.expr_id
+    const lhs: u64 = in.expressions.lhs[id]
+    const callee: u64 = in.expressions.extra[lhs]
     const arg_expr = in.expressions.extra[lhs + 1]
 
     if (callee >= in.written.length) {
         return null
     }
 
-    const arg_idx = integers.widen(arg_expr)
+    const arg_idx: u64 = arg_expr
 
     if (
         in.expressions.kinds[arg_idx] == ExpressionKind.Unary &&
@@ -113,7 +113,7 @@ export default function (in: Input): Output {
         slot_offset: integers.narrow(bad_slot.value)
     })
 
-    const off_i = integers.widen(offender)
+    const off_i: u64 = offender
 
     if (
         in.expressions.kinds[off_i] == ExpressionKind.Unary &&

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Expressions } from "core/expression_table/model"
 
 export type Input = {
@@ -13,7 +11,7 @@ export type Output = bool
 export default function (in: Input): Output {
     const { table, externals, payload } = in
 
-    const callee = integers.widen(table.extra[table.lhs[payload]])
+    const callee: u64 = table.extra[table.lhs[payload]]
 
     return table.rhs[payload] != 0 || externals[callee] != null
 }

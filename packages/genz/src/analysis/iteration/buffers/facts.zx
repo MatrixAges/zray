@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import all from "../all"
@@ -22,7 +21,7 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < current.order.length,
         next: current => {
-            const index = integers.widen(current.order[current.index])
+            const index: u64 = current.order[current.index]
             const table = current.source.source.expressions
             const allowed = supported({
                 types: current.source.source.types,
@@ -40,7 +39,7 @@ export default function (in: Input): Output {
 
             const is_condition_parameter = symbol == current.source.condition_parameter
 
-            const symbol_index = integers.widen(symbol)
+            const symbol_index: u64 = symbol
             const definitions = current.definitions
             const local = match {
                 !reference => true,

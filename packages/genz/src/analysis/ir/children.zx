@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -16,8 +15,8 @@ export type Output = u32[]
 export default function (in: Input): Output {
     const table = in.table
     const kind = table.kinds[in.id]
-    const offset = integers.widen(table.lhs[in.id])
-    const count = integers.widen(table.rhs[in.id])
+    const offset: u64 = table.lhs[in.id]
+    const count: u64 = table.rhs[in.id]
     const empty: u32[] = []
 
     const direct = match kind {

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import inputPath from "../../uniqueness/order/store_input"
 import samePath from "../../uniqueness/order/store_path_equal"
 import column from "./sparse_column"
@@ -20,10 +18,10 @@ export type Output = Column[]?
 export default function (in: Input): Output {
     const { table, types } = in
 
-    const row = integers.widen(in.candidate)
+    const row: u64 = in.candidate
     const object_type = table.types[row]
-    const first = integers.widen((table.lhs[row] + 1))
-    const count = integers.widen(table.rhs[row])
+    const first: u64 = table.lhs[row] + 1
+    const count: u64 = table.rhs[row]
     const end = first + count
     const empty: Column[] = []
     const absent: u32[]? = null
@@ -101,7 +99,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const evaluation = integers.widen((table.lhs[row] + 1 + 2 * table.rhs[row]))
+    const evaluation: u64 = table.lhs[row] + 1 + 2 * table.rhs[row]
 
     const limit =
         evaluation + table.extra[table.lhs[row]]

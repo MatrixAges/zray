@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
@@ -45,7 +44,7 @@ export default function (in: Input): Output {
                     in.expressions.kinds[s.idx] == ExpressionKind.Field &&
                         in.expressions.rhs[s.idx] != s.target_field
                 ) {
-                    const base = integers.widen(in.expressions.lhs[s.idx])
+                    const base: u64 = in.expressions.lhs[s.idx]
 
                     if (base < count) {
                         s.mask[base] = true
@@ -112,7 +111,7 @@ export default function (in: Input): Output {
                         })
 
                         if (hit) {
-                            const si = integers.widen(sym_opt)
+                            const si: u64 = sym_opt
                             const raw = match {
                                 si < in.symbols.names.length =>
                                     in.symbols.names[si],

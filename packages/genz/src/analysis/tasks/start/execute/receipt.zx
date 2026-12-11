@@ -1,13 +1,13 @@
-import integers from "std:integer"
-
 import { word_radix } from "@/analysis/node_headers/block/const"
 
 import type { Output as Input } from "./model"
 import type { Started as Output } from "./request"
 
 export default function (in: Input): Output {
+    const first: u64 = in.first
+
     return {
         expression: in.value,
-        span: integers.widen(in.first) * word_radix + in.count
+        span: first * word_radix + in.count
     }
 }

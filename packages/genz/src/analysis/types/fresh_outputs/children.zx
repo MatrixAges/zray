@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import {
     kind_list,
     kind_map,
@@ -23,15 +22,15 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const index = integers.widen(in.id)
+    const index: u64 = in.id
     const kind = in.types.kinds[index]
     const single = kind == kind_optional || kind == kind_list || kind == kind_set
 
-    const count = match {
+    const count: u64 = match {
         single => 1,
         kind == kind_map => 2,
         kind == kind_object || kind == kind_tuple =>
-            integers.widen(in.types.second[index]),
+            in.types.second[index],
         _ => 0,
     }
 

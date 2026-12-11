@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import {
     kind_list,
     kind_scalar,
@@ -67,15 +66,15 @@ export default function (in: Input): Output {
         return null
     }
 
-    const list = integers.widen(table.types[chain.value])
+    const list: u64 = table.types[chain.value]
 
     if (types.kinds[list] != kind_list || chain.changes.length == 0) {
         return null
     }
 
-    const element = integers.widen(types.first[list])
+    const element: u64 = types.first[list]
     const descriptor = types.kinds[element] == kind_list
-    const stored = descriptor ? integers.widen(types.first[element]) : element
+    const stored: u64 = descriptor ? types.first[element] : element
     const word = types.first[stored]
     const numeric = types.kinds[stored] == kind_scalar
 
@@ -89,7 +88,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const first = integers.widen(types.first[in.object_type])
+    const first: u64 = types.first[in.object_type]
     const name = types.field_names[first + in.field]
 
     return {

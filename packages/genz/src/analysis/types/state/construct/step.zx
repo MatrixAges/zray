@@ -54,7 +54,7 @@ export default function (in: Input): Output {
     }
 
     const start_wide = source.base + state.tags.length
-    const field_start = integers.widen(source.field_base)
+    const field_start: u64 = source.field_base
 
     if (
         start_wide + count + (borrowed ? 1 : 0) > max_u32 ||
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
         _ => source.abi_layouts[index]
     }
 
-    const child = integers.widen(first)
+    const child: u64 = first
 
     const child_kind = match target {
         Kind.List => kind(source.types.kinds[child]),

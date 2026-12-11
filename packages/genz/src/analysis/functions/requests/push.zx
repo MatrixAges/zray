@@ -12,9 +12,9 @@ export default function (in: Input): Output {
         _ => thread_mask
     }
 
-    const index = integers.widen(in.id)
-    const previous = integers.widenByte(in.state.seen[index])
-    const bit = integers.widenByte(mask)
+    const index: u64 = in.id
+    const previous: u64 = in.state.seen[index]
+    const bit: u64 = mask
 
     if (integers.andBits(previous, bit) != 0) {
         return in.state

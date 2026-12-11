@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Functions } from "../model"
@@ -65,10 +64,7 @@ export default function (in: Input): Output {
                 if (next_call < total) {
                     state.scan_pos[unit] = next_call + 1
 
-                    const callee =
-                        integers.widen(
-                            table.extra[table.lhs[next_call]]
-                        )
+                    const callee: u64 = table.extra[table.lhs[next_call]]
 
                     if (callee < state.count) {
                         const mark = state.color[callee]

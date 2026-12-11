@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Body } from "../levels/model"
 
 export type Input = {
@@ -22,11 +20,11 @@ export default function (in: Input): Output {
     const { body, node } = in
 
     const expressions = body.expressions
-    const offset = integers.widen(expressions.lhs[node])
-    const callee = integers.widen(expressions.extra[offset])
-    const out_type = integers.widen(expressions.types[node])
-    const out_count = integers.widen(body.counts[out_type])
-    const slot = integers.widen(in.slot)
+    const offset: u64 = expressions.lhs[node]
+    const callee: u64 = expressions.extra[offset]
+    const out_type: u64 = expressions.types[node]
+    const out_count: u64 = body.counts[out_type]
+    const slot: u64 = in.slot
 
     const mode_none: u8 = 0
     const mode_csr: u8 = 1
@@ -41,8 +39,8 @@ export default function (in: Input): Output {
             base_ok && matrix[out_count] == matrix.length
 
         if (csr_ok && slot < out_count) {
-            const p_start = integers.widen(matrix[slot])
-            const p_end = integers.widen(matrix[slot + 1])
+            const p_start: u64 = matrix[slot]
+            const p_end: u64 = matrix[slot + 1]
 
             if (p_start > p_end || p_end > matrix.length) {
                 return {

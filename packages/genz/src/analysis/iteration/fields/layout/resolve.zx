@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { materializeType, StoredType } from "lowering_host"
 
 import fieldTypes from "../prepare/resolve_types"
@@ -11,9 +10,9 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const row = integers.widen(in.type_id)
-    const first = integers.widen(in.types.first[row])
-    const count = integers.widen(in.types.second[row])
+    const row: u64 = in.type_id
+    const first: u64 = in.types.first[row]
+    const count: u64 = in.types.second[row]
 
     const fields = fieldTypes({
         frame: in.frame,

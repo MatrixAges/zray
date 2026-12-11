@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import requireRow from "@/analysis/expressions/require_row"
 import declaration from "@/analysis/module/import_declaration"
@@ -28,7 +27,7 @@ export type Output = {
 
 export default function (in: Input): Output {
     const modules = in.native.modules
-    const index = integers.widen(requireRow(in.native.index))
+    const index: u64 = requireRow(in.native.index)
 
     const name = bytes.fromText("zx_native")
 

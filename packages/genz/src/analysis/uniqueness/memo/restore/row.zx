@@ -28,7 +28,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const length = integers.widen(bytes.readU32(in.source, in.offset, true))
+    const length: u64 = bytes.readU32(in.source, in.offset, true)
     const first = in.offset + word_width
     const end = first + (length + 1) / 2
 
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const modulus = integers.widenByte(level_modulus)
+    const modulus: u64 = level_modulus
 
     const { source, row, output } = in
 
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.column < length,
         next: state => {
-            const encoded = integers.widenByte(source[state.offset])
+            const encoded: u64 = source[state.offset]
 
             state.updates = state.updates.push({
                 row,

@@ -28,12 +28,12 @@ export default function (in: Input): Output {
         next: state => {
             if (in.time[state.index] != max_u32) {
                 const kind = in.expressions.kinds[state.index]
+                const lhs: u64 = in.expressions.lhs[state.index]
 
                 const selected = match kind {
                     ExpressionKind.Call => true,
                     ExpressionKind.ListOperation => match decodeCollectionKind(
-                        in.expressions
-                            .extra[in.expressions.lhs[state.index]]
+                        in.expressions.extra[lhs]
                     ) {
                         CollectionKind.MapGet => false,
                         CollectionKind.MapHas => false,
@@ -42,21 +42,13 @@ export default function (in: Input): Output {
                     },
                     ExpressionKind.ListUpdate => true,
                     ExpressionKind.Transform => match decodeTransformKind(
-                        in.expressions
-                            .extra[in.expressions.lhs[state.index]]
+                        in.expressions.extra[lhs]
                     ) {
                         TransformKind.Sort => true,
                         TransformKind.Filter => true,
                         TransformKind.Map =>
-                            in.expressions
-                            .types[
-                                in.expressions
-                                    .extra[
-                                        integers.widen(
-                                            in.expressions.lhs[state.index]
-                                        ) + 1
-                                    ]
-                            ] == in.expressions.types[state.index],
+                            in.expressions.types[in.expressions.extra[lhs + 1]] ==
+                            in.expressions.types[state.index],
                         _ => false
                     },
                     _ => false

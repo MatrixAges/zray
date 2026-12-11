@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { borrowStringRange, borrowU32Range } from "memory"
 
 import filterTrivial from "@/analysis/aggregate/operands/filter_trivial"
@@ -19,11 +18,11 @@ export type Input = Source.Pick(
 export default function (in: Input): Output {
     const { expressions, object } = in
 
-    const id = integers.widen(in.id)
+    const id: u64 = in.id
     const type_id = expressions.types[id]
-    const type_index = integers.widen(type_id)
-    const first = integers.widen((expressions.lhs[id] + 1))
-    const count = integers.widen(expressions.rhs[id])
+    const type_index: u64 = type_id
+    const first: u64 = expressions.lhs[id] + 1
+    const count: u64 = expressions.rhs[id]
     const fields = borrowU32Range(expressions.extra, first + count, count)
 
     return {

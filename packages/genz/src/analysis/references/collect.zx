@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import calls from "core/expression_table/calls"
 
 import type { Imports as Input } from "./model"
@@ -30,7 +29,7 @@ export default function (in: Input): Output {
             }, {
                 while: items => items.row < ids.length,
                 next: items => {
-                    const id = integers.widen(ids[items.row])
+                    const id: u64 = ids[items.row]
 
                     items.values = items.values.push(names[id])[0]
                     items.row += 1

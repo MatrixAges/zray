@@ -1,12 +1,11 @@
-import integers from "std:integer"
-
 import type { Iteration as Output, IterationSource as Input } from "./iteration_model"
 
 export default function (in: Input): Output {
     const { call_id, expressions } = in
 
-    const row = integers.widen(call_id)
-    const operand = expressions.extra[integers.widen(expressions.lhs[row]) + 1]
+    const row: u64 = call_id
+    const base: u64 = expressions.lhs[row]
+    const operand = expressions.extra[base + 1]
 
     return {
         ...in.omit("expressions"),

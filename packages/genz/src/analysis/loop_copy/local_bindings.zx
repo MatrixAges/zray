@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -33,11 +32,11 @@ export default function (in: Input): Output {
         while: st => st.idx < in.expressions.kinds.length,
         next: st => {
             const kind = in.expressions.kinds[st.idx]
-            const lhs = integers.widen(in.expressions.lhs[st.idx])
+            const lhs: u64 = in.expressions.lhs[st.idx]
 
             if (kind == ExpressionKind.Iteration) {
-                const cs = integers.widen(in.expressions.extra[lhs + 1])
-                const ps = integers.widen(in.expressions.extra[lhs + 2])
+                const cs: u64 = in.expressions.extra[lhs + 1]
+                const ps: u64 = in.expressions.extra[lhs + 2]
                 const init_expr = in.expressions.extra[lhs]
 
                 if (cs < in.symbol_count) {
@@ -52,7 +51,7 @@ export default function (in: Input): Output {
                     st.rhs[ps] = init_expr
                 }
             } else if (kind == ExpressionKind.Scope) {
-                const bc = integers.widen(in.expressions.rhs[st.idx])
+                const bc: u64 = in.expressions.rhs[st.idx]
 
                 const so = loop({
                     pos: 0,
@@ -70,7 +69,7 @@ export default function (in: Input): Output {
                             sym != null &&
                                 sym < in.symbol_count
                         ) {
-                            const si = integers.widen(sym)
+                            const si: u64 = sym
 
                             k.is_local[si] = true
                             k.has_rhs[si] = true

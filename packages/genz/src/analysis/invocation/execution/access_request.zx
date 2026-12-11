@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Request, StoreAccess } from "./model"
 
 export type Input = Request.Pick("store") & {
@@ -11,7 +9,7 @@ export type Output = StoreAccess
 export default function (in: Input): Output {
     const { store } = in
 
-    const index = integers.widen(in.function)
+    const index: u64 = in.function
 
     return {
         mapping: store.mapping,

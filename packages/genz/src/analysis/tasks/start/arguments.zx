@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import get from "core/integer/index/get"
 
 import address from "@/ast/context/address"
@@ -50,7 +49,7 @@ export default function (in: Input): Output {
         while: current => current.index < in.symbols.length,
         next: current => {
             const symbol = in.symbols[current.index]
-            const index = integers.widen(symbol)
+            const index: u64 = symbol
 
             const reference = identifier({
                 state: current.context,

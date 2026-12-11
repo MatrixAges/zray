@@ -43,10 +43,8 @@ export default function (in: Input): Output {
                 while: item => item.valid && item.index < item.functions.length,
                 next: item => {
                     const index = item.functions[item.index]
-                    const input =
-                        integers.widen(item.source.functions.input_types[index])
-                    const output =
-                        integers.widen(item.source.functions.output_types[index])
+                    const input: u64 = item.source.functions.input_types[index]
+                    const output: u64 = item.source.functions.output_types[index]
                     const start = item.declarations.tags.length
                     const names: string[] =
                         [

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
@@ -30,7 +29,7 @@ export default function (in: Input): Output {
     }, {
         while: s => !s.done && s.steps < 16,
         next: s => {
-            const idx = integers.widen(s.cur)
+            const idx: u64 = s.cur
 
             if (idx >= in.expressions.kinds.length) {
                 s.done = true

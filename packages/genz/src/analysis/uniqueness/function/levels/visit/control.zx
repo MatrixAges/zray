@@ -14,7 +14,7 @@ import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
     const expressions = in.body.expressions
-    const node = integers.widen(in.request.node)
+    const node: u64 = in.request.node
     const kind = expressions.kinds[node]
 
     if (kind == ExpressionKind.Binary) {
@@ -40,28 +40,24 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Match) {
-        const first = integers.widen((expressions.lhs[node] + 2))
-        const count = integers.widen(expressions.rhs[node])
+        const lhs: u64 = expressions.lhs[node]
+        const first: u64 = lhs + 2
+        const count: u64 = expressions.rhs[node]
 
         return {
             ...in.base,
-            child_node:
-                expressions.extra[integers.widen(expressions.lhs[node]) + 1],
+            child_node: expressions.extra[lhs + 1],
             arms_first: first + count,
             arms_count: count
         }
     }
 
     if (kind == ExpressionKind.UnionMatch) {
-        const first = integers.widen((expressions.lhs[node] + 2))
-        const count = integers.widen(expressions.rhs[node])
+        const lhs: u64 = expressions.lhs[node]
+        const first: u64 = lhs + 2
+        const count: u64 = expressions.rhs[node]
 
-        const fallback =
-            decodeOptional(
-                expressions.extra[integers.widen(
-                    expressions.lhs[node]
-                ) + 1]
-            )
+        const fallback = decodeOptional(expressions.extra[lhs + 1])
 
         return {
             ...in.base,
@@ -96,12 +92,8 @@ export default function (in: Input): Output {
         }
     }
 
-    const initial =
-        decodeOptional(
-            expressions.extra[integers.widen(
-                expressions.lhs[node]
-            ) + 3]
-        )
+    const lhs: u64 = expressions.lhs[node]
+    const initial = decodeOptional(expressions.extra[lhs + 3])
 
     return match {
         initial == null => in.base,

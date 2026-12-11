@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { State as Output } from "./model"
 
 export type Input = Output & {
@@ -16,7 +14,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < ids.length,
         next: state => {
-            const id = integers.widen(ids[state.row])
+            const id: u64 = ids[state.row]
 
             if (!state.needed[id]) {
                 state.needed[id] = true

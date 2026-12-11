@@ -63,8 +63,8 @@ export default function (in: Input): Output {
             b.blocks = popped[0]
 
             if (blk_opt != null) {
-                const blk = integers.widen(blk_opt)
-                const first = integers.widen(in.control.block_first[blk])
+                const blk: u64 = blk_opt
+                const first: u64 = in.control.block_first[blk]
                 const end = first + in.control.block_count[blk]
 
                 b = loop({
@@ -81,13 +81,10 @@ export default function (in: Input): Output {
                     while: s => s.pos < s.end,
                     next: s => {
                         const sk = in.control.statement_kinds[s.pos]
-                        const pl = integers.widen(
-                            in.control.statement_payloads[s.pos]
-                        )
+                        const pl: u64 = in.control.statement_payloads[s.pos]
 
                         if (sk == StatementKind.Constant) {
-                            const sym =
-                                integers.widen(in.control.constant_symbols[pl])
+                            const sym: u64 = in.control.constant_symbols[pl]
 
                             if (sym < in.symbol_count) {
                                 s.is_local[sym] = true
@@ -95,8 +92,7 @@ export default function (in: Input): Output {
                                 s.rhs[sym] = in.control.constant_values[pl]
                             }
                         } else if (sk == StatementKind.Destructure) {
-                            const df =
-                                integers.widen(in.control.destructure_first[pl])
+                            const df: u64 = in.control.destructure_first[pl]
                             const de = df +
                                 in.control.destructure_count[pl]
                             const dv = in.control.destructure_values[pl]
@@ -118,7 +114,7 @@ export default function (in: Input): Output {
                                         ds != null &&
                                             ds < in.symbol_count
                                     ) {
-                                        const dsi = integers.widen(ds)
+                                        const dsi: u64 = ds
 
                                         d.is_local[dsi] = true
                                         d.is_part[dsi] = true
@@ -137,8 +133,7 @@ export default function (in: Input): Output {
                             s.part_rhs = dest_out.part_rhs
                             s.part_index = dest_out.part_index
                         } else if (sk == StatementKind.Parallel) {
-                            const pf =
-                                integers.widen(in.control.parallel_first[pl])
+                            const pf: u64 = in.control.parallel_first[pl]
                             const pe = pf +
                                 in.control.parallel_count[pl]
 
@@ -156,7 +151,7 @@ export default function (in: Input): Output {
                                         ps != null &&
                                             ps < in.symbol_count
                                     ) {
-                                        const psi = integers.widen(ps)
+                                        const psi: u64 = ps
 
                                         d.is_local[psi] = true
                                         d.has_rhs[psi] = true
@@ -176,8 +171,7 @@ export default function (in: Input): Output {
                                 s.blocks.push(in.control.branch_yes[pl])[0]
                             s.blocks = s.blocks.push(in.control.branch_no[pl])[0]
                         } else if (sk == StatementKind.Switch) {
-                            const cf =
-                                integers.widen(in.control.selection_first[pl])
+                            const cf: u64 = in.control.selection_first[pl]
                             const ce = cf +
                                 in.control.selection_count[pl]
 

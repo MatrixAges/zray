@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { ByteSource } from "../model"
 
 import type { Step } from "../model"
@@ -9,7 +7,7 @@ export type Input = Step
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    const id = integers.widen(in.frame.id)
+    const id: u64 = in.frame.id
 
     return match in.frame.bytes {
         ByteSource.ExpressionIdentifier => in.ast[0].expressions.identifier[id],

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Lookup as Input } from "./model"
 
 export type Output = u64?
@@ -9,7 +7,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const index = integers.widen(in.key)
+    const index: u64 = in.key
 
     if (index >= in.gens.length || in.gens[index] != in.current_gen) {
         return null

@@ -56,7 +56,7 @@ export default function (in: Input): Output {
                 while: expr => expr.row < kinds.length,
                 next: expr => {
                     if (kinds[expr.row] == ExpressionKind.Iteration) {
-                        const first = integers.widen(lhs[expr.row])
+                        const first: u64 = lhs[expr.row]
                         const param = extra[first + 2]
                         const body = extra[first + 5]
 
@@ -80,16 +80,16 @@ export default function (in: Input): Output {
                             }
                         })
 
-                        const call_idx = integers.widen(resolved.id)
+                        const call_idx: u64 = resolved.id
 
                         if (
                             resolved.valid && kinds[call_idx] == ExpressionKind.Call
                         ) {
-                            const call_lhs = integers.widen(lhs[call_idx])
-                            const callee = integers.widen(extra[call_lhs])
+                            const call_lhs: u64 = lhs[call_idx]
+                            const callee: u64 = extra[call_lhs]
                             const out = output_types[callee]
                             const out_kind = kind(types_kinds[out])
-                            const arg = integers.widen(extra[call_lhs + 1])
+                            const arg: u64 = extra[call_lhs + 1]
 
                             const ok_fn = value_functions[callee] &&
                                 input_types[callee] == out &&

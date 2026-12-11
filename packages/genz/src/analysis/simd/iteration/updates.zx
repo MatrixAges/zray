@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import { ExpressionKind, BinaryOperator } from "core/expression_table/kinds"
 
@@ -18,10 +17,9 @@ export default function (in: Input): Output {
 
     const expressions = in.expressions
 
-    const count = integers.widen(expressions.rhs[iteration.next])
+    const count: u64 = expressions.rhs[iteration.next]
 
-    const first =
-        integers.widen((expressions.lhs[iteration.next] + 1))
+    const first: u64 = expressions.lhs[iteration.next] + 1
 
     return loop({
         expressions,
@@ -37,7 +35,7 @@ export default function (in: Input): Output {
 
             if (member != current.iteration.result_index) {
                 if (member == current.iteration.index_index) {
-                    const index = integers.widen(subject)
+                    const index: u64 = subject
                     const step = index
 
                     const expressions = current.expressions
@@ -48,14 +46,11 @@ export default function (in: Input): Output {
                             BinaryOperator.Add,
                         _ => false
                     }
+                    const base: u64 = expressions.lhs[index]
                     const increment = match {
                         added => integer({
                             expressions,
-                            subject:
-                                expressions
-                                .extra[integers.widen(
-                                    expressions.lhs[index]
-                                ) + 1],
+                            subject: expressions.extra[base + 1],
                             expected: 1
                         }),
                         _ => false
@@ -63,9 +58,7 @@ export default function (in: Input): Output {
 
                     current.valid = increment && field({
                         expressions,
-                        subject:
-                            expressions
-                            .extra[expressions.lhs[index]],
+                        subject: expressions.extra[base],
                         symbol: current.iteration.parameter
                     }) == member
                 } else {

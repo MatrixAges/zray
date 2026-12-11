@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Operation } from "../model"
 import aggregate from "./aggregate"
 import borrowed from "./borrowed"
@@ -13,7 +11,7 @@ import type { Event as Output, Traversal as Input } from "./model"
 export default function (in: Input): Output {
     const { source, state } = in
 
-    const node = integers.widen(source.plan.events[state.index])
+    const node: u64 = source.plan.events[state.index]
 
     const step = {
         source,

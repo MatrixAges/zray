@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -19,7 +18,7 @@ export type Output = bool
 export default function (in: Input): Output {
     const safe = in.safe
     const kind = in.table.kinds[in.index]
-    const offset = integers.widen(in.table.lhs[in.index])
+    const offset: u64 = in.table.lhs[in.index]
     const payload = in.index
 
     const condition = (
@@ -50,8 +49,7 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Call) {
-        const callee =
-            integers.widen(in.table.extra[offset])
+        const callee: u64 = in.table.extra[offset]
 
         return callee < in.allowed.length && in.allowed[callee] &&
             safe[in.table.extra[offset + 1]]
@@ -63,19 +61,13 @@ export default function (in: Input): Output {
                 in.table.extra[offset + 3]
             )
 
-        const target =
-            integers.widen(
-                in.table.extra[offset + 1]
-            )
+        const target: u64 = in.table.extra[offset + 1]
 
         if (!safe[target]) {
             return false
         }
 
-        const body =
-            integers.widen(
-                in.table.extra[offset + 2]
-            )
+        const body: u64 = in.table.extra[offset + 2]
 
         if (!safe[body]) {
             return false
@@ -123,7 +115,7 @@ export default function (in: Input): Output {
             )
 
         const first = offset + 2
-        const count = integers.widen(in.table.rhs[in.index])
+        const count: u64 = in.table.rhs[in.index]
 
         const ok_subject = safe[in.table.extra[offset]]
 

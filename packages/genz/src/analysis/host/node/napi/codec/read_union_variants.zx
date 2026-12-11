@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import text from "@/ast/context/text"
 import result from "@/ast/statements/builder/result"
@@ -11,9 +10,9 @@ import variant from "./read_union_variant"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const id = integers.widen(in.source.id)
-    const first = integers.widen(in.source.types.first[id])
-    const count = integers.widen(in.source.types.second[id])
+    const id: u64 = in.source.id
+    const first: u64 = in.source.types.first[id]
+    const count: u64 = in.source.types.second[id]
 
     const updated = loop({
         state: in,

@@ -10,12 +10,10 @@ export default function (in: Input): Output {
     const body = in.context.body
     const expressions = body.expressions
 
-    const payload =
-        integers.widen(in.point.node)
+    const payload: u64 = in.point.node
+    const lhs: u64 = expressions.lhs[in.point.node]
 
-    const callee =
-        expressions
-        .extra[expressions.lhs[in.point.node]]
+    const callee = expressions.extra[lhs]
 
     const self = callee == in.context.function_index
     const own = in.context.tracking ? in.state.reached : in.context.own
@@ -27,16 +25,16 @@ export default function (in: Input): Output {
     }
 
     const in_count = values.length
-    const out_slot = integers.widen(in.point.slot)
+    const out_slot: u64 = in.point.slot
     const min_csr = out_values.length >= 2
-    const row_bound = min_csr ? integers.widen(out_values[0]) : 0
+    const row_bound: u64 = min_csr ? out_values[0] : 0
 
     const csr_header_ok =
         min_csr && row_bound >= 2 && row_bound <= out_values.length
 
     const has_csr = csr_header_ok && out_slot + 1 < row_bound
-    const row_start = has_csr ? integers.widen(out_values[out_slot]) : 0
-    const row_end = has_csr ? integers.widen(out_values[out_slot + 1]) : 0
+    const row_start: u64 = has_csr ? out_values[out_slot] : 0
+    const row_end: u64 = has_csr ? out_values[out_slot + 1] : 0
 
     const has_slice =
         has_csr && row_start <= row_end && row_end <= out_values.length
@@ -76,16 +74,12 @@ export default function (in: Input): Output {
         _ => in.state.expanded_count + 1
     }
 
-    const argument =
-        expressions
-        .extra[integers.widen(
-            expressions.lhs[in.point.node]
-        ) + 1]
+    const argument = expressions.extra[lhs + 1]
 
     const call_type = expressions.types[payload]
     const arg_type = expressions.types[argument]
-    const call_type_idx = integers.widen(call_type)
-    const arg_type_idx = integers.widen(arg_type)
+    const call_type_idx: u64 = call_type
+    const arg_type_idx: u64 = arg_type
 
     const types_in_bounds =
         call_type_idx < body.counts.length && arg_type_idx < body.counts.length

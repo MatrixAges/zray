@@ -12,7 +12,7 @@ export type Output = bool
 
 /// Returns true when a `Map`/`Set` mutation target is uniquely owned and not store-backed.
 export default function (in: Input): Output {
-    const idx = integers.widen(in.target)
+    const idx: u64 = in.target
 
     if (idx < in.store_backed.length && in.store_backed[idx]) {
         return false
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    const bit = integers.widen(first - in.slot_first[0])
+    const bit: u64 = first - in.slot_first[0]
     const word = bit / 64
 
     if (word >= in.transfers.length) {

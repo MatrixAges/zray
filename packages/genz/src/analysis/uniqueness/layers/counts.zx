@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import includes from "./includes"
 
 import type { Depths, Selection } from "./model"
@@ -12,11 +10,12 @@ export type Output = u64[]
 
 export default function (in: Input): Output {
     const empty: u64[] = []
+    const maximum: u64 = in.maximum
 
     const initial = loop({
         values: empty,
         index: 0,
-        maximum: integers.widen(in.maximum)
+        maximum
     }, {
         while: current => current.index <= current.maximum,
         next: current => {
@@ -38,7 +37,7 @@ export default function (in: Input): Output {
                 ...selection,
                 index: current.index
             })) {
-                const depth = integers.widen(current.depths[current.index])
+                const depth: u64 = current.depths[current.index]
 
                 current.counts[depth] += 1
             }

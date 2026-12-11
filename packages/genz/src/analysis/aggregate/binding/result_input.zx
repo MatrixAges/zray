@@ -10,11 +10,11 @@ export default function (in: Input): Output {
         return block
     }
 
+    const base: u64 = block.expression_base
+
     return {
         ...block,
         value: block.expression_base,
-        expression_base: integers.narrow(
-            integers.widen(block.expression_base) + 1
-        )
+        expression_base: integers.narrow(base + 1)
     }
 }

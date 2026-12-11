@@ -29,15 +29,13 @@ export default function (in: Input): Output {
             } else {
                 const top = current.nodes.length - 1
                 const node = current.nodes[top]
-                const index = integers.widen(node)
+                const index: u64 = node
                 const target = kind(current.request.kinds[index])
                 const single = target == Kind.List || target == Kind.Optional
-                const count = match {
+                const count: u64 = match {
                     single => 1,
                     target == Kind.Object || target == Kind.Tuple =>
-                        integers.widen(
-                            current.request.second[index]
-                        ),
+                        current.request.second[index],
                     _ => 0,
                 }
 

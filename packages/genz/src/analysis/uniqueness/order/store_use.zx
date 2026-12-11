@@ -17,7 +17,7 @@ export type Output = u32?
 export default function (in: Input): Output {
     const { definitions, edges } = in.plan.order.graph
 
-    const row = integers.widen(in.expression)
+    const row: u64 = in.expression
     const lifetime = in.plan.order.nodes
     const none: u32? = null
 
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
                 const live = lifetime.time[reference] != max_u32
 
                 if (symbol != max_u32 && live) {
-                    const binding = integers.widen(symbol)
+                    const binding: u64 = symbol
 
                     if (definitions.value[binding] == in.expression) {
                         state.first = match definitions.kind[binding] {
@@ -77,7 +77,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const consumer = integers.widen(next)
+    const consumer: u64 = next
     const same_loop = lifetime.repeated[consumer] == lifetime.repeated[row]
     const expressions = in.plan.source.expressions
     const alias = expressions.kinds[consumer] == ExpressionKind.Reference

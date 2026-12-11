@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import unpackSpan from "@/analysis/tasks/worker/execute/reference"
 import { astExpressionCount, astStatementCount } from "@/ast/rows/counts"
 
@@ -16,6 +14,8 @@ export default function (in: Input): Output {
 
     const prefix = unpackSpan(projected ? 0 : renewals)
     const statements = unpackSpan(body.prefix)
+    const stmt_count: u64 = statements.count
+    const body_count: u64 = body.count
 
     return {
         writer,
@@ -26,7 +26,7 @@ export default function (in: Input): Output {
         prefix_start: prefix.start,
         prefix_count: prefix.count,
         body_start: statements.start,
-        body_count: integers.widen(statements.count) + integers.widen(body.count),
+        body_count: stmt_count + body_count,
         after_step: schedule.after_step,
         guarded_initial: !projected && initial_plan.guard != Guard.None
     }

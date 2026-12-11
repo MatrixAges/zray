@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import memory from "memory"
 
 import type { Expressions } from "core/expression_table/model"
@@ -29,9 +28,9 @@ export type Input = Worker.Omit(
 export type Output = Worker
 
 export default function (in: Input): Output {
-    const id = integers.widen(in.task)
-    const task_type = integers.widen(in.expressions.types[id])
-    const error_type = integers.widen(in.types.second[task_type])
+    const id: u64 = in.task
+    const task_type: u64 = in.expressions.types[id]
+    const error_type: u64 = in.types.second[task_type]
 
     const errors = memory.borrowStringRange(
         in.types.names,

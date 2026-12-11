@@ -10,15 +10,15 @@ export type Output = Launch?
 export default function (in: Input): Output {
     const { context, statement, route } = in
 
-    const bits = integers.widenByte(route)
+    const bits: u64 = route
     const task = integers.andBits(bits, task_route) != 0
 
     if (!task) {
         return null
     }
 
-    const payload = integers.widen(context.control.statement_payloads[statement])
-    const symbol = integers.widen(context.control.constant_symbols[payload])
+    const payload: u64 = context.control.statement_payloads[statement]
+    const symbol: u64 = context.control.constant_symbols[payload]
 
     return {
         writer: context.writer,

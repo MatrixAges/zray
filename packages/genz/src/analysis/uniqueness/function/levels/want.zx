@@ -21,11 +21,12 @@ export default function (in: Input): Output {
         return null
     }
 
-    const packed =
-        integers.widen(in.owner) * slot_stride + in.slot
+    const owner: u64 = in.owner
+    const slot: u64 = in.slot
+    const packed = owner * slot_stride + slot
 
     const key = match in.kind {
-        GrowthKind.Normalized => integers.widen(in.owner),
+        GrowthKind.Normalized => owner,
         GrowthKind.Value => integers.orBits(packed, value_renewal),
         _ => packed
     }

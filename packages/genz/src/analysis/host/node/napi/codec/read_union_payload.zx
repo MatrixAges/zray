@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import { scalar_void } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -38,7 +37,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const child_index = integers.widen(in.child)
+    const child_index: u64 = in.child
 
     const is_void =
         kind(in.state.source.types.kinds[child_index]) == Kind.Scalar &&

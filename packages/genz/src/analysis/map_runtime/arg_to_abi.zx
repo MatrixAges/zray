@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -30,7 +29,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const idx = integers.widen(in.arg_type)
+    const idx: u64 = in.arg_type
     const k = kind(in.types.kinds[idx])
 
     if (k == Kind.List) {
@@ -43,7 +42,7 @@ export default function (in: Input): Output {
     }
 
     if (k == Kind.Optional) {
-        const inner = integers.widen(in.types.first[idx])
+        const inner: u64 = in.types.first[idx]
 
         if (kind(in.types.kinds[inner]) == Kind.List) {
             const cap = fresh({

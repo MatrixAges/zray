@@ -16,17 +16,18 @@ export type Input = {
 export type Output = DefStep
 
 export default function (in: Input): Output {
-    const stmt = integers.widen(in.event.first)
-    const first = integers.widen(in.control.destructure_first[stmt])
-    const count = integers.widen(in.control.destructure_count[stmt])
+    const stmt: u64 = in.event.first
+    const first: u64 = in.control.destructure_first[stmt]
+    const count: u64 = in.control.destructure_count[stmt]
     const value = in.control.destructure_values[stmt]
     const initial_symbol: u32? = null
+    const start_pos: u64 = in.event.second
 
     const found = loop({
         control: in.control,
         first,
         count,
-        pos: integers.widen(in.event.second),
+        pos: start_pos,
         symbol: initial_symbol
     }, {
         while: state => state.symbol == null && state.pos < state.count,

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import decode from "../levels/decode"
 import { Table } from "../levels/model"
 import lookup from "../updates/pending/lookup"
@@ -24,8 +22,8 @@ export type Output = {
 export default function (in: Input): Output {
     const { working, rows } = in
 
-    const row = integers.widen(in.function_index)
-    const slot = integers.widen(in.slot)
+    const row: u64 = in.function_index
+    const slot: u64 = in.slot
     const pending = working.pending
 
     const stored = lookup({

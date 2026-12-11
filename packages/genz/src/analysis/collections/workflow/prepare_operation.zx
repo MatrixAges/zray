@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import memory from "memory"
 
@@ -49,17 +48,16 @@ export type Input = Operation.Omit(
 export type Output = Operation
 
 export default function (in: Input): Output {
-    const id = integers.widen(in.id)
+    const id: u64 = in.id
 
-    const kind =
-        decodeCollectionKind(in.rows.extra[in.rows.lhs[id]])
-
-    const target = in.rows.extra[integers.widen(in.rows.lhs[id]) + 1]
+    const base: u64 = in.rows.lhs[id]
+    const kind = decodeCollectionKind(in.rows.extra[base])
+    const target = in.rows.extra[base + 1]
     const source_type = in.rows.types[target]
     const result_type = in.rows.types[id]
     const elements = in.ast.elements
     const conversion = in.ast.conversion
-    const source_index = integers.widen(source_type)
+    const source_index: u64 = source_type
     const chosen = elements.active && elements.selected[source_index]
 
     const flags = sourceFlags({

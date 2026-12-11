@@ -102,12 +102,8 @@ export default function (in: Input): Output {
                     current.first.push(integers.narrow(current.sites.length))[0]
 
                 if (symbol) {
-                    const first_ref = integers.widen(
-                        current.walk.references.first[current.root]
-                    )
-                    const end_ref = integers.widen(
-                        current.walk.references.first[current.root + 1]
-                    )
+                    const first_ref: u64 = current.walk.references.first[current.root]
+                    const end_ref: u64 = current.walk.references.first[current.root + 1]
 
                     if (first_ref < end_ref) {
                         current.in_refs = true
