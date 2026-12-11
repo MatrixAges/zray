@@ -24,7 +24,7 @@ export default function (in: Input): Output {
     const { alias_rows, alias_names, alias_ids } = host
 
     return {
-        ...host.omit([
+        ...host.omit(
             "alias_rows",
             "alias_names",
             "alias_ids",
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
             "literal_end",
             "existing_type_storage",
             "borrow_types"
-        ]),
+        ),
         ...bindings,
         aliases: {
             rows: alias_rows.count == 0 ? null : alias_rows,

@@ -9,7 +9,7 @@
     <Call
         module="../../fields/ownership/build"
         in={{
-            ...$in.pick([
+            ...$in.pick(
                 "facts",
                 "type_id",
                 "origin",
@@ -17,7 +17,7 @@
                 "initial",
                 "initial_clipped",
                 "value"
-            ]),
+            ),
             borrowed: $in.fields.borrowed,
             expression_base: $ctx.astExpressionCount
         }}
@@ -29,17 +29,13 @@
         <Call
             module="../../fields/ownership/execute"
             in={{
-                ...$in.pick([
-                    "frame",
-                    "writer",
-                    "type_id"
-                ]),
-                ...$ctx.build.pick([
+                ...$in.pick("frame", "writer", "type_id"),
+                ...$ctx.build.pick(
                     "origin",
                     "expressions",
                     "requests",
                     "values"
-                ]),
+                ),
                 layout: $in.origin != null ? $in.fields.layout : null
             }}
         />
@@ -57,17 +53,14 @@
         <Call
             module="project_fields"
             in={{
-                ...$in.pick([
+                ...$in.pick(
                     "frame",
                     "writer",
                     "type_id",
                     "fields",
                     "value"
-                ]),
-                facts: $in.facts.pick([
-                    "types",
-                    "selected"
-                ]),
+                ),
+                facts: $in.facts.pick("types", "selected"),
                 layout: $ctx.execute.layout,
                 mode: Projection.Mode.Rebuild,
                 fields_update: {

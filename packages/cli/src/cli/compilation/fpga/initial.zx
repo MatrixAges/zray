@@ -11,11 +11,7 @@ export type Output = Request
 
 export default function (in: Input): Output {
     return {
-        ...in.pick([
-            "output",
-            "clocked",
-            "ir_version"
-        ]),
+        ...in.pick("output", "clocked", "ir_version"),
         proof_required: in.has_contracts || in.solver != null,
         stage: Stage.Start,
         accepted: false

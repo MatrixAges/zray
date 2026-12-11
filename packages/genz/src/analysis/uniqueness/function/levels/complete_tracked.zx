@@ -21,11 +21,7 @@ export default function (in: Input): Output {
         unchanged => in.value,
         _ => finish({
             context: in.context,
-            ...in.pick([
-                "operation",
-                "linear_root",
-                "empty"
-            ]),
+            ...in.pick("operation", "linear_root", "empty"),
             slot: in.request.slot,
             value: in.value
         })
@@ -37,10 +33,7 @@ export default function (in: Input): Output {
     const value = match {
         demanded => materialize({
             context: in.context,
-            ...in.request.pick([
-                "node",
-                "slot"
-            ]),
+            ...in.request.pick("node", "slot"),
             value: raw
         }),
         _ => raw

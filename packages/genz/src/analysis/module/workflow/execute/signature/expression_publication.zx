@@ -11,19 +11,13 @@ export default function (in: Input): Output {
         expression: {
             source: {
                 ...emptyExpressions({}),
-                ...in.omit([
-                    "namespace_type_start",
-                    "namespace_type_len"
-                ])
+                ...in.omit("namespace_type_start", "namespace_type_len")
             },
             ownership: AstPayloadOwnership.BorrowingText,
             details: {
                 extensions: {
                     ...emptyExtensions({}),
-                    ...in.pick([
-                        "namespace_type_start",
-                        "namespace_type_len"
-                    ])
+                    ...in.pick("namespace_type_start", "namespace_type_len")
                 }
             }
         }

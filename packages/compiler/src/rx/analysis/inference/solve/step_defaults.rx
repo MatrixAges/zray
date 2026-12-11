@@ -9,11 +9,7 @@
         <Call
             module="../assignment/classes/create"
             in={{
-                input: $ctx.project_assignments.pick([
-                    "view",
-                    "nodes",
-                    "rows"
-                ]),
+                input: $ctx.project_assignments.pick("view", "nodes", "rows"),
                 state: $in.outcome.cursor.classes_state,
                 registered: $in.reply != null ? $in.reply.registered : null
             }}
@@ -24,9 +20,7 @@
                 fn="reject_node"
                 in={{
                     cursor: {
-                        ...$in.outcome.cursor.omit([
-                            "classes_state"
-                        ]),
+                        ...$in.outcome.cursor.omit("classes_state"),
                         classes_state: $ctx.create.state
                     },
                     type_construction: false,
@@ -44,9 +38,7 @@
                 fn="register_payload"
                 in={[
                     {
-                        ...$in.outcome.cursor.omit([
-                            "classes_state"
-                        ]),
+                        ...$in.outcome.cursor.omit("classes_state"),
                         classes_state: $ctx.create.state
                     },
                     $ctx.create.register
@@ -61,9 +53,7 @@
                 running: true,
                 action: Solve.Action.Step,
                 cursor: {
-                    ...$in.outcome.cursor.omit([
-                        "classes_state"
-                    ]),
+                    ...$in.outcome.cursor.omit("classes_state"),
                     phase: Solve.Phase.InferDefaultsPropagate,
                     classes_state: null,
                     classes: $ctx.create.created,

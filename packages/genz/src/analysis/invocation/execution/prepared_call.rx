@@ -2,7 +2,15 @@
     <Type from="model" as="Call" />
     <Type from="../../value/call/argument/borrow/model" as="Borrow" />
 
-    <Args in={[Call.Input, Borrow.BorrowedOperand?, u32?, bool]} out={Call.Execution} />
+    <Args
+        in={[
+            Call.Input,
+            Borrow.BorrowedOperand?,
+            u32?,
+            bool
+        ]}
+        out={Call.Execution}
+    />
 
     <Call
         fn="adapt_argument"
@@ -18,7 +26,7 @@
     <Call
         module="emit"
         in={{
-            ...$in[0].pick([
+            ...$in[0].pick(
                 "frame",
                 "writer",
                 "target",
@@ -26,7 +34,7 @@
                 "convert",
                 "finish",
                 "unwrap_empty"
-            ]),
+            ),
             argument: $ctx.adapt_argument,
             store: $ctx.prepare_store == null ? null : $ctx.prepare_store.expression,
             uses_context:

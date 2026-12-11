@@ -5,10 +5,7 @@ import { Status } from "./model"
 import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    const plan = planFields(in.omit([
-        "mode",
-        "final"
-    ]))
+    const plan = planFields(in.omit("mode", "final"))
 
     if (!plan.missing) {
         return {

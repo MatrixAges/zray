@@ -6,10 +6,7 @@
 
     <Call
         fn="lookup"
-        in={$in.pick([
-            "tables",
-            "cursor"
-        ])}
+        in={$in.pick("tables", "cursor")}
     />
 
     <If on={$ctx.lookup.row != null}>
@@ -27,11 +24,7 @@
         <Call
             module="consume"
             in={{
-                ...$in.pick([
-                    "tables",
-                    "cursor",
-                    "replacements"
-                ]),
+                ...$in.pick("tables", "cursor", "replacements"),
                 row: $ctx.widen
             }}
         />

@@ -31,10 +31,7 @@ export default function (in: Input): Output {
             const name = bytes.fromText(types.field_names[first + state.index])
 
             const value = header({
-                ...state.expressions.pick([
-                    "tags",
-                    "offsets"
-                ]),
+                ...state.expressions.pick("tags", "offsets"),
                 base: source.expression_base,
                 kind: ExpressionsKind.Field,
                 offset: state.index
@@ -51,7 +48,7 @@ export default function (in: Input): Output {
             state.index += 1
         },
         return: state => ({
-            ...state.omit(["index"]),
+            ...state.omit("index"),
             requests: in.selection.requests,
             origin: origin ?? source.body
         })

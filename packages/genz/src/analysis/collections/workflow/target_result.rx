@@ -13,12 +13,12 @@
     <Call
         module="target"
         in={{
-            ...$in.source.pick([
+            ...$in.source.pick(
                 "ast",
                 "represented",
                 "kind",
                 "target"
-            ]),
+            ),
             evaluated: $in.value
         }}
     />
@@ -45,7 +45,7 @@
 
     <Call
         fn="ownership"
-        in={$in.source.pick([
+        in={$in.source.pick(
             "target",
             "store_backed",
             "frontier",
@@ -53,7 +53,7 @@
             "grow",
             "lazy",
             "retract"
-        ])}
+        )}
     />
 
     <Call
@@ -62,7 +62,7 @@
             operation: {
                 ...$in.source,
                 ...$ctx.ownership,
-                ...$ctx.target.omit(["spans"])
+                ...$ctx.target.omit("spans")
             },
             index: 0,
             values: {

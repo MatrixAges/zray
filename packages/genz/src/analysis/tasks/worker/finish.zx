@@ -7,14 +7,8 @@ import type { State as Input, Output } from "./finish_model"
 export default function (in: Input): Output {
     const value = namespace({
         table: {
-            ...in.context.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
-            ...in.extra.pick([
-                "namespace_type_start",
-                "namespace_type_len"
-            ])
+            ...in.context.expressions.pick("tags", "offsets"),
+            ...in.extra.pick("namespace_type_start", "namespace_type_len")
         },
         base: in.source.bases.expression_base,
         start: in.source.declaration_base,
@@ -26,10 +20,7 @@ export default function (in: Input): Output {
             ...in.context,
             expressions: {
                 ...in.context.expressions,
-                ...value.table.pick([
-                    "tags",
-                    "offsets"
-                ])
+                ...value.table.pick("tags", "offsets")
             },
             valid: in.context.valid && value.valid
         },
@@ -50,10 +41,7 @@ export default function (in: Input): Output {
         expressions: root.state.expressions,
         extra: {
             ...in.extra,
-            ...value.table.omit([
-                "tags",
-                "offsets"
-            ])
+            ...value.table.omit("tags", "offsets")
         },
         statements: root.state.statements,
         declarations: in.declarations,

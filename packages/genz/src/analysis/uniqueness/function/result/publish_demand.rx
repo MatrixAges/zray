@@ -6,11 +6,7 @@
     <Call
         module="demand"
         in={{
-            ...$in.result.omit([
-                "grew",
-                "changed",
-                "updates"
-            ]),
+            ...$in.result.omit("grew", "changed", "updates"),
             deferred: $in.deferred,
             save_growth: $in.result.grew || $in.restored_growth
         }}
@@ -19,11 +15,7 @@
     <Return
         value={{
             ...$ctx.demand,
-            ...$in.result.pick([
-                "grew",
-                "changed",
-                "updates"
-            ])
+            ...$in.result.pick("grew", "changed", "updates")
         }}
     />
 </Module>

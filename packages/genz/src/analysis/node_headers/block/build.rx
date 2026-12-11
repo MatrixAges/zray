@@ -16,11 +16,7 @@
     <If on={$in.append_count != null}>
         <Call
             fn="publish"
-            in={$in.omit([
-                "end",
-                "at_tail",
-                "append_count"
-            ])}
+            in={$in.omit("end", "at_tail", "append_count")}
         />
 
         <Return
@@ -34,14 +30,14 @@
 
     <Call
         fn="layout"
-        in={$in.pick([
+        in={$in.pick(
             "starts",
             "counts",
             "parts",
             "last",
             "end",
             "at_tail"
-        ])}
+        )}
     />
 
     <If on={$ctx.layout.append}>
@@ -57,11 +53,7 @@
 
         <Call
             fn="publish"
-            in={$in.omit([
-                "end",
-                "at_tail",
-                "append_count"
-            ])}
+            in={$in.omit("end", "at_tail", "append_count")}
         />
 
         <Return

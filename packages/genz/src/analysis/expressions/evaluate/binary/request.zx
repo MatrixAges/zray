@@ -3,20 +3,27 @@ import readAstOrigin from "../../../../ast/rows/origin"
 import type { Input as Operation } from "../../../operators/model"
 import type { Input as Source } from "./model"
 
-export type Input = [Source, u32, u32, u32]
+export type Input = [
+    Source,
+    u32,
+    u32,
+    u32
+]
 
 export type Output = Operation
 
 export default function (in: Input): Output {
-    const [source, left, right, type_expr] = in
+    const [
+        source,
+        left,
+        right,
+        type_expr
+    ] = in
 
     const current = readAstOrigin(source.writer)
 
     return {
-        ...source.omit([
-            "frame",
-            "writer"
-        ]),
+        ...source.omit("frame", "writer"),
         left,
         right,
         type_expr,

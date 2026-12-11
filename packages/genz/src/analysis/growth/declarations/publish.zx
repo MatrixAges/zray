@@ -9,18 +9,15 @@ export default function (in: Input): Output {
         context: in.context,
         statements: {
             ...body.statements,
-            ...in.scopes.pick([
+            ...in.scopes.pick(
                 "while_loop_condition",
                 "while_loop_body_start",
                 "while_loop_body_len",
                 "while_loop_capture"
-            ])
+            )
         },
         variables: body.variables,
-        loops: in.scopes.pick([
-            "scope_start",
-            "scope_len"
-        ]),
+        loops: in.scopes.pick("scope_start", "scope_len"),
         fields: in.fields,
         declarations: in.declarations,
         extra: in.extra,

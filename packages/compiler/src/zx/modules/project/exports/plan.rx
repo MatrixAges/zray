@@ -5,16 +5,13 @@
 
     <Call
         fn="names"
-        in={$in.pick([
-            "keys",
-            "roots"
-        ])}
+        in={$in.pick("keys", "roots")}
     />
 
     <If on={$ctx.names.invalid_name != null}>
         <Return
             value={{
-                ...$ctx.names.omit(["default_member"]),
+                ...$ctx.names.omit("default_member"),
                 has_store: false,
                 invalid: false
             }}

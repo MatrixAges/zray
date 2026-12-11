@@ -5,13 +5,13 @@
 
     <Call
         fn="candidates"
-        in={$in.pick([
+        in={$in.pick(
             "loop",
             "types",
             "selected",
             "cached",
             "flags"
-        ])}
+        )}
     />
 
     <If on={!$ctx.candidates.any}>
@@ -35,13 +35,13 @@
     <Call
         fn="borrowed"
         in={{
-            source: $in.pick([
+            source: $in.pick(
                 "loop",
                 "types",
                 "selected",
                 "cached",
                 "flags"
-            ]),
+            ),
             candidates: $ctx.candidates.values,
             plan: $ctx.plan
         }}
@@ -50,13 +50,13 @@
     <Call
         fn="validate"
         in={{
-            source: $in.pick([
+            source: $in.pick(
                 "loop",
                 "types",
                 "selected",
                 "cached",
                 "flags"
-            ]),
+            ),
             plan: $ctx.plan,
             borrowed: $ctx.borrowed
         }}
@@ -69,11 +69,7 @@
     <Call
         module="../layout/build"
         in={{
-            ...$in.pick([
-                "frame",
-                "writer",
-                "types"
-            ]),
+            ...$in.pick("frame", "writer", "types"),
             type_id: $in.loop.state_type,
             borrowed: $ctx.validate.borrowed
         }}
@@ -81,11 +77,7 @@
 
     <Return
         value={{
-            ...$ctx.validate.pick([
-                "states",
-                "symbols",
-                "borrowed"
-            ]),
+            ...$ctx.validate.pick("states", "symbols", "borrowed"),
             capacity: $in.postcondition ? null : $ctx.validate.capacity,
             layout: $ctx.build
         }}

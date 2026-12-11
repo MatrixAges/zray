@@ -10,7 +10,7 @@
         <Call
             module="next"
             in={{
-                ...$in.omit(["recovered"]),
+                ...$in.omit("recovered"),
                 ...$ctx.initialize,
                 running:
                     $ctx.initialize.cursor.phase != Trace.Phase.Done &&
@@ -20,13 +20,13 @@
     </Loop>
 
     <Return
-        value={$ctx.next.pick([
+        value={$ctx.next.pick(
             "cursor",
             "replacements",
             "cleared",
             "restored",
             "digest",
             "hits"
-        ])}
+        )}
     />
 </Module>

@@ -38,10 +38,7 @@
             <Call
                 module="finish_evaluation"
                 in={{
-                    ...$in.cursor.pick([
-                        "source",
-                        "buffer"
-                    ]),
+                    ...$in.cursor.pick("source", "buffer"),
                     evaluated: {
                         items: $in.cursor.target.items,
                         target: $in.cursor.target.value,
@@ -109,14 +106,9 @@
         <Return
             value={{
                 cursor: {
-                    ...$in.cursor.omit([
-                        "target",
-                        "index"
-                    ]),
+                    ...$in.cursor.omit("target", "index"),
                     target: {
-                        ...$in.cursor.target.omit([
-                            "spans"
-                        ]),
+                        ...$in.cursor.target.omit("spans"),
                         spans: {
                             parts: [],
                             last: 0

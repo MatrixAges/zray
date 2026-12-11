@@ -4,46 +4,32 @@ import type { Source as Input, Input as Output } from "./model"
 
 export default function (in: Input): Output {
     const argument = arguments({
-        expressions: in.expressions.pick([
+        expressions: in.expressions.pick(
             "kinds",
             "types",
             "lhs",
             "extra",
             "rhs"
-        ]),
+        ),
         id: in.id
     })
 
     return {
-        ...in.pick([
+        ...in.pick(
             "lowering",
             "writer",
             "id",
             "state_active",
             "queries"
-        ]),
-        ...argument.pick([
-            "type_id",
-            "operand",
-            "items"
-        ]),
+        ),
+        ...argument.pick("type_id", "operand", "items"),
         route: {
-            ...in.pick([
-                "value_functions",
-                "constructed_outputs"
-            ]),
+            ...in.pick("value_functions", "constructed_outputs"),
             cache: {
-                ...in.cache.pick([
-                    "count",
-                    "current_gen",
-                    "gens"
-                ]),
+                ...in.cache.pick("count", "current_gen", "gens"),
                 key: in.id
             },
-            ...argument.pick([
-                "kind",
-                "callee"
-            ])
+            ...argument.pick("kind", "callee")
         }
     }
 }

@@ -48,20 +48,11 @@ export default function (in: Input): Output {
         }
     }
 
-    const raw = items({
+    const values = items({
         extra_data: in.source.tree.extra_data,
         head: node.head + in.offset,
         count: node.count - in.offset
     })
-
-    const values = match {
-        raw.length == 1 && in.source.tree.nodes[raw[0]].kind == ExprKind.List => items({
-            extra_data: in.source.tree.extra_data,
-            head: in.source.tree.nodes[raw[0]].head,
-            count: in.source.tree.nodes[raw[0]].count
-        }),
-        _ => raw
-    }
 
     const result = loop({
         names,

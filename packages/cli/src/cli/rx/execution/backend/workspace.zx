@@ -18,10 +18,7 @@ export type Output = Workspace
 export default function (in: Input): Output {
     const { separator, entry, abi, generated, rendered } = in
 
-    const { configuration, graph } = cacheIdentity(rendered.omit([
-        "runner",
-        "result"
-    ]))
+    const { configuration, graph } = cacheIdentity(rendered.omit("runner", "result"))
 
     return {
         separator,

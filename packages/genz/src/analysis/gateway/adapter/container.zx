@@ -12,16 +12,13 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const value = construct({
         table: {
-            ...in.context.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
-            ...in.extra.pick([
+            ...in.context.expressions.pick("tags", "offsets"),
+            ...in.extra.pick(
                 "container_type_fields_start",
                 "container_type_fields_len",
                 "container_type_declarations_start",
                 "container_type_declarations_len"
-            ])
+            )
         },
         base: in.source.bases.expression_base,
         fields_first:
@@ -67,10 +64,7 @@ export default function (in: Input): Output {
         declarations: declaration.state,
         extra: {
             ...in.extra,
-            ...value.table.omit([
-                "tags",
-                "offsets"
-            ])
+            ...value.table.omit("tags", "offsets")
         },
         root,
         valid: in.valid && declaration.valid

@@ -86,11 +86,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        ...in.omit([
-            "rows",
-            "flags",
-            "loop_fields"
-        ]),
+        ...in.omit("rows", "flags", "loop_fields"),
         represented: chosen && represented({
             active: true,
             chosen,
@@ -102,12 +98,12 @@ export default function (in: Input): Output {
         expression_types: in.rows.types,
         result_type,
         conversion: {
-            source: conversion.pick([
+            source: conversion.pick(
                 "types",
                 "queries",
                 "selected",
                 "element_storage"
-            ]),
+            ),
             resources: {
                 frame: conversion.frame,
                 writer: conversion.writer,

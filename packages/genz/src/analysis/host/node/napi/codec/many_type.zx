@@ -17,10 +17,7 @@ export default function (in: Input): Output {
     const context = in.state.tree.ast.context
 
     const value = header({
-        ...context.expressions.pick([
-            "tags",
-            "offsets"
-        ]),
+        ...context.expressions.pick("tags", "offsets"),
         base: context.source.expression_base,
         kind: K.ManyPointer,
         offset: in.state.many_pointer.length

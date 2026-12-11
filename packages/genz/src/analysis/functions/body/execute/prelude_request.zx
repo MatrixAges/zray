@@ -8,7 +8,7 @@ export default function (in: Input): Output {
     const [source, receipt] = in
 
     return {
-        ...receipt.pick([
+        ...receipt.pick(
             "shared_types",
             "uses_allocator",
             "uses_scratch",
@@ -18,12 +18,8 @@ export default function (in: Input): Output {
             "uses_context",
             "used_input",
             "auxiliary_base"
-        ]),
-        ...source.pick([
-            "writer",
-            "exported",
-            "store_count"
-        ]),
+        ),
+        ...source.pick("writer", "exported", "store_count"),
         needs_io: source.io,
         needs_process: source.process,
         tasks: source.placement.tasks,

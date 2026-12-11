@@ -7,12 +7,8 @@ export type Output = Validation
 
 export default function (in: Input): Output {
     return {
-        ...in.pick([
-            "types",
-            "scalar_count",
-            "maximum_count"
-        ]),
-        request: in.pick([
+        ...in.pick("types", "scalar_count", "maximum_count"),
+        request: in.pick(
             "path",
             "has_function",
             "dependency_count",
@@ -26,6 +22,6 @@ export default function (in: Input): Output {
             "origins",
             "import_count",
             "declaration"
-        ])
+        )
     }
 }

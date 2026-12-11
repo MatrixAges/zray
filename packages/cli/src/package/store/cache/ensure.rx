@@ -40,20 +40,13 @@
 
     <Call
         fn="blob_path"
-        in={$in.pick([
-            "root",
-            "hex"
-        ])}
+        in={$in.pick("root", "hex")}
     />
 
     <Call
         module="acquire"
         in={{
-            ...$in.pick([
-                "offline",
-                "source",
-                "base"
-            ]),
+            ...$in.pick("offline", "source", "base"),
             path: $ctx.blob_path
         }}
     />
@@ -71,12 +64,12 @@
             value={{
                 status: Cache.Status.Ready,
                 remote: {
-                    ...$in.pick([
+                    ...$in.pick(
                         "root",
                         "destination",
                         "hex",
                         "digest"
-                    ]),
+                    ),
                     blob_path: $ctx.blob_path
                 }
             }}
@@ -95,13 +88,13 @@
         <Call
             module="stage"
             in={{
-                ...$in.pick([
+                ...$in.pick(
                     "root",
                     "destination",
                     "hex",
                     "digest",
                     "nonce"
-                ]),
+                ),
                 bytes: $ctx.acquire.bytes,
                 blob_path: $ctx.blob_path,
                 downloaded: $ctx.acquire.downloaded

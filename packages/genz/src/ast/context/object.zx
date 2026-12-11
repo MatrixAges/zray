@@ -14,15 +14,12 @@ export default function (in: Input): Output {
 
     const result = object({
         table: {
-            ...state.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
-            ...state.forms.pick([
+            ...state.expressions.pick("tags", "offsets"),
+            ...state.forms.pick(
                 "object_type_expr",
                 "object_fields_start",
                 "object_fields_len"
-            ])
+            )
         },
         base: state.source.expression_base,
         type_expr: in.type_expr,
@@ -36,17 +33,11 @@ export default function (in: Input): Output {
             ...state,
             expressions: {
                 ...state.expressions,
-                ...result.table.pick([
-                    "tags",
-                    "offsets"
-                ])
+                ...result.table.pick("tags", "offsets")
             },
             forms: {
                 ...state.forms,
-                ...result.table.omit([
-                    "tags",
-                    "offsets"
-                ])
+                ...result.table.omit("tags", "offsets")
             },
             valid: state.valid && result.valid
         }

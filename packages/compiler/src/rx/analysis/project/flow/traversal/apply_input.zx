@@ -21,7 +21,7 @@ export default function (in: Input): Output {
         request.task_has_output[item]
 
     return {
-        ...request.pick([
+        ...request.pick(
             "lengths",
             "labels",
             "label_kinds",
@@ -29,10 +29,10 @@ export default function (in: Input): Output {
             "cursor",
             "returns",
             "results"
-        ]),
+        ),
         task_has_output: has_output,
         inference: request.returns != null,
-        ...cursor.pick([
+        ...cursor.pick(
             "saved_bindings",
             "saved_facts",
             "end",
@@ -40,11 +40,7 @@ export default function (in: Input): Output {
             "destination",
             "target_first",
             "target_count"
-        ]),
-        ...batch.pick([
-            "action",
-            "item",
-            "position"
-        ])
+        ),
+        ...batch.pick("action", "item", "position")
     }
 }

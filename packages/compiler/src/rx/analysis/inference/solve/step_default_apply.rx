@@ -12,10 +12,7 @@
                 in={{
                     request: {
                         view: $ctx.project_assignments.view,
-                        classes: $in.classes.pick([
-                            "groups",
-                            "representatives"
-                        ])
+                        classes: $in.classes.pick("groups", "representatives")
                     },
                     cursor: $in.outcome.cursor.merge,
                     registered: $in.reply != null ? $in.reply.registered : null
@@ -104,14 +101,8 @@
             module="../sequences/defaults/run"
             in={{
                 ...$ctx.project_assignments,
-                payloads: $in.classes.pick([
-                    "initial",
-                    "registered"
-                ]),
-                classes: $in.classes.pick([
-                    "groups",
-                    "representatives"
-                ])
+                payloads: $in.classes.pick("initial", "registered"),
+                classes: $in.classes.pick("groups", "representatives")
             }}
         />
 
@@ -182,14 +173,8 @@
         module="../assignment/application/materialization/materialize"
         in={{
             ...$ctx.project_assignments,
-            payloads: $in.classes.pick([
-                "initial",
-                "registered"
-            ]),
-            classes: $in.classes.pick([
-                "groups",
-                "representatives"
-            ]),
+            payloads: $in.classes.pick("initial", "registered"),
+            classes: $in.classes.pick("groups", "representatives"),
             state: $in.outcome.cursor.materialization
         }}
     />

@@ -5,11 +5,7 @@ import type { Clear as Input } from "./model"
 
 export default function (in: Input): Output {
     return {
-        ...in.source.pick([
-            "layouts",
-            "statement_base",
-            "serial"
-        ]),
+        ...in.source.pick("layouts", "statement_base", "serial"),
         plan: in.plan,
         value: in.projection.id,
         expression_base: integers.narrow(

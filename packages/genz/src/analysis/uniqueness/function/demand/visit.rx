@@ -5,10 +5,7 @@
 
     <Call
         module="../levels/close"
-        in={$in.pick([
-            "context",
-            "repeated"
-        ])}
+        in={$in.pick("context", "repeated")}
     />
 
     <Call
@@ -23,16 +20,13 @@
 
     <Return
         value={{
-            ...$ctx.analyze.pick([
+            ...$ctx.analyze.pick(
                 "marks",
                 "changed",
                 "updates",
                 "grew"
-            ]),
-            ...$ctx.analyze.context.pick([
-                "normalized",
-                "renewed"
-            ]),
+            ),
+            ...$ctx.analyze.context.pick("normalized", "renewed"),
             before: $ctx.close.reads,
             after: $ctx.analyze.reads
         }}

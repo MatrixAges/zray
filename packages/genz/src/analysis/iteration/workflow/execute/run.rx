@@ -8,12 +8,12 @@
         <Call
             module="advance"
             in={{
-                source: $in.omit([
+                source: $in.omit(
                     "dereferenced",
                     "layout_source",
                     "continuation",
                     "reply"
-                ]),
+                ),
                 continuation: $in.continuation,
                 receipt: $in.reply
             }}
@@ -40,17 +40,14 @@
 
     <Call
         fn="layout_request"
-        in={$in.omit([
-            "continuation",
-            "reply"
-        ])}
+        in={$in.omit("continuation", "reply")}
     />
 
     <Call module="../../layout/execute" />
 
     <Call
         fn="../../parameters/membership"
-        in={$in.parameters.omit(["names"])}
+        in={$in.parameters.omit("names")}
     />
 
     <Call
@@ -82,16 +79,13 @@
         in={{
             phase: Flow.InitPhase.Initial,
             body: {
-                ...$in.omit([
+                ...$in.omit(
                     "layout_source",
                     "dereferenced",
                     "continuation",
                     "reply"
-                ]),
-                initial_plan: $ctx.execute.omit([
-                    "admission",
-                    "forwarded"
-                ]),
+                ),
+                initial_plan: $ctx.execute.omit("admission", "forwarded"),
                 forwarded: $ctx.execute.forwarded,
                 name: $ctx.create_identifier.name,
                 state: $ctx.create_identifier.expression,
@@ -103,10 +97,7 @@
     <Return
         value={{
             next: {
-                begin: $ctx.execute.omit([
-                    "admission",
-                    "forwarded"
-                ]),
+                begin: $ctx.execute.omit("admission", "forwarded"),
                 continuation: $ctx.make_init
             }
         }}

@@ -6,19 +6,13 @@ import { Boundary } from "../scope/check"
 import type { FileProbe as Input, FileSelection as Output } from "../model"
 
 export default function (in: Input): Output {
-    const selected = select(in.pick([
-        "path",
-        "index"
-    ]))
+    const selected = select(in.pick("path", "index"))
 
     const fallback = selected.fallback
     const path = fallback ?? in.path
 
     const boundary = check({
-        ...in.omit([
-            "index",
-            "path"
-        ]),
+        ...in.omit("index", "path"),
         path
     })
 

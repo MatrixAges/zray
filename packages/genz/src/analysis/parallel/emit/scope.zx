@@ -5,10 +5,7 @@ import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const value = header({
-        ...in.context.statements.pick([
-            "tags",
-            "offsets"
-        ]),
+        ...in.context.statements.pick("tags", "offsets"),
         base: in.source.bases.statement_base,
         kind: StatementsKind.Scope,
         offset: in.extra.scope_start.length

@@ -9,10 +9,7 @@
         <Call
             fn="model.header"
             in={{
-                ...$in.expressions.pick([
-                    "kinds",
-                    "types"
-                ]),
+                ...$in.expressions.pick("kinds", "types"),
                 id: $in.id
             }}
         />
@@ -50,9 +47,7 @@
         <Call
             module="transform/run"
             in={{
-                eval: $in.omit([
-                    "transform"
-                ]),
+                eval: $in.omit("transform"),
                 transform: $in.transform
             }}
         />
@@ -64,10 +59,7 @@
         <Call
             module="string_append/run"
             in={{
-                eval: $in.omit([
-                    "string_append",
-                    "resume"
-                ]),
+                eval: $in.omit("string_append", "resume"),
                 cursor: {
                     ...$in.string_append,
                     pos: 0,
@@ -87,10 +79,7 @@
                 <Call
                     module="loop/run"
                     in={{
-                        eval: $in.omit([
-                            "loop_mode",
-                            "resume"
-                        ]),
+                        eval: $in.omit("loop_mode", "resume"),
                         mode: $in.loop_mode,
                         pending: $ctx.unwrap_loop,
                         reply: $in.resume.action
@@ -104,10 +93,7 @@
         <Call
             module="loop/run"
             in={{
-                eval: $in.omit([
-                    "loop_mode",
-                    "resume"
-                ]),
+                eval: $in.omit("loop_mode", "resume"),
                 mode: $in.loop_mode
             }}
         />
@@ -129,10 +115,7 @@
                 <Call
                     module="call/mat"
                     in={{
-                        eval: $in.omit([
-                            "materialize",
-                            "resume"
-                        ]),
+                        eval: $in.omit("materialize", "resume"),
                         mat: $in.materialize,
                         pending: $ctx.get_mat,
                         receipt: $in.resume.receipt
@@ -146,10 +129,7 @@
         <Call
             module="call/mat"
             in={{
-                eval: $in.omit([
-                    "materialize",
-                    "resume"
-                ]),
+                eval: $in.omit("materialize", "resume"),
                 mat: $in.materialize
             }}
         />
@@ -165,10 +145,7 @@
                 <Call
                     module="call/run"
                     in={{
-                        eval: $in.omit([
-                            "call",
-                            "resume"
-                        ]),
+                        eval: $in.omit("call", "resume"),
                         call: $in.call,
                         use_override: false,
                         plan: $ctx.get_call,
@@ -184,10 +161,7 @@
             <Call
                 module="call/run"
                 in={{
-                    eval: $in.omit([
-                        "call",
-                        "resume"
-                    ]),
+                    eval: $in.omit("call", "resume"),
                     call: $in.call,
                     use_override: false
                 }}
@@ -215,10 +189,7 @@
                 <Call
                     module="call/run"
                     in={{
-                        eval: $in.omit([
-                            "call",
-                            "resume"
-                        ]),
+                        eval: $in.omit("call", "resume"),
                         call: $in.call,
                         use_override: true,
                         override_pointer: false,
@@ -233,10 +204,7 @@
                 <Call
                     module="call/run"
                     in={{
-                        eval: $in.omit([
-                            "call",
-                            "resume"
-                        ]),
+                        eval: $in.omit("call", "resume"),
                         call: $in.call,
                         use_override: true,
                         target_id: $ctx.value_run.term.id
@@ -497,9 +465,7 @@
                         <Call
                             module="transform/run"
                             in={{
-                                eval: $in.omit([
-                                    "transform"
-                                ]),
+                                eval: $in.omit("transform"),
                                 transform: $ctx.direct
                             }}
                         />
@@ -519,10 +485,7 @@
                             <Call
                                 module="string_append/run"
                                 in={{
-                                    eval: $in.omit([
-                                        "string_append",
-                                        "resume"
-                                    ]),
+                                    eval: $in.omit("string_append", "resume"),
                                     cursor: $ctx.unwrap_string_append,
                                     receipt: $in.resume.receipt.expression
                                 }}
@@ -541,9 +504,7 @@
                             <Call
                                 module="map/run"
                                 in={{
-                                    eval: $in.omit([
-                                        "resume"
-                                    ]),
+                                    eval: $in.omit("resume"),
                                     cursor: $ctx.unwrap_map,
                                     receipt: $in.resume.receipt.expression
                                 }}
@@ -595,10 +556,7 @@
     <Call
         fn="model.header"
         in={{
-            ...$in.expressions.pick([
-                "kinds",
-                "types"
-            ]),
+            ...$in.expressions.pick("kinds", "types"),
             id: $in.id
         }}
     />
@@ -610,9 +568,7 @@
             <Call
                 module="transform/run"
                 in={{
-                    eval: $in.omit([
-                        "transform"
-                    ]),
+                    eval: $in.omit("transform"),
                     transform: $ctx.direct
                 }}
             />
@@ -654,9 +610,7 @@
             <Call
                 module="map/run"
                 in={{
-                    eval: $in.omit([
-                        "resume"
-                    ]),
+                    eval: $in.omit("resume"),
                     cursor: {
                         ...$ctx.check,
                         pos: 0,
@@ -682,16 +636,13 @@
         <Call
             fn="../../../capture/lower"
             in={{
-                ...$in.pick([
+                ...$in.pick(
                     "frame",
                     "writer",
                     "id",
                     "types"
-                ]),
-                expressions: $in.expressions.pick([
-                    "types",
-                    "lhs"
-                ]),
+                ),
+                expressions: $in.expressions.pick("types", "lhs"),
                 by_value: false
             }}
         />
@@ -737,15 +688,8 @@
         <Call
             fn="../../../expressions/evaluate/future_source"
             in={{
-                ...$in.pick([
-                    "frame",
-                    "writer",
-                    "id"
-                ]),
-                expressions: $in.expressions.pick([
-                    "kinds",
-                    "lhs"
-                ]),
+                ...$in.pick("frame", "writer", "id"),
+                expressions: $in.expressions.pick("kinds", "lhs"),
                 kind: $ctx.header.kind
             }}
         />
@@ -786,19 +730,15 @@
         <Call
             module="../../../expressions/aggregate/execute/sequence_run"
             in={{
-                ...$in.pick([
-                    "frame",
-                    "writer",
-                    "types"
-                ]),
+                ...$in.pick("frame", "writer", "types"),
                 ...$ctx.header,
-                expressions: $in.expressions.pick([
+                expressions: $in.expressions.pick(
                     "types",
                     "kinds",
                     "lhs",
                     "rhs",
                     "extra"
-                ]),
+                ),
                 id: $in.id,
                 active: $in.store.active,
                 conversion: $in.conversion,
@@ -820,7 +760,7 @@
         <Call
             fn="../../../expressions/evaluate/read_request"
             in={{
-                ...$in.pick([
+                ...$in.pick(
                     "frame",
                     "writer",
                     "types",
@@ -828,14 +768,14 @@
                     "splice",
                     "store",
                     "id"
-                ]),
-                expressions: $in.expressions.pick([
+                ),
+                expressions: $in.expressions.pick(
                     "kinds",
                     "types",
                     "lhs",
                     "extra",
                     "rhs"
-                ]),
+                ),
                 result_type: $ctx.type_expression
             }}
         />
@@ -859,13 +799,13 @@
         <Call
             fn="../../../expressions/evaluate/literal"
             in={{
-                expressions: $in.expressions.pick([
+                expressions: $in.expressions.pick(
                     "kinds",
                     "types",
                     "lhs",
                     "rhs",
                     "strings"
-                ]),
+                ),
                 types: $in.types,
                 id: $in.id,
                 type_expr: $ctx.type_expression,
@@ -902,18 +842,16 @@
         <Call
             module="../../../expressions/evaluate/store_read"
             in={{
-                ...$in.pick([
+                ...$in.pick(
                     "frame",
                     "writer",
                     "store",
                     "types",
                     "id",
                     "conversion"
-                ]),
+                ),
                 type_id: $ctx.header.type_id,
-                expressions: $in.expressions.pick([
-                    "lhs"
-                ])
+                expressions: $in.expressions.pick("lhs")
             }}
         />
 
@@ -930,19 +868,19 @@
         <Call
             module="../../../expressions/evaluate/endianness_run"
             in={{
-                ...$in.pick([
+                ...$in.pick(
                     "writer",
                     "functions",
                     "native_names",
                     "id"
-                ]),
-                expressions: $in.expressions.pick([
+                ),
+                expressions: $in.expressions.pick(
                     "kinds",
                     "strings",
                     "lhs",
                     "rhs",
                     "extra"
-                ])
+                )
             }}
         />
 
@@ -961,16 +899,8 @@
         <Call
             fn="../../../expressions/evaluate/conditional_operands"
             in={{
-                ...$in.pick([
-                    "frame",
-                    "writer",
-                    "id"
-                ]),
-                expressions: $in.expressions.pick([
-                    "rhs",
-                    "lhs",
-                    "extra"
-                ])
+                ...$in.pick("frame", "writer", "id"),
+                expressions: $in.expressions.pick("rhs", "lhs", "extra")
             }}
         />
 
@@ -995,12 +925,12 @@
         <Call
             fn="../../../expressions/evaluate/operator"
             in={{
-                ...$in.pick([
+                ...$in.pick(
                     "frame",
                     "writer",
                     "types",
                     "id"
-                ]),
+                ),
                 expressions: $in.expressions,
                 binary: $ctx.header.kind == Parallel.ExpressionKind.Binary,
                 type_expr: $ctx.type_expression,
@@ -1063,18 +993,15 @@
                     }
                 },
                 buffer: {
-                    ...$in.update.omit([
-                        "may_grow",
-                        "shared"
-                    ]),
+                    ...$in.update.omit("may_grow", "shared"),
                     cache: $in.splice.regular,
-                    table: $in.expressions.pick([
+                    table: $in.expressions.pick(
                         "kinds",
                         "types",
                         "lhs",
                         "rhs",
                         "extra"
-                    ])
+                    )
                 },
                 flags: $in.projection.flags,
                 may_grow: $in.update.may_grow,
@@ -1107,12 +1034,12 @@
                         element_storage: $in.projection.element_storage
                     }
                 },
-                rows: $in.expressions.pick([
+                rows: $in.expressions.pick(
                     "types",
                     "lhs",
                     "extra",
                     "rhs"
-                ]),
+                ),
                 flags: $in.projection.flags,
                 loop_fields: $in.collection_loop,
                 store_backed: $in.update.store_backed,
@@ -1144,13 +1071,13 @@
             in={{
                 frame: $in.frame,
                 writer: $in.writer,
-                expressions: $in.expressions.pick([
+                expressions: $in.expressions.pick(
                     "kinds",
                     "types",
                     "lhs",
                     "rhs",
                     "extra"
-                ]),
+                ),
                 types: $in.types,
                 names: $in.references.names,
                 id: $in.id,
@@ -1171,7 +1098,7 @@
     <Call
         fn="../../../expressions/evaluate/regular"
         in={{
-            ...$in.omit([
+            ...$in.omit(
                 "expressions",
                 "update",
                 "resume",
@@ -1197,15 +1124,15 @@
                 "scratch",
                 "string_append",
                 "loop_mode"
-            ]),
-            expressions: $in.expressions.pick([
+            ),
+            expressions: $in.expressions.pick(
                 "kinds",
                 "types",
                 "lhs",
                 "rhs",
                 "extra",
                 "strings"
-            ]),
+            ),
             ...$ctx.header,
             result_type: $ctx.type_expression
         }}
@@ -1227,10 +1154,7 @@
         <Call
             module="call/run"
             in={{
-                eval: $in.omit([
-                    "call",
-                    "resume"
-                ]),
+                eval: $in.omit("call", "resume"),
                 call: $in.call,
                 use_override: true,
                 target_id: $ctx.regular.term.id

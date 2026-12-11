@@ -25,12 +25,12 @@ export default function (in: Input): Output {
     const relative: u64? = match {
         offset > in.decoded.length => null,
         offset == 0 || in.expression => offset,
-        _ => rawOffset(in.pick([
+        _ => rawOffset(in.pick(
             "raw",
             "decoded",
             "offset",
             "end_bias"
-        ]))
+        ))
     }
 
     if (relative == null) {

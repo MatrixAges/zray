@@ -18,9 +18,7 @@
         <If on={$ctx.run.kind == Resolve.StepKind.Prepare}>
             <Return
                 value={{
-                    ...$in.omit([
-                        "resolve_state"
-                    ]),
+                    ...$in.omit("resolve_state"),
                     resolve_state: $ctx.run.state,
                     prepared: true
                 }}
@@ -41,19 +39,13 @@
                         fn="../../resolve/apply_resolve"
                         in={{
                             resolver: $in.resolver,
-                            outcome: $ctx.run.omit([
-                                "state"
-                            ])
+                            outcome: $ctx.run.omit("state")
                         }}
                     />
 
                     <Return
                         value={{
-                            ...$in.omit([
-                                "resolver",
-                                "resolve_state",
-                                "resolved_nodes"
-                            ]),
+                            ...$in.omit("resolver", "resolve_state", "resolved_nodes"),
                             resolver: $ctx.apply_resolve.resolver,
                             resolve_state: $ctx.run.state,
                             prepared: false,
@@ -70,9 +62,7 @@
                         >
                             <Return
                                 value={{
-                                    ...$in.omit([
-                                        "resolve_state"
-                                    ]),
+                                    ...$in.omit("resolve_state"),
                                     done: true,
                                     resolving: false,
                                     resolve_state: $ctx.run.state,
@@ -92,9 +82,7 @@
                                     module="advance"
                                     in={{
                                         state: {
-                                            ...$in.omit([
-                                                "resolve_state"
-                                            ]),
+                                            ...$in.omit("resolve_state"),
                                             resolve_state: $ctx.run.state
                                         },
                                         resolved: $ctx.run.type_id

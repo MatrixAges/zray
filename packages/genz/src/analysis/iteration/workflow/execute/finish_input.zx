@@ -1,12 +1,24 @@
 import type { Emit, Finish as Output } from "./emission_model"
 
-export type Input = [Emit, u32, u64, u64, u64]
+export type Input = [
+    Emit,
+    u32,
+    u64,
+    u64,
+    u64
+]
 
 export default function (in: Input): Output {
-    const [source, state, growth, declaration_span, frame_span] = in
+    const [
+        source,
+        state,
+        growth,
+        declaration_span,
+        frame_span
+    ] = in
 
     return {
-        ...source.pick([
+        ...source.pick(
             "consumer",
             "result",
             "discard",
@@ -18,7 +30,7 @@ export default function (in: Input): Output {
             "update",
             "seed",
             "changed_name"
-        ]),
+        ),
         layouts: source.conversion.layouts,
         state,
         renewal_span: source.projected ? growth : 0,

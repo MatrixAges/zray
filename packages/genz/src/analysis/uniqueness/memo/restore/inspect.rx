@@ -5,10 +5,7 @@
 
     <Call
         fn="header"
-        in={$in.pick([
-            "source",
-            "body"
-        ])}
+        in={$in.pick("source", "body")}
     />
 
     <If on={!$ctx.header.valid}>
@@ -19,12 +16,12 @@
         <Call
             fn="levels"
             in={{
-                ...$in.pick([
+                ...$in.pick(
                     "source",
                     "body",
                     "callees",
                     "layout"
-                ]),
+                ),
                 first: $ctx.header.end,
                 trailing: false,
                 collect: false
@@ -70,12 +67,12 @@
         <Call
             fn="levels"
             in={{
-                ...$in.pick([
+                ...$in.pick(
                     "source",
                     "body",
                     "callees",
                     "layout"
-                ]),
+                ),
                 first: $ctx.task.renewed.end,
                 trailing: true,
                 collect: false

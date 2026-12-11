@@ -63,16 +63,13 @@ export default function (in: Input): Output {
 
     const value = caught({
         table: {
-            ...stopped.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
-            ...in.extra.pick([
+            ...stopped.expressions.pick("tags", "offsets"),
+            ...in.extra.pick(
                 "catch_scope_value",
                 "catch_scope_capture",
                 "catch_scope_body_start",
                 "catch_scope_body_len"
-            ])
+            )
         },
         base: in.source.bases.expression_base,
         value: compared.id,
@@ -86,10 +83,7 @@ export default function (in: Input): Output {
             ...stopped,
             expressions: {
                 ...stopped.expressions,
-                ...value.table.pick([
-                    "tags",
-                    "offsets"
-                ])
+                ...value.table.pick("tags", "offsets")
             },
             valid: stopped.valid && value.valid
         },
@@ -108,10 +102,7 @@ export default function (in: Input): Output {
         context: comparison.state,
         extra: {
             ...in.extra,
-            ...value.table.omit([
-                "tags",
-                "offsets"
-            ])
+            ...value.table.omit("tags", "offsets")
         },
         comparison_id: comparison.id
     }

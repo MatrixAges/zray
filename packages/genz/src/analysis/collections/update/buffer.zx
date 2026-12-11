@@ -36,21 +36,18 @@ export default function (in: Input): Output {
     }
 
     const transfer = eligible({
-        ...in.pick([
-            "first",
-            "transfers"
-        ]),
+        ...in.pick("first", "transfers"),
         node: in.target,
         slot: 0
     })
 
     const fresh = transfer && !in.iteration && freshBuffer(
-        in.pick([
+        in.pick(
             "types",
             "table",
             "cache",
             "target"
-        ])
+        )
     )
 
     const in_place = in.in_place || fresh

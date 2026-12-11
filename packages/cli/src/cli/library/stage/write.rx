@@ -60,9 +60,7 @@
             <If on={$ctx.write.pending != null}>
                 <Return
                     value={{
-                        ...$in.omit([
-                            "cursor"
-                        ]),
+                        ...$in.omit("cursor"),
                         phase: Stage.Phase.Bundle,
                         cursor: $ctx.write
                     }}
@@ -74,9 +72,7 @@
                     <If on={!$ctx.plan.valid}>
                         <Return
                             value={{
-                                ...$in.omit([
-                                    "cursor"
-                                ]),
+                                ...$in.omit("cursor"),
                                 phase: Stage.Phase.Done,
                                 cursor: $ctx.write,
                                 failure: Stage.Failure.ConflictingModuleName
@@ -86,9 +82,7 @@
                         <Else>
                             <Return
                                 value={{
-                                    ...$in.omit([
-                                        "cursor"
-                                    ]),
+                                    ...$in.omit("cursor"),
                                     phase: Stage.Phase.Artifact,
                                     cursor: $ctx.write,
                                     plan: $ctx.plan

@@ -20,10 +20,7 @@ export default function collect(in: Input): Output {
     }) != null
 
     if (!in.source.selected[index] || unboxed) {
-        return save(in.omit([
-            "source",
-            "type_id"
-        ]))
+        return save(in.omit("source", "type_id"))
     }
 
     const types = in.source.types
@@ -36,10 +33,7 @@ export default function collect(in: Input): Output {
     const object = category == Kind.Object
 
     if (!object && category != Kind.Tuple) {
-        return save(in.omit([
-            "source",
-            "type_id"
-        ]))
+        return save(in.omit("source", "type_id"))
     }
 
     const first = integers.widen(types.first[index])

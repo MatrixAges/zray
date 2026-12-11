@@ -14,10 +14,7 @@ export type Output = Node
 export default function (in: Input): Output {
     if (in.kind == ExpressionsKind.String) {
         const result = named({
-            ...in.state.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
+            ...in.state.expressions.pick("tags", "offsets"),
             values: in.state.forms.string,
             base: in.state.source.expression_base,
             kind: in.kind,
@@ -44,10 +41,7 @@ export default function (in: Input): Output {
 
     if (in.kind == ExpressionsKind.ErrorValue) {
         const result = named({
-            ...in.state.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
+            ...in.state.expressions.pick("tags", "offsets"),
             values: in.state.forms.error_value,
             base: in.state.source.expression_base,
             kind: in.kind,
@@ -73,10 +67,7 @@ export default function (in: Input): Output {
     }
 
     const result = named({
-        ...in.state.expressions.pick([
-            "tags",
-            "offsets"
-        ]),
+        ...in.state.expressions.pick("tags", "offsets"),
         values: in.state.forms.enum_literal,
         base: in.state.source.expression_base,
         kind: in.kind,

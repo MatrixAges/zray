@@ -38,11 +38,7 @@ export default function (in: Input): Output {
     const planned = match {
         cursor.path != null => cursor.path.source,
         allow_raw && projection != null => rawProjection({
-            ...source.pick([
-                "frame",
-                "writer",
-                "operand"
-            ]),
+            ...source.pick("frame", "writer", "operand"),
             projection,
             type_id: source.target_type,
             nested: list_read

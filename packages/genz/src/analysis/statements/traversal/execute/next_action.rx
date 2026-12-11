@@ -11,10 +11,7 @@
             <Call
                 module="execute_rows"
                 in={[
-                    $in.omit([
-                        "pause",
-                        "effects"
-                    ]),
+                    $in.omit("pause", "effects"),
                     $ctx.unwrap_rows
                 ]}
             />
@@ -25,9 +22,7 @@
         <Call
             fn="range"
             in={{
-                ...$in.pick([
-                    "context"
-                ]),
+                ...$in.pick("context"),
                 writes: $in.state.scope_writes[$in.plan.scopes[$in.index]],
                 effects: $in.effects,
                 first: $in.plan.offsets[$in.index],
@@ -41,10 +36,7 @@
         <Call
             module="execute_rows"
             in={[
-                $in.omit([
-                    "pause",
-                    "effects"
-                ]),
+                $in.omit("pause", "effects"),
                 $ctx.range
             ]}
         />
@@ -67,9 +59,7 @@
             module="resume_scope"
             in={{
                 cursor: {
-                    ...$in.omit([
-                        "symbols"
-                    ]),
+                    ...$in.omit("symbols"),
                     symbols: $ctx.enter.symbols
                 },
                 stack: {
@@ -97,9 +87,7 @@
 
         <Return
             value={{
-                ...$in.omit([
-                    "state"
-                ]),
+                ...$in.omit("state"),
                 state: $ctx.step.state,
                 waiting: true,
                 pause: $ctx.make_work,
@@ -122,10 +110,7 @@
             fn="advance"
             in={[
                 {
-                    ...$in.omit([
-                        "state",
-                        "symbols"
-                    ]),
+                    ...$in.omit("state", "symbols"),
                     symbols: $ctx.close
                 },
                 $ctx.step.state,
@@ -140,9 +125,7 @@
     <Call
         fn="advance"
         in={[
-            $in.omit([
-                "state"
-            ]),
+            $in.omit("state"),
             $ctx.step.state,
             $ctx.step.child,
             $ctx.step.ok

@@ -19,7 +19,7 @@ export default function (in: Input): Output {
     const existing_slot = match {
         capacity == 0 => 0,
         _ => probe({
-            ...in.index.omit(["count"]),
+            ...in.index.omit("count"),
             key: in.key
         })
     }
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
 
     const slot = match {
         needs_growth => probe({
-            ...prepared.omit(["count"]),
+            ...prepared.omit("count"),
             key: in.key
         }),
         _ => existing_slot

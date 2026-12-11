@@ -8,11 +8,7 @@
 
     <Call
         module="receive"
-        in={$in.pick([
-            "environment",
-            "protocol",
-            "prepared"
-        ])}
+        in={$in.pick("environment", "protocol", "prepared")}
     />
 
     <Call fn="response_status" />
@@ -42,10 +38,7 @@
             <Call
                 module="observed_ready"
                 in={{
-                    ...$in.omit([
-                        "prepared",
-                        "prepared_cache"
-                    ]),
+                    ...$in.omit("prepared", "prepared_cache"),
                     observed_result: {
                         response: $ctx.receive,
                         dependencies: $ctx.resolve,

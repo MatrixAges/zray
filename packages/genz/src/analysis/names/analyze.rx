@@ -5,11 +5,7 @@
 
     <Call
         module="type_names"
-        in={$in.pick([
-            "types",
-            "modules",
-            "origins"
-        ])}
+        in={$in.pick("types", "modules", "origins")}
     />
 
     <If on={$ctx.type_names.status == Names.Status.Valid}>
@@ -18,12 +14,12 @@
                 <Call
                     module="capabilities"
                     in={{
-                        ...$in.pick([
+                        ...$in.pick(
                             "types",
                             "modules",
                             "origins",
                             "known"
-                        ]),
+                        ),
                         functions: $in.functions,
                         files: $in.files
                     }}
@@ -33,12 +29,12 @@
                     fn="functions"
                     in={{
                         source: {
-                            ...$in.pick([
+                            ...$in.pick(
                                 "types",
                                 "modules",
                                 "origins",
                                 "known"
-                            ]),
+                            ),
                             functions: $in.functions,
                             files: $in.files
                         },

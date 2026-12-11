@@ -6,7 +6,7 @@
     <If on={$in.source.body.consumer != null}>
         <Call
             fn="projection_resources"
-            in={$in.source.body.pick([
+            in={$in.source.body.pick(
                 "frame",
                 "writer",
                 "conversion",
@@ -16,7 +16,7 @@
                 "initial_plan",
                 "result_queries",
                 "result_element_storage"
-            ])}
+            )}
         />
 
         <Call fn="../../transfer/history/empty" in={{}} />
@@ -38,13 +38,13 @@
         <Call
             module="projection_delivery"
             in={{
-                source: $in.source.body.omit([
+                source: $in.source.body.omit(
                     "initial_plan",
                     "forwarded",
                     "name",
                     "state",
                     "membership"
-                ]),
+                ),
                 result: $ctx.project,
                 destination: $ctx.guard
             }}

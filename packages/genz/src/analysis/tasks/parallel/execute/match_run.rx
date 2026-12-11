@@ -9,13 +9,13 @@
             frame: $in.frame,
             writer: $in.writer,
             layout: $in.match_layout ?? false,
-            expressions: $in.expressions.pick([
+            expressions: $in.expressions.pick(
                 "kinds",
                 "types",
                 "lhs",
                 "rhs",
                 "extra"
-            ]),
+            ),
             types: $in.types,
             id: $in.id
         }}
@@ -30,11 +30,7 @@
                     <Call
                         module="../../../match/subject"
                         in={{
-                            ...$ctx.match_request.pick([
-                                "source",
-                                "frame",
-                                "writer"
-                            ]),
+                            ...$ctx.match_request.pick("source", "frame", "writer"),
                             value: $in.resume.receipt.expression
                         }}
                     />

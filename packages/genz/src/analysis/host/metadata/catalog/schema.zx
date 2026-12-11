@@ -53,10 +53,7 @@ export default function (in: Input): Output {
     })
 
     const result = header({
-        ...ast.context.expressions.pick([
-            "tags",
-            "offsets"
-        ]),
+        ...ast.context.expressions.pick("tags", "offsets"),
         base: 0,
         kind: K.StructType,
         offset: ast.forms.struct_type_start.length
@@ -69,10 +66,7 @@ export default function (in: Input): Output {
                 ...ast.context,
                 expressions: {
                     ...ast.context.expressions,
-                    ...result.pick([
-                        "tags",
-                        "offsets"
-                    ])
+                    ...result.pick("tags", "offsets")
                 }
             },
             forms: {

@@ -39,9 +39,7 @@
                     reject: $ctx.validate_name.reject
                 },
                 flow: {
-                    ...$in.flow.omit([
-                        "bindings"
-                    ]),
+                    ...$in.flow.omit("bindings"),
                     bindings: $ctx.truncate_bindings
                 }
             }}
@@ -80,10 +78,7 @@
                     reject: $in.collect.reject
                 },
                 flow: {
-                    ...$in.flow.omit([
-                        "bindings",
-                        "parallels"
-                    ]),
+                    ...$in.flow.omit("bindings", "parallels"),
                     bindings: $ctx.truncate_bindings,
                     parallels: $ctx.push_parallel,
                     reply: {
@@ -137,21 +132,19 @@
     <Return
         value={{
             collect: {
-                ...$in.collect.omit([
+                ...$in.collect.omit(
                     "state",
                     "spans",
                     "ports",
                     "reject"
-                ]),
+                ),
                 state: $ctx.resolve_reject.state,
                 spans: $ctx.resolve_reject.spans,
                 ports: $ctx.append_port,
                 reject: $ctx.resolve_reject.reject
             },
             flow: {
-                ...$in.flow.omit([
-                    "bindings"
-                ]),
+                ...$in.flow.omit("bindings"),
                 bindings: $ctx.push_seq,
                 reply: {
                     call_committed: {}

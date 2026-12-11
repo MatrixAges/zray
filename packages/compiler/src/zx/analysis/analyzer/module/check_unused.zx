@@ -47,11 +47,11 @@ export default function (in: Input): Output {
         return: cur => cur.items
     })
 
-    const root_calls = calls(analysis.state.local.expressions.pick([
+    const root_calls = calls(analysis.state.local.expressions.pick(
         "kinds",
         "lhs",
         "extra"
-    ]))
+    ))
 
     const empty_u64s: u64[] = []
 
@@ -89,11 +89,11 @@ export default function (in: Input): Output {
             const u = popped[1]
 
             if (u != null) {
-                const sub_calls = calls(privates.expressions[u].pick([
+                const sub_calls = calls(privates.expressions[u].pick(
                     "kinds",
                     "lhs",
                     "extra"
-                ]))
+                ))
 
                 const expanded = loop({
                     pos: 0,

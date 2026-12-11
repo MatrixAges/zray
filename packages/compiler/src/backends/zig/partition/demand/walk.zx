@@ -46,7 +46,7 @@ export default function walk(in: Input): Output {
                     if (!inserted.found) {
                         const state = walk({
                             source: in.source,
-                            state: current.omit(["position"]),
+                            state: current.omit("position"),
                             scope: in.scope,
                             callees: in.source.callees[index],
                             variants: in.source.variants[index]
@@ -72,7 +72,7 @@ export default function walk(in: Input): Output {
                     }
                 } else {
                     const state = record({
-                        state: current.omit(["position"]),
+                        state: current.omit("position"),
                         key: encoded,
                         callee,
                         value: variant
@@ -97,6 +97,6 @@ export default function walk(in: Input): Output {
 
             current.position += 1
         },
-        return: current => current.omit(["position"])
+        return: current => current.omit("position")
     })
 }

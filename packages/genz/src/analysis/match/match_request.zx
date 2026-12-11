@@ -11,18 +11,14 @@ export default function (in: Input): Output {
     const count = integers.widen(expressions.rhs[integers.widen(id)])
 
     return {
-        ...in.pick([
-            "frame",
-            "writer",
-            "layout"
-        ]),
+        ...in.pick("frame", "writer", "layout"),
         source: {
-            expressions: expressions.pick([
+            expressions: expressions.pick(
                 "kinds",
                 "types",
                 "lhs",
                 "rhs"
-            ]),
+            ),
             types: in.types,
             subject:
                 decodeOptional(
@@ -35,10 +31,7 @@ export default function (in: Input): Output {
                 ),
             conditions: borrowU32Range(expressions.extra, first, count)
         },
-        binary_expressions: expressions.pick([
-            "kinds",
-            "types"
-        ]),
+        binary_expressions: expressions.pick("kinds", "types"),
         fallback:
             expressions
             .extra[integers.widen(

@@ -14,7 +14,7 @@ export default function (in: Input): Output {
 
     return {
         source: {
-            ...origin(request.writer).omit(["field_base"]),
+            ...origin(request.writer).omit("field_base"),
             operation: Operation.Renew,
             element: 0,
             value,
@@ -23,11 +23,7 @@ export default function (in: Input): Output {
             flag: !renewal.may_grow,
             shared: expression.shared
         },
-        ...renewal.pick([
-            "types",
-            "records",
-            "inline_lists"
-        ]),
+        ...renewal.pick("types", "records", "inline_lists"),
         type_id: expression.type_id,
         owner: expression.owner
     }

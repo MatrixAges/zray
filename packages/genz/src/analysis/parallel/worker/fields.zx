@@ -101,10 +101,7 @@ export default function (in: Input): Output {
 
     const result = errorUnion({
         table: {
-            ...base_state.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
+            ...base_state.expressions.pick("tags", "offsets"),
             error_union_payload: [],
             error_union_errors: [],
             error_union_inferred: []
@@ -127,10 +124,7 @@ export default function (in: Input): Output {
             ...base_state,
             expressions: {
                 ...base_state.expressions,
-                ...result.table.pick([
-                    "tags",
-                    "offsets"
-                ])
+                ...result.table.pick("tags", "offsets")
             },
             valid: base_state.valid && result.valid
         },
@@ -138,10 +132,7 @@ export default function (in: Input): Output {
         root_count: integers.narrow(fields.name.length),
         declarations: emptyFunctions({}),
         extra: {
-            ...result.table.omit([
-                "tags",
-                "offsets"
-            ]),
+            ...result.table.omit("tags", "offsets"),
             container_type_fields_start: [],
             container_type_fields_len: [],
             container_type_declarations_start: [],

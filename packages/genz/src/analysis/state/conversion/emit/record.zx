@@ -11,10 +11,7 @@ export type Input = Record.Omit("owned", "first") & {
 
 export default function (in: Input): Output {
     return construct({
-        ...in.omit([
-            "field_base",
-            "shared"
-        ]),
+        ...in.omit("field_base", "shared"),
         first: in.field_base + integers.narrow(in.fields.name.length),
         owned: false
     })

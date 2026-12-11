@@ -23,10 +23,7 @@ export default function (in: Input): Output {
 
     const optional = optionalType({
         table: {
-            ...usize_t.state.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
+            ...usize_t.state.expressions.pick("tags", "offsets"),
             optional_type: in.extra.optional_type
         },
         base: in.source.bases.expression_base,
@@ -37,10 +34,7 @@ export default function (in: Input): Output {
         ...usize_t.state,
         expressions: {
             ...usize_t.state.expressions,
-            ...optional.table.pick([
-                "tags",
-                "offsets"
-            ])
+            ...optional.table.pick("tags", "offsets")
         },
         valid: usize_t.state.valid && optional.valid
     })

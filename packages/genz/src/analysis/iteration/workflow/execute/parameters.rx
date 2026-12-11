@@ -14,10 +14,7 @@
     <Call
         module="prepare_fields"
         in={{
-            ...$in.omit([
-                "name",
-                "membership"
-            ]),
+            ...$in.omit("name", "membership"),
             seed: $ctx.create_identifier.expression
         }}
     />
@@ -33,10 +30,7 @@
     <Call
         module="../../parameters/plan"
         in={{
-            ...$in.parameters.pick([
-                "condition",
-                "step"
-            ]),
+            ...$in.parameters.pick("condition", "step"),
             ...$in.membership,
             layout: $in.initial_plan.parameters
         }}
@@ -44,11 +38,7 @@
 
     <Call
         fn="../../parameters/capture"
-        in={$in.parameters.pick([
-            "names",
-            "condition",
-            "step"
-        ])}
+        in={$in.parameters.pick("names", "condition", "step")}
     />
 
     <Return

@@ -17,19 +17,11 @@ export default function (in: Input): Output {
         expression: {
             source: {
                 ...expressions({}),
-                ...in.pick([
-                    "tags",
-                    "offsets",
-                    "identifier"
-                ])
+                ...in.pick("tags", "offsets", "identifier")
             },
             forms: {
                 ...forms({}),
-                ...in.omit([
-                    "tags",
-                    "offsets",
-                    "identifier"
-                ])
+                ...in.omit("tags", "offsets", "identifier")
             },
             ownership: AstPayloadOwnership.Owned
         }

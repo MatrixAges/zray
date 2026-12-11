@@ -62,11 +62,7 @@ export default function (in: Input): Output {
                     _ => Status.InvalidVersion
                 }
             } else {
-                const core = value.pick([
-                    "major",
-                    "minor",
-                    "patch"
-                ])
+                const core = value.pick("major", "minor", "patch")
 
                 if (sameTrack({
                     left: compatTrack(core),
@@ -112,11 +108,7 @@ export default function (in: Input): Output {
                             !s.found => Order.Greater,
                             _ => order({
                                 left: core,
-                                right: s.pick([
-                                    "major",
-                                    "minor",
-                                    "patch"
-                                ])
+                                right: s.pick("major", "minor", "patch")
                             })
                         }
                         const higher = match rank {
@@ -145,11 +137,7 @@ export default function (in: Input): Output {
             s.i += 1
         },
         return: s => ({
-            ...s.pick([
-                "status",
-                "release",
-                "found"
-            ]),
+            ...s.pick("status", "release", "found"),
             package: row
         })
     })

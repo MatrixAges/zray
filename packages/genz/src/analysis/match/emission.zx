@@ -6,18 +6,25 @@ import { astExpressionCount } from "../../ast/rows/counts"
 import type { AstWriter } from "ast_rows"
 import type { Emit, Plan } from "./model"
 
-export type Input = [Plan, AstWriter, u32[], u32]
+export type Input = [
+    Plan,
+    AstWriter,
+    u32[],
+    u32
+]
 
 export type Output = Emit
 
 export default function (in: Input): Output {
-    const [plan, writer, values, fallback] = in
+    const [
+        plan,
+        writer,
+        values,
+        fallback
+    ] = in
 
     return {
-        ...plan.pick([
-            "selected",
-            "count"
-        ]),
+        ...plan.pick("selected", "count"),
         values,
         fallback,
         base: astExpressionCount(writer),

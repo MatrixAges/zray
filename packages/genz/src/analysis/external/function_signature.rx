@@ -6,10 +6,7 @@
 
     <Call
         fn="signature_source"
-        in={$in.pick([
-            "signatures",
-            "id"
-        ])}
+        in={$in.pick("signatures", "id")}
     />
 
     <Call
@@ -31,10 +28,7 @@
     <Call
         module="prototype"
         in={{
-            ...$ctx.signature_source.omit([
-                "input",
-                "output"
-            ]),
+            ...$ctx.signature_source.omit("input", "output"),
             index: $in.id,
             ...$ctx.resolve_types,
             bases: $ctx.origin

@@ -15,11 +15,7 @@ export default function (in: Input): Output {
     const { source, value, raw } = in
 
     return publish({
-        ...source.omit([
-            "proven",
-            "result_type",
-            "detail"
-        ]),
+        ...source.omit("proven", "result_type", "detail"),
         source: value,
         index: requireRow(source.detail),
         raw

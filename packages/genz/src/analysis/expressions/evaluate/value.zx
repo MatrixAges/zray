@@ -81,13 +81,13 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.Binary) {
         const folded = endianness({
             writer,
-            expressions: expressions.pick([
+            expressions: expressions.pick(
                 "kinds",
                 "strings",
                 "lhs",
                 "rhs",
                 "extra"
-            ]),
+            ),
             functions: in.functions,
             native_names: in.native_names,
             id
@@ -161,10 +161,7 @@ export default function (in: Input): Output {
                 writer,
                 id,
                 types: in.types,
-                expressions: expressions.pick([
-                    "types",
-                    "lhs"
-                ]),
+                expressions: expressions.pick("types", "lhs"),
                 by_value: true
             })
         })
@@ -197,11 +194,7 @@ export default function (in: Input): Output {
                     branches: conditionalOperands({
                         frame,
                         writer,
-                        expressions: expressions.pick([
-                            "rhs",
-                            "lhs",
-                            "extra"
-                        ]),
+                        expressions: expressions.pick("rhs", "lhs", "extra"),
                         id
                     })
                 }

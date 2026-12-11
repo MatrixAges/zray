@@ -45,10 +45,7 @@ export default function (in: Input): Output {
                         item.variants = item.variants.push(variant)[0]
                         item.position += 1
                     },
-                    return: item => item.pick([
-                        "entries",
-                        "variants"
-                    ])
+                    return: item => item.pick("entries", "variants")
                 })
 
                 current.entries = selected.entries
@@ -57,6 +54,6 @@ export default function (in: Input): Output {
 
             current.position += 1
         },
-        return: current => current.omit(["position"])
+        return: current => current.omit("position")
     })
 }

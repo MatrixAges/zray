@@ -27,11 +27,7 @@ export default function (in: Input): Output {
     const { state, column } = in
 
     const prepared = prepare({
-        ...state.omit([
-            "box",
-            "fields",
-            "edits"
-        ]),
+        ...state.omit("box", "fields", "edits"),
         edit: column
     })
 
@@ -92,6 +88,6 @@ export default function (in: Input): Output {
     return {
         ...state,
         statements: staged,
-        ...batch.omit(["index"])
+        ...batch.omit("index")
     }
 }

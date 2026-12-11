@@ -79,11 +79,8 @@ export default function (in: Input): Output {
         return start
     }
 
-    const first_arg = nodes[integers.widen(extra_data[call.head + offset])]
-    const single_list = remaining == 1 && first_arg.kind == ExprKind.List
-
-    const first = single_list ? first_arg.head : call.head + offset
-    const size = single_list ? first_arg.count : remaining
+    const first = call.head + offset
+    const size = remaining
 
     const invalid: u64? = null
 

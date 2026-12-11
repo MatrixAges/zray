@@ -35,11 +35,7 @@ export default function (in: Input): Output {
         Kind.Tuple => Operation.Tuple,
         _ => match {
             list_child == Kind.List && inlineStored({
-                ...in.pick([
-                    "types",
-                    "selected",
-                    "element_storage"
-                ]),
+                ...in.pick("types", "selected", "element_storage"),
                 list: in.root
             }) => Operation.Rows,
             abi_view_pair => Operation.Value,

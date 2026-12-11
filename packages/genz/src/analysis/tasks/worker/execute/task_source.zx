@@ -7,12 +7,20 @@ import type { Table } from "core/type_table/model"
 import type { Input as Worker } from "./model"
 
 export type TaskRows = Expressions.Pick(
-    "types", "lhs", "extra", "rhs"
+    "types",
+    "lhs",
+    "extra",
+    "rhs"
 )
 
 export type TypeRows = Table.Pick("first", "second", "names")
 
-export type Input = Worker.Omit("captures", "body_expr", "result_type", "errors") & {
+export type Input = Worker.Omit(
+    "captures",
+    "body_expr",
+    "result_type",
+    "errors"
+) & {
     task: u32,
     expressions: TaskRows,
     types: TypeRows
@@ -32,11 +40,7 @@ export default function (in: Input): Output {
     )
 
     return {
-        ...in.omit([
-            "task",
-            "expressions",
-            "types"
-        ]),
+        ...in.omit("task", "expressions", "types"),
         captures: memory.borrowU32Range(
             in.expressions.extra,
             integers.widen((in.expressions.lhs[id] + 1)),

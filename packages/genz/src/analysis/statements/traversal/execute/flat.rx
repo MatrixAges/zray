@@ -11,11 +11,7 @@
     <Call
         fn="open_scope"
         in={{
-            ...$in.pick([
-                "context",
-                "first",
-                "count"
-            ]),
+            ...$in.pick("context", "first", "count"),
             stack: {
                 keys: $in.symbols.stack_keys,
                 buckets: $in.symbols.stack_buckets,
@@ -27,11 +23,7 @@
     <Call
         fn="range"
         in={{
-            ...$in.pick([
-                "context",
-                "first",
-                "count"
-            ]),
+            ...$in.pick("context", "first", "count"),
             writes: [],
             effects: $in.effects,
             routes: $ctx.open_scope.routes,
@@ -43,7 +35,7 @@
     <Call
         module="flat_rows"
         in={{
-            flat: $in.omit(["checkpoint"]),
+            flat: $in.omit("checkpoint"),
             stack: $ctx.open_scope.checkpoint,
             rows: $ctx.range
         }}

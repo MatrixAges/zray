@@ -25,12 +25,12 @@ export default function (in: Input): Output {
     const limit = hint ? max_u64 : max_nesting_depth
 
     const result = payload({
-        ...in.pick([
+        ...in.pick(
             "graph",
             "parents",
             "known",
             "value"
-        ]),
+        ),
         remaining: in.remaining ?? limit,
         published: in.published
     })

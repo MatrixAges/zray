@@ -8,7 +8,7 @@
 
     <Call
         module="growth"
-        in={$in.pick([
+        in={$in.pick(
             "frame",
             "writer",
             "type_id",
@@ -19,18 +19,14 @@
             "projected",
             "seed",
             "state"
-        ])}
+        )}
     />
 
     <If on={$in.fields != null}>
         <Call
             module="bind_field_value"
             in={{
-                ...$in.pick([
-                    "frame",
-                    "writer",
-                    "type_id"
-                ]),
+                ...$in.pick("frame", "writer", "type_id"),
                 fields: $in.fields,
                 spans: {
                     parts: [],
@@ -47,11 +43,7 @@
         <Call
             module="project_fields"
             in={{
-                ...$in.pick([
-                    "frame",
-                    "writer",
-                    "type_id"
-                ]),
+                ...$in.pick("frame", "writer", "type_id"),
                 fields: $in.fields,
                 facts: $in.assignment_facts,
                 value: $ctx.bind_field_value.value,

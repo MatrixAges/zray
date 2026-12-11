@@ -6,11 +6,7 @@
     <Call
         fn="enabled"
         in={{
-            ...$in.matching.pick([
-                "state_active",
-                "iteration",
-                "loop_fields"
-            ]),
+            ...$in.matching.pick("state_active", "iteration", "loop_fields"),
             bindings: $in.bindings.length,
             in_place_state: $in.in_place_state
         }}
@@ -20,7 +16,7 @@
         <Return value={null} />
     </If>
 
-    <Call module="scan" in={$in.omit(["names"])} />
+    <Call module="scan" in={$in.omit("names")} />
 
     <Call fn="has" />
 

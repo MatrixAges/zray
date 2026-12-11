@@ -21,16 +21,9 @@ export default function (in: Input): Output {
         }
     }
 
-    const source = stem(in.pick([
-        "path",
-        "allow_rx",
-        "windows_basename"
-    ]))
+    const source = stem(in.pick("path", "allow_rx", "windows_basename"))
 
-    const directory = directoryReference(source.pick([
-        "path",
-        "basename"
-    ]))
+    const directory = directoryReference(source.pick("path", "basename"))
 
     const anchor = base({
         path: source.path,
@@ -53,10 +46,7 @@ export default function (in: Input): Output {
     }
 
     return resolve({
-        context: in.pick([
-            "from",
-            "root"
-        ]),
+        context: in.pick("from", "root"),
         stem: source,
         base: anchor,
         directory

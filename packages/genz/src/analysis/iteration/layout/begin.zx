@@ -38,7 +38,7 @@ export default function (in: Input): Output {
         (request.flags[row] / buffered_flag) % flag_radix != 0
 
     return {
-        ...request.omit([
+        ...request.omit(
             "layouts",
             "state_queries",
             "subject",
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
             "state_active",
             "consumer",
             "fields_allowed"
-        ]),
+        ),
         type_id,
         state_type: request.expressions.types[integers.widen(request.initial)],
         action: Action.CheckPure,

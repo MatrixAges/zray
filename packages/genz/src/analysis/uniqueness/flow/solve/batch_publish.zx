@@ -29,19 +29,19 @@ export default function (in: Input): Output {
                 if (!update.hit) {
                     state.publish = state.publish.push({
                         key: update.key,
-                        rows: visit.rows.pick([
+                        rows: visit.rows.pick(
                             "held",
                             "text_held",
                             "written",
                             "read",
                             "out_held"
-                        ])
+                        )
                     })[0]
                 }
             }
 
             state.position += 1
         },
-        return: state => state.omit(["position"])
+        return: state => state.omit("position")
     })
 }

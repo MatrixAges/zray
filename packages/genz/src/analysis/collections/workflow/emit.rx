@@ -11,7 +11,7 @@
         <Call
             module="../append/build"
             in={{
-                ...$in.pick([
+                ...$in.pick(
                     "items",
                     "value",
                     "element",
@@ -26,7 +26,7 @@
                     "shared",
                     "scratch",
                     "bases"
-                ]),
+                ),
                 argument: $in.first,
                 push: $in.kind == Emission.CollectionKind.Push ||
                     $in.kind == Emission.CollectionKind.Append,
@@ -41,18 +41,16 @@
         <Call
             module="../splice/build"
             in={{
-                ...$in.pick([
-
+                ...$in.pick(
                     "element",
                     "length",
                     "selected",
                     "layout",
-
                     "removed_only",
                     "shared",
                     "scratch",
                     "bases"
-                ]),
+                ),
                 source: $in.items,
                 value: $in.value,
                 in_place: $in.in_place,
@@ -68,8 +66,7 @@
     <Call
         module="../reorder/build"
         in={{
-            ...$in.pick([
-
+            ...$in.pick(
                 "value",
                 "element",
                 "length",
@@ -80,7 +77,7 @@
                 "shared",
                 "scratch",
                 "bases"
-            ]),
+            ),
             source: $in.items,
             in_place: $in.kind != Emission.CollectionKind.Slice && $in.in_place,
             grow: $in.kind != Emission.CollectionKind.Slice && $in.grow,

@@ -15,15 +15,12 @@ export default function (in: Input): Output {
 
     const node = makeConstruct({
         table: {
-            ...state.context.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
-            ...state.extra.pick([
+            ...state.context.expressions.pick("tags", "offsets"),
+            ...state.extra.pick(
                 "error_union_payload",
                 "error_union_errors",
                 "error_union_inferred"
-            ])
+            )
         },
         base: state.context.source.expression_base,
         payload: in.payload,
@@ -46,10 +43,7 @@ export default function (in: Input): Output {
             },
             extra: {
                 ...state.extra,
-                ...node.table.omit([
-                    "tags",
-                    "offsets"
-                ])
+                ...node.table.omit("tags", "offsets")
             }
         }
     }

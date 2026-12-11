@@ -12,11 +12,8 @@ export default function (in: Input): Output {
 
     const node = construct({
         table: {
-            ...state.context.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
-            ...state.extra.pick(["return_value"])
+            ...state.context.expressions.pick("tags", "offsets"),
+            ...state.extra.pick("return_value")
         },
         base: state.context.source.expression_base,
         value: in.value
@@ -37,10 +34,7 @@ export default function (in: Input): Output {
             },
             extra: {
                 ...state.extra,
-                ...node.table.omit([
-                    "tags",
-                    "offsets"
-                ])
+                ...node.table.omit("tags", "offsets")
             }
         }
     }

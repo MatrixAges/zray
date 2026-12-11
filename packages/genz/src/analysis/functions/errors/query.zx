@@ -30,12 +30,12 @@ export default function (in: Input): Output {
     const errors = match {
         cached => known[integers.widen(selected)],
         _ => analyze({
-            ...in.omit([
+            ...in.omit(
                 "types",
                 "functions",
                 "selected",
                 "proven_bounds"
-            ]),
+            ),
             proven_bounds:
                 in.proven_bounds ??
                 prove({

@@ -5,28 +5,25 @@
 
     <Call
         fn="find"
-        in={$in.pick([
+        in={$in.pick(
             "tree",
             "kind",
             "names",
             "tag",
             "next"
-        ])}
+        )}
     />
 
     <If on={$ctx.find.declaration != null}>
         <Call
             fn="edges"
-            in={$in.pick([
-                "references",
-                "edge"
-            ])}
+            in={$in.pick("references", "edge")}
         />
 
         <Call
             fn="selection_input"
             in={[
-                $in.omit(["namespaces"]),
+                $in.omit("namespaces"),
                 $in.namespaces,
                 $ctx.find.declaration
             ]}
@@ -37,7 +34,7 @@
         <Call
             fn="advance"
             in={[
-                $in.omit(["namespaces"]),
+                $in.omit("namespaces"),
                 $ctx.select.namespaces,
                 $ctx.find.next,
                 $ctx.edges,
@@ -51,7 +48,7 @@
             <Call
                 fn="advance"
                 in={[
-                    $in.omit(["namespaces"]),
+                    $in.omit("namespaces"),
                     $in.namespaces,
                     $ctx.find.next,
                     null,

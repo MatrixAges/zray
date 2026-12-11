@@ -33,7 +33,7 @@
         <Call
             module="../pop/run"
             in={{
-                ...$in.bound.pick([
+                ...$in.bound.pick(
                     "ast",
                     "conversion",
                     "source_type",
@@ -44,10 +44,7 @@
                     "value",
                     "shared",
                     "detached"
-
-
-
-                ]),
+                ),
                 element_type: $ctx.materialize_type,
                 length: $ctx.emit_length
             }}
@@ -76,7 +73,7 @@
         module="rows"
         in={{
             detached: $in.bound.detached,
-            ...$in.bound.pick([
+            ...$in.bound.pick(
                 "id",
                 "ast",
                 "kind",
@@ -92,10 +89,10 @@
                 "retract",
                 "shared",
                 "scratch"
-            ]),
+            ),
             spans: $in.arguments.spans,
             rows: {
-                ...$in.arguments.omit(["spans"]),
+                ...$in.arguments.omit("spans"),
                 items: $in.bound.items,
                 value: $in.bound.value,
                 element: $ctx.materialize_type,

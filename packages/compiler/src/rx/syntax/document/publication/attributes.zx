@@ -35,10 +35,7 @@ export default function (in: Input): Output {
             const selected = value({
                 original,
                 decoded,
-                ...item.value.pick([
-                    "decoded_start",
-                    "decoded_end"
-                ])
+                ...item.value.pick("decoded_start", "decoded_end")
             })
             const kind = item.expression ? attribute_expression : attribute_string
 
@@ -63,9 +60,6 @@ export default function (in: Input): Output {
 
             state.row += 1
         },
-        return: state => state.pick([
-            "extent",
-            "items"
-        ])
+        return: state => state.pick("extent", "items")
     })
 }

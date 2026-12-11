@@ -12,7 +12,7 @@ export type Input = Query & {
 }
 
 export default function (in: Input): Output {
-    const request = in.omit(["frame"])
+    const request = in.omit("frame")
 
     return loop(query(request), {
         while: decision => decision.resource != Resource.None,

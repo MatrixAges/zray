@@ -65,10 +65,7 @@ export default function (in: Input): Output {
 
     const shape = optional({
         table: {
-            ...address.state.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
+            ...address.state.expressions.pick("tags", "offsets"),
             optional_type: in.types
         },
         base: address.state.source.expression_base,
@@ -80,10 +77,7 @@ export default function (in: Input): Output {
             ...address.state,
             expressions: {
                 ...address.state.expressions,
-                ...shape.table.pick([
-                    "tags",
-                    "offsets"
-                ])
+                ...shape.table.pick("tags", "offsets")
             },
             valid: address.state.valid && shape.valid
         },

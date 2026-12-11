@@ -42,7 +42,7 @@ export default function (in: Input): Output {
     const { frame, writer, environment, symbol, type_id, iteration } = in
 
     const formed = reference({
-        ...environment.omit(["names"]),
+        ...environment.omit("names"),
         name: environment.names[integers.widen(symbol)],
         symbol,
         iteration,
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
             expression: {
                 source: {
                     ...emptyExpressions({}),
-                    ...formed.nodes.omit(["address_of"])
+                    ...formed.nodes.omit("address_of")
                 },
                 forms: {
                     ...emptyForms({}),
@@ -77,7 +77,14 @@ export default function (in: Input): Output {
         _ => StateValueMode.Value
     }
 
-    const converted = convertStateValue(writer, type_id, formed.root, mode, false, null)
+    const converted = convertStateValue(
+        writer,
+        type_id,
+        formed.root,
+        mode,
+        false,
+        null
+    )
 
     const span =
         collectAstSpans([

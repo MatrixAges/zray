@@ -21,23 +21,20 @@
 
     <Call
         module="open_stage"
-        in={$in.pick([
-            "root",
-            "nonce"
-        ])}
+        in={$in.pick("root", "nonce")}
     />
 
     <Return
         value={{
             status: Cache.Status.Ready,
             extract: {
-                ...$in.pick([
+                ...$in.pick(
                     "destination",
                     "hex",
                     "blob_path",
                     "downloaded",
                     "bytes"
-                ]),
+                ),
                 staging: $ctx.open_stage
             }
         }}

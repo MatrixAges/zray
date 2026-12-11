@@ -9,11 +9,7 @@
     <If on={$ctx.read.issue != null}>
         <Return
             value={{
-                ...$ctx.read.pick([
-                    "dynamic_resources",
-                    "c_imports",
-                    "issue"
-                ]),
+                ...$ctx.read.pick("dynamic_resources", "c_imports", "issue"),
                 paths: [],
                 sources: []
             }}
@@ -39,10 +35,7 @@
         <If on={$ctx.decode_step.invalid}>
             <Return
                 value={{
-                    ...$ctx.read.pick([
-                        "dynamic_resources",
-                        "c_imports"
-                    ]),
+                    ...$ctx.read.pick("dynamic_resources", "c_imports"),
                     paths: [],
                     sources: [],
                     issue: Path.Issue.InvalidLiteral
@@ -52,10 +45,7 @@
 
         <Return
             value={{
-                ...$ctx.read.pick([
-                    "dynamic_resources",
-                    "c_imports"
-                ]),
+                ...$ctx.read.pick("dynamic_resources", "c_imports"),
                 paths: $ctx.decode_step.paths,
                 sources: $ctx.decode_step.sources
             }}
@@ -64,10 +54,7 @@
 
     <Return
         value={{
-            ...$ctx.read.pick([
-                "dynamic_resources",
-                "c_imports"
-            ]),
+            ...$ctx.read.pick("dynamic_resources", "c_imports"),
             paths: [],
             sources: []
         }}

@@ -14,11 +14,7 @@ export default function (in: Input): Output {
     const row = integers.widen(in.target)
 
     return callDiagnostic({
-        expressions: functions.expressions[row].pick([
-            "kinds",
-            "lhs",
-            "extra"
-        ]),
+        expressions: functions.expressions[row].pick("kinds", "lhs", "extra"),
         target: in.target,
         stores: functions.stores[row].paths.length,
         external: functions.externals[row] != null,

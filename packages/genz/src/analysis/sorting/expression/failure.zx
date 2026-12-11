@@ -10,10 +10,7 @@ import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const optional = header({
-        ...in.context.expressions.pick([
-            "tags",
-            "offsets"
-        ]),
+        ...in.context.expressions.pick("tags", "offsets"),
         base: in.source.bases.expression_base,
         kind: ExpressionsKind.OptionalType,
         offset: in.extra.optional_type.length

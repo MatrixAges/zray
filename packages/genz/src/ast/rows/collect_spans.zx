@@ -8,12 +8,28 @@ import publishAstRows from "./publish"
 import type { AstWriter } from "ast_rows"
 import type { LayoutRequest } from "../../analysis/node_headers/block/model"
 
-export type Input = [AstWriter, u32[], u32[], u64[], u64, bool, bool]
+export type Input = [
+    AstWriter,
+    u32[],
+    u32[],
+    u64[],
+    u64,
+    bool,
+    bool
+]
 
 export type Output = u64
 
 export default function (in: Input): Output {
-    const [writer, starts, counts, parts, last, at_tail, declarations] = in
+    const [
+        writer,
+        starts,
+        counts,
+        parts,
+        last,
+        at_tail,
+        declarations
+    ] = in
 
     const request: LayoutRequest = match {
         declarations => {
@@ -41,12 +57,12 @@ export default function (in: Input): Output {
             writer,
             {
                 span: {
-                    ...request.pick([
+                    ...request.pick(
                         "starts",
                         "counts",
                         "parts",
                         "last"
-                    ]),
+                    ),
                     count: block.count,
                     declarations
                 }

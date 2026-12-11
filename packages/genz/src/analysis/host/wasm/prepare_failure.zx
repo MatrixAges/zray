@@ -27,10 +27,7 @@ export type Input = {
 export default function (in: Input): Output {
     const failure_scope_opened = open(in.state.tree.ast.statements)
 
-    const failure_scope = failure_scope_opened.pick([
-        "parent_tags",
-        "parent_offsets"
-    ])
+    const failure_scope = failure_scope_opened.pick("parent_tags", "parent_offsets")
 
     const deinit = invoke({
         state: {

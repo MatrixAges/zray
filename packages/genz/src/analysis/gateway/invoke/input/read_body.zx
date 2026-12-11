@@ -62,11 +62,8 @@ export default function (in: Input): Output {
 
     const stop = returned({
         table: {
-            ...body.state.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
-            ...in.extra.pick(["return_value"])
+            ...body.state.expressions.pick("tags", "offsets"),
+            ...in.extra.pick("return_value")
         },
         base: in.source.bases.expression_base
     })
@@ -97,10 +94,7 @@ export default function (in: Input): Output {
         }),
         extra: {
             ...in.extra,
-            ...stop.table.omit([
-                "tags",
-                "offsets"
-            ])
+            ...stop.table.omit("tags", "offsets")
         }
     }
 }

@@ -14,11 +14,7 @@ export default function (in: Input): Output {
     const { body } = in
 
     const direct = markIds({
-        ids: calls(body.expressions.pick([
-            "kinds",
-            "lhs",
-            "extra"
-        ])),
+        ids: calls(body.expressions.pick("kinds", "lhs", "extra")),
         needed: in.needed,
         count: in.count
     })
@@ -33,11 +29,7 @@ export default function (in: Input): Output {
             const contract = body.contracts.expressions[state.row]
 
             const next = markIds({
-                ids: calls(contract.pick([
-                    "kinds",
-                    "lhs",
-                    "extra"
-                ])),
+                ids: calls(contract.pick("kinds", "lhs", "extra")),
                 needed: state.needed,
                 count: state.count
             })

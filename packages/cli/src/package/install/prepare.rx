@@ -51,10 +51,7 @@
             <Call
                 module="apply"
                 in={{
-                    ...$in.omit([
-                        "cache_environment",
-                        "offline"
-                    ]),
+                    ...$in.omit("cache_environment", "offline"),
                     root: $ctx.resolvePublicationPath,
                     fetch: {
                         cache: $ctx.root.path,
@@ -69,12 +66,12 @@
                         local: []
                     },
                     workspace_declarations:
-                        $ctx.projectMemberColumns.declarations.pick([
+                        $ctx.projectMemberColumns.declarations.pick(
                             "production_names",
                             "production_requirements",
                             "development_names",
                             "development_requirements"
-                        ]),
+                        ),
                     manifests: $ctx.projectMemberColumns.declarations
                 }}
             />

@@ -12,11 +12,7 @@ export type Input = {
 export default function (in: Input): Output {
     if (in.text) {
         const result = named({
-            ...in.state.pick([
-                "tags",
-                "offsets",
-                "base"
-            ]),
+            ...in.state.pick("tags", "offsets", "base"),
             values: in.state.string,
             kind: ExpressionsKind.String,
             name: in.name
@@ -35,11 +31,7 @@ export default function (in: Input): Output {
     }
 
     const result = named({
-        ...in.state.pick([
-            "tags",
-            "offsets",
-            "base"
-        ]),
+        ...in.state.pick("tags", "offsets", "base"),
         values: in.state.identifier,
         kind: ExpressionsKind.Identifier,
         name: in.name

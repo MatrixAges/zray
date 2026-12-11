@@ -9,17 +9,13 @@ export default function (in: Input): Output {
     const [request, resolved, origin] = in
 
     return {
-        ...request.pick([
-            "type_id",
-            "value",
-            "history"
-        ]),
+        ...request.pick("type_id", "value", "history"),
         ...resolved,
-        ...origin.pick([
+        ...origin.pick(
             "expression_base",
             "statement_base",
             "serial",
             "capture"
-        ])
+        )
     }
 }

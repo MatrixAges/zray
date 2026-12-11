@@ -50,17 +50,11 @@ export default function (in: Input): Output {
 
     const outer_opened = open(in.tree.ast.statements)
 
-    const outer = outer_opened.pick([
-        "parent_tags",
-        "parent_offsets"
-    ])
+    const outer = outer_opened.pick("parent_tags", "parent_offsets")
 
     const inner_opened = open(outer_opened.state)
 
-    const inner = inner_opened.pick([
-        "parent_tags",
-        "parent_offsets"
-    ])
+    const inner = inner_opened.pick("parent_tags", "parent_offsets")
 
     const message = text({
         state: unsupported.state,

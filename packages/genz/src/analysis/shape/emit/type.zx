@@ -23,10 +23,7 @@ export type Output = Node
 
 export default function (in: Input): Output {
     const literal = named({
-        ...in.state.expressions.pick([
-            "tags",
-            "offsets"
-        ]),
+        ...in.state.expressions.pick("tags", "offsets"),
         values: in.state.expressions.enum_literal,
         base: in.state.source.expression_base,
         kind: ExpressionsKind.EnumLiteral,

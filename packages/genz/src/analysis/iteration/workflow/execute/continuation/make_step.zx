@@ -13,17 +13,17 @@ export default function (in: Input): Output {
     return Continuation.Step({
         phase: in.phase,
         step: {
-            ...in.step.omit(["prepared"]),
+            ...in.step.omit("prepared"),
             prepared: {
                 body: packBody(prepared.body),
                 initial: prepared.initial,
                 parameters: prepared.parameters,
-                source: prepared.source.omit([
+                source: prepared.source.omit(
                     "frame",
                     "writer",
                     "type_id",
                     "initial_plan"
-                ])
+                )
             }
         }
     })

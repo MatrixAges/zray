@@ -6,22 +6,15 @@
 
     <Call
         fn="fields"
-        in={$in.pick([
-            "rows",
-            "summaries",
-            "index"
-        ])}
+        in={$in.pick("rows", "summaries", "index")}
     />
 
     <Call
         module="../lookup"
         in={{
             ...$ctx.fields,
-            ...$in.omit([
-                "rows",
-                "summaries"
-            ]),
-            ...$in.summaries.omit(["inputs"])
+            ...$in.omit("rows", "summaries"),
+            ...$in.summaries.omit("inputs")
         }}
     />
 

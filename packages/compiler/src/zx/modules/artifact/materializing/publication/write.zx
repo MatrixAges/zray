@@ -12,12 +12,8 @@ export type Output = FunctionRow
 
 export default function (in: Input): Output {
     const fields = signature({
-        signature: in.pick([
-            "file",
-            "ports",
-            "external"
-        ]),
-        flags: in.pick([
+        signature: in.pick("file", "ports", "external"),
+        flags: in.pick(
             "ownership",
             "allocator_argument",
             "io_argument",
@@ -25,7 +21,7 @@ export default function (in: Input): Output {
             "expand_tuple",
             "fallible",
             "concurrent"
-        ])
+        )
     })
 
     return {

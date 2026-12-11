@@ -18,16 +18,13 @@ export default function (in: Input): Output {
 
     const result = construct({
         table: {
-            ...context.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
-            ...in.state.extra.pick([
+            ...context.expressions.pick("tags", "offsets"),
+            ...in.state.extra.pick(
                 "catch_scope_value",
                 "catch_scope_capture",
                 "catch_scope_body_start",
                 "catch_scope_body_len"
-            ])
+            )
         },
         base: context.source.expression_base,
         value: in.value,
@@ -46,10 +43,7 @@ export default function (in: Input): Output {
                     ...context,
                     expressions: {
                         ...context.expressions,
-                        ...result.table.pick([
-                            "tags",
-                            "offsets"
-                        ])
+                        ...result.table.pick("tags", "offsets")
                     }
                 },
                 statements: {
@@ -61,10 +55,7 @@ export default function (in: Input): Output {
             },
             extra: {
                 ...in.state.extra,
-                ...result.table.omit([
-                    "tags",
-                    "offsets"
-                ])
+                ...result.table.omit("tags", "offsets")
             }
         }
     }

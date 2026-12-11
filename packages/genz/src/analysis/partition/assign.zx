@@ -3,10 +3,20 @@ import merge from "./merge"
 
 import type { Closure, Groups, Plan as Output } from "./model"
 
-export type Input = [Closure[], Groups, u64[], u64]
+export type Input = [
+    Closure[],
+    Groups,
+    u64[],
+    u64
+]
 
 export default function (in: Input): Output {
-    const [closures, groups, weights, capacity] = in
+    const [
+        closures,
+        groups,
+        weights,
+        capacity
+    ] = in
 
     return loop({
         groups,
@@ -37,9 +47,6 @@ export default function (in: Input): Output {
             state.groups.bytes[owner] = updated.bytes
             state.index += 1
         },
-        return: state => state.groups.pick([
-            "owners",
-            "members"
-        ])
+        return: state => state.groups.pick("owners", "members")
     })
 }

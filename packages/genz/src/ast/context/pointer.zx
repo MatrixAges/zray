@@ -12,10 +12,7 @@ export type Output = Node
 
 export default function (in: Input): Output {
     const result = header({
-        ...in.state.expressions.pick([
-            "tags",
-            "offsets"
-        ]),
+        ...in.state.expressions.pick("tags", "offsets"),
         base: in.state.source.expression_base,
         kind: ExpressionsKind.Pointer,
         offset: in.state.forms.pointer.length

@@ -14,20 +14,14 @@ export default function (in: Input): Output {
     })
 
     const value = expression({
-        ...in.state.expressions.pick([
-            "tags",
-            "offsets"
-        ]),
+        ...in.state.expressions.pick("tags", "offsets"),
         base: in.state.base,
         kind: ExpressionsKind.Identifier,
         offset: in.state.expressions.identifier.length
     })
 
     const binding = statement({
-        ...in.state.snapshots.pick([
-            "tags",
-            "offsets"
-        ]),
+        ...in.state.snapshots.pick("tags", "offsets"),
         base: 0,
         kind: StatementsKind.Constant,
         offset: in.state.snapshots.constant_name.length

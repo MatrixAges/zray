@@ -4,18 +4,14 @@ import type { Input, Compare as Output } from "./model"
 
 export default function (in: Input): Output {
     return {
-        ...in.pick([
+        ...in.pick(
             "types",
             "type_id",
             "left",
             "right"
-        ]),
+        ),
         context: initialize({
-            ...in.pick([
-                "expression_base",
-                "statement_base",
-                "serial"
-            ]),
+            ...in.pick("expression_base", "statement_base", "serial"),
             field_base: 0
         })
     }

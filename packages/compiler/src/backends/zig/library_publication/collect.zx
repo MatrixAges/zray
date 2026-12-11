@@ -69,11 +69,7 @@ export default function (in: Input): Output {
 
                     member.row += 1
                 },
-                return: member => member.pick([
-                    "roots",
-                    "member_ids",
-                    "members"
-                ])
+                return: member => member.pick("roots", "member_ids", "members")
             })
 
             current.roots = selected.roots
@@ -83,12 +79,12 @@ export default function (in: Input): Output {
             current.constant_only = current.constant_only.push(constant_only)[0]
             current.module += 1
         },
-        return: current => current.pick([
+        return: current => current.pick(
             "roots",
             "member_ids",
             "members",
             "ends",
             "constant_only"
-        ])
+        )
     })
 }

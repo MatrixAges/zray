@@ -100,12 +100,12 @@ export default function (in: Input): Output {
             const block_index = integers.widen(block ?? 0)
             const closing = next.action == Action.Close
             const popping = closing && state.parents.length != 0
-            const advanced = next.omit([
+            const advanced = next.omit(
                 "action",
                 "offset",
                 "length",
                 "child"
-            ])
+            )
 
             const resume: Frame = match {
                 block != null => frame({

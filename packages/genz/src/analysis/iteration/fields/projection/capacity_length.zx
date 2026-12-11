@@ -9,7 +9,13 @@ import { length_member } from "../../../intrinsics/index/const"
 import type { Capacity } from "../model"
 import type { Minimum, Result as Output } from "./model"
 
-export type Input = Minimum.Pick("types", "type_id", "value", "active", "selected") & {
+export type Input = Minimum.Pick(
+    "types",
+    "type_id",
+    "value",
+    "active",
+    "selected"
+) & {
     capacity: Capacity,
     expression_base: u32
 }
@@ -40,19 +46,19 @@ export default function (in: Input): Output {
 
     return {
         expressions: {
-            ...length.state.expressions.pick([
+            ...length.state.expressions.pick(
                 "tags",
                 "offsets",
                 "field_target",
                 "field_name",
                 "dereference"
-            ]),
-            ...length.state.forms.pick([
+            ),
+            ...length.state.forms.pick(
                 "address_of",
                 "object_type_expr",
                 "object_fields_start",
                 "object_fields_len"
-            ])
+            )
         },
         fields: emptyFields({}),
         root: length.id,

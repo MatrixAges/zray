@@ -6,16 +6,16 @@ import type { Request as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const context = initialize({
-        ...in.pick([
+        ...in.pick(
             "capture",
             "expression_base",
             "statement_base",
             "serial"
-        ]),
+        ),
         field_base: 0
     })
 
-    const source = in.omit(["target"])
+    const source = in.omit("target")
     const origin = in.origin
 
     if (origin == null) {
@@ -37,12 +37,12 @@ export default function (in: Input): Output {
         source,
         context: {
             ...context,
-            ...prepared.pick([
+            ...prepared.pick(
                 "expressions",
                 "forms",
                 "null_count",
                 "valid"
-            ])
+            )
         },
         storage: empty({}),
         root: prepared.root,

@@ -33,11 +33,7 @@
             <Call
                 fn="add_seen"
                 in={{
-                    ...$in.request.item.pick([
-                        "source",
-                        "from_present",
-                        "from_path"
-                    ]),
+                    ...$in.request.item.pick("source", "from_present", "from_path"),
                     seen: $store.collection.seen,
                     relative: $in.request.relative,
                     content: $in.content
@@ -79,14 +75,8 @@
     <Call
         module="scan"
         in={{
-            found: $ctx.read.pick([
-                "dynamic_resources",
-                "c_imports"
-            ]),
-            accumulated: $in.request.item.flags.pick([
-                "dynamic_resources",
-                "c_imports"
-            ]),
+            found: $ctx.read.pick("dynamic_resources", "c_imports"),
+            accumulated: $in.request.item.flags.pick("dynamic_resources", "c_imports"),
             has_bundle: $in.request.item.has_bundle
         }}
     />

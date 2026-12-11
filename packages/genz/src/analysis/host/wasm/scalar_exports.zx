@@ -68,17 +68,11 @@ export default function (in: Input): Output {
 
     const outer_opened = open(supported.state.tree.ast.statements)
 
-    const outer = outer_opened.pick([
-        "parent_tags",
-        "parent_offsets"
-    ])
+    const outer = outer_opened.pick("parent_tags", "parent_offsets")
 
     const body_opened = open(outer_opened.state)
 
-    const body = body_opened.pick([
-        "parent_tags",
-        "parent_offsets"
-    ])
+    const body = body_opened.pick("parent_tags", "parent_offsets")
 
     const empty_input = binary({
         state: supported.state.tree.ast.context,
@@ -140,10 +134,7 @@ export default function (in: Input): Output {
 
     const result_scope_opened = open(call_exported.tree.ast.statements)
 
-    const result_scope = result_scope_opened.pick([
-        "parent_tags",
-        "parent_offsets"
-    ])
+    const result_scope = result_scope_opened.pick("parent_tags", "parent_offsets")
 
     const result_function = path({
         state: has_result.state,

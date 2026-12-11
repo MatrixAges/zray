@@ -17,7 +17,11 @@ export type Selection = {
 }
 
 export type ReadColumns = Expressions.Pick(
-    "kinds", "types", "lhs", "extra", "rhs"
+    "kinds",
+    "types",
+    "lhs",
+    "extra",
+    "rhs"
 )
 
 export type Input = {
@@ -45,20 +49,16 @@ export default function (in: Input): Output {
 
     const projection: Projection = {
         anchors: {
-            ...expressions.pick([
-                "kinds",
-                "lhs",
-                "extra"
-            ]),
+            ...expressions.pick("kinds", "lhs", "extra"),
             value_functions: selection.value_functions
         },
         path: {
-            ...expressions.pick([
+            ...expressions.pick(
                 "kinds",
                 "types",
                 "lhs",
                 "rhs"
-            ]),
+            ),
             type_kinds: types.kinds,
             type_first: types.first,
             field_names: selection.field_names,
@@ -89,13 +89,13 @@ export default function (in: Input): Output {
             type_first: types.first,
             unboxed: selection.unboxed
         },
-        expressions: expressions.pick([
+        expressions: expressions.pick(
             "kinds",
             "lhs",
             "extra",
             "types",
             "rhs"
-        ]),
+        ),
         row: in.id,
         iteration: false,
         proven_bounds: selection.proven_bounds,

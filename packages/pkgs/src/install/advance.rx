@@ -3,17 +3,14 @@
 
     <Args in={Install.Input} out={Install.Result} />
 
-    <Call fn="scan" in={$in.omit(["catalog"])} />
+    <Call fn="scan" in={$in.omit("catalog")} />
 
     <If on={$ctx.scan.status == Install.Status.Archive}>
         <Call
             module="../registry/select"
             in={{
                 ...$in.catalog,
-                ...$ctx.scan.pick([
-                    "name",
-                    "range"
-                ])
+                ...$ctx.scan.pick("name", "range")
             }}
         />
 
@@ -32,11 +29,7 @@
 
     <Return
         value={{
-            ...$ctx.scan.pick([
-                "status",
-                "cursor",
-                "rows"
-            ])
+            ...$ctx.scan.pick("status", "cursor", "rows")
         }}
     />
 </Module>

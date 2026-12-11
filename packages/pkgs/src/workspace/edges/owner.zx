@@ -81,7 +81,7 @@ export default function (in: Input): Output {
                 s.status = Status.Duplicate
             } else {
                 const target = resolve({
-                    ...in.omit(["row"]),
+                    ...in.omit("row"),
                     name,
                     owner,
                     requirement: read([
@@ -102,10 +102,6 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: s => s.pick([
-            "edge",
-            "status",
-            "edges"
-        ])
+        return: s => s.pick("edge", "status", "edges")
     })
 }

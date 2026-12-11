@@ -5,11 +5,11 @@ import type { Restore as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     if (in.previous == null) {
-        return remove(in.omit(["previous"])).state
+        return remove(in.omit("previous")).state
     }
 
     return put({
-        ...in.omit(["previous"]),
+        ...in.omit("previous"),
         value: in.previous
     })
 }

@@ -4,11 +4,11 @@
     <Args in={Lower.Arms} out={Lower.Evaluated} />
 
     <If on={$in.progress != null}>
-        <Call module="evaluation/run" in={$in.progress.omit(["plan"])} />
+        <Call module="evaluation/run" in={$in.progress.omit("plan")} />
 
         <Return
             value={{
-                ...$in.omit(["progress"]),
+                ...$in.omit("progress"),
                 plan: $in.progress.plan,
                 evaluated: $ctx.run.cursor,
                 children: $ctx.run.children
@@ -47,7 +47,7 @@
 
     <Return
         value={{
-            ...$in.omit(["progress"]),
+            ...$in.omit("progress"),
             plan: $ctx.plan,
             evaluated: $ctx.next.cursor,
             children: $ctx.next.children

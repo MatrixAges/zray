@@ -23,13 +23,13 @@ export default function (in: Input): Output {
         return null
     }
 
-    const context = initialize(in.pick([
+    const context = initialize(in.pick(
         "capture",
         "expression_base",
         "statement_base",
         "field_base",
         "serial"
-    ]))
+    ))
 
     const value = match {
         items.length == 0 => text({
@@ -44,14 +44,14 @@ export default function (in: Input): Output {
     }
 
     return {
-        ...value.state.pick([
+        ...value.state.pick(
             "expressions",
             "forms",
             "statements",
             "variables",
             "serial",
             "valid"
-        ]),
+        ),
         root: value.id,
         uses_allocator: false
     }

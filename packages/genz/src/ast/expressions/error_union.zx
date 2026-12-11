@@ -25,10 +25,7 @@ export type Output = {
 
 export default function (in: Input): Output {
     const result = header({
-        ...in.table.pick([
-            "tags",
-            "offsets"
-        ]),
+        ...in.table.pick("tags", "offsets"),
         base: in.base,
         kind: ExpressionsKind.ErrorUnion,
         offset: in.table.error_union_payload.length

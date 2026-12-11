@@ -21,10 +21,7 @@ export default function (in: Input): Output {
 
     const optional = optionalType({
         table: {
-            ...address.state.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
+            ...address.state.expressions.pick("tags", "offsets"),
             ...in.extra
         },
         base: in.source.bases.expression_base,
@@ -35,10 +32,7 @@ export default function (in: Input): Output {
         ...address.state,
         expressions: {
             ...address.state.expressions,
-            ...optional.table.pick([
-                "tags",
-                "offsets"
-            ])
+            ...optional.table.pick("tags", "offsets")
         },
         valid: address.state.valid && optional.valid
     })
@@ -46,10 +40,7 @@ export default function (in: Input): Output {
     return {
         ...in,
         context: nil.state,
-        extra: optional.table.omit([
-            "tags",
-            "offsets"
-        ]),
+        extra: optional.table.omit("tags", "offsets"),
         region: optional.id,
         nil: nil.id
     }

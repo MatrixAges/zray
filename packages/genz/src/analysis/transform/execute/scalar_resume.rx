@@ -26,13 +26,13 @@
                 in={{
                     child: $in.source.initial,
                     cursor: {
-                        ...$in.cursor.pick([
+                        ...$in.cursor.pick(
                             "scope",
                             "layout",
                             "predicate_name",
                             "raw_source",
                             "source_extra_span"
-                        ]),
+                        ),
                         bound: $in.cursor.bound,
                         callback: $in.value
                     }
@@ -78,10 +78,7 @@
     <Call
         fn="bind_source"
         in={{
-            ...$in.source.pick([
-                "ast",
-                "target"
-            ]),
+            ...$in.source.pick("ast", "target"),
             source_type: $in.cursor.scope.source_type,
             value: $in.value,
             selected_in_place: $ctx.in_place_eligible && $ctx.selected

@@ -6,7 +6,7 @@
 
     <Call
         module="validate"
-        in={$in.pick([
+        in={$in.pick(
             "complete",
             "existing",
             "layout",
@@ -14,7 +14,7 @@
             "mask",
             "offsets",
             "tags"
-        ])}
+        )}
     />
 
     <If on={$ctx.validate.check != Headers.Check.Valid || $in.tags.length == 0}>
@@ -40,12 +40,12 @@
     <Call
         module="append"
         in={{
-            ...$in.omit([
+            ...$in.omit(
                 "complete",
                 "existing",
                 "lengths",
                 "reserved"
-            ]),
+            ),
             counts: $ctx.validate.counts
         }}
     />

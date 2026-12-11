@@ -30,11 +30,7 @@ export default function (in: Input): Output {
 
     const body: FunctionInput? = match {
         source != null => {
-            ...source.pick([
-                "symbols",
-                "expressions",
-                "contracts"
-            ]),
+            ...source.pick("symbols", "expressions", "contracts"),
             ports: {
                 input: source.input_type,
                 output: source.output_type,
@@ -50,11 +46,7 @@ export default function (in: Input): Output {
     }
 
     const attributes: Attributes? = match {
-        source != null => source.pick([
-            "ownership",
-            "store_mode",
-            "root"
-        ]),
+        source != null => source.pick("ownership", "store_mode", "root"),
         _ => null
     }
 

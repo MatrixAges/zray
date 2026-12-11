@@ -31,10 +31,7 @@ export default function (in: Input): Output {
 
     const source: SelectionResult = match {
         default_forwarded != null => effective([
-            forwarded.omit([
-                "count",
-                "names"
-            ]),
+            forwarded.omit("count", "names"),
             default_forwarded
         ]),
         _ => {
@@ -53,11 +50,11 @@ export default function (in: Input): Output {
             ...source.ports,
             has_store: source.has_store
         },
-        native != null && native.kind == kinds.callable => native.pick([
+        native != null && native.kind == kinds.callable => native.pick(
             "input_type",
             "output_type",
             "has_store"
-        ]),
+        ),
         _ => null
     }
 

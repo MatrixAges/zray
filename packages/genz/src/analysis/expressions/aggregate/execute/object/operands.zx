@@ -15,10 +15,7 @@ export type Output = Observed
 export default function (in: Input): Output {
     const { evaluated, writer } = in
 
-    const bound = bindings(evaluated.bindings.pick([
-        "names",
-        "values"
-    ]))
+    const bound = bindings(evaluated.bindings.pick("names", "values"))
 
     const span = publishBinding({
         writer,

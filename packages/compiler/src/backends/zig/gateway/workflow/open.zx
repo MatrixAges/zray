@@ -15,12 +15,12 @@ export default function (in: Input): Output {
     const bound: Bound? = binding == null ? null : binding.bound
 
     return {
-        ...input.pick([
+        ...input.pick(
             "routes",
             "listen",
             "max_header_bytes",
             "max_body_bytes"
-        ]),
+        ),
         services: [],
         service_modules: memory.borrowStringRange(
             rendering.application_imports,
@@ -30,10 +30,7 @@ export default function (in: Input): Output {
         bound: match {
             bound == null => null,
             _ => {
-                ...bound.omit([
-                    "indices",
-                    "writable"
-                ]),
+                ...bound.omit("indices", "writable"),
                 slots: {
                     indices: bound.indices,
                     writable: bound.writable

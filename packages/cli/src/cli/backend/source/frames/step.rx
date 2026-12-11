@@ -5,24 +5,20 @@
 
     <Call
         fn="header"
-        in={$in.pick([
-            "bytes",
-            "offset",
-            "finished"
-        ])}
+        in={$in.pick("bytes", "offset", "finished")}
     />
 
     <If on={$ctx.header != null}>
         <Call
             module="frame"
             in={{
-                ...$in.pick([
+                ...$in.pick(
                     "version",
                     "config_size",
                     "digest_size",
                     "saw_version",
                     "selection"
-                ]),
+                ),
                 tag: $ctx.header.kind,
                 body: $ctx.header.body,
                 size: $ctx.header.length

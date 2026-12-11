@@ -15,16 +15,13 @@ export type Input = {
 export default function (in: Input): Output {
     const node = construct({
         table: {
-            ...in.state.context.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
-            ...in.state.extra.pick([
+            ...in.state.context.expressions.pick("tags", "offsets"),
+            ...in.state.extra.pick(
                 "catch_scope_value",
                 "catch_scope_capture",
                 "catch_scope_body_start",
                 "catch_scope_body_len"
-            ])
+            )
         },
         base: in.state.source.bases.expression_base,
         value: in.value,
@@ -48,10 +45,7 @@ export default function (in: Input): Output {
             },
             extra: {
                 ...in.state.extra,
-                ...node.table.omit([
-                    "tags",
-                    "offsets"
-                ])
+                ...node.table.omit("tags", "offsets")
             }
         }
     }

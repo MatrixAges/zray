@@ -1,24 +1,28 @@
 import type { Input as Sort } from "../../../sorting/execute/model"
 import type { Input as Request, SortSource } from "../model"
 
-export type Input = [Request, SortSource, u32, bool, u8[][]?]
+export type Input = [
+    Request,
+    SortSource,
+    u32,
+    bool,
+    u8[][]?
+]
 
 export type Output = Sort
 
 export default function (in: Input): Output {
-    const [source, options, list_type, selected, errors] = in
+    const [
+        source,
+        options,
+        list_type,
+        selected,
+        errors
+    ] = in
 
     return {
-        ...options.pick([
-            "auxiliary_base",
-            "environment",
-            "reusable"
-        ]),
-        ...source.ast.pick([
-            "writer",
-            "lower",
-            "elements"
-        ]),
+        ...options.pick("auxiliary_base", "environment", "reusable"),
+        ...source.ast.pick("writer", "lower", "elements"),
         id: source.id,
         target: source.target,
         list_type,

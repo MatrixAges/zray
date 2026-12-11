@@ -9,15 +9,12 @@ export type Output = Node
 export default function (in: Input): Output {
     const result = object({
         table: {
-            ...in.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
-            ...in.forms.pick([
+            ...in.expressions.pick("tags", "offsets"),
+            ...in.forms.pick(
                 "object_type_expr",
                 "object_fields_start",
                 "object_fields_len"
-            ])
+            )
         },
         base: in.source.expression_base,
         type_expr: null,
@@ -31,17 +28,11 @@ export default function (in: Input): Output {
             ...in,
             expressions: {
                 ...in.expressions,
-                ...result.table.pick([
-                    "tags",
-                    "offsets"
-                ])
+                ...result.table.pick("tags", "offsets")
             },
             forms: {
                 ...in.forms,
-                ...result.table.omit([
-                    "tags",
-                    "offsets"
-                ])
+                ...result.table.omit("tags", "offsets")
             },
             valid: in.valid && result.valid
         }

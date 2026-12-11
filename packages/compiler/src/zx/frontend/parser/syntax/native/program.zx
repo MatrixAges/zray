@@ -119,11 +119,7 @@ export default function (in: Input): Output {
 
     const imports = readImports({
         source,
-        ...program.pick([
-            "imports",
-            "import_names",
-            "import_sources"
-        ])
+        ...program.pick("imports", "import_names", "import_sources")
     })
 
     const constants: Constant[] = program.constants.map(row => {
@@ -134,11 +130,7 @@ export default function (in: Input): Output {
                 text: encoding.sliceBytes(source, name.start, name.end),
                 span: name
             },
-            ...row.pick([
-                "span",
-                "annotation",
-                "value"
-            ])
+            ...row.pick("span", "annotation", "value")
         }
     })[0]
 
@@ -205,10 +197,6 @@ export default function (in: Input): Output {
         contracts,
         private_functions,
         function_name: function_label,
-        ...program.pick([
-            "has_store",
-            "function_start",
-            "body"
-        ])
+        ...program.pick("has_store", "function_start", "body")
     }
 }

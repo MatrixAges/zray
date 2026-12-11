@@ -36,10 +36,7 @@ export default function (in: Input): Output {
 
     const optional = optionalType({
         table: {
-            ...address.state.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
+            ...address.state.expressions.pick("tags", "offsets"),
             optional_type: in.extra.optional_type
         },
         base: in.source.bases.expression_base,
@@ -61,10 +58,7 @@ export default function (in: Input): Output {
     })
 
     const structure = header({
-        ...optional.table.pick([
-            "tags",
-            "offsets"
-        ]),
+        ...optional.table.pick("tags", "offsets"),
         base: in.source.bases.expression_base,
         kind: ExpressionsKind.StructType,
         offset: in.extra.struct_type_start.length
@@ -86,10 +80,7 @@ export default function (in: Input): Output {
             ...address.state,
             expressions: {
                 ...address.state.expressions,
-                ...structure.pick([
-                    "tags",
-                    "offsets"
-                ])
+                ...structure.pick("tags", "offsets")
             },
             valid: address.state.valid && optional.valid && structure.valid
         },

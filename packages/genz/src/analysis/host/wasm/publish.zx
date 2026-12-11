@@ -20,11 +20,11 @@ export default function (in: Input): Output {
         expressions: {
             ...expressions(in.tree.ast.context),
             ...in.expressions,
-            ...in.tree.extra.omit([
+            ...in.tree.extra.omit(
                 "defer_expression",
                 "defer_scope_start",
                 "defer_scope_len"
-            ]),
+            ),
             optional_type: in.tree.ast.optional_type
         },
         statements: {
@@ -34,11 +34,11 @@ export default function (in: Input): Output {
             ...in.loops,
             ...in.scopes,
             ...in.breaks,
-            ...in.tree.extra.pick([
+            ...in.tree.extra.pick(
                 "defer_expression",
                 "defer_scope_start",
                 "defer_scope_len"
-            ])
+            )
         },
         declarations: {
             ...emptyDeclarations({}),

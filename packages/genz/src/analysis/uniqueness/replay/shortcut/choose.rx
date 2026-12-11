@@ -18,11 +18,7 @@
     >
         <Call
             fn="remaining"
-            in={$in.omit([
-                "active",
-                "changed",
-                "agreed"
-            ])}
+            in={$in.omit("active", "changed", "agreed")}
         />
 
         <Return value={$ctx.remaining} />
@@ -30,11 +26,7 @@
 
     <Call
         fn="next"
-        in={$in.omit([
-            "settled",
-            "demanded",
-            "agreed"
-        ])}
+        in={$in.omit("settled", "demanded", "agreed")}
     />
 
     <If on={$ctx.next.phase != Trace.Phase.Start}>
@@ -44,11 +36,7 @@
     <Call
         fn="remaining"
         in={{
-            ...$in.pick([
-                "settled",
-                "demanded",
-                "planned"
-            ]),
+            ...$in.pick("settled", "demanded", "planned"),
             cursor: $ctx.next
         }}
     />

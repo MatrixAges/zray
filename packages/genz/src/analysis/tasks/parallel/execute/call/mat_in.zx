@@ -25,11 +25,7 @@ export default function (in: Input): Output {
     const object: ObjectSource? = match {
         mat.evaluation != null => {
             evaluation: mat.evaluation,
-            types: eval.types.pick([
-                "first",
-                "second",
-                "field_names"
-            ]),
+            types: eval.types.pick("first", "second", "field_names"),
             cache_reads: eval.object.cache_reads
         },
         _ => null
@@ -38,13 +34,13 @@ export default function (in: Input): Output {
     const source = {
         lowering: eval.frame,
         writer: eval.writer,
-        expressions: eval.expressions.pick([
+        expressions: eval.expressions.pick(
             "kinds",
             "types",
             "lhs",
             "rhs",
             "extra"
-        ]),
+        ),
         cache: eval.splice.regular,
         value_functions: eval.projection.value_functions,
         constructed_outputs: mat.constructed_outputs,

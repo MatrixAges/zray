@@ -21,29 +21,26 @@ export default function (in: Input): Output {
             expression: {
                 source: {
                     ...emptyExpressions({}),
-                    ...nodes.pick([
-                        "tags",
-                        "offsets"
-                    ])
+                    ...nodes.pick("tags", "offsets")
                 },
                 forms: {
                     ...emptyForms({}),
-                    ...nodes.omit([
+                    ...nodes.omit(
                         "tags",
                         "offsets",
                         "selection_subject",
                         "selection_arms_start",
                         "selection_arms_len"
-                    ])
+                    )
                 },
                 ownership: AstPayloadOwnership.Borrowed,
                 details: {
                     selection: {
-                        columns: nodes.pick([
+                        columns: nodes.pick(
                             "selection_subject",
                             "selection_arms_start",
                             "selection_arms_len"
-                        ]),
+                        ),
                         arms: emission.arms
                     }
                 }

@@ -18,10 +18,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const spec = parse(in.pick([
-        "name",
-        "requirement"
-    ]))
+    const spec = parse(in.pick("name", "requirement"))
 
     if (spec.kind == Kind.Invalid) {
         return {
@@ -32,19 +29,12 @@ export default function (in: Input): Output {
 
     const selected = select({
         ...query({
-            ...in.pick([
-                "owner",
-                "root"
-            ]),
+            ...in.pick("owner", "root"),
             spec
         }),
         names: in.manifests.names,
         versions: in.manifests.versions,
-        ...in.pick([
-            "paths",
-            "count",
-            "limit"
-        ]),
+        ...in.pick("paths", "count", "limit"),
         local: []
     })
 

@@ -5,23 +5,20 @@
 
     <Call
         fn="sequence_source"
-        in={$in.omit([
-            "conversion",
-            "element_storage"
-        ])}
+        in={$in.omit("conversion", "element_storage")}
     />
 
     <If on={$in.kind == Sequence.ExpressionKind.List}>
         <Call
             fn="sequence_run_model.staticCandidate"
             in={{
-                ...$ctx.sequence_source.pick([
+                ...$ctx.sequence_source.pick(
                     "type_id",
                     "types",
                     "items",
                     "first_item",
                     "item_count"
-                ]),
+                ),
                 kinds: $ctx.sequence_source.expression_kinds
             }}
         />

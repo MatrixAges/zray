@@ -502,8 +502,6 @@ test "E3: pick/omit supports both variadic string literals and legacy arrays" {
         \\export type Output = {
         \\    picked: { a: u64, b: u64 },
         \\    omitted: { a: u64, b: u64 },
-        \\    legacy_pick: { a: u64, b: u64 },
-        \\    legacy_omit: { a: u64, b: u64 },
         \\    all_kept: { a: u64, b: u64, c: u64 },
         \\    zero_picked: u64
         \\}
@@ -514,8 +512,6 @@ test "E3: pick/omit supports both variadic string literals and legacy arrays" {
         \\    return {
         \\        picked: in.pick("a", "b"),
         \\        omitted: in.omit("c"),
-        \\        legacy_pick: in.pick(["a", "b"]),
-        \\        legacy_omit: in.omit(["c"]),
         \\        all_kept: in.omit(),
         \\        zero_picked: empty_obj.a == empty_obj.a ? 0 : 1
         \\    }
@@ -529,8 +525,6 @@ test "E3: pick/omit supports both variadic string literals and legacy arrays" {
         \\export type Output = {
         \\    picked: { a: u64, b: u64 },
         \\    omitted: { a: u64, b: u64 },
-        \\    legacy_pick: { a: u64, b: u64 },
-        \\    legacy_omit: { a: u64, b: u64 },
         \\    all_kept: { a: u64, b: u64, c: u64 }
         \\}
         \\
@@ -541,8 +535,6 @@ test "E3: pick/omit supports both variadic string literals and legacy arrays" {
         \\    return {
         \\        picked: in.pick("a", "b"),
         \\        omitted: in.omit("c"),
-        \\        legacy_pick: in.pick(["a", "b"]),
-        \\        legacy_omit: in.omit(["c"]),
         \\        all_kept: kept
         \\    }
         \\}
@@ -563,8 +555,6 @@ test "E3: pick/omit supports both variadic string literals and legacy arrays" {
         \\    try std.testing.expectEqual(@as(u64, 2), out.picked.b);
         \\    try std.testing.expectEqual(@as(u64, 1), out.omitted.a);
         \\    try std.testing.expectEqual(@as(u64, 2), out.omitted.b);
-        \\    try std.testing.expectEqual(@as(u64, 1), out.legacy_pick.a);
-        \\    try std.testing.expectEqual(@as(u64, 2), out.legacy_omit.b);
         \\    try std.testing.expectEqual(@as(u64, 3), out.all_kept.c);
         \\}
     ;
@@ -598,10 +588,30 @@ test "E3: pick/omit supports both variadic string literals and legacy arrays" {
         \\    return in.pick(1)
         \\}
     ;
+    const neg_legacy_pick =
+        \\export type Input = { a: u64, b: u64 }
+        \\
+        \\export type Output = { a: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.pick(["a"])
+        \\}
+    ;
+    const neg_legacy_omit =
+        \\export type Input = { a: u64, b: u64 }
+        \\
+        \\export type Output = { a: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.omit(["b"])
+        \\}
+    ;
 
     try expectCompileError(allocator, neg_dup, "duplicate");
     try expectCompileError(allocator, neg_unknown, "unknown");
     try expectCompileError(allocator, neg_non_lit, "string literal");
+    try expectCompileError(allocator, neg_legacy_pick, "string literal");
+    try expectCompileError(allocator, neg_legacy_omit, "string literal");
 }
 
 test "E4: optional narrowing, defaults, user field shadowing, numeric, bytes, sequences, and type constants" {
@@ -1113,8 +1123,17 @@ test "RX: <If> .isNull/.isNotNull narrowing, variadic pick/omit, builtin propert
         \\</Module>
     ;
 
+    const rx_neg_legacy_pick =
+        \\<Module>
+        \\    <Args in={{ a: u64, b: u64 }} out={{ a: u64 }} />
+        \\
+        \\    <Return value={$in.pick(["a"])} />
+        \\</Module>
+    ;
+
     try expectRxError(allocator, rx_neg_non_opt, &.{.{ .path = "types.zx", .source = types_src }}, "optional type");
     try expectRxError(allocator, rx_neg_tup_oob, &.{.{ .path = "types.zx", .source = types_src }}, "out of bounds");
+    try expectRxError(allocator, rx_neg_legacy_pick, &.{}, "string literal");
 }
 
 test "Wave B: integer, bool, and float builtin unary properties, boundaries, and single-eval" {

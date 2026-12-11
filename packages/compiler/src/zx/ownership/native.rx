@@ -15,11 +15,7 @@
     <Call
         module="check"
         in={{
-            ...$in.omit([
-                "base",
-                "prefix",
-                "suffix"
-            ]),
+            ...$in.omit("base", "prefix", "suffix"),
             types: {
                 base: $in.base,
                 delta: {
@@ -45,12 +41,12 @@
             value={{
                 ownership: $ctx.check.ownership,
                 stores_owned: $ctx.check.stores_owned,
-                diagnostic: $ctx.check.pick([
+                diagnostic: $ctx.check.pick(
                     "code",
                     "message",
                     "start",
                     "end"
-                ])
+                )
             }}
         />
     </If>

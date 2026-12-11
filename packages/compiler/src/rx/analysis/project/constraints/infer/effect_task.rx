@@ -54,11 +54,7 @@
                     <Return
                         value={{
                             collect: {
-                                ...$in.collect.omit([
-                                    "state",
-                                    "spans",
-                                    "reject"
-                                ]),
+                                ...$in.collect.omit("state", "spans", "reject"),
                                 state: $ctx.resolve_graph_reject.state,
                                 spans: $ctx.resolve_graph_reject.spans,
                                 reject: $ctx.resolve_graph_reject.reject
@@ -72,10 +68,7 @@
                     module="effect_task_unify"
                     in={{
                         collect: {
-                            ...$in.collect.omit([
-                                "state",
-                                "spans"
-                            ]),
+                            ...$in.collect.omit("state", "spans"),
                             state: $ctx.resolve_graph_reject.state,
                             spans: $ctx.resolve_graph_reject.spans
                         },
@@ -182,10 +175,7 @@
                 <Return
                     value={{
                         collect: {
-                            ...$in.collect.omit([
-                                "ports",
-                                "reject"
-                            ]),
+                            ...$in.collect.omit("ports", "reject"),
                             ports: $ctx.record_task_offset,
                             reject: $ctx.validate_name.reject
                         },
@@ -226,9 +216,7 @@
                             reject: $in.collect.reject
                         },
                         flow: {
-                            ...$ctx.apply_task_output.omit([
-                                "parallels"
-                            ]),
+                            ...$ctx.apply_task_output.omit("parallels"),
                             parallels: $ctx.push_parallel
                         }
                     }}
@@ -278,21 +266,19 @@
             <Return
                 value={{
                     collect: {
-                        ...$in.collect.omit([
+                        ...$in.collect.omit(
                             "state",
                             "spans",
                             "ports",
                             "reject"
-                        ]),
+                        ),
                         state: $ctx.resolve_reject.state,
                         spans: $ctx.resolve_reject.spans,
                         ports: $ctx.append_port,
                         reject: $ctx.resolve_reject.reject
                     },
                     flow: {
-                        ...$ctx.apply_task_output.omit([
-                            "bindings"
-                        ]),
+                        ...$ctx.apply_task_output.omit("bindings"),
                         bindings: $ctx.push_seq
                     }
                 }}

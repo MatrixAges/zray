@@ -11,15 +11,7 @@ export default function (in: Input): Output {
     return {
         source: request.plan.source,
         ...prepared,
-        ...request.pick([
-            "layouts",
-            "value",
-            "declaration_base"
-        ]),
-        ...origin.pick([
-            "expression_base",
-            "statement_base",
-            "serial"
-        ])
+        ...request.pick("layouts", "value", "declaration_base"),
+        ...origin.pick("expression_base", "statement_base", "serial")
     }
 }

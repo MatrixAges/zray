@@ -19,17 +19,11 @@ export default function (in: Input): Output {
             expression: {
                 source: {
                     ...emptyExpressions({}),
-                    ...rows.literal.pick([
-                        "tags",
-                        "offsets"
-                    ])
+                    ...rows.literal.pick("tags", "offsets")
                 },
                 forms: {
                     ...emptyForms({}),
-                    ...rows.literal.omit([
-                        "tags",
-                        "offsets"
-                    ])
+                    ...rows.literal.omit("tags", "offsets")
                 },
                 ownership: AstPayloadOwnership.BorrowingText
             }

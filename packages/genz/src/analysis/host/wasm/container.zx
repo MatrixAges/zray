@@ -15,16 +15,13 @@ export default function (in: Input): Output {
 
     const node = construct({
         table: {
-            ...context.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
-            ...in.state.expressions.pick([
+            ...context.expressions.pick("tags", "offsets"),
+            ...in.state.expressions.pick(
                 "container_type_fields_start",
                 "container_type_fields_len",
                 "container_type_declarations_start",
                 "container_type_declarations_len"
-            ])
+            )
         },
         base: context.source.expression_base,
         fields_first: in.fields_first,
@@ -39,10 +36,7 @@ export default function (in: Input): Output {
             ...in.state,
             expressions: {
                 ...in.state.expressions,
-                ...node.table.omit([
-                    "tags",
-                    "offsets"
-                ])
+                ...node.table.omit("tags", "offsets")
             },
             tree: {
                 ...in.state.tree,
@@ -52,10 +46,7 @@ export default function (in: Input): Output {
                         ...context,
                         expressions: {
                             ...context.expressions,
-                            ...node.table.pick([
-                                "tags",
-                                "offsets"
-                            ])
+                            ...node.table.pick("tags", "offsets")
                         },
                         valid: context.valid && node.valid
                     }

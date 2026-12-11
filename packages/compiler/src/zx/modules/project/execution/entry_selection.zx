@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     const { file, row, functions } = in
 
     const body = read({
-        functions: functions.omit(["externals"]),
+        functions: functions.omit("externals"),
         id: row
     })
 
@@ -31,11 +31,7 @@ export default function (in: Input): Output {
     const forward: u32? = match {
         native => row,
         _ => recursive({
-            expressions: body.expressions.pick([
-                "kinds",
-                "lhs",
-                "extra"
-            ]),
+            expressions: body.expressions.pick("kinds", "lhs", "extra"),
             candidate: row
         })
     }

@@ -97,7 +97,7 @@ export default function (in: Input): Output {
 
             current.index += 1
         },
-        return: current => current.omit(["index"])
+        return: current => current.omit("index")
     })
 
     const body = close(synced.statements)
@@ -123,15 +123,12 @@ export default function (in: Input): Output {
 
     const fallible = construct({
         table: {
-            ...pending_type.state.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
-            ...in.extra.pick([
+            ...pending_type.state.expressions.pick("tags", "offsets"),
+            ...in.extra.pick(
                 "error_union_payload",
                 "error_union_errors",
                 "error_union_inferred"
-            ])
+            )
         },
         base: in.source.bases.expression_base,
         payload: in.symbols.unit,
@@ -152,10 +149,7 @@ export default function (in: Input): Output {
             },
             extra: {
                 ...in.extra,
-                ...fallible.table.omit([
-                    "tags",
-                    "offsets"
-                ])
+                ...fallible.table.omit("tags", "offsets")
             },
             fields,
             statements: body.state

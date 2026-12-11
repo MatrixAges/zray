@@ -47,11 +47,7 @@ export default function (in: Input): Output {
     return {
         reads: match {
             in.context.body.record => in.reads.push({
-                ...in.pick([
-                    "table",
-                    "function_index",
-                    "slot"
-                ]),
+                ...in.pick("table", "function_index", "slot"),
                 value
             })[0],
             _ => in.reads

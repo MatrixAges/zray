@@ -2104,7 +2104,7 @@ test "last-use omit projection detaches non-omitted fields without weaken" {
         \\export default function (in: Input): Output {
         \\  const [next, _] = in.drop.push(30)
         \\  return {
-        \\    ...in.omit(["drop"]),
+        \\    ...in.omit("drop"),
         \\    drop: next
         \\  }
         \\}

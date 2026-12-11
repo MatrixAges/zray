@@ -5,11 +5,7 @@
 
     <Call
         module="../../resources/prepare/input"
-        in={$in.pick([
-            "frame",
-            "source",
-            "active_iteration"
-        ])}
+        in={$in.pick("frame", "source", "active_iteration")}
     />
 
     <If on={$ctx.input != null}>
@@ -29,10 +25,7 @@
         <Call
             fn="publish_ast"
             in={{
-                ...$in.pick([
-                    "frame",
-                    "writer"
-                ]),
+                ...$in.pick("frame", "writer"),
                 output: $ctx.emit
             }}
         />

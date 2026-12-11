@@ -22,12 +22,22 @@ export type Source =
         "detached"
     ) & Pop.Pick("element_type", "length")
 
-export type Input = [Source, u32, Element?, Bases]
+export type Input = [
+    Source,
+    u32,
+    Element?,
+    Bases
+]
 
 export type Output = Pop
 
 export default function (in: Input): Output {
-    const [source, layout, element, bases] = in
+    const [
+        source,
+        layout,
+        element,
+        bases
+    ] = in
 
     const result_type = integers.widen(source.result_type)
     const arity = source.ast.elements.types.second[result_type]
@@ -37,13 +47,12 @@ export default function (in: Input): Output {
         result_type < elements.length && elements[result_type]
 
     return {
-        ...source.pick([
+        ...source.pick(
             "items",
             "value",
             "element_type",
             "length"
-
-        ]),
+        ),
         dynamic: source.represented,
         detached: source.detached,
         origin: source.result_selected && !pruned,

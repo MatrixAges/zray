@@ -9,11 +9,7 @@ export default function (in: Input): Output {
     const id = source.fields[in.cursor.index]
 
     return {
-        ...source.pick([
-            "writer",
-            "queries",
-            "state_active"
-        ]),
+        ...source.pick("writer", "queries", "state_active"),
         value: in.value,
         type_id: source.expression_types[integers.widen(id)]
     }

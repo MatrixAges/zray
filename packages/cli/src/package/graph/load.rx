@@ -5,24 +5,20 @@
 
     <Call
         fn="external_dependency"
-        in={$in.pick([
-            "declarations",
-            "member_paths",
-            "member_count"
-        ])}
+        in={$in.pick("declarations", "member_paths", "member_count")}
     />
 
     <If on={$ctx.external_dependency != null}>
         <Call
             module="installed/read"
-            in={$in.pick([
+            in={$in.pick(
                 "registration",
                 "member_paths",
                 "member_count",
                 "declarations",
                 "root",
                 "limit"
-            ])}
+            )}
         />
 
         <If on={$ctx.read.status == Project.Status.PackagesNotInstalled}>
@@ -49,13 +45,13 @@
         <Else>
             <Call
                 module="workspace/read"
-                in={$in.pick([
+                in={$in.pick(
                     "declarations",
                     "member_paths",
                     "member_count",
                     "root",
                     "limit"
-                ])}
+                )}
             />
 
             <Return

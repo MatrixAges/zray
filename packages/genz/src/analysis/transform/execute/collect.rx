@@ -8,23 +8,19 @@
     <Call
         module="context"
         in={{
-            ...$in.pick([
+            ...$in.pick(
                 "ast",
                 "context_used",
                 "context_name",
                 "context_type"
-            ]),
+            ),
             value: $in.context_value
         }}
     />
 
     <Call
         fn="prepare_collection"
-        in={$in.pick([
-            "ast",
-            "kind",
-            "result_type"
-        ])}
+        in={$in.pick("ast", "kind", "result_type")}
     />
 
     <Call fn="index.readAstOrigin" in={$in.ast.writer} />

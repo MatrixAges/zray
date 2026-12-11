@@ -20,11 +20,11 @@ export default function (in: Input): Output {
         module: {
             expressions: {
                 ...expressions(in.tree.ast.context),
-                ...in.tree.extra.omit([
+                ...in.tree.extra.omit(
                     "defer_expression",
                     "defer_scope_start",
                     "defer_scope_len"
-                ]),
+                ),
                 optional_type: in.tree.ast.optional_type,
                 many_pointer: in.many_pointer
             },
@@ -34,11 +34,11 @@ export default function (in: Input): Output {
                 ...body.variables,
                 ...in.loops,
                 ...in.scopes,
-                ...in.tree.extra.pick([
+                ...in.tree.extra.pick(
                     "defer_expression",
                     "defer_scope_start",
                     "defer_scope_len"
-                ])
+                )
             },
             fields: in.tree.ast.fields,
             declarations: {

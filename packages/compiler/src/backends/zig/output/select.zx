@@ -53,11 +53,7 @@ export default function (in: Input): Output {
                     }
 
                     const previous = get({
-                        index: current.pick([
-                            "keys",
-                            "values",
-                            "buckets"
-                        ]),
+                        index: current.pick("keys", "values", "buckets"),
                         key: path
                     })
                     const different = match {
@@ -75,9 +71,6 @@ export default function (in: Input): Output {
 
             current.position += 1
         },
-        return: current => current.pick([
-            "changed",
-            "aligned"
-        ])
+        return: current => current.pick("changed", "aligned")
     })
 }

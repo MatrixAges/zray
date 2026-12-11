@@ -10,7 +10,12 @@ export type Expressions = AllExpressions.Pick(
     "lhs"
 )
 
-export type Input = Regular.Pick("frame", "writer", "id", "kind") & {
+export type Input = Regular.Pick(
+    "frame",
+    "writer",
+    "id",
+    "kind"
+) & {
     expressions: Expressions
 }
 
@@ -44,10 +49,7 @@ export default function (in: Input): Output {
     const child = expressions.lhs[row]
 
     return {
-        ...in.pick([
-            "frame",
-            "writer"
-        ]),
+        ...in.pick("frame", "writer"),
         child,
         cancel: cancelling,
         inline_task: expressions.kinds[integers.widen(child)] == ExpressionKind.Task

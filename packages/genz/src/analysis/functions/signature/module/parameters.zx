@@ -61,15 +61,15 @@ export default function (in: Input): Output {
     })
 
     return {
-        ...in.omit([
+        ...in.omit(
             "field_base",
             "regular",
             "value",
             "thread"
-        ]),
+        ),
         regular: match {
             regular != null => {
-                ...regular.omit(["columns"]),
+                ...regular.omit("columns"),
                 parameters_start: integers.narrow(in.field_base),
                 parameters_count: integers.narrow(regular_count)
             },
@@ -77,7 +77,7 @@ export default function (in: Input): Output {
         },
         value: match {
             value != null => {
-                ...value.omit(["columns"]),
+                ...value.omit("columns"),
                 parameters_start: integers.narrow(value_start),
                 parameters_count: integers.narrow(value_count)
             },
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
         },
         thread: match {
             thread != null => {
-                ...thread.omit(["columns"]),
+                ...thread.omit("columns"),
                 parameters_start: integers.narrow(thread_start),
                 parameters_count: integers.narrow(thread_count)
             },

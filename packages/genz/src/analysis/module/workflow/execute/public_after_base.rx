@@ -15,11 +15,7 @@
             module="../../../entry/public/arena/execute"
             in={{
                 writer: $in.source.writer,
-                inner: $in.body.pick([
-                    "name",
-                    "parameters",
-                    "return_type"
-                ])
+                inner: $in.body.pick("name", "parameters", "return_type")
             }}
         />
 
@@ -42,11 +38,7 @@
             fn="public_policy"
             in={{
                 ...$in.source.facts,
-                ...$in.source.pick([
-                    "kinds",
-                    "input_type",
-                    "output_type"
-                ])
+                ...$in.source.pick("kinds", "input_type", "output_type")
             }}
         />
 
@@ -56,10 +48,7 @@
                 in={{
                     aliases: $in.aliases,
                     source: {
-                        ...$in.source.omit([
-                            "facts",
-                            "kinds"
-                        ]),
+                        ...$in.source.omit("facts", "kinds"),
                         route: $ctx.public_policy
                     }
                 }}

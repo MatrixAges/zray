@@ -2,21 +2,24 @@ import type { AstOrigin } from "ast_rows"
 import type { Bindings, Input as Output } from "../../iteration/scope/model"
 import type { Input as Scope } from "./model"
 
-export type Input = [Scope, Bindings, AstOrigin, u32]
+export type Input = [
+    Scope,
+    Bindings,
+    AstOrigin,
+    u32
+]
 
 export default function (in: Input): Output {
-    const [scope, bindings, origin, result] = in
+    const [
+        scope,
+        bindings,
+        origin,
+        result
+    ] = in
 
     return {
-        ...scope.pick([
-            "writer",
-            "frame"
-        ]),
-        ...origin.pick([
-            "expression_base",
-            "statement_base",
-            "serial"
-        ]),
+        ...scope.pick("writer", "frame"),
+        ...origin.pick("expression_base", "statement_base", "serial"),
         bindings,
         result
     }

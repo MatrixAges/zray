@@ -64,11 +64,7 @@ export default function (in: Input): Output {
             selection_arms_start: [in.arm_base],
             selection_arms_len: [integers.narrow(in.count)]
         },
-        arms: arms.pick([
-            "value",
-            "capture",
-            "result"
-        ]),
+        arms: arms.pick("value", "capture", "result"),
         root: in.base + 1,
         valid: integers.widen(in.base) + 1 < integers.widen(max_u32)
     }

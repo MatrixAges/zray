@@ -46,12 +46,12 @@
     <If on={$ctx.expect.reject != null}>
         <Return
             value={{
-                ...$in.loop.omit([
+                ...$in.loop.omit(
                     "state",
                     "spans",
                     "running",
                     "reject"
-                ]),
+                ),
                 state: $ctx.expect.state,
                 spans: $ctx.sync_spans,
                 running: false,
@@ -80,10 +80,7 @@
         fn="stack/finish_direct"
         in={[
             {
-                ...$in.loop.omit([
-                    "state",
-                    "spans"
-                ]),
+                ...$in.loop.omit("state", "spans"),
                 state: $ctx.expect.state,
                 spans: $ctx.sync_spans
             },

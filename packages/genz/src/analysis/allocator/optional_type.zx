@@ -26,10 +26,7 @@ export default function (in: Input): Output {
 
     const type_node = optional({
         table: {
-            ...allocator.state.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
+            ...allocator.state.expressions.pick("tags", "offsets"),
             optional_type: in.types
         },
         base: in.state.source.expression_base,
@@ -41,10 +38,7 @@ export default function (in: Input): Output {
             ...allocator.state,
             expressions: {
                 ...allocator.state.expressions,
-                ...type_node.table.pick([
-                    "tags",
-                    "offsets"
-                ])
+                ...type_node.table.pick("tags", "offsets")
             },
             valid: allocator.state.valid && type_node.valid
         },

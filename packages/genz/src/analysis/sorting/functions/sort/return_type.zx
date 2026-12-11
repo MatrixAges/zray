@@ -13,10 +13,7 @@ export type Output = {
 
 export default function (in: Input): Output {
     const slice = header({
-        ...in.context.expressions.pick([
-            "tags",
-            "offsets"
-        ]),
+        ...in.context.expressions.pick("tags", "offsets"),
         base: in.source.bases.expression_base,
         kind: ExpressionsKind.MutableSlice,
         offset: in.extra.mutable_slice.length
@@ -26,11 +23,11 @@ export default function (in: Input): Output {
         table: {
             tags: slice.tags,
             offsets: slice.offsets,
-            ...in.extra.pick([
+            ...in.extra.pick(
                 "error_union_payload",
                 "error_union_errors",
                 "error_union_inferred"
-            ])
+            )
         },
         base: in.source.bases.expression_base,
         payload: slice.id,
@@ -46,20 +43,14 @@ export default function (in: Input): Output {
                 ...in.context,
                 expressions: {
                     ...in.context.expressions,
-                    ...returns.table.pick([
-                        "tags",
-                        "offsets"
-                    ])
+                    ...returns.table.pick("tags", "offsets")
                 },
                 valid: in.context.valid && slice.valid && returns.valid
             },
             extra: {
                 ...in.extra,
                 mutable_slice: in.extra.mutable_slice.push(in.source.child)[0],
-                ...returns.table.omit([
-                    "tags",
-                    "offsets"
-                ])
+                ...returns.table.omit("tags", "offsets")
             }
         }
     }

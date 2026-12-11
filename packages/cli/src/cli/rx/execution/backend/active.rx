@@ -6,10 +6,7 @@
 
     <Call
         module="cache"
-        in={$in.pick([
-            "configured_global",
-            "toolchain_root"
-        ])}
+        in={$in.pick("configured_global", "toolchain_root")}
     />
 
     <Call
@@ -108,7 +105,7 @@
         <Call
             module="observed"
             in={{
-                ...$in.omit(["workspace"]),
+                ...$in.omit("workspace"),
                 workspace: null,
                 registration: $in.registration,
                 environment: $ctx.environment,
@@ -124,7 +121,7 @@
         <Call
             module="staged"
             in={{
-                ...$in.omit(["workspace"]),
+                ...$in.omit("workspace"),
                 workspace: null,
                 files: $in.files,
                 environment: $ctx.environment,

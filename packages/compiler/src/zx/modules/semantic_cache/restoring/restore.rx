@@ -9,11 +9,7 @@
     <Call
         fn="planning"
         in={{
-            ...$in.pick([
-                "cached",
-                "destination",
-                "target"
-            ]),
+            ...$in.pick("cached", "destination", "target"),
             body: $in.publication.body,
             empty: $ctx.empty
         }}
@@ -57,12 +53,12 @@
             <Call
                 module="../../../ir/canonical/validation/function_columns"
                 in={{
-                    ...$in.publication.body.pick([
+                    ...$in.publication.body.pick(
                         "stores",
                         "symbols",
                         "expressions",
                         "contracts"
-                    ]),
+                    ),
                     max_offset: $in.target.max_offset
                 }}
             />

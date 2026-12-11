@@ -88,7 +88,7 @@ export default function (in: Input): Output {
 
     return {
         policy: {
-            ...in.omit([
+            ...in.omit(
                 "signatures",
                 "queries",
                 "ownership",
@@ -100,14 +100,10 @@ export default function (in: Input): Output {
                 "borrowed_types",
                 "caller_borrow_input",
                 "caller_borrowed_symbols"
-            ]),
+            ),
             function: index,
             cache: {
-                ...in.cache.pick([
-                    "count",
-                    "current_gen",
-                    "gens"
-                ]),
+                ...in.cache.pick("count", "current_gen", "gens"),
                 key: in.operand
             },
             input,

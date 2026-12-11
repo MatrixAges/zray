@@ -33,7 +33,7 @@ export default function (in: Input, {
         }
 
         return {
-            ...scan.omit(["pending"]),
+            ...scan.omit("pending"),
             status
         }
     }
@@ -46,7 +46,7 @@ export default function (in: Input, {
     if (in.need_restart) {
         if (tracks.restarts >= in.maximum_restarts) {
             return {
-                ...scan.omit(["pending"]),
+                ...scan.omit("pending"),
                 status: Status.PackageVersionNotFound
             }
         }
@@ -88,7 +88,7 @@ export default function (in: Input, {
         }
 
         return {
-            ...scan.omit(["pending"]),
+            ...scan.omit("pending"),
             restart: true
         }
     }
@@ -105,7 +105,7 @@ export default function (in: Input, {
     }
 
     return {
-        ...scan.omit(["pending"]),
+        ...scan.omit("pending"),
         release: unified
     }
 }

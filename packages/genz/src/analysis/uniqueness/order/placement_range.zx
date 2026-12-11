@@ -7,11 +7,7 @@ export type Input = Request
 
 export default function (in: Input): Output {
     return {
-        ...in.pick([
-            "expressions",
-            "symbols",
-            "control"
-        ]),
+        ...in.pick("expressions", "symbols", "control"),
         first: integers.narrow(in.first),
         count: integers.narrow(in.count)
     }

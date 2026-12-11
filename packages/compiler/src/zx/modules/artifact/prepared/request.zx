@@ -46,14 +46,14 @@ export default function (in: Input): Output {
         }
 
         return {
-            ...preparation.omit([
+            ...preparation.omit(
                 "source",
                 "start",
                 "end",
                 "origin_index"
-            ]),
+            ),
             body,
-            origins: isolated.origins.omit(["names"]),
+            origins: isolated.origins.omit("names"),
             origin_names: isolated.origins.names,
             constants: null,
             source: {
@@ -74,15 +74,9 @@ export default function (in: Input): Output {
                     constant_import_type_ids: isolated.constant_import_types,
                     type_imports: imported.exports,
                     type_import_type_ids: isolated.type_import_types,
-                    function_imports: function_imports.omit([
-                        "name",
-                        "namespace"
-                    ]),
+                    function_imports: function_imports.omit("name", "namespace"),
                     function_import_ports: isolated.function_imports,
-                    function_exports: members.omit([
-                        "name",
-                        "namespace"
-                    ]),
+                    function_exports: members.omit("name", "namespace"),
                     function_export_ports: isolated.reexport_functions,
                     dependencies: materialization.dependencies.header,
                     allow_compiled: materialization.allow_compiled,
@@ -95,12 +89,12 @@ export default function (in: Input): Output {
     }
 
     return {
-        ...preparation.omit([
+        ...preparation.omit(
             "source",
             "start",
             "end",
             "origin_index"
-        ]),
+        ),
         constants: null,
         source: {
             ...preparation.source,
@@ -112,14 +106,8 @@ export default function (in: Input): Output {
                 constant_exports: exported.constants.types,
                 constant_imports: imported.constants.types,
                 type_imports: imported.exports,
-                function_imports: function_imports.omit([
-                    "name",
-                    "namespace"
-                ]),
-                function_exports: members.omit([
-                    "name",
-                    "namespace"
-                ]),
+                function_imports: function_imports.omit("name", "namespace"),
+                function_exports: members.omit("name", "namespace"),
                 dependencies: materialization.dependencies.header,
                 allow_compiled: materialization.allow_compiled,
                 has_body: preparation.body.kind != BodyKind.Types,

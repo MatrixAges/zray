@@ -5,10 +5,7 @@
 
     <Call
         fn="location"
-        in={$in.pick([
-            "cache",
-            "expected"
-        ])}
+        in={$in.pick("cache", "expected")}
     />
 
     <If on={$ctx.location.status != Cache.Status.Ready}>
@@ -23,12 +20,12 @@
         module="ensure"
         in={{
             ...$ctx.location.paths,
-            ...$in.pick([
+            ...$in.pick(
                 "offline",
                 "source",
                 "base",
                 "nonce"
-            ])
+            )
         }}
     />
 

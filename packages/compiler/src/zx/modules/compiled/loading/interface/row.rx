@@ -7,10 +7,7 @@
     <Call
         module="type_rows"
         in={{
-            ...$in.pick([
-                "row",
-                "mapping"
-            ]),
+            ...$in.pick("row", "mapping"),
             names: $in.exports.type_names,
             ids: $in.exports.type_ids
         }}
@@ -19,11 +16,7 @@
     <Call
         module="member_rows"
         in={{
-            ...$in.pick([
-                "row",
-                "mapping",
-                "first"
-            ]),
+            ...$in.pick("row", "mapping", "first"),
             source: $in.exports.members
         }}
     />
@@ -31,22 +24,19 @@
     <Call
         module="constant_rows"
         in={{
-            ...$in.pick([
-                "row",
-                "mapping"
-            ]),
+            ...$in.pick("row", "mapping"),
             source: $in.exports.constants
         }}
     />
 
     <Call
         fn="write_header"
-        in={$in.pick([
+        in={$in.pick(
             "exports",
             "first",
             "instance",
             "row"
-        ])}
+        )}
     />
 
     <Return

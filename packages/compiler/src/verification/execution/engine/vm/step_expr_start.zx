@@ -131,11 +131,7 @@ export default function (in: Input): Output {
         const trow = integers.widen(target)
 
         const issue = callDiagnostic({
-            expressions: fns.expressions[trow].pick([
-                "kinds",
-                "lhs",
-                "extra"
-            ]),
+            expressions: fns.expressions[trow].pick("kinds", "lhs", "extra"),
             target,
             stores: fns.stores[trow].paths.length,
             external: fns.externals[trow] != null,

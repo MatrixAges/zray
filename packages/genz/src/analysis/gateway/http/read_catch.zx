@@ -146,16 +146,13 @@ export default function (in: Input): Output {
 
     const caught = construct({
         table: {
-            ...state.context.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
-            ...state.extra.pick([
+            ...state.context.expressions.pick("tags", "offsets"),
+            ...state.extra.pick(
                 "catch_scope_value",
                 "catch_scope_capture",
                 "catch_scope_body_start",
                 "catch_scope_body_len"
-            ])
+            )
         },
         base: state.context.source.expression_base,
         value: in.read,
@@ -180,10 +177,7 @@ export default function (in: Input): Output {
             },
             extra: {
                 ...state.extra,
-                ...caught.table.omit([
-                    "tags",
-                    "offsets"
-                ])
+                ...caught.table.omit("tags", "offsets")
             },
             statements: {
                 ...body.state,

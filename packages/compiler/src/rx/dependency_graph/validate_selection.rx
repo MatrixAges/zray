@@ -15,11 +15,7 @@
 
     <Call
         module="validate"
-        in={$ctx.collect.pick([
-            "offsets",
-            "targets",
-            "issues"
-        ])}
+        in={$ctx.collect.pick("offsets", "targets", "issues")}
     />
 
     <If on={$ctx.validate.message != null}>
@@ -46,10 +42,7 @@
             <Call
                 fn="reachable"
                 in={{
-                    ...$ctx.collect.pick([
-                        "offsets",
-                        "targets"
-                    ]),
+                    ...$ctx.collect.pick("offsets", "targets"),
                     root: $ctx.selection_root,
                     order: $ctx.validate.order,
                     count: $ctx.validate.count

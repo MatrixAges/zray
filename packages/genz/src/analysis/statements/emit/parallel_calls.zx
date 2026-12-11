@@ -43,12 +43,12 @@ export default function (in: Input): Output {
                 state.symbols.push(control.parallel_symbols[state.index])[0]
             state.index += 1
         },
-        return: state => state.omit(["index"])
+        return: state => state.omit("index")
     })
 
     return {
         ...calls,
-        ...in.context.pick([
+        ...in.context.pick(
             "frame",
             "writer",
             "function_inputs",
@@ -59,6 +59,6 @@ export default function (in: Input): Output {
             "references",
             "used",
             "names"
-        ])
+        )
     }
 }

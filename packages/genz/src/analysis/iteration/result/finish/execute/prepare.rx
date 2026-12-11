@@ -11,11 +11,7 @@
         <Call
             fn="finish_early"
             in={[
-                $in.source[0].pick([
-                    "frame",
-                    "writer",
-                    "state"
-                ]),
+                $in.source[0].pick("frame", "writer", "state"),
                 $in.source[1].preparation
             ]}
         />
@@ -36,10 +32,7 @@
             <Call
                 fn="prepare_model.publishOperand"
                 in={{
-                    ...$in.source[0].pick([
-                        "frame",
-                        "writer"
-                    ]),
+                    ...$in.source[0].pick("frame", "writer"),
                     value: $in.projection.value
                 }}
             />
@@ -57,10 +50,7 @@
             <Call
                 fn="finish_value"
                 in={[
-                    $in.source[0].pick([
-                        "frame",
-                        "writer"
-                    ]),
+                    $in.source[0].pick("frame", "writer"),
                     $ctx.execute,
                     $ctx.publishOperand.span
                 ]}
@@ -110,10 +100,7 @@
     <Call
         fn="finish_value"
         in={[
-            $in.source[0].pick([
-                "frame",
-                "writer"
-            ]),
+            $in.source[0].pick("frame", "writer"),
             $ctx.execute,
             null
         ]}

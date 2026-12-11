@@ -4,7 +4,7 @@ import type { State as Input, Output } from "./model"
 
 export default function (in: Input): Output {
     return {
-        ...in.pick([
+        ...in.pick(
             "expressions",
             "layouts",
             "fields",
@@ -13,7 +13,7 @@ export default function (in: Input): Output {
             "cache_values",
             "serial",
             "valid"
-        ]),
+        ),
         root: match {
             in.valid => in.values[integers.widen(in.source.plan.root)],
             _ => 0

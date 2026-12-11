@@ -3,21 +3,31 @@ import type { Execute } from "./execute_model"
 import type { Origin, Request } from "./model"
 import type { Output as Preparation } from "./prepare/model"
 
-export type Input = [Execute, Preparation, AstOrigin, Origin?]
+export type Input = [
+    Execute,
+    Preparation,
+    AstOrigin,
+    Origin?
+]
 
 export type Output = Request
 
 export default function (in: Input): Output {
-    const [source, materialized, bases, origin] = in
+    const [
+        source,
+        materialized,
+        bases,
+        origin
+    ] = in
 
     return {
         ...materialized,
-        ...bases.pick([
+        ...bases.pick(
             "capture",
             "expression_base",
             "statement_base",
             "serial"
-        ]),
+        ),
         origin,
         value: source.value,
         target: source.preparation.target

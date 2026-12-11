@@ -9,18 +9,14 @@
         in={{
             ...$in.source,
             function: $in.reference.id,
-            ...$in.pick([
+            ...$in.pick(
                 "operand",
                 "store",
                 "borrowed_types",
                 "caller_borrow_input",
                 "caller_borrowed_symbols"
-            ]),
-            expressions: $in.tuple_expressions.pick([
-                "kinds",
-                "types",
-                "lhs"
-            ])
+            ),
+            expressions: $in.tuple_expressions.pick("kinds", "types", "lhs")
         }}
     />
 
@@ -50,11 +46,7 @@
             <Call
                 fn="store_access"
                 in={{
-                    ...$in.pick([
-                        "frame",
-                        "writer",
-                        "pointer"
-                    ]),
+                    ...$in.pick("frame", "writer", "pointer"),
                     store: $ctx.access_request
                 }}
             />
@@ -71,12 +63,12 @@
             <Call
                 fn="borrow_plan"
                 in={{
-                    ...$ctx.policy.pick([
+                    ...$ctx.policy.pick(
                         "external",
                         "eligible_input",
                         "borrowed_input",
                         "operand_self_input"
-                    ]),
+                    ),
                     legacy: true,
                     adapted: $ctx.select.regular.adapt != null,
                     tuple: $ctx.select.regular.tuple,
@@ -86,10 +78,7 @@
 
             <Return
                 value={{
-                    ...$in.pick([
-                        "frame",
-                        "writer"
-                    ]),
+                    ...$in.pick("frame", "writer"),
                     operand: $in.operand,
                     operand_type: $ctx.policy.operand_type,
                     input_type: $ctx.policy.policy.input,
@@ -119,7 +108,7 @@
     <Call
         module="../../value/call/build"
         in={{
-            ...$ctx.policy.policy.pick([
+            ...$ctx.policy.policy.pick(
                 "types",
                 "cache",
                 "input",
@@ -129,7 +118,7 @@
                 "argument_kind",
                 "active",
                 "allows_allocation"
-            ]),
+            ),
             element_storage: $in.element_storage,
             borrowed: $in.borrowed,
             pointer: $ctx.select.pointer
@@ -141,12 +130,12 @@
     <Call
         fn="borrow_plan"
         in={{
-            ...$ctx.policy.pick([
+            ...$ctx.policy.pick(
                 "external",
                 "eligible_input",
                 "borrowed_input",
                 "operand_self_input"
-            ]),
+            ),
             legacy: $ctx.build.legacy,
             adapted: $ctx.build.adapt != null,
             tuple: false,
@@ -156,10 +145,7 @@
 
     <Return
         value={{
-            ...$in.pick([
-                "frame",
-                "writer"
-            ]),
+            ...$in.pick("frame", "writer"),
             operand: $in.operand,
             operand_type: $ctx.policy.operand_type,
             input_type: $ctx.policy.policy.input,
@@ -172,11 +158,7 @@
                 scratch: $in.scratch,
                 io: false,
                 process: false,
-                value: $ctx.build.pick([
-                    "result",
-                    "legacy",
-                    "legacy_deref"
-                ])
+                value: $ctx.build.pick("result", "legacy", "legacy_deref")
             },
             argument: $ctx.argument_mode,
             inline_object: $ctx.build.inline_object,

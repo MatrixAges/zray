@@ -7,19 +7,15 @@ export default function (in: Input): Output {
     const [request, worker] = in
 
     return {
-        ...request.omit(["task"]),
-        ...worker.pick([
+        ...request.omit("task"),
+        ...worker.pick(
             "worker",
             "process",
             "symbols",
             "names",
             "borrow_input",
             "borrowed_symbols"
-        ]),
-        stack: worker.pick([
-            "count",
-            "keys",
-            "buckets"
-        ])
+        ),
+        stack: worker.pick("count", "keys", "buckets")
     }
 }

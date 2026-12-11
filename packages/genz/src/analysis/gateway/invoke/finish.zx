@@ -49,15 +49,12 @@ export default function (in: Input): Output {
 
     const returned = errorUnion({
         table: {
-            ...in.context.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
-            ...in.extra.pick([
+            ...in.context.expressions.pick("tags", "offsets"),
+            ...in.extra.pick(
                 "error_union_payload",
                 "error_union_errors",
                 "error_union_inferred"
-            ])
+            )
         },
         base: in.source.bases.expression_base,
         payload: in.types.unit,
@@ -105,10 +102,7 @@ export default function (in: Input): Output {
         declarations: declarations.state,
         extra: {
             ...in.extra,
-            ...returned.table.omit([
-                "tags",
-                "offsets"
-            ])
+            ...returned.table.omit("tags", "offsets")
         },
         root,
         valid: in.valid && declaration.valid && declarations.valid

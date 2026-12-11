@@ -44,10 +44,7 @@ export default function (in: Input): Output {
         next: current => {
             const result = method({
                 source: in,
-                ...current.pick([
-                    "fields",
-                    "functions"
-                ]),
+                ...current.pick("fields", "functions"),
                 method: methods[current.index]
             })
 
@@ -56,7 +53,7 @@ export default function (in: Input): Output {
             current.valid = current.valid && result.valid
             current.index += 1
         },
-        return: current => current.omit(["index"])
+        return: current => current.omit("index")
     })
 
     const body = statements(in.statements)

@@ -12,10 +12,7 @@ export default function (in: Input): Output {
     const context = in.state.tree.ast.context
 
     const node = header({
-        ...context.expressions.pick([
-            "tags",
-            "offsets"
-        ]),
+        ...context.expressions.pick("tags", "offsets"),
         base: context.source.expression_base,
         kind: ExpressionsKind.MutableSlice,
         offset: in.state.expressions.mutable_slice.length

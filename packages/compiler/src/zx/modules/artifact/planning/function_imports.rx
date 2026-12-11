@@ -12,10 +12,7 @@
 
     <Call
         fn="functions/validate"
-        in={$in.pick([
-            "signatures",
-            "plan"
-        ])}
+        in={$in.pick("signatures", "plan")}
     />
 
     <Call
@@ -31,10 +28,7 @@
         <Call
             fn="functions/imports"
             in={{
-                ...$in.omit([
-                    "reexports",
-                    "reexport_override"
-                ]),
+                ...$in.omit("reexports", "reexport_override"),
                 plan: $ctx.validate
             }}
         />
@@ -43,10 +37,7 @@
     <Call
         fn="functions/imports"
         in={{
-            ...$in.omit([
-                "reexports",
-                "reexport_override"
-            ]),
+            ...$in.omit("reexports", "reexport_override"),
             imports: $in.reexports,
             override: $in.reexport_override,
             plan: $ctx.task.declared

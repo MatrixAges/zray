@@ -148,10 +148,7 @@ export default function (in: Input): Output {
 
     const optional_u64 = optionalType({
         table: {
-            ...regions_type.state.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
+            ...regions_type.state.expressions.pick("tags", "offsets"),
             ...in.extra
         },
         base: in.source.bases.expression_base,
@@ -162,10 +159,7 @@ export default function (in: Input): Output {
         ...regions_type.state,
         expressions: {
             ...regions_type.state.expressions,
-            ...optional_u64.table.pick([
-                "tags",
-                "offsets"
-            ])
+            ...optional_u64.table.pick("tags", "offsets")
         },
         valid: regions_type.state.valid && optional_u64.valid
     })
@@ -317,10 +311,7 @@ export default function (in: Input): Output {
     return {
         ...in,
         context: reader_slots_type.state,
-        extra: optional_u64.table.omit([
-            "tags",
-            "offsets"
-        ]),
+        extra: optional_u64.table.omit("tags", "offsets"),
         declarations: d12
     }
 }

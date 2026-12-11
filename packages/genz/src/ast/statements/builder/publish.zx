@@ -14,7 +14,7 @@ export default function (in: Input): Output {
     return {
         statements: {
             ...empty({}),
-            ...in.pick([
+            ...in.pick(
                 "tags",
                 "offsets",
                 "assignment_target",
@@ -34,14 +34,14 @@ export default function (in: Input): Output {
                 "expression",
                 "discard",
                 "result"
-            ])
+            )
         },
-        variables: in.pick([
+        variables: in.pick(
             "variable_name",
             "variable_type_expr",
             "variable_value",
             "variable_exported"
-        ]),
+        ),
         valid: in.valid && in.root_tags.length == 0
     }
 }

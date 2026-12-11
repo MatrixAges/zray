@@ -30,14 +30,14 @@ export default function (in: Input): Output {
         table: source.table,
         functions: source.functions,
         natives: source.modules,
-        entry: source.entry.pick([
+        entry: source.entry.pick(
             "input_type",
             "output_type",
             "symbols",
             "expressions",
             "contracts",
             "stores"
-        ]),
+        ),
         origins: {
             ...origins,
             names: origin_names
@@ -60,14 +60,8 @@ export default function (in: Input): Output {
             },
             constant_export_types: exported.constants.types,
             constant_import_types: imported.constants.types,
-            function_imports: function_imports.omit([
-                "name",
-                "namespace"
-            ]),
-            reexport_functions: members.omit([
-                "name",
-                "namespace"
-            ]),
+            function_imports: function_imports.omit("name", "namespace"),
+            reexport_functions: members.omit("name", "namespace"),
             imports: materialization.dependencies.header,
             body_kind,
             body_function: body.function_id,

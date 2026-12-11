@@ -21,16 +21,13 @@ export default function (in: Input): Output {
 
     const res = container({
         table: {
-            ...s.context.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
-            ...s.extra.pick([
+            ...s.context.expressions.pick("tags", "offsets"),
+            ...s.extra.pick(
                 "container_type_fields_start",
                 "container_type_fields_len",
                 "container_type_declarations_start",
                 "container_type_declarations_len"
-            ])
+            )
         },
         base: s.context.source.expression_base,
         fields_first: appended.start,
@@ -45,19 +42,13 @@ export default function (in: Input): Output {
             ...s,
             extra: {
                 ...s.extra,
-                ...res.table.omit([
-                    "tags",
-                    "offsets"
-                ])
+                ...res.table.omit("tags", "offsets")
             },
             context: {
                 ...s.context,
                 expressions: {
                     ...s.context.expressions,
-                    ...res.table.pick([
-                        "tags",
-                        "offsets"
-                    ])
+                    ...res.table.pick("tags", "offsets")
                 },
                 valid: s.context.valid && res.valid
             },

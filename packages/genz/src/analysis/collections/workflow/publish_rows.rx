@@ -5,11 +5,7 @@
 
     <Call
         fn="row_layout"
-        in={$in.pick([
-            "ast",
-            "source_type",
-            "represented"
-        ])}
+        in={$in.pick("ast", "source_type", "represented")}
     />
 
     <Call fn="model.readAstOrigin" in={$in.ast.writer} />
@@ -21,7 +17,7 @@
             writer: $in.ast.writer,
             rows: {
                 ...$in.rows,
-                ...$in.pick([
+                ...$in.pick(
                     "kind",
                     "detached",
                     "in_place",
@@ -34,7 +30,7 @@
                     "scratch",
                     "minimum",
                     "compare"
-                ]),
+                ),
                 selected: $in.represented,
                 layout: $ctx.row_layout,
                 bases: $ctx.readAstOrigin

@@ -26,11 +26,7 @@ export default function (in: Input): Output {
         const columns = layout.tables
 
         const base = tableSize({
-            syntax: syntax.pick([
-                "types",
-                "expressions",
-                "blocks"
-            ]),
+            syntax: syntax.pick("types", "expressions", "blocks"),
             layout: columns
         })
 
@@ -45,11 +41,7 @@ export default function (in: Input): Output {
                 const constant = constants[state.row]
 
                 const bytes = tableSize({
-                    syntax: constant.pick([
-                        "types",
-                        "expressions",
-                        "blocks"
-                    ]),
+                    syntax: constant.pick("types", "expressions", "blocks"),
                     layout: columns
                 })
 
@@ -141,11 +133,7 @@ export default function (in: Input): Output {
     return {
         capacity: 0,
         retained: {
-            ...copyTables(syntax.pick([
-                "types",
-                "expressions",
-                "blocks"
-            ])),
+            ...copyTables(syntax.pick("types", "expressions", "blocks")),
             tokens,
             comments,
             imports: syntax.imports.map(item => ({
@@ -161,11 +149,7 @@ export default function (in: Input): Output {
                 span: copySpan(item.span)
             }))[0],
             constants: syntax.constants.map(item => ({
-                ...copyTables(item.pick([
-                    "types",
-                    "expressions",
-                    "blocks"
-                ])),
+                ...copyTables(item.pick("types", "expressions", "blocks")),
                 name: copySpan(item.name),
                 span: copySpan(item.span),
                 annotation: item.annotation,

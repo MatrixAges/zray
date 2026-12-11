@@ -10,17 +10,14 @@ export default function (in: Input): Output {
     const [cursor, receipt] = in
 
     return {
-        ...cursor.pick([
-            "source",
-            "phase"
-        ]),
+        ...cursor.pick("source", "phase"),
         facts: {
-            cache: receipt.pick([
+            cache: receipt.pick(
                 "count",
                 "current_gen",
                 "gens",
                 "values"
-            ]),
+            ),
             capture: receipt.capture,
             transaction: transaction([
                 receipt.store_mode,

@@ -11,7 +11,7 @@ export default function (in: Input): Output {
     const [source, state] = in
 
     const result = projectionResources({
-        ...source.pick([
+        ...source.pick(
             "frame",
             "writer",
             "conversion",
@@ -19,7 +19,7 @@ export default function (in: Input): Output {
             "ownership_facts",
             "result_queries",
             "result_element_storage"
-        ]),
+        ),
         initial_plan: state.initial_plan,
         state_active: source.state_active || state.initial_plan.state_scope
     })

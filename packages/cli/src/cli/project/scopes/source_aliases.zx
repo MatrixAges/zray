@@ -42,10 +42,7 @@ export default function (in: Input): Output {
                 state.status = Status.Unknown
             } else {
                 const checked = check({
-                    published: state.pick([
-                        "names",
-                        "specifiers"
-                    ]),
+                    published: state.pick("names", "specifiers"),
                     name,
                     specifier: target
                 })
@@ -60,6 +57,6 @@ export default function (in: Input): Output {
 
             state.row += 1
         },
-        return: state => state.omit(["row"])
+        return: state => state.omit("row")
     })
 }

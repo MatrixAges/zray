@@ -36,7 +36,7 @@ export default function (in: Input): Output {
     })
 
     const initial: Operands = {
-        ...in.omit(["edit"]),
+        ...in.omit("edit"),
         context: length.state,
         column: column.id,
         count: length.id
@@ -58,14 +58,8 @@ export default function (in: Input): Output {
                 ...change
             })
 
-            state.work = bound.omit([
-                "position",
-                "replacement"
-            ])
-            state.writes = state.writes.push(bound.pick([
-                "position",
-                "replacement"
-            ]))[0]
+            state.work = bound.omit("position", "replacement")
+            state.writes = state.writes.push(bound.pick("position", "replacement"))[0]
         }
     })
 

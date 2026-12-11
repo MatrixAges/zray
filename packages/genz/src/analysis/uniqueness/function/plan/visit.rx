@@ -5,19 +5,19 @@
 
     <Call
         module="state"
-        in={$in.omit(["time"])}
+        in={$in.omit("time")}
     />
 
     <Call
         module="plan"
         in={{
-            ...$in.pick([
+            ...$in.pick(
                 "types",
                 "time",
                 "operations",
                 "repeated",
                 "results"
-            ]),
+            ),
             ...$ctx.state
         }}
     />
@@ -25,12 +25,12 @@
     <Call
         module="finish"
         in={{
-            ...$ctx.plan.pick([
+            ...$ctx.plan.pick(
                 "flags",
                 "keys",
                 "writable",
                 "needed"
-            ]),
+            ),
             body: $in.context.body,
             type_kinds: $in.types.kinds,
             operations: $in.operations,

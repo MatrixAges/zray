@@ -3,7 +3,7 @@
 
     <Args in={Scope.Input} out={u32} />
 
-    <Call fn="collect" in={$in.pick(["bindings"])} />
+    <Call fn="collect" in={$in.pick("bindings")} />
 
     <If on={$ctx.collect.tags.length == 0}>
         <Return value={$in.result} />
@@ -30,10 +30,7 @@
     <Call
         fn="../../aggregate/binding/publish_request"
         in={[
-            $in.pick([
-                "frame",
-                "writer"
-            ]),
+            $in.pick("frame", "writer"),
             $ctx.plan,
             $ctx.retainText,
             $ctx.collect,

@@ -6,25 +6,14 @@ import type { Output } from "./model"
 
 export default function (in: Input): Output {
     const result = finish({
-        ...in.state.pick([
-            "expressions",
-            "statements",
-            "serial"
-        ]),
-        ...in.state.source.pick([
-            "expression_base",
-            "statement_base"
-        ]),
+        ...in.state.pick("expressions", "statements", "serial"),
+        ...in.state.source.pick("expression_base", "statement_base"),
         prefix: block_prefix,
         value: in.id
     })
 
     return {
-        ...result.pick([
-            "expressions",
-            "statements",
-            "serial"
-        ]),
+        ...result.pick("expressions", "statements", "serial"),
         forms: in.state.forms,
         variables: in.state.variables,
         root: result.id,

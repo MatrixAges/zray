@@ -52,10 +52,7 @@ export default function (in: Input): Output {
 
     const failure_parent_opened = open(in.tree.ast.statements)
 
-    const failure_parent = failure_parent_opened.pick([
-        "parent_tags",
-        "parent_offsets"
-    ])
+    const failure_parent = failure_parent_opened.pick("parent_tags", "parent_offsets")
 
     const invalid = text({
         state: emit.state,
@@ -76,10 +73,10 @@ export default function (in: Input): Output {
         root_offsets: failure_parent.parent_offsets
     })
 
-    const validation_parent = validation_parent_opened.pick([
+    const validation_parent = validation_parent_opened.pick(
         "parent_tags",
         "parent_offsets"
-    ])
+    )
 
     const allocator = path({
         state: invalid.state,

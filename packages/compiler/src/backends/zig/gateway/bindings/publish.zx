@@ -2,20 +2,16 @@ import type { State as Input, Output } from "./model"
 
 export default function (in: Input): Output {
     return {
-        ...in.pick([
-            "status",
-            "modules",
-            "writable"
-        ]),
+        ...in.pick("status", "modules", "writable"),
         bound: {
-            ...in.pick([
+            ...in.pick(
                 "indices",
                 "ends",
                 "input_types",
                 "output_types",
                 "requires_io",
                 "requires_process"
-            ]),
+            ),
             types: in.source.types,
             writable: in.access
         }

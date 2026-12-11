@@ -15,7 +15,7 @@
     <Call
         module="../../sites/build"
         in={{
-            ...$in.pick([
+            ...$in.pick(
                 "symbols",
                 "counts",
                 "layout",
@@ -25,7 +25,7 @@
                 "read",
                 "out_held",
                 "effects"
-            ]),
+            ),
             expressions: $in.source.expressions,
             nodes: $ctx.task.order.nodes,
             regions: $ctx.task.order.graph.regions,
@@ -45,10 +45,7 @@
 
     <Return
         value={{
-            ...$ctx.task.order.graph.omit([
-                "edges",
-                "setters"
-            ]),
+            ...$ctx.task.order.graph.omit("edges", "setters"),
             nodes: $ctx.task.order.nodes,
             usage: $ctx.build,
             operations: $ctx.operations

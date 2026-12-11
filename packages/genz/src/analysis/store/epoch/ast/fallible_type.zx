@@ -15,10 +15,7 @@ export type Output = {
 
 export default function (in: Input): Output {
     const hdr = header({
-        ...in.state.context.expressions.pick([
-            "tags",
-            "offsets"
-        ]),
+        ...in.state.context.expressions.pick("tags", "offsets"),
         base: in.state.source.bases.expression_base,
         kind: ExpressionsKind.ErrorUnion,
         offset: in.state.extra.error_union_payload.length

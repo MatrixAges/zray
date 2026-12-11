@@ -13,21 +13,14 @@ export type Input = Selection & {
 export type Output = Publication
 
 export default function (in: Input): Output {
-    const target = signature(in.pick([
-        "route",
-        "admission",
-        "signatures"
-    ]))
+    const target = signature(in.pick("route", "admission", "signatures"))
 
     return {
         ...target,
         edge: in.edge,
         ports: match {
             in.route == CallRoute.Compiled && in.compiled != null =>
-                in.compiled.pick([
-                    "input_type",
-                    "output_type"
-                ]),
+                in.compiled.pick("input_type", "output_type"),
             _ => null
         },
         route: in.route,

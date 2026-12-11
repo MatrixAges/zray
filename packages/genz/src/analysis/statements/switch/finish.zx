@@ -5,10 +5,7 @@ import { StatementsKind } from "../../../printer/model/statements"
 import type { State as Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    const children = in.branches.pick([
-        "tags",
-        "offsets"
-    ])
+    const children = in.branches.pick("tags", "offsets")
 
     const subject = binding({
         table: {
@@ -36,19 +33,13 @@ export default function (in: Input): Output {
 
     const outer = match {
         discard => header({
-            ...subject.table.pick([
-                "tags",
-                "offsets"
-            ]),
+            ...subject.table.pick("tags", "offsets"),
             base: 0,
             kind: StatementsKind.Discard,
             offset: 0
         }),
         _ => {
-            ...subject.table.pick([
-                "tags",
-                "offsets"
-            ]),
+            ...subject.table.pick("tags", "offsets"),
             valid: true
         }
     }

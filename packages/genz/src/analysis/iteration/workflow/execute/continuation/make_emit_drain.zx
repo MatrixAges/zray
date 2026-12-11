@@ -9,7 +9,7 @@ export type Output = Continuation
 export default function (in: Input): Output {
     return Continuation.Emit(
         EmitContinuation.Emit({
-            source: in.source.pick([
+            source: in.source.pick(
                 "initial_plan",
                 "guard_info",
                 "schedule",
@@ -22,7 +22,7 @@ export default function (in: Input): Output {
                 "state",
                 "initial_value",
                 "update"
-            ]),
+            ),
             growth: in.growth
         })
     )

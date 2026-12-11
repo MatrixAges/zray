@@ -52,10 +52,7 @@
         <Call
             fn="result_publish"
             in={{
-                ...$in.context.pick([
-                    "frame",
-                    "writer"
-                ]),
+                ...$in.context.pick("frame", "writer"),
                 transaction: true,
                 parts: [
                     $in.pending.write.branch,
@@ -91,11 +88,7 @@
             <Call
                 module="sparse_write"
                 in={{
-                    ...$in.pick([
-                        "context",
-                        "edit",
-                        "result"
-                    ]),
+                    ...$in.pick("context", "edit", "result"),
                     values: $ctx.sparse_operand_result.values
                 }}
             />

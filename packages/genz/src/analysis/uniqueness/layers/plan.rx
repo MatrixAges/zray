@@ -5,10 +5,7 @@
 
     <Call
         fn="depths"
-        in={$in.pick([
-            "expressions",
-            "externals"
-        ])}
+        in={$in.pick("expressions", "externals")}
     />
 
     <If on={!$ctx.depths.ordered}>
@@ -18,8 +15,8 @@
     <Call
         fn="counts"
         in={{
-            ...$ctx.depths.omit(["ordered"]),
-            selection: $in.omit(["expressions"])
+            ...$ctx.depths.omit("ordered"),
+            selection: $in.omit("expressions")
         }}
     />
 
@@ -30,7 +27,7 @@
         in={{
             depths: $ctx.depths.values,
             starts: $ctx.offsets,
-            selection: $in.omit(["expressions"])
+            selection: $in.omit("expressions")
         }}
     />
 

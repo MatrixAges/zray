@@ -14,11 +14,7 @@
                     call_id: $in.id,
                     value_call: $in.call_resolved.prepared.iteration.value_call,
                     inline_lists: $in.buffered.inline_lists,
-                    expressions: $in.expressions.pick([
-                        "types",
-                        "lhs",
-                        "extra"
-                    ]),
+                    expressions: $in.expressions.pick("types", "lhs", "extra"),
                     borrow: {
                         types: $in.types,
                         layouts: $in.buffered.layouts
@@ -51,11 +47,7 @@
                     call_id: $in.id,
                     value_call: $in.receipt.work.call,
                     inline_lists: $in.buffered.inline_lists,
-                    expressions: $in.expressions.pick([
-                        "types",
-                        "lhs",
-                        "extra"
-                    ]),
+                    expressions: $in.expressions.pick("types", "lhs", "extra"),
                     borrow: {
                         types: $in.types,
                         layouts: $in.buffered.layouts
@@ -82,13 +74,13 @@
                     frame: $in.frame,
                     writer: $in.writer,
                     types: $in.types,
-                    expressions: $in.expressions.pick([
+                    expressions: $in.expressions.pick(
                         "kinds",
                         "types",
                         "lhs",
                         "rhs",
                         "extra"
-                    ]),
+                    ),
                     id: $in.id
                 },
                 reads: $in.buffered.reads,
@@ -150,11 +142,7 @@
         <Call
             module="unpack_run"
             in={{
-                ...$in.pick([
-                    "frame",
-                    "writer",
-                    "id"
-                ]),
+                ...$in.pick("frame", "writer", "id"),
                 expression_types: $in.expressions.types,
                 source: {
                     types: $in.types,
@@ -179,19 +167,19 @@
     <Call
         module="../../iteration/evaluation/plan"
         in={{
-            ...$in.buffered.pick([
+            ...$in.buffered.pick(
                 "inline_lists",
                 "layouts",
                 "probe",
                 "symbols"
-            ]),
-            expressions: $in.expressions.pick([
+            ),
+            expressions: $in.expressions.pick(
                 "kinds",
                 "types",
                 "lhs",
                 "rhs",
                 "extra"
-            ]),
+            ),
             type_kinds: $in.types.kinds,
             cache: $in.cache,
             regular: $in.splice.regular,
@@ -221,16 +209,8 @@
         <Call
             fn="conditional_operands"
             in={{
-                ...$in.pick([
-                    "frame",
-                    "writer",
-                    "id"
-                ]),
-                expressions: $in.expressions.pick([
-                    "rhs",
-                    "lhs",
-                    "extra"
-                ])
+                ...$in.pick("frame", "writer", "id"),
+                expressions: $in.expressions.pick("rhs", "lhs", "extra")
             }}
         />
 
@@ -263,11 +243,7 @@
                     call_id: $in.id,
                     value_call: $ctx.plan.value_call,
                     inline_lists: $in.buffered.inline_lists,
-                    expressions: $in.expressions.pick([
-                        "types",
-                        "lhs",
-                        "extra"
-                    ]),
+                    expressions: $in.expressions.pick("types", "lhs", "extra"),
                     borrow: {
                         types: $in.types,
                         layouts: $in.buffered.layouts
@@ -298,13 +274,13 @@
                     frame: $in.frame,
                     writer: $in.writer,
                     types: $in.types,
-                    expressions: $in.expressions.pick([
+                    expressions: $in.expressions.pick(
                         "kinds",
                         "types",
                         "lhs",
                         "rhs",
                         "extra"
-                    ]),
+                    ),
                     id: $in.id
                 },
                 reads: $in.buffered.reads
@@ -320,12 +296,12 @@
             in={{
                 id: $in.id,
                 splice: $in.splice,
-                expressions: $in.expressions.pick([
+                expressions: $in.expressions.pick(
                     "kinds",
                     "lhs",
                     "extra",
                     "rhs"
-                ])
+                )
             }}
         />
 
@@ -355,13 +331,13 @@
                         lower: $in.frame,
                         writer: $in.writer,
                         id: $in.id,
-                        expressions: $in.expressions.pick([
+                        expressions: $in.expressions.pick(
                             "kinds",
                             "types",
                             "rhs",
                             "lhs",
                             "extra"
-                        ]),
+                        ),
                         store_backed: $in.buffered.store_backed
                     }
                 }
@@ -375,20 +351,20 @@
         fn="iteration"
         in={{
             ...$ctx.plan,
-            ...$in.pick([
+            ...$in.pick(
                 "frame",
                 "writer",
                 "references",
                 "splice",
                 "id"
-            ]),
-            expressions: $in.expressions.pick([
+            ),
+            expressions: $in.expressions.pick(
                 "kinds",
                 "lhs",
                 "extra",
                 "types",
                 "rhs"
-            ]),
+            ),
             members: {
                 field_names: $in.types.field_names,
                 type_first: $in.types.first,

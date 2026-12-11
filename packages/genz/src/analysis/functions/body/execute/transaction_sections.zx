@@ -12,7 +12,7 @@ export default function (in: Input): Output {
 
     return {
         initialize: {
-            ...transaction.omit(["block"]),
+            ...transaction.omit("block"),
             writer,
             store_count
         },
@@ -21,10 +21,7 @@ export default function (in: Input): Output {
                 transaction.mode,
                 store_count
             ],
-            body: transaction.pick([
-                "control",
-                "block"
-            ]),
+            body: transaction.pick("control", "block"),
             writer
         }
     }

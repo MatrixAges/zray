@@ -7,10 +7,7 @@ import type { Result as Output, State as Input } from "./model"
 
 export default function (in: Input): Output {
     const value = header({
-        ...in.expressions.pick([
-            "tags",
-            "offsets"
-        ]),
+        ...in.expressions.pick("tags", "offsets"),
         base: in.source.expression_base,
         kind: ExpressionsKind.Object,
         offset: in.expressions.object_type_expr.length

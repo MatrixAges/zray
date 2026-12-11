@@ -3,16 +3,12 @@
 
     <Args in={Initializers.Input} out={Initializers.Output} />
 
-    <Call fn="prefix" in={$in.omit(["functions"])} />
+    <Call fn="prefix" in={$in.omit("functions")} />
 
     <Call
         fn="publish"
         in={{
-            ...$in.pick([
-                "source",
-                "functions",
-                "end"
-            ]),
+            ...$in.pick("source", "functions", "end"),
             first: $ctx.prefix
         }}
     />

@@ -49,10 +49,7 @@ export default function (in: Input): Output {
 
     const error_type = errorUnion({
         table: {
-            ...context.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
+            ...context.expressions.pick("tags", "offsets"),
             error_union_payload: [],
             error_union_errors: [],
             error_union_inferred: []
@@ -84,15 +81,9 @@ export default function (in: Input): Output {
     return {
         expressions: {
             ...context.expressions,
-            ...error_type.table.pick([
-                "tags",
-                "offsets"
-            ])
+            ...error_type.table.pick("tags", "offsets")
         },
-        extra: error_type.table.omit([
-            "tags",
-            "offsets"
-        ]),
+        extra: error_type.table.omit("tags", "offsets"),
         statements: context.statements,
         declarations: declaration.table,
         valid: context.valid && error_type.valid && declaration.valid

@@ -69,10 +69,7 @@
                 in={{
                     collect: $in.collect,
                     mod: $in.request.modules[$in.collect.row],
-                    req: $in.request.pick([
-                        "scalars",
-                        "void_type"
-                    ])
+                    req: $in.request.pick("scalars", "void_type")
                 }}
             />
 
@@ -148,11 +145,11 @@
                             <Return
                                 value={{
                                     collect: {
-                                        ...$ctx.mod_run.collect.omit([
+                                        ...$ctx.mod_run.collect.omit(
                                             "state",
                                             "spans",
                                             "reject"
-                                        ]),
+                                        ),
                                         state: $ctx.resolve_graph_reject.state,
                                         spans: $ctx.resolve_graph_reject.spans,
                                         reject: $ctx.resolve_graph_reject.reject
@@ -166,10 +163,10 @@
                                     module="collect_default_bind"
                                     in={{
                                         collect: {
-                                            ...$ctx.mod_run.collect.omit([
+                                            ...$ctx.mod_run.collect.omit(
                                                 "state",
                                                 "spans"
-                                            ]),
+                                            ),
                                             state: $ctx.resolve_graph_reject.state,
                                             spans: $ctx.resolve_graph_reject.spans
                                         },

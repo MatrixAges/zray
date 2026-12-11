@@ -15,10 +15,7 @@ export default function (in: Input): Output {
     const { alias_rows, import_columns } = in
 
     return {
-        ...in.omit([
-            "alias_rows",
-            "import_columns"
-        ]),
+        ...in.omit("alias_rows", "import_columns"),
         aliases: {
             rows: alias_rows.count == 0 ? null : alias_rows,
             row_count: alias_rows.count,
@@ -31,7 +28,7 @@ export default function (in: Input): Output {
             local_tuples: null,
             count: import_columns.count
         },
-        functions: in.complete_functions.pick([
+        functions: in.complete_functions.pick(
             "input_types",
             "output_types",
             "ownership",
@@ -42,7 +39,7 @@ export default function (in: Input): Output {
             "contracts",
             "externals",
             "external"
-        ]),
+        ),
         maximum_count: integers.widen(max_u32),
         scalar_count: integers.widen(scalar_string) + 1,
         shared: true

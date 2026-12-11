@@ -11,15 +11,12 @@ export type Input = {
 export default function (in: Input): Output {
     const node = union({
         table: {
-            ...in.state.context.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
-            ...in.state.extra.pick([
+            ...in.state.context.expressions.pick("tags", "offsets"),
+            ...in.state.extra.pick(
                 "error_union_payload",
                 "error_union_errors",
                 "error_union_inferred"
-            ])
+            )
         },
         base: in.state.context.source.expression_base,
         payload: in.state.types.unit,
@@ -41,10 +38,7 @@ export default function (in: Input): Output {
             },
             extra: {
                 ...in.state.extra,
-                ...node.table.omit([
-                    "tags",
-                    "offsets"
-                ])
+                ...node.table.omit("tags", "offsets")
             }
         },
         id: node.id

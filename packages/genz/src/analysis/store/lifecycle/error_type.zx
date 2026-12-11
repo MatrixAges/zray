@@ -18,10 +18,7 @@ export type Output = {
 export default function (in: Input): Output {
     const result = construct({
         table: {
-            ...in.context.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
+            ...in.context.expressions.pick("tags", "offsets"),
             ...in.extra
         },
         base: in.context.source.expression_base,
@@ -35,17 +32,11 @@ export default function (in: Input): Output {
             ...in.context,
             expressions: {
                 ...in.context.expressions,
-                ...result.table.pick([
-                    "tags",
-                    "offsets"
-                ])
+                ...result.table.pick("tags", "offsets")
             },
             valid: in.context.valid && result.valid
         },
-        extra: result.table.omit([
-            "tags",
-            "offsets"
-        ]),
+        extra: result.table.omit("tags", "offsets"),
         id: result.id
     }
 }

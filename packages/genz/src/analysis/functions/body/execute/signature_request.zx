@@ -3,13 +3,23 @@ import type { Input as Output } from "../../signature/model"
 import type { SignatureSource as Body } from "./model"
 import type { Output as Types } from "./resolve_types"
 
-export type Input = [Body, Types, u8[][]?, AstOrigin]
+export type Input = [
+    Body,
+    Types,
+    u8[][]?,
+    AstOrigin
+]
 
 export default function (in: Input): Output {
-    const [source, types, errors, bases] = in
+    const [
+        source,
+        types,
+        errors,
+        bases
+    ] = in
 
     return {
-        ...source.pick([
+        ...source.pick(
             "name",
             "store_count",
             "tasks",
@@ -17,7 +27,7 @@ export default function (in: Input): Output {
             "process",
             "exported",
             "inlined"
-        ]),
+        ),
         ...types,
         errors,
         bases: {

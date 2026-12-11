@@ -89,10 +89,7 @@
                 fn="stack/finish_direct"
                 in={[
                     {
-                        ...$in.loop.omit([
-                            "state",
-                            "spans"
-                        ]),
+                        ...$in.loop.omit("state", "spans"),
                         state: $ctx.push_lookup.state,
                         spans: $ctx.push_lookup.spans
                     },
@@ -153,11 +150,7 @@
             <If on={$ctx.optional.reject != null}>
                 <Return
                     value={{
-                        ...$in.loop.omit([
-                            "state",
-                            "running",
-                            "reject"
-                        ]),
+                        ...$in.loop.omit("state", "running", "reject"),
                         state: $ctx.optional.state,
                         running: false,
                         reject: {
@@ -199,10 +192,7 @@
                 module="eval_branch"
                 in={{
                     loop: {
-                        ...$in.loop.omit([
-                            "state",
-                            "spans"
-                        ]),
+                        ...$in.loop.omit("state", "spans"),
                         state: $ctx.optional.state,
                         spans: $ctx.sync_spans
                     },

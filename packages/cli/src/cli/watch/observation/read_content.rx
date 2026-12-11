@@ -6,10 +6,7 @@
     <If on={$in.directory}>
         <Call
             module="directory/read"
-            in={$in.pick([
-                "path",
-                "directory_entries"
-            ])}
+            in={$in.pick("path", "directory_entries")}
         />
 
         <Return value={$ctx.read} />
@@ -48,11 +45,7 @@
 
     <Call
         fn="probe_fact"
-        in={$ctx.observe.pick([
-            "kind",
-            "tag",
-            "failure"
-        ])}
+        in={$ctx.observe.pick("kind", "tag", "failure")}
     />
 
     <Return value={$ctx.probe_fact} />

@@ -56,9 +56,7 @@
         <Call
             module="flow_eval"
             in={{
-                ...$ctx.build_expr_req.omit([
-                    "env"
-                ]),
+                ...$ctx.build_expr_req.omit("env"),
                 env: {
                     ...$ctx.build_expr_req.env,
                     bindings: $ctx.flow_effect.flow.bindings
@@ -69,13 +67,8 @@
         <Call
             module="flow_expr"
             in={{
-                collect: $ctx.flow_effect.collect.omit([
-                    "state",
-                    "spans"
-                ]),
-                flow: $ctx.flow_effect.flow.omit([
-                    "nonnull"
-                ]),
+                collect: $ctx.flow_effect.collect.omit("state", "spans"),
+                flow: $ctx.flow_effect.flow.omit("nonnull"),
                 mod: $in.mod,
                 req: $ctx.flow_effect.flow.eval_req,
                 res: $ctx.flow_eval

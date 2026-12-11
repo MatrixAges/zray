@@ -21,15 +21,8 @@
     <Call
         fn="../../state/locals/statements"
         in={{
-            ...$in.block.pick([
-                "control",
-                "first",
-                "count"
-            ]),
-            facts: $in.source.pick([
-                "symbol_types",
-                "queries"
-            ]),
+            ...$in.block.pick("control", "first", "count"),
+            facts: $in.source.pick("symbol_types", "queries"),
             expression_types: $in.source.expressions.types,
             active: $in.source.active,
             index: {
@@ -43,11 +36,7 @@
     <Call
         module="advance"
         in={{
-            ...$in.block.pick([
-                "control",
-                "first",
-                "count"
-            ]),
+            ...$in.block.pick("control", "first", "count"),
             source: $in.source,
             state: {
                 index: {
@@ -55,10 +44,7 @@
                     keys: $in.storage.stack_keys,
                     buckets: $in.storage.stack_buckets
                 },
-                cache: $in.storage.pick([
-                    "aliases",
-                    "projected"
-                ]),
+                cache: $in.storage.pick("aliases", "projected"),
                 position: $in.block.first,
                 pending: false,
                 symbol: 0,

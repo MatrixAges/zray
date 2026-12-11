@@ -18,17 +18,9 @@ export default function (in: Input): Output {
         while: state => state.table <= contracts.length + 1,
         next: state => {
             const ids = match {
-                state.table == 0 => calls(expressions.pick([
-                    "kinds",
-                    "lhs",
-                    "extra"
-                ])),
+                state.table == 0 => calls(expressions.pick("kinds", "lhs", "extra")),
                 state.table <= contracts.length =>
-                    calls(contracts[state.table - 1].pick([
-                        "kinds",
-                        "lhs",
-                        "extra"
-                    ])),
+                    calls(contracts[state.table - 1].pick("kinds", "lhs", "extra")),
                 _ => members
             }
 

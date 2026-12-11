@@ -8,11 +8,7 @@
     <If on={$ctx.root.path != null}>
         <Call
             fn="marker"
-            in={$in.pick([
-                "override",
-                "standard_digest",
-                "bundle_digest"
-            ])}
+            in={$in.pick("override", "standard_digest", "bundle_digest")}
         />
 
         <Call
@@ -29,7 +25,7 @@
             value={{
                 status: Toolchain.Status.Ready,
                 cache: {
-                    ...$in.pick([
+                    ...$in.pick(
                         "override",
                         "zip",
                         "standard_archive",
@@ -38,7 +34,7 @@
                         "zig_archive",
                         "zig_archive_base",
                         "zig_archive_path"
-                    ]),
+                    ),
                     paths: $ctx.locations,
                     expected_marker: $ctx.marker
                 }

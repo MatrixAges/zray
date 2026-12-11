@@ -23,11 +23,7 @@ export default function (in: Input): Output {
         return Boundary.MissingOwner
     }
 
-    const selected = owner(in.pick([
-        "roots",
-        "path",
-        "windows"
-    ]))
+    const selected = owner(in.pick("roots", "path", "windows"))
 
     return selected.index == in.owner ? Boundary.Allowed : Boundary.Crossed
 }

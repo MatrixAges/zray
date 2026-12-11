@@ -72,11 +72,8 @@ export default function (in: Input): Output {
         }
     }
 
-    const first_arg = tree.nodes[integers.widen(tree.extra_data[call.head])]
-    const single_list = call.count == 1 && first_arg.kind == ExprKind.List
-
-    const head = single_list ? first_arg.head : call.head
-    const count = single_list ? first_arg.count : call.count
+    const head = call.head
+    const count = call.count
 
     if (count == 0) {
         return {

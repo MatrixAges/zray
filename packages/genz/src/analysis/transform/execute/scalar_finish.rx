@@ -9,18 +9,18 @@
             module="predicate"
             in={{
                 source: {
-                    ...$in.source.pick([
+                    ...$in.source.pick(
                         "ast",
                         "kind",
                         "target",
                         "body_expr"
-                    ]),
-                    ...$in.cursor.scope.symbols.pick([
+                    ),
+                    ...$in.cursor.scope.symbols.pick(
                         "element_symbol",
                         "context_used",
                         "context_name",
                         "context_type"
-                    ]),
+                    ),
                     source_type: $in.cursor.scope.source_type
                 },
                 bound: $in.bound,
@@ -44,7 +44,7 @@
         <Call
             module="reduce"
             in={{
-                ...$in.source.pick([
+                ...$in.source.pick(
                     "ast",
                     "id",
                     "renewal_source",
@@ -52,11 +52,8 @@
                     "inline_lists",
                     "may_grow",
                     "shared"
-                ]),
-                ...$in.cursor.scope.symbols.pick([
-                    "element_symbol",
-                    "accumulator"
-                ]),
+                ),
+                ...$in.cursor.scope.symbols.pick("element_symbol", "accumulator"),
                 source_type: $in.cursor.scope.source_type,
                 result_type: $in.cursor.scope.result_type,
                 state_active: $in.source.ast.elements.active,
@@ -95,13 +92,13 @@
     <Call
         module="collect"
         in={{
-            ...$in.source.pick([
+            ...$in.source.pick(
                 "ast",
                 "kind",
                 "initial",
                 "scratch"
-            ]),
-            ...$in.cursor.scope.symbols.omit(["accumulator"]),
+            ),
+            ...$in.cursor.scope.symbols.omit("accumulator"),
             source_type: $in.cursor.scope.source_type,
             result_type: $in.cursor.scope.result_type,
             result_selected: $ctx.selected,

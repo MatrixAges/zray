@@ -17,11 +17,7 @@ export default function (in: Input): Output {
     return commit(
         writer,
         {
-            ...publication.omit([
-                "expression",
-                "statement",
-                "body"
-            ]),
+            ...publication.omit("expression", "statement", "body"),
             expression: match {
                 expression != null => prepareExpressions(expression),
                 _ => null

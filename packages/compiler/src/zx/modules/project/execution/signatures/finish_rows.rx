@@ -17,10 +17,7 @@
     >
         <Return
             value={{
-                ...$ctx.publication_result.omit([
-                    "declared",
-                    "native_members"
-                ]),
+                ...$ctx.publication_result.omit("declared", "native_members"),
                 members: []
             }}
         />
@@ -32,19 +29,13 @@
         fn="publish_members"
         in={{
             forwarded: $in.publication.forwarded,
-            selected: $ctx.publication_result.pick([
-                "declared",
-                "native_members"
-            ])
+            selected: $ctx.publication_result.pick("declared", "native_members")
         }}
     />
 
     <Return
         value={{
-            ...$ctx.publication_result.omit([
-                "declared",
-                "native_members"
-            ]),
+            ...$ctx.publication_result.omit("declared", "native_members"),
             exports: $ctx.merge,
             members: $ctx.publish_members
         }}

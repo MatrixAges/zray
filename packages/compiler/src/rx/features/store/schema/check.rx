@@ -8,10 +8,7 @@
     <If on={$ctx.order.issue != Store.Issue.None || $ctx.order.objects == 1}>
         <Call
             fn="diagnostic"
-            in={$ctx.order.pick([
-                "issue",
-                "where"
-            ])}
+            in={$ctx.order.pick("issue", "where")}
         />
 
         <Return
@@ -30,10 +27,7 @@
         fn="group"
         in={{
             request: $in,
-            ...$ctx.order.pick([
-                "first",
-                "objects"
-            ])
+            ...$ctx.order.pick("first", "objects")
         }}
     />
 
@@ -43,10 +37,7 @@
             in={{
                 fragments: {
                     request: $in,
-                    ...$ctx.order.pick([
-                        "first",
-                        "objects"
-                    ]),
+                    ...$ctx.order.pick("first", "objects"),
                     grouped: $ctx.group
                 }
             }}
@@ -78,11 +69,7 @@
         value={{
             first: $ctx.order.aliases,
             singleton: false,
-            ...$ctx.group.pick([
-                "starts",
-                "next",
-                "offsets"
-            ])
+            ...$ctx.group.pick("starts", "next", "offsets")
         }}
     />
 </Module>

@@ -7,20 +7,16 @@ import type { LayoutRequest as Input, Layout as Output } from "./model"
 
 export default function (in: Input): Output {
     if (in.last != 0) {
-        return sequence(in.pick([
+        return sequence(in.pick(
             "parts",
             "last",
             "end",
             "at_tail"
-        ]))
+        ))
     }
 
     if (in.parts.length != 0) {
-        return packed(in.pick([
-            "parts",
-            "end",
-            "at_tail"
-        ]))
+        return packed(in.pick("parts", "end", "at_tail"))
     }
 
     const ranges = loop({
@@ -47,11 +43,7 @@ export default function (in: Input): Output {
 
             state.index += 1
         },
-        return: state => state.pick([
-            "start",
-            "count",
-            "contiguous"
-        ])
+        return: state => state.pick("start", "count", "contiguous")
     })
 
     if (ranges.count == 0) {

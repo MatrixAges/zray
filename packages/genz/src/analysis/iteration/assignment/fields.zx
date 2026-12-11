@@ -8,10 +8,7 @@ export default function (in: Input): Output {
     const owner: u64? = in.name.owned ? slot : null
 
     const target = header({
-        ...in.state.expressions.pick([
-            "tags",
-            "offsets"
-        ]),
+        ...in.state.expressions.pick("tags", "offsets"),
         base: in.state.base,
         kind: ExpressionsKind.Field,
         offset: slot

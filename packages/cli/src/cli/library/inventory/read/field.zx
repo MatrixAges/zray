@@ -32,10 +32,7 @@ export default function (in: Input): Output {
     if (form == Form.Retirement && name == "format_version") {
         const item = token(cursor)
 
-        const parsed = version(item.pick([
-            "kind",
-            "text"
-        ]))
+        const parsed = version(item.pick("kind", "text"))
 
         const error_name: string? = match {
             inventory.format_version != null => "DuplicateField",

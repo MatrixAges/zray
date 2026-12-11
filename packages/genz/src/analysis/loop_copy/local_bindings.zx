@@ -19,11 +19,7 @@ export type Output = BindingsState
 
 /// Collects locally bound symbols and their RHS expressions from `in.control` and `in.expressions`.
 export default function (in: Input): Output {
-    const ctrl = controlBindings(in.pick([
-        "control",
-        "root_block",
-        "symbol_count"
-    ]))
+    const ctrl = controlBindings(in.pick("control", "root_block", "symbol_count"))
 
     return loop({
         idx: 0,

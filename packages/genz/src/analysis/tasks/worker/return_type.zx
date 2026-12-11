@@ -13,10 +13,7 @@ export default function (in: Input): Output {
 
     const type_node = errorUnion({
         table: {
-            ...context.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
+            ...context.expressions.pick("tags", "offsets"),
             error_union_payload: [],
             error_union_errors: [],
             error_union_inferred: []
@@ -33,18 +30,12 @@ export default function (in: Input): Output {
             ...context,
             expressions: {
                 ...context.expressions,
-                ...type_node.table.pick([
-                    "tags",
-                    "offsets"
-                ])
+                ...type_node.table.pick("tags", "offsets")
             },
             valid: context.valid && type_node.valid
         },
         extra: {
-            ...type_node.table.omit([
-                "tags",
-                "offsets"
-            ]),
+            ...type_node.table.omit("tags", "offsets"),
             namespace_type_start: [],
             namespace_type_len: []
         },

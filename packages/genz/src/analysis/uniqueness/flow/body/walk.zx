@@ -95,10 +95,7 @@ export default function (in: Input): Output {
     })
 
     if (!result.every) {
-        return result.pick([
-            "reached",
-            "changed"
-        ])
+        return result.pick("reached", "changed")
     }
 
     return loop({
@@ -115,9 +112,6 @@ export default function (in: Input): Output {
 
             state.index += 1
         },
-        return: state => state.pick([
-            "reached",
-            "changed"
-        ])
+        return: state => state.pick("reached", "changed")
     })
 }

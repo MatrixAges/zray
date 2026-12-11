@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     const source_extent = flow_extent > value_extent ? flow_extent : value_extent
 
     return {
-        ...scanned.pick([
+        ...scanned.pick(
             "graph_references",
             "parallel_tasks",
             "facts",
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
             "unit_counts",
             "step_rows",
             "events"
-        ]),
+        ),
         capacity: {
             steps: integer.narrow(scanned.steps),
             calls: integer.narrow(scanned.calls),

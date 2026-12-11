@@ -15,10 +15,7 @@ export type Output = {
 export default function (in: Input): Output {
     const result = optional({
         table: {
-            ...in.state.context.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
+            ...in.state.context.expressions.pick("tags", "offsets"),
             optional_type: in.state.optional_type
         },
         base: in.state.context.source.expression_base,
@@ -33,10 +30,7 @@ export default function (in: Input): Output {
                 ...in.state.context,
                 expressions: {
                     ...in.state.context.expressions,
-                    ...result.table.pick([
-                        "tags",
-                        "offsets"
-                    ])
+                    ...result.table.pick("tags", "offsets")
                 }
             },
             optional_type: result.table.optional_type,

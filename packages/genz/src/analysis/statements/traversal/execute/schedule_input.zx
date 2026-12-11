@@ -5,7 +5,7 @@ import type { Input } from "./model"
 
 export default function (in: Input): Output {
     return {
-        rows: in.context.control.pick([
+        rows: in.context.control.pick(
             "statement_kinds",
             "statement_payloads",
             "block_first",
@@ -16,7 +16,7 @@ export default function (in: Input): Output {
             "selection_count",
             "case_bodies",
             "case_values"
-        ]),
+        ),
         first: integers.widen(in.first),
         count: integers.widen(in.count)
     }

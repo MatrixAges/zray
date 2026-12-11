@@ -85,16 +85,13 @@ export default function (in: Input): Output {
 
     const value = container({
         table: {
-            ...default_ptr.state.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
-            ...slice_type.state.extra.pick([
+            ...default_ptr.state.expressions.pick("tags", "offsets"),
+            ...slice_type.state.extra.pick(
                 "container_type_fields_start",
                 "container_type_fields_len",
                 "container_type_declarations_start",
                 "container_type_declarations_len"
-            ])
+            )
         },
         base: in.context.source.expression_base,
         fields_first:
@@ -111,19 +108,13 @@ export default function (in: Input): Output {
                 ...default_ptr.state,
                 expressions: {
                     ...default_ptr.state.expressions,
-                    ...value.table.pick([
-                        "tags",
-                        "offsets"
-                    ])
+                    ...value.table.pick("tags", "offsets")
                 },
                 valid: default_ptr.state.valid && value.valid
             },
             extra: {
                 ...slice_type.state.extra,
-                ...value.table.omit([
-                    "tags",
-                    "offsets"
-                ])
+                ...value.table.omit("tags", "offsets")
             },
             fields,
             statements: result({

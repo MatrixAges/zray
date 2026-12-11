@@ -24,8 +24,8 @@ ZX 的 `templateFile("./statement.tpl")` 在编译期包含独立模板正文。
 
 ## 静态对象字段选择
 
-`object.pick(["field"])` / `object.omit(["field"])` 复用 Call AST，按完整对象类型确定字段集合。
-原生与生成分析路径都检查静态字符串数组、重复和未知字段；保留导入 namespace 调用优先级。
+`object.pick("field")` / `object.omit("field")`（连续字符串字面量参数）复用 Call AST，按完整对象类型确定字段集合。
+原生与生成分析路径都检查静态字符串字面量、重复和未知字段；保留导入 namespace 调用优先级。
 保留原字段类型，降低为既有 Object / Field，必要时使用 Scope 保证 receiver 只求值一次。
 纯数据引用直接复用，避免妨碍参数展开；没有键数组、反射或运行时选择方法。
 

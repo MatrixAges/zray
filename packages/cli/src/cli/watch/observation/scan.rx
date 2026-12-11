@@ -18,10 +18,7 @@
         <Call
             module="scan_row"
             in={{
-                ...$in.pick([
-                    "rows",
-                    "reuse_versions"
-                ]),
+                ...$in.pick("rows", "reuse_versions"),
                 started: $ctx.start_clock,
                 index: 0,
                 same: true,
@@ -31,10 +28,6 @@
     </Loop>
 
     <Return
-        value={$ctx.scan_row.pick([
-            "same",
-            "updates",
-            "failure"
-        ])}
+        value={$ctx.scan_row.pick("same", "updates", "failure")}
     />
 </Module>

@@ -2,12 +2,12 @@ import type { Coverage as Input, Lookahead as Output } from "../effect"
 
 export default function (in: Input): Output {
     return {
-        ...in.pick([
+        ...in.pick(
             "labels",
             "label_kinds",
             "fallback",
             "end"
-        ]),
+        ),
         position: in.position + 1,
         stopped: in.coverage.stopped,
         remaining: in.coverage.remaining

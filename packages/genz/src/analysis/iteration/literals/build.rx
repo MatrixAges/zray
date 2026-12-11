@@ -38,11 +38,7 @@
             module="../../aggregate/operands/evaluate"
             in={{
                 source: {
-                    ...$in.prepare.literal.pick([
-                        "frame",
-                        "writer",
-                        "operands"
-                    ]),
+                    ...$in.prepare.literal.pick("frame", "writer", "operands"),
                     buffered: true,
                     observe: $in.prepare.literal.mode == Literal.Mode.Object
                 },
@@ -77,12 +73,12 @@
 
     <Call
         fn="prepare_layout"
-        in={$ctx.select_literal.pick([
+        in={$ctx.select_literal.pick(
             "frame",
             "mode",
             "types",
             "type_id"
-        ])}
+        )}
     />
 
     <Return

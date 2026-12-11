@@ -30,7 +30,12 @@ export type Input = {
 }
 
 export type Plan = {
-    source: Input.Pick("frame", "writer", "types", "by_value"),
+    source: Input.Pick(
+        "frame",
+        "writer",
+        "types",
+        "by_value"
+    ),
     layout: u32,
     type_id: u32,
     is_void: bool,
@@ -79,12 +84,12 @@ export default function (in: Input): Output {
     })
 
     return {
-        source: in.pick([
+        source: in.pick(
             "frame",
             "writer",
             "types",
             "by_value"
-        ]),
+        ),
         layout,
         type_id,
         is_void: prepared.is_void,

@@ -15,10 +15,7 @@
         <If on={$in.ast != null}>
             <Return
                 value={{
-                    types: $ctx.resolve.omit([
-                        "index",
-                        "rows"
-                    ]),
+                    types: $ctx.resolve.omit("index", "rows"),
                     index: $ctx.resolve.index,
                     buckets: {
                         ids: [],
@@ -36,21 +33,14 @@
 
         <Call
             fn="components"
-            in={$ctx.resolve.pick([
-                "dep_targets",
-                "dep_starts",
-                "dep_counts"
-            ])}
+            in={$ctx.resolve.pick("dep_targets", "dep_starts", "dep_counts")}
         />
 
         <If on={$in.root_files != null}>
             <Call
                 fn="root_scope"
                 in={{
-                    types: $ctx.resolve.omit([
-                        "index",
-                        "rows"
-                    ]),
+                    types: $ctx.resolve.omit("index", "rows"),
                     index: $ctx.resolve.index,
                     files: $in.root_files
                 }}
@@ -60,23 +50,20 @@
                 fn="buckets"
                 in={{
                     components: $ctx.components,
-                    types: $ctx.resolve.pick([
+                    types: $ctx.resolve.pick(
                         "names",
                         "exported",
                         "dep_targets",
                         "dep_starts",
                         "dep_counts"
-                    ]),
+                    ),
                     root_used: $ctx.root_scope
                 }}
             />
 
             <Return
                 value={{
-                    types: $ctx.resolve.omit([
-                        "index",
-                        "rows"
-                    ]),
+                    types: $ctx.resolve.omit("index", "rows"),
                     index: $ctx.resolve.index,
                     buckets: $ctx.buckets,
                     rows: $ctx.resolve.rows,
@@ -89,23 +76,20 @@
             fn="buckets"
             in={{
                 components: $ctx.components,
-                types: $ctx.resolve.pick([
+                types: $ctx.resolve.pick(
                     "names",
                     "exported",
                     "dep_targets",
                     "dep_starts",
                     "dep_counts"
-                ]),
+                ),
                 root_used: null
             }}
         />
 
         <Return
             value={{
-                types: $ctx.resolve.omit([
-                    "index",
-                    "rows"
-                ]),
+                types: $ctx.resolve.omit("index", "rows"),
                 index: $ctx.resolve.index,
                 buckets: $ctx.buckets,
                 rows: $ctx.resolve.rows,

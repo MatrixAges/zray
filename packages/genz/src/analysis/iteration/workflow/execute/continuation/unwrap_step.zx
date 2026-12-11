@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     return {
         phase: matched.phase,
         step: {
-            ...matched.step.omit(["prepared"]),
+            ...matched.step.omit("prepared"),
             prepared: {
                 body: restoreBody([
                     source,
@@ -31,11 +31,7 @@ export default function (in: Input): Output {
                 initial: prepared.initial,
                 parameters: prepared.parameters,
                 source: {
-                    ...source.pick([
-                        "frame",
-                        "writer",
-                        "type_id"
-                    ]),
+                    ...source.pick("frame", "writer", "type_id"),
                     initial_plan: prepared.body.initial_plan,
                     ...prepared.source
                 }

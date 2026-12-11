@@ -122,10 +122,7 @@ export default function (in: Input): Output {
     })
 
     const rs_hdr = header({
-        ...undef.state.expressions.pick([
-            "tags",
-            "offsets"
-        ]),
+        ...undef.state.expressions.pick("tags", "offsets"),
         base: in.source.bases.expression_base,
         kind: K.StructType,
         offset: in.extra.struct_type_start.length
@@ -169,10 +166,7 @@ export default function (in: Input): Output {
     })
 
     const ps_hdr = header({
-        ...zero.state.expressions.pick([
-            "tags",
-            "offsets"
-        ]),
+        ...zero.state.expressions.pick("tags", "offsets"),
         base: in.source.bases.expression_base,
         kind: K.StructType,
         offset: in.extra.struct_type_start.length + 1
@@ -212,10 +206,7 @@ export default function (in: Input): Output {
     })
 
     const pfk_hdr = header({
-        ...zero.state.expressions.pick([
-            "tags",
-            "offsets"
-        ]),
+        ...zero.state.expressions.pick("tags", "offsets"),
         tags: ps_hdr.tags,
         offsets: ps_hdr.offsets,
         base: in.source.bases.expression_base,
@@ -470,16 +461,13 @@ export default function (in: Input): Output {
 
     const lock_container = container({
         table: {
-            ...atomic_u32_init.state.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
-            ...after_unlock.extra.pick([
+            ...atomic_u32_init.state.expressions.pick("tags", "offsets"),
+            ...after_unlock.extra.pick(
                 "container_type_fields_start",
                 "container_type_fields_len",
                 "container_type_declarations_start",
                 "container_type_declarations_len"
-            ])
+            )
         },
         base: in.source.bases.expression_base,
         fields_first: lock_fields_start,
@@ -508,10 +496,7 @@ export default function (in: Input): Output {
             ...atomic_u32_init.state,
             expressions: {
                 ...atomic_u32_init.state.expressions,
-                ...lock_container.table.pick([
-                    "tags",
-                    "offsets"
-                ])
+                ...lock_container.table.pick("tags", "offsets")
             },
             valid: atomic_u32_init.state.valid && lock_container.valid
         },
@@ -520,10 +505,7 @@ export default function (in: Input): Output {
         roots: after_unlock.roots.push(lock_decl_id)[0],
         extra: {
             ...after_unlock.extra,
-            ...lock_container.table.omit([
-                "tags",
-                "offsets"
-            ])
+            ...lock_container.table.omit("tags", "offsets")
         },
         valid: after_unlock.valid && lock_decl.valid
     }

@@ -43,25 +43,17 @@ export default function (in: Input): Output {
             ownership,
             forms: {
                 ...emptyForms({}),
-                ...layouts.pick([
-                    "primitive",
-                    "pointer",
-                    "const_slice"
-                ])
+                ...layouts.pick("primitive", "pointer", "const_slice")
             },
             details: {
                 ...empty,
-                ...layouts.omit([
-                    "primitive",
-                    "pointer",
-                    "const_slice"
-                ]),
-                ...errors.pick([
+                ...layouts.omit("primitive", "pointer", "const_slice"),
+                ...errors.pick(
                     "error_set",
                     "error_union_payload",
                     "error_union_errors",
                     "error_union_inferred"
-                ]),
+                ),
                 many_pointer: [],
                 selection_subject: [],
                 selection_arms_start: [],

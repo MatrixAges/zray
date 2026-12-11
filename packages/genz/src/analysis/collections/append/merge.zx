@@ -11,10 +11,7 @@ export default function (in: Input): Output {
         while: current => current.index < in.body.constant_name.length,
         next: current => {
             const value = binding({
-                state: current.pick([
-                    "context",
-                    "body"
-                ]),
+                state: current.pick("context", "body"),
                 name: in.body.constant_name[current.index],
                 value: in.body.constant_value[current.index]
             })
@@ -25,7 +22,7 @@ export default function (in: Input): Output {
         },
         return: current => {
             ...in.state,
-            ...current.omit(["index"]),
+            ...current.omit("index"),
             root: in.root
         }
     })

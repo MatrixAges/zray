@@ -18,9 +18,7 @@
         <If on={$ctx.run.kind == Resolve.StepKind.Prepare}>
             <Return
                 value={{
-                    ...$in.omit([
-                        "resolve"
-                    ]),
+                    ...$in.omit("resolve"),
                     resolve: $ctx.run.state,
                     prepared: true
                 }}
@@ -32,18 +30,13 @@
                         fn="../../inference/resolve/apply_resolve"
                         in={{
                             resolver: $in.resolver,
-                            outcome: $ctx.run.omit([
-                                "state"
-                            ])
+                            outcome: $ctx.run.omit("state")
                         }}
                     />
 
                     <Return
                         value={{
-                            ...$in.omit([
-                                "resolver",
-                                "resolve"
-                            ]),
+                            ...$in.omit("resolver", "resolve"),
                             resolver: $ctx.apply_resolve.resolver,
                             resolve: $ctx.run.state,
                             prepared: false
@@ -57,9 +50,7 @@
                         >
                             <Return
                                 value={{
-                                    ...$in.omit([
-                                        "resolve"
-                                    ]),
+                                    ...$in.omit("resolve"),
                                     done: true,
                                     resolve: $ctx.run.state,
                                     prepared: false,
@@ -77,9 +68,7 @@
                                 <Call
                                     module="advance"
                                     in={{
-                                        ...$in.omit([
-                                            "resolve"
-                                        ]),
+                                        ...$in.omit("resolve"),
                                         resolve: $ctx.run.state
                                     }}
                                 />

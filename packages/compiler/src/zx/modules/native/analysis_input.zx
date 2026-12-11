@@ -7,15 +7,8 @@ export default function (in: Input): Output {
     const [load, parsed] = in
 
     return {
-        ...load.omit([
-            "base",
-            "source"
-        ]),
-        ...parsed.pick([
-            "functions",
-            "parameters",
-            "errors"
-        ]),
+        ...load.omit("base", "source"),
+        ...parsed.pick("functions", "parameters", "errors"),
         context: {
             source: {
                 indexed: {

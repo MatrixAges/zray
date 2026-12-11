@@ -5,7 +5,10 @@ import type { Expressions } from "core/expression_table/model"
 import type { Input as Comparator } from "./model"
 
 export type Rows = Expressions.Pick(
-    "types", "lhs", "extra", "rhs"
+    "types",
+    "lhs",
+    "extra",
+    "rhs"
 )
 
 export type Input = Comparator.Omit(
@@ -34,10 +37,7 @@ export default function (in: Input): Output {
         )]) + 2]
 
     return {
-        ...in.omit([
-            "transform",
-            "expressions"
-        ]),
+        ...in.omit("transform", "expressions"),
         parameters: memory.borrowU32Range(
             rows.extra,
             integers.widen((rows.lhs[integers.widen(in.transform)] + 4)),

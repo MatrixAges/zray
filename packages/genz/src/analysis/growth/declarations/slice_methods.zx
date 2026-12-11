@@ -68,10 +68,7 @@ export default function (in: Input): Output {
 
     const optional_cap = optionalType({
         table: {
-            ...borrowed.context.expressions.pick([
-                "tags",
-                "offsets"
-            ]),
+            ...borrowed.context.expressions.pick("tags", "offsets"),
             optional_type: borrowed.extra.optional_type
         },
         base: in.context.source.expression_base,
@@ -82,10 +79,7 @@ export default function (in: Input): Output {
         ...borrowed.context,
         expressions: {
             ...borrowed.context.expressions,
-            ...optional_cap.table.pick([
-                "tags",
-                "offsets"
-            ])
+            ...optional_cap.table.pick("tags", "offsets")
         },
         valid: borrowed.context.valid && optional_cap.valid
     }

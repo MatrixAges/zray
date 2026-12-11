@@ -7,7 +7,7 @@
     <Call
         fn="projection_resources"
         in={{
-            ...$in[0].body.pick([
+            ...$in[0].body.pick(
                 "frame",
                 "writer",
                 "conversion",
@@ -16,7 +16,7 @@
                 "result_queries",
                 "result_element_storage",
                 "initial_plan"
-            ]),
+            ),
             state_active:
                 $in[0].body.state_active || $in[0].body.initial_plan.state_scope
         }}
@@ -25,7 +25,7 @@
     <Call
         module="emit"
         in={{
-            ...$in[0].body.pick([
+            ...$in[0].body.pick(
                 "frame",
                 "writer",
                 "conversion",
@@ -41,12 +41,9 @@
                 "growth_facts",
                 "expressions",
                 "environment"
-            ]),
+            ),
             result: $ctx.projection_resources,
-            assignment_facts: $in[0].body.ownership_facts.pick([
-                "types",
-                "selected"
-            ]),
+            assignment_facts: $in[0].body.ownership_facts.pick("types", "selected"),
             schedule: $in[0].source.schedule,
             renewals: $in[0].source.renewals,
             state_active:

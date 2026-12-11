@@ -23,15 +23,11 @@ export default function (in: Input): Output {
             current.offsets = current.offsets.push(declarations.offsets[root])[0]
             current.index += 1
         },
-        return: current => current.omit(["index"])
+        return: current => current.omit("index")
     })
 
     return {
-        ...snapshot.pick([
-            "expressions",
-            "statements",
-            "fields"
-        ]),
+        ...snapshot.pick("expressions", "statements", "fields"),
         declarations: {
             ...declarations,
             tags: selected.tags,

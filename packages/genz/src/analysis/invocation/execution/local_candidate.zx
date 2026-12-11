@@ -28,27 +28,23 @@ export default function (in: Input): Output {
         normalize: integers.andBits(flags, normalize_flag) != 0,
         renew: integers.andBits(flags, renew_flag) != 0,
         source: {
-            ...source.pick([
+            ...source.pick(
                 "types",
                 "queries",
                 "active",
                 "value_functions"
-            ]),
-            expressions: in.expressions.pick([
+            ),
+            expressions: in.expressions.pick(
                 "types",
                 "kinds",
                 "lhs",
                 "extra"
-            ]),
+            ),
             scalar: local.scalar,
             tasks: local.tasks
         },
         cache: {
-            ...source.cache.pick([
-                "count",
-                "current_gen",
-                "gens"
-            ]),
+            ...source.cache.pick("count", "current_gen", "gens"),
             key: local.value
         }
     }

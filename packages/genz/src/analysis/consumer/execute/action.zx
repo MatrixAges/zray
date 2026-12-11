@@ -9,11 +9,7 @@ export default function (in: Input): Output {
     const [request, decision] = in
 
     return {
-        ...request.pick([
-            "symbol",
-            "value",
-            "result"
-        ]),
+        ...request.pick("symbol", "value", "result"),
         simd: decision == Decision.Simd,
         layout: request.layout && decision != Decision.Scalar
     }

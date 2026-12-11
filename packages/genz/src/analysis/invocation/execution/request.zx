@@ -11,7 +11,7 @@ export default function (in: Input): Output {
     const { source, operation } = in
 
     return {
-        ...source.pick([
+        ...source.pick(
             "frame",
             "writer",
             "source",
@@ -23,20 +23,20 @@ export default function (in: Input): Output {
             "borrowed",
             "pointer",
             "scratch"
-        ]),
+        ),
         operand: operation.operand,
         reference: {
             ...source.environment,
             id: operation.function,
             variant: Variant.Regular
         },
-        tuple_expressions: source.expressions.pick([
+        tuple_expressions: source.expressions.pick(
             "types",
             "kinds",
             "lhs",
             "rhs",
             "extra"
-        ]),
+        ),
         store: {
             ...source.store,
             mapping: operation.mapping

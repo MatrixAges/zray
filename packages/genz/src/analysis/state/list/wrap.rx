@@ -5,12 +5,12 @@
 
     <Call
         fn="select_type"
-        in={$in.pick([
+        in={$in.pick(
             "type_id",
             "state_active",
             "represented",
             "type_kinds"
-        ])}
+        )}
     />
 
     <If on={!$ctx.select_type}>
@@ -21,12 +21,12 @@
         <Call
             fn="emit_owned"
             in={{
-                ...$in.pick([
+                ...$in.pick(
                     "lower",
                     "writer",
                     "type_id",
                     "value"
-                ]),
+                ),
                 selected: true
             }}
         />
@@ -36,12 +36,12 @@
 
     <Call
         fn="emit_borrowed"
-        in={$in.pick([
+        in={$in.pick(
             "lower",
             "writer",
             "type_id",
             "value"
-        ])}
+        )}
     />
 
     <Return value={$ctx.emit_borrowed} />

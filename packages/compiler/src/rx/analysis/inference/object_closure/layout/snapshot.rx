@@ -3,20 +3,16 @@
 
     <Args in={Layout.SnapshotInput} out={Layout.Snapshot} />
 
-    <Call fn="normalize" in={$in.omit(["kinds"])} />
+    <Call fn="normalize" in={$in.omit("kinds")} />
 
     <Call
         fn="reverse"
-        in={$ctx.normalize.pick([
-            "keys",
-            "sizes",
-            "sources"
-        ])}
+        in={$ctx.normalize.pick("keys", "sizes", "sources")}
     />
 
     <Return
         value={{
-            ...$ctx.normalize.omit(["sources"]),
+            ...$ctx.normalize.omit("sources"),
             ...$ctx.reverse
         }}
     />

@@ -27,11 +27,7 @@ export default function (in: Input): Output {
             state.values = state.values.push(0)[0]
             state.index += 1
         },
-        return: state => state.pick([
-            "metadata",
-            "keys",
-            "values"
-        ])
+        return: state => state.pick("metadata", "keys", "values")
     })
 
     return loop({
@@ -63,11 +59,7 @@ export default function (in: Input): Output {
         },
         return: state => ({
             count: previous.count,
-            ...state.pick([
-                "metadata",
-                "keys",
-                "values"
-            ])
+            ...state.pick("metadata", "keys", "values")
         })
     })
 }

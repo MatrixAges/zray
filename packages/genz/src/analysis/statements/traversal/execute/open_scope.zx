@@ -15,14 +15,14 @@ export default function (in: Input): Output {
     const { context, first, count, stack } = in
 
     const routes = plan({
-        control: context.control.pick([
+        control: context.control.pick(
             "statement_kinds",
             "statement_payloads",
             "evaluations",
             "constant_values",
             "constant_symbols",
             "results"
-        ]),
+        ),
         values: {
             kinds: context.expressions.kinds,
             types: context.expressions.types,
@@ -38,9 +38,6 @@ export default function (in: Input): Output {
 
     return {
         routes,
-        checkpoint: stack.pick([
-            "state_base",
-            "stack_base"
-        ])
+        checkpoint: stack.pick("state_base", "stack_base")
     }
 }

@@ -10,14 +10,14 @@
     <Call
         module="storage"
         in={{
-            ...$in[0].pick([
+            ...$in[0].pick(
                 "frame",
                 "writer",
                 "conversion",
                 "type_id",
                 "initial",
                 "initial_plan"
-            ]),
+            ),
             initial_value: $in[1].value
         }}
     />
@@ -25,17 +25,13 @@
     <Call
         module="../../step/plan"
         in={{
-            ...$in[0].pick([
+            ...$in[0].pick(
                 "condition",
                 "body",
                 "postcondition",
                 "discard"
-            ]),
-            ...$in[0].initial_plan.pick([
-                "selected_state",
-                "layout",
-                "buffered"
-            ]),
+            ),
+            ...$in[0].initial_plan.pick("selected_state", "layout", "buffered"),
             forwarded: $in[0].forwarded,
             projected: $in[2].fields != null
         }}
@@ -57,12 +53,12 @@
             initial: $in[1],
             parameters: $in[2],
             source: {
-                ...$in[0].pick([
+                ...$in[0].pick(
                     "frame",
                     "writer",
                     "type_id",
                     "initial_plan"
-                ]),
+                ),
                 schedule: $ctx.plan,
                 renewals: $ctx.renewals,
                 name: $in[1].name,

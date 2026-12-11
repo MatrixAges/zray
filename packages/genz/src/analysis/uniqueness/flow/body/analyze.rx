@@ -38,10 +38,7 @@
     <Task name="written" out={$ctx.walk}>
         <Call
             fn="writes"
-            in={$in.pick([
-                "body",
-                "written"
-            ])}
+            in={$in.pick("body", "written")}
         />
 
         <Call
@@ -67,9 +64,7 @@
         <Call
             fn="reads"
             in={{
-                ...$in.omit([
-                    "current"
-                ]),
+                ...$in.omit("current"),
                 current: {
                     held: $ctx.slot_held.held,
                     text_held: $ctx.text.reached,

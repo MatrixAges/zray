@@ -13,11 +13,7 @@ export default function (in: Input): Output {
 
     return match eligible {
         true => recursive({
-            expressions: in.source.body.expressions.pick([
-                "kinds",
-                "lhs",
-                "extra"
-            ]),
+            expressions: in.source.body.expressions.pick("kinds", "lhs", "extra"),
             candidate: integers.narrow(in.base_count + extra)
         }),
         _ => null
