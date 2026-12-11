@@ -200,7 +200,7 @@ export default function (in: Input): Output {
                                     integers.widen(ctrl.destructure_count[payload])
                                 const next_env = loop({
                                     i: 0,
-                                    env: res.state.env
+                                    env: copy(res.state.env)
                                 }, {
                                     while: p => p.i < d_count,
                                     next: p => {
@@ -336,8 +336,7 @@ export default function (in: Input): Output {
 
                             s.st = {
                                 ...c_res.state,
-                                builder: t.builder,
-                                env: saved
+                                builder: t.builder
                             }
                             s.stack[top] = {
                                 ...f,

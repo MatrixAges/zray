@@ -16,7 +16,8 @@ export type Output = bool
 
 export default function (in: Input): Output {
     return loop({
-        source: in,
+        types: in.types,
+        expressions: in.expressions,
         pending: in.roots,
         seen: in.expressions.kinds.map(kind => false)[0],
         found: false
@@ -30,13 +31,13 @@ export default function (in: Input): Output {
             if (!current.seen[index]) {
                 current.seen[index] = true
                 current.found = mutation({
-                    types: current.source.types,
-                    expressions: current.source.expressions,
+                    types: current.types,
+                    expressions: current.expressions,
                     index
                 })
 
                 const nested = loop({
-                    table: current.source.expressions,
+                    table: current.expressions,
                     id: index,
                     index: 0,
                     pending: current.pending,

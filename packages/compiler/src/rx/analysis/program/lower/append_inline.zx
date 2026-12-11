@@ -30,44 +30,29 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    const next_sym: {
-        sym_text: SymbolText,
-        sym_loc: SymbolLoc
-    }? = match {
+    const builder = match {
         sym_rows != null => loop({
             idx: 0,
-            sym_text: in.builder.sym_text,
-            sym_loc: in.builder.sym_loc
+            builder: in.builder
         }, {
             while: s => s.idx < sym_rows.names.values.length,
             next: s => {
                 const i = s.idx
-                s.sym_text.names =
-                    s.sym_text.names.push(sym_rows.names.values[i])[0]
-                s.sym_text.borrowed =
-                    s.sym_text.borrowed.push(sym_rows.names.borrowed)[0]
-                s.sym_text.ownership =
-                    s.sym_text.ownership.push(sym_rows.ownership[i])[0]
-                s.sym_loc.types = s.sym_loc.types.push(sym_rows.types[i])[0]
-                s.sym_loc.span_start =
-                    s.sym_loc.span_start.push(sym_rows.span_start[i])[0]
-                s.sym_loc.span_end =
-                    s.sym_loc.span_end.push(sym_rows.span_end[i])[0]
+                s.builder.sym_text.names =
+                    s.builder.sym_text.names.push(sym_rows.names.values[i])[0]
+                s.builder.sym_text.borrowed =
+                    s.builder.sym_text.borrowed.push(sym_rows.names.borrowed)[0]
+                s.builder.sym_text.ownership =
+                    s.builder.sym_text.ownership.push(sym_rows.ownership[i])[0]
+                s.builder.sym_loc.types =
+                    s.builder.sym_loc.types.push(sym_rows.types[i])[0]
+                s.builder.sym_loc.span_start =
+                    s.builder.sym_loc.span_start.push(sym_rows.span_start[i])[0]
+                s.builder.sym_loc.span_end =
+                    s.builder.sym_loc.span_end.push(sym_rows.span_end[i])[0]
                 s.idx += 1
             },
-            return: s => ({
-                sym_text: s.sym_text,
-                sym_loc: s.sym_loc
-            })
-        }),
-        _ => null
-    }
-
-    const builder = match {
-        next_sym != null => ({
-            ...in.builder,
-            sym_text: next_sym.sym_text,
-            sym_loc: next_sym.sym_loc
+            return: s => s.builder
         }),
         _ => in.builder
     }

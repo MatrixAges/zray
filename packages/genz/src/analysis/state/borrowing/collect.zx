@@ -98,7 +98,6 @@ export default function (in: Input): Output {
         boxed: in.boxed,
         counts,
         roots,
-        empty_u32,
         constructed: empty_u32,
         repeated: false,
         owner: 0,
@@ -208,7 +207,9 @@ export default function (in: Input): Output {
                     })
                 }
 
-                state.constructed = state.empty_u32
+                const reset_constructed: u32[] = []
+
+                state.constructed = reset_constructed
                 state.repeated = false
                 state.owner += 1
                 state.table = 0

@@ -1,21 +1,17 @@
 import integers from "std:integer"
-import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeOptional from "core/expression_table/decode/optional"
-import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
-import {
-    BinaryOperator,
-    ExpressionKind,
-    UnaryOperator
-} from "core/expression_table/kinds"
+import { ExpressionKind } from "core/expression_table/kinds"
 
 import { shallow_edge_bit } from "../../flow/body/const"
-import crosses from "../../order/crosses_concurrent"
 import aggregate from "../levels/aggregate"
 import projection from "../levels/projection"
 import usage from "../levels/usage"
 import cachedTransfer from "./cached_transfer"
 import callHeldSlots from "./call_held_slots"
+import emptyOrigin from "./empty_origin"
 import referenceStep from "./reference_step"
+import repetitionTargets from "./repetition_targets"
+import terminalStep from "./terminal_step"
 
 import type { Body } from "../levels/model"
 
@@ -25,7 +21,8 @@ export type Input = {
     limit: u64,
     transfers: u64[],
     node: u32,
-    slot: u32
+    slot: u32,
+    check_body: bool
 }
 
 export type Output = bool
@@ -43,7 +40,9 @@ export default function qualify(in: Input): Output {
             transfers: in.transfers
         })
 
-        if (cached.hit) {
+        const cached_ok = cached.hit && (in.check_body || cached.value)
+
+        if (cached_ok) {
             return cached.value
         }
     }
@@ -59,11 +58,7 @@ export default function qualify(in: Input): Output {
             index: expressions.rhs[node]
         })
 
-        return qualify({
-            ...in,
-            node: selected.node,
-            slot: selected.slot
-        })
+        return qualify({ ...in, node: selected.node, slot: selected.slot })
     }
 
     if (kind == ExpressionKind.Reference) {
@@ -78,11 +73,20 @@ export default function qualify(in: Input): Output {
             return step.valid
         }
 
-        return qualify({
-            ...in,
-            node: step.next_node,
-            slot: step.next_slot
-        })
+        if (!qualify({ ...in, node: step.next_node, slot: step.next_slot })) {
+            return false
+        }
+
+        const step_body = step.body_node
+
+        return !in.check_body ||
+            step_body == null ||
+            qualify({
+                ...in,
+                node: step_body,
+                slot: step.next_slot,
+                check_body: false
+            })
     }
 
     if (!usage({
@@ -91,7 +95,7 @@ export default function qualify(in: Input): Output {
         slot: in.slot,
         observe: false
     })) {
-        return false
+        return emptyOrigin({ body, node: in.node, slot: in.slot })
     }
 
     if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
@@ -101,11 +105,8 @@ export default function qualify(in: Input): Output {
             slot: in.slot
         })
 
-        return selected != null && qualify({
-            ...in,
-            node: selected.node,
-            slot: selected.slot
-        })
+        return selected != null &&
+            qualify({ ...in, node: selected.node, slot: selected.slot })
     }
 
     if (kind == ExpressionKind.Match || kind == ExpressionKind.UnionMatch) {
@@ -114,17 +115,11 @@ export default function qualify(in: Input): Output {
         const first = union_match ? offset + 2 + 2 * count : offset + 2 + count
         const fallback = decodeOptional(expressions.extra[offset + 1])
 
-        if (fallback != null && !qualify({
-            ...in,
-            node: fallback
-        })) {
+        if (fallback != null && !qualify({ ...in, node: fallback })) {
             return false
         }
 
-        return loop({
-            index: 0,
-            valid: true
-        }, {
+        return loop({ index: 0, valid: true }, {
             while: state => state.valid && state.index < count,
             next: state => {
                 state.valid = qualify({
@@ -137,102 +132,85 @@ export default function qualify(in: Input): Output {
         })
     }
 
-    if (kind == ExpressionKind.OptionalValue || kind == ExpressionKind.Some) {
-        return qualify({
-            ...in,
-            node: expressions.lhs[node]
-        })
-    }
-
-    switch (kind) {
-        case ExpressionKind.Scope:
-            return qualify({
-                ...in,
-                node: expressions.extra[offset]
-            })
-        case ExpressionKind.UnionValue:
-            const payload_expr = decodeOptional(expressions.rhs[node])
-
-            return payload_expr == null || qualify({
-                ...in,
-                node: payload_expr
-            })
-        case ExpressionKind.Conditional:
-            return qualify({
-                ...in,
-                node: expressions.extra[offset]
-            }) &&
-                qualify({
-                    ...in,
-                    node:
-                        expressions
-                        .extra[offset + 1]
-                })
-        case ExpressionKind.Binary:
-            return decodeBinaryOperator(expressions.rhs[node]) ==
-                BinaryOperator.Coalesce &&
-                qualify({
-                    ...in,
-                    node: expressions.extra[offset]
-                }) &&
-                qualify({
-                    ...in,
-                    node:
-                        expressions
-                        .extra[offset + 1]
-                })
-        case ExpressionKind.Unary:
-            return decodeUnaryOperator(expressions.rhs[node]) ==
-                UnaryOperator.Copy
-        case ExpressionKind.Call:
-            const held = callHeldSlots({
+    if (kind == ExpressionKind.Conditional || kind == ExpressionKind.Binary) {
+        if (kind == ExpressionKind.Binary) {
+            const binary_step = terminalStep({
                 body,
                 node,
-                slot: in.slot
+                offset,
+                kind
             })
 
-            if (held.mode == 0) {
-                return true
+            if (binary_step.done) {
+                return false
             }
+        }
 
-            const arg = expressions.extra[offset + 1]
-            const use_matrix = held.mode == 1
+        return qualify({ ...in, node: expressions.extra[offset] }) &&
+            qualify({ ...in, node: expressions.extra[offset + 1] })
+    }
 
-            return loop({
-                idx: held.start,
-                valid: true
-            }, {
-                while: s => s.valid && s.idx < held.end,
-                next: s => {
-                    if (use_matrix) {
-                        const entry = body.out_held[held.callee][s.idx]
+    if (kind == ExpressionKind.Iteration || kind == ExpressionKind.Transform) {
+        const rep = repetitionTargets({ body, owner: in.node, slot: in.slot })
 
-                        if (entry >= shallow_edge_bit) {
-                            s.valid = qualify({
-                                ...in,
-                                node: arg,
-                                slot: entry - shallow_edge_bit
-                            })
-                        }
-                    } else if (body.held[held.callee][s.idx]) {
+        if (!rep.matched) {
+            return true
+        }
+
+        const init_ok = rep.valid && qualify({ ...in, node: rep.initial })
+
+        return init_ok &&
+            (!in.check_body ||
+                qualify({ ...in, node: rep.body, check_body: false }))
+    }
+
+    if (kind == ExpressionKind.Call) {
+        const held = callHeldSlots({ body, node, slot: in.slot })
+
+        if (held.mode == 0) {
+            return true
+        }
+
+        const arg = expressions.extra[offset + 1]
+        const use_matrix = held.mode == 1
+
+        return loop({ idx: held.start, valid: true }, {
+            while: s => s.valid && s.idx < held.end,
+            next: s => {
+                if (use_matrix) {
+                    const entry = body.out_held[held.callee][s.idx]
+
+                    if (entry >= shallow_edge_bit) {
                         s.valid = qualify({
                             ...in,
                             node: arg,
-                            slot: integers.narrow(s.idx)
+                            slot: entry - shallow_edge_bit
                         })
                     }
+                } else if (body.held[held.callee][s.idx]) {
+                    s.valid = qualify({
+                        ...in,
+                        node: arg,
+                        slot: integers.narrow(s.idx)
+                    })
+                }
 
-                    s.idx += 1
-                },
-                return: s => s.valid
-            })
-        default:
-            return !match kind {
-                ExpressionKind.Capture => true,
-                ExpressionKind.Task => true,
-                ExpressionKind.AwaitTask => true,
-                ExpressionKind.Parallel => true,
-                _ => false
-            }
+                s.idx += 1
+            },
+            return: s => s.valid
+        })
     }
+
+    const leaf = terminalStep({
+        body,
+        node,
+        offset,
+        kind
+    })
+
+    if (leaf.done || leaf.next_node == null) {
+        return leaf.valid
+    }
+
+    return qualify({ ...in, node: leaf.next_node })
 }

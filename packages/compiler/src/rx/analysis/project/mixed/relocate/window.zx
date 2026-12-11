@@ -1,3 +1,4 @@
+import integers from "std:integer"
 import memory from "memory"
 
 import advance from "./advance"
@@ -121,6 +122,9 @@ export default function (in: Input): Output {
                         base: state.extents.functions_count
                     })
 
+                    const type_base = state.extents.types_count
+                    const func_base = state.extents.functions_count
+
                     state.extents = advance({
                         extents: state.extents,
                         types,
@@ -142,18 +146,8 @@ export default function (in: Input): Output {
                         functions,
                         surface,
                         checkpoint: checkpoint(state.extents),
-                        type_ids:
-                            memory.borrowU32Range(
-                                type_range,
-                                bounds.t0,
-                                bounds.t1 - bounds.t0
-                            ),
-                        function_ids:
-                            memory.borrowU32Range(
-                                function_range,
-                                bounds.f0,
-                                bounds.f1 - bounds.f0
-                            ),
+                        type_ids: sequentialIds(type_base, bounds.t1 - bounds.t0),
+                        function_ids: sequentialIds(func_base, bounds.f1 - bounds.f0),
                         finished_function: res.finished_function
                     }
 
@@ -171,5 +165,19 @@ export default function (in: Input): Output {
             verified: state.extents.verified,
             items: state.items
         })
+    })
+}
+
+function sequentialIds(base: u32, count: u64): u32[] {
+    const empty: u32[] = []
+
+    return loop({ index: 0, values: empty }, {
+        while: state => state.index < count,
+        next: state => {
+            state.values =
+                state.values.push(base + integers.narrow(state.index))[0]
+            state.index += 1
+        },
+        return: state => state.values
     })
 }

@@ -9,7 +9,12 @@ import qualify from "./qualify"
 
 import type { Finish } from "../plan/model"
 
-export type Input = Finish.Pick("body", "needed", "operations", "repeated")
+export type Input = Finish.Pick(
+    "body",
+    "needed",
+    "operations",
+    "repeated"
+)
 
 export type Output = u64[]
 
@@ -53,7 +58,8 @@ export default function (in: Input): Output {
                     limit: state.node,
                     transfers: state.transfers,
                     node: integers.narrow(state.node),
-                    slot: integers.narrow(state.slot)
+                    slot: integers.narrow(state.slot),
+                    check_body: true
                 })) {
                     const bit = integers.widen(
                         base - loop_scope.first[loop_scope.symbols]

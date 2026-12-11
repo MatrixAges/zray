@@ -5572,6 +5572,342 @@ test "loop_capture still rejects outer capture alias while local alias reports s
     try std.testing.expectEqual(compiler.loop_copy.Reason.subsequent_ref, local_conflicts[0].reason);
 }
 
+test "cross-field loop initial-state alias rejects aliased fields and allows copy decoupling" {
+    const allocator = std.testing.allocator;
+
+    const aliased_direct_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const zeros: u64[] = [0, 0]
+        \\    const res = loop({ i: 0, first: zeros, next: zeros }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            s.first[s.i] = s.i + 1
+        \\            s.next[s.i] = (s.i + 1) * 10
+        \\            s.i += 1
+        \\        }
+        \\    })
+        \\    return res.first[0] + res.first[1] * 10 + res.next[0] * 100 + res.next[1] * 1000
+        \\}
+    ;
+
+    const direct_conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = aliased_direct_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, direct_conflicts);
+
+    try std.testing.expect(direct_conflicts.len >= 1);
+
+    const aliased_links_src =
+        \\export type Input = { count: u64 }
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const empty: u64[] = []
+        \\    const zeros = loop({ i: 0, values: empty }, {
+        \\        while: s => s.i < in.count,
+        \\        next: s => {
+        \\            s.values = s.values.push(0)[0]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.values
+        \\    })
+        \\    const res = loop({ i: 0, first: zeros, next: zeros }, {
+        \\        while: s => s.i < in.count,
+        \\        next: s => {
+        \\            s.first[s.i] = s.i + 1
+        \\            s.next[s.i] = s.i + 10
+        \\            s.i += 1
+        \\        }
+        \\    })
+        \\    return res.first[0] + res.next[0] * 10
+        \\}
+    ;
+
+    const links_conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = aliased_links_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, links_conflicts);
+
+    try std.testing.expect(links_conflicts.len >= 1);
+
+    const decoupled_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const zeros: u64[] = [0, 0]
+        \\    const res = loop({ i: 0, first: copy(zeros), next: zeros }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            s.first[s.i] = s.i + 1
+        \\            s.next[s.i] = s.i + 3
+        \\            s.i += 1
+        \\        }
+        \\    })
+        \\    return res.first[0] + res.first[1] * 10 + res.next[0] * 100 + res.next[1] * 1000
+        \\}
+    ;
+
+    const ok_conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = decoupled_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, ok_conflicts);
+
+    try std.testing.expectEqual(@as(usize, 0), ok_conflicts.len);
+
+    try runEmittedModulesTest(allocator, &.{
+        .{ .path = "main.zx", .source = decoupled_src },
+    }, null,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 4321), out);
+        \\}
+    );
+}
+
+test "constant empty collections in loop fields, multi-branch describe shape, and captures pass ownership audit" {
+    const allocator = std.testing.allocator;
+
+    const empty_shapes_src =
+        \\export type Input = { limit: u64 }
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const empty: u64[] = []
+        \\    const outer = loop({ i: 0, acc: 0, none: empty, table: { a: empty, b: empty } }, {
+        \\        while: s => s.i < in.limit,
+        \\        next: s => {
+        \\            const inner = loop({ j: 0, values: s.none, bodies: s.table.a }, {
+        \\                while: items => items.j < 3,
+        \\                next: items => {
+        \\                    if (items.j == 0) {
+        \\                        items.values = items.values.push(s.i + 1)[0]
+        \\                    } else if (items.j == 1) {
+        \\                        items.values = items.values.push(s.i + 2)[0]
+        \\                    } else {
+        \\                        items.bodies = items.bodies.push(s.i + 3)[0]
+        \\                    }
+        \\                    items.j += 1
+        \\                }
+        \\            })
+        \\            const cap_res = loop({ k: 0, out: empty }, {
+        \\                while: c => c.k < 2,
+        \\                next: c => {
+        \\                    c.out = c.out.push(c.k + 1)[0]
+        \\                    c.k += 1
+        \\                },
+        \\                return: c => c.out
+        \\            })
+        \\            s.acc += inner.values.length + inner.bodies.length + cap_res.length
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\    return outer
+        \\}
+    ;
+
+    const conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = empty_shapes_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    try std.testing.expectEqual(@as(usize, 0), conflicts.len);
+
+    const caller_src =
+        \\import run from "./inner"
+        \\export type Input = void
+        \\export type Output = u64
+        \\export default function (in: Input): Output {
+        \\    return run({ limit: 2 })
+        \\}
+    ;
+
+    try runEmittedModulesTest(allocator, &.{
+        .{ .path = "main.zx", .source = caller_src },
+        .{ .path = "inner.zx", .source = empty_shapes_src },
+    }, null,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 10), out);
+        \\}
+    );
+}
+
+test "read-only shared loop fields pass while mixed read-only and mutated fields reject" {
+    const allocator = std.testing.allocator;
+
+    const readonly_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const xs: u64[] = [2, 5]
+        \\    return loop({ i: 0, a: xs, b: xs, acc: 0 }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            s.acc += s.a[s.i] + s.b[s.i]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\}
+    ;
+
+    const ro_conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = readonly_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, ro_conflicts);
+
+    try std.testing.expectEqual(@as(usize, 0), ro_conflicts.len);
+
+    try runEmittedModulesTest(allocator, &.{
+        .{ .path = "main.zx", .source = readonly_src },
+    }, null,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 14), out);
+        \\}
+    );
+
+    const mixed_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const xs: u64[] = [2, 5]
+        \\    return loop({ i: 0, a: xs, b: xs, acc: 0 }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            s.a[s.i] = 99
+        \\            s.acc += s.b[s.i]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\}
+    ;
+
+    const mixed_conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = mixed_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, mixed_conflicts);
+
+    try std.testing.expect(mixed_conflicts.len >= 1);
+}
+
+test "outer-live loop seed rejects implicit COW sharing" {
+    const allocator = std.testing.allocator;
+
+    const outer_live_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const xs: u64[] = [1, 2]
+        \\    const out = loop({ i: 0, buf: xs }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            s.buf[s.i] = s.i + 10
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.buf
+        \\    })
+        \\    return out[0] + xs[0]
+        \\}
+    ;
+
+    const conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = outer_live_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    try std.testing.expect(conflicts.len >= 1);
+}
+
+test "loop-body introduced alias rejects when source stays live and passes when source is replaced" {
+    const allocator = std.testing.allocator;
+
+    const body_alias_live_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ i: 0, a: [1, 2], b: [3, 4], acc: 0 }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            s.a = s.b
+        \\            s.a[0] = 9
+        \\            s.acc += s.b[0]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\}
+    ;
+
+    const live_conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = body_alias_live_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, live_conflicts);
+
+    try std.testing.expect(live_conflicts.len >= 1);
+
+    const body_alias_dead_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const empty: u64[] = []
+        \\    return loop({ i: 0, a: [1, 2], b: [3, 4], acc: 0 }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            if (s.i == 0) {
+        \\                s.a = s.b
+        \\                s.b = empty
+        \\            }
+        \\            s.a[0] = 9 + s.i
+        \\            s.acc += s.a[0]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\}
+    ;
+
+    const dead_conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = body_alias_dead_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, dead_conflicts);
+
+    try std.testing.expectEqual(@as(usize, 0), dead_conflicts.len);
+
+    try runEmittedModulesTest(allocator, &.{
+        .{ .path = "main.zx", .source = body_alias_dead_src },
+    }, null,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 19), out);
+        \\}
+    );
+}
+
 comptime {
     _ = @import("loans/root.zig");
     _ = @import("reduce/root.zig");

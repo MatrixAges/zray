@@ -1,0 +1,78 @@
+import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeOptional from "core/expression_table/decode/optional"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import type { Body } from "../levels/model"
+
+export type Input = {
+    body: Body,
+    node: u64,
+    offset: u64,
+    kind: ExpressionKind
+}
+
+export type Output = {
+    next_node?: u32,
+    done: bool,
+    valid: bool
+}
+
+/// Resolves simple non-projected / non-reference expressions into a leaf result or next node to qualify.
+export default function (in: Input): Output {
+    const expressions = in.body.expressions
+
+    return match in.kind {
+        ExpressionKind.Scope => {
+            next_node: expressions.extra[in.offset],
+            done: false,
+            valid: true
+        },
+        ExpressionKind.OptionalValue => {
+            next_node: expressions.lhs[in.node],
+            done: false,
+            valid: true
+        },
+        ExpressionKind.Some => {
+            next_node: expressions.lhs[in.node],
+            done: false,
+            valid: true
+        },
+        ExpressionKind.UnionValue => {
+            next_node: decodeOptional(expressions.rhs[in.node]),
+            done: decodeOptional(expressions.rhs[in.node]) == null,
+            valid: true
+        },
+        ExpressionKind.Unary => {
+            next_node: null,
+            done: true,
+            valid: decodeUnaryOperator(expressions.rhs[in.node]) ==
+                UnaryOperator.Copy
+        },
+        _ => match in.kind {
+            ExpressionKind.Binary => {
+                next_node: null,
+                done:
+                    decodeBinaryOperator(expressions.rhs[in.node]) !=
+                    BinaryOperator.Coalesce,
+                valid: false
+            },
+            _ => {
+                next_node: null,
+                done: true,
+                valid: !match in.kind {
+                    ExpressionKind.Capture => true,
+                    ExpressionKind.Task => true,
+                    ExpressionKind.AwaitTask => true,
+                    ExpressionKind.Parallel => true,
+                    _ => false
+                }
+            }
+        }
+    }
+}

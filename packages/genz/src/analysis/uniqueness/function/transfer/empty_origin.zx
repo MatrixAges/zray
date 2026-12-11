@@ -1,0 +1,28 @@
+import { max_u32 } from "core/const"
+
+import emptyWalk from "./empty_walk"
+
+import type { Body } from "../levels/model"
+
+export type Input = {
+    body: Body,
+    node: u32,
+    slot: u32
+}
+
+export type Output = bool
+
+/// Returns whether `(in.node, in.slot)` provably originates solely from empty collections (`[]` / `{}`).
+export default function (in: Input): Output {
+    return emptyWalk({
+        body: in.body,
+        node: in.node,
+        slot: in.slot,
+        c0_sym: max_u32,
+        c0_slot: 0,
+        c1_sym: max_u32,
+        c1_slot: 0,
+        c_count: 0,
+        depth: 0
+    })
+}

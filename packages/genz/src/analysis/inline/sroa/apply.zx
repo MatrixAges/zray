@@ -47,6 +47,7 @@ export default function (in: Input): Output {
     const arg_count = analyzed.arg_count
     const val_base = analyzed.is_tuple ? arg_first : arg_first + arg_count
     const empty_symbols: u32?[] = []
+    const empty_arg_values: u32[] = []
 
     const created = loop({
         exprs,
@@ -54,25 +55,25 @@ export default function (in: Input): Output {
         used: analyzed.used,
         val_base,
         arg_count,
-        span_start: in.span_start,
-        span_end: in.span_end,
         field_symbols: empty_symbols,
+        arg_values: empty_arg_values,
         pos: 0
     }, {
         while: state => state.pos < state.arg_count,
         next: state => {
+            const raw_val = state.exprs.extra[state.val_base + state.pos]
+
+            state.arg_values = state.arg_values.push(raw_val)[0]
+
             if (state.used[state.pos]) {
-                const val =
-                    integers.widen(
-                        state.exprs.extra[state.val_base + state.pos]
-                    )
+                const val = integers.widen(raw_val)
 
                 const made = append({
                     table: state.symbols,
                     name: "inline_field",
                     type_id: state.exprs.types[val],
-                    span_start: state.span_start,
-                    span_end: state.span_end,
+                    span_start: in.span_start,
+                    span_end: in.span_end,
                     ownership: Ownership.Copy
                 })
 
@@ -128,8 +129,7 @@ export default function (in: Input): Output {
 
     const bound = loop({
         state: updated_state,
-        exprs,
-        val_base,
+        arg_values: created.arg_values,
         field_symbols: created.field_symbols,
         type_id: in.type_id,
         span_start: in.span_start,
@@ -141,7 +141,7 @@ export default function (in: Input): Output {
         next: current => {
             current.pos -= 1
 
-            const val = current.exprs.extra[current.val_base + current.pos]
+            const val = current.arg_values[current.pos]
 
             const step = bind({
                 state: current.state,

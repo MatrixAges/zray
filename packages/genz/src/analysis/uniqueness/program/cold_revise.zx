@@ -41,7 +41,7 @@ export default function (in: Input): Output {
 
     const first_pass = loop({
         row: 0,
-        stamps: input_stamps_in
+        stamps: copy(input_stamps_in)
     }, {
         while: state => state.row < count,
         next: state => {
@@ -77,7 +77,7 @@ export default function (in: Input): Output {
 
     const second_pass = loop({
         row: 0,
-        stamps: output_stamps_in
+        stamps: copy(output_stamps_in)
     }, {
         while: state => state.row < count,
         next: state => {

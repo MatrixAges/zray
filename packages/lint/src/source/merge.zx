@@ -13,7 +13,7 @@ export type Output = Edit[]
 export default function (in: Input): Output {
     const combined = loop({
         index: 0,
-        out: in.ordered
+        out: copy(in.ordered)
     }, {
         while: state => state.index < in.header.length,
         next: state => {

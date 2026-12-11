@@ -12,12 +12,12 @@ export type Output = {
 
 export default function (in: Input): Output {
     const empty: u64[] = []
-    const seed: u64[] = [0]
+    const counts_seed: u64[] = [0]
 
     const counts = match in.scopes {
         0 => empty,
         _ => loop(
-            loop(seed, {
+            loop(counts_seed, {
                 while: values => values.length <= in.scopes / 2,
                 next: values => {
                     values = values.concat(values)[0]
@@ -47,9 +47,10 @@ export default function (in: Input): Output {
     })
 
     const starts_len = in.scopes + 1
+    const starts_seed: u64[] = [0]
 
     const starts_initial = loop(
-        loop(seed, {
+        loop(starts_seed, {
             while: values => values.length <= starts_len / 2,
             next: values => {
                 values = values.concat(values)[0]
@@ -81,10 +82,12 @@ export default function (in: Input): Output {
         return: current => current.values
     })
 
+    const order_seed: u64[] = [0]
+
     const order = match in.keys.length {
         0 => empty,
         _ => loop(
-            loop(seed, {
+            loop(order_seed, {
                 while: values => values.length <= in.keys.length / 2,
                 next: values => {
                     values = values.concat(values)[0]

@@ -19,12 +19,14 @@ export default function (in: Input): Output {
     const values: u32[] = []
 
     const result = loop({
-        input: in,
+        target: in.target,
+        names: in.names,
+        span: in.span,
         state: in.state,
         values,
         index: 0
     }, {
-        while: current => current.index < current.input.names.length,
+        while: current => current.index < current.names.length,
         next: current => {
             const projected = field({
                 expressions: current.state.local.expressions,
@@ -34,13 +36,13 @@ export default function (in: Input): Output {
                 },
                 facts: current.state.local.refinement.facts,
                 diagnostic: current.state.diagnostic,
-                target: current.input.target,
+                target: current.target,
                 name: {
-                    text: current.input.names[current.index],
-                    start: current.input.span.start,
-                    end: current.input.span.end
+                    text: current.names[current.index],
+                    start: current.span.start,
+                    end: current.span.end
                 },
-                span: current.input.span
+                span: current.span
             })
 
             current.state = {

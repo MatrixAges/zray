@@ -11,13 +11,59 @@ import { Operation } from "../model"
 import type { Step as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const fields = in.state.fields
-    const values: u32[] = []
     const kind = in.source.plan.kinds[in.node]
 
-    const children = loop({
-        fields,
-        values,
+    if (kind == Operation.Object) {
+        const fields_first =
+            in.source.field_base + integers.narrow(in.state.fields.name.length)
+
+        const fields = loop({
+            fields: copy(in.state.fields),
+            index: 0
+        }, {
+            while: state => state.index < in.source.plan.count[in.node],
+            next: state => {
+                const child = integers.widen(
+                    in.source.plan.children[
+                        in.source.plan.first[in.node] + state.index
+                    ]
+                )
+                const value = in.state.nodes[child].result
+
+                state.fields = append({
+                    table: state.fields,
+                    name: in.source.plan.names[child],
+                    value,
+                    default_value: null,
+                    comptime_parameter: false
+                })
+                state.index += 1
+            },
+            return: state => state.fields
+        })
+
+        const value = object({
+            state: in.state.context,
+            type_expr: in.source.layouts[in.node],
+            first: fields_first,
+            count: integers.narrow(in.source.plan.count[in.node])
+        })
+
+        return {
+            ...in.state,
+            context: value.state,
+            fields,
+            nodes: in.state.nodes.with(in.node, {
+                ...in.state.nodes[in.node],
+                result: value.id
+            })
+        }
+    }
+
+    const empty_values: u32[] = []
+
+    const values = loop({
+        values: empty_values,
         index: 0
     }, {
         while: state => state.index < in.source.plan.count[in.node],
@@ -29,44 +75,15 @@ export default function (in: Input): Output {
             )
             const value = in.state.nodes[child].result
 
-            if (kind == Operation.Object) {
-                state.fields = append({
-                    table: state.fields,
-                    name: in.source.plan.names[child],
-                    value,
-                    default_value: null,
-                    comptime_parameter: false
-                })
-            } else {
-                state.values = state.values.push(value)[0]
-            }
-
+            state.values = state.values.push(value)[0]
             state.index += 1
-        }
+        },
+        return: state => state.values
     })
-
-    if (kind == Operation.Object) {
-        const value = object({
-            state: in.state.context,
-            type_expr: in.source.layouts[in.node],
-            first: in.source.field_base + integers.narrow(fields.name.length),
-            count: integers.narrow(in.source.plan.count[in.node])
-        })
-
-        return {
-            ...in.state,
-            context: value.state,
-            fields: children.fields,
-            nodes: in.state.nodes.with(in.node, {
-                ...in.state.nodes[in.node],
-                result: value.id
-            })
-        }
-    }
 
     const value = tuple({
         state: in.state.context,
-        values: children.values
+        values
     })
 
     const result = builtin({

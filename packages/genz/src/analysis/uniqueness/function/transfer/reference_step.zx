@@ -4,6 +4,8 @@ import crosses from "../../order/crosses_concurrent"
 import { Definition } from "../../order/model"
 import projection from "../levels/projection"
 import usage from "../levels/usage"
+import emptyOrigin from "./empty_origin"
+import repetitionTargets from "./repetition_targets"
 
 import type { Body } from "../levels/model"
 
@@ -18,7 +20,8 @@ export type Output = {
     done: bool,
     valid: bool,
     next_node: u32,
-    next_slot: u32
+    next_slot: u32,
+    body_node?: u32
 }
 
 /// Checks whether a `Reference` node is eligible for ownership transfer and returns the next target if so.
@@ -38,7 +41,7 @@ export default function (in: Input): Output {
         - or is_unknown
     )
 
-    if (unavailable || crosses({
+    if (crosses({
         parents: body.facts.repeated.parent,
         concurrent: body.facts.repeated.concurrent,
         inner: body.facts.nodes.repeated[in.node],
@@ -46,11 +49,28 @@ export default function (in: Input): Output {
     })) {
         return {
             done: true,
-            valid: false,
+            valid: emptyOrigin({
+                body,
+                node: integers.narrow(in.node),
+                slot: in.slot
+            }),
             next_node: 0,
-            next_slot: 0
+            next_slot: 0,
+            body_node: null
         }
     }
+
+    if (unavailable) {
+        return {
+            done: true,
+            valid: false,
+            next_node: 0,
+            next_slot: 0,
+            body_node: null
+        }
+    }
+
+    const target = body.facts.definitions.value[index]
 
     if (!usage({
         body,
@@ -60,13 +80,16 @@ export default function (in: Input): Output {
     })) {
         return {
             done: true,
-            valid: false,
+            valid: emptyOrigin({
+                body,
+                node: integers.narrow(in.node),
+                slot: in.slot
+            }),
             next_node: 0,
-            next_slot: 0
+            next_slot: 0,
+            body_node: null
         }
     }
-
-    const target = body.facts.definitions.value[index]
 
     if (definition == Definition.Part) {
         const selected = projection({
@@ -80,7 +103,8 @@ export default function (in: Input): Output {
             done: false,
             valid: true,
             next_node: selected.node,
-            next_slot: selected.slot
+            next_slot: selected.slot,
+            body_node: null
         }
     }
 
@@ -89,7 +113,40 @@ export default function (in: Input): Output {
             done: false,
             valid: true,
             next_node: target,
-            next_slot: in.slot
+            next_slot: in.slot,
+            body_node: null
+        }
+    }
+
+    if (definition == Definition.Carried) {
+        const rep = repetitionTargets({
+            body,
+            owner: target,
+            slot: in.slot
+        })
+
+        if (rep.matched) {
+            if (!rep.valid) {
+                return {
+                    done: true,
+                    valid: emptyOrigin({
+                        body,
+                        node: integers.narrow(in.node),
+                        slot: in.slot
+                    }),
+                    next_node: 0,
+                    next_slot: 0,
+                    body_node: null
+                }
+            }
+
+            return {
+                done: false,
+                valid: true,
+                next_node: rep.initial,
+                next_slot: in.slot,
+                body_node: rep.body
+            }
         }
     }
 
@@ -97,6 +154,7 @@ export default function (in: Input): Output {
         done: true,
         valid: true,
         next_node: 0,
-        next_slot: 0
+        next_slot: 0,
+        body_node: null
     }
 }

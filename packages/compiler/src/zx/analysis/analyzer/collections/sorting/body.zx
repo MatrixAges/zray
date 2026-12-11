@@ -31,6 +31,8 @@ export default function (in: Input): Output {
     const symbols: u32?[] = []
     const borrows: bool[] = []
 
+    const body_type = in.state.local.expressions.types[integers.widen(in.body)]
+
     const bound_initial = {
         expressions: in.state.local.expressions,
         values,
@@ -85,7 +87,7 @@ export default function (in: Input): Output {
     const result = scope({
         table: bound.expressions,
         metadata: {
-            type_id: in.state.local.expressions.types[integers.widen(in.body)],
+            type_id: body_type,
             span_start: in.span.start,
             span_end: in.span.end
         },
