@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import capture from "@/zx/ownership/loops/activations/exit"
 import apply from "@/zx/ownership/runtime/snapshots/apply"
 import drop from "@/zx/ownership/runtime/snapshots/drop"
@@ -63,12 +61,10 @@ export default function (in: Input): Output {
             })
 
             if (condition) {
+                const lhs: u64 = current.program.expressions.lhs[iteration]
                 const value =
                     current.memory
-                    .facts[current.program.expressions
-                        .extra[integers.widen(
-                            current.program.expressions.lhs[iteration]
-                        ) + 1]]
+                    .facts[current.program.expressions.extra[lhs + 1]]
                 const captured = capture({
                     types: current.program.types,
                     memory: current.memory,

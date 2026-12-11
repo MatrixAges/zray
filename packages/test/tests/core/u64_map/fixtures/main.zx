@@ -191,7 +191,9 @@ export default function (in: Input): Output {
             const mark = reinserted.states[state.slot]
 
             if (mark != 0) {
-                if (integers.widenByte(mark) < 128) {
+                const wide_mark: u64 = mark
+
+                if (wide_mark < 128) {
                     state.valid = false
                 } else {
                     state.occupied += 1

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { File as Output } from "../inventory/model"
 import type { Sections } from "./model"
 
@@ -9,7 +7,7 @@ export default function (in: Input): Output {
     const [sections, index] = in
     const { head, functions } = sections
 
-    const selected = integers.widen(index)
+    const selected: u64 = index
 
     return match {
         selected < head.length => head[selected],

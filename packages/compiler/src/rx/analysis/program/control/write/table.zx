@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { StatementKind } from "core/control_table/model"
 
 import { constants_lane, lane_count, statement_lane, tag_lane } from "../const"
@@ -69,7 +68,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < caps.length,
         next: state => {
-            const count = integers.widen(caps[state.index])
+            const count: u64 = caps[state.index]
 
             if (count > state.limit) {
                 state.limit = count
@@ -169,12 +168,12 @@ export default function (in: Input): Output {
         }
     }
 
-    const root_block =
-        integers.widen(layout[integers.widen(root) * lane_count + tag_lane])
+    const root_u64: u64 = root
+    const root_block: u64 = layout[root_u64 * lane_count + tag_lane]
 
     const root_base = root_block * lane_count
-    const stmt_start = integers.widen(cursors[root_base + statement_lane])
-    const const_start = integers.widen(cursors[root_base + constants_lane])
+    const stmt_start: u64 = cursors[root_base + statement_lane]
+    const const_start: u64 = cursors[root_base + constants_lane]
 
     const updated = loop({
         index: 0,

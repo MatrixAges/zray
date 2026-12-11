@@ -1,4 +1,3 @@
-import integer from "std:integer"
 import { ascii_lower_f, ascii_upper_f } from "core/ascii/const"
 import {
     ascii_digit_first,
@@ -19,11 +18,15 @@ export default function (in: Input): Output {
     }
 
     if (in >= ascii_upper_first && in <= ascii_upper_f) {
-        return integer.widenByte(in - ascii_upper_first) + decimal_radix
+        const diff: u64 = in - ascii_upper_first
+
+        return diff + decimal_radix
     }
 
     if (in >= ascii_lower_first && in <= ascii_lower_f) {
-        return integer.widenByte(in - ascii_lower_first) + decimal_radix
+        const diff: u64 = in - ascii_lower_first
+
+        return diff + decimal_radix
     }
 
     return hexadecimal_radix

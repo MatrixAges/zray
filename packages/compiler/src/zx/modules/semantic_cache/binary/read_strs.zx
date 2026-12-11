@@ -1,5 +1,3 @@
-import integer from "std:integer"
-
 import readU32 from "./read_u32"
 
 import type { Stream } from "./model"
@@ -14,7 +12,7 @@ export type Output = {
 export default function (in: Input): Output {
     const empty: string[] = []
     const count_res = readU32(in)
-    const count = integer.widen(count_res.value)
+    const count: u64 = count_res.value
 
     if (
         !count_res.stream.valid ||

@@ -38,8 +38,9 @@ export default function contains(in: Input): Output {
 
     const visiting = max_nesting_depth + 1
     const stack: Frame[] = []
-    const wrap = in.visit_epoch == 0 || integers.widen(in.visit_epoch) >= max_epoch
-    const epoch: u64 = wrap ? 1 : integers.widen(in.visit_epoch) + 1
+    const visit_epoch: u64 = in.visit_epoch
+    const wrap = visit_epoch == 0 || visit_epoch >= max_epoch
+    const epoch: u64 = wrap ? 1 : visit_epoch + 1
     const total = in.graph.kinds.length
 
     const cleared = match {
@@ -109,8 +110,8 @@ export default function contains(in: Input): Output {
                     })) {
                         state.completed = 0
                     } else {
-                        const index = integers.widen(root)
-                        const raw = integers.widen(state.seen_epoch[index])
+                        const index: u64 = root
+                        const raw: u64 = state.seen_epoch[index]
                         const entry_epoch = raw / mark_stride
                         const mark =
                             entry_epoch == epoch ? integers.andBits(raw, mark_mask) : 0

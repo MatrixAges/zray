@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import representative from "../forest/borrowed_root"
 import { Kind } from "../unification/model"
 import { WatchLane } from "./model"
@@ -73,7 +71,7 @@ export default function (in: Input): Output {
         while: state => state.pos < in.watch.events.length,
         next: state => {
             const node = in.watch.events[state.pos]
-            const slot = integers.widen(node)
+            const slot: u64 = node
             const has_head = slot < in.watch.head.length && in.watch.head[slot] != 0
 
             const seen = has_head && loop({
@@ -99,7 +97,7 @@ export default function (in: Input): Output {
                     while: walk => walk.cur != 0,
                     next: walk => {
                         const idx = walk.cur - 1
-                        const pos_idx = integers.widen(idx)
+                        const pos_idx: u64 = idx
                         const item = in.watch.items[pos_idx]
                         const skip =
                             item.lane == WatchLane.Index && in.index_resolved[item.row]

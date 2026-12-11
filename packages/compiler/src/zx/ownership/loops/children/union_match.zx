@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 
 import type { Child, Input } from "./model"
@@ -16,8 +15,9 @@ export default function (in: Input): Output {
     }
 
     const index = in.index - 1
-    const count = integers.widen(in.expressions.rhs[payload])
-    const first = integers.widen(in.expressions.lhs[payload]) + 2
+    const count: u64 = in.expressions.rhs[payload]
+    const lhs: u64 = in.expressions.lhs[payload]
+    const first = lhs + 2
 
     if (index < count) {
         return {
@@ -28,9 +28,7 @@ export default function (in: Input): Output {
 
     const fallback =
         decodeOptional(
-            in.expressions.extra[integers.widen(
-                in.expressions.lhs[payload]
-            ) + 1]
+            in.expressions.extra[lhs + 1]
         )
 
     return {

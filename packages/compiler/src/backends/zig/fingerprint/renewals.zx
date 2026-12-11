@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integer from "std:integer"
 import readBool from "core/column_view/bool"
 import readU32 from "core/column_view/u32"
 import words from "core/ir/fingerprint/words"
@@ -37,11 +36,11 @@ export default function (in: Input): Output {
                     _ => in.keys[row] / slot_stride
                 }
 
-                const owner = match {
-                    rows != null => integer.widen(readU32({
+                const owner: u64 = match {
+                    rows != null => readU32({
                         ...rows.owner,
                         row
-                    })),
+                    }),
                     _ => group / 2
                 }
 

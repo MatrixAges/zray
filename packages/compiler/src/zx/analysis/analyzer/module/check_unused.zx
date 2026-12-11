@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import calls from "core/expression_table/calls"
 
 import type { Span } from "@/zx/frontend/lexer/token_model"
@@ -62,7 +61,7 @@ export default function (in: Input): Output {
     }, {
         while: cur => cur.pos < root_calls.length,
         next: cur => {
-            const target = integers.widen(root_calls[cur.pos])
+            const target: u64 = root_calls[cur.pos]
 
             if (target >= base_count && target < base_count + count) {
                 const rel = target - base_count
@@ -102,7 +101,7 @@ export default function (in: Input): Output {
                 }, {
                     while: s => s.pos < sub_calls.length,
                     next: s => {
-                        const target = integers.widen(sub_calls[s.pos])
+                        const target: u64 = sub_calls[s.pos]
 
                         if (
                             target >= base_count && target < base_count + count

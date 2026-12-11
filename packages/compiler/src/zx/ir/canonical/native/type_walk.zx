@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { max_nesting_depth } from "core/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -25,7 +24,7 @@ export default function (in: Input): Output {
             const index = current.type_ids.length - 1
             const type_id = current.type_ids[index]
             const next_child = current.positions[index]
-            const type_index = integers.widen(type_id)
+            const type_index: u64 = type_id
             const type_kind = kind(current.input.table.kinds[type_index])
 
             if (next_child == null) {
@@ -73,6 +72,8 @@ export default function (in: Input): Output {
                     }
                 } else {
                     const first = current.input.table.first[type_index]
+                    const first_u64: u64 = first
+                    const next_child_u64: u64 = next_child
                     const child = match type_kind {
                         Kind.Map => match next_child {
                             0 => first,
@@ -80,18 +81,10 @@ export default function (in: Input): Output {
                         },
                         Kind.Object =>
                             current.input.table
-                            .field_types[integers.widen(
-                                first
-                            ) + integers.widen(
-                                next_child
-                            )],
+                            .field_types[first_u64 + next_child_u64],
                         Kind.Tuple =>
                             current.input.table
-                            .children[integers.widen(
-                                first
-                            ) + integers.widen(
-                                next_child
-                            )],
+                            .children[first_u64 + next_child_u64],
                         _ => first
                     }
 

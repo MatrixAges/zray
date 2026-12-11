@@ -35,14 +35,14 @@ export default function (in: Input): Output {
             if (!in.groups[state.row]) {
                 const path = in.paths[state.row]
                 const method = in.methods[state.row]
-                const mask = match {
-                    method == null => integers.widenShort(max_u16),
+                const mask: u64 = match {
+                    method == null => max_u16,
                     _ => integers.bitMask(method)
                 }
                 const previous = state.names.get(path)
 
                 if (previous != null) {
-                    const index = integers.widen(previous)
+                    const index: u64 = previous
                     const existing = state.masks[index]
 
                     if (integers.andBits(existing, mask) != 0) {

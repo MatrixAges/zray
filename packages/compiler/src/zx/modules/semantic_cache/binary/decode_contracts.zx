@@ -1,4 +1,3 @@
-import integer from "std:integer"
 import { ContractKind } from "core/contract_table/model"
 
 import decodeExprs from "./decode_expressions"
@@ -39,7 +38,7 @@ export default function (in: Input): Output {
         valid: span_end.stream.valid && ok_kinds
     })
 
-    const sym_count = integer.widen(sym_count_res.value)
+    const sym_count: u64 = sym_count_res.value
     const empty_syms: Symbols[] = []
 
     const sym_limit_ok = sym_count_res.stream.valid &&
@@ -64,7 +63,7 @@ export default function (in: Input): Output {
     })
 
     const expr_count_res = readU32(syms_res.stream)
-    const expr_count = integer.widen(expr_count_res.value)
+    const expr_count: u64 = expr_count_res.value
     const empty_exprs: Expressions[] = []
 
     const expr_limit_ok = expr_count_res.stream.valid &&

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Layout, Plan as Output, Range } from "./model"
 
 export type Input = [Layout, Range]
@@ -16,7 +14,7 @@ export default function (in: Input): Output {
             const fragment = state.next
 
             if (fragment != null) {
-                const row = integers.widen(fragment)
+                const row: u64 = fragment
 
                 state.count += layout.offsets[row + 1] - layout.offsets[row]
                 state.next = layout.next[row]

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Action } from "../statements/traversal/model"
 
 import type { Scan } from "../statements/traversal/workflow"
@@ -13,7 +11,7 @@ export type Output = {
 
 export default function (in: Input): Output {
     const event = in.events[in.row]
-    const pos = integers.widen(event.first + in.offset)
+    const pos: u64 = event.first + in.offset
 
     const call_id = match event.action {
         Action.Parallel => event.first + in.offset,

@@ -1,6 +1,5 @@
 import bytes from "std:bytes"
 import crypto from "std:crypto/blake3"
-import integers from "std:integer"
 import kindOf from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -17,7 +16,7 @@ export type Output = u8[]
 export default function hashType(in: Input): Output {
     const { types, tid, depth } = in
 
-    const index = integers.widen(tid)
+    const index: u64 = tid
 
     if (index >= types.kinds.length || depth >= 64) {
         return bytes.concatAll([
@@ -27,8 +26,8 @@ export default function hashType(in: Input): Output {
     }
 
     const code = types.kinds[index]
-    const first = integers.widen(types.first[index])
-    const second = integers.widen(types.second[index])
+    const first: u64 = types.first[index]
+    const second: u64 = types.second[index]
     const kind = kindOf(code)
 
     if (kind == Kind.Scalar) {

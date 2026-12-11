@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
@@ -31,8 +30,8 @@ export default function (in: Input): Output {
             ),
         next: current => {
             if (current.index == current.expressions.kinds.length) {
-                const value = integers.widen(current.constants[current.binding])
-                const type_id = integers.widen(current.expressions.types[value])
+                const value: u64 = current.constants[current.binding]
+                const type_id: u64 = current.expressions.types[value]
 
                 if (kind(current.table.kinds[type_id]) == Kind.Task) {
                     current.valid =
@@ -50,7 +49,7 @@ export default function (in: Input): Output {
                     expression_kind == ExpressionKind.AwaitTask ||
                         expression_kind == ExpressionKind.CancelTask
                 ) {
-                    const child = integers.widen(current.expressions.lhs[payload])
+                    const child: u64 = current.expressions.lhs[payload]
                     const child_kind = current.expressions.kinds[child]
 
                     current.valid =
@@ -63,8 +62,8 @@ export default function (in: Input): Output {
                         expression_kind == ExpressionKind.Scope
                 ) {
                     const parallel = expression_kind == ExpressionKind.Parallel
-                    const count = integers.widen(current.expressions.rhs[payload])
-                    const start = integers.widen(current.expressions.lhs[payload])
+                    const count: u64 = current.expressions.rhs[payload]
+                    const start: u64 = current.expressions.lhs[payload]
                     const first = parallel ? start : start + 1
 
                     if (current.edge == count) {
@@ -72,18 +71,12 @@ export default function (in: Input): Output {
                         current.edge = 0
                     } else {
                         const offset = first + current.edge
-                        const child =
-                            integers.widen(
-                                match {
-                                    parallel =>
-                                        current.expressions.extra[offset],
-                                    _ => current.expressions.extra[offset + count]
-                                }
-                            )
-                        const type_id =
-                            integers.widen(
-                                current.expressions.types[child]
-                            )
+                        const child: u64 = match {
+                            parallel =>
+                                current.expressions.extra[offset],
+                            _ => current.expressions.extra[offset + count]
+                        }
+                        const type_id: u64 = current.expressions.types[child]
 
                         if (parallel) {
                             current.uses[child] += 1
@@ -117,10 +110,7 @@ export default function (in: Input): Output {
         while: current =>
             current.valid && current.index < current.expressions.kinds.length,
         next: current => {
-            const type_id =
-                integers.widen(
-                    current.expressions.types[current.index]
-                )
+            const type_id: u64 = current.expressions.types[current.index]
 
             current.valid =
                 kind(current.table.kinds[type_id]) != Kind.Task ||

@@ -119,6 +119,7 @@ export default function (in: Input): Output {
 
     const initial_symbols: u32?[] = []
     const start = in.scopes.frames[in.scopes.frames.length - 1].active_mark
+    const first: u64 = target.first
 
     const result = loop({
         state: {
@@ -129,7 +130,7 @@ export default function (in: Input): Output {
         scopes: saved.scopes,
         source: in.source,
         types: table.children,
-        first: integers.widen(target.first),
+        first,
         order,
         symbols: initial_symbols,
         saved: saved.value,

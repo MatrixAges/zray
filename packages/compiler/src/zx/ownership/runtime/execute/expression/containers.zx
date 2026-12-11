@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import row from "core/type_table/row"
 
@@ -15,6 +14,8 @@ import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
     if (in.kind == ExpressionKind.ListOperation) {
+        const lhs: u64 = in.machine.program.expressions.lhs[in.payload]
+
         const work = push({
             work: in.machine.work,
             frame: {
@@ -31,11 +32,7 @@ export default function (in: Input): Output {
                 work: work,
                 frame: {
                     action: WorkAction.Value,
-                    subject:
-                        in.machine.program.expressions
-                        .extra[integers.widen(
-                            in.machine.program.expressions.lhs[in.payload]
-                        ) + 1],
+                    subject: in.machine.program.expressions.extra[lhs + 1],
                     moving: false,
                     index: 0
                 }
@@ -44,10 +41,10 @@ export default function (in: Input): Output {
     }
 
     if (in.kind == ExpressionKind.Object) {
-        const count = integers.widen(row({
+        const count: u64 = row({
             tables: in.machine.program.types,
             id: in.machine.program.expressions.types[in.frame.subject]
-        }).second)
+        }).second
 
         const captured = save({
             memory: in.machine.memory,
@@ -110,6 +107,8 @@ export default function (in: Input): Output {
     }
 
     if (in.kind == ExpressionKind.ListUpdate) {
+        const lhs: u64 = in.machine.program.expressions.lhs[in.payload]
+
         const result = push({
             work: in.machine.work,
             frame: {
@@ -124,11 +123,7 @@ export default function (in: Input): Output {
             work: result,
             frame: {
                 action: WorkAction.Value,
-                subject:
-                    in.machine.program.expressions
-                    .extra[integers.widen(
-                        in.machine.program.expressions.lhs[in.payload]
-                    ) + 1],
+                subject: in.machine.program.expressions.extra[lhs + 1],
                 moving: true,
                 index: 0
             }
@@ -138,9 +133,7 @@ export default function (in: Input): Output {
             work: value,
             frame: {
                 action: WorkAction.Value,
-                subject:
-                    in.machine.program.expressions
-                    .extra[in.machine.program.expressions.lhs[in.payload]],
+                subject: in.machine.program.expressions.extra[lhs],
                 moving: false,
                 index: 0
             }
@@ -162,10 +155,10 @@ export default function (in: Input): Output {
     }
 
     if (in.kind == ExpressionKind.Tuple) {
-        const builder_input = integers.widen(row({
+        const builder_input: u64 = row({
             tables: in.machine.program.types,
             id: in.machine.program.expressions.types[in.frame.subject]
-        }).second)
+        }).second
 
         const builder = begin({
             forest: in.machine.memory.forest,

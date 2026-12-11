@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import readListU32 from "core/column_view/list/u32"
 import readRowId from "core/named_rows/id"
 import readRowName from "core/named_rows/name"
@@ -43,7 +42,7 @@ export default function (in: Input): Output {
                 }),
                 _ => 0
             }
-            const index = integers.widen(id)
+            const index: u64 = id
             const visible = index < in.kinds.length && valueKind(in.kinds[index])
 
             if (alias != null || visible) {

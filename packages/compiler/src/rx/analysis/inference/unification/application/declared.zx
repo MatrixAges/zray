@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Kind } from "../model"
 import { Action } from "./model"
 
@@ -10,11 +8,11 @@ export type Input = Request
 export type Output = Application
 
 export default function (in: Input): Output {
-    const left_index = integers.widen(in.left)
+    const left_index: u64 = in.left
     const left_known = in.graph.kinds[left_index] == Kind.Known
     const source = left_known ? in.left : in.right
     const inferred = left_known ? in.right : in.left
-    const index = integers.widen(inferred)
+    const index: u64 = inferred
     const kind = in.graph.kinds[index]
 
     const action = match kind {
@@ -43,7 +41,7 @@ export default function (in: Input): Output {
     }
 
     const declared = in.graph.arguments[source]
-    const type_index = integers.widen(declared)
+    const type_index: u64 = declared
     const argument = in.types.first[type_index]
 
     if (action == Action.KnownChild) {
@@ -58,8 +56,8 @@ export default function (in: Input): Output {
         }
     }
 
-    const first = integers.widen(argument)
-    const count = integers.widen(in.types.second[type_index])
+    const first: u64 = argument
+    const count: u64 = in.types.second[type_index]
     const values = action == Action.KnownTuple ? in.types.children : in.types.field_types
     const right_members = values.slice(first, first + count)
 

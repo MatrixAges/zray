@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import mapU32s from "./map_u32s"
@@ -26,8 +25,8 @@ export default function (in: Input): Output {
         while: state => state.index < in.source.kinds.length,
         next: state => {
             if (in.source.kinds[state.index] == ExpressionKind.Call) {
-                const slot = integers.widen(in.source.lhs[state.index])
-                const callee = integers.widen(state.items[slot])
+                const slot: u64 = in.source.lhs[state.index]
+                const callee: u64 = state.items[slot]
 
                 state.items[slot] = in.func_map[callee]
             }

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import conjoin from "@/verification/scalar/conjunction"
@@ -27,7 +26,7 @@ export default function (in: Input): Output {
 
     const f = in.frame
     const exprs = f.active.expressions
-    const row = integers.widen(f.expr_id)
+    const row: u64 = f.expr_id
     const kind = exprs.kinds[row]
     const got = vm.evals[vm.evals.length - 1]
 
@@ -66,8 +65,9 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.OptionalValue) {
         const node = vm1.state.pool.nodes[got.value]
-        const f0 = vm1.state.pool.children[node.first]
-        const f1 = vm1.state.pool.children[integers.widen(node.first) + 1]
+        const node_first: u64 = node.first
+        const f0 = vm1.state.pool.children[node_first]
+        const f1 = vm1.state.pool.children[node_first + 1]
         const is_some = vm1.state.pool.nodes[f0].scalar ?? smt_false
 
         return {
@@ -85,7 +85,7 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
         const node = vm1.state.pool.nodes[got.value]
-        const idx = integers.widen(exprs.rhs[row])
+        const idx: u64 = exprs.rhs[row]
         const child = vm1.state.pool.children[node.first + idx]
 
         return {
@@ -118,7 +118,7 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.Binary) {
         if (f.stage == 1) {
-            const base = integers.widen(exprs.lhs[row])
+            const base: u64 = exprs.lhs[row]
 
             return {
                 ...vm1,

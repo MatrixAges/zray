@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -57,8 +56,8 @@ export default function (in: Input): Output {
             })
 
             if (!seen) {
-                const l = integers.widen(l_u32)
-                const r = integers.widen(r_u32)
+                const l: u64 = l_u32
+                const r: u64 = r_u32
 
                 if (l < in.source_first) {
                     if (l_u32 != r_u32) {
@@ -104,10 +103,10 @@ export default function (in: Input): Output {
                                 r_tbl.second[r_local]
                             )[0]
                     } else {
-                        const l_cnt = integers.widen(in.source.second[l_local])
-                        const r_cnt = integers.widen(r_tbl.second[r_local])
-                        const l_fst = integers.widen(in.source.first[l_local])
-                        const r_fst = integers.widen(r_tbl.first[r_local])
+                        const l_cnt: u64 = in.source.second[l_local]
+                        const r_cnt: u64 = r_tbl.second[r_local]
+                        const l_fst: u64 = in.source.first[l_local]
+                        const r_fst: u64 = r_tbl.first[r_local]
                         const is_nom = lk == Kind.Enumeration ||
                             lk == Kind.NativeReference ||
                             lk == Kind.TaggedUnion

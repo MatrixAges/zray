@@ -24,7 +24,7 @@ export default function (in: Input): Output {
         next: state => {
             const row = state.row - 1
             const slot = view.slots[row]
-            const flags = integers.widen(in.facts[slot])
+            const flags: u64 = in.facts[slot]
             const yields = integers.andBits(flags, returns) != 0
             const stops = integers.andBits(flags, terminates) != 0
             const otherwise = integers.andBits(flags, alternate) != 0

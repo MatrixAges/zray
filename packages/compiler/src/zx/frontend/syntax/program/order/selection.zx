@@ -1,6 +1,5 @@
 import bytes from "std:bytes"
 import encoding from "std:encoding"
-import integers from "std:integer"
 import strings from "std:string"
 import memory from "memory"
 
@@ -90,7 +89,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.position < size && state.invalid == null,
         next: state => {
-            const id = integers.widen(extra_data[first + state.position])
+            const id: u64 = extra_data[first + state.position]
 
             if (nodes[id].kind != ExprKind.String) {
                 state.invalid = id
@@ -120,7 +119,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.position < size && state.result.message == "",
         next: state => {
-            const id = integers.widen(extra_data[first + state.position])
+            const id: u64 = extra_data[first + state.position]
             const row = nodes[id]
             const span = row.name
 

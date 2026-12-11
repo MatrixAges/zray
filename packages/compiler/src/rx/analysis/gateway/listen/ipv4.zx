@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ascii_dot } from "core/ascii/const"
 import {
     ascii_digit_first,
@@ -35,7 +34,7 @@ export default function (in: Input): Output {
                 const leading_zero = state.digits != 0 && state.octet == 0
 
                 if (decimal && !leading_zero) {
-                    const digit = integers.widenByte(byte - ascii_digit_first)
+                    const digit: u64 = byte - ascii_digit_first
                     state.octet = state.octet * decimal_radix + digit
                     state.valid = state.octet <= max_u8
                     state.digits += 1

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeOptional from "core/expression_table/decode/optional"
 import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
@@ -19,7 +18,7 @@ export type Output = Diagnostic
 
 export default function (in: Input): Output {
     const expressions = in.expressions
-    const root = integers.widen(in.root)
+    const root: u64 = in.root
 
     const empty: Diagnostic = {
         code: "",
@@ -96,34 +95,28 @@ export default function (in: Input): Output {
                 }
 
                 if (kind == ExpressionKind.Binary) {
+                    const lhs: u64 = current.expressions.lhs[payload]
                     current
-                        .required[current.expressions
-                            .extra[current.expressions.lhs[payload]]] = true
+                        .required[current.expressions.extra[lhs]] = true
                     current
-                        .required[current.expressions
-                            .extra[integers.widen(
-                                current.expressions.lhs[payload]
-                            ) + 1]] = true
+                        .required[current.expressions.extra[lhs + 1]] = true
                 }
 
                 if (kind == ExpressionKind.Conditional) {
+                    const lhs: u64 = current.expressions.lhs[payload]
                     current
                         .required[current.expressions.rhs[payload]] = true
                     current
-                        .required[current.expressions
-                            .extra[current.expressions.lhs[payload]]] = true
+                        .required[current.expressions.extra[lhs]] = true
                     current
-                        .required[current.expressions
-                            .extra[integers.widen(
-                                current.expressions.lhs[payload]
-                            ) + 1]] = true
+                        .required[current.expressions.extra[lhs + 1]] = true
                 }
 
                 if (kind == ExpressionKind.Match) {
+                    const lhs: u64 = current.expressions.lhs[payload]
                     const subject =
                         decodeOptional(
-                            current.expressions
-                                .extra[current.expressions.lhs[payload]]
+                            current.expressions.extra[lhs]
                         )
 
                     if (subject != null) {
@@ -131,13 +124,10 @@ export default function (in: Input): Output {
                     }
 
                     current
-                        .required[current.expressions
-                            .extra[integers.widen(
-                                current.expressions.lhs[payload]
-                            ) + 1]] = true
+                        .required[current.expressions.extra[lhs + 1]] = true
                     const expressions = current.expressions
-                    const first = integers.widen(expressions.lhs[payload]) + 2
-                    const count = integers.widen(expressions.rhs[payload])
+                    const first = lhs + 2
+                    const count: u64 = expressions.rhs[payload]
                     const arms = loop({
                         required: current.required,
                         extra: expressions.extra,

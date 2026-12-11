@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { kind_tuple } from "core/type_table/const"
 
 import { Kind } from "../unification/model"
@@ -12,7 +11,7 @@ export type Input = ReadInput
 export default function (in: Input): Output {
     const { nodes, tables } = in.graph
 
-    const index = integers.widen(in.root)
+    const index: u64 = in.root
     const kind = nodes.kinds[index]
     const storage = nodes.fields[index]
     const members = nodes.members[index]
@@ -29,13 +28,13 @@ export default function (in: Input): Output {
     }
 
     const arg = nodes.arguments[index]
-    const arg_row = integers.widen(arg)
+    const arg_row: u64 = arg
 
     const is_known_tuple =
         kind == Kind.Known && tables.base.kinds[arg_row] == kind_tuple
 
-    const tuple_first = is_known_tuple ? integers.widen(tables.base.first[arg_row]) : 0
-    const tuple_count = is_known_tuple ? integers.widen(tables.base.second[arg_row]) : 0
+    const tuple_first: u64 = is_known_tuple ? tables.base.first[arg_row] : 0
+    const tuple_count: u64 = is_known_tuple ? tables.base.second[arg_row] : 0
 
     const children: u32[] = match {
         kind == Kind.Tuple => members,

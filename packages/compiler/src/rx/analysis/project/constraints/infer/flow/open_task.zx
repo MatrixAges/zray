@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import appendNode from "@/rx/analysis/inference/graph/add_node"
 import syncSpans from "@/rx/analysis/inference/graph/sync_spans"
 import { SpanSource } from "@/rx/analysis/inference/solve/span_site"
@@ -23,7 +21,7 @@ export type Output = EffectState
 export default function (in: Input): Output {
     const { collect, flow, mod, item, parallel } = in
 
-    const task_row = integers.widen(item)
+    const task_row: u64 = item
     const spec = mod.tasks[task_row]
 
     if (!parallel) {

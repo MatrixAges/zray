@@ -5,8 +5,6 @@
     <Args in={Scan.Input} out={Scan.Output} />
 
     <If on={$in.recovered != null}>
-        <Call fn="integer.widen" in={$in.recovered} />
-
         <Call
             module="resume"
             in={{
@@ -15,7 +13,7 @@
                     visits: [],
                     rows: []
                 },
-                row: $ctx.widen
+                row: $in.recovered
             }}
         />
 

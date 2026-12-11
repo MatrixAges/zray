@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import append from "core/expression_table/append/empty"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
@@ -44,7 +43,7 @@ export default function (in: Input): Output {
     })
 
     const table = target.delta ? tables.delta : tables.base
-    const count = integers.widen(target.second)
+    const count: u64 = target.second
 
     const use_sorted_lookup = in.entries.names.length >= indexed_field_minimum &&
         count >= indexed_field_minimum
@@ -55,6 +54,7 @@ export default function (in: Input): Output {
     }
 
     const missing: u64? = null
+    const first: u64 = target.first
 
     const result = loop({
         state: in.state,
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
         span: in.span,
         types: table.field_types,
         names: table.field_names,
-        first: integers.widen(target.first),
+        first,
         count,
         index: 0,
         cursor: 0,

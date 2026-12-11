@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import memory from "memory"
 
 import type { Owner as Output } from "@/zx/modules/native/publication/model"
@@ -9,7 +8,7 @@ export type Input = Members.Pick("cached", "module")
 export default function (in: Input): Output {
     const { signatures } = in.cached
 
-    const ext = integers.widen(signatures.externals[0] ?? 0)
+    const ext: u64 = signatures.externals[0] ?? 0
     const parts = signatures.external.members[ext]
 
     return {

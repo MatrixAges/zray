@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Kind } from "../../unification/model"
 
 import type { Created as Output, Input as Request } from "./model"
@@ -32,7 +30,7 @@ export default function (in: Input): Output {
                 position < initial.length => initial[position],
                 _ => registered[position - initial.length]
             }
-            const index = integers.widen(payload)
+            const index: u64 = payload
 
             if (
                 request.nodes.kinds[index] != Kind.Unknown ||

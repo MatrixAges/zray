@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import readU32 from "core/column_view/u32"
 import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
@@ -26,11 +25,10 @@ export default function (in: Input): Output {
     const identity =
         (memory.readTextColumn(initializers.identities, in.index, false) ?? "")
 
-    const index =
-        integers.widen(readU32({
-            ...initializers.functions,
-            row: in.index
-        }))
+    const index: u64 = readU32({
+        ...initializers.functions,
+        row: in.index
+    })
 
     const functions = in.graph.program.context.functions
     const table = in.graph.program.context.table
@@ -52,8 +50,8 @@ export default function (in: Input): Output {
         return false
     }
 
-    const input_id = integers.widen(functions.input_types[index])
-    const output_id = integers.widen(functions.output_types[index])
+    const input_id: u64 = functions.input_types[index]
+    const output_id: u64 = functions.output_types[index]
 
     const condition_2 = match {
         kind(table.kinds[input_id]) != Kind.Scalar => true,

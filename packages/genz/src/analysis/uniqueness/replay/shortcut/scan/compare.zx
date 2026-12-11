@@ -1,0 +1,25 @@
+import demanded from "../../ordered/demanded"
+import settled from "../../ordered/settled"
+import { Phase } from "../model"
+
+import type { Compare as Input } from "./model"
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (in.cursor.phase == Phase.Settled) {
+        return settled({
+            previous: in.tables.settled.index.order[in.cursor.visit],
+            current: in.row,
+            left: in.tables.settled.trace,
+            right: in.tables.settled.memo
+        })
+    }
+
+    return demanded({
+        previous: in.tables.demanded.index.order[in.cursor.visit],
+        current: in.row,
+        left: in.tables.demanded.trace,
+        right: in.tables.demanded.memo
+    })
+}

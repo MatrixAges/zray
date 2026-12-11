@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { kind_set } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -81,8 +80,8 @@ export default function (in: Input): Output {
         while: current => current.valid && current.index < current.table.kinds.length,
         next: current => {
             const code = current.table.kinds[current.index]
-            const first = integers.widen(current.table.first[current.index])
-            const count = integers.widen(current.table.second[current.index])
+            const first: u64 = current.table.first[current.index]
+            const count: u64 = current.table.second[current.index]
             const type_kind = kind(code)
 
             const unnamed = type_kind != Kind.Enumeration &&

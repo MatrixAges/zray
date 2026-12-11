@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { StatementKind } from "@/zx/frontend/parser/body/model"
 
 import type { Tree as BlockTree } from "@/zx/frontend/parser/body/model"
@@ -28,7 +26,7 @@ export default function (in: Input): Output {
     }, {
         while: s => s.pos < blk.count,
         next: s => {
-            const sid = integers.widen(blocks.extra_data[blk.head + s.pos])
+            const sid: u64 = blocks.extra_data[blk.head + s.pos]
             const stmt = blocks.statements[sid]
 
             if (stmt.kind == StatementKind.Result) {
@@ -52,9 +50,7 @@ export default function (in: Input): Output {
                 }, {
                     while: c => c.cpos < stmt.count,
                     next: c => {
-                        const cid = integers.widen(
-                            blocks.extra_data[stmt.head + c.cpos]
-                        )
+                        const cid: u64 = blocks.extra_data[stmt.head + c.cpos]
                         const cnode = blocks.cases[cid]
 
                         if (cnode.value != 0) {

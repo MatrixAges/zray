@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -48,11 +47,13 @@ export default function (in: Input): Output {
 
     if (has_children) {
         const values = type_kind == Kind.Tuple ? in.table.children : in.table.field_types
+        const first: u64 = in.table.first[in.index]
+        const remaining: u64 = in.table.second[in.index]
 
         return loop({
             values,
-            first: integers.widen(in.table.first[in.index]),
-            remaining: integers.widen(in.table.second[in.index]),
+            first,
+            remaining,
             pending
         }, {
             while: current => current.remaining > 0,

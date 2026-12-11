@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { max_nesting_depth } from "core/const"
 
 import { Phase } from "./model"
@@ -52,7 +51,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const count = integers.widen(control.block_count[frame.a])
+    const count: u64 = control.block_count[frame.a]
 
     if (frame.b == count) {
         return {
@@ -61,7 +60,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const first = integers.widen(control.block_first[frame.a])
+    const first: u64 = control.block_first[frame.a]
 
     if (frame.b != 0 && returns({
         context: in.context,

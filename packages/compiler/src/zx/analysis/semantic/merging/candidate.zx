@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -27,8 +26,8 @@ export default function (in: Input): Output {
 
     const two_children = type_kind == Kind.Task || type_kind == Kind.Map
 
-    const first = integers.widen(in.source.first[in.index])
-    const count = integers.widen(in.source.second[in.index])
+    const first: u64 = in.source.first[in.index]
+    const count: u64 = in.source.second[in.index]
 
     const has_fields =
         type_kind == Kind.Object || type_kind == Kind.TaggedUnion

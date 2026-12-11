@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Region } from "./model"
 
 import type { Input as Output } from "./effect"
@@ -12,7 +10,7 @@ export default function (in: Input): Output {
     const [request, batch] = in
     const { cursor } = request
 
-    const item = integers.widen(cursor.item)
+    const item: u64 = cursor.item
     const in_task = cursor.region == Region.Task
 
     const has_output =

@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import get from "core/bytes/index/get"
 
 import { ExpressionsKind } from "../../../../../genz/printer/model/expressions"
@@ -75,12 +74,11 @@ export default function (in: Input): Output {
                     } else {
                         const popped = cur.work.exprs.pop()
                         const id = popped[1] ?? 0
-                        const idx = integers.widen(id)
+                        const idx: u64 = id
                         const tag = in.ast.expressions.tags[idx]
 
                         if (tag == ExpressionsKind.Identifier) {
-                            const slot =
-                                integers.widen(in.ast.expressions.offsets[idx])
+                            const slot: u64 = in.ast.expressions.offsets[idx]
                             const name = in.ast.expressions.identifier[slot]
                             const shadowed = cur.work.shadows.some(
                                 item => bytes.equals(item, name)

@@ -1,5 +1,4 @@
 import floats from "std:float"
-import integers from "std:integer"
 import readU32 from "core/column_view/u32"
 
 import equal from "./borrowed_equal"
@@ -39,15 +38,15 @@ export default function (in: Input): Output {
         return Comparison.Different
     }
 
-    const left_type = integers.widen(readU32({
+    const left_type: u64 = readU32({
         ...previous.types,
         row: left
-    }))
+    })
 
-    const right_type = integers.widen(readU32({
+    const right_type: u64 = readU32({
         ...current.types,
         row: right
-    }))
+    })
 
     if (left_type >= mapping.length || right_type >= current_mapping.length) {
         return Comparison.Different

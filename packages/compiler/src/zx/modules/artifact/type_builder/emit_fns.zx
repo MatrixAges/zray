@@ -38,7 +38,7 @@ export default function (in: Input): Output {
     }, {
         while: it => it.index < fns.length,
         next: it => {
-            const gid = integers.widen(fns[it.index])
+            const gid: u64 = fns[it.index]
 
             it.map[gid] = integers.narrow(it.index)
             it.index += 1
@@ -93,7 +93,7 @@ export default function (in: Input): Output {
         while: it => it.index < fns.length,
         next: it => {
             const raw_gid = fns[it.index]
-            const gid = integers.widen(raw_gid)
+            const gid: u64 = raw_gid
             const in_type = type_map[source.input_types[gid]]
             const out_type = type_map[source.output_types[gid]]
             const ext_slot = source.externals[gid]
@@ -107,7 +107,7 @@ export default function (in: Input): Output {
             if (ext_slot == null) {
                 it.externals = it.externals.push(null)[0]
             } else {
-                const ext = integers.widen(ext_slot)
+                const ext: u64 = ext_slot
                 const next_ext = integers.narrow(it.ext_modules.length)
                 const mapped_nat =
                     native_map[source.external.modules[ext]]

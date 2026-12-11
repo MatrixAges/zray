@@ -31,7 +31,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.origin_ids.length,
         next: state => {
-            const id = integers.widen(in.origin_ids[state.index])
+            const id: u64 = in.origin_ids[state.index]
 
             if (id < state.head.length) {
                 state.next[state.index] = state.head[id]

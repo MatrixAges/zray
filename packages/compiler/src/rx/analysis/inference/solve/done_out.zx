@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Kind } from "../unification/model"
 import { Action } from "./model"
 
@@ -41,7 +39,7 @@ export default function (in: Input): Output {
             while: s => s.idx < resolved.length,
             next: s => {
                 const item = resolved[s.idx]
-                const slot = integers.widen(item.node)
+                const slot: u64 = item.node
 
                 s.kinds = s.kinds.with(slot, Kind.Known)
                 s.arguments = s.arguments.with(slot, item.type_id)

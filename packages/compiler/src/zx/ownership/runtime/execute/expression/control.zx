@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -18,10 +17,8 @@ export default function (in: Input): Output {
     }
 
     if (in.kind == ExpressionKind.UnionMatch) {
-        const subject = integers.widen(
-            in.machine.program.expressions
-                .extra[in.machine.program.expressions.lhs[in.payload]]
-        )
+        const subject: u64 = in.machine.program.expressions
+            .extra[in.machine.program.expressions.lhs[in.payload]]
 
         const work = push({
             work: in.machine.work,
@@ -116,6 +113,8 @@ export default function (in: Input): Output {
     }
 
     if (in.kind == ExpressionKind.Call) {
+        const lhs: u64 = in.machine.program.expressions.lhs[in.payload]
+
         const captured = save({
             memory: in.machine.memory,
             stack: in.machine.snapshots,
@@ -139,11 +138,7 @@ export default function (in: Input): Output {
                 work: work,
                 frame: {
                     action: WorkAction.Value,
-                    subject:
-                        in.machine.program.expressions
-                        .extra[integers.widen(
-                            in.machine.program.expressions.lhs[in.payload]
-                        ) + 1],
+                    subject: in.machine.program.expressions.extra[lhs + 1],
                     moving: false,
                     index: 0
                 }

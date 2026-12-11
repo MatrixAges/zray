@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import kindOf from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -23,8 +22,8 @@ export type Output = State
 export default function pairType(in: Input): Output {
     const { old_types, new_types, old_id, new_id } = in
 
-    const old_idx = integers.widen(old_id)
-    const new_idx = integers.widen(new_id)
+    const old_idx: u64 = old_id
+    const new_idx: u64 = new_id
 
     const map_len = in.state.type_map.length
     const old_len = old_types.kinds.length
@@ -111,11 +110,11 @@ export default function pairType(in: Input): Output {
         return next_state
     }
 
-    const old_arity = integers.widen(old_types.second[old_idx])
-    const new_arity = integers.widen(new_types.second[new_idx])
+    const old_arity: u64 = old_types.second[old_idx]
+    const new_arity: u64 = new_types.second[new_idx]
     const count = old_arity < new_arity ? old_arity : new_arity
-    const old_base = integers.widen(old_first)
-    const new_base = integers.widen(new_first)
+    const old_base: u64 = old_first
+    const new_base: u64 = new_first
     const old_ids = kind == Kind.Tuple ? old_types.children : old_types.field_types
     const new_ids = kind == Kind.Tuple ? new_types.children : new_types.field_types
 

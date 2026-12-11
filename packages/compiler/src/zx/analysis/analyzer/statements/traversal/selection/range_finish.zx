@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import appendBlock from "core/control_table/append/block"
 import appendBranch from "core/control_table/append/branch"
 import { ExpressionKind } from "core/expression_table/kinds"
@@ -23,7 +22,7 @@ export default function (in: Input): Output {
     const statement = in.expression.source.blocks.statements[frame.statement]
     const span = statement.span
 
-    const subj_idx = integers.widen(frame.subject)
+    const subj_idx: u64 = frame.subject
     const subj_type = state.local.expressions.types[subj_idx]
     const subj_kind = state.local.expressions.kinds[subj_idx]
 

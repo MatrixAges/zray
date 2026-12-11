@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { lane_count, tag_lane } from "../const"
 
 export type Input = [u32[], u32[], u32]
@@ -9,8 +7,8 @@ export type Output = u32[]
 export default function (in: Input): Output {
     const [cursors, layout, unit] = in
 
-    const block_id =
-        integers.widen(layout[integers.widen(unit) * lane_count + tag_lane])
+    const unit_u64: u64 = unit
+    const block_id: u64 = layout[unit_u64 * lane_count + tag_lane]
 
     const base = block_id * lane_count
 

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import borrow from "../../borrowing/execute"
 import { WorkAction } from "../../work/model"
 import push from "../../work/push"
@@ -11,8 +9,9 @@ export default function (in: Input): Output {
     const frame = in.frame
     const expressions = machine.program.expressions
     const payload = frame.subject
-    const first = integers.widen(expressions.lhs[payload]) + 2
-    const count = integers.widen(expressions.rhs[payload])
+    const lhs: u64 = expressions.lhs[payload]
+    const first = lhs + 2
+    const count: u64 = expressions.rhs[payload]
 
     if (frame.index >= count) {
         return machine

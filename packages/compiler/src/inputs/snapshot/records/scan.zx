@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import memory from "memory"
 
 import check from "./check"
@@ -23,8 +22,7 @@ export default function (in: Input): Output {
                 state.valid = false
             } else {
                 const fields = memory.borrowU8Range(payload, state.offset, row_width)
-                const length =
-                    integers.widen(bytes.readU32(fields, path_length_at, true))
+                const length: u64 = bytes.readU32(fields, path_length_at, true)
                 const path_at = state.offset + row_width
 
                 if (length > payload.length - path_at) {

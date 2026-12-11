@@ -7,7 +7,8 @@ import publish from "./publish_values"
 import type { Prepared as Input, Output, Scope } from "./model"
 
 export default function (in: Input): Output {
-    const count = integers.widen(in.source.count) + 1
+    const source_count: u64 = in.source.count
+    const count = source_count + 1
 
     const stubs = group({
         keys: in.state.stubs_keys,

@@ -1,5 +1,4 @@
 import floats from "std:float"
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import { code_unsupported, message_non_finite } from "./const"
@@ -11,7 +10,7 @@ export type Input = Step
 export type Output = Result
 
 export default function (in: Input): Output {
-    const index = integers.widen(in.input.root)
+    const index: u64 = in.input.root
     const value = in.cursor.values[index]
 
     if (in.cursor.diagnostic.message != "") {

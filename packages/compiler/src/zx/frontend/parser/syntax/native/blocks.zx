@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import readStatement from "./statement"
 
 import type { Span } from "@/zx/frontend/lexer/token_model"
@@ -38,9 +36,7 @@ export default function (in: Input): Output {
             }, {
                 while: state => state.index < block.count,
                 next: state => {
-                    const id = integers.widen(
-                        blocks.extra_data[block.head + state.index]
-                    )
+                    const id: u64 = blocks.extra_data[block.head + state.index]
 
                     const statement = readStatement({
                         source,

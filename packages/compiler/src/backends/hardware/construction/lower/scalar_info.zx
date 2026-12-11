@@ -26,11 +26,11 @@ export type Output = ScalarInfo
 export default function (in: Input): Output {
     const { types, type_id, allow_enum } = in
 
-    const row = integers.widen(type_id)
+    const row: u64 = type_id
     const k = typeKind(types.kinds[row])
 
     if (k == Kind.Enumeration && allow_enum) {
-        const members = integers.widen(types.second[row])
+        const members: u64 = types.second[row]
 
         const bits = match members <= 2 {
             true => 1,

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import project from "core/expression_table/append/projection"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -19,14 +18,15 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const expr_idx = integers.widen(in.expr)
+    const expr_idx: u64 = in.expr
 
     if (in.table.kinds[expr_idx] == ExpressionKind.Object) {
         const payload = expr_idx
 
         if (in.table.extra[in.table.lhs[payload]] == 0) {
-            const first = integers.widen(in.table.lhs[payload]) + 1
-            const count = integers.widen(in.table.rhs[payload])
+            const lhs: u64 = in.table.lhs[payload]
+            const first = lhs + 1
+            const count: u64 = in.table.rhs[payload]
 
             const found = loop({
                 indices: in.table.extra,

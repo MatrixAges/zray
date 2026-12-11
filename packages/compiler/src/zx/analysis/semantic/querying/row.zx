@@ -50,12 +50,14 @@ export default function (in: Input): Output {
 
     const table = selected.delta ? in.tables.delta : in.tables.base
     const children = type_kind == Kind.Tuple ? table.children : table.field_types
+    const offset: u64 = selected.first
+    const count: u64 = selected.second
 
     return loop({
         flags: in.flags,
         children,
-        offset: integers.widen(selected.first),
-        count: integers.widen(selected.second),
+        offset,
+        count,
         index: 0,
         found: false
     }, {

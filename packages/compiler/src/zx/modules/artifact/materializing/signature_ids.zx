@@ -11,8 +11,8 @@ export type Input = {
 export type Output = Input.Omit("types", "natives")?
 
 export default function (in: Input): Output {
-    const input = integers.widen(in.input)
-    const output = integers.widen(in.output)
+    const input: u64 = in.input
+    const output: u64 = in.output
 
     if (input >= in.types.length || output >= in.types.length) {
         return null
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const owner = integers.widen(native_module)
+    const owner: u64 = native_module
 
     if (owner >= in.natives.length) {
         return null

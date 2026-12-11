@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 
 import project from "@/zx/ownership/facts/project"
@@ -93,8 +92,8 @@ export default function (in: Input): Output {
                 })
             } else if (frame.action == WorkAction.UnionMatchArm) {
                 const expressions = current.program.expressions
-                const first = integers.widen(expressions.lhs[frame.subject])
-                const count = integers.widen(expressions.rhs[frame.subject])
+                const first: u64 = expressions.lhs[frame.subject]
+                const count: u64 = expressions.rhs[frame.subject]
                 const extra = expressions.extra
 
                 if (frame.index >= count) {
@@ -119,12 +118,9 @@ export default function (in: Input): Output {
                     if (arm_symbol != null) {
                         const subject_fact =
                             current.values[current.values.length - 2]
-                        const variant = integers.widen(
-                            extra[pos]
-                        )
-                        const payload_type = integers.widen(
+                        const variant: u64 = extra[pos]
+                        const payload_type: u64 =
                             current.program.symbols.types[arm_symbol]
-                        )
 
                         const projected = project({
                             forest: current.memory.forest,

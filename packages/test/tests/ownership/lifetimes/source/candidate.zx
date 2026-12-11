@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import { Ownership } from "core/symbol_table/model"
 import kind from "core/type_table/kind"
@@ -14,7 +13,7 @@ export type Output = Loan?
 
 export default function (in: Input): Output {
     const expressions = in.source.expressions
-    const index = integers.widen(in.value)
+    const index: u64 = in.value
 
     if (expressions.kinds[index] != ExpressionKind.Call) {
         return null
@@ -22,13 +21,14 @@ export default function (in: Input): Output {
 
     const payload = index
     const function_id = expressions.extra[expressions.lhs[payload]]
-    const selected = integers.widen(function_id)
+    const selected: u64 = function_id
 
     if (in.source.functions.ownership[selected] != Ownership.Borrowed) {
         return null
     }
 
-    const value = expressions.extra[integers.widen(expressions.lhs[payload]) + 1]
+    const lhs: u64 = expressions.lhs[payload]
+    const value = expressions.extra[lhs + 1]
 
     const base: Loan = {
         alias: in.symbol,
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
         return base
     }
 
-    const type_id = integers.widen(expressions.types[index])
+    const type_id: u64 = expressions.types[index]
 
     if (kind(in.source.types.kinds[type_id]) != Kind.List) {
         return {

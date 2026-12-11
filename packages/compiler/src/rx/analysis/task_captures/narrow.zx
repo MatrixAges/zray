@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { kind_optional } from "core/type_table/const"
 
 import present from "@/zx/analysis/semantic/resolving/contains"
@@ -23,7 +22,7 @@ export default function (in: Input): Output {
         while: state => state.index < in.names.length,
         next: state => {
             const type_id = in.types[state.index]
-            const row = integers.widen(type_id)
+            const row: u64 = type_id
             const narrowed = match {
                 in.kinds[row] == kind_optional &&
                     present({

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { wire_width, wire_index, wire_assign, expression_start } from "./const"
 
 import type { Wire as Input } from "./model"
@@ -9,7 +7,8 @@ export type Output = string
 export default function (in: Input): Output {
     const { index, node } = in
 
-    const high = integers.widenShort(node.width) - 1
+    const width_u64: u64 = node.width
+    const high = width_u64 - 1
 
     return `${wire_width}${high}${wire_index}${index}${wire_assign}${index}${expression_start}`
 }

@@ -85,7 +85,7 @@ export default function (in: Input): Output {
     }, {
         while: it => it.index < full_order.length,
         next: it => {
-            const gid = integers.widen(full_order[it.index])
+            const gid: u64 = full_order[it.index]
 
             it.map[gid] = integers.narrow(it.index)
             it.index += 1
@@ -106,7 +106,7 @@ export default function (in: Input): Output {
     }, {
         while: it => it.index < full_order.length,
         next: it => {
-            const gid = integers.widen(full_order[it.index])
+            const gid: u64 = full_order[it.index]
             const kind = source.kinds[gid]
             const src_first = source.first[gid]
             const src_second = source.second[gid]
@@ -138,8 +138,8 @@ export default function (in: Input): Output {
                     it.second.push(type_map[src_second])[0]
                 it.labels = it.labels.push("")[0]
             } else if (kind == kind_tuple) {
-                const start = integers.widen(src_first)
-                const len = integers.widen(src_second)
+                const start: u64 = src_first
+                const len: u64 = src_second
 
                 it.first = it.first.push(integers.narrow(it.children.length))[0]
                 it.second = it.second.push(src_second)[0]
@@ -150,8 +150,7 @@ export default function (in: Input): Output {
                 }, {
                     while: inner => inner.offset < len,
                     next: inner => {
-                        const child =
-                            integers.widen(source.children[start + inner.offset])
+                        const child: u64 = source.children[start + inner.offset]
 
                         inner.items = inner.items.push(type_map[child])[0]
                         inner.offset += 1
@@ -159,8 +158,8 @@ export default function (in: Input): Output {
                     return: inner => inner.items
                 })
             } else if (kind == kind_object || kind == kind_tagged_union) {
-                const start = integers.widen(src_first)
-                const len = integers.widen(src_second)
+                const start: u64 = src_first
+                const len: u64 = src_second
                 const label = kind == kind_tagged_union ? source.labels[gid] : ""
 
                 it.first = it.first.push(integers.narrow(it.field_types.length))[0]
@@ -174,10 +173,7 @@ export default function (in: Input): Output {
                 }, {
                     while: inner => inner.offset < len,
                     next: inner => {
-                        const ftype =
-                            integers.widen(
-                                source.field_types[start + inner.offset]
-                            )
+                        const ftype: u64 = source.field_types[start + inner.offset]
 
                         inner.ftypes = inner.ftypes.push(type_map[ftype])[0]
                         inner.fnames =
@@ -195,8 +191,8 @@ export default function (in: Input): Output {
                 it.field_types = fields.ftypes
                 it.field_names = fields.fnames
             } else {
-                const start = integers.widen(src_first)
-                const len = integers.widen(src_second)
+                const start: u64 = src_first
+                const len: u64 = src_second
                 const label = kind == kind_enumeration ? source.labels[gid] : ""
 
                 it.first = it.first.push(integers.narrow(it.names.length))[0]

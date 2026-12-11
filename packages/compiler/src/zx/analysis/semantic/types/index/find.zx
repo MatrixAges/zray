@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import equal from "../../entries/equal"
 import row from "../../entries/row"
 import link from "./link"
@@ -37,7 +35,7 @@ export default function (in: Input): Output {
         while: state => state.link != 0,
         next: state => {
             const id = state.link - 1
-            const index = integers.widen(id)
+            const index: u64 = id
 
             if (in.index.hashes[index] == in.hash && equal({
                 left: row({

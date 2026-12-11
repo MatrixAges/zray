@@ -38,8 +38,8 @@ export default function (in: Input): Output {
 
     const table = target.delta ? tables.delta : tables.base
     const tagged_union = target.kind == Kind.TaggedUnion
-    const first = integers.widen(target.first)
-    const count = integers.widen(target.second)
+    const first: u64 = target.first
+    const count: u64 = target.second
 
     const found = member({
         names: tagged_union ? table.field_names : table.names,

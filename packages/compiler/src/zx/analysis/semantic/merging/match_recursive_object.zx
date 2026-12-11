@@ -27,7 +27,7 @@ export default function (in: Input): Output {
     const base_count = in.tables.base.kinds.length
     const total = base_count + in.tables.delta.kinds.length
     const src_count = in.source.second[in.src_index]
-    const src_first = integers.widen(in.source.first[in.src_index])
+    const src_first: u64 = in.source.first[in.src_index]
     const src_global = integers.narrow(in.source_first + in.src_index)
     const found: u32? = null
 
@@ -45,11 +45,12 @@ export default function (in: Input): Output {
                 kind(tbl.kinds[local]) == Kind.Object &&
                     tbl.second[local] == src_count
             ) {
-                const tgt_first = integers.widen(tbl.first[local])
+                const tgt_first: u64 = tbl.first[local]
+                const cnt: u64 = src_count
 
                 const names_ok = loop({
                     k: 0,
-                    cnt: integers.widen(src_count),
+                    cnt,
                     same: true
                 }, {
                     while: it => it.same && it.k < it.cnt,

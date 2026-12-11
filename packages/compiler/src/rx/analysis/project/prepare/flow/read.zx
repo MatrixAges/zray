@@ -29,7 +29,7 @@ export default function (in: Input): Output {
             const word = index.events[state.remaining]
             const slot = word % event_stride
             const phase = word / event_stride
-            const flags = integers.widen(index.facts[slot])
+            const flags: u64 = index.facts[slot]
 
             const did_return = integers.andBits(flags, returns) != 0
 

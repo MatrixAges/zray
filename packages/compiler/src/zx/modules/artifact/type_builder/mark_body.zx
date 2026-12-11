@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import markFn from "./mark_fn"
@@ -64,7 +63,7 @@ export default function (in: Input): Output {
         while: it => it.cur.valid && it.index < in.expressions.kinds.length,
         next: it => {
             if (in.expressions.kinds[it.index] == ExpressionKind.Call) {
-                const slot = integers.widen(in.expressions.lhs[it.index])
+                const slot: u64 = in.expressions.lhs[it.index]
 
                 it.cur = markFn({
                     state: it.cur,
@@ -144,7 +143,7 @@ export default function (in: Input): Output {
                 while: inner => inner.cur.valid && inner.index < cexprs.kinds.length,
                 next: inner => {
                     if (cexprs.kinds[inner.index] == ExpressionKind.Call) {
-                        const slot = integers.widen(cexprs.lhs[inner.index])
+                        const slot: u64 = cexprs.lhs[inner.index]
 
                         inner.cur = markFn({
                             state: inner.cur,

@@ -80,11 +80,13 @@ export default function (in: Input): Output {
     }
 
     const table = target.delta ? tables.delta : tables.base
+    const first: u64 = target.first
+    const count: u64 = target.second
 
     const found = loop({
         names: table.field_names,
-        first: integers.widen(target.first),
-        count: integers.widen(target.second),
+        first,
+        count,
         name: in.name.text,
         index: 0
     }, {

@@ -1,5 +1,4 @@
 import encoding from "std:encoding"
-import integers from "std:integer"
 
 import { PatternKind } from "../../body/model"
 
@@ -52,7 +51,7 @@ export default function (in: Input): Output {
         }, {
             while: state => state.index < node.count,
             next: state => {
-                const id = integers.widen(extra_data[node.head + state.index])
+                const id: u64 = extra_data[node.head + state.index]
                 const child = patterns[id]
 
                 if (node.kind == PatternKind.Object) {

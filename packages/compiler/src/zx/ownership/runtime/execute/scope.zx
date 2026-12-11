@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 
 import rewrite from "../../facts/rewrite"
@@ -53,9 +52,10 @@ export default function (in: Input): Output {
                     frame.index <
                         current.program.expressions.rhs[scope]
                 ) {
-                    const binding =
-                        integers.widen(current.program.expressions.lhs[scope]) + 1 +
-                        frame.index
+                    const lhs: u64 = current.program.expressions.lhs[scope]
+                    const rhs: u64 =
+                        current.program.expressions.rhs[frame.subject]
+                    const binding = lhs + 1 + frame.index
 
                     current.work = push({
                         work: current.work,
@@ -72,9 +72,7 @@ export default function (in: Input): Output {
                             action: WorkAction.Value,
                             subject:
                                 current.program.expressions
-                                .extra[binding +
-                                    (current.program.expressions
-                                        .rhs[frame.subject])],
+                                .extra[binding + rhs],
                             moving:
                                 optionalId(
                                     decodeOptional(
@@ -83,12 +81,7 @@ export default function (in: Input): Output {
                                 ) != null &&
                                 !(
                                     current.program.expressions
-                                        .extra[binding +
-                                            2 *
-                                            integers.widen(
-                                                current.program.expressions
-                                                    .rhs[frame.subject]
-                                            )] == 1
+                                        .extra[binding + 2 * rhs] == 1
                                 ),
                             index: 0
                         }
@@ -107,26 +100,22 @@ export default function (in: Input): Output {
                     })
                 }
             } else if (frame.action == WorkAction.ScopeResult) {
-                const binding =
-                    integers.widen(current.program.expressions.lhs[frame.subject]) + 1 +
-                    frame.index
+                const lhs: u64 =
+                    current.program.expressions.lhs[frame.subject]
+                const rhs: u64 =
+                    current.program.expressions.rhs[frame.subject]
+                const binding = lhs + 1 + frame.index
 
                 if (
                     (
                         current.program.expressions
-                            .extra[binding +
-                                2 *
-                                integers.widen(
-                                    current.program.expressions.rhs[frame.subject]
-                                )] == 1
+                            .extra[binding + 2 * rhs] == 1
                     ) &&
                         referenceType({
                             types: current.program.types,
                             id: current.program.expressions
                                 .types[current.program.expressions
-                                    .extra[binding +
-                                        (current.program.expressions
-                                            .rhs[frame.subject])]]
+                                    .extra[binding + rhs]]
                         })
                 ) {
                     current.memory = borrow({
@@ -135,10 +124,7 @@ export default function (in: Input): Output {
                         layout: current.layout,
                         memory: current.memory,
                         expression:
-                            current.program.expressions
-                            .extra[binding +
-                                (current.program.expressions
-                                    .rhs[frame.subject])],
+                            current.program.expressions.extra[binding + rhs],
                         permanent: true
                     })
                     const frozen = rewrite({

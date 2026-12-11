@@ -30,7 +30,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.range < in.range_starts.length,
         next: state => {
-            const len = integers.widen(in.range_lens[state.range])
+            const len: u64 = in.range_lens[state.range]
 
             if (state.offset >= len) {
                 state.range += 1
@@ -39,9 +39,9 @@ export default function (in: Input): Output {
                 const row = integers.narrow(
                     in.range_starts[state.range] + state.offset
                 )
-                const index = integers.widen(row)
+                const index: u64 = row
                 const tag = decls.tags[index]
-                const slot = integers.widen(decls.offsets[index])
+                const slot: u64 = decls.offsets[index]
 
                 if (tag == DeclarationsKind.Constant) {
                     state.items = state.items.push({

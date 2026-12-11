@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import { ExpressionKind, TransformKind } from "core/expression_table/kinds"
@@ -25,8 +24,8 @@ export default function (in: Input): Output {
     const lhs = expressions.lhs[row]
     const rhs = expressions.rhs[row]
     const extra = expressions.extra
-    const first = integers.widen(lhs)
-    const count = integers.widen(rhs)
+    const first: u64 = lhs
+    const count: u64 = rhs
 
     if (kind == ExpressionKind.UnionMatch) {
         if (index < count) {
@@ -65,8 +64,8 @@ export default function (in: Input): Output {
     if (aggregate) {
         const object = kind == ExpressionKind.Object
 
-        const length = match {
-            object => integers.widen(extra[first]),
+        const length: u64 = match {
+            object => extra[first],
             kind == ExpressionKind.Map => count * 2,
             _ => count
         }

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import equivalent from "../fields/equivalent"
 import { Action as FieldAction } from "../fields/existing"
 import field from "../fields/existing"
@@ -47,9 +45,9 @@ export default function (in: Input): Output {
     }, {
         while: state => !state.found && state.position < count,
         next: state => {
-            const index = match {
+            const index: u64 = match {
                 rows.all => state.position,
-                _ => integers.widen(rows.indices[state.position])
+                _ => rows.indices[state.position]
             }
             const value = rows.values[index]
             const source: u32? = match {

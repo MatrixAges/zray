@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import { Phase } from "./model"
@@ -14,8 +13,8 @@ export default function (in: Input): Output {
     const computed_program = in.context.program
     const control = computed_program.body.control
 
-    const count = integers.widen(control.parallel_count[in.frame.a])
-    const first = integers.widen(control.parallel_first[in.frame.a])
+    const count: u64 = control.parallel_count[in.frame.a]
+    const first: u64 = control.parallel_first[in.frame.a]
 
     if (count == 0) {
         return {
@@ -67,19 +66,14 @@ export default function (in: Input): Output {
             current.index -= 1
 
             const program = current.context.program
-            const id =
-                integers.widen(
-                    program.body.control.parallel_values[current.first + current.index]
-                )
+            const id: u64 =
+                program.body.control.parallel_values[current.first + current.index]
             const expressions = program.body.expressions
 
             if (expressions.kinds[id] != ExpressionKind.Call) {
                 current.result.valid = false
             } else {
-                const function_index =
-                    integers.widen(
-                        expressions.extra[expressions.lhs[id]]
-                    )
+                const function_index: u64 = expressions.extra[expressions.lhs[id]]
 
                 if (!current.context.prepared.pure[function_index]) {
                     current.result.valid = false

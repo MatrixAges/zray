@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import {
@@ -30,7 +29,7 @@ export default function (in: Input): Output {
         const op = decodeUnaryOperator(expressions.rhs[in.payload])
 
         if (op == UnaryOperator.Widen) {
-            const operand_index = integers.widen(expressions.lhs[in.payload])
+            const operand_index: u64 = expressions.lhs[in.payload]
 
             return operand_index < context.index && widens({
                 from: expressions.types[operand_index],
@@ -46,7 +45,7 @@ export default function (in: Input): Output {
         }
 
         if (!standard_unary) {
-            const operand_index = integers.widen(expressions.lhs[in.payload])
+            const operand_index: u64 = expressions.lhs[in.payload]
 
             return operand_index < context.index && unaryBuiltin({
                 operator: op,
@@ -73,17 +72,9 @@ export default function (in: Input): Output {
             )
     }
 
-    const left_index =
-        integers.widen(
-            expressions.extra[expressions.lhs[in.payload]]
-        )
-
-    const right_index =
-        integers.widen(
-            expressions.extra[integers.widen(
-                expressions.lhs[in.payload]
-            ) + 1]
-        )
+    const lhs: u64 = expressions.lhs[in.payload]
+    const left_index: u64 = expressions.extra[lhs]
+    const right_index: u64 = expressions.extra[lhs + 1]
 
     if (left_index >= context.index || right_index >= context.index) {
         return false

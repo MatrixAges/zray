@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import insert from "core/integer/wide_index/insert"
 
 import contains from "./contains"
@@ -15,7 +14,7 @@ export default function walk(in: Input): Output {
         while: current => current.position < in.callees.length,
         next: current => {
             const callee = in.callees[current.position]
-            const index = integers.widen(callee)
+            const index: u64 = callee
             const variant = in.variants[current.position]
 
             if (in.source.owners[index] != in.scope) {

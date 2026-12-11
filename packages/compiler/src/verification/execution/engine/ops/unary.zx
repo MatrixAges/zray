@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import { UnaryOperator } from "core/expression_table/kinds"
 import typeKind from "core/type_table/kind"
@@ -81,7 +80,7 @@ export default function (in: Input): Output {
     }
 
     const type_id = exprs.types[row]
-    const trow = integers.widen(type_id)
+    const trow: u64 = type_id
 
     const width = match typeKind(types.kinds[trow]) {
         Kind.Scalar => numeric(types.first[trow]).width,

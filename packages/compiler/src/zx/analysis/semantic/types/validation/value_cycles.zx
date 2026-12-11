@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -22,8 +21,8 @@ export default function (in: Input): Output {
             const target = kind(table.kinds[state.index])
 
             if (target == Kind.Object || target == Kind.TaggedUnion) {
-                const first = integers.widen(table.first[state.index])
-                const count = integers.widen(table.second[state.index])
+                const first: u64 = table.first[state.index]
+                const count: u64 = table.second[state.index]
 
                 state.found = loop({
                     pos: first,
@@ -32,7 +31,7 @@ export default function (in: Input): Output {
                 }, {
                     while: inner => !inner.hit && inner.pos < inner.end,
                     next: inner => {
-                        const child = integers.widen(table.field_types[inner.pos])
+                        const child: u64 = table.field_types[inner.pos]
 
                         if (child != 0 && child >= state.index) {
                             inner.hit = true
@@ -99,11 +98,11 @@ export default function (in: Input): Output {
                 } else {
                     state.stack_edges[top] = edge + 1
 
-                    const first = integers.widen(table.first[node])
-                    const child = match target {
+                    const first: u64 = table.first[node]
+                    const child: u64 = match target {
                         Kind.Optional => first,
-                        Kind.Tuple => integers.widen(table.children[first + edge]),
-                        _ => integers.widen(table.field_types[first + edge])
+                        Kind.Tuple => table.children[first + edge],
+                        _ => table.field_types[first + edge]
                     }
 
                     const check = target != Kind.TaggedUnion || child != 0

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { State } from "../places/model"
 import step from "./execute/step"
 import { WorkAction } from "./work/model"
@@ -60,6 +58,8 @@ export default function (in: Input): Output {
         outputs
     }
 
+    const root_u64: u64 = root
+
     const result = loop({
         loops,
         program: in.program,
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
         snapshots: in.runtime.snapshots,
         work: {
             actions: [WorkAction.Block],
-            subjects: [integers.widen(root)],
+            subjects: [root_u64],
             moving: [false],
             indices: [0]
         },

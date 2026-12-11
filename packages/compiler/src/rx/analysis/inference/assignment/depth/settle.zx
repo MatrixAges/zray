@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { max_u64 } from "core/const"
 
 import { Kind } from "../../unification/model"
@@ -94,8 +93,8 @@ export default function (in: Input): Output {
                     const edges = optional ? optionals : assignments
                     const cursor = state.position
                     const position = optional ? cursor - assignment_count : cursor
-                    const left = integers.widen(edges.left[position])
-                    const right = integers.widen(edges.right[position])
+                    const left: u64 = edges.left[position]
+                    const right: u64 = edges.right[position]
                     const forward = state.forward
                     const owner = forward ? right : left
                     const neighbor = forward ? left : right

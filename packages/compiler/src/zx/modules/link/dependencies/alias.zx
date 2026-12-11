@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import readByte from "core/column_view/byte"
 import { kind_enumeration, kind_tagged_union } from "core/type_table/const"
 
@@ -27,7 +26,7 @@ export default function (in: Input): Output {
         return Status.Conflict
     }
 
-    const export_id = integers.widen(exported)
+    const export_id: u64 = exported
 
     if (export_id >= provider.types.length) {
         return Status.Invalid
@@ -58,7 +57,7 @@ export default function (in: Input): Output {
         return Status.Conflict
     }
 
-    const import_id = integers.widen(imported)
+    const import_id: u64 = imported
 
     if (import_id >= consumer.types.length) {
         return Status.Invalid

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 
 import { Phase } from "./model"
@@ -14,16 +13,12 @@ export default function (in: Input): Output {
     const program = in.context.program
     const expressions = program.body.expressions
     const payload = in.frame.a
-    const subject = expressions.extra[expressions.lhs[payload]]
-    const subject_type = integers.widen(expressions.types[subject])
-    const variant_first = integers.widen(program.table.first[subject_type])
+    const lhs: u64 = expressions.lhs[payload]
+    const subject = expressions.extra[lhs]
+    const subject_type: u64 = expressions.types[subject]
+    const variant_first: u64 = program.table.first[subject_type]
 
-    const fallback =
-        decodeOptional(
-            expressions.extra[integers.widen(
-                expressions.lhs[payload]
-            ) + 1]
-        )
+    const fallback = decodeOptional(expressions.extra[lhs + 1])
 
     const depth = in.frame.b + 1
 
@@ -54,8 +49,8 @@ export default function (in: Input): Output {
         })
     }
 
-    const first = integers.widen(expressions.lhs[payload]) + 2
-    const count = integers.widen(expressions.rhs[payload])
+    const first = lhs + 2
+    const count: u64 = expressions.rhs[payload]
 
     const with_arms = loop({
         state: with_fallback,
@@ -74,8 +69,7 @@ export default function (in: Input): Output {
             current.index -= 1
 
             const pos = current.first + current.index
-            const variant =
-                integers.widen(current.expressions.extra[pos])
+            const variant: u64 = current.expressions.extra[pos]
             const payload_type =
                 current.table.field_types[current.variant_first + variant]
             const arm_symbol =

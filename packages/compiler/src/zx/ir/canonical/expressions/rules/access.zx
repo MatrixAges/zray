@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -32,14 +31,14 @@ export default function (in: Input): Output {
         _ => expressions.lhs[in.payload]
     }
 
-    const child_index = integers.widen(child)
+    const child_index: u64 = child
 
     if (child_index >= context.index) {
         return false
     }
 
     const child_type = expressions.types[child_index]
-    const child_type_index = integers.widen(child_type)
+    const child_type_index: u64 = child_type
     const child_kind = kind(table.kinds[child_type_index])
 
     if (in.kind == ExpressionKind.OptionalValue) {
@@ -70,8 +69,8 @@ export default function (in: Input): Output {
             )
     }
 
-    const field = integers.widen(expressions.rhs[in.payload])
-    const first = integers.widen(table.first[child_type_index])
+    const field: u64 = expressions.rhs[in.payload]
+    const first: u64 = table.first[child_type_index]
 
     if (field >= table.second[child_type_index]) {
         return false

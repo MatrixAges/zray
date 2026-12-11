@@ -17,12 +17,12 @@ export default function (in: Input): Output {
     const { ast, work } = in
 
     const stmts = ast.statements
-    const idx = integers.widen(in.stmt_row)
+    const idx: u64 = in.stmt_row
     const tag = stmts.tags[idx]
-    const slot = integers.widen(stmts.offsets[idx])
+    const slot: u64 = stmts.offsets[idx]
 
     if (tag == StatementsKind.Scope) {
-        const first = integers.widen(stmts.scope_start[slot])
+        const first: u64 = stmts.scope_start[slot]
         const end = first + stmts.scope_len[slot]
 
         return {
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
     }
 
     if (tag == StatementsKind.DeferScope) {
-        const first = integers.widen(stmts.defer_scope_start[slot])
+        const first: u64 = stmts.defer_scope_start[slot]
         const end = first + stmts.defer_scope_len[slot]
 
         return {
@@ -86,7 +86,7 @@ export default function (in: Input): Output {
     }
 
     if (tag == StatementsKind.ForLoop) {
-        const first = integers.widen(stmts.for_loop_body_start[slot])
+        const first: u64 = stmts.for_loop_body_start[slot]
         const end = first + stmts.for_loop_body_len[slot]
 
         return {
@@ -107,7 +107,7 @@ export default function (in: Input): Output {
     }
 
     if (tag == StatementsKind.WhileLoop) {
-        const first = integers.widen(stmts.while_loop_body_start[slot])
+        const first: u64 = stmts.while_loop_body_start[slot]
         const end = first + stmts.while_loop_body_len[slot]
 
         return {
@@ -128,9 +128,9 @@ export default function (in: Input): Output {
     }
 
     if (tag == StatementsKind.Branch) {
-        const yes_start = integers.widen(stmts.branch_yes_start[slot])
+        const yes_start: u64 = stmts.branch_yes_start[slot]
         const yes_end = yes_start + stmts.branch_yes_len[slot]
-        const no_start = integers.widen(stmts.branch_no_start[slot])
+        const no_start: u64 = stmts.branch_no_start[slot]
         const no_end = no_start + stmts.branch_no_len[slot]
 
         const with_yes = loop({

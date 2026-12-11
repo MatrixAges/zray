@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import appendScope from "core/expression_table/append/scope"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -25,7 +24,7 @@ export default function (in: Input): Output {
     const frame = work.frames.selections[work.frames.selections.length - 1]
     const node = work.source.tree.nodes[frame.node]
     const subject = frame.subject ?? 0
-    const subj_idx = integers.widen(subject)
+    const subj_idx: u64 = subject
     const subj_kind = work.state.local.expressions.kinds[subj_idx]
 
     const literal_int =

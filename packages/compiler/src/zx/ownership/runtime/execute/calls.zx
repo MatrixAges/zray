@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { Ownership } from "core/symbol_table/model"
 
 import uniform from "../../facts/uniform"
@@ -45,15 +44,13 @@ export default function (in: Input): Output {
             current.work = pop(current.work)
 
             if (frame.action == WorkAction.Invocation) {
+                const first: u64 =
+                    current.program.control.parallel_first[frame.subject]
+                const count: u64 =
+                    current.program.control.parallel_count[frame.subject]
                 const invocations = {
-                    first:
-                        integers.widen(
-                            current.program.control.parallel_first[frame.subject]
-                        ),
-                    count:
-                        integers.widen(
-                            current.program.control.parallel_count[frame.subject]
-                        )
+                    first,
+                    count
                 }
 
                 if (frame.index < invocations.count) {
@@ -87,10 +84,7 @@ export default function (in: Input): Output {
                     optionalId(
                         current.program.control.parallel_symbols[invocation]
                     )
-                const call =
-                    integers.widen(
-                        current.program.control.parallel_values[invocation]
-                    )
+                const call: u64 = current.program.control.parallel_values[invocation]
 
                 if (symbol != null) {
                     current.memory = place({
@@ -103,16 +97,14 @@ export default function (in: Input): Output {
                     })
                 }
 
+                const call_lhs: u64 = current.program.expressions.lhs[call]
+
                 current.memory = borrow({
                     types: current.program.types,
                     expressions: current.program.expressions,
                     layout: current.layout,
                     memory: current.memory,
-                    expression:
-                        current.program.expressions
-                        .extra[integers.widen(
-                            current.program.expressions.lhs[call]
-                        ) + 1],
+                    expression: current.program.expressions.extra[call_lhs + 1],
                     permanent: true
                 })
                 current.work = push({
@@ -127,11 +119,8 @@ export default function (in: Input): Output {
             } else if (frame.action == WorkAction.CallResult) {
                 const call =
                     frame.subject
-                const function_index =
-                    integers.widen(
-                        current.program.expressions
-                            .extra[current.program.expressions.lhs[call]]
-                    )
+                const function_index: u64 = current.program.expressions
+                    .extra[current.program.expressions.lhs[call]]
                 const base = current.program.functions.base
                 const suffix = current.program.functions.suffix
                 const prefix_count = base.ownership.length
@@ -160,16 +149,15 @@ export default function (in: Input): Output {
                 })
 
                 if (escapes.found) {
+                    const call_lhs: u64 = current.program.expressions.lhs[call]
+
                     current.memory = borrow({
                         types: current.program.types,
                         expressions: current.program.expressions,
                         layout: current.layout,
                         memory: current.memory,
                         expression:
-                            current.program.expressions
-                            .extra[integers.widen(
-                                current.program.expressions.lhs[call]
-                            ) + 1],
+                            current.program.expressions.extra[call_lhs + 1],
                         permanent: true
                     })
                 }

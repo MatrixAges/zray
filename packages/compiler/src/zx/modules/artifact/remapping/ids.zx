@@ -20,7 +20,7 @@ export default function (in: Input): Output {
         Kind.Sparse => values.map(
             id => {
                 const target = mapping.sparse[id]
-                const value = target == null ? first_invalid_id : integers.widen(target)
+                const value: u64 = target == null ? first_invalid_id : target
 
                 return integers.narrow(value)
             }
@@ -35,7 +35,7 @@ export default function (in: Input): Output {
         )[0],
         _ => values.map(
             id => {
-                const offset = integers.widen(id)
+                const offset: u64 = id
                 const value = match {
                     offset >= mapping.count => first_invalid_id,
                     offset < mapping.prefix => offset,

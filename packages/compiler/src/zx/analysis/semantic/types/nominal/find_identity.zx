@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import link from "../index/link"
 import hash from "./hash"
 
@@ -29,13 +27,13 @@ export default function (in: Input): Output {
         label
     ])
 
-    const first = match {
+    const first: u64 = match {
         count == 0 => 0,
         index == null => 1,
-        _ => integers.widen(link([
+        _ => link([
             index,
             key
-        ]).head)
+        ]).head
     }
 
     const found_id: u32? = null
@@ -51,7 +49,7 @@ export default function (in: Input): Output {
             const bindings = delta ? origins.delta : origins.base
             const position = delta ? row - base_count : row
             const id = bindings.ids[position]
-            const type_id = integers.widen(id)
+            const type_id: u64 = id
             const base_types = tables.base.kinds.length
             const matched_hash = index == null || index.hashes[row] == key
             const same_kind = matched_hash && bindings.kinds[position] == origin.kind

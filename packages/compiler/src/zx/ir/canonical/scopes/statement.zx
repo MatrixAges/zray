@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { StatementKind } from "core/control_table/model"
 
 import { Phase } from "./model"
@@ -15,7 +14,7 @@ export default function (in: Input): Output {
     const program = in.context.program
     const control = program.body.control
     const kind = control.statement_kinds[in.frame.a]
-    const payload = integers.widen(control.statement_payloads[in.frame.a])
+    const payload: u64 = control.statement_payloads[in.frame.a]
 
     if (kind == StatementKind.Parallel) {
         return parallel({
@@ -40,7 +39,7 @@ export default function (in: Input): Output {
             }
         }
 
-        const id = integers.widen(value)
+        const id: u64 = value
 
         if (program.body.expressions.types[id] != program.output_type) {
             return {
@@ -64,8 +63,8 @@ export default function (in: Input): Output {
     }
 
     if (kind == StatementKind.StoreSet) {
-        const slot = integers.widen(control.setter_slots[payload])
-        const value = integers.widen(control.setter_values[payload])
+        const slot: u64 = control.setter_slots[payload]
+        const value: u64 = control.setter_values[payload]
 
         const not_length = slot >= program.body.stores.paths.length
 

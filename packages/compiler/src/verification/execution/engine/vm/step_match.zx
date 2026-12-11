@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import strings from "std:string"
 
 import conjoin from "@/verification/scalar/conjunction"
@@ -25,9 +24,9 @@ export default function (in: Input): Output {
 
     const f = in.frame
     const exprs = f.active.expressions
-    const row = integers.widen(f.expr_id)
-    const base = integers.widen(exprs.lhs[row])
-    const count = integers.widen(exprs.rhs[row])
+    const row: u64 = f.expr_id
+    const base: u64 = exprs.lhs[row]
+    const count: u64 = exprs.rhs[row]
     const subj_id = exprs.extra[base]
     const def_id = exprs.extra[base + 1]
 

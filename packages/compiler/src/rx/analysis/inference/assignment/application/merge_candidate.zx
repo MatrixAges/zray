@@ -27,7 +27,7 @@ export default function (in: Input): Output {
     }
 
     const kind = graph.kinds[index]
-    const argument = integers.widen(graph.arguments[index])
+    const argument: u64 = graph.arguments[index]
 
     const eligible = match kind {
         Kind.Unknown => in.allowed[index] != null,
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const group = integers.widen(classes.groups[index])
+    const group: u64 = classes.groups[index]
     const other = classes.representatives[group]
 
     if (other == null || other == node) {

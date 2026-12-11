@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { scalar_u64 } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
@@ -66,7 +65,7 @@ export default function (in: Input): Output {
     })
 
     const step_expr = in.source.tree.nodes[in.frame.step_node]
-    const p_idx = integers.widen(in.source.tree.extra_data[step_expr.head])
+    const p_idx: u64 = in.source.tree.extra_data[step_expr.head]
 
     const param_name = readName({
         source: in.source,

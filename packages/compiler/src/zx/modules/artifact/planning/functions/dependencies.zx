@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Status } from "@/zx/analysis/semantic/extracting/planning/model"
 import visit from "@/zx/analysis/semantic/extracting/planning/visit"
 
@@ -65,7 +63,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const input_id = integers.widen(in.signatures.inputs[in.index])
+    const input_id: u64 = in.signatures.inputs[in.index]
 
     if (input_id >= in.request.table.kinds.length) {
         return {
@@ -92,7 +90,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const output_id = integers.widen(in.signatures.outputs[in.index])
+    const output_id: u64 = in.signatures.outputs[in.index]
 
     if (output_id >= in.request.table.kinds.length) {
         return {

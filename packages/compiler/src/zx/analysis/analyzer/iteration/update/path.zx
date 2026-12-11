@@ -40,11 +40,10 @@ export default function (in: Input): Output {
             const kind = current.expressions.kinds[current.target]
             const payload =
                 integers.narrow(current.target)
+            const target_u64: u64 = current.target
             const span = {
-                start:
-                    current.expressions.spans[integers.widen(current.target) * 2],
-                end: current.expressions
-                    .spans[integers.widen(current.target) * 2 + 1]
+                start: current.expressions.spans[target_u64 * 2],
+                end: current.expressions.spans[target_u64 * 2 + 1]
             }
 
             current.frames = current.frames.push({

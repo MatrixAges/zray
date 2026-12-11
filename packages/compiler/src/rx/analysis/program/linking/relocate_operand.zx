@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { none_id } from "core/expression_table/const"
 
 import { Role } from "@/zx/ir/canonical/expressions/validation/segment_role"
@@ -36,7 +35,7 @@ export default function (in: Input): Output {
     }
 
     if (role == Role.Expression || role == Role.OptionalExpression) {
-        const index = integers.widen(value)
+        const index: u64 = value
 
         if (index >= in.row || in.rows[index] == none_id) {
             return null

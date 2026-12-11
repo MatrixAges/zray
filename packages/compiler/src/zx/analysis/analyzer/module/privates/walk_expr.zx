@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
 
 import pushExtra from "./push_extra"
@@ -134,9 +132,7 @@ export default function (in: Input): Output {
         }, {
             while: a => a.pos < node.count,
             next: a => {
-                const fid = integers.widen(
-                    expressions.extra_data[node.head + a.pos]
-                )
+                const fid: u64 = expressions.extra_data[node.head + a.pos]
 
                 a.we = a.we.push(expressions.fields[fid].value)[0]
                 a.pos += 1
@@ -159,9 +155,7 @@ export default function (in: Input): Output {
         }, {
             while: a => a.pos < node.count,
             next: a => {
-                const pid = integers.widen(
-                    expressions.extra_data[node.head + a.pos]
-                )
+                const pid: u64 = expressions.extra_data[node.head + a.pos]
                 const part = expressions.parts[pid]
 
                 if (part.expression) {
@@ -195,9 +189,7 @@ export default function (in: Input): Output {
         }, {
             while: a => a.pos < node.count,
             next: a => {
-                const aid = integers.widen(
-                    expressions.extra_data[node.head + a.pos]
-                )
+                const aid: u64 = expressions.extra_data[node.head + a.pos]
                 const arm = expressions.arms[aid]
 
                 a.we = a.we.push(arm.condition)[0]

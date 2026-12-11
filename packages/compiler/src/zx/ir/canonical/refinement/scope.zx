@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -29,7 +28,7 @@ export default function (in: Input): Output {
             const expressions = current.expressions
             const position = current.first + current.index
             const symbol = decodeOptional(expressions.extra[position])
-            const value = integers.widen(expressions.extra[position + current.count])
+            const value: u64 = expressions.extra[position + current.count]
 
             if (
                 symbol != null && expressions.kinds[value] == ExpressionKind.Capture
@@ -48,10 +47,7 @@ export default function (in: Input): Output {
                     next: projection => {
                         const expressions = projection.expressions
                         const position = projection.first + projection.index
-                        const value =
-                            integers.widen(
-                                expressions.extra[position + projection.count]
-                            )
+                        const value: u64 = expressions.extra[position + projection.count]
                         const payload =
                             value
 
@@ -60,10 +56,7 @@ export default function (in: Input): Output {
                                 ExpressionKind.TupleField &&
                                 expressions.rhs[payload] < 2
                         ) {
-                            const target =
-                                integers.widen(
-                                    expressions.lhs[payload]
-                                )
+                            const target: u64 = expressions.lhs[payload]
 
                             if (
                                 expressions.kinds[target] ==

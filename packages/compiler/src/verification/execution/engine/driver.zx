@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { smt_true } from "../../scalar/const"
 import { ContractMode } from "./model"
 import blockFrame from "./vm/block_frame"
@@ -98,15 +96,13 @@ export default function (in: Input): Output {
     const pre_count = after_entry.state.table.count
     const rb = in.active.root_block
 
-    const b_first = match {
-        rb != null =>
-            integers.widen(in.active.control.block_first[rb]),
+    const b_first: u64 = match {
+        rb != null => in.active.control.block_first[rb],
         _ => 0
     }
 
-    const b_count = match {
-        rb != null =>
-            integers.widen(in.active.control.block_count[rb]),
+    const b_count: u64 = match {
+        rb != null => in.active.control.block_count[rb],
         _ => 0
     }
 

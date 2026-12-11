@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -17,19 +16,24 @@ export default function (in: Input): Output {
     const table = context.table
 
     if (in.kind == ExpressionKind.Task) {
+        const lhs: u64 = expressions.lhs[in.payload]
+
         if (in.target != Kind.Task || !typed({
             expressions,
             index: context.index,
-            id: expressions.extra[expressions.lhs[in.payload]],
+            id: expressions.extra[lhs],
             type_id: table.first[in.type_id]
         })) {
             return false
         }
 
+        const first = lhs + 1
+        const count: u64 = expressions.rhs[in.payload]
+
         return loop({
             context,
-            first: integers.widen(expressions.lhs[in.payload]) + 1,
-            count: integers.widen(expressions.rhs[in.payload]),
+            first,
+            count,
             index: 0,
             valid: true
         }, {
@@ -38,7 +42,7 @@ export default function (in: Input): Output {
                 const context = current.context
                 const symbol =
                     context.expressions.extra[current.first + current.index]
-                const symbol_index = integers.widen(symbol)
+                const symbol_index: u64 = symbol
 
                 if (
                     symbol_index >= context.symbols.types.length ||
@@ -83,14 +87,14 @@ export default function (in: Input): Output {
         _ => expressions.lhs[in.payload]
     }
 
-    const child_index = integers.widen(child)
+    const child_index: u64 = child
 
     if (child_index >= context.index) {
         return false
     }
 
     const child_type = expressions.types[child_index]
-    const child_type_index = integers.widen(child_type)
+    const child_type_index: u64 = child_type
 
     if (in.kind == ExpressionKind.AwaitTask) {
         return kind(table.kinds[child_type_index]) == Kind.Task &&
@@ -101,14 +105,14 @@ export default function (in: Input): Output {
         return in.type_id == 0 && kind(table.kinds[child_type_index]) == Kind.Task
     }
 
-    const type_index = integers.widen(in.type_id)
+    const type_index: u64 = in.type_id
 
     if (in.target != Kind.Tuple || table.second[type_index] != 2) {
         return false
     }
 
-    const first = integers.widen(table.first[type_index])
-    const errors = integers.widen(table.children[first])
+    const first: u64 = table.first[type_index]
+    const errors: u64 = table.children[first]
     const result = table.children[first + 1]
 
     if (

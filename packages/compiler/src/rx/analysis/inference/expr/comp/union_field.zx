@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { kind_tagged_union, scalar_void } from "core/type_table/const"
 import member from "core/type_table/member"
 
@@ -34,13 +33,13 @@ export default function (in: Input): Output {
         value: in.target
     })
 
-    const root_idx = integers.widen(root)
+    const root_idx: u64 = root
 
     if (in.state.buf.core.kinds[root_idx] != Kind.Known) {
         return pass
     }
 
-    const type_id = integers.widen(in.state.buf.core.arguments[root_idx])
+    const type_id: u64 = in.state.buf.core.arguments[root_idx]
     const base = in.state.meta.env.tables.base
 
     if (type_id >= base.kinds.length || base.kinds[type_id] != kind_tagged_union) {
@@ -60,8 +59,8 @@ export default function (in: Input): Output {
         }
     }
 
-    const first = integers.widen(base.first[type_id])
-    const count = integers.widen(base.second[type_id])
+    const first: u64 = base.first[type_id]
+    const count: u64 = base.second[type_id]
 
     const selected = member({
         names: base.field_names,

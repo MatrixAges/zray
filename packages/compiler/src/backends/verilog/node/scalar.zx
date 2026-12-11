@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import memory from "memory"
 
 import { Kind } from "../../hardware/graph/model"
@@ -26,14 +25,14 @@ export default function (in: Input): Output {
     }
 
     if (kind == Kind.Constant) {
-        const width = integers.widenShort(node.width)
+        const width: u64 = node.width
 
         return `${width}${decimal_literal}${first}`
     }
 
     if (kind == Kind.Select) {
-        const yes = integers.widen(node.second)
-        const no = integers.widen(node.third)
+        const yes: u64 = node.second
+        const no: u64 = node.third
 
         return `${wire_name}${first}${choice_yes}${yes}${choice_no}${no}`
     }

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Cursor } from "./buffers"
 
 export type Input = {
@@ -11,8 +9,8 @@ export type Input = {
 export type Output = u32[]
 
 export default function (in: Input): Output {
-    const first = integers.widen(in.first)
-    const count = integers.widen(in.count)
+    const first: u64 = in.first
+    const count: u64 = in.count
     const symbols = in.writer.parallel_symbols
 
     const bindings: u32[] = []

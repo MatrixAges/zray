@@ -53,7 +53,7 @@ export default function (in: Input): Output {
     }, {
         while: current => current.valid && current.index < current.plan.count,
         next: current => {
-            const selected = integers.widen(current.plan.order[current.index])
+            const selected: u64 = current.plan.order[current.index]
 
             if (selected >= current.source.files.length) {
                 current.valid = false
@@ -106,7 +106,7 @@ export default function (in: Input): Output {
                     } else if (mapped.native_module == null) {
                         current.valid = false
                     } else {
-                        const ext = integers.widen(ext_slot)
+                        const ext: u64 = ext_slot
                         const external = copyExternal({
                             members: current.source.external.members[ext],
                             errors: current.source.external.errors[ext],

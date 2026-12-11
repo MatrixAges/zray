@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import lookup from "../layout/lookup"
@@ -44,11 +43,11 @@ export default function (in: Input): Output {
                     current.position = cached - 1
                     current.ascending = false
                 } else if (kind == ExpressionKind.Reference) {
+                    const position: u64 =
+                        current.expressions.lhs[current.expression]
+
                     current.found = true
-                    current.position =
-                        integers.widen(
-                            current.expressions.lhs[current.expression]
-                        )
+                    current.position = position
                     current.ascending = false
                 } else if (
                     kind == ExpressionKind.Field || kind == ExpressionKind.TupleField

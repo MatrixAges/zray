@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import strings from "std:string"
 
 import conjoin from "@/verification/scalar/conjunction"
@@ -26,8 +25,9 @@ export default function (in: Input): Output {
     const { state, op_raw, left, right } = in
 
     const ln = state.pool.nodes[left.value]
-    const l_some_id = state.pool.children[ln.first]
-    const l_pay_id = state.pool.children[integers.widen(ln.first) + 1]
+    const ln_first: u64 = ln.first
+    const l_some_id = state.pool.children[ln_first]
+    const l_pay_id = state.pool.children[ln_first + 1]
     const l_some = state.pool.nodes[l_some_id].scalar ?? smt_false
 
     if (op_raw == 0) {
@@ -62,8 +62,9 @@ export default function (in: Input): Output {
     }
 
     const rn = state.pool.nodes[right.value]
-    const r_some_id = state.pool.children[rn.first]
-    const r_pay_id = state.pool.children[integers.widen(rn.first) + 1]
+    const rn_first: u64 = rn.first
+    const r_some_id = state.pool.children[rn_first]
+    const r_pay_id = state.pool.children[rn_first + 1]
     const r_some = state.pool.nodes[r_some_id].scalar ?? smt_false
 
     const both_none = strings.join("", [

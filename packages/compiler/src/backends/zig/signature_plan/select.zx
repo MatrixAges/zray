@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import readU32 from "core/column_view/u32"
 import memory from "memory"
 
@@ -156,10 +155,10 @@ export default function (in: Input): Output {
     }, {
         while: s => s.row < in.units.count,
         next: s => {
-            const id = integers.widen(readU32({
+            const id: u64 = readU32({
                 ...in.units.ids,
                 row: s.row
-            }))
+            })
             const name = in.function_names[id]
 
             if (bfs.seen.has(name) || classified.multi_import.has(name)) {

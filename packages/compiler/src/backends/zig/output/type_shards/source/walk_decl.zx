@@ -17,9 +17,9 @@ export default function (in: Input): Output {
     const { ast, work } = in
 
     const decls = ast.declarations
-    const index = integers.widen(in.decl_row)
+    const index: u64 = in.decl_row
     const tag = decls.tags[index]
-    const slot = integers.widen(decls.offsets[index])
+    const slot: u64 = decls.offsets[index]
 
     if (tag == DeclarationsKind.Constant) {
         const type_expr = decls.constant_type_expr[slot]
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
     }
 
     if (tag == DeclarationsKind.Function) {
-        const start = integers.widen(decls.function_parameters_start[slot])
+        const start: u64 = decls.function_parameters_start[slot]
         const end = start + decls.function_parameters_len[slot]
 
         const with_params = loop({
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
             return: state => state.exprs
         })
 
-        const body_start = integers.widen(decls.function_body_start[slot])
+        const body_start: u64 = decls.function_body_start[slot]
         const body_end = body_start + decls.function_body_len[slot]
 
         const with_body = loop({
@@ -105,7 +105,7 @@ export default function (in: Input): Output {
     }
 
     if (tag == DeclarationsKind.ComptimeScope) {
-        const start = integers.widen(decls.comptime_scope_start[slot])
+        const start: u64 = decls.comptime_scope_start[slot]
         const end = start + decls.comptime_scope_len[slot]
 
         return {

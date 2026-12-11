@@ -1,5 +1,4 @@
 import floats from "std:float"
-import integers from "std:integer"
 import { type_id_void, type_id_bool, type_id_f32, type_id_string } from "core/const"
 import decodeFloat from "core/expression_table/decode/float"
 import decodeU64 from "core/expression_table/decode/u64"
@@ -73,7 +72,7 @@ export default function (in: Input): Output {
     }
 
     if (in.kind == ExpressionKind.StoreGet) {
-        const slot = integers.widen(expressions.lhs[in.payload])
+        const slot: u64 = expressions.lhs[in.payload]
 
         return slot < in.context.stores.paths.length &&
             in.context.stores.readable[slot] &&
@@ -81,7 +80,7 @@ export default function (in: Input): Output {
     }
 
     if (in.kind == ExpressionKind.Reference) {
-        const symbol = integers.widen(expressions.lhs[in.payload])
+        const symbol: u64 = expressions.lhs[in.payload]
 
         return symbol < in.context.symbols.names.length &&
             in.context.symbols.types[symbol] == in.type_id

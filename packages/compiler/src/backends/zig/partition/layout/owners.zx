@@ -14,7 +14,7 @@ export type Output = {
 
 export default function (in: Input): Output {
     const node_count = in.sizes.length
-    const limit = integers.widen(in.count)
+    const limit: u64 = in.count
 
     const total = loop({
         node: 0,
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
                 state.top -= 1
 
                 const node = state.stack[state.top]
-                const idx = integers.widen(node)
+                const idx: u64 = node
 
                 if (!state.visited[idx]) {
                     state.visited[idx] = true
@@ -139,7 +139,7 @@ export default function (in: Input): Output {
                 state.acc = 0
             }
 
-            const idx = integers.widen(order[state.pos])
+            const idx: u64 = order[state.pos]
 
             state.owners[idx] = integers.narrow(state.bucket)
             state.acc += in.sizes[idx]

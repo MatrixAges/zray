@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -16,19 +15,12 @@ export default function (in: Input): Output {
     const kind = in.expressions.kinds[in.expression]
     const payload = in.expression
 
-    const count =
+    const count: u64 =
         match kind {
             ExpressionKind.Iteration => 2,
-            ExpressionKind.Scope =>
-                integers.widen(in.expressions.rhs[payload]),
-            ExpressionKind.Transform =>
-                integers.widen(
-                    in.expressions.rhs[payload]
-                ),
-            ExpressionKind.UnionMatch =>
-                integers.widen(
-                    in.expressions.rhs[payload]
-                ),
+            ExpressionKind.Scope => in.expressions.rhs[payload],
+            ExpressionKind.Transform => in.expressions.rhs[payload],
+            ExpressionKind.UnionMatch => in.expressions.rhs[payload],
             _ => 0
         }
 
@@ -42,42 +34,11 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < current.count,
         next: current => {
-            const symbol: u32? = match current.kind {
-                ExpressionKind.Iteration =>
-                    match {
-                        current.index ==
-                            0 =>
-                            current.expressions
-                            .extra[integers.widen(
-                                current.expressions.lhs[current.payload]
-                            ) + 1],
-                        _ =>
-                            current.expressions
-                            .extra[integers.widen(
-                                current.expressions.lhs[current.payload]
-                            ) + 2]
-                    },
-                ExpressionKind.Scope =>
-                    decodeOptional(
-                        current.expressions
-                            .extra[integers.widen(
-                                current.expressions.lhs[current.payload]
-                            ) + 1 + current.index]
-                    ),
-                ExpressionKind.UnionMatch =>
-                    decodeOptional(
-                        current.expressions
-                            .extra[integers.widen(
-                                current.expressions.lhs[current.payload]
-                            ) + 2 + current.index +
-                                current.expressions.rhs[current.payload]]
-                    ),
-                _ =>
-                    current.expressions
-                    .extra[integers.widen(
-                        current.expressions.lhs[current.payload]
-                    ) + 4 + current.index]
-            }
+            const symbol = declarationSymbol(
+                current.expressions,
+                current.payload,
+                current.index
+            )
 
             if (symbol != null) {
                 current.locals[symbol] = true
@@ -87,4 +48,38 @@ export default function (in: Input): Output {
         },
         return: state => state.locals
     })
+}
+
+function declarationSymbol(
+    expressions: Expressions,
+    payload: u64,
+    index: u64
+): u32? {
+    const kind = expressions.kinds[payload]
+
+    if (kind == ExpressionKind.Iteration) {
+        const lhs: u64 = expressions.lhs[payload]
+
+        return match {
+            index == 0 => expressions.extra[lhs + 1],
+            _ => expressions.extra[lhs + 2]
+        }
+    }
+
+    if (kind == ExpressionKind.Scope) {
+        const lhs: u64 = expressions.lhs[payload]
+
+        return decodeOptional(expressions.extra[lhs + 1 + index])
+    }
+
+    if (kind == ExpressionKind.UnionMatch) {
+        const lhs: u64 = expressions.lhs[payload]
+        const rhs: u64 = expressions.rhs[payload]
+
+        return decodeOptional(expressions.extra[lhs + 2 + index + rhs])
+    }
+
+    const lhs: u64 = expressions.lhs[payload]
+
+    return expressions.extra[lhs + 4 + index]
 }

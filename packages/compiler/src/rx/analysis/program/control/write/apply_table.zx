@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { StatementKind } from "core/control_table/model"
 
 import { lane_count, statement_lane, tag_lane } from "../const"
@@ -26,8 +25,8 @@ export type Output = {
 export default function (in: Input): Output {
     const { table, cursors, layout, unit, statement, member, case_member } = in
 
-    const block_id =
-        integers.widen(layout[integers.widen(unit) * lane_count + tag_lane])
+    const unit_u64: u64 = unit
+    const block_id: u64 = layout[unit_u64 * lane_count + tag_lane]
 
     const base = block_id * lane_count
 
@@ -55,8 +54,8 @@ export default function (in: Input): Output {
         next: state => {
             if (statement != null) {
                 const { header } = statement
-                const row = integers.widen(header.row)
-                const stmt = integers.widen(header.statement)
+                const row: u64 = header.row
+                const stmt: u64 = header.statement
 
                 if (header.kind == StatementKind.Evaluate) {
                     if (statement.value != null) {
@@ -101,14 +100,14 @@ export default function (in: Input): Output {
             }
 
             if (member != null) {
-                const pos = integers.widen(member.position)
+                const pos: u64 = member.position
 
                 state.parallel_symbols[pos] = member.symbol
                 state.parallel_values[pos] = member.value
             }
 
             if (case_member != null) {
-                const pos = integers.widen(case_member.position)
+                const pos: u64 = case_member.position
 
                 state.case_values[pos] = case_member.label
                 state.case_bodies[pos] = case_member.block

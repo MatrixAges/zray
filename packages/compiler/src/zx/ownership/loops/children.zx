@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -16,7 +15,7 @@ export default function (in: Input): Output {
     const row = in.expression
     const lhs = expressions.lhs[row]
     const rhs = expressions.rhs[row]
-    const first = integers.widen(lhs)
+    const first: u64 = lhs
     const extra = expressions.extra
 
     const single: u32? = match kind {

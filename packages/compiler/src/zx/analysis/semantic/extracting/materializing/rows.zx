@@ -34,7 +34,7 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < current.plan.count,
         next: current => {
-            const id = integers.widen(current.plan.order[current.index])
+            const id: u64 = current.plan.order[current.index]
             const code = current.source.kinds[id]
             const type_kind = kind(code)
             const first = current.source.first[id]
@@ -97,10 +97,7 @@ export default function (in: Input): Output {
                 const source_index = first + current.member
 
                 if (type_kind == Kind.Tuple) {
-                    const child =
-                        integers.widen(
-                            current.source.children[source_index]
-                        )
+                    const child: u64 = current.source.children[source_index]
 
                     current.table.children =
                         current.table.children.push(
@@ -109,10 +106,7 @@ export default function (in: Input): Output {
                             )
                         )[0]
                 } else if (type_kind == Kind.Object || type_kind == Kind.TaggedUnion) {
-                    const child =
-                        integers.widen(
-                            current.source.field_types[source_index]
-                        )
+                    const child: u64 = current.source.field_types[source_index]
 
                     current.table.field_types =
                         current.table.field_types.push(

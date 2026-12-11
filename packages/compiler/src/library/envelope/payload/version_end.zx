@@ -1,4 +1,3 @@
-import integer from "std:integer"
 import { ascii_digit_first, ascii_digit_last, decimal_radix } from "core/const"
 
 export type Input = {
@@ -12,7 +11,7 @@ export type Output = u64?
 export default function (in: Input): Output {
     const { source, start, expected } = in
 
-    const version = integer.widen(expected)
+    const version: u64 = expected
     const zero: u64 = 0
 
     if (start >= source.length) {
@@ -34,7 +33,7 @@ export default function (in: Input): Output {
             const byte = source[state.end]
 
             if (byte >= ascii_digit_first && byte <= ascii_digit_last) {
-                const digit = integer.widenByte(byte - ascii_digit_first)
+                const digit: u64 = byte - ascii_digit_first
 
                 state.value = state.value * decimal_radix + digit
                 state.end += 1

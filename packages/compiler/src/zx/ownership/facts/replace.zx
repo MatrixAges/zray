@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import row from "core/type_table/row"
 
 import referenceType from "../ir/reference_type"
@@ -48,6 +47,11 @@ export default function (in: Input): Output {
 
     const empty: u64[] = []
 
+    const count: u64 = row({
+        tables: in.types,
+        id: in.type_id
+    }).second
+
     const result = loop({
         types: in.types,
         forest: in.forest,
@@ -55,10 +59,7 @@ export default function (in: Input): Output {
         type_id: in.type_id,
         target: in.index,
         value: in.value,
-        count: integers.widen(row({
-            tables: in.types,
-            id: in.type_id
-        }).second),
+        count,
         children: empty,
         index: 0
     }, {

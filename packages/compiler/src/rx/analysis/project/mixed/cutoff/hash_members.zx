@@ -1,6 +1,5 @@
 import bytes from "std:bytes"
 import crypto from "std:crypto/blake3"
-import integers from "std:integer"
 import memory from "memory"
 
 import hashType from "./hash_type"
@@ -40,8 +39,8 @@ export default function (in: Input): Output {
                 members.intrinsic,
                 row
             )
-            const op = match {
-                intrinsic != null => integers.widenByte(intrinsic),
+            const op: u64 = match {
+                intrinsic != null => intrinsic,
                 _ => no_intrinsic
             }
             const in_t = memory.readColumnOptionalU32(members.input_type, row)

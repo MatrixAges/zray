@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Operation } from "@/zx/ownership/places/model"
 import place from "@/zx/ownership/runtime/place"
 import { Capture } from "@/zx/ownership/runtime/snapshots/model"
@@ -33,37 +31,17 @@ export default function (in: Input): Output {
     const iteration =
         in.expression
 
-    const parameter =
-        integers.widen(
-            match {
-                in.condition =>
-                    machine.program.expressions
-                    .extra[integers.widen(
-                        machine.program.expressions.lhs[iteration]
-                    ) + 1],
-                _ =>
-                    machine.program.expressions
-                    .extra[integers.widen(
-                        machine.program.expressions.lhs[iteration]
-                    ) + 2]
-            }
-        )
+    const lhs: u64 = machine.program.expressions.lhs[iteration]
 
-    const expression =
-        integers.widen(
-            match {
-                in.condition =>
-                    machine.program.expressions
-                    .extra[integers.widen(
-                        machine.program.expressions.lhs[iteration]
-                    ) + 4],
-                _ =>
-                    machine.program.expressions
-                    .extra[integers.widen(
-                        machine.program.expressions.lhs[iteration]
-                    ) + 5]
-            }
-        )
+    const parameter: u64 = match {
+        in.condition => machine.program.expressions.extra[lhs + 1],
+        _ => machine.program.expressions.extra[lhs + 2]
+    }
+
+    const expression: u64 = match {
+        in.condition => machine.program.expressions.extra[lhs + 4],
+        _ => machine.program.expressions.extra[lhs + 5]
+    }
 
     const memory = place({
         types: machine.program.types,

@@ -15,7 +15,7 @@ export type Input = {
 export type Output = Work
 
 export default function (in: Input): Output {
-    const first = integers.widen(in.start)
+    const first: u64 = in.start
     const end = first + in.len
 
     const { exprs, decls, stmts, shadows } = in.work
@@ -28,7 +28,7 @@ export default function (in: Input): Output {
         while: state => state.row < end,
         next: state => {
             const tag = in.ast.declarations.tags[state.row]
-            const slot = integers.widen(in.ast.declarations.offsets[state.row])
+            const slot: u64 = in.ast.declarations.offsets[state.row]
 
             state.decls = state.decls.push(integers.narrow(state.row))[0]
 

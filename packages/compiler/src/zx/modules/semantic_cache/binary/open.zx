@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integer from "std:integer"
 
 import {
     alignment,
@@ -28,7 +27,7 @@ export default function (in: Input): Output {
 
     const ir_version = bytes.readU32Le(source, 4)
     const architecture = bytes.readU32Le(source, 8)
-    const section_count = integer.widen(bytes.readU32Le(source, 12))
+    const section_count: u64 = bytes.readU32Le(source, 12)
     const payload_bytes = bytes.readU64Le(source, 16)
     const compiler_digest = bytes.slice(source, 24, 56)
     const context_digest = bytes.slice(source, 56, 88)

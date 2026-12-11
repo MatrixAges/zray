@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -16,10 +15,10 @@ export default function (in: Input): Output {
     const program = in.context.program
     const control = program.body.control
     const payload = in.frame.a
-    const value = integers.widen(control.destructure_values[payload])
-    const type_id = integers.widen(program.body.expressions.types[value])
-    const first = integers.widen(control.destructure_first[payload])
-    const count = integers.widen(control.destructure_count[payload])
+    const value: u64 = control.destructure_values[payload]
+    const type_id: u64 = program.body.expressions.types[value]
+    const first: u64 = control.destructure_first[payload]
+    const count: u64 = control.destructure_count[payload]
 
     if (
         kind(program.table.kinds[type_id]) != Kind.Tuple ||
@@ -31,6 +30,8 @@ export default function (in: Input): Output {
         }
     }
 
+    const type_first: u64 = program.table.first[type_id]
+
     const result = loop({
         result: {
             state: in.state,
@@ -39,7 +40,7 @@ export default function (in: Input): Output {
         program,
         first,
         count,
-        type_first: integers.widen(program.table.first[type_id]),
+        type_first,
         index: 0
     }, {
         while: current => current.result.valid && current.index < current.count,

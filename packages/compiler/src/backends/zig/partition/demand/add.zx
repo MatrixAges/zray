@@ -37,7 +37,7 @@ export default function (in: Input): Output {
     }, {
         while: current => current.node != max_u32 && !current.found,
         next: current => {
-            const position = integers.widen(current.node)
+            const position: u64 = current.node
 
             current.found = bytes.equals(state.names[position], in.value)
             current.node = state.next[position]

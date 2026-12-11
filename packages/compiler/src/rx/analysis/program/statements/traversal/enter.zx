@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { cases_lane, lane_count } from "../../control/const"
 import { Action, Region } from "./model"
 
@@ -25,7 +23,8 @@ export default function (in: Input): Output {
     }
 
     const block = event.unit ?? parent.block
-    const position = integers.widen(event.first ?? 0)
+    const block_u64: u64 = block
+    const position: u64 = event.first ?? 0
 
     return {
         region,
@@ -35,7 +34,7 @@ export default function (in: Input): Output {
         step: in.position,
         target: event.target ?? 0,
         cases: match region {
-            Region.Case => in.layout[integers.widen(block) * lane_count + cases_lane],
+            Region.Case => in.layout[block_u64 * lane_count + cases_lane],
             _ => parent.cases
         }
     }

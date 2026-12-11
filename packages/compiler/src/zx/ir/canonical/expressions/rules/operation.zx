@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import {
     type_id_u8,
     type_id_u32,
@@ -27,26 +26,19 @@ export default function (in: Input): Output {
     const expressions = context.expressions
     const table = context.table
 
-    const source_index =
-        integers.widen(
-            expressions.extra[integers.widen(
-                expressions.lhs[in.payload]
-            ) + 1]
-        )
+    const lhs: u64 = expressions.lhs[in.payload]
+    const source_index: u64 = expressions.extra[lhs + 1]
 
     if (source_index >= context.index) {
         return false
     }
 
-    const operation =
-        decodeCollectionKind(
-            expressions.extra[expressions.lhs[in.payload]]
-        )
+    const operation = decodeCollectionKind(expressions.extra[lhs])
 
     const source_id = expressions.types[source_index]
-    const source_type = integers.widen(source_id)
+    const source_type: u64 = source_id
     const source_kind = kind(table.kinds[source_type])
-    const count = integers.widen(expressions.rhs[in.payload])
+    const count: u64 = expressions.rhs[in.payload]
 
     const is_map_op = match operation {
         CollectionKind.MapGet => true,
@@ -100,7 +92,7 @@ export default function (in: Input): Output {
             return false
         }
 
-        const first = integers.widen(expressions.lhs[in.payload]) + 2
+        const first = lhs + 2
 
         const a0 = typed({
             expressions,
@@ -119,7 +111,7 @@ export default function (in: Input): Output {
         return a0 && a1
     }
 
-    const type_index = integers.widen(in.type_id)
+    const type_index: u64 = in.type_id
 
     const condition = (
         - in.target != Kind.Tuple
@@ -130,7 +122,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    const first = integers.widen(table.first[type_index])
+    const first: u64 = table.first[type_index]
 
     if (table.children[first] != source_id) {
         return false
@@ -150,9 +142,11 @@ export default function (in: Input): Output {
 
     const element = table.first[source_type]
 
+    const loop_first = lhs + 2
+
     const arguments = loop({
         context,
-        first: integers.widen(expressions.lhs[in.payload]) + 2,
+        first: loop_first,
         count,
         operation,
         element,

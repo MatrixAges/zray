@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Input as CallRequest } from "../linking/call/model"
 import type { BuilderState, LowerCall } from "./model"
 
@@ -20,7 +18,7 @@ export type Output = {
 export default function (in: Input): Output {
     const { builder, call, arg_id } = in
 
-    const pos = integers.widen(arg_id)
+    const pos: u64 = arg_id
     const spans = builder.exprs.spans
     const arg_type = builder.exprs.types[pos]
 

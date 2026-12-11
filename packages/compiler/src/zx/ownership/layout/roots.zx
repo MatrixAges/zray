@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import referenceType from "../ir/reference_type"
@@ -115,17 +114,11 @@ export default function (in: Input): Output {
                     current.index += 1
                     current.phase = Phase.Expressions
                 } else {
-                    const expression =
-                        integers.widen(
-                            current.program.expressions
-                                .extra[integers.widen(
-                                    current.program.expressions.lhs[object]
-                                ) + 1 +
-                                    2 *
-                                    integers.widen(
-                                        current.program.expressions.rhs[object]
-                                    ) + current.item]
-                        )
+                    const lhs: u64 = current.program.expressions.lhs[object]
+                    const rhs: u64 = current.program.expressions.rhs[object]
+                    const expression: u64 =
+                        current.program.expressions
+                        .extra[lhs + 1 + 2 * rhs + current.item]
                     const type_id = current.program.expressions.types[expression]
                     const root = current.parents.length
                     const position = current.cached_positions.length

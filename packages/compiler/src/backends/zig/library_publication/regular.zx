@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 export type Input = {
     ids: u32[],
@@ -19,7 +18,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < in.ids.length,
         next: state => {
-            const id = integers.widen(in.ids[state.row])
+            const id: u64 = in.ids[state.row]
 
             state.flags[id] = 1
             state.row += 1

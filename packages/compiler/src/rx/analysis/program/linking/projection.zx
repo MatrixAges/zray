@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { StatementKind } from "core/control_table/model"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -19,26 +18,26 @@ export default function (in: Input): Output {
         return null
     }
 
-    const payload = integers.widen(in.body.statement_payloads[row])
-    const symbol = integers.widen(in.body.constant_symbols[payload])
+    const payload: u64 = in.body.statement_payloads[row]
+    const symbol: u64 = in.body.constant_symbols[payload]
 
     if (symbol != in.index + 1) {
         return null
     }
 
-    const value = integers.widen(in.body.constant_values[payload])
+    const value: u64 = in.body.constant_values[payload]
 
     if (in.expressions.kinds[value] != ExpressionKind.TupleField) {
         return null
     }
 
-    const index = integers.widen(in.expressions.rhs[value])
+    const index: u64 = in.expressions.rhs[value]
 
     if (index != in.index) {
         return null
     }
 
-    const target = integers.widen(in.expressions.lhs[value])
+    const target: u64 = in.expressions.lhs[value]
 
     if (in.expressions.kinds[target] != ExpressionKind.Reference) {
         return null

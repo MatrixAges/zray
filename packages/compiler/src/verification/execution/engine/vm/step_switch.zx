@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import strings from "std:string"
 
 import exclude from "@/verification/predicate/exclude"
@@ -26,7 +25,7 @@ export default function (in: Input): Output {
 
     const f = in.frame
     const ctrl = f.active.control
-    const s_first = integers.widen(ctrl.selection_first[f.count])
+    const s_first: u64 = ctrl.selection_first[f.count]
 
     if (f.stage == 12) {
         return stepSwitchNext(in)
@@ -119,10 +118,10 @@ export default function (in: Input): Output {
             end: 0
         })
 
-        const c_idx = integers.widen(f.val_a)
-        const body_blk = integers.widen(ctrl.case_bodies[s_first + c_idx])
-        const b_first = integers.widen(ctrl.block_first[body_blk])
-        const b_count = integers.widen(ctrl.block_count[body_blk])
+        const c_idx: u64 = f.val_a
+        const body_blk: u64 = ctrl.case_bodies[s_first + c_idx]
+        const b_first: u64 = ctrl.block_first[body_blk]
+        const b_count: u64 = ctrl.block_count[body_blk]
 
         return {
             ...vm1,

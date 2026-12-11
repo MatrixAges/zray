@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import concreteKind from "core/type_table/kind"
 import { Kind as Concrete } from "core/type_table/model"
 
@@ -18,32 +17,30 @@ export type Input = {
 export type Output = Shapes
 
 export default function (in: Input): Output {
-    const first = integers.widen(in.left)
-    const second = integers.widen(in.right)
+    const first: u64 = in.left
+    const second: u64 = in.right
     const left = in.graph.kinds[first]
     const right = in.graph.kinds[second]
     const left_id = left == Kind.Known ? in.graph.arguments[first] : 0
     const right_id = right == Kind.Known ? in.graph.arguments[second] : 0
     const left_known = left == Kind.Known && right != Kind.Known && right != Kind.Unknown
     const right_known = right == Kind.Known && left != Kind.Known && left != Kind.Unknown
-    const identity = integers.widen(left_known ? left_id : right_id)
+    const identity: u64 = left_known ? left_id : right_id
 
     const concrete = match {
         left_known || right_known => concreteKind(in.types.kinds[identity]),
         _ => Concrete.Scalar
     }
 
-    const left_size = match {
+    const left_size: u64 = match {
         left == Kind.Tuple => in.graph.members[first].length,
-        left_known && concrete == Concrete.Tuple =>
-            integers.widen(in.types.second[identity]),
+        left_known && concrete == Concrete.Tuple => in.types.second[identity],
         _ => 0
     }
 
-    const right_size = match {
+    const right_size: u64 = match {
         right == Kind.Tuple => in.graph.members[second].length,
-        right_known && concrete == Concrete.Tuple =>
-            integers.widen(in.types.second[identity]),
+        right_known && concrete == Concrete.Tuple => in.types.second[identity],
         _ => 0
     }
 

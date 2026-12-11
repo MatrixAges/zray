@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { kind_optional } from "core/type_table/const"
 
 import representative from "../forest/borrowed_root"
@@ -37,7 +36,7 @@ export default function (in: Input): Output {
             state.root = parent
 
             const graph = state.graph
-            const index = integers.widen(parent)
+            const index: u64 = parent
             const kind = fresh ? Kind.Known : graph.kinds[index]
 
             if (kind == Kind.Optional) {
@@ -51,7 +50,7 @@ export default function (in: Input): Output {
                     }),
                     _ => graph.arguments[index]
                 }
-                const type_id = integers.widen(argument)
+                const type_id: u64 = argument
 
                 if (graph.types.kinds[type_id] == kind_optional) {
                     state.value = graph.types.children[type_id]

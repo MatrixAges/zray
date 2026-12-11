@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import add from "./add"
@@ -17,7 +16,7 @@ export type Input = {
 export type Output = Facts
 
 export default function (in: Input): Output {
-    const index = integers.widen(in.value)
+    const index: u64 = in.value
 
     if (in.expressions.kinds[index] == ExpressionKind.Reference) {
         return add({

@@ -10,8 +10,6 @@
     />
 
     <If on={$ctx.lookup.row != null}>
-        <Call fn="integer.widen" in={$ctx.lookup.row} />
-
         <Call
             fn="remember_hit"
             in={{
@@ -25,7 +23,7 @@
             module="consume"
             in={{
                 ...$in.pick("tables", "cursor", "replacements"),
-                row: $ctx.widen
+                row: $ctx.lookup.row
             }}
         />
 

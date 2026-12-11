@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Output as Admission } from "../unification/admission/model"
 import type { Frame, View } from "./model"
 
@@ -10,9 +8,9 @@ export type Output = Frame
 export default function (in: Input): Output {
     const [view, plan] = in
 
-    const parent = integers.widen(plan.left)
-    const child = integers.widen(plan.right)
-    const source = integers.widen(plan.source)
+    const parent: u64 = plan.left
+    const child: u64 = plan.right
+    const source: u64 = plan.source
     const src_members = view.graph.members[source]
     const empty_members: u32[] = []
 

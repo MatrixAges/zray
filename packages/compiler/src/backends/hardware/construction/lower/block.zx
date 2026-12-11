@@ -84,9 +84,9 @@ export default function (in: Input): Output {
             const f = s.stack[top]
 
             if (f.stage == 0) {
-                const b_idx = integers.widen(f.block_id)
-                const first = integers.widen(ctrl.block_first[b_idx])
-                const count = integers.widen(ctrl.block_count[b_idx])
+                const b_idx: u64 = f.block_id
+                const first: u64 = ctrl.block_first[b_idx]
+                const count: u64 = ctrl.block_count[b_idx]
 
                 if (f.stmt >= count) {
                     s.stack = s.stack.pop()[0]
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
                 } else {
                     const slot = first + f.stmt
                     const kind = ctrl.statement_kinds[slot]
-                    const payload = integers.widen(ctrl.statement_payloads[slot])
+                    const payload: u64 = ctrl.statement_payloads[slot]
 
                     if (kind == StatementKind.Evaluate) {
                         const res = lowerExpr({
@@ -146,7 +146,7 @@ export default function (in: Input): Output {
                                 right: res.safe,
                                 origin: null
                             })
-                            const sym = integers.widen(ctrl.constant_symbols[payload])
+                            const sym: u64 = ctrl.constant_symbols[payload]
                             const next_env = loop({
                                 i: 0,
                                 arr: empty_u32
@@ -194,10 +194,8 @@ export default function (in: Input): Output {
                                     message: "destructure requires aggregate value"
                                 }
                             } else {
-                                const d_first =
-                                    integers.widen(ctrl.destructure_first[payload])
-                                const d_count =
-                                    integers.widen(ctrl.destructure_count[payload])
+                                const d_first: u64 = ctrl.destructure_first[payload]
+                                const d_count: u64 = ctrl.destructure_count[payload]
                                 const next_env = loop({
                                     i: 0,
                                     env: copy(res.state.env)
@@ -630,8 +628,8 @@ export default function (in: Input): Output {
                     })[0]
                 }
             } else if (f.stage == 10) {
-                const first = integers.widen(ctrl.selection_first[f.sw_payload])
-                const count = integers.widen(ctrl.selection_count[f.sw_payload])
+                const first: u64 = ctrl.selection_first[f.sw_payload]
+                const count: u64 = ctrl.selection_count[f.sw_payload]
 
                 if (f.sw_idx >= count) {
                     s.st = {

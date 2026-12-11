@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { load_denominator, load_numerator } from "core/integer/map/const"
 
 import claim from "./claim"
@@ -34,7 +33,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.action == Action.Scan && state.next < members.length,
         next: state => {
-            const index = integers.widen(state.type_id)
+            const index: u64 = state.type_id
 
             if (index >= types.kinds.length) {
                 state.action = Action.Invalid

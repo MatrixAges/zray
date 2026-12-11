@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { StatementKind } from "core/control_table/model"
 
 import { smt_false, smt_true } from "@/verification/scalar/const"
@@ -49,7 +48,7 @@ export default function (in: Input): Output {
 
     const slot = f.block_first + f.index
     const kind = ctrl.statement_kinds[slot]
-    const payload = integers.widen(ctrl.statement_payloads[slot])
+    const payload: u64 = ctrl.statement_payloads[slot]
 
     if (kind == StatementKind.Evaluate) {
         return {

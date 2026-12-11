@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import readU32 from "core/column_view/u32"
 
 import type { Selected as Output, Traversal as Input } from "./model"
@@ -8,10 +7,10 @@ export default function (in: Input): Output {
 
     const position = in.source.selected[in.row]
 
-    const id = integers.widen(readU32({
+    const id: u64 = readU32({
         ...registry.ids,
         row: position
-    }))
+    })
 
     const ext = externals[id]
 

@@ -45,8 +45,8 @@ export default function (in: Input): Output {
         while: s => s.idx < upd.relinks.length,
         next: s => {
             const relink = upd.relinks[s.idx]
-            const item_slot = integers.widen(relink.item)
-            const root_slot = integers.widen(relink.root)
+            const item_slot: u64 = relink.item
+            const root_slot: u64 = relink.root
 
             s.link = s.link.with(item_slot, s.head[root_slot])
             s.head = s.head.with(root_slot, relink.item + 1)
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
         next: s => {
             const item = upd.appended[s.idx]
             const idx: u32 = integers.narrow(s.items.length)
-            const root_slot = integers.widen(item.root)
+            const root_slot: u64 = item.root
 
             s.items = s.items.push(item)[0]
             s.link = s.link.push(s.head[root_slot])[0]

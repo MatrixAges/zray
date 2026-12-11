@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import get from "core/bytes/index/get"
 
 import { Status } from "./model"
@@ -25,9 +24,9 @@ export default function (in: Input): Output {
         }
     }
 
-    const global = match {
+    const global: u64 = match {
         previous == null => in.state.modules.length,
-        _ => integers.widen(previous)
+        _ => previous
     }
 
     if (state.types[global] != in.stores.types[in.position]) {

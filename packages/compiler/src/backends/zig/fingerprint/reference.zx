@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import { StoreMode } from "core/function_table/complete"
 import text from "core/ir/fingerprint/text"
 import boundedStoreRead from "genz/analysis/calls/bounded_store_read"
@@ -21,7 +20,7 @@ export default function (in: Input): Output {
     const { calls, prefix } = in.context
     const { owner } = calls
 
-    const index = integers.widen(in.id)
+    const index: u64 = in.id
 
     const head_flags: u8[] = [
         calls.value[index] ? 1 : 0,

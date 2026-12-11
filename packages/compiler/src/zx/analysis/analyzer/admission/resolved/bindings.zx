@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import findAlias from "@/zx/analysis/semantic/resolving/alias"
 import position from "@/zx/modules/binding/position"
 
@@ -99,14 +97,14 @@ export default function (in: Input): Output {
                     )
 
                     if (condition) {
-                        const slot = integers.widen(id)
+                        const slot: u64 = id
                         current.valid = slot < current.input.functions.files.length
 
                         if (current.valid) {
                             const inputs = current.input.functions.input_types
                             const outputs = current.input.functions.output_types
-                            const input_index = integers.widen(input_type)
-                            const output_index = integers.widen(output_type)
+                            const input_index: u64 = input_type
+                            const output_index: u64 = output_type
                             const kind_count = current.input.table.kinds.length
 
                             current.valid = (

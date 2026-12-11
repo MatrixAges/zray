@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import {
     kind_enumeration,
     kind_tagged_union,
@@ -68,7 +67,7 @@ export default function (in: Input): Output {
     }
 
     const type_id = in.aliases.ids[alias]
-    const index = integers.widen(type_id)
+    const index: u64 = type_id
     const types = in.types
     const type_kind = types.kinds[index]
 
@@ -92,8 +91,8 @@ export default function (in: Input): Output {
         return empty
     }
 
-    const first = integers.widen(types.first[index])
-    const count = integers.widen(types.second[index])
+    const first: u64 = types.first[index]
+    const count: u64 = types.second[index]
 
     const selected = member({
         names: types.field_names,

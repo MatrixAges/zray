@@ -36,16 +36,10 @@ export default function (in: Input): Output {
                 const statement =
                     current.control.block_first[current.block] + current.index
                 const kind = current.control.statement_kinds[statement]
-                const payload =
-                    integers.widen(
-                        current.control.statement_payloads[statement]
-                    )
-                const count = match kind {
+                const payload: u64 = current.control.statement_payloads[statement]
+                const count: u64 = match kind {
                     StatementKind.Branch => 2,
-                    StatementKind.Switch =>
-                        integers.widen(
-                            current.control.selection_count[payload]
-                        ),
+                    StatementKind.Switch => current.control.selection_count[payload],
                     _ => 0
                 }
 
@@ -53,24 +47,20 @@ export default function (in: Input): Output {
                     current.index += 1
                     current.edge = 0
                 } else {
-                    const child = match kind {
+                    const child: u64 = match kind {
                         StatementKind.Branch =>
-                            integers.widen(
-                                match {
-                                    current.edge ==
-                                        0 => current.control.branch_yes[payload],
-                                    _ => current.control.branch_no[payload]
-                                }
-                            ),
+                            match {
+                                current.edge ==
+                                    0 => current.control.branch_yes[payload],
+                                _ => current.control.branch_no[payload]
+                            },
                         _ =>
-                            integers.widen(
-                                current.control
-                                    .case_bodies[current.control.selection_first[payload] +
-                                        current.edge]
-                            )
+                            current.control
+                            .case_bodies[current.control.selection_first[payload] +
+                                current.edge]
                     }
-                    const child_depth = current.depths[child]
-                    const depth = integers.widen(child_depth) + 1
+                    const child_depth: u64 = current.depths[child]
+                    const depth = child_depth + 1
 
                     current.valid = child != root && depth <= max_nesting_depth
 

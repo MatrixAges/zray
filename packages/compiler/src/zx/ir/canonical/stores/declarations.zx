@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -41,7 +40,7 @@ export default function (in: Input): Output {
         while: current => current.valid && current.index < current.paths.length,
         next: current => {
             const type_id = current.slot_types[current.index]
-            const index = integers.widen(type_id)
+            const index: u64 = type_id
 
             const not_length_2 = index < current.table.kinds.length
 

@@ -43,10 +43,10 @@ export default function (in: Input): Output {
                 index: pending.slots,
                 key: slot
             })
-            const entry = match {
-                buckets != null => integers.widen(buckets[slot]),
+            const entry: u64 = match {
+                buckets != null => buckets[slot],
                 item != null => registry.count + item + 1,
-                _ => integers.widen(registry.buckets[slot])
+                _ => registry.buckets[slot]
             }
             const matches = match {
                 entry == 0 => true,

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import readU16 from "core/column_view/u16"
 
 import {
@@ -26,7 +25,7 @@ export default function (in: Input): Output {
         return `${wire_name}${operand}`
     }
 
-    const added = integers.widenShort(extra)
+    const added: u64 = extra
 
     if (node.signed) {
         const width = readU16({
@@ -34,7 +33,8 @@ export default function (in: Input): Output {
             row: operand
         })
 
-        const high = integers.widenShort(width) - 1
+        const width_u64: u64 = width
+        const high = width_u64 - 1
 
         const prefix =
             `${replicate}${added}${replicate_wire}${operand}${bit_select}${high}`

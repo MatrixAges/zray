@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { StatementKind } from "core/control_table/model"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -14,7 +13,7 @@ export type Input = {
 export type Output = bool
 
 export default function (in: Input): Output {
-    const index = integers.widen(in.function)
+    const index: u64 = in.function
     const functions = in.functions
 
     if (functions.externals[index] != null) {
@@ -42,19 +41,19 @@ export default function (in: Input): Output {
     }
 
     const control = functions.control[index]
-    const position = integers.widen(root)
+    const position: u64 = root
 
     if (control.block_count[position] != 1) {
         return false
     }
 
-    const statement = integers.widen(control.block_first[position])
+    const statement: u64 = control.block_first[position]
 
     if (control.statement_kinds[statement] != StatementKind.Result) {
         return false
     }
 
-    const payload = integers.widen(control.statement_payloads[statement])
+    const payload: u64 = control.statement_payloads[statement]
     const result = control.results[payload]
 
     if (result == null) {
@@ -62,7 +61,7 @@ export default function (in: Input): Output {
     }
 
     const expressions = functions.expressions[index]
-    const selected = integers.widen(result)
+    const selected: u64 = result
 
     if (expressions.kinds[selected] != ExpressionKind.Reference) {
         return false

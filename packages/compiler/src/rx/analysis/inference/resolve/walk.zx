@@ -26,7 +26,7 @@ export default function (in: Input): Output {
                 } else {
                     const frame = (state.depth - 1) * frame_width
                     const node = integers.narrow(state.frames[frame])
-                    const index = integers.widen(node)
+                    const index: u64 = node
                     const kind = graph.kinds[index]
 
                     if (kind == Kind.List || kind == Kind.Optional) {
@@ -66,7 +66,7 @@ export default function (in: Input): Output {
                     parents: state.resolver.parents,
                     value: state.node
                 })
-                const index = integers.widen(found)
+                const index: u64 = found
 
                 state.node = found
 
@@ -90,7 +90,7 @@ export default function (in: Input): Output {
                                 mask == null => null,
                                 _ => mask
                             }
-                            const scalar = integers.widenByte(fallback)
+                            const scalar: u64 = fallback
                             const id = numericDefault({
                                 allowed,
                                 fallback: integers.narrow(scalar)

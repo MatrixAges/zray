@@ -88,7 +88,7 @@ export default function (in: Input): Output {
     }, {
         while: it => it.cur.valid && it.cursor < it.cur.stack.length,
         next: it => {
-            const tid = integers.widen(it.cur.stack[it.cursor])
+            const tid: u64 = it.cur.stack[it.cursor]
             const tag = table.kinds[tid]
             const first = table.first[tid]
             const second = table.second[tid]
@@ -119,8 +119,8 @@ export default function (in: Input): Output {
                     type_count
                 })
             } else if (tag == kind_tuple) {
-                const start = integers.widen(first)
-                const len = integers.widen(second)
+                const start: u64 = first
+                const len: u64 = second
 
                 it.cur = loop({
                     cur: it.cur,
@@ -138,8 +138,8 @@ export default function (in: Input): Output {
                     return: inner => inner.cur
                 })
             } else if (tag == kind_object || tag == kind_tagged_union) {
-                const start = integers.widen(first)
-                const len = integers.widen(second)
+                const start: u64 = first
+                const len: u64 = second
 
                 it.cur = loop({
                     cur: it.cur,

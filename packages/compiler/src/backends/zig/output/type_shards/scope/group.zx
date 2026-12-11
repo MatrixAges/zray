@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import filePartition from "./file_partition"
 
 import type { Source } from "../source/model"
@@ -14,7 +12,7 @@ export default function (in: Input): Output {
 
     const owners = functions.map(file => filePartition(file))[0]
 
-    const count = integers.widen(partitions)
+    const count: u64 = partitions
     const initial_counts: u64[] = []
     const starts: u64[] = []
 
@@ -80,7 +78,7 @@ export default function (in: Input): Output {
             const part = owners[state.file]
 
             if (part != null && part < partitions) {
-                const index = integers.widen(part)
+                const index: u64 = part
                 const target = state.cursors[index]
 
                 state.sources[target] = functions[state.file].source

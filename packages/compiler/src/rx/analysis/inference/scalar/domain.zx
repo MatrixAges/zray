@@ -14,6 +14,7 @@ export default function (in: Input): Output {
         _ => scalar_u8
     }
 
-    return integers.bitMask(integers.widen(scalar_f64) + 1) -
-        integers.bitMask(first)
+    const f64_tag: u64 = scalar_f64
+
+    return integers.bitMask(f64_tag + 1) - integers.bitMask(first)
 }

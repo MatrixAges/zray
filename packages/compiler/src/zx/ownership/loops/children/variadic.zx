@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import matchChildren from "./match"
@@ -23,9 +22,9 @@ export default function (in: Input): Output {
     )
 
     if (condition) {
-        const raw_count = integers.widen(in.expressions.rhs[payload])
+        const raw_count: u64 = in.expressions.rhs[payload]
         const count = kind == ExpressionKind.Map ? 2 * raw_count : raw_count
-        const first = integers.widen(in.expressions.lhs[payload])
+        const first: u64 = in.expressions.lhs[payload]
 
         return {
             found: in.index < count,
@@ -39,8 +38,8 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Parallel) {
-        const count = integers.widen(in.expressions.rhs[payload])
-        const first = integers.widen(in.expressions.lhs[payload])
+        const count: u64 = in.expressions.rhs[payload]
+        const first: u64 = in.expressions.lhs[payload]
 
         return {
             found: in.index < count,
@@ -54,22 +53,16 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Object) {
-        const evaluations =
-            integers.widen(
-                in.expressions.extra[in.expressions.lhs[payload]]
-            )
-
-        const fields = integers.widen(in.expressions.rhs[payload])
+        const lhs: u64 = in.expressions.lhs[payload]
+        const evaluations: u64 = in.expressions.extra[lhs]
+        const fields: u64 = in.expressions.rhs[payload]
 
         if (in.index < evaluations) {
             return {
                 found: true,
                 expression:
                     in.expressions
-                    .extra[integers.widen(
-                        in.expressions.lhs[payload]
-                    ) + 1 + 2 * integers.widen(in.expressions.rhs[payload]) +
-                        in.index]
+                    .extra[lhs + 1 + 2 * fields + in.index]
             }
         }
 
@@ -81,17 +74,16 @@ export default function (in: Input): Output {
                 match {
                     index <
                         fields => in.expressions
-                        .extra[integers.widen(
-                            in.expressions.lhs[payload]
-                        ) + 1 + index + fields],
+                        .extra[lhs + 1 + index + fields],
                     _ => 0
                 }
         }
     }
 
     if (kind == ExpressionKind.Scope) {
-        const count = integers.widen(in.expressions.rhs[payload])
-        const first = integers.widen(in.expressions.lhs[payload]) + 1
+        const count: u64 = in.expressions.rhs[payload]
+        const lhs: u64 = in.expressions.lhs[payload]
+        const first = lhs + 1
 
         return {
             found: in.index <= count,
@@ -99,26 +91,24 @@ export default function (in: Input): Output {
                 match {
                     in.index <
                         count => in.expressions.extra[first + in.index + count],
-                    _ => in.expressions
-                        .extra[in.expressions.lhs[payload]]
+                    _ => in.expressions.extra[lhs]
                 }
         }
     }
 
     if (kind == ExpressionKind.ListOperation) {
+        const lhs: u64 = in.expressions.lhs[payload]
+
         if (in.index == 0) {
             return {
                 found: true,
-                expression: in.expressions
-                    .extra[integers.widen(
-                        in.expressions.lhs[payload]
-                    ) + 1]
+                expression: in.expressions.extra[lhs + 1]
             }
         }
 
         const index = in.index - 1
-        const count = integers.widen(in.expressions.rhs[payload])
-        const first = integers.widen(in.expressions.lhs[payload]) + 2
+        const count: u64 = in.expressions.rhs[payload]
+        const first = lhs + 2
 
         return {
             found: index < count,

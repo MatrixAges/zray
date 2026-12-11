@@ -52,7 +52,7 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.OptionalValue) {
-        const child = integers.widen(expressions.lhs[payload])
+        const child: u64 = expressions.lhs[payload]
 
         if (!contains({
             facts: in.state.refinement.facts,
@@ -128,12 +128,8 @@ export default function (in: Input): Output {
             }
         })
 
-        const initial =
-            decodeOptional(
-                expressions.extra[integers.widen(
-                    expressions.lhs[payload]
-                ) + 3]
-            )
+        const lhs: u64 = expressions.lhs[payload]
+        const initial = decodeOptional(expressions.extra[lhs + 3])
 
         const initialized = match {
             initial == null => callback,
@@ -152,11 +148,7 @@ export default function (in: Input): Output {
             state: initialized,
             frame: {
                 phase: Phase.Expression,
-                a:
-                    expressions
-                    .extra[integers.widen(
-                        expressions.lhs[payload]
-                    ) + 1],
+                a: expressions.extra[lhs + 1],
                 b: frame.b + 1,
                 c: frame.c
             }

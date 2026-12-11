@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import readBool from "core/column_view/bool"
 import readU16 from "core/column_view/u16"
 import readU32 from "core/column_view/u32"
@@ -39,10 +38,10 @@ export default function (in: Input): Output {
             })
 
             if (state.valid && output) {
-                const id = integers.widen(readU32({
+                const id: u64 = readU32({
                     ...ports.nodes,
                     row: index
-                }))
+                })
                 state.valid = id < graph.count && sameSort({
                     sorts: graph.sorts,
                     index: id,

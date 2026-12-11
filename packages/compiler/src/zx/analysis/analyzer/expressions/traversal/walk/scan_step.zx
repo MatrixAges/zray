@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { NameKind } from "@/zx/analysis/analyzer/source/model"
 import readName from "@/zx/analysis/analyzer/source/name"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
@@ -142,10 +140,7 @@ export default function (in: Input): Output {
                         }, {
                             while: o => o.pos < node.count,
                             next: o => {
-                                const fid =
-                                    integers.widen(
-                                        exprs.extra_data[node.head + o.pos]
-                                    )
+                                const fid: u64 = exprs.extra_data[node.head + o.pos]
 
                                 o.we = o.we.push(exprs.fields[fid].value)[0]
                                 o.pos += 1
@@ -168,10 +163,7 @@ export default function (in: Input): Output {
                         }, {
                             while: m => m.pos < node.count,
                             next: m => {
-                                const aid =
-                                    integers.widen(
-                                        exprs.extra_data[node.head + m.pos]
-                                    )
+                                const aid: u64 = exprs.extra_data[node.head + m.pos]
 
                                 m.we =
                                     m.we

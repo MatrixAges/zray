@@ -69,7 +69,7 @@ export default function (in: Input): Output {
         next: s => {
             const top = s.stack.length - 1
             const f = s.stack[top]
-            const idx = integers.widen(f.expr_id)
+            const idx: u64 = f.expr_id
             const kind = program.expressions.kinds[idx]
             const type_id = program.expressions.types[idx]
             const lhs = program.expressions.lhs[idx]
@@ -330,7 +330,7 @@ export default function (in: Input): Output {
                         saved_env: empty_u32
                     })[0]
                 } else if (kind == ExpressionKind.Binary) {
-                    const first = integers.widen(lhs)
+                    const first: u64 = lhs
 
                     s.stack[top] = {
                         ...f,
@@ -364,7 +364,7 @@ export default function (in: Input): Output {
                 } else if (
                     kind == ExpressionKind.Object || kind == ExpressionKind.Tuple
                 ) {
-                    const count = integers.widen(rhs)
+                    const count: u64 = rhs
                     const t = constant({
                         builder: s.st.builder,
                         width: 1,
@@ -410,7 +410,7 @@ export default function (in: Input): Output {
                         s.res_vals = s.res_vals.push(vid)[0]
                         s.res_safes = s.res_safes.push(t.id)[0]
                     } else {
-                        const first = integers.widen(lhs)
+                        const first: u64 = lhs
                         const is_obj = kind == ExpressionKind.Object
                         const c_expr = match is_obj {
                             true => program.expressions.extra[first + 1 + count],
@@ -435,8 +435,8 @@ export default function (in: Input): Output {
                         })[0]
                     }
                 } else if (kind == ExpressionKind.Scope) {
-                    const first = integers.widen(lhs)
-                    const count = integers.widen(rhs)
+                    const first: u64 = lhs
+                    const count: u64 = rhs
                     const t = constant({
                         builder: s.st.builder,
                         width: 1,
@@ -502,7 +502,7 @@ export default function (in: Input): Output {
                         })[0]
                     }
                 } else if (kind == ExpressionKind.Match) {
-                    const first = integers.widen(lhs)
+                    const first: u64 = lhs
                     const subj_id = program.expressions.extra[first]
                     const fb_id = program.expressions.extra[first + 1]
                     const t = constant({
@@ -583,9 +583,9 @@ export default function (in: Input): Output {
                             message: "projection on non-aggregate"
                         }
                     } else {
-                        const field_val =
-                            s.st
-                            .children[integers.widen(tv.first) + integers.widen(rhs)]
+                        const tv_first: u64 = tv.first
+                        const rhs_u64: u64 = rhs
+                        const field_val = s.st.children[tv_first + rhs_u64]
 
                         s.res_vals = s.res_vals.push(field_val)[0]
                         s.res_safes = s.res_safes.push(c_safe)[0]
@@ -607,7 +607,7 @@ export default function (in: Input): Output {
                     s.res_vals = s.res_vals.push(res.value)[0]
                     s.res_safes = s.res_safes.push(res.safe)[0]
                 } else if (kind == ExpressionKind.Binary) {
-                    const first = integers.widen(lhs)
+                    const first: u64 = lhs
 
                     if (f.stage == 1) {
                         s.stack[top] = {
@@ -647,7 +647,7 @@ export default function (in: Input): Output {
                         s.res_safes = s.res_safes.push(res.safe)[0]
                     }
                 } else if (kind == ExpressionKind.Conditional) {
-                    const first = integers.widen(lhs)
+                    const first: u64 = lhs
 
                     if (f.stage == 1) {
                         s.stack[top] = {
@@ -718,14 +718,13 @@ export default function (in: Input): Output {
                 } else if (
                     kind == ExpressionKind.Object || kind == ExpressionKind.Tuple
                 ) {
-                    const first = integers.widen(lhs)
-                    const count = integers.widen(rhs)
+                    const first: u64 = lhs
+                    const count: u64 = rhs
                     const is_obj = kind == ExpressionKind.Object
-                    const prev_i = integers.widen(f.stage) - 1
-                    const target_slot = match is_obj {
-                        true => integers.widen(
-                            program.expressions.extra[first + 1 + prev_i]
-                        ),
+                    const stage_u64: u64 = f.stage
+                    const prev_i = stage_u64 - 1
+                    const target_slot: u64 = match is_obj {
+                        true => program.expressions.extra[first + 1 + prev_i],
                         _ => prev_i
                     }
                     const comb = binary({
@@ -810,8 +809,8 @@ export default function (in: Input): Output {
                         s.res_safes = s.res_safes.push(comb.id)[0]
                     }
                 } else if (kind == ExpressionKind.Scope) {
-                    const first = integers.widen(lhs)
-                    const count = integers.widen(rhs)
+                    const first: u64 = lhs
+                    const count: u64 = rhs
                     const comb = binary({
                         builder: s.st.builder,
                         op: Operator.logical_and,
@@ -819,7 +818,8 @@ export default function (in: Input): Output {
                         right: c_safe,
                         origin
                     })
-                    const step = integers.widen(f.stage) - 1
+                    const stage_u64: u64 = f.stage
+                    const step = stage_u64 - 1
 
                     if (step < count) {
                         const sym = program.expressions.extra[first + 1 + step]
@@ -876,8 +876,8 @@ export default function (in: Input): Output {
                         s.res_safes = s.res_safes.push(comb.id)[0]
                     }
                 } else if (kind == ExpressionKind.Match) {
-                    const first = integers.widen(lhs)
-                    const count = integers.widen(rhs)
+                    const first: u64 = lhs
+                    const count: u64 = rhs
                     const subj_id = program.expressions.extra[first]
 
                     if (f.stage == 1) {
@@ -939,7 +939,8 @@ export default function (in: Input): Output {
                             })[0]
                         }
                     } else {
-                        const rel = integers.widen(f.stage) - 3
+                        const stage_u64: u64 = f.stage
+                        const rel = stage_u64 - 3
                         const is_cond = rel % 2 == 0
                         const step = rel / 2
                         const arm_idx = count - 1 - step

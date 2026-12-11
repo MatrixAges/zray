@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import { scalar_bool } from "core/type_table/const"
 import typeKind from "core/type_table/kind"
@@ -44,7 +43,7 @@ export default function (in: Input): Output {
     const { state, exprs, types, row, left, right, file } = in
 
     const lid = exprs.extra[exprs.lhs[row]]
-    const lt_row = integers.widen(exprs.types[lid])
+    const lt_row: u64 = exprs.types[lid]
     const op_raw = exprs.rhs[row]
 
     const opt_op = match op_raw {

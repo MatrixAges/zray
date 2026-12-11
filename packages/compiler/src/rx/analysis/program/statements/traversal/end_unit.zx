@@ -13,7 +13,8 @@ export type Input = {
 export type Output = u32
 
 export default function (in: Input): Output {
-    const successor = integers.widen(in.unit) + 1
+    const unit_u64: u64 = in.unit
+    const successor = unit_u64 + 1
 
     if (in.units.blocks[successor]) {
         return integers.narrow(successor)

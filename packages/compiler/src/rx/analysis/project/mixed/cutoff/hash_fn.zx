@@ -1,6 +1,5 @@
 import bytes from "std:bytes"
 import crypto from "std:crypto/blake3"
-import integers from "std:integer"
 
 import hashType from "./hash_type"
 
@@ -18,7 +17,7 @@ export type Output = u8[]
 export default function (in: Input): Output {
     const { types, functions, fid } = in
 
-    const index = integers.widen(fid)
+    const index: u64 = fid
 
     if (index >= functions.files.length) {
         return bytes.encodeU64Le(index)
@@ -63,7 +62,7 @@ export default function (in: Input): Output {
         )
     }
 
-    const ext = integers.widen(ext_id)
+    const ext: u64 = ext_id
     const module_id = functions.external_modules[ext]
     const exp = bytes.fromText(functions.external_exports[ext] ?? "")
 

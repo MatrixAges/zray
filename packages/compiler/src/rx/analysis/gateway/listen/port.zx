@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import {
     ascii_digit_first,
     ascii_digit_last,
@@ -27,7 +26,7 @@ export default function (in: Input): Output {
             const byte = address[state.row]
 
             if (byte >= ascii_digit_first && byte <= ascii_digit_last) {
-                const digit = integers.widenByte(byte - ascii_digit_first)
+                const digit: u64 = byte - ascii_digit_first
                 state.port = state.port * decimal_radix + digit
                 state.valid = state.port <= max_u16
             } else {

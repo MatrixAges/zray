@@ -69,7 +69,7 @@ export default function (in: Input): Output {
     }, {
         while: it => it.index < full_order.length,
         next: it => {
-            const gid = integers.widen(full_order[it.index])
+            const gid: u64 = full_order[it.index]
             const mapped = type_map[gid]
 
             const appended = loop({
@@ -82,7 +82,7 @@ export default function (in: Input): Output {
             }, {
                 while: inner => inner.row != max_u32,
                 next: inner => {
-                    const r = integers.widen(inner.row)
+                    const r: u64 = inner.row
 
                     inner.ids = inner.ids.push(mapped)[0]
                     inner.kinds = inner.kinds.push(source.kinds[r])[0]

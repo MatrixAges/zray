@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import rowList from "core/column_view/row_list"
 
 import mapFn from "./map_fn"
@@ -60,12 +59,10 @@ export default function (in: Input): Output {
         while: state => state.row < kinds.length,
         next: state => {
             if (kinds[state.row] == layout.call_kind) {
-                const slot = integers.widen(
-                    bytes.readU32(
-                        lhs_raw,
-                        state.row * 4,
-                        layout.little_endian
-                    )
+                const slot: u64 = bytes.readU32(
+                    lhs_raw,
+                    state.row * 4,
+                    layout.little_endian
                 )
                 state.extra[slot] = mapFn({
                     func_map,

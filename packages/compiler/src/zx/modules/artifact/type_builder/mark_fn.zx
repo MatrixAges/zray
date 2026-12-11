@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import markNative from "./mark_native"
 import markType from "./mark_type"
 
@@ -22,7 +20,7 @@ export default function (in: Input): Output {
         return in.state
     }
 
-    const idx = integers.widen(in.id)
+    const idx: u64 = in.id
 
     if (idx >= in.functions.files.length) {
         return {
@@ -62,7 +60,7 @@ export default function (in: Input): Output {
     const ext_slot = in.functions.externals[idx]
 
     if (s2.valid && ext_slot != null) {
-        const ext = integers.widen(ext_slot)
+        const ext: u64 = ext_slot
 
         if (ext >= in.functions.external.modules.length) {
             return {

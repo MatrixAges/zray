@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import uniform from "../../facts/uniform"
 import { Operation, State } from "../../places/model"
 import access from "../access"
@@ -53,13 +51,9 @@ export default function (in: Input): Output {
                     frame.index <
                         current.program.expressions.rhs[task]
                 ) {
-                    const symbol =
-                        integers.widen(
-                            current.program.expressions
-                                .extra[integers.widen(
-                                    current.program.expressions.lhs[task]
-                                ) + 1 + frame.index]
-                        )
+                    const lhs: u64 = current.program.expressions.lhs[task]
+                    const symbol: u64 =
+                        current.program.expressions.extra[lhs + 1 + frame.index]
                     const decision = access({
                         types: current.program.types,
                         symbols: current.program.symbols,
@@ -133,15 +127,13 @@ export default function (in: Input): Output {
                 })
                 current.value = uniform(State.Owned)
             } else if (frame.action == WorkAction.ParallelBranch) {
+                const first: u64 =
+                    current.program.expressions.lhs[frame.subject]
+                const count: u64 =
+                    current.program.expressions.rhs[frame.subject]
                 const branches = {
-                    first:
-                        integers.widen(
-                            current.program.expressions.lhs[frame.subject]
-                        ),
-                    count:
-                        integers.widen(
-                            current.program.expressions.rhs[frame.subject]
-                        )
+                    first,
+                    count
                 }
 
                 if (frame.index < branches.count) {

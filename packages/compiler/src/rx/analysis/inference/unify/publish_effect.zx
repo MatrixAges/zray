@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Kind } from "../unification/model"
 
 import type { Output as Commit } from "../unification/commit/model"
@@ -19,8 +17,8 @@ export default function (in: Input): Output {
     const swap = !same && left_rank < right_rank
     const parent = swap ? frame.child : frame.parent
     const child = swap ? frame.parent : frame.child
-    const parent_index = integers.widen(parent)
-    const child_index = integers.widen(child)
+    const parent_index: u64 = parent
+    const child_index: u64 = child
     const bump_rank = !same && view.ranks[parent_index] == view.ranks[child_index]
 
     const prev_parent = view.graph.kinds[parent_index]

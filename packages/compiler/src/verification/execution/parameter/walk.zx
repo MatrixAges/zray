@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { max_u64, type_id_bool } from "core/const"
 import { scalar_void } from "core/type_table/const"
 import kind from "core/type_table/kind"
@@ -18,13 +17,13 @@ export type Output = Walked
 export default function walk(in: Input): Output {
     const { types, type_id, path, proof, position, plan } = in
 
-    const row = integers.widen(type_id)
+    const row: u64 = type_id
     const shape = kind(types.kinds[row])
     const start = types.first[row]
 
     if (shape == Kind.Object || shape == Kind.Tuple) {
-        const first = integers.widen(start)
-        const count = integers.widen(types.second[row])
+        const first: u64 = start
+        const count: u64 = types.second[row]
         const object = shape == Kind.Object
         const children = object ? types.field_types : types.children
         const first_child = plan.size
@@ -118,8 +117,8 @@ export default function walk(in: Input): Output {
     }
 
     if (shape == Kind.TaggedUnion) {
-        const first = integers.widen(start)
-        const count = integers.widen(types.second[row])
+        const first: u64 = start
+        const count: u64 = types.second[row]
 
         const started = taggedUnion({
             type_id,

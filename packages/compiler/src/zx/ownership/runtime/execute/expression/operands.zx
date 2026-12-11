@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -82,7 +81,7 @@ export default function (in: Input): Output {
     }
 
     if (in.kind == ExpressionKind.Some || in.kind == ExpressionKind.OptionalValue) {
-        const child = integers.widen(in.machine.program.expressions.lhs[in.payload])
+        const child: u64 = in.machine.program.expressions.lhs[in.payload]
 
         return {
             ...in.machine,
@@ -191,7 +190,7 @@ export default function (in: Input): Output {
     )
 
     if (condition_2) {
-        const child = integers.widen(in.machine.program.expressions.lhs[in.payload])
+        const child: u64 = in.machine.program.expressions.lhs[in.payload]
 
         const work = push({
             work: in.machine.work,

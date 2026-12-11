@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -42,8 +41,8 @@ export default function (in: Input): Output {
         return false
     }
 
-    const first = integers.widen(control.selection_first[in.payload])
-    const count = integers.widen(control.selection_count[in.payload])
+    const first: u64 = control.selection_first[in.payload]
+    const count: u64 = control.selection_count[in.payload]
 
     const result = loop({
         program,
@@ -64,7 +63,7 @@ export default function (in: Input): Output {
                 current.valid = !current.has_default
                 current.has_default = true
             } else {
-                const id = integers.widen(value)
+                const id: u64 = value
                 const expressions = current.program.body.expressions
 
                 if (

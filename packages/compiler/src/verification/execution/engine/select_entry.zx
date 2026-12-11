@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { StatementKind } from "core/control_table/model"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -33,34 +32,34 @@ export default function (in: Input): Output {
         return root_active
     }
 
-    const ridx = integers.widen(rb)
-    const count = integers.widen(in.control.block_count[ridx])
+    const ridx: u64 = rb
+    const count: u64 = in.control.block_count[ridx]
 
     if (count != 1) {
         return root_active
     }
 
-    const first = integers.widen(in.control.block_first[ridx])
+    const first: u64 = in.control.block_first[ridx]
 
     if (in.control.statement_kinds[first] != StatementKind.Result) {
         return root_active
     }
 
-    const payload = integers.widen(in.control.statement_payloads[first])
+    const payload: u64 = in.control.statement_payloads[first]
     const eid = in.control.results[payload]
 
     if (eid == null) {
         return root_active
     }
 
-    const erow = integers.widen(eid)
+    const erow: u64 = eid
 
     if (in.expressions.kinds[erow] != ExpressionKind.Call) {
         return root_active
     }
 
-    const base = integers.widen(in.expressions.lhs[erow])
-    const arg_id = integers.widen(in.expressions.extra[base + 1])
+    const base: u64 = in.expressions.lhs[erow]
+    const arg_id: u64 = in.expressions.extra[base + 1]
 
     if (in.expressions.kinds[arg_id] != ExpressionKind.Reference) {
         return root_active

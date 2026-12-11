@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import same from "@/zx/ir/canonical/scopes/same"
@@ -101,10 +100,12 @@ export default function (in: Input): Output {
         }
     }
 
+    const value: u64 = folded.value
+
     const duplicate = loop({
         expressions: folded.state.local.expressions,
         previous: in.previous,
-        value: integers.widen(folded.value),
+        value,
         index: 0,
         found: false
     }, {

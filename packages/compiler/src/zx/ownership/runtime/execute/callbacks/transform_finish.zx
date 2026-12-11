@@ -112,18 +112,15 @@ export default function (in: Input): Output {
                     forest: current.memory.forest,
                     fact: current.values[current.values.length - 1]
                 })
-                const element_input = integers.widen(
-                    current.program.expressions
-                        .types[current.program.expressions
-                            .extra[integers.widen(
-                                current.program.expressions.lhs[transform]
-                            ) + 1]]
-                )
+                const lhs: u64 = current.program.expressions.lhs[transform]
+                const element_input: u64 = current.program.expressions
+                    .types[current.program.expressions
+                        .extra[lhs + 1]]
 
-                const element = integers.widen(row({
+                const element: u64 = row({
                     tables: current.program.types,
                     id: integers.narrow(element_input)
-                }).first)
+                }).first
                 const kind =
                     decodeTransformKind(
                         current.program.expressions
@@ -159,10 +156,7 @@ export default function (in: Input): Output {
                     const initial =
                         optionalId(
                             decodeOptional(
-                                current.program.expressions
-                                    .extra[integers.widen(
-                                        current.program.expressions.lhs[transform]
-                                    ) + 3]
+                                current.program.expressions.extra[lhs + 3]
                             )
                         )
 
@@ -171,11 +165,7 @@ export default function (in: Input): Output {
                         expressions: current.program.expressions,
                         layout: current.layout,
                         memory: current.memory,
-                        expression:
-                            current.program.expressions
-                            .extra[integers.widen(
-                                current.program.expressions.lhs[transform]
-                            ) + 1],
+                        expression: current.program.expressions.extra[lhs + 1],
                         permanent: true
                     })
 

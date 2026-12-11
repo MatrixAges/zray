@@ -16,7 +16,7 @@ export type Input = {
 export type Output = Row
 
 export default function (in: Input): Output {
-    const first = integers.widen(in.shape.units.firsts[in.unit])
+    const first: u64 = in.shape.units.firsts[in.unit]
     const end = first + in.shape.units.counts[in.unit]
     const steps = in.shape.steps
 
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
 
                 switch (steps.kinds[index]) {
                     case Kind.Call:
-                        const call = integers.widen(steps.firsts[index])
+                        const call: u64 = steps.firsts[index]
 
                         state.constants +=
                             in.shape.calls.getters[call]
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
                             state.evaluations += 1
                         }
                     case Kind.Parallel:
-                        const count = integers.widen(steps.counts[index])
+                        const count: u64 = steps.counts[index]
 
                         state.constants += getterCount({
                             getters: in.shape.calls.getters,
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
                             state.exit = child.tag
                         }
                     case Kind.Selection:
-                        const count = integers.widen(steps.counts[index])
+                        const count: u64 = steps.counts[index]
 
                         state.selections += 1
                         state.cases += count

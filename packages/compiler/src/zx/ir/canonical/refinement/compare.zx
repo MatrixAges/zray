@@ -25,17 +25,9 @@ export default function (in: Input): Output {
         return in.facts
     }
 
-    const left =
-        integers.widen(
-            expressions.extra[expressions.lhs[in.payload]]
-        )
-
-    const right =
-        integers.widen(
-            expressions.extra[integers.widen(
-                expressions.lhs[in.payload]
-            ) + 1]
-        )
+    const lhs: u64 = expressions.lhs[in.payload]
+    const left: u64 = expressions.extra[lhs]
+    const right: u64 = expressions.extra[lhs + 1]
 
     const reference = match {
         expressions.kinds[right] == ExpressionKind.None => left,

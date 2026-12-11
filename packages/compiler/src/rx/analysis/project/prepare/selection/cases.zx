@@ -20,14 +20,14 @@ export default function (in: Input): Output {
 
     const cases: Output = []
 
-    const mask = integers.widen(alternate)
+    const mask: u64 = alternate
 
     return loop(cases, {
         while: values => values.length < branches.child_count,
         next: values => {
             const row = values.length
             const slot = branches.first_child + row
-            const flags = integers.widen(facts[slot])
+            const flags: u64 = facts[slot]
             const fallback = integers.andBits(flags, mask) != 0
             const attribute: u8[]? = match {
                 fallback => null,

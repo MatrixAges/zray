@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -14,7 +13,7 @@ export type Output = bool
 export default function (in: Input): Output {
     const expressions = in.context.expressions
     const table = in.context.table
-    const count = integers.widen(expressions.rhs[in.payload])
+    const count: u64 = expressions.rhs[in.payload]
 
     if (in.kind == ExpressionKind.List && in.target != Kind.List) {
         return false
@@ -46,9 +45,11 @@ export default function (in: Input): Output {
         return false
     }
 
+    const first: u64 = expressions.lhs[in.payload]
+
     return loop({
         check: in,
-        first: integers.widen(expressions.lhs[in.payload]),
+        first,
         count,
         index: 0,
         valid: true
@@ -58,7 +59,7 @@ export default function (in: Input): Output {
             const check = current.check
             const context = check.context
             const table = context.table
-            const type_index = integers.widen(check.type_id)
+            const type_index: u64 = check.type_id
             const first = table.first[type_index]
 
             if (check.kind == ExpressionKind.Map) {
@@ -82,7 +83,7 @@ export default function (in: Input): Output {
                     context.expressions.extra[current.first + current.index]
 
                 if (check.kind == ExpressionKind.Template) {
-                    const index = integers.widen(item)
+                    const index: u64 = item
 
                     if (index >= context.index) {
                         current.valid = false

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Kind } from "../unification/model"
 
 import type { Storage } from "../fields/shape"
@@ -27,7 +25,7 @@ export default function (in: Input): Output {
     const no_storage: Storage? = null
 
     if (frame != null) {
-        const left_idx = integers.widen(frame.parent)
+        const left_idx: u64 = frame.parent
         const left_storage = core.fields[left_idx]
         const left_members = frame.left_members
 
@@ -98,8 +96,8 @@ export default function (in: Input): Output {
         }
     }
 
-    const parent_idx = integers.widen(publish.parent)
-    const child_idx = integers.widen(publish.child)
+    const parent_idx: u64 = publish.parent
+    const child_idx: u64 = publish.child
     const parent_storage = core.fields[parent_idx]
     const child_storage = core.fields[child_idx]
 

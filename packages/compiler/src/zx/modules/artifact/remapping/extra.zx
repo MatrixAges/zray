@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import remapCalls from "core/expression_table/remap_calls"
 
@@ -37,7 +36,7 @@ export default function (in: Input): Output {
         while: state => state.row < kinds.length,
         next: state => {
             if (kinds[state.row] == ExpressionKind.Call) {
-                const first = integers.widen(lhs[state.row])
+                const first: u64 = lhs[state.row]
 
                 state.extra[first] = id({
                     id: state.extra[first],

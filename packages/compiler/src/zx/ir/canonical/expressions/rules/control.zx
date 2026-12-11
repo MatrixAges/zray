@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
@@ -23,6 +22,8 @@ export default function (in: Input): Output {
         return unionControl(in)
     }
 
+    const lhs: u64 = expressions.lhs[in.payload]
+
     if (in.kind == ExpressionKind.Conditional) {
         return typed({
             expressions,
@@ -33,23 +34,18 @@ export default function (in: Input): Output {
             typed({
                 expressions,
                 index: context.index,
-                id: expressions.extra[expressions.lhs[in.payload]],
+                id: expressions.extra[lhs],
                 type_id: in.type_id
             }) &&
             typed({
                 expressions,
                 index: context.index,
-                id:
-                    expressions
-                    .extra[integers.widen(expressions.lhs[in.payload]) + 1],
+                id: expressions.extra[lhs + 1],
                 type_id: in.type_id
             })
     }
 
-    const subject =
-        decodeOptional(
-            expressions.extra[expressions.lhs[in.payload]]
-        )
+    const subject = decodeOptional(expressions.extra[lhs])
 
     if (subject != null && subject >= context.index) {
         return false
@@ -76,12 +72,15 @@ export default function (in: Input): Output {
         return false
     }
 
+    const first = lhs + 2
+    const count: u64 = expressions.rhs[in.payload]
+
     const result = loop({
         context,
         condition_type,
         result_type: in.type_id,
-        first: integers.widen(expressions.lhs[in.payload]) + 2,
-        count: integers.widen(expressions.rhs[in.payload]),
+        first,
+        count,
         index: 0,
         valid: true
     }, {
@@ -109,7 +108,7 @@ export default function (in: Input): Output {
     return result.valid && typed({
         expressions,
         index: context.index,
-        id: expressions.extra[integers.widen(expressions.lhs[in.payload]) + 1],
+        id: expressions.extra[lhs + 1],
         type_id: in.type_id
     })
 }

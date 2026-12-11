@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { max_nesting_depth } from "core/const"
 
 import representative from "../../forest/borrowed_root"
@@ -38,7 +37,7 @@ export default function probe(in: Input): Output {
                 if (state.root == in.target) {
                     state.reach = Reach.Present
                 } else {
-                    const index = integers.widen(state.root)
+                    const index: u64 = state.root
                     const kind = in.graph.kinds[index]
 
                     if (kind == Kind.List || kind == Kind.Optional) {

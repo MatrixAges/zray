@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { scalar_u64 } from "core/type_table/const"
 
 import access from "../fields/access"
@@ -31,7 +30,7 @@ export type Output = Field
 export default function (in: Input): Output {
     const { types, kind, restricted } = in
 
-    const id = integers.widen(in.argument)
+    const id: u64 = in.argument
     const declared = kind == Kind.Known
     const argument: u32 = declared ? types.first[id] : 0
 

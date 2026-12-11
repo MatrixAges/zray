@@ -28,7 +28,7 @@ export default function (in: Input): Output {
 
     const f = in.frame
     const exprs = f.active.expressions
-    const row = integers.widen(f.expr_id)
+    const row: u64 = f.expr_id
     const kind = exprs.kinds[row]
 
     if (kind == ExpressionKind.Conditional) {
@@ -50,12 +50,12 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Tuple || kind == ExpressionKind.Object) {
-        const base = integers.widen(exprs.lhs[row])
-        const count = integers.widen(exprs.rhs[row])
+        const base: u64 = exprs.lhs[row]
+        const count: u64 = exprs.rhs[row]
         const is_obj = kind == ExpressionKind.Object
 
-        const watched = match is_obj {
-            true => integers.widen(exprs.extra[base]),
+        const watched: u64 = match is_obj {
+            true => exprs.extra[base],
             _ => 0
         }
 
@@ -125,11 +125,11 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Call) {
-        const base = integers.widen(exprs.lhs[row])
+        const base: u64 = exprs.lhs[row]
         const target = exprs.extra[base]
         const arg_expr = exprs.extra[base + 1]
         const fns = vm.program.functions
-        const trow = integers.widen(target)
+        const trow: u64 = target
 
         const issue = callDiagnostic({
             expressions: fns.expressions[trow].pick("kinds", "lhs", "extra"),

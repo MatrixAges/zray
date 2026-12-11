@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Status } from "./model"
 
 import type { Search } from "./model"
@@ -9,9 +7,15 @@ export type Input = Search
 export type Output = u64
 
 export default function (in: Input): Output {
-    return match in.status {
-        Status.Missing => 0,
-        Status.Conflict => 1,
-        _ => integers.widen(in.id) + 2
+    if (in.status == Status.Missing) {
+        return 0
     }
+
+    if (in.status == Status.Conflict) {
+        return 1
+    }
+
+    const id: u64 = in.id
+
+    return id + 2
 }

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Keyword } from "@/zx/frontend/lexer/keyword_model"
 import { Symbol } from "@/zx/frontend/lexer/token_model"
 
@@ -108,9 +106,8 @@ export default function (in: Input): Output {
                 first: taken.frame.first
             })
         ) {
-            const last = integers.widen(
+            const last: u64 =
                 taken.state.control.scratch[taken.frame.head + taken.frame.count - 1]
-            )
 
             const result = taken.state.tree.arms[last].result
 

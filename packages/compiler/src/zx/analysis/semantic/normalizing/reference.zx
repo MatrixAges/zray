@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Mapping } from "./model"
 
 export type Input = {
@@ -10,7 +8,7 @@ export type Input = {
 export type Output = u32
 
 export default function (in: Input): Output {
-    const id = integers.widen(in.id)
+    const id: u64 = in.id
 
     return id < in.mapping.first ? in.id : in.mapping.ids[id - in.mapping.first]
 }

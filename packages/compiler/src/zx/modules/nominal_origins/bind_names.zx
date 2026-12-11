@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 export type Input = {
     origin_ids: u32[],
     base_labels: string[],
@@ -15,7 +13,7 @@ export default function (in: Input): Output {
 
     return origin_ids.map(
         origin_id => {
-            const id = integers.widen(origin_id)
+            const id: u64 = origin_id
 
             return match {
                 id < count => base_labels[id],

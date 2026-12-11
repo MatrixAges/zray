@@ -23,9 +23,11 @@ export default function (in: Input): Output {
         const symbol = in.err
 
         if (in.expressions.types[in.value] == scalar_bool) {
+            const symbol_u64: u64 = symbol
+
             return loop({
                 facts: in.facts,
-                symbol: integers.widen(symbol),
+                symbol: symbol_u64,
                 value: integers.narrow(in.value),
                 pending: true
             }, {

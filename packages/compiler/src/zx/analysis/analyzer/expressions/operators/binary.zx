@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import append from "core/expression_table/append/binary"
 import appendUnary from "core/expression_table/append/unary"
 import {
@@ -29,8 +28,8 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const left_index = integers.widen(in.left)
-    const right_index = integers.widen(in.right)
+    const left_index: u64 = in.left
+    const right_index: u64 = in.right
     const left_type = in.state.local.expressions.types[left_index]
     const right_type = in.state.local.expressions.types[right_index]
     const left_start = in.state.local.expressions.spans[left_index * 2]

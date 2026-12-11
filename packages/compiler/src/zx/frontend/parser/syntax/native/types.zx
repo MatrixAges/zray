@@ -1,5 +1,4 @@
 import encoding from "std:encoding"
-import integers from "std:integer"
 
 import { TypeKind } from "../../types/model"
 
@@ -71,8 +70,7 @@ export default function (in: Input): Output {
         }, {
             while: state => state.index < node.count,
             next: state => {
-                const target =
-                    integers.widen(types.extra_data[node.head + state.index])
+                const target: u64 = types.extra_data[node.head + state.index]
 
                 if (node.kind == TypeKind.Object) {
                     const field = types.fields[target]

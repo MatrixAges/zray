@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { type_id_bool } from "core/const"
 import { CollectionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
@@ -36,7 +35,8 @@ export default function (in: Input): Output {
         return false
     }
 
-    const first_arg = integers.widen(expressions.lhs[in.check.payload]) + 2
+    const lhs: u64 = expressions.lhs[in.check.payload]
+    const first_arg = lhs + 2
     const key_type = table.first[in.source_type]
     const val_type = table.second[in.source_type]
 
@@ -76,13 +76,13 @@ export default function (in: Input): Output {
             table.first[in.check.type_id] == val_type
     }
 
-    const type_index = integers.widen(in.check.type_id)
+    const type_index: u64 = in.check.type_id
 
     if (in.check.target != Kind.Tuple || table.second[type_index] != 2) {
         return false
     }
 
-    const tuple_first = integers.widen(table.first[type_index])
+    const tuple_first: u64 = table.first[type_index]
 
     if (table.children[tuple_first] != in.source_id) {
         return false

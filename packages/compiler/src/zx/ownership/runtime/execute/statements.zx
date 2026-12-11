@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import project from "../../facts/project"
 import summary from "../../facts/summary"
 import optionalId from "../../ir/widen_optional"
@@ -44,10 +42,7 @@ export default function (in: Input): Output {
             current.work = pop(current.work)
 
             if (frame.action == WorkAction.Block) {
-                const count =
-                    integers.widen(
-                        current.program.control.block_count[frame.subject]
-                    )
+                const count: u64 = current.program.control.block_count[frame.subject]
 
                 if (frame.index < count) {
                     const statement =
@@ -156,15 +151,13 @@ export default function (in: Input): Output {
                     permanent: true
                 })
             } else if (frame.action == WorkAction.Destructure) {
+                const first: u64 =
+                    current.program.control.destructure_first[frame.subject]
+                const count: u64 =
+                    current.program.control.destructure_count[frame.subject]
                 const symbols = {
-                    first:
-                        integers.widen(
-                            current.program.control.destructure_first[frame.subject]
-                        ),
-                    count:
-                        integers.widen(
-                            current.program.control.destructure_count[frame.subject]
-                        )
+                    first,
+                    count
                 }
 
                 if (frame.index < symbols.count) {

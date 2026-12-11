@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -19,7 +18,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    const start = integers.widen(in.table.first[in.index])
+    const start: u64 = in.table.first[in.index]
     const end = start + in.table.second[in.index]
     const self_global = in.base_offset + in.index
 
@@ -29,7 +28,7 @@ export default function (in: Input): Output {
     }, {
         while: s => !s.hit && s.pos < end,
         next: s => {
-            const child = integers.widen(in.table.field_types[s.pos])
+            const child: u64 = in.table.field_types[s.pos]
 
             if (child != 0 && child >= self_global) {
                 s.hit = true

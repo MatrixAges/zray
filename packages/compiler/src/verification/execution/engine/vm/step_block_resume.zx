@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { smt_false } from "@/verification/scalar/const"
 
 import guardPath from "../graph/guard"
@@ -94,8 +92,8 @@ export default function (in: Input): Output {
     }
 
     if (f.stage == 2) {
-        const dfirst = integers.widen(ctrl.destructure_first[f.count])
-        const dcount = integers.widen(ctrl.destructure_count[f.count])
+        const dfirst: u64 = ctrl.destructure_first[f.count]
+        const dcount: u64 = ctrl.destructure_count[f.count]
         const node = g.state.pool.nodes[got.value]
 
         const next_env = loop({

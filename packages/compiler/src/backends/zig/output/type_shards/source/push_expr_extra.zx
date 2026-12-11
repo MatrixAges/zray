@@ -17,9 +17,9 @@ export type Output = Work
 export default function (in: Input): Output {
     const { ast, work } = in
 
-    const index = integers.widen(in.id)
+    const index: u64 = in.id
     const tag = ast.expressions.tags[index]
-    const slot = integers.widen(ast.expressions.offsets[index])
+    const slot: u64 = ast.expressions.offsets[index]
     const exprs = ast.expressions
 
     if (tag == ExpressionsKind.ReturnValue) {
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
     }
 
     if (tag == ExpressionsKind.Block) {
-        const start = integers.widen(exprs.block_statements_start[slot])
+        const start: u64 = exprs.block_statements_start[slot]
         const end = start + exprs.block_statements_len[slot]
 
         return {
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
     }
 
     if (tag == ExpressionsKind.CatchScope) {
-        const start = integers.widen(exprs.catch_scope_body_start[slot])
+        const start: u64 = exprs.catch_scope_body_start[slot]
         const end = start + exprs.catch_scope_body_len[slot]
 
         return {
@@ -109,7 +109,7 @@ export default function (in: Input): Output {
     }
 
     if (tag == ExpressionsKind.Selection) {
-        const start = integers.widen(exprs.selection_arms_start[slot])
+        const start: u64 = exprs.selection_arms_start[slot]
         const end = start + exprs.selection_arms_len[slot]
 
         const with_arms = loop({

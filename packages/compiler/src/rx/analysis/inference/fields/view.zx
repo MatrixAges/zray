@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { kind_object, kind_optional } from "core/type_table/const"
 
 import { Kind } from "../unification/model"
@@ -66,7 +65,7 @@ export default function (in: Input): Output {
     const { kind, types, restricted, previous, inferred } = in
 
     const known = kind == Kind.Known
-    const row = integers.widen(in.argument)
+    const row: u64 = in.argument
     const type_kind = known ? types.kinds[row] : 0
     const type_argument = known ? types.first[row] : 0
 
@@ -86,10 +85,10 @@ export default function (in: Input): Output {
         _ => Mode.Invalid
     }
 
-    const first = mode == Mode.Declared ? integers.widen(type_argument) : 0
+    const first: u64 = mode == Mode.Declared ? type_argument : 0
 
-    const count = match mode {
-        Mode.Declared => integers.widen(types.second[row]),
+    const count: u64 = match mode {
+        Mode.Declared => types.second[row],
         Mode.Inferred => in.inferred_count,
         _ => 0
     }

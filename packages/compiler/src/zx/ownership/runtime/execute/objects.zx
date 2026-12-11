@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import finish from "../../facts/builders/finish"
 import { Operation } from "../../places/model"
 import place from "../place"
@@ -49,6 +47,9 @@ export default function (in: Input): Output {
                         (current.program.expressions
                             .extra[current.program.expressions.lhs[object]])
                 ) {
+                    const lhs: u64 = current.program.expressions.lhs[object]
+                    const rhs: u64 = current.program.expressions.rhs[object]
+
                     current.work = push({
                         work: current.work,
                         frame: {
@@ -64,13 +65,7 @@ export default function (in: Input): Output {
                             action: WorkAction.Aggregate,
                             subject:
                                 current.program.expressions
-                                .extra[integers.widen(
-                                    current.program.expressions.lhs[object]
-                                ) + 1 +
-                                    2 *
-                                    integers.widen(
-                                        current.program.expressions.rhs[object]
-                                    ) + frame.index],
+                                .extra[lhs + 1 + 2 * rhs + frame.index],
                             moving: frame.moving,
                             index: 0
                         }
@@ -89,22 +84,16 @@ export default function (in: Input): Output {
             } else if (frame.action == WorkAction.ObjectCached) {
                 const object =
                     frame.subject
+                const lhs: u64 = current.program.expressions.lhs[object]
+                const rhs: u64 = current.program.expressions.rhs[object]
                 const position =
                     current.layout.cached
                     .positions[current.layout.cached.first[frame
                         .subject] +
                         frame.index]
-                const expression =
-                    integers.widen(
-                        current.program.expressions
-                            .extra[integers.widen(
-                                current.program.expressions.lhs[object]
-                            ) + 1 +
-                                2 *
-                                integers.widen(
-                                    current.program.expressions.rhs[object]
-                                ) + frame.index]
-                    )
+                const expression: u64 =
+                    current.program.expressions
+                    .extra[lhs + 1 + 2 * rhs + frame.index]
 
                 current.memory = place({
                     types: current.program.types,
@@ -138,6 +127,9 @@ export default function (in: Input): Output {
                     frame.index <
                         current.program.expressions.rhs[object]
                 ) {
+                    const lhs: u64 = current.program.expressions.lhs[object]
+                    const rhs: u64 = current.program.expressions.rhs[object]
+
                     current.work = push({
                         work: current.work,
                         frame: {
@@ -153,10 +145,7 @@ export default function (in: Input): Output {
                             action: WorkAction.Aggregate,
                             subject:
                                 current.program.expressions
-                                .extra[integers.widen(
-                                    current.program.expressions.lhs[object]
-                                ) + 1 + frame.index +
-                                    current.program.expressions.rhs[object]],
+                                .extra[lhs + 1 + frame.index + rhs],
                             moving: frame.moving,
                             index: 0
                         }
@@ -164,14 +153,10 @@ export default function (in: Input): Output {
                 }
             } else if (frame.action == WorkAction.ObjectFieldResult) {
                 const field_input = frame.subject
+                const lhs: u64 = current.program.expressions.lhs[field_input]
 
-                const field =
-                    integers.widen(
-                        current.program.expressions
-                            .extra[integers.widen(
-                                current.program.expressions.lhs[field_input]
-                            ) + 1 + frame.index]
-                    )
+                const field: u64 =
+                    current.program.expressions.extra[lhs + 1 + frame.index]
                 const first =
                     current.builders.first[current.builders.first.length - 1]
 

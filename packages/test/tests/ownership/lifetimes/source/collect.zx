@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { StatementKind } from "core/control_table/model"
 
 import type { Input, Linear as Output } from "./model"
@@ -21,9 +20,9 @@ export default function (in: Input): Output {
         }
     }
 
-    const root = integers.widen(in.body)
-    const first = integers.widen(in.control.block_first[root])
-    const count = integers.widen(in.control.block_count[root])
+    const root: u64 = in.body
+    const first: u64 = in.control.block_first[root]
+    const count: u64 = in.control.block_count[root]
 
     const initial: State = {
         bindings: [],
@@ -38,7 +37,7 @@ export default function (in: Input): Output {
         next: state => {
             const index = first + state.position
             const target = in.control.statement_kinds[index]
-            const payload = integers.widen(in.control.statement_payloads[index])
+            const payload: u64 = in.control.statement_payloads[index]
 
             if (target == StatementKind.Constant) {
                 state.bindings = state.bindings.push(

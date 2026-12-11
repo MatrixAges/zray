@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import memory from "memory"
 
 import {
@@ -79,8 +78,10 @@ export default function (in: Input): Output {
         _ => cursor.ids
     }
 
-    const resumed_count = match {
-        function_id != null => integers.widen(function_id) + 1,
+    const function_id_u64: u64 = function_id ?? 0
+
+    const resumed_count: u64 = match {
+        function_id != null => function_id_u64 + 1,
         _ => 0
     }
 
@@ -133,7 +134,8 @@ export default function (in: Input): Output {
             } else if (id != null) {
                 state.output.cursor.ids = state.output.cursor.ids.push(id)[0]
 
-                const required = integers.widen(id) + 1
+                const id_u64: u64 = id
+                const required = id_u64 + 1
 
                 if (required > state.output.cursor.required_functions) {
                     state.output.cursor.required_functions = required

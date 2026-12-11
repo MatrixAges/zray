@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import text from "core/ir/fingerprint/text"
 import memory from "memory"
 
@@ -12,7 +11,7 @@ export type Output = u8[]
 export default function (in: Input): Output {
     const { keys, names } = in.prefix
 
-    const index = integers.widen(in.id)
+    const index: u64 = in.id
     const digest = memory.borrowU8Range(keys, index * digest_width, digest_width)
 
     return bytes.join(

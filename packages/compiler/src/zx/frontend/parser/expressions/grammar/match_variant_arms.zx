@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { ExprKind } from "../state/model"
 
 import type { ExprNode, Arm } from "../state/model"
@@ -26,7 +24,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.valid && state.index < in.count,
         next: state => {
-            const row = integers.widen(in.scratch[in.head + state.index])
+            const row: u64 = in.scratch[in.head + state.index]
             const arm = in.arms[row]
             const condition = in.nodes[arm.condition]
             const call_field =

@@ -15,12 +15,12 @@ export default function (in: Input): Output {
     const frame = in.frame
     const expressions = machine.program.expressions
     const update = frame.subject
-    const element_input = integers.widen(expressions.types[frame.subject])
+    const element_input: u64 = expressions.types[frame.subject]
 
-    const element = integers.widen(row({
+    const element: u64 = row({
         tables: machine.program.types,
         id: integers.narrow(element_input)
-    }).first)
+    }).first
 
     const borrowed =
         referenceType({
@@ -36,36 +36,37 @@ export default function (in: Input): Output {
             fact: machine.value
         }) == State.Loaned
 
-    const memory = match {
-        borrowed => borrow({
-            types: machine.program.types,
-            expressions,
-            layout: machine.layout,
+    if (!borrowed) {
+        return {
+            ...machine,
             memory: machine.memory,
-            expression: expressions.rhs[update],
-            permanent: true
-        }),
-        _ => machine.memory
+            value: uniform(State.Owned)
+        }
     }
 
-    const updated = match {
-        borrowed => borrow({
-            types: machine.program.types,
-            expressions,
-            layout: machine.layout,
-            memory,
-            expression:
-                expressions.extra[integers.widen(
-                    expressions.lhs[update]
-                ) + 1],
-            permanent: true
-        }),
-        _ => memory
-    }
+    const memory = borrow({
+        types: machine.program.types,
+        expressions,
+        layout: machine.layout,
+        memory: machine.memory,
+        expression: expressions.rhs[update],
+        permanent: true
+    })
+
+    const lhs: u64 = expressions.lhs[update]
+
+    const updated = borrow({
+        types: machine.program.types,
+        expressions,
+        layout: machine.layout,
+        memory,
+        expression: expressions.extra[lhs + 1],
+        permanent: true
+    })
 
     return {
         ...machine,
         memory: updated,
-        value: uniform(borrowed ? State.Borrowed : State.Owned)
+        value: uniform(State.Borrowed)
     }
 }

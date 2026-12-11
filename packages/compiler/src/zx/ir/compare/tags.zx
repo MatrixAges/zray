@@ -16,7 +16,7 @@ export default function (in: Input): Output {
         return true
     }
 
-    const mask = integers.widenByte(in.mask)
+    const mask: u64 = in.mask
 
     return loop({
         row: 0,
@@ -24,8 +24,8 @@ export default function (in: Input): Output {
     }, {
         while: state => state.equal && state.row < left.length,
         next: state => {
-            const a = integers.widenByte(left[state.row])
-            const b = integers.widenByte(right[state.row])
+            const a: u64 = left[state.row]
+            const b: u64 = right[state.row]
 
             state.equal = integers.andBits(a, mask) == integers.andBits(b, mask)
             state.row += 1

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import { Phase } from "./model"
@@ -29,7 +28,7 @@ export default function (in: Input): Output {
     )
 
     if (condition) {
-        const raw_count = integers.widen(expressions.rhs[payload])
+        const raw_count: u64 = expressions.rhs[payload]
 
         return {
             state: sequence({
@@ -59,12 +58,13 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Object) {
+        const lhs: u64 = expressions.lhs[payload]
+        const rhs: u64 = expressions.rhs[payload]
+
         const fields = sequence({
             state: in.state,
             values: expressions.extra,
-            first:
-                integers.widen(expressions.lhs[payload]) + 1 +
-                expressions.rhs[payload],
+            first: lhs + 1 + rhs,
             count: expressions.rhs[payload],
             depth,
             flags
@@ -73,11 +73,8 @@ export default function (in: Input): Output {
         const evaluation = sequence({
             state: fields,
             values: expressions.extra,
-            first:
-                integers.widen(expressions.lhs[payload]) + 1 +
-                2 * integers.widen(expressions.rhs[payload]),
-            count:
-                expressions.extra[expressions.lhs[payload]],
+            first: lhs + 1 + 2 * rhs,
+            count: expressions.extra[lhs],
             depth,
             flags
         })
@@ -88,11 +85,13 @@ export default function (in: Input): Output {
         }
     }
 
+    const lhs: u64 = expressions.lhs[payload]
+
     const arguments = match {
         kind == ExpressionKind.ListOperation => sequence({
             state: in.state,
             values: expressions.extra,
-            first: integers.widen(expressions.lhs[payload]) + 2,
+            first: lhs + 2,
             count: expressions.rhs[payload],
             depth,
             flags
@@ -105,11 +104,7 @@ export default function (in: Input): Output {
             state: arguments,
             frame: {
                 phase: Phase.Expression,
-                a:
-                    expressions
-                    .extra[integers.widen(
-                        expressions.lhs[payload]
-                    ) + 1],
+                a: expressions.extra[lhs + 1],
                 b: depth,
                 c: flags
             }
@@ -117,12 +112,9 @@ export default function (in: Input): Output {
         _ => arguments
     }
 
-    const index = match kind {
-        ExpressionKind.ListUpdate =>
-            integers.widen(
-                expressions.extra[expressions.lhs[payload]]
-            ),
-        ExpressionKind.Index => integers.widen(expressions.rhs[payload]),
+    const index: u64 = match kind {
+        ExpressionKind.ListUpdate => expressions.extra[lhs],
+        ExpressionKind.Index => expressions.rhs[payload],
         _ => 0
     }
 
@@ -150,10 +142,9 @@ export default function (in: Input): Output {
         ExpressionKind.CancelTask => expressions.lhs[payload],
         ExpressionKind.OptionalValue => expressions.lhs[payload],
         ExpressionKind.Unary => expressions.lhs[payload],
-        ExpressionKind.ListOperation =>
-            expressions.extra[integers.widen(expressions.lhs[payload]) + 1],
+        ExpressionKind.ListOperation => expressions.extra[lhs + 1],
         ExpressionKind.ListUpdate => expressions.rhs[payload],
-        _ => expressions.extra[integers.widen(expressions.lhs[payload]) + 1]
+        _ => expressions.extra[lhs + 1]
     }
 
     return {

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { free, used_flag } from "core/integer/map/const"
 import find from "core/integer/map/find"
 
@@ -40,8 +39,9 @@ export default function (in: Input): Output {
         while: state => state.moved < previous.count,
         next: state => {
             const i = state.index
+            const meta: u64 = previous.metadata[i]
 
-            if (integers.widenByte(previous.metadata[i]) >= used_flag) {
+            if (meta >= used_flag) {
                 const type_id = previous.keys[i]
                 const position = find({
                     metadata: state.metadata,

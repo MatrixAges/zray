@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import rewrite from "@/zx/ownership/facts/rewrite"
 import { RewriteAction } from "@/zx/ownership/facts/rewrite/model"
 
@@ -78,6 +76,7 @@ export default function (in: Input): Output {
             } else if (frame.action == WorkAction.ConditionalYes) {
                 const conditional =
                     frame.subject
+                const lhs: u64 = current.program.expressions.lhs[conditional]
                 const captured = save({
                     memory: current.memory,
                     stack: current.snapshots,
@@ -107,11 +106,7 @@ export default function (in: Input): Output {
                     work: current.work,
                     frame: {
                         action: WorkAction.Value,
-                        subject:
-                            current.program.expressions
-                            .extra[integers.widen(
-                                current.program.expressions.lhs[conditional]
-                            ) + 1],
+                        subject: current.program.expressions.extra[lhs + 1],
                         moving: frame.moving,
                         index: 0
                     }

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import {
     scalar_f32,
     scalar_f64,
@@ -44,7 +43,7 @@ export default function (in: Input): Output {
 
             state.stack = state.stack.pop()[0]
 
-            const idx = integers.widen(cur_id)
+            const idx: u64 = cur_id
 
             if (idx >= total) {
                 state.valid = false
@@ -78,8 +77,8 @@ export default function (in: Input): Output {
                 } else if (entry.kind == Kind.Tuple || entry.kind == Kind.Object) {
                     const tbl =
                         entry.delta ? in.tables.delta : in.tables.base
-                    const start = integers.widen(entry.first)
-                    const count = integers.widen(entry.second)
+                    const start: u64 = entry.first
+                    const count: u64 = entry.second
                     const is_tuple = entry.kind == Kind.Tuple
 
                     state.stack = loop({

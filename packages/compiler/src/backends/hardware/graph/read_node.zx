@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import readBool from "core/column_view/bool"
 import readByte from "core/column_view/byte"
 import readU16 from "core/column_view/u16"
@@ -27,10 +26,10 @@ export default function (in: Input): Output {
 
     const { nodes, index } = in
 
-    const kind = integers.widenByte(readByte({
+    const kind: u64 = readByte({
         column: nodes.kind,
         row: index
-    }))
+    })
 
     return {
         kind: kinds[kind],

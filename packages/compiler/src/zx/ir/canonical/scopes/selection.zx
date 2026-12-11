@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Phase } from "./model"
 import schedule from "./schedule"
 import switchTruth from "./switch_truth"
@@ -25,14 +23,17 @@ export default function (in: Input): Output {
         }
     }
 
+    const first: u64 = control.selection_first[in.frame.a]
+    const index: u64 = control.selection_count[in.frame.a]
+
     const state = loop({
         state: in.state,
         program,
         payload: in.frame.a,
         facts: in.state.refinement.facts.nonnull.length,
         captures: in.state.refinement.facts.capture_errors.length,
-        first: integers.widen(control.selection_first[in.frame.a]),
-        index: integers.widen(control.selection_count[in.frame.a]),
+        first,
+        index,
         depth: in.frame.b + 1
     }, {
         while: current => current.index != 0,

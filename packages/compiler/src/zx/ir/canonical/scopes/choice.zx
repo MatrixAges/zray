@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
@@ -14,6 +13,7 @@ export type Output = Result
 export default function (in: Input): Output {
     const expressions = in.context.program.body.expressions
     const payload = in.frame.a
+    const lhs: u64 = expressions.lhs[payload]
     const facts = in.state.refinement.facts.nonnull.length
     const captures = in.state.refinement.facts.capture_errors.length
     const depth = in.frame.b + 1
@@ -30,17 +30,13 @@ export default function (in: Input): Output {
     })
 
     if (expressions.kinds[in.frame.a] == ExpressionKind.Conditional) {
-        const condition = integers.widen(expressions.rhs[payload])
+        const condition: u64 = expressions.rhs[payload]
 
         const no_value = schedule({
             state: restored,
             frame: {
                 phase: Phase.Expression,
-                a:
-                    expressions
-                    .extra[integers.widen(
-                        expressions.lhs[payload]
-                    ) + 1],
+                a: expressions.extra[lhs + 1],
                 b: depth,
                 c: flags
             }
@@ -70,8 +66,7 @@ export default function (in: Input): Output {
             state: between,
             frame: {
                 phase: Phase.Expression,
-                a:
-                    expressions.extra[expressions.lhs[payload]],
+                a: expressions.extra[lhs],
                 b: depth,
                 c: flags
             }
@@ -103,10 +98,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const left =
-        integers.widen(
-            expressions.extra[expressions.lhs[payload]]
-        )
+    const left: u64 = expressions.extra[lhs]
 
     const operator = decodeBinaryOperator(expressions.rhs[payload])
 
@@ -114,10 +106,7 @@ export default function (in: Input): Output {
         state: restored,
         frame: {
             phase: Phase.Expression,
-            a:
-                expressions.extra[integers.widen(
-                    expressions.lhs[payload]
-                ) + 1],
+            a: expressions.extra[lhs + 1],
             b: depth,
             c: flags
         }

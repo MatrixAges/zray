@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { readColumnU32List } from "memory"
 
 import type { ReadColumn } from "memory"
@@ -36,7 +35,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.equal && state.index < a.length,
         next: state => {
-            const id = integers.widen(b[state.index])
+            const id: u64 = b[state.index]
 
             state.equal = a[state.index] == mapping[id]
             state.index += 1

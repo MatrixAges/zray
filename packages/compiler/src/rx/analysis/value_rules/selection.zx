@@ -1,6 +1,5 @@
 import bytes from "std:bytes"
 import encoding from "std:encoding"
-import integers from "std:integer"
 
 import {
     method_omit,
@@ -91,7 +90,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < count && state.node == null,
         next: state => {
-            const key = integers.widen(tree.extra_data[head + state.index])
+            const key: u64 = tree.extra_data[head + state.index]
 
             if (tree.nodes[key].kind != ExprKind.String) {
                 state.node = key

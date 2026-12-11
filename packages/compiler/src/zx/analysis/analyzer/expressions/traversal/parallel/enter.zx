@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
 
 import items from "../../items"
@@ -15,8 +13,8 @@ export type Output = Work
 export default function (in: Input): Output {
     const node = in.source.tree.nodes[in.node]
 
-    const argument = match {
-        node.count == 1 => integers.widen(in.source.tree.extra_data[node.head]),
+    const argument: u64 = match {
+        node.count == 1 => in.source.tree.extra_data[node.head],
         _ => in.node
     }
 

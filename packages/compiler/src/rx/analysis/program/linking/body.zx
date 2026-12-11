@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Control } from "core/control_table/model"
 import type { Body as Output } from "./model"
 
@@ -11,14 +9,14 @@ export type Input = {
 export default function (in: Input): Output {
     const { root, control } = in
 
-    const first = match {
+    const first: u64 = match {
         root == null => 0,
-        _ => integers.widen(control.block_first[root])
+        _ => control.block_first[root]
     }
 
-    const count = match {
+    const count: u64 = match {
         root == null => 0,
-        _ => integers.widen(control.block_count[root])
+        _ => control.block_count[root]
     }
 
     return {

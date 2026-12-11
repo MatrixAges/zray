@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Issue } from "../../depth/model"
 import {
     incompatible_optional,
@@ -36,8 +34,8 @@ export default function (in: Input): Output {
     const node = issue.node
     const node_location = node != null || edges == 0
 
-    const row = match {
-        node != null => integers.widen(node),
+    const row: u64 = match {
+        node != null => node,
         node_location => 0,
         _ => issue.position
     }

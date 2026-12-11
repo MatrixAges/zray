@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import update from "core/expression_table/append/update"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -30,13 +29,13 @@ export default function (in: Input): Output {
 
             if (place.kind == ExpressionKind.Index) {
                 const expressions = current.state.local.expressions
+                const parent_u64: u64 = parent
                 const value = update({
                     table: expressions,
                     metadata: {
                         type_id: expressions.types[parent],
-                        span_start:
-                            expressions.spans[integers.widen(parent) * 2],
-                        span_end: expressions.spans[integers.widen(parent) * 2 + 1]
+                        span_start: expressions.spans[parent_u64 * 2],
+                        span_end: expressions.spans[parent_u64 * 2 + 1]
                     },
                     target: parent,
                     index: place.index,

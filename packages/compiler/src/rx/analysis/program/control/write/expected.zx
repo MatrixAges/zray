@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import memory from "memory"
 
 import { lane_count, statement_lane } from "../const"
@@ -11,7 +10,8 @@ export type Input = {
 export type Output = u32[]
 
 export default function (in: Input): Output {
-    const first = integers.widen(in.unit) * lane_count
+    const unit_u64: u64 = in.unit
+    const first = unit_u64 * lane_count
 
     return memory.borrowU32Range(in.layout, first, statement_lane)
 }

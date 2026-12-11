@@ -47,7 +47,7 @@ export default function (in: Input): Output {
         next: state => {
             const row = state.row - 1
             const slot = view.slots[row]
-            const flags = integers.widen(in.facts[slot])
+            const flags: u64 = in.facts[slot]
             const skipped = integers.andBits(flags, declaration)
 
             if (skipped == 0 || in.tag == Tag.Parallel) {

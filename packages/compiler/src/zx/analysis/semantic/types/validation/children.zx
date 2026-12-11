@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -35,7 +34,7 @@ export default function (in: Input): Output {
         while: current => current.valid && current.index < current.count,
         next: current => {
             const position = current.first + current.index
-            const child = integers.widen(current.values[position])
+            const child: u64 = current.values[position]
 
             const child_kind = kind(current.table.kinds[child])
 

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
@@ -14,7 +13,7 @@ export type Output = Action
 
 export default function (in: Input): Output {
     const expressions = in.input.expressions
-    const index = integers.widen(in.frame.id)
+    const index: u64 = in.frame.id
     const payload = index
     const single = expressions.kinds[index] == ExpressionKind.Unary
 
@@ -74,8 +73,8 @@ export default function (in: Input): Output {
         }
     }
 
-    const right_id = expressions
-        .extra[integers.widen(expressions.lhs[payload]) + 1]
+    const lhs: u64 = expressions.lhs[payload]
+    const right_id = expressions.extra[lhs + 1]
 
     const right = in.cursor.values[right_id]
 

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import mark from "./mark"
 
 import type { PortShape } from "../../binding/model"
@@ -17,7 +15,7 @@ export default function (in: Input): Output {
     const { functions, modules } = in.request
     const { ports } = in
 
-    const index = integers.widen(ports.id ?? 0)
+    const index: u64 = ports.id ?? 0
 
     if (index >= functions.files.length) {
         return null
@@ -43,13 +41,13 @@ export default function (in: Input): Output {
         return with_ports
     }
 
-    const ext = integers.widen(external_slot)
+    const ext: u64 = external_slot
 
     if (ext >= functions.external.modules.length) {
         return null
     }
 
-    const native = integers.widen(functions.external.modules[ext])
+    const native: u64 = functions.external.modules[ext]
 
     if (native >= modules.specifiers.length) {
         return null

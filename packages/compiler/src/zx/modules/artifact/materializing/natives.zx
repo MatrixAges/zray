@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import copyBinding from "../../native_context/copy_binding"
 import ids from "../remapping/ids"
 import planned from "../remapping/planned"
@@ -42,7 +40,7 @@ export default function (in: Input): Output {
     }, {
         while: current => current.valid && current.index < current.plan.count,
         next: current => {
-            const selected = integers.widen(current.plan.order[current.index])
+            const selected: u64 = current.plan.order[current.index]
 
             if (selected >= current.source.specifiers.length) {
                 current.valid = false

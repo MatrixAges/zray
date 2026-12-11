@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { type_id_void, type_id_bool, type_id_u64 } from "core/const"
 import { ExpressionKind } from "core/expression_table/kinds"
 import { Kind } from "core/type_table/model"
@@ -31,10 +30,12 @@ export default function (in: Input): Output {
             return false
         }
 
+        const list_lhs: u64 = expressions.lhs[in.payload]
+
         const valid_index = typed({
             expressions,
             index: context.index,
-            id: expressions.extra[expressions.lhs[in.payload]],
+            id: expressions.extra[list_lhs],
             type_id: type_id_u64
         })
 
@@ -45,24 +46,14 @@ export default function (in: Input): Output {
         return typed({
             expressions,
             index: context.index,
-            id: expressions.extra[integers.widen(expressions.lhs[in.payload]) + 1],
+            id: expressions.extra[list_lhs + 1],
             type_id: context.table.first[in.type_id]
         })
     }
 
-    const parameter =
-        integers.widen(
-            expressions.extra[integers.widen(
-                expressions.lhs[in.payload]
-            ) + 2]
-        )
-
-    const condition_parameter =
-        integers.widen(
-            expressions.extra[integers.widen(
-                expressions.lhs[in.payload]
-            ) + 1]
-        )
+    const lhs: u64 = expressions.lhs[in.payload]
+    const parameter: u64 = expressions.extra[lhs + 2]
+    const condition_parameter: u64 = expressions.extra[lhs + 1]
 
     const different_parameter = parameter != condition_parameter
 
@@ -76,7 +67,7 @@ export default function (in: Input): Output {
     const valid_initial = typed({
         expressions,
         index: context.index,
-        id: expressions.extra[expressions.lhs[in.payload]],
+        id: expressions.extra[lhs],
         type_id: in.type_id
     })
 
@@ -87,7 +78,7 @@ export default function (in: Input): Output {
     const valid_body = typed({
         expressions,
         index: context.index,
-        id: expressions.extra[integers.widen(expressions.lhs[in.payload]) + 5],
+        id: expressions.extra[lhs + 5],
         type_id: in.type_id
     })
 
@@ -98,7 +89,7 @@ export default function (in: Input): Output {
     const valid_condition = typed({
         expressions,
         index: context.index,
-        id: expressions.extra[integers.widen(expressions.lhs[in.payload]) + 4],
+        id: expressions.extra[lhs + 4],
         type_id: type_id_bool
     })
 

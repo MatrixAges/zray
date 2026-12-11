@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { StatementKind } from "@/zx/frontend/parser/body/model"
 
 import scanConst from "./scan_const"
@@ -38,7 +36,7 @@ export default function (in: Input): Output {
     }, {
         while: b => b.pos < b.end,
         next: b => {
-            const sid = integers.widen(blocks.extra_data[b.head + b.pos])
+            const sid: u64 = blocks.extra_data[b.head + b.pos]
             const stmt = blocks.statements[sid]
 
             if (stmt.kind == StatementKind.Constant) {
@@ -72,8 +70,7 @@ export default function (in: Input): Output {
                 }, {
                     while: sc => sc.pos < c_end,
                     next: sc => {
-                        const cid =
-                            integers.widen(blocks.extra_data[stmt.head + sc.pos])
+                        const cid: u64 = blocks.extra_data[stmt.head + sc.pos]
 
                         sc.wb = sc.wb.push(blocks.cases[cid].body)[0]
                         sc.pos += 1

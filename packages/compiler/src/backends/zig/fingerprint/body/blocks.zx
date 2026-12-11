@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import block from "core/ir/fingerprint/block"
 
 import type { Block as Input } from "./model"
@@ -13,7 +12,7 @@ export default function (in: Input): Output {
         return bytes.encodeU64Le(0)
     }
 
-    const row = integers.widen(root)
+    const row: u64 = root
 
     return block({
         control,

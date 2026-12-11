@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import conjoin from "@/verification/scalar/conjunction"
 import disjoin from "@/verification/scalar/disjunction"
 
@@ -22,9 +20,9 @@ export default function (in: Input): Output {
 
     const f = in.frame
     const ctrl = f.active.control
-    const s_first = integers.widen(ctrl.selection_first[f.count])
-    const s_count = integers.widen(ctrl.selection_count[f.count])
-    const case_idx = integers.widen(f.val_a)
+    const s_first: u64 = ctrl.selection_first[f.count]
+    const s_count: u64 = ctrl.selection_count[f.count]
+    const case_idx: u64 = f.val_a
 
     if (case_idx < s_count) {
         const lbl = ctrl.case_values[s_first + case_idx]
@@ -58,9 +56,9 @@ export default function (in: Input): Output {
             end: 0
         })
 
-        const body_blk = integers.widen(ctrl.case_bodies[s_first + case_idx])
-        const b_first = integers.widen(ctrl.block_first[body_blk])
-        const b_count = integers.widen(ctrl.block_count[body_blk])
+        const body_blk: u64 = ctrl.case_bodies[s_first + case_idx]
+        const b_first: u64 = ctrl.block_first[body_blk]
+        const b_count: u64 = ctrl.block_count[body_blk]
 
         return {
             ...vm,

@@ -30,12 +30,12 @@ export default function (in: Input): Output {
         }
     }
 
-    const block_id =
-        integers.widen(layout[integers.widen(unit) * lane_count + tag_lane])
+    const unit_u64: u64 = unit
+    const block_id: u64 = layout[unit_u64 * lane_count + tag_lane]
 
     const base = block_id * lane_count
-    const stmt_start = integers.widen(cursors[base + statement_lane])
-    const const_start = integers.widen(cursors[base + constants_lane])
+    const stmt_start: u64 = cursors[base + statement_lane]
+    const const_start: u64 = cursors[base + constants_lane]
 
     const updated = loop({
         index: 0,

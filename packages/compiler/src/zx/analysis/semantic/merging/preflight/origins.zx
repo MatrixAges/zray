@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import binding from "../../types/nominal/validation/binding"
 
 import type { Table } from "core/type_table/model"
@@ -30,7 +28,7 @@ export default function (in: Input): Output {
     }, {
         while: current => current.valid && current.index < current.origins.ids.length,
         next: current => {
-            const id = integers.widen(current.origins.ids[current.index])
+            const id: u64 = current.origins.ids[current.index]
             const bound = binding({
                 table: current.source,
                 origins: current.origins,

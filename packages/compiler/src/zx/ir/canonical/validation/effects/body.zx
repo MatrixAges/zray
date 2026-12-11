@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import analyze from "compiler/error_effects"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -83,7 +82,7 @@ export default function (in: Input): Output {
                         program: false
                     })
                 const table = current.context.types.base
-                const type_id = integers.widen(expressions.types[current.index])
+                const type_id: u64 = expressions.types[current.index]
                 const error_id =
                     match {
                         kind == ExpressionKind.Task => table.second[type_id],
@@ -91,14 +90,8 @@ export default function (in: Input): Output {
                             .first[table
                                 .children[table.first[type_id]]]
                     }
-                const first =
-                    integers.widen(
-                        table.first[error_id]
-                    )
-                const count =
-                    integers.widen(
-                        table.second[error_id]
-                    )
+                const first: u64 = table.first[error_id]
+                const count: u64 = table.second[error_id]
 
                 if (members == null) {
                     current.valid = false

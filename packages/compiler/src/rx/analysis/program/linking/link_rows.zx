@@ -46,10 +46,10 @@ export default function (in: Input): Output {
 
             if (rows[row] != none_id) {
                 const kind = data.kinds[row]
-                const first = integers.widen(data.lhs[row])
-                const count = integers.widen(data.rhs[row])
-                const evaluation = match kind {
-                    ExpressionKind.Object => integers.widen(data.extra[first]),
+                const first: u64 = data.lhs[row]
+                const count: u64 = data.rhs[row]
+                const evaluation: u64 = match kind {
+                    ExpressionKind.Object => data.extra[first],
                     _ => 0
                 }
                 const width = segmentWidth({

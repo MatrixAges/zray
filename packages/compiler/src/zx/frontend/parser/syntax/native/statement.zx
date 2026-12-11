@@ -1,5 +1,4 @@
 import encoding from "std:encoding"
-import integers from "std:integer"
 
 import { PatternKind, StatementKind } from "../../body/model"
 import { Operator } from "../../expressions/prepare/model"
@@ -104,9 +103,7 @@ export default function (in: Input): Output {
                 }, {
                     while: state => state.pos < node.count,
                     next: state => {
-                        const name_id = integers.widen(
-                            blocks.extra_data[node.head + state.pos]
-                        )
+                        const name_id: u64 = blocks.extra_data[node.head + state.pos]
 
                         const entry = blocks.names[name_id]
 
@@ -163,9 +160,7 @@ export default function (in: Input): Output {
                 }, {
                     while: state => state.pos < node.count,
                     next: state => {
-                        const case_id = integers.widen(
-                            blocks.extra_data[node.head + state.pos]
-                        )
+                        const case_id: u64 = blocks.extra_data[node.head + state.pos]
 
                         const edge = blocks.cases[case_id]
 

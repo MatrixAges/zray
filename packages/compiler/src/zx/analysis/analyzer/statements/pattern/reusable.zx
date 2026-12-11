@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
@@ -18,7 +17,7 @@ export default function (in: Input): Output {
     }, {
         while: state => !state.done,
         next: state => {
-            const index = integers.widen(state.value)
+            const index: u64 = state.value
             const kind = in.expressions.kinds[index]
             const payload = index
 

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { unset_binding } from "../model"
 
 export type Input = {
@@ -11,7 +9,7 @@ export type Input = {
 export type Output = u32[]
 
 export default function (in: Input): Output {
-    const idx = integers.widen(in.sym)
+    const idx: u64 = in.sym
 
     if (idx < in.env.length) {
         return in.env.with(idx, in.val)

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import strings from "std:string"
 
 import { smt_false } from "@/verification/scalar/const"
@@ -30,12 +29,13 @@ export default function (in: Input): Output {
     const f = in.frame
     const exprs = f.active.expressions
     const subj_id = exprs.extra[first]
-    const subj_tid = integers.widen(exprs.types[subj_id])
+    const subj_tid: u64 = exprs.types[subj_id]
     const tag_w = enumWidth(vm.program.types.second[subj_tid])
     const sn = vm.state.pool.nodes[f.val_a]
-    const tag_id = vm.state.pool.children[sn.first]
+    const sn_first: u64 = sn.first
+    const tag_id = vm.state.pool.children[sn_first]
     const tag = vm.state.pool.nodes[tag_id].scalar ?? smt_false
-    const v = integers.widen(exprs.extra[first + 2 + idx])
+    const v: u64 = exprs.extra[first + 2 + idx]
     const cap = exprs.extra[first + 2 + count + idx]
 
     const cond = strings.join("", [
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
         cap != none_id => setBinding({
             env: copy(f.env),
             sym: cap,
-            val: vm.state.pool.children[integers.widen(sn.first) + 1 + v]
+            val: vm.state.pool.children[sn_first + 1 + v]
         }),
         _ => f.env
     }

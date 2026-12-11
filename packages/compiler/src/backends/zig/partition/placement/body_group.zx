@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { BodyGroup as Input, File } from "./model"
 
 export type Output = File[]
@@ -11,7 +9,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.rows.length,
         next: state => {
-            const callee = integers.widen(in.rows[state.index])
+            const callee: u64 = in.rows[state.index]
             const name = in.files.paths[callee]
             const path = match in.prefix.length {
                 0 => name,

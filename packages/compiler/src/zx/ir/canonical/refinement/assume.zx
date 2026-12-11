@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import { max_u64 } from "core/const"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
@@ -59,7 +58,7 @@ export default function (in: Input): Output {
             const payload = condition
 
             if (kind == ExpressionKind.Reference) {
-                const symbol = integers.widen(expressions.lhs[payload])
+                const symbol: u64 = expressions.lhs[payload]
 
                 if (symbol < current.state.facts.predicates.length) {
                     const predicate = current.state.facts.predicates[symbol]
@@ -119,17 +118,15 @@ export default function (in: Input): Output {
                 )
 
                 if (condition_2) {
+                    const lhs: u64 = expressions.lhs[payload]
+
                     current.state.conditions =
                         current.state.conditions.push(
-                            expressions
-                                .extra[integers.widen(
-                                    expressions.lhs[payload]
-                                ) + 1]
+                            expressions.extra[lhs + 1]
                         )[0]
                     current.state.conditions =
                         current.state.conditions.push(
-                            expressions
-                                .extra[expressions.lhs[payload]]
+                            expressions.extra[lhs]
                         )[0]
                     current.state.truths = current.state.truths.push(truth)[0]
                     current.state.truths = current.state.truths.push(truth)[0]
