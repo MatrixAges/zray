@@ -1,0 +1,110 @@
+import { Keyword } from "../../../lexer/keyword_model"
+import parseOne from "./parse_one"
+import tokenAt from "./token"
+
+import type { Diagnostic } from "../../../lexer/model"
+import type { BlockTree } from "../../body/model"
+import type { PreparedInput } from "../../expressions/prepare/model"
+import type { ExprTree, TypeState } from "../../expressions/state/model"
+import type { PrivateFunction, PrivateParameter } from "../../syntax/model"
+import type { State } from "./model"
+
+export type Input = {
+    prepared: PreparedInput,
+    types: TypeState,
+    expressions: ExprTree,
+    blocks: BlockTree,
+    private_functions: PrivateFunction[],
+    private_parameters: PrivateParameter[],
+    index: u64,
+    before_default: bool,
+    enabled: bool
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const empty: Diagnostic = {
+        code: "",
+        start: 0,
+        end: 0,
+        message: ""
+    }
+
+    const start_state: State = {
+        types: in.types,
+        expressions: in.expressions,
+        blocks: in.blocks,
+        private_functions: in.private_functions,
+        private_parameters: in.private_parameters,
+        index: in.index,
+        diagnostic: empty
+    }
+
+    if (!in.enabled) {
+        return start_state
+    }
+
+    return loop({
+        state: start_state,
+        done: false
+    }, {
+        while: cur => !cur.done && cur.state.diagnostic.message == "",
+        next: cur => {
+            const tok = tokenAt({
+                prepared: in.prepared,
+                index: cur.state.index
+            })
+
+            if (tok.word == Keyword.Function) {
+                cur.state = parseOne({
+                    prepared: in.prepared,
+                    state: cur.state,
+                    before_default: in.before_default
+                })
+            } else if (tok.word == Keyword.Export) {
+                const next = tokenAt({
+                    prepared: in.prepared,
+                    index: cur.state.index + 1
+                })
+
+                if (next.word == Keyword.Function) {
+                    cur.state = {
+                        ...cur.state,
+                        diagnostic: {
+                            code: "contract",
+                            start: tok.span.start,
+                            end: next.span.end,
+                            message:
+                                "private functions must not be exported; remove export"
+                        }
+                    }
+                } else {
+                    cur.done = true
+                }
+            } else if (tok.word == Keyword.Async) {
+                const next = tokenAt({
+                    prepared: in.prepared,
+                    index: cur.state.index + 1
+                })
+
+                if (next.word == Keyword.Function) {
+                    cur.state = {
+                        ...cur.state,
+                        diagnostic: {
+                            code: "contract",
+                            start: tok.span.start,
+                            end: next.span.end,
+                            message: "private functions cannot be async"
+                        }
+                    }
+                } else {
+                    cur.done = true
+                }
+            } else {
+                cur.done = true
+            }
+        },
+        return: cur => cur.state
+    })
+}

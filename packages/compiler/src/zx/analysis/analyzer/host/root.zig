@@ -192,6 +192,8 @@ pub fn analyze(analyzer: *Context, source: []const u8, syntax: anytype, file_nam
 
                 suffix.* = rows;
                 result.suffix = suffix;
+            } else if (analyzer.functions.count() != 0) {
+                program.functions = try @import("../../../modules/link/function_table.zig").join(allocator, analyzer.functions, rows);
             } else program.functions = rows;
         }
 
@@ -212,6 +214,8 @@ pub fn analyze(analyzer: *Context, source: []const u8, syntax: anytype, file_nam
         if (plan.forwarded) |forwarded| try @import("../../../modules/function_body.zig").applyForward(allocator, program, forwarded);
 
         result.entry = if (plan.entry) |id| @fromBackingInt(id) else null;
+    } else if (published.private_functions) |privates| {
+        result.program.functions = borrow.view(ir.FunctionTable, privates);
     }
 
     return result;

@@ -1,0 +1,89 @@
+import integers from "std:integer"
+
+import { StatementKind } from "../../../../frontend/parser/body/model"
+
+import type { Tree as BlockTree } from "../../../../frontend/parser/body/model"
+
+export type Input = {
+    blocks: BlockTree,
+    work_blocks: u64[],
+    work_exprs: u64[],
+    block_id: u64
+}
+
+export type Output = {
+    work_blocks: u64[],
+    work_exprs: u64[]
+}
+
+export default function (in: Input): Output {
+    const { blocks } = in
+
+    const blk = blocks.blocks[in.block_id]
+
+    return loop({
+        pos: 0,
+        wb: in.work_blocks,
+        we: in.work_exprs
+    }, {
+        while: s => s.pos < blk.count,
+        next: s => {
+            const sid = integers.widen(blocks.extra_data[blk.head + s.pos])
+            const stmt = blocks.statements[sid]
+
+            if (stmt.kind == StatementKind.Result) {
+                if (stmt.first != 0) {
+                    s.we = s.we.push(stmt.first - 1)[0]
+                }
+            } else if (stmt.kind == StatementKind.Branch) {
+                s.we = s.we.push(stmt.first)[0]
+                s.wb = s.wb.push(stmt.second)[0]
+
+                if (stmt.third != 0) {
+                    s.wb = s.wb.push(stmt.third - 1)[0]
+                }
+            } else if (stmt.kind == StatementKind.Switch) {
+                s.we = s.we.push(stmt.first)[0]
+
+                const cases_res = loop({
+                    cpos: 0,
+                    wb: s.wb,
+                    we: s.we
+                }, {
+                    while: c => c.cpos < stmt.count,
+                    next: c => {
+                        const cid = integers.widen(
+                            blocks.extra_data[stmt.head + c.cpos]
+                        )
+                        const cnode = blocks.cases[cid]
+
+                        if (cnode.value != 0) {
+                            c.we = c.we.push(cnode.value - 1)[0]
+                        }
+
+                        c.wb = c.wb.push(cnode.body)[0]
+                        c.cpos += 1
+                    },
+                    return: c => c
+                })
+
+                s.wb = cases_res.wb
+                s.we = cases_res.we
+            } else if (
+                stmt.kind == StatementKind.StoreSet ||
+                    stmt.kind == StatementKind.StateUpdate
+            ) {
+                s.we = s.we.push(stmt.first)[0]
+                s.we = s.we.push(stmt.second)[0]
+            } else {
+                s.we = s.we.push(stmt.first)[0]
+            }
+
+            s.pos += 1
+        },
+        return: s => ({
+            work_blocks: s.wb,
+            work_exprs: s.we
+        })
+    })
+}

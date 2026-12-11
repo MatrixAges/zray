@@ -44,11 +44,26 @@ export type Contract = {
     predicate: u64
 }
 
+export type PrivateParameter = {
+    name: Name,
+    value: u64
+}
+
+export type PrivateFunction = {
+    name: Name,
+    span: Span,
+    parameters: PrivateParameter[],
+    return_type: u64,
+    body: u64,
+    before_default: bool
+}
+
 export type Output = Program.Pick("has_store", "function_start", "body") & {
     imports: Import[],
     declarations: Declaration[],
     constants: Constant[],
     contracts: Contract[],
+    private_functions: PrivateFunction[],
     function_name?: Name
 }
 
@@ -133,6 +148,48 @@ export default function (in: Input): Output {
         predicate: row.predicate
     }))[0]
 
+    const private_functions: PrivateFunction[] = program.private_functions.map(row => {
+        const empty: PrivateParameter[] = []
+
+        const parameters = loop({
+            index: 0,
+            items: empty
+        }, {
+            while: state => state.index < row.parameter_count,
+            next: state => {
+                const param =
+                    program.private_parameters[row.first_parameter + state.index]
+
+                state.items = state.items.push({
+                    name: {
+                        text:
+                            encoding.sliceBytes(
+                                source,
+                                param.name.start,
+                                param.name.end
+                            ),
+                        span: param.name
+                    },
+                    value: param.value
+                })[0]
+                state.index += 1
+            },
+            return: state => state.items
+        })
+
+        return {
+            name: {
+                text: encoding.sliceBytes(source, row.name.start, row.name.end),
+                span: row.name
+            },
+            span: row.span,
+            parameters,
+            return_type: row.return_type,
+            body: row.body,
+            before_default: row.before_default
+        }
+    })[0]
+
     const function_label: Name? = match {
         function_name != null => {
             text: encoding.sliceBytes(source, function_name.start, function_name.end),
@@ -146,6 +203,7 @@ export default function (in: Input): Output {
         declarations,
         constants,
         contracts,
+        private_functions,
         function_name: function_label,
         ...program.pick([
             "has_store",

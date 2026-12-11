@@ -1,0 +1,102 @@
+import done from "../../types/done"
+import initial from "../../types/initial"
+import step from "../../types/step"
+
+import type { Diagnostic } from "../../../lexer/model"
+import type { Token } from "../../../lexer/token_model"
+import type { TypeState } from "../../expressions/state/model"
+
+export type Input = {
+    tokens: Token[],
+    types: TypeState,
+    start: u64
+}
+
+export type Output = {
+    types: TypeState,
+    result: u64,
+    index: u64,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const base = initial({
+        start: in.start,
+        depth: 0
+    })
+
+    const parsed = loop({
+        tokens: in.tokens,
+        state: {
+            tree: in.types.tree,
+            frames: base.frames,
+            control: {
+                ...base.control,
+                index: in.start
+            }
+        }
+    }, {
+        while: current =>
+            !done(current.state.control.phase) &&
+            current.state.control.index < current.tokens.length,
+        next: current => {
+            const token = current.tokens[current.state.control.index]
+
+            current.state = step({
+                state: current.state,
+                token: {
+                    kind: token.kind,
+                    word: token.word,
+                    symbol: token.symbol,
+                    span: {
+                        start: token.span.start,
+                        end: token.span.end
+                    },
+                    line_break: token.line_break,
+                    dollar: token.dollar
+                }
+            })
+        },
+        return: current => current.state
+    })
+
+    if (parsed.control.diagnostic.message != "") {
+        return {
+            types: parsed,
+            result: 0,
+            index: parsed.control.index,
+            diagnostic: parsed.control.diagnostic
+        }
+    }
+
+    if (!done(parsed.control.phase)) {
+        const end = match {
+            in.tokens.length == 0 => 0,
+            _ => in.tokens[in.tokens.length - 1].span.end
+        }
+
+        return {
+            types: parsed,
+            result: 0,
+            index: parsed.control.index,
+            diagnostic: {
+                code: "syntax",
+                start: end,
+                end,
+                message: "expected type"
+            }
+        }
+    }
+
+    return {
+        types: parsed,
+        result: parsed.control.result,
+        index: parsed.control.index,
+        diagnostic: {
+            code: "",
+            start: 0,
+            end: 0,
+            message: ""
+        }
+    }
+}

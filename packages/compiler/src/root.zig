@@ -147,6 +147,16 @@ pub fn checkAndFormatSource(allocator: std.mem.Allocator, source: []const u8, fi
     return .{ .source = try parsed.format(allocator) };
 }
 
+pub fn privateFunctionCount(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!usize {
+    if (!std.mem.endsWith(u8, file_name, ".zx") or std.mem.endsWith(u8, file_name, ".d.zx")) return 0;
+
+    var parsed = try frontend.parseModule(allocator, source, file_name);
+
+    defer parsed.deinit();
+
+    return parsed.privateFunctionCount();
+}
+
 pub fn format(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!Result {
     if (std.mem.endsWith(u8, file_name, ".d.zx")) {
         return switch (try frontend.formatNative(allocator, source)) {

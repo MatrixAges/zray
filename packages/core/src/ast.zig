@@ -105,12 +105,27 @@ pub const Contract = struct {
     span: Span,
 };
 
+pub const PrivateParameter = struct {
+    name: Name,
+    value: *const Type,
+};
+
+pub const PrivateFunction = struct {
+    name: Name,
+    span: Span,
+    parameters: []const PrivateParameter,
+    return_type: *const Type,
+    body: Block,
+    before_default: bool = false,
+};
+
 pub const Program = struct {
     declarations: []const Declaration,
     constants: []const Constant = &.{},
     imports: []const Import = &.{},
     has_store: bool = false,
     contracts: []const Contract = &.{},
+    private_functions: []const PrivateFunction = &.{},
     function_name: ?Name = null,
     function_start: usize,
     body: ?Block,

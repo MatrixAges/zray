@@ -1,0 +1,213 @@
+import { Kind, Symbol } from "../../../lexer/token_model"
+import parseType from "./parse_type"
+import tokenAt from "./token"
+
+import type { Diagnostic } from "../../../lexer/model"
+import type { PreparedInput } from "../../expressions/prepare/model"
+import type { TypeState } from "../../expressions/state/model"
+import type { PrivateParameter } from "../../syntax/model"
+
+export type Input = {
+    prepared: PreparedInput,
+    types: TypeState,
+    index: u64
+}
+
+export type Output = {
+    types: TypeState,
+    added: PrivateParameter[],
+    count: u64,
+    index: u64,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const tokens = in.prepared.lexical.lexed.tokens
+
+    const open = tokenAt({
+        prepared: in.prepared,
+        index: in.index
+    })
+
+    const empty_params: PrivateParameter[] = []
+
+    if (open.symbol == Symbol.Less) {
+        return {
+            types: in.types,
+            added: empty_params,
+            count: 0,
+            index: in.index,
+            diagnostic: {
+                code: "contract",
+                start: open.span.start,
+                end: open.span.end,
+                message: "private functions cannot be generic"
+            }
+        }
+    }
+
+    if (open.symbol != Symbol.OpenParen) {
+        return {
+            types: in.types,
+            added: empty_params,
+            count: 0,
+            index: in.index,
+            diagnostic: {
+                code: "syntax",
+                start: open.span.start,
+                end: open.span.end,
+                message: "expected ("
+            }
+        }
+    }
+
+    const first_at = tokenAt({
+        prepared: in.prepared,
+        index: in.index + 1
+    })
+
+    if (first_at.symbol == Symbol.CloseParen) {
+        return {
+            types: in.types,
+            added: empty_params,
+            count: 0,
+            index: in.index + 1,
+            diagnostic: {
+                code: "contract",
+                start: first_at.span.start,
+                end: first_at.span.end,
+                message: "private functions require 1 to 3 parameters"
+            }
+        }
+    }
+
+    const empty: Diagnostic = {
+        code: "",
+        start: 0,
+        end: 0,
+        message: ""
+    }
+
+    return loop({
+        types: in.types,
+        added: empty_params,
+        count: 0,
+        index: in.index + 1,
+        done: false,
+        diagnostic: empty
+    }, {
+        while: state => !state.done && state.diagnostic.message == "",
+        next: state => {
+            const pt = tokenAt({
+                prepared: in.prepared,
+                index: state.index
+            })
+
+            if (pt.symbol == Symbol.OpenBrace) {
+                state.diagnostic = {
+                    code: "contract",
+                    start: pt.span.start,
+                    end: pt.span.end,
+                    message:
+                        "private functions must use positional parameters and cannot access stores"
+                }
+            } else if (pt.kind != Kind.Identifier) {
+                state.diagnostic = {
+                    code: "syntax",
+                    start: pt.span.start,
+                    end: pt.span.end,
+                    message: "expected parameter name"
+                }
+            } else if (pt.dollar) {
+                state.diagnostic = {
+                    code: "contract",
+                    start: pt.span.start,
+                    end: pt.span.end,
+                    message:
+                        "private functions must use positional parameters and cannot access stores"
+                }
+            } else {
+                const colon = tokenAt({
+                    prepared: in.prepared,
+                    index: state.index + 1
+                })
+
+                if (colon.symbol != Symbol.Colon) {
+                    state.diagnostic = {
+                        code: "syntax",
+                        start: colon.span.start,
+                        end: colon.span.end,
+                        message: "expected : after parameter name"
+                    }
+                } else {
+                    const parsed = parseType({
+                        tokens,
+                        types: state.types,
+                        start: state.index + 2
+                    })
+
+                    state.types = parsed.types
+
+                    if (parsed.diagnostic.message != "") {
+                        state.index = parsed.index
+                        state.diagnostic = parsed.diagnostic
+                    } else {
+                        state.count += 1
+
+                        if (state.count > 3) {
+                            state.diagnostic = {
+                                code: "contract",
+                                start: pt.span.start,
+                                end: pt.span.end,
+                                message:
+                                    "private functions support at most 3 parameters; pass a record type instead"
+                            }
+                        } else {
+                            state.added = state.added.push({
+                                name: pt.span,
+                                value: parsed.result
+                            })[0]
+
+                            const sep = tokenAt({
+                                prepared: in.prepared,
+                                index: parsed.index
+                            })
+
+                            if (sep.symbol == Symbol.CloseParen) {
+                                state.index = parsed.index + 1
+                                state.done = true
+                            } else if (sep.symbol == Symbol.Comma) {
+                                const after = tokenAt({
+                                    prepared: in.prepared,
+                                    index: parsed.index + 1
+                                })
+
+                                if (after.symbol == Symbol.CloseParen) {
+                                    state.index = parsed.index + 2
+                                    state.done = true
+                                } else {
+                                    state.index = parsed.index + 1
+                                }
+                            } else {
+                                state.index = parsed.index
+                                state.diagnostic = {
+                                    code: "syntax",
+                                    start: sep.span.start,
+                                    end: sep.span.end,
+                                    message: "expected , or )"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        return: state => ({
+            types: state.types,
+            added: state.added,
+            count: state.count,
+            index: state.index,
+            diagnostic: state.diagnostic
+        })
+    })
+}

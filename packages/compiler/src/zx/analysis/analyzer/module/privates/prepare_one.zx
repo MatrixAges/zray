@@ -1,0 +1,167 @@
+import integers from "std:integer"
+import { ValueKind } from "core/expression_table/append/model"
+import appendProjection from "core/expression_table/append/projection"
+import appendValue from "core/expression_table/append/value"
+
+import bind from "../../bindings/append"
+import localInit from "../../local/initial"
+import constantStmt from "../../statements/constant"
+import traversalInit from "../../statements/traversal/initial"
+import expressionSource from "../expression_source"
+
+import type { Stores } from "core/store_table/model"
+import type { FunctionImports } from "../../context"
+import type { LoopState, StepBody } from "./model"
+
+export type Input = LoopState
+
+export type Output = StepBody
+
+export default function (in: Input): Output {
+    const idx = in.order[in.pos]
+    const sig = in.signatures[idx]
+
+    const empty_stores: Stores = {
+        paths: [],
+        types: [],
+        handles: [],
+        readable: [],
+        writable: []
+    }
+
+    const base_local = localInit({
+        signature: {
+            types: in.state.types,
+            span: sig.span,
+            input_type: sig.input_type,
+            output_type: sig.output_type,
+            diagnostic: in.state.diagnostic
+        },
+        stores: empty_stores,
+        allow_store: false
+    })
+
+    const single = sig.params.length == 1
+    const first_param = sig.params[0]
+
+    const bound_sym0 = bind({
+        local: base_local,
+        name: {
+            text: single ? first_param.name : "in",
+            start: single ? first_param.span.start : sig.name_span.start,
+            end: single ? first_param.span.end : sig.name_span.end
+        },
+        type_id: sig.input_type,
+        scope_start: 0
+    })
+
+    const prepared_state = {
+        types: in.state.types,
+        local: bound_sym0.local,
+        input_type: sig.input_type,
+        diagnostic: bound_sym0.diagnostic
+    }
+
+    const base_imports = in.module.context.function_imports
+
+    const tuples: bool[]? = in.tuples.length == 0 ? null : in.tuples
+
+    const imports: FunctionImports = {
+        columns: base_imports.columns,
+        locals: copy(in.bindings),
+        local_tuples: tuples,
+        count: base_imports.count + in.bindings.length
+    }
+
+    const source = expressionSource([
+        in.module,
+        in.constant_scope
+    ])
+
+    const initial_body = traversalInit({
+        state: prepared_state,
+        source,
+        imports,
+        functions: in.combined,
+        block: sig.body
+    })
+
+    if (single || prepared_state.diagnostic.message != "") {
+        return {
+            loop_state: in,
+            body: initial_body
+        }
+    }
+
+    const prelude = loop({
+        pos: 0,
+        state: initial_body.expression.state,
+        blocks: initial_body.blocks
+    }, {
+        while: cur =>
+            cur.state.diagnostic.message == "" &&
+            cur.pos < sig.params.length,
+        next: cur => {
+            const param = sig.params[cur.pos]
+
+            const ref_expr = appendValue({
+                table: cur.state.local.expressions,
+                metadata: {
+                    type_id: sig.input_type,
+                    span_start: param.span.start,
+                    span_end: param.span.end
+                },
+                kind: ValueKind.Reference,
+                value: 0
+            })
+
+            const proj_expr = appendProjection({
+                table: ref_expr.table,
+                metadata: {
+                    type_id: param.type_id,
+                    span_start: param.span.start,
+                    span_end: param.span.end
+                },
+                target: ref_expr.id,
+                index: integers.narrow(cur.pos),
+                tuple: true
+            })
+
+            const with_expr = {
+                ...cur.state,
+                local: {
+                    ...cur.state.local,
+                    expressions: proj_expr.table
+                }
+            }
+
+            const bound = constantStmt({
+                state: with_expr,
+                blocks: cur.blocks,
+                name: {
+                    text: param.name,
+                    start: param.span.start,
+                    end: param.span.end
+                },
+                value: proj_expr.id
+            })
+
+            cur.state = bound.state
+            cur.blocks = bound.blocks
+            cur.pos += 1
+        },
+        return: cur => cur
+    })
+
+    return {
+        loop_state: in,
+        body: {
+            ...initial_body,
+            expression: {
+                ...initial_body.expression,
+                state: prelude.state
+            },
+            blocks: prelude.blocks
+        }
+    }
+}

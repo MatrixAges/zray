@@ -1,0 +1,83 @@
+import text from "../../../semantic/resolving/source/text"
+
+import type { ExprTree } from "../../../../frontend/parser/expressions/state/model"
+import type { Diagnostic } from "../../../semantic/resolving/model"
+import type { ResolvedSignature } from "./model"
+
+export type Input = {
+    expressions: ExprTree,
+    bytes: u8[],
+    signatures: ResolvedSignature[],
+    owner: u64,
+    default_name?: string,
+    seen: u64[],
+    callee_id: u64
+}
+
+export type Output = {
+    seen: u64[],
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const { expressions, bytes, signatures, default_name } = in
+
+    const count = signatures.length
+    const callee = expressions.nodes[in.callee_id]
+
+    const cname = text({
+        source: bytes,
+        span: callee.span
+    }).text
+
+    if (default_name != null && cname == default_name) {
+        return {
+            seen: in.seen,
+            diagnostic: {
+                code: "contract",
+                message: "private function call cycle",
+                start: callee.span.start,
+                end: callee.span.end
+            }
+        }
+    }
+
+    const found = loop({
+        t: 0,
+        match_idx: count
+    }, {
+        while: f => f.match_idx == count && f.t < count,
+        next: f => {
+            if (signatures[f.t].name == cname) {
+                f.match_idx = f.t
+            }
+
+            f.t += 1
+        },
+        return: f => f.match_idx
+    })
+
+    if (found < count && found == in.owner) {
+        return {
+            seen: in.seen,
+            diagnostic: {
+                code: "contract",
+                message: "private function call cycle",
+                start: callee.span.start,
+                end: callee.span.end
+            }
+        }
+    }
+
+    const added = found < count && !in.seen.some(item => item == found)
+
+    return {
+        seen: added ? in.seen.push(found)[0] : in.seen,
+        diagnostic: {
+            code: "",
+            message: "",
+            start: 0,
+            end: 0
+        }
+    }
+}

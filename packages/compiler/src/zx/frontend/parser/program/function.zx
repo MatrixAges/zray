@@ -4,9 +4,9 @@ import { default_function_message } from "./const"
 
 import type { Diagnostic } from "../../lexer/model"
 import type { Span } from "../../lexer/token_model"
-import type { DeclarationStage } from "./declarations/model"
+import type { Output as PrivateStage } from "./pre_private"
 
-export type Input = DeclarationStage
+export type Input = PrivateStage
 
 export type Output = {
     index: u64,
@@ -17,32 +17,33 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const tokens = in.prefix.prepared.lexical.lexed.tokens
-    const index = in.declarations.control.index
+    const declarations_stage = in.declarations
+    const tokens = declarations_stage.prefix.prepared.lexical.lexed.tokens
+    const index = in.privates.index
 
     const token = match {
         index < tokens.length => tokens[index],
         _ => {
             kind: Kind.Eof,
             word: Keyword.Root,
-            symbol: in.declarations.control.token.symbol,
+            symbol: declarations_stage.declarations.control.token.symbol,
             span: {
-                start: in.prefix.prepared.lexical.lexed.diagnostic.start,
-                end: in.prefix.prepared.lexical.lexed.diagnostic.end
+                start: declarations_stage.prefix.prepared.lexical.lexed.diagnostic.start,
+                end: declarations_stage.prefix.prepared.lexical.lexed.diagnostic.end
             },
             line_break: false,
             dollar: false
         }
     }
 
-    const lexical = in.prefix.prepared.lexical.lexed.diagnostic
-    const imports = in.prefix.imports.control.diagnostic
+    const lexical = declarations_stage.prefix.prepared.lexical.lexed.diagnostic
+    const imports = declarations_stage.prefix.imports.control.diagnostic
 
     const declarations =
         match {
-            in.declarations.control.type_diagnostic =>
-                in.declarations.types.control.diagnostic,
-            _ => in.declarations.control.diagnostic
+            declarations_stage.declarations.control.type_diagnostic =>
+                declarations_stage.declarations.types.control.diagnostic,
+            _ => declarations_stage.declarations.control.diagnostic
         }
 
     const diagnostic = {
@@ -52,13 +53,13 @@ export default function (in: Input): Output {
         message: ""
     }
 
-    const condition = (
+    const prior_failed = (
         - lexical.message != ""
         - or imports.message != ""
         - or declarations.message != ""
     )
 
-    if (condition) {
+    if (prior_failed || in.privates.diagnostic.message != "") {
         return {
             index,
             start: token.span.start,
@@ -69,6 +70,13 @@ export default function (in: Input): Output {
     }
 
     if (token.kind == Kind.Eof) {
+        const has_privates = in.privates.private_functions.length != 0
+
+        const empty_types =
+            declarations_stage.declarations.declarations.length == 0 &&
+            declarations_stage.constants.length == 0 &&
+            !declarations_stage.prefix.imports.imports.some(item => item.exported)
+
         return {
             index,
             start: token.span.start,
@@ -76,17 +84,41 @@ export default function (in: Input): Output {
             name: null,
             diagnostic:
                 match {
-                    in.declarations.declarations.length == 0 &&
-                        in.constants.length == 0 &&
-                        !in.prefix.imports.imports.some(item => item.exported) => {
-                            code: "contract",
-                            start: token.span.start,
-                            end: token.span.end,
-                            message:
-                                "a pure type file must export at least one type or enum"
-                        },
+                    has_privates => {
+                        code: "contract",
+                        start: token.span.start,
+                        end: token.span.end,
+                        message: "a pure type file cannot define private functions"
+                    },
+                    empty_types => {
+                        code: "contract",
+                        start: token.span.start,
+                        end: token.span.end,
+                        message:
+                            "a pure type file must export at least one type or enum"
+                    },
                     _ => diagnostic
                 }
+        }
+    }
+
+    const exported_private =
+        token.word == Keyword.Export &&
+        index + 1 < tokens.length &&
+        tokens[index + 1].word == Keyword.Function
+
+    if (exported_private) {
+        return {
+            index,
+            start: token.span.start,
+            present: false,
+            name: null,
+            diagnostic: {
+                code: "contract",
+                start: token.span.start,
+                end: tokens[index + 1].span.end,
+                message: "private functions must not be exported; remove export"
+            }
         }
     }
 

@@ -1,0 +1,235 @@
+import integers from "std:integer"
+
+import { ExprKind } from "../../../../frontend/parser/expressions/state/model"
+import pushExtra from "./push_extra"
+import walkCall from "./walk_call"
+
+import type { ExprTree } from "../../../../frontend/parser/expressions/state/model"
+import type { Diagnostic } from "../../../semantic/resolving/model"
+import type { ResolvedSignature } from "./model"
+
+export type Input = {
+    expressions: ExprTree,
+    bytes: u8[],
+    signatures: ResolvedSignature[],
+    owner: u64,
+    default_name?: string,
+    work_blocks: u64[],
+    work_exprs: u64[],
+    seen: u64[],
+    expr_id: u64
+}
+
+export type Output = {
+    work_blocks: u64[],
+    work_exprs: u64[],
+    seen: u64[],
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const { expressions, bytes, signatures, default_name } = in
+
+    const node = expressions.nodes[in.expr_id]
+
+    const empty_diag: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    if (node.kind == ExprKind.Call) {
+        const callee = expressions.nodes[node.first]
+
+        const call_state = match callee.kind {
+            ExprKind.Identifier => walkCall({
+                expressions,
+                bytes,
+                signatures,
+                owner: in.owner,
+                default_name,
+                seen: in.seen,
+                callee_id: node.first
+            }),
+            _ => {
+                seen: in.seen,
+                diagnostic: empty_diag
+            }
+        }
+
+        const next_we = pushExtra({
+            expressions,
+            work_exprs: in.work_exprs.push(node.first)[0],
+            head: node.head,
+            count: node.count
+        })
+
+        return {
+            work_blocks: in.work_blocks,
+            work_exprs: next_we,
+            seen: call_state.seen,
+            diagnostic: call_state.diagnostic
+        }
+    }
+
+    if (node.kind == ExprKind.StateBlock) {
+        return {
+            work_blocks: in.work_blocks.push(node.first)[0],
+            work_exprs: in.work_exprs,
+            seen: in.seen,
+            diagnostic: empty_diag
+        }
+    }
+
+    const pair_kind = match node.kind {
+        ExprKind.Index => true,
+        ExprKind.Range => true,
+        ExprKind.Binary => true,
+        ExprKind.Pipeline => true,
+        _ => false
+    }
+
+    if (pair_kind) {
+        return {
+            work_blocks: in.work_blocks,
+            work_exprs: in.work_exprs.push(node.first)[0].push(node.second)[0],
+            seen: in.seen,
+            diagnostic: empty_diag
+        }
+    }
+
+    if (node.kind == ExprKind.Conditional) {
+        const we_1 = in.work_exprs.push(node.first)[0].push(node.second)[0]
+
+        return {
+            work_blocks: in.work_blocks,
+            work_exprs: we_1.push(node.third)[0],
+            seen: in.seen,
+            diagnostic: empty_diag
+        }
+    }
+
+    if (node.kind == ExprKind.List || node.kind == ExprKind.Map) {
+        const total = node.kind == ExprKind.Map ? node.count * 2 : node.count
+
+        return {
+            work_blocks: in.work_blocks,
+            work_exprs: pushExtra({
+                expressions,
+                work_exprs: in.work_exprs,
+                head: node.head,
+                count: total
+            }),
+            seen: in.seen,
+            diagnostic: empty_diag
+        }
+    }
+
+    if (node.kind == ExprKind.Object) {
+        const next_we = loop({
+            pos: 0,
+            we: in.work_exprs
+        }, {
+            while: a => a.pos < node.count,
+            next: a => {
+                const fid = integers.widen(
+                    expressions.extra_data[node.head + a.pos]
+                )
+
+                a.we = a.we.push(expressions.fields[fid].value)[0]
+                a.pos += 1
+            },
+            return: a => a.we
+        })
+
+        return {
+            work_blocks: in.work_blocks,
+            work_exprs: next_we,
+            seen: in.seen,
+            diagnostic: empty_diag
+        }
+    }
+
+    if (node.kind == ExprKind.Template) {
+        const next_we = loop({
+            pos: 0,
+            we: in.work_exprs
+        }, {
+            while: a => a.pos < node.count,
+            next: a => {
+                const pid = integers.widen(
+                    expressions.extra_data[node.head + a.pos]
+                )
+                const part = expressions.parts[pid]
+
+                if (part.expression) {
+                    a.we = a.we.push(part.value)[0]
+                }
+
+                a.pos += 1
+            },
+            return: a => a.we
+        })
+
+        return {
+            work_blocks: in.work_blocks,
+            work_exprs: next_we,
+            seen: in.seen,
+            diagnostic: empty_diag
+        }
+    }
+
+    if (node.kind == ExprKind.Match) {
+        const with_subj = match {
+            node.first != 0 => in.work_exprs.push(node.first - 1)[0],
+            _ => in.work_exprs
+        }
+
+        const with_fb = node.flag ? with_subj.push(node.second)[0] : with_subj
+
+        const next_we = loop({
+            pos: 0,
+            we: with_fb
+        }, {
+            while: a => a.pos < node.count,
+            next: a => {
+                const aid = integers.widen(
+                    expressions.extra_data[node.head + a.pos]
+                )
+                const arm = expressions.arms[aid]
+
+                a.we = a.we.push(arm.condition)[0]
+                a.we = a.we.push(arm.result)[0]
+                a.pos += 1
+            },
+            return: a => a.we
+        })
+
+        return {
+            work_blocks: in.work_blocks,
+            work_exprs: next_we,
+            seen: in.seen,
+            diagnostic: empty_diag
+        }
+    }
+
+    const unary = match node.kind {
+        ExprKind.Capture => true,
+        ExprKind.Propagate => true,
+        ExprKind.Async => true,
+        ExprKind.Await => true,
+        ExprKind.Cancel => true,
+        ExprKind.Field => true,
+        ExprKind.Unary => true,
+        ExprKind.Lambda => true,
+        _ => false
+    }
+
+    return {
+        work_blocks: in.work_blocks,
+        work_exprs: unary ? in.work_exprs.push(node.first)[0] : in.work_exprs,
+        seen: in.seen,
+        diagnostic: empty_diag
+    }
+}

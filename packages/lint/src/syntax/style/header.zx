@@ -87,7 +87,7 @@ export default function (in: Input): Output {
         return declarations
     }
 
-    return loop({
+    const constants = loop({
         row: 0,
         issue: empty
     }, {
@@ -98,6 +98,64 @@ export default function (in: Input): Output {
                 span: header.constants[state.row].name,
                 kind: NameKind.Value
             })
+            state.row += 1
+        },
+        return: state => state.issue
+    })
+
+    if (constants != null) {
+        return constants
+    }
+
+    return loop({
+        row: 0,
+        issue: empty
+    }, {
+        while: state =>
+            state.issue == null && state.row < header.private_functions.length,
+        next: state => {
+            const fn_item = header.private_functions[state.row]
+
+            if (fn_item.before_default) {
+                state.issue = {
+                    span: fn_item.span,
+                    naming: false,
+                    message:
+                        "private functions must be placed after export default function; run zxc fmt"
+                }
+            } else {
+                const name_issue = binding({
+                    source,
+                    span: fn_item.name,
+                    kind: NameKind.Callable
+                })
+
+                if (name_issue != null) {
+                    state.issue = name_issue
+                } else {
+                    state.issue = loop({
+                        param: 0,
+                        issue: empty
+                    }, {
+                        while: p =>
+                            p.issue == null && p.param < fn_item.parameter_count,
+                        next: p => {
+                            const param_item =
+                                header
+                                .private_parameters[fn_item.first_parameter + p.param]
+
+                            p.issue = binding({
+                                source,
+                                span: param_item.name,
+                                kind: NameKind.Value
+                            })
+                            p.param += 1
+                        },
+                        return: p => p.issue
+                    })
+                }
+            }
+
             state.row += 1
         },
         return: state => state.issue

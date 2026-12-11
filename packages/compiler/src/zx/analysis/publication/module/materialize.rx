@@ -7,6 +7,7 @@
         <Return
             value={{
                 body: $in.analysis.body,
+                private_functions: $in.analysis.private_functions,
                 contracts: $in.analysis.contracts,
                 file_name: $in.file_name,
                 exports: [],
@@ -18,6 +19,11 @@
     <Call
         module="../own_body"
         in={$in.analysis.body}
+    />
+
+    <Call
+        module="own_privates"
+        in={$in.analysis.private_functions}
     />
 
     <Call
@@ -42,6 +48,7 @@
     <Return
         value={{
             body: $ctx.own_body,
+            private_functions: $ctx.own_privates,
             contracts: $ctx.contract_rows,
             file_name: $ctx.description,
             exports: $ctx.exports,

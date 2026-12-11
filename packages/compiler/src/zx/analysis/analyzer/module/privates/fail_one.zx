@@ -1,0 +1,23 @@
+import type { Prepared } from "../../model"
+import type { LoopState, Traversal } from "./model"
+
+export type Input = {
+    loop_state: LoopState,
+    state: Prepared
+}
+
+export type Output = Traversal
+
+export default function (in: Input): Output {
+    return {
+        state: {
+            ...in.loop_state,
+            state: {
+                ...in.loop_state.state,
+                types: in.state.types,
+                diagnostic: in.state.diagnostic
+            }
+        },
+        running: false
+    }
+}

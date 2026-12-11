@@ -1,0 +1,193 @@
+import bytes from "std:bytes"
+import { borrowU8Range } from "memory"
+
+import applyEdits from "../../../../../lint/source/apply_edits"
+import remapOffset from "./remap_offset"
+import remapSpans from "./remap_spans"
+
+import type { Edit, Span } from "../../../../../lint/source/model"
+
+export type Input = {
+    source: u8[],
+    edits: Edit[],
+    private_functions: Span[],
+    private_before: bool[],
+    default_end?: u64
+}
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const default_raw = in.default_end
+
+    if (default_raw == null) {
+        return in.source
+    }
+
+    const has_before = loop({
+        row: 0,
+        found: false
+    }, {
+        while: state => !state.found && state.row < in.private_before.length,
+        next: state => {
+            state.found = in.private_before[state.row]
+            state.row += 1
+        },
+        return: state => state.found
+    })
+
+    if (!has_before) {
+        return in.source
+    }
+
+    const prefix = loop({
+        index: 0,
+        added: [0],
+        removed: [0],
+        total_added: 0,
+        total_removed: 0
+    }, {
+        while: state => state.index < in.edits.length,
+        next: state => {
+            const edit = in.edits[state.index]
+
+            state.total_added += edit.replacement.length
+            state.total_removed += edit.end - edit.start
+            state.added = state.added.push(state.total_added)[0]
+            state.removed = state.removed.push(state.total_removed)[0]
+            state.index += 1
+        },
+        return: state => state
+    })
+
+    const has_edits = in.edits.length != 0
+
+    const spans: Span[] = match {
+        has_edits => remapSpans({
+            edits: in.edits,
+            added: prefix.added,
+            removed: prefix.removed,
+            spans: in.private_functions
+        }),
+        _ => in.private_functions
+    }
+
+    const default_end = match {
+        has_edits => remapOffset({
+            edits: in.edits,
+            added: prefix.added,
+            removed: prefix.removed,
+            offset: default_raw,
+            is_end: true
+        }),
+        _ => default_raw
+    }
+
+    const nl_idx = bytes.indexOfScalar(in.source, 0, 10)
+    const crlf = nl_idx != null && nl_idx > 0 && in.source[nl_idx - 1] == 13
+    const sep = crlf ? bytes.fromText("\r\n\r\n") : bytes.fromText("\n\n")
+    const empty_u8: u8[] = []
+    const empty_chunks: u8[][] = []
+    const empty_edits: Edit[] = []
+
+    const collected = loop({
+        row: 0,
+        edits: empty_edits,
+        chunks: empty_chunks,
+        prev_end: 0
+    }, {
+        while: state => state.row < spans.length,
+        next: state => {
+            if (in.private_before[state.row]) {
+                const span = spans[state.row]
+                const slice = borrowU8Range(in.source, span.start, span.end - span.start)
+
+                state.chunks = state.chunks.push(sep)[0]
+                state.chunks = state.chunks.push(slice)[0]
+
+                const back = loop({
+                    pos: span.start,
+                    active: span.start != 0
+                }, {
+                    while: cur => cur.active,
+                    next: cur => {
+                        const b = in.source[cur.pos - 1]
+
+                        const space = match b {
+                            32 => true,
+                            9 => true,
+                            10 => true,
+                            13 => true,
+                            _ => false
+                        }
+
+                        if (space) {
+                            cur.pos -= 1
+                            cur.active = cur.pos != 0
+                        } else {
+                            cur.active = false
+                        }
+                    },
+                    return: cur => cur.pos
+                })
+
+                const del_start = match {
+                    back <= state.prev_end => state.prev_end,
+                    _ => span.start
+                }
+
+                const raw_end = loop({
+                    pos: span.end,
+                    active: span.end < in.source.length
+                }, {
+                    while: cur => cur.active,
+                    next: cur => {
+                        const b = in.source[cur.pos]
+
+                        const space = match b {
+                            32 => true,
+                            9 => true,
+                            10 => true,
+                            13 => true,
+                            _ => false
+                        }
+
+                        if (space) {
+                            cur.pos += 1
+                            cur.active = cur.pos < in.source.length
+                        } else {
+                            cur.active = false
+                        }
+                    },
+                    return: cur => cur.pos
+                })
+
+                const del_end = match {
+                    raw_end <= default_end => raw_end,
+                    _ => span.end
+                }
+
+                state.edits = state.edits.push({
+                    start: del_start,
+                    end: del_end,
+                    replacement: empty_u8
+                })[0]
+                state.prev_end = del_end
+            }
+
+            state.row += 1
+        },
+        return: state => state
+    })
+
+    const all_edits = collected.edits.push({
+        start: default_end,
+        end: default_end,
+        replacement: bytes.concatAll(collected.chunks)
+    })[0]
+
+    return applyEdits([
+        in.source,
+        all_edits
+    ])
+}

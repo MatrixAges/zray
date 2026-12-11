@@ -1,0 +1,59 @@
+import emptyExternal from "core/external_table/empty"
+
+import type { Values } from "core/constant/model"
+import type { Complete } from "core/function_table/complete"
+import type { Span } from "../../../../frontend/lexer/token_model"
+import type { FunctionBinding } from "../../../../modules/binding/model"
+import type { ModuleInput } from "../../context"
+import type { Prepared } from "../../model"
+import type { LoopState, ResolvedSignature } from "./model"
+
+export type Input = {
+    module: ModuleInput,
+    state: Prepared,
+    constant_scope?: Values,
+    signatures: ResolvedSignature[],
+    order: u64[],
+    default_name?: string
+}
+
+export type Output = LoopState
+
+export default function (in: Input): Output {
+    const empty_privates: Complete = {
+        files: [],
+        input_types: [],
+        output_types: [],
+        ownership: [],
+        store_modes: [],
+        contracts: [],
+        externals: [],
+        external: emptyExternal(),
+        symbols: [],
+        expressions: [],
+        control: [],
+        roots: [],
+        stores: []
+    }
+
+    const empty_bindings: FunctionBinding[] = []
+    const empty_tuples: bool[] = []
+    const empty_spans: Span[] = []
+
+    return {
+        module: in.module,
+        state: in.state,
+        base_functions: in.module.context.functions,
+        combined: in.module.context.functions,
+        signatures: in.signatures,
+        order: in.order,
+        pos: 0,
+        constant_scope: in.constant_scope,
+        privates: empty_privates,
+        bindings: empty_bindings,
+        tuples: empty_tuples,
+        spans: empty_spans,
+        base_count: in.module.context.functions.input_types.length,
+        default_name: in.default_name
+    }
+}

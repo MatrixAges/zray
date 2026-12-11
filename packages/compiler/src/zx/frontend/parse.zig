@@ -181,6 +181,7 @@ pub const NativeTree = struct {
         }
 
         const contracts = try materialize(context, []const zx.ast.Contract, header.contracts);
+        const private_functions = try materialize(context, []const zx.ast.PrivateFunction, header.private_functions);
         const constants = try allocator.alloc(zx.ast.Constant, header.constants.len);
 
         for (header.constants, output.constants, constants) |row, tables, *value| {
@@ -194,6 +195,7 @@ pub const NativeTree = struct {
             .declarations = declarations,
             .constants = constants,
             .contracts = contracts,
+            .private_functions = private_functions,
             .has_store = header.has_store,
             .function_name = try materialize(context, ?zx.ast.Name, header.function_name),
             .function_start = @intCast(header.function_start),

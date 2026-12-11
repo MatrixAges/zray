@@ -8,6 +8,8 @@ export type Output = u32?
 
 export default function (in: Input): Output {
     const eligible = in.declared && !in.type_only
+    const privates = in.privates
+    const extra = privates == null ? 0 : privates.files.length
 
     return match eligible {
         true => recursive({
@@ -16,7 +18,7 @@ export default function (in: Input): Output {
                 "lhs",
                 "extra"
             ]),
-            candidate: integers.narrow(in.base_count)
+            candidate: integers.narrow(in.base_count + extra)
         }),
         _ => null
     }

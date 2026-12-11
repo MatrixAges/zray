@@ -53,7 +53,7 @@ export default function (in: Input): Output {
         _ => []
     }
 
-    const visits = loop({
+    const contract_visits = loop({
         remaining: contracts.length,
         work: start
     }, {
@@ -70,6 +70,27 @@ export default function (in: Input): Output {
         },
         return: state => state.work
     })
+
+    const visits = match {
+        header == null => contract_visits,
+        _ => loop({
+            remaining: header.private_functions.length,
+            work: contract_visits
+        }, {
+            while: state => state.remaining != 0,
+            next: state => {
+                state.remaining -= 1
+
+                state.work = state.work.push({
+                    kind: Kind.Block,
+                    row: header.private_functions[state.remaining].body,
+                    nested: false,
+                    item: false
+                })[0]
+            },
+            return: state => state.work
+        })
+    }
 
     const issue: Issue? = null
 

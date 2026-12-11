@@ -1,0 +1,54 @@
+import type { Contracts } from "core/contract_table/model"
+import type { Complete } from "core/function_table/complete"
+import type { Body } from "core/ir/body"
+import type { Loop, Traversal } from "./privates_model"
+
+export type Input = {
+    state: Loop,
+    file: string,
+    body: Body
+}
+
+export type Output = Traversal
+
+export default function (in: Input): Output {
+    const { state, file, body } = in
+    const { source, pos, owned } = state
+
+    const empty_contracts: Contracts = {
+        kinds: [],
+        predicates: [],
+        symbols: [],
+        expressions: [],
+        span_start: [],
+        span_end: []
+    }
+
+    const ext_null: u32? = null
+    const next_pos = pos + 1
+
+    const next_owned: Complete = {
+        files: owned.files.push(file)[0],
+        input_types: owned.input_types.push(source.input_types[pos])[0],
+        output_types: owned.output_types.push(source.output_types[pos])[0],
+        ownership: owned.ownership.push(source.ownership[pos])[0],
+        store_modes: owned.store_modes.push(source.store_modes[pos])[0],
+        contracts: owned.contracts.push(empty_contracts)[0],
+        externals: owned.externals.push(ext_null)[0],
+        external: owned.external,
+        symbols: owned.symbols.push(body.symbols)[0],
+        expressions: owned.expressions.push(body.expressions)[0],
+        control: owned.control.push(body.control)[0],
+        roots: owned.roots.push(body.root)[0],
+        stores: owned.stores.push(body.stores)[0]
+    }
+
+    return {
+        state: {
+            source,
+            pos: next_pos,
+            owned: next_owned
+        },
+        running: next_pos < source.files.length
+    }
+}

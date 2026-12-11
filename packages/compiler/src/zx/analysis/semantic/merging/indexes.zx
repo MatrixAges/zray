@@ -8,7 +8,12 @@ import nominalIndex from "../types/nominal/build_index"
 import type { TypeHashIndex } from "../types/index/model"
 import type { Request, State } from "./model"
 
-export type Input = [Request, State, u64, TypeHashIndex?]
+export type Input = [
+    Request,
+    State,
+    u64,
+    TypeHashIndex?
+]
 
 export type Output = {
     base?: TypeHashIndex,
@@ -17,7 +22,12 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const [request, state, first, cached] = in
+    const [
+        request,
+        state,
+        first,
+        cached
+    ] = in
 
     const count = request.source.kinds.length - first
     const base_count = request.base.kinds.length

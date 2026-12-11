@@ -17,7 +17,10 @@ pub fn run(context: Compile.Context) !Compile.Status {
     const allocator = arena.allocator();
     var input = try @import("cli_source").initial_lint_source.executeIn(allocator, .{ .options = context.options, .formatting_notice = lint.source.formatting_required }, context.io);
 
-    if (input.fatal_read) |failure| return switch (failure) { .OutOfMemory => error.OutOfMemory, .Canceled => error.Canceled };
+    if (input.fatal_read) |failure| return switch (failure) {
+        .OutOfMemory => error.OutOfMemory,
+        .Canceled => error.Canceled,
+    };
 
     var syntax: Syntax = .{};
 
@@ -29,7 +32,19 @@ pub fn run(context: Compile.Context) !Compile.Status {
         if (step.result) |outcome| {
             if (outcome.diagnostic) |message| try context.stderr.writeAll(message);
 
-            return if (outcome.status == .Valid) .success else .failed;
+            if (outcome.status == .Valid) {
+                const count = try compiler.privateFunctionCount(allocator, input.source, input.input_path);
+
+                if (count > 6) {
+                    const hint = try std.fmt.allocPrint(allocator, "hint: {s} defines {d} private functions (> 6); consider splitting into separate modules\n", .{ input.input_path, count });
+
+                    try context.stderr.writeAll(hint);
+                }
+
+                return .success;
+            }
+
+            return .failed;
         }
 
         try syntax.apply(allocator, &input, step.stage);
@@ -38,7 +53,10 @@ pub fn run(context: Compile.Context) !Compile.Status {
 
 fn issueRow(allocator: std.mem.Allocator, line: usize, column: usize, code: []const u8, message: []const u8) Error!Issue {
     return @import("cli_source").lint_owned_issue.executeIn(allocator, .{
-        .line = line, .column = column, .code = code, .message = message,
+        .line = line,
+        .column = column,
+        .code = code,
+        .message = message,
     });
 }
 

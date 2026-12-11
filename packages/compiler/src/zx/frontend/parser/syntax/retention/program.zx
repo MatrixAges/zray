@@ -99,6 +99,14 @@ export default function (in: Input): Output {
             rows([
                 syntax.contracts.length,
                 layout.contracts
+            ]) +
+            rows([
+                syntax.private_functions.length,
+                layout.private_functions
+            ]) +
+            rows([
+                syntax.private_parameters.length,
+                layout.private_parameters
             ])
 
         return {
@@ -168,6 +176,15 @@ export default function (in: Input): Output {
             contracts: syntax.contracts.map(item => ({
                 ...item,
                 span: copySpan(item.span)
+            }))[0],
+            private_functions: syntax.private_functions.map(item => ({
+                ...item,
+                name: copySpan(item.name),
+                span: copySpan(item.span)
+            }))[0],
+            private_parameters: syntax.private_parameters.map(item => ({
+                ...item,
+                name: copySpan(item.name)
             }))[0],
             has_store: syntax.has_store,
             function_start: syntax.function_start,

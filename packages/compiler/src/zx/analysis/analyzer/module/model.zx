@@ -1,6 +1,9 @@
 import type { Values } from "core/constant/model"
 import type { Contracts } from "core/contract_table/model"
+import type { Complete } from "core/function_table/complete"
 import type { Ownership } from "core/symbol_table/model"
+import type { Span } from "../../../frontend/lexer/token_model"
+import type { FunctionBinding } from "../../../modules/binding/model"
 import type { Prepared } from "../model"
 
 export type Analysis = {
@@ -8,6 +11,10 @@ export type Analysis = {
     constant_scope?: Values,
     constant_first: u64,
     root?: u32,
+    privates?: Complete,
+    private_bindings: FunctionBinding[],
+    private_tuples: bool[],
+    private_spans: Span[],
     contracts: Contracts,
     names: string[],
     types: u32[],

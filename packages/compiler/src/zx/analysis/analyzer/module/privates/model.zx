@@ -1,0 +1,57 @@
+import type { Values } from "core/constant/model"
+import type { Complete } from "core/function_table/complete"
+import type { Span } from "../../../../frontend/lexer/token_model"
+import type { FunctionBinding } from "../../../../modules/binding/model"
+import type { Diagnostic } from "../../../semantic/resolving/model"
+import type { ModuleInput } from "../../context"
+import type { Functions } from "../../functions"
+import type { Prepared } from "../../model"
+import type { Body } from "../../statements/traversal/model"
+
+export type ResolvedParam = {
+    name: string,
+    span: Span,
+    type_id: u32
+}
+
+export type ResolvedSignature = {
+    name: string,
+    span: Span,
+    name_span: Span,
+    params: ResolvedParam[],
+    input_type: u32,
+    output_type: u32,
+    body: u64
+}
+
+export type LoopState = {
+    module: ModuleInput,
+    state: Prepared,
+    base_functions: Functions,
+    combined: Functions,
+    signatures: ResolvedSignature[],
+    order: u64[],
+    pos: u64,
+    constant_scope?: Values,
+    privates: Complete,
+    bindings: FunctionBinding[],
+    tuples: bool[],
+    spans: Span[],
+    base_count: u64,
+    default_name?: string
+}
+
+export type StepBody = {
+    loop_state: LoopState,
+    body: Body
+}
+
+export type Traversal = {
+    state: LoopState,
+    running: bool
+}
+
+export type GraphResult = {
+    order: u64[],
+    diagnostic: Diagnostic
+}

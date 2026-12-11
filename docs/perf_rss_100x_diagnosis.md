@@ -217,6 +217,7 @@
 | **Wave 267**（RX 标签联合分派 C1：`Switch on` 标签联合、`Case value={联合.变体}`、`<主体>.<变体名>` 流敏感收窄与 `联合.变体(值)` 构造 · 零新 IR） | `10.86 MB`（`w267-stage1`） | `main` `smoke` `10.72s` | `main` `4,755 / 3,941 / 286 ms` | `smoke` `293 MB` | —（Tier 1 复用 `w259-stage3`） | **Tier 1 快验 · Tagged Union Switch C1 · `test-rx-union-switch` + `test` 8 套 + `compiler` + `cli` + `pkgs` 全绿 + `REPO_RULES=PASS` + `AUDIT=PASS`** |
 | **Wave 268**（字符/字节串/区间 C2：`'a'` `u8`、`b"..."`、`lo..hi` 包含区间、`switch` 常量折叠与 `string -> u8[]` 零拷贝转换 · 零新 IR） | `10.94 MB`（`w268-stage1`） | `main` `smoke` `10.89s` | `main` `4,884 / 4,027 / 271 ms` | `smoke` `294 MB` | —（Tier 1 复用 `w259-stage3`） | **Tier 1 快验 · Literals & Ranges C2 · `test-literals-patterns` + `test` 10 套 + `compiler` + `cli` + `pkgs` 全绿 + `REPO_RULES=PASS` + `AUDIT=PASS`** |
 | **Wave 269**（集合查找与表追加 C3：`.find`/`.findIndex`/`.indexOf`/`.includes` 含 `string` 字节版，与 `xs.append(v) -> [T[], u32]` + `TableFull`） | `10.94 MB`（`w269-stage1`） | `main` `smoke` `10.72s` | `main` `4,848 / 3,968 / 274 ms` | `smoke` `288 MB` | —（Tier 1 复用 `w259-stage3`） | **Tier 1 快验 · Find & Append C3 · `test-collections-find-append` + `test` 10 套 + `compiler` + `cli` + `pkgs` 全绿 + `REPO_RULES=PASS` + `AUDIT=PASS`** |
+| **Wave 270**（ZX 文件内私有纯函数 A-1：1–3 位置参数、文件内无环、非 `pub fn` 生成与缓存隔离） | `11.10 MB`（`w270-stage1`） | `main` `smoke` `9.74s` | `main` `4,836 / 4,056 / 274 ms` | `smoke` `297 MB` | —（Tier 1 复用 `w259-stage3`） | **Tier 1 快验 · File-Private Functions A-1 · `test-private-functions` + `test` 10 套 + `compiler` + `cli` + `pkgs` 全绿 + `REPO_RULES=PASS` + `AUDIT=PASS`** |
 
 ---
 

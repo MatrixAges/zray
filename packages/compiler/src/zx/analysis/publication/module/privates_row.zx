@@ -1,0 +1,24 @@
+import type { Body } from "core/ir/body"
+import type { Loop } from "./privates_model"
+
+export type Input = Loop
+
+export type Output = {
+    file: string,
+    body: Body
+}
+
+export default function (in: Input): Output {
+    const { source, pos } = in
+
+    return {
+        file: source.files[pos],
+        body: {
+            symbols: source.symbols[pos],
+            expressions: source.expressions[pos],
+            control: source.control[pos],
+            stores: source.stores[pos],
+            root: source.roots[pos]
+        }
+    }
+}

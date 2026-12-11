@@ -14,6 +14,21 @@ export type Tables = {
     blocks: BlockTree
 }
 
+export type PrivateParameter = {
+    name: Span
+    value: u64
+}
+
+export type PrivateFunction = {
+    name: Span
+    span: Span
+    first_parameter: u64
+    parameter_count: u64
+    return_type: u64
+    body: u64
+    before_default: bool
+}
+
 export type Program = Tables & {
     tokens: Token[]
     comments: Span[]
@@ -25,6 +40,8 @@ export type Program = Tables & {
     members: Span[]
     member_types: u64?[]
     contracts: Contract[]
+    private_functions: PrivateFunction[]
+    private_parameters: PrivateParameter[]
     has_store: bool
     function_start: u64
     function_name?: Span

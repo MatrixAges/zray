@@ -12,6 +12,7 @@ const Inspection = struct {
     function_start: ?u64,
     has_store: ?bool,
     kind: ?u8,
+    private_function_count: ?u64,
     span: ?zx.Span,
     text: ?[]const u8,
     wildcard: ?bool,
@@ -36,6 +37,7 @@ fn inspect(source: []const u8, storage: anytype, query: @FieldType(InspectionInp
         .function_start = result.function_start,
         .has_store = result.has_store,
         .kind = result.kind,
+        .private_function_count = result.private_function_count,
         .span = if (result.span) |span| Header.span(span) else null,
         .text = result.text,
         .wildcard = result.wildcard,
@@ -144,6 +146,11 @@ pub const Result = union(enum) {
         const body = inspect(self.text().?, self.syntax(), .Outline, 0, 0).body_start;
 
         return if (body) |start| @intCast(start) else null;
+    }
+    pub fn privateFunctionCount(self: *const Self) usize {
+        if (self.diagnostic() != null) return 0;
+
+        return @intCast(inspect(self.text().?, self.syntax(), .Outline, 0, 0).private_function_count orelse 0);
     }
     pub fn checkBarrel(self: *const Self) ?zx.Diagnostic {
         const outline = inspect(self.text().?, self.syntax(), .Outline, 0, 0);

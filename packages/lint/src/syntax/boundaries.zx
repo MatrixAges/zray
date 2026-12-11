@@ -3,10 +3,11 @@ import integers from "std:integer"
 import { StatementKind } from "../../zx/frontend/parser/body/model"
 import sameShape from "./statement_shape"
 
+import type { PrivateFunction } from "../../zx/frontend/parser/syntax/model"
 import type { BoundaryItem } from "../source/model"
 import type { Body } from "./model"
 
-export type Input = Body?
+export type Input = [Body?, PrivateFunction[]]
 
 export type Output = BoundaryItem[]
 
@@ -16,27 +17,47 @@ export type Frame = {
 }
 
 export default function (in: Input): Output {
-    if (in == null) {
+    const [body, privates] = in
+
+    if (body == null) {
         return []
     }
 
-    const { blocks } = in
+    const { blocks } = body
 
     const edges = blocks.extra_data
 
     const empty: BoundaryItem[] = []
-    const root = in.root
+    const root = body.root
 
-    if (root == null) {
+    if (root == null && privates.length == 0) {
         return empty
     }
 
-    const initial: Frame[] = [
-        {
+    const base_frames: Frame[] = []
+
+    const with_extras = loop({
+        idx: privates.length,
+        frames: base_frames
+    }, {
+        while: state => state.idx != 0,
+        next: state => {
+            state.idx -= 1
+            state.frames = state.frames.push({
+                block: privates[state.idx].body,
+                index: 0
+            })[0]
+        },
+        return: state => state.frames
+    })
+
+    const initial: Frame[] = match {
+        root != null => with_extras.push({
             block: root,
             index: 0
-        }
-    ]
+        })[0],
+        _ => with_extras
+    }
 
     return loop({
         frames: initial,
@@ -85,7 +106,7 @@ export default function (in: Input): Output {
                                 adjacent: true,
                                 same_kind: previous.kind == statement.kind,
                                 same_shape: sameShape({
-                                    body: in,
+                                    body,
                                     left: previous,
                                     right: statement
                                 })

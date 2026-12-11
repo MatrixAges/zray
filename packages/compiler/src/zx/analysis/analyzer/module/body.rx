@@ -15,7 +15,17 @@
             fn="./bindings"
             in={{
                 state: $in.analysis.state,
-                module: $in.module
+                module: $in.module,
+                private_bindings: $in.analysis.private_bindings,
+                private_tuples: $in.analysis.private_tuples
+            }}
+        />
+
+        <Call
+            fn="./privates/combine"
+            in={{
+                base: $in.module.context.functions,
+                extra: $in.analysis.privates
             }}
         />
 
@@ -33,7 +43,7 @@
                 state: $ctx.bindings.state,
                 source: $ctx.expression_source,
                 imports: $ctx.bindings.imports,
-                functions: $in.module.context.functions,
+                functions: $ctx.combine,
                 block: $in.module.syntax.body ?? 0,
                 span:
                     $in.module.syntax.blocks.blocks[

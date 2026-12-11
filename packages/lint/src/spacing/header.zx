@@ -10,6 +10,9 @@ export type Input = {
     imports: ImportItem[],
     declarations: Span[],
     constants: Span[],
+    private_functions: Span[],
+    private_before: bool[],
+    default_end?: u64,
     function_start: u64
 }
 
@@ -21,7 +24,26 @@ export default function (in: Input): Output {
     const constant_count = in.constants.length
     const empty_edits: Edit[] = []
 
-    return loop({
+    const header_target = loop({
+        row: 0,
+        target: in.function_start
+    }, {
+        while: state => state.row < in.private_functions.length,
+        next: state => {
+            if (in.private_before[state.row]) {
+                const start = in.private_functions[state.row].start
+
+                if (start < state.target) {
+                    state.target = start
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => state.target
+    })
+
+    const header_edits = loop({
         import_index: 0,
         declaration_index: 0,
         constant_index: 0,
@@ -45,7 +67,7 @@ export default function (in: Input): Output {
                 constants: in.constants,
                 declaration_index: di,
                 constant_index: ci,
-                function_start: in.function_start
+                function_start: header_target
             })
 
             const imported = import_start < declaration_start
@@ -79,7 +101,7 @@ export default function (in: Input): Output {
                 constants: in.constants,
                 declaration_index: next_di,
                 constant_index: next_ci,
-                function_start: in.function_start
+                function_start: header_target
             })
 
             const next = next_import < next_declaration ? next_import : next_declaration
@@ -117,6 +139,39 @@ export default function (in: Input): Output {
             state.import_index = next_ii
             state.declaration_index = next_di
             state.constant_index = next_ci
+        },
+        return: state => state.edits
+    })
+
+    return loop({
+        row: 0,
+        cursor: in.default_end,
+        edits: header_edits
+    }, {
+        while: state => state.row < in.private_functions.length,
+        next: state => {
+            if (!in.private_before[state.row]) {
+                const span = in.private_functions[state.row]
+                const cursor = state.cursor
+
+                if (cursor != null && cursor <= span.start) {
+                    const edit = resolve({
+                        source: in.source,
+                        comments: in.comments,
+                        left: cursor,
+                        right: span.start,
+                        separate: true
+                    })
+
+                    if (edit != null) {
+                        state.edits = state.edits.push(edit)[0]
+                    }
+                }
+
+                state.cursor = span.end
+            }
+
+            state.row += 1
         },
         return: state => state.edits
     })

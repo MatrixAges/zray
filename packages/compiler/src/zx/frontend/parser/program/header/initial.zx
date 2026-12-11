@@ -1,45 +1,52 @@
-import emptyTree from "../../expressions/state/empty_tree"
 import expression from "../../expressions/state/start"
 import initial from "../../header/initial"
 import functionInfo from "../function"
 
-import type { DeclarationStage } from "../declarations/model"
+import type { Output as PrivateStage } from "../pre_private"
 import type { HeaderStage } from "./model"
 
-export type Input = DeclarationStage
+export type Input = PrivateStage
 
 export type Output = HeaderStage
 
 export default function (in: Input): Output {
     const info = functionInfo(in)
+    const decls = in.declarations
+    const type_diagnostic = decls.declarations.control.type_diagnostic
 
-    const type_diagnostic = in.declarations.control.type_diagnostic
+    const base_header = initial(expression({
+        prepared: decls.prefix.prepared,
+        tree: in.privates.expressions,
+        types: in.privates.types,
+        start: info.index,
+        depth: 0,
+        minimum: 0,
+        allow_lambda: true
+    }))
 
     return {
         prefix: {
-            imports: in.prefix.imports.imports,
-            names: in.prefix.imports.names,
-            sources: in.prefix.imports.sources,
-            constants: in.constants,
-            declarations: in.declarations.declarations,
-            members: in.declarations.members,
-            member_types: in.declarations.member_types,
+            imports: decls.prefix.imports.imports,
+            names: decls.prefix.imports.names,
+            sources: decls.prefix.imports.sources,
+            constants: decls.constants,
+            declarations: decls.declarations.declarations,
+            members: decls.declarations.members,
+            member_types: decls.declarations.member_types,
+            private_functions: in.privates.private_functions,
+            private_parameters: in.privates.private_parameters,
             function_start: info.start,
             function_name: info.name,
             present: info.present,
             type_diagnostic: type_diagnostic,
-            import_diagnostic: in.prefix.imports.control.diagnostic,
-            declaration_diagnostic: in.declarations.control.diagnostic,
+            import_diagnostic: decls.prefix.imports.control.diagnostic,
+            declaration_diagnostic: decls.declarations.control.diagnostic,
+            private_diagnostic: in.privates.diagnostic,
             diagnostic: info.diagnostic
         },
-        header: initial(expression({
-            prepared: in.prefix.prepared,
-            tree: emptyTree(),
-            types: in.declarations.types,
-            start: info.index,
-            depth: 0,
-            minimum: 0,
-            allow_lambda: true
-        }))
+        header: {
+            ...base_header,
+            body: in.privates.blocks
+        }
     }
 }

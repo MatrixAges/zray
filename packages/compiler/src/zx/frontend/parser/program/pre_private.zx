@@ -1,0 +1,96 @@
+import { Keyword } from "../../lexer/keyword_model"
+import emptyBlockTree from "../body/state/empty_tree"
+import emptyExprTree from "../expressions/state/empty_tree"
+import parse from "./private/parse"
+import tokenAt from "./private/token"
+
+import type { Diagnostic } from "../../lexer/model"
+import type { PrivateFunction, PrivateParameter } from "../syntax/model"
+import type { DeclarationStage } from "./declarations/model"
+import type { State as PrivateState } from "./private/model"
+
+export type Input = DeclarationStage
+
+export type Output = {
+    declarations: DeclarationStage,
+    privates: PrivateState
+}
+
+export default function (in: Input): Output {
+    const lexical = in.prefix.prepared.lexical.lexed.diagnostic
+    const imports = in.prefix.imports.control.diagnostic
+
+    const declarations = match {
+        in.declarations.control.type_diagnostic =>
+            in.declarations.types.control.diagnostic,
+        _ => in.declarations.control.diagnostic
+    }
+
+    const enabled = (
+        - lexical.message == ""
+        - and imports.message == ""
+        - and declarations.message == ""
+    )
+
+    const tokens = in.prefix.prepared.lexical.lexed.tokens
+    const idx = in.declarations.control.index
+
+    const tok = tokenAt({
+        prepared: in.prefix.prepared,
+        index: idx
+    })
+
+    const next = tokenAt({
+        prepared: in.prefix.prepared,
+        index: idx + 1
+    })
+
+    const starts_private = match tok.word {
+        Keyword.Function => true,
+        Keyword.Export => next.word == Keyword.Function,
+        Keyword.Async => next.word == Keyword.Function,
+        _ => false
+    }
+
+    if (!enabled || !starts_private) {
+        const empty_fns: PrivateFunction[] = []
+        const empty_params: PrivateParameter[] = []
+
+        const empty_diag: Diagnostic = {
+            code: "",
+            start: 0,
+            end: 0,
+            message: ""
+        }
+
+        return {
+            declarations: in,
+            privates: {
+                types: copy(in.declarations.types),
+                expressions: emptyExprTree(),
+                blocks: emptyBlockTree(),
+                private_functions: empty_fns,
+                private_parameters: empty_params,
+                index: idx,
+                diagnostic: empty_diag
+            }
+        }
+    }
+
+    const privates = parse({
+        prepared: in.prefix.prepared,
+        types: copy(in.declarations.types),
+        expressions: emptyExprTree(),
+        blocks: emptyBlockTree(),
+        private_functions: [],
+        private_parameters: [],
+        index: idx,
+        before_default: true,
+        enabled
+    })
+
+    return {
+        declarations: in,
+        privates
+    }
+}

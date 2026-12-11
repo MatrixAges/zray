@@ -30,7 +30,8 @@ export default function (in: Input): Output {
             const right = in.fields[state.index + 1]
 
             if (!left.preserve_trailing) {
-                const gap = memory.borrowU8Range(in.source, left.end, right.start - left.end)
+                const gap =
+                    memory.borrowU8Range(in.source, left.end, right.start - left.end)
                 const scanned = scan(gap)
 
                 if (scanned.valid && scanned.has_newline) {

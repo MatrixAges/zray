@@ -70,6 +70,26 @@ export default function (in: Input): Output {
         spans: in.header.constants
     })
 
+    const private_functions = remapSpans({
+        edits,
+        added,
+        removed,
+        spans: in.header.private_functions
+    })
+
+    const old_end = in.header.default_end
+
+    const default_end: u64? = match {
+        old_end != null => remapOffset({
+            edits,
+            added,
+            removed,
+            offset: old_end,
+            is_end: true
+        }),
+        _ => null
+    }
+
     const empty_imports: ImportItem[] = []
 
     const imports = loop({
@@ -163,6 +183,9 @@ export default function (in: Input): Output {
             imports,
             declarations,
             constants,
+            private_functions,
+            private_before: in.header.private_before,
+            default_end,
             function_start
         },
         boundaries

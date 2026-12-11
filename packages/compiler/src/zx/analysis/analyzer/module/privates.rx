@@ -1,0 +1,97 @@
+<Module>
+    <Type from="model" as="Model" />
+    <Type from="../context" as="Context" />
+
+    <Args
+        in={{
+            analysis: Model.Analysis,
+            module: Context.ModuleInput
+        }}
+        out={Model.Analysis}
+    />
+
+    <If
+        on={
+        $in.analysis.state.diagnostic.message != "" ||
+            $in.analysis.type_only ||
+            $in.module.syntax.private_functions.length == 0
+    }
+    >
+        <Return value={$in.analysis} />
+    </If>
+
+    <Call
+        fn="privates/resolve"
+        in={{
+            module: $in.module,
+            state: $in.analysis.state
+        }}
+    />
+
+    <If on={$ctx.resolve.state.diagnostic.message != ""}>
+        <Return
+            value={{
+                ...$in.analysis,
+                state: $ctx.resolve.state
+            }}
+        />
+    </If>
+
+    <Call
+        fn="privates/graph"
+        in={{
+            signatures: $ctx.resolve.signatures,
+            syntax: $in.module.syntax,
+            bytes: $in.module.bytes,
+            default_name: $ctx.resolve.default_name
+        }}
+    />
+
+    <If on={$ctx.graph.diagnostic.message != ""}>
+        <Return
+            value={{
+                ...$in.analysis,
+                state: {
+                    ...$ctx.resolve.state,
+                    diagnostic: $ctx.graph.diagnostic
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        fn="privates/loop_init"
+        in={{
+            module: $in.module,
+            state: $ctx.resolve.state,
+            constant_scope: $in.analysis.constant_scope,
+            signatures: $ctx.resolve.signatures,
+            order: $ctx.graph.order,
+            default_name: $ctx.resolve.default_name
+        }}
+    />
+
+    <Loop on={$in.running}>
+        <Call
+            module="privates/step"
+            in={{
+                state: $ctx.loop_init,
+                running: true
+            }}
+        />
+    </Loop>
+
+    <Return
+        value={{
+            ...$in.analysis,
+            state: {
+                ...$ctx.step.state.state,
+                local: $in.analysis.state.local
+            },
+            privates: $ctx.step.state.privates,
+            private_bindings: $ctx.step.state.bindings,
+            private_tuples: $ctx.step.state.tuples,
+            private_spans: $ctx.step.state.spans
+        }}
+    />
+</Module>

@@ -29,7 +29,8 @@ export type Output = {
     wildcard?: bool,
     has_store?: bool,
     function_start?: u64,
-    body_start?: u64
+    body_start?: u64,
+    private_function_count?: u64
 }
 
 export default function (in: Input): Output {
@@ -54,6 +55,7 @@ export default function (in: Input): Output {
             has_store: program.has_store,
             function_start: program.function_start,
             body_start,
+            private_function_count: program.private_functions.length,
             span: local,
             text: barrel_finding
         }

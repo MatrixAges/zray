@@ -1,0 +1,17 @@
+<Module>
+    <Type from="core/function_table/complete" as="Functions" />
+
+    <Args in={Functions.Complete?} out={Functions.Complete?} />
+
+    <Call fn="privates_init" in={$in} />
+
+    <If on={!$ctx.privates_init.running}>
+        <Return value={null} />
+    </If>
+
+    <Loop on={$in.running}>
+        <Call module="privates_step" in={$ctx.privates_init} />
+    </Loop>
+
+    <Return value={$ctx.privates_step.state.owned} />
+</Module>

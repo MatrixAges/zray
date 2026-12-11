@@ -95,6 +95,14 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
         }
     } else program = try analyzeParsed(project, frame, unit.path, is_entry);
 
+    const has_privates = restored == null and program.functions.count() > 0;
+
+    if (has_privates) {
+        for (0..program.functions.count()) |idx| try project.functions.append(project.allocator, program.functions.at(idx));
+
+        program.functions = .{};
+    }
+
     const restored_function = if (restored) |value| value.recursive else null;
     const Facts = @typeInfo(@FieldType(Input, "facts")).optional.child;
     const OptionsInput = @typeInfo(@FieldType(Input, "options")).optional.child;
@@ -200,9 +208,15 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
         }
     }
 
-    if (outcome.cache_record) |index| project.cache_records.appendAssumeCapacity(@intCast(index));
+    if (!has_privates) {
+        if (outcome.cache_record) |index| project.cache_records.appendAssumeCapacity(@intCast(index));
+    }
+
     if (outcome.duplicate) |issue| return project.reporter.fail(.name, .{ .start = 0, .end = 0 }, issue);
-    if (outcome.cache_root) |root| project.cache_root = @intCast(root);
+
+    if (!has_privates) {
+        if (outcome.cache_root) |root| project.cache_root = @intCast(root);
+    }
 }
 
 fn analyzeParsed(project: *Project, frame: *LoadFrame, path: []const u8, is_entry: bool) zx.Error!ir.Program {

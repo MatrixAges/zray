@@ -1,0 +1,88 @@
+<Module>
+    <Type from="model" as="Privates" />
+
+    <Args in={Privates.Traversal} out={Privates.Traversal} />
+
+    <Call fn="prepare_one" in={$in.state} />
+
+    <If on={$ctx.prepare_one.body.expression.state.diagnostic.message != ""}>
+        <Call
+            fn="fail_one"
+            in={{
+                loop_state: $ctx.prepare_one.loop_state,
+                state: $ctx.prepare_one.body.expression.state
+            }}
+        />
+
+        <Return value={$ctx.fail_one} />
+    </If>
+
+    <Call module="../../statements/traversal/advance" in={$ctx.prepare_one.body} />
+
+    <If on={$ctx.advance.expression.state.diagnostic.message != ""}>
+        <Call
+            fn="fail_one"
+            in={{
+                loop_state: $ctx.prepare_one.loop_state,
+                state: $ctx.advance.expression.state
+            }}
+        />
+
+        <Return value={$ctx.fail_one} />
+    </If>
+
+    <Call
+        fn="../../statements/traversal/finish"
+        in={{
+            body: $ctx.advance,
+            span:
+                $ctx.prepare_one.loop_state
+                .signatures[$ctx.prepare_one.loop_state
+                    .order[$ctx.prepare_one.loop_state.pos]].span
+        }}
+    />
+
+    <If on={$ctx.finish.state.diagnostic.message != ""}>
+        <Call
+            fn="fail_one"
+            in={{
+                loop_state: $ctx.prepare_one.loop_state,
+                state: $ctx.finish.state
+            }}
+        />
+
+        <Return value={$ctx.fail_one} />
+    </If>
+
+    <Call
+        fn="../../ownership/request"
+        in={{
+            state: $ctx.finish.state,
+            root: $ctx.finish.root,
+            functions: $ctx.prepare_one.loop_state.combined,
+            type_only: false
+        }}
+    />
+
+    <Call module="../../../../ownership/check" />
+
+    <Call
+        fn="finish_ownership"
+        in={{
+            state: $ctx.finish.state,
+            outcome: $ctx.check
+        }}
+    />
+
+    <Call
+        fn="append_one"
+        in={{
+            loop_state: $ctx.prepare_one.loop_state,
+            state: $ctx.finish_ownership.state,
+            root: $ctx.finish.root,
+            ownership: $ctx.finish_ownership.ownership
+        }}
+    />
+
+    <Return value={$ctx.append_one} />
+</Module>

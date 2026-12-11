@@ -1,0 +1,46 @@
+import { Keyword } from "../../../lexer/keyword_model"
+import { Kind, Symbol } from "../../../lexer/token_model"
+
+import type { Token } from "../../../lexer/token_model"
+import type { PreparedInput } from "../../expressions/prepare/model"
+
+export type Input = {
+    prepared: PreparedInput,
+    index: u64
+}
+
+export type Output = Token
+
+export default function (in: Input): Output {
+    const tokens = in.prepared.lexical.lexed.tokens
+
+    if (in.index < tokens.length) {
+        const token = tokens[in.index]
+
+        return {
+            kind: token.kind,
+            word: token.word,
+            symbol: token.symbol,
+            span: {
+                start: token.span.start,
+                end: token.span.end
+            },
+            line_break: token.line_break,
+            dollar: token.dollar
+        }
+    }
+
+    const end = in.prepared.source.length
+
+    return {
+        kind: Kind.Eof,
+        word: Keyword.Root,
+        symbol: Symbol.None,
+        span: {
+            start: end,
+            end
+        },
+        line_break: false,
+        dollar: false
+    }
+}

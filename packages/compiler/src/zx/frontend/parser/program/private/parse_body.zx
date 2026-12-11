@@ -1,0 +1,144 @@
+import { Symbol } from "../../../lexer/token_model"
+import { Phase } from "../../body/model"
+import initial from "../../body/state/initial"
+import step from "../../body/step"
+import expression from "../../expressions/state/start"
+import tokenAt from "./token"
+
+import type { Diagnostic } from "../../../lexer/model"
+import type { BlockTree } from "../../body/model"
+import type { PreparedInput } from "../../expressions/prepare/model"
+import type { ExprTree, TypeState } from "../../expressions/state/model"
+
+export type Input = {
+    prepared: PreparedInput,
+    types: TypeState,
+    expressions: ExprTree,
+    blocks: BlockTree,
+    start: u64
+}
+
+export type Output = {
+    types: TypeState,
+    expressions: ExprTree,
+    blocks: BlockTree,
+    body: u64,
+    end: u64,
+    index: u64,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const empty: Diagnostic = {
+        code: "",
+        start: 0,
+        end: 0,
+        message: ""
+    }
+
+    const tok = tokenAt({
+        prepared: in.prepared,
+        index: in.start
+    })
+
+    if (tok.symbol != Symbol.OpenBrace) {
+        return {
+            types: in.types,
+            expressions: in.expressions,
+            blocks: in.blocks,
+            body: 0,
+            end: tok.span.end,
+            index: in.start,
+            diagnostic: {
+                code: "syntax",
+                start: tok.span.start,
+                end: tok.span.end,
+                message: "expected {"
+            }
+        }
+    }
+
+    const parsed = loop(initial({
+        expression: expression({
+            prepared: in.prepared,
+            tree: in.expressions,
+            types: in.types,
+            start: in.start,
+            depth: 0,
+            minimum: 0,
+            allow_lambda: true
+        }),
+        state_block: false,
+        tree: in.blocks,
+        expression_only: false
+    }), {
+        while: state => state.control.phase != Phase.Done,
+        next: state => {
+            state = step(state)
+        }
+    })
+
+    const expr = parsed.expression
+    const lexical_index = expr.control.lexical_diagnostic
+
+    if (lexical_index != 0) {
+        const lexed = expr.prepared.lexical.lexed
+
+        const diagnostic = match {
+            lexical_index == 1 => lexed.diagnostic,
+            _ => expr.prepared.lexical.interpolations[lexical_index -
+                2].lexed.diagnostic
+        }
+
+        return {
+            types: expr.types,
+            expressions: expr.tree,
+            blocks: parsed.tree,
+            body: 0,
+            end: tok.span.end,
+            index: expr.control.index,
+            diagnostic
+        }
+    }
+
+    if (parsed.control.expression_diagnostic) {
+        const diagnostic = match {
+            expr.control.type_diagnostic => expr.types.control.diagnostic,
+            _ => expr.control.diagnostic
+        }
+
+        return {
+            types: expr.types,
+            expressions: expr.tree,
+            blocks: parsed.tree,
+            body: 0,
+            end: tok.span.end,
+            index: expr.control.index,
+            diagnostic
+        }
+    }
+
+    if (parsed.control.diagnostic.message != "") {
+        return {
+            types: expr.types,
+            expressions: expr.tree,
+            blocks: parsed.tree,
+            body: 0,
+            end: tok.span.end,
+            index: expr.control.index,
+            diagnostic: parsed.control.diagnostic
+        }
+    }
+
+    const body = parsed.control.result
+
+    return {
+        types: expr.types,
+        expressions: expr.tree,
+        blocks: parsed.tree,
+        body,
+        end: parsed.tree.blocks[body].span.end,
+        index: expr.control.index,
+        diagnostic: empty
+    }
+}

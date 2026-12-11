@@ -1,0 +1,181 @@
+import { Keyword } from "../../../lexer/keyword_model"
+import { Kind, Symbol } from "../../../lexer/token_model"
+import parseBody from "./parse_body"
+import parseParams from "./parse_params"
+import parseType from "./parse_type"
+import tokenAt from "./token"
+
+import type { PreparedInput } from "../../expressions/prepare/model"
+import type { State } from "./model"
+
+export type Input = {
+    prepared: PreparedInput,
+    state: State,
+    before_default: bool
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const { prepared, state } = in
+
+    const tokens = prepared.lexical.lexed.tokens
+    const tok = tokenAt({ prepared, index: state.index })
+    const start = tok.span.start
+    const name_tok = tokenAt({ prepared, index: state.index + 1 })
+
+    if (name_tok.symbol == Symbol.Less) {
+        return {
+            ...state,
+            diagnostic: {
+                code: "contract",
+                start: name_tok.span.start,
+                end: name_tok.span.end,
+                message: "private functions cannot be generic"
+            }
+        }
+    }
+
+    if (name_tok.kind != Kind.Identifier) {
+        return {
+            ...state,
+            diagnostic: {
+                code: "syntax",
+                start: name_tok.span.start,
+                end: name_tok.span.end,
+                message: "expected private function name"
+            }
+        }
+    }
+
+    if (name_tok.dollar) {
+        return {
+            ...state,
+            diagnostic: {
+                code: "contract",
+                start: name_tok.span.start,
+                end: name_tok.span.end,
+                message: "private function names cannot start with $"
+            }
+        }
+    }
+
+    const first_parameter = state.private_parameters.length
+
+    const params = parseParams({
+        prepared,
+        types: state.types,
+        index: state.index + 2
+    })
+
+    if (params.diagnostic.message != "") {
+        return {
+            ...state,
+            types: params.types,
+            index: params.index,
+            diagnostic: params.diagnostic
+        }
+    }
+
+    const colon = tokenAt({ prepared, index: params.index })
+
+    if (colon.symbol != Symbol.Colon) {
+        return {
+            ...state,
+            types: params.types,
+            index: params.index,
+            diagnostic: {
+                code: "syntax",
+                start: colon.span.start,
+                end: colon.span.end,
+                message: "expected : and return type"
+            }
+        }
+    }
+
+    const ret = parseType({
+        tokens,
+        types: params.types,
+        start: params.index + 1
+    })
+
+    if (ret.diagnostic.message != "") {
+        return {
+            ...state,
+            types: ret.types,
+            index: ret.index,
+            diagnostic: ret.diagnostic
+        }
+    }
+
+    const after_ret = tokenAt({ prepared, index: ret.index })
+
+    const is_contract = match after_ret.word {
+        Keyword.Requires => true,
+        Keyword.Ensures => true,
+        _ => false
+    }
+
+    if (is_contract) {
+        return {
+            ...state,
+            types: ret.types,
+            index: ret.index,
+            diagnostic: {
+                code: "contract",
+                start: after_ret.span.start,
+                end: after_ret.span.end,
+                message: "private functions do not support contracts"
+            }
+        }
+    }
+
+    const body = parseBody({
+        prepared,
+        types: ret.types,
+        expressions: state.expressions,
+        blocks: state.blocks,
+        start: ret.index
+    })
+
+    if (body.diagnostic.message != "") {
+        return {
+            ...state,
+            types: body.types,
+            expressions: body.expressions,
+            blocks: body.blocks,
+            index: body.index,
+            diagnostic: body.diagnostic
+        }
+    }
+
+    const functions = state.private_functions.push({
+        name: name_tok.span,
+        span: {
+            start,
+            end: body.end
+        },
+        first_parameter,
+        parameter_count: params.count,
+        return_type: ret.result,
+        body: body.body,
+        before_default: in.before_default
+    })[0]
+
+    const parameters = state.private_parameters.concat(params.added)[0]
+
+    return {
+        types: body.types,
+        expressions: body.expressions,
+        blocks: body.blocks,
+        private_functions: functions,
+        private_parameters: parameters,
+        index: body.index,
+        diagnostic: {
+            code: "",
+            start: 0,
+            end: 0,
+            message: ""
+        }
+    }
+}

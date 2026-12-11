@@ -3,6 +3,7 @@ import type { Span } from "../../lexer/token_model"
 import type { Constant } from "../constants/model"
 import type { Declaration } from "../declarations/model"
 import type { Import } from "../imports/model"
+import type { PrivateFunction, PrivateParameter } from "../syntax/model"
 
 export type Prefix = {
     imports: Import[],
@@ -12,11 +13,14 @@ export type Prefix = {
     members: Span[],
     member_types: u64?[],
     constants: Constant[],
+    private_functions: PrivateFunction[],
+    private_parameters: PrivateParameter[],
     function_start: u64,
     function_name?: Span,
     present: bool,
     type_diagnostic: bool,
     import_diagnostic: Diagnostic,
     declaration_diagnostic: Diagnostic,
+    private_diagnostic: Diagnostic,
     diagnostic: Diagnostic
 }

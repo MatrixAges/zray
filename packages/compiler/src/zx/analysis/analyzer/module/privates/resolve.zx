@@ -1,0 +1,181 @@
+import encoding from "std:encoding"
+import { Kind } from "core/type_table/model"
+
+import text from "../../../semantic/resolving/source/text"
+import annotation from "../../types/annotation"
+import construct from "../../types/construct"
+import resolveParams from "./resolve_params"
+
+import type { ModuleInput } from "../../context"
+import type { Prepared } from "../../model"
+import type { ResolvedSignature } from "./model"
+
+export type Input = {
+    module: ModuleInput,
+    state: Prepared
+}
+
+export type Output = {
+    state: Prepared,
+    signatures: ResolvedSignature[],
+    default_name?: string
+}
+
+export default function (in: Input): Output {
+    const { module } = in
+    const { bytes, syntax } = module
+
+    const native = module.native
+    const fn_span = syntax.function_name
+
+    const default_name: string? = match {
+        native != null && native.function_name != null => native.function_name,
+        fn_span != null => text({
+            source: bytes,
+            span: fn_span
+        }).text,
+        _ => null
+    }
+
+    const empty_sigs: ResolvedSignature[] = []
+
+    return loop({
+        state: in.state,
+        index: 0,
+        signatures: empty_sigs
+    }, {
+        while: cur =>
+            cur.state.diagnostic.message == "" &&
+            cur.index < syntax.private_functions.length,
+        next: cur => {
+            const pf = syntax.private_functions[cur.index]
+
+            const fn_text = text({
+                source: bytes,
+                span: pf.name
+            }).text
+
+            const fn_bytes = encoding.encodeUtf8(fn_text)
+            const dollar_name = fn_bytes.length != 0 && fn_bytes[0] == 36
+
+            const reserved = (
+                - dollar_name
+                - or fn_text == "in"
+                - or fn_text == "_"
+                - or fn_text == "copy"
+                - or fn_text == "loop"
+                - or fn_text == "parallel"
+                - or fn_text == "match"
+            )
+
+            const matches_default =
+                default_name != null && fn_text == default_name
+
+            const duplicate = cur.signatures.some(item => item.name == fn_text)
+
+            if (reserved) {
+                cur.state = {
+                    ...cur.state,
+                    diagnostic: {
+                        code: "name",
+                        message: "invalid private function name",
+                        start: pf.name.start,
+                        end: pf.name.end
+                    }
+                }
+            } else if (matches_default) {
+                cur.state = {
+                    ...cur.state,
+                    diagnostic: {
+                        code: "name",
+                        message:
+                            "private function name cannot match default export function",
+                        start: pf.name.start,
+                        end: pf.name.end
+                    }
+                }
+            } else if (duplicate) {
+                cur.state = {
+                    ...cur.state,
+                    diagnostic: {
+                        code: "name",
+                        message: "duplicate private function name",
+                        start: pf.name.start,
+                        end: pf.name.end
+                    }
+                }
+            } else {
+                const param_res = resolveParams({
+                    state: cur.state,
+                    bytes,
+                    parameters: syntax.private_parameters,
+                    first: pf.first_parameter,
+                    count: pf.parameter_count
+                })
+
+                cur.state = param_res.state
+
+                if (cur.state.diagnostic.message == "") {
+                    const ret = annotation({
+                        state: cur.state,
+                        reference: {
+                            enumeration: false,
+                            index: pf.return_type
+                        }
+                    })
+
+                    cur.state = ret.state
+
+                    if (cur.state.diagnostic.message == "") {
+                        const input_res: {
+                            state: Prepared,
+                            id: u32
+                        } = match {
+                            param_res.type_ids.length == 1 => {
+                                state: cur.state,
+                                id: param_res.type_ids[0]
+                            },
+                            _ => construct({
+                                state: cur.state,
+                                candidate: {
+                                    kind: Kind.Tuple,
+                                    first: 0,
+                                    second: 0,
+                                    label: "",
+                                    children: param_res.type_ids,
+                                    fields: {
+                                        names: [],
+                                        types: []
+                                    },
+                                    names: []
+                                },
+                                span: pf.name
+                            })
+                        }
+
+                        cur.state = input_res.state
+
+                        if (cur.state.diagnostic.message == "") {
+                            cur.signatures = cur.signatures.push({
+                                name: fn_text,
+                                span: pf.span,
+                                name_span: pf.name,
+                                params: param_res.params,
+                                input_type: input_res.id,
+                                output_type: ret.id,
+                                body: pf.body
+                            })[0]
+                        }
+                    }
+                }
+            }
+
+            cur.index += 1
+        },
+        return: cur => ({
+            state: cur.state,
+            signatures: cur.signatures,
+            default_name
+        })
+    })
+}

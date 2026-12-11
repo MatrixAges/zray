@@ -1,0 +1,30 @@
+import type { Complete } from "core/function_table/complete"
+import type { Functions } from "../../functions"
+
+export type Input = {
+    base: Functions,
+    extra?: Complete
+}
+
+export type Output = Functions
+
+export default function (in: Input): Output {
+    const { base, extra } = in
+
+    if (extra == null || extra.input_types.length == 0) {
+        return base
+    }
+
+    return {
+        input_types: copy(base.input_types).concat(extra.input_types)[0],
+        output_types: copy(base.output_types).concat(extra.output_types)[0],
+        ownership: copy(base.ownership).concat(extra.ownership)[0],
+        stores: copy(base.stores).concat(extra.stores)[0],
+        expressions: copy(base.expressions).concat(extra.expressions)[0],
+        control: copy(base.control).concat(extra.control)[0],
+        roots: copy(base.roots).concat(extra.roots)[0],
+        contracts: copy(base.contracts).concat(extra.contracts)[0],
+        externals: copy(base.externals).concat(extra.externals)[0],
+        external: base.external
+    }
+}

@@ -1,0 +1,223 @@
+import walkBlock from "./walk_block"
+import walkExpr from "./walk_expr"
+
+import type { Program } from "../../../../frontend/parser/syntax/model"
+import type { Diagnostic } from "../../../semantic/resolving/model"
+import type { GraphResult, ResolvedSignature } from "./model"
+
+export type Input = {
+    signatures: ResolvedSignature[],
+    syntax: Program,
+    bytes: u8[],
+    default_name?: string
+}
+
+export type Output = GraphResult
+
+export default function (in: Input): Output {
+    const { signatures, syntax, bytes, default_name } = in
+    const { blocks, expressions } = syntax
+
+    const count = signatures.length
+    const empty_u64s: u64[] = []
+
+    const empty_diag: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    const empty_adj: u64[][] = []
+
+    const callers_init = loop({
+        idx: 0,
+        items: empty_adj
+    }, {
+        while: cur => cur.idx < count,
+        next: cur => {
+            cur.items = cur.items.push(empty_u64s)[0]
+            cur.idx += 1
+        },
+        return: cur => cur.items
+    })
+
+    const graph = loop({
+        idx: 0,
+        out_deg: empty_u64s,
+        callers: callers_init,
+        diagnostic: empty_diag
+    }, {
+        while: outer => outer.diagnostic.message == "" && outer.idx < count,
+        next: outer => {
+            const sig = signatures[outer.idx]
+
+            const walk = loop({
+                work_blocks: [sig.body],
+                work_exprs: empty_u64s,
+                seen: empty_u64s,
+                diagnostic: empty_diag
+            }, {
+                while: w =>
+                    w.diagnostic.message == "" &&
+                    (w.work_blocks.length != 0 || w.work_exprs.length != 0),
+                next: w => {
+                    if (w.work_blocks.length != 0) {
+                        const popped = w.work_blocks.pop()
+                        w.work_blocks = popped[0]
+                        const block_id = popped[1]
+
+                        if (block_id != null) {
+                            const res = walkBlock({
+                                blocks,
+                                work_blocks: w.work_blocks,
+                                work_exprs: w.work_exprs,
+                                block_id
+                            })
+
+                            w.work_blocks = res.work_blocks
+                            w.work_exprs = res.work_exprs
+                        }
+                    } else {
+                        const popped = w.work_exprs.pop()
+                        w.work_exprs = popped[0]
+                        const expr_id = popped[1]
+
+                        if (expr_id != null) {
+                            const res = walkExpr({
+                                expressions,
+                                bytes,
+                                signatures,
+                                owner: outer.idx,
+                                default_name,
+                                work_blocks: w.work_blocks,
+                                work_exprs: w.work_exprs,
+                                seen: w.seen,
+                                expr_id
+                            })
+
+                            w.work_blocks = res.work_blocks
+                            w.work_exprs = res.work_exprs
+                            w.seen = res.seen
+                            w.diagnostic = res.diagnostic
+                        }
+                    }
+                },
+                return: w => w
+            })
+
+            if (walk.diagnostic.message != "") {
+                outer.diagnostic = walk.diagnostic
+            } else {
+                outer.out_deg = outer.out_deg.push(walk.seen.length)[0]
+                outer.callers = loop({
+                    pos: 0,
+                    callers: outer.callers
+                }, {
+                    while: r => r.pos < walk.seen.length,
+                    next: r => {
+                        const target = walk.seen[r.pos]
+                        r.callers[target] = r.callers[target].push(outer.idx)[0]
+                        r.pos += 1
+                    },
+                    return: r => r.callers
+                })
+            }
+
+            outer.idx += 1
+        },
+        return: outer => outer
+    })
+
+    if (graph.diagnostic.message != "") {
+        return {
+            order: empty_u64s,
+            diagnostic: graph.diagnostic
+        }
+    }
+
+    const queue = loop({
+        idx: 0,
+        items: empty_u64s
+    }, {
+        while: q => q.idx < count,
+        next: q => {
+            if (graph.out_deg[q.idx] == 0) {
+                q.items = q.items.push(q.idx)[0]
+            }
+
+            q.idx += 1
+        },
+        return: q => q.items
+    })
+
+    const topo = loop({
+        q: queue,
+        deg: graph.out_deg,
+        order: empty_u64s
+    }, {
+        while: k => k.q.length != 0,
+        next: k => {
+            const popped = k.q.pop()
+            k.q = popped[0]
+            const u = popped[1]
+
+            if (u != null) {
+                k.order = k.order.push(u)[0]
+                const adj = graph.callers[u]
+
+                const updated = loop({
+                    pos: 0,
+                    q: k.q,
+                    deg: k.deg
+                }, {
+                    while: c => c.pos < adj.length,
+                    next: c => {
+                        const caller = adj[c.pos]
+                        c.deg[caller] -= 1
+
+                        if (c.deg[caller] == 0) {
+                            c.q = c.q.push(caller)[0]
+                        }
+
+                        c.pos += 1
+                    },
+                    return: c => c
+                })
+
+                k.q = updated.q
+                k.deg = updated.deg
+            }
+        },
+        return: k => k
+    })
+
+    if (topo.order.length < count) {
+        const cycle_idx = loop({
+            idx: 0
+        }, {
+            while: s => s.idx < count && topo.deg[s.idx] == 0,
+            next: s => {
+                s.idx += 1
+            },
+            return: s => s.idx
+        })
+
+        const span = signatures[cycle_idx].name_span
+
+        return {
+            order: empty_u64s,
+            diagnostic: {
+                code: "contract",
+                message: "private function call cycle",
+                start: span.start,
+                end: span.end
+            }
+        }
+    }
+
+    return {
+        order: topo.order,
+        diagnostic: empty_diag
+    }
+}

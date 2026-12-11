@@ -8,7 +8,9 @@ import type { Prepared } from "../model"
 
 export type Input = {
     state: Prepared,
-    module: ModuleInput
+    module: ModuleInput,
+    private_bindings: FunctionBinding[],
+    private_tuples: bool[]
 }
 
 export type Output = {
@@ -19,11 +21,22 @@ export type Output = {
 export default function (in: Input): Output {
     const imports = in.module.context.function_imports
     const span = in.module.syntax.function_name
+    const privates_count = in.private_bindings.length
+
+    const tuples: bool[]? =
+        in.private_tuples.length == 0 ? null : in.private_tuples
+
+    const base_privates = copy(in.private_bindings)
 
     if (span == null) {
         return {
             state: in.state,
-            imports
+            imports: {
+                columns: imports.columns,
+                locals: base_privates,
+                local_tuples: tuples,
+                count: imports.count + privates_count
+            }
         }
     }
 
@@ -37,7 +50,9 @@ export default function (in: Input): Output {
         }).text
     }
 
-    const id = integers.narrow(in.module.context.functions.input_types.length)
+    const id =
+        integers.narrow(in.module.context.functions.input_types.length +
+            privates_count)
 
     const binding: FunctionBinding = {
         name,
@@ -45,6 +60,8 @@ export default function (in: Input): Output {
         input_type: in.state.input_type,
         output_type: in.state.local.output_type
     }
+
+    const locals = base_privates.push(binding)[0]
 
     return {
         state: {
@@ -56,8 +73,9 @@ export default function (in: Input): Output {
         },
         imports: {
             columns: imports.columns,
-            locals: [binding],
-            count: imports.count + 1
+            locals,
+            local_tuples: tuples,
+            count: imports.count + locals.length
         }
     }
 }

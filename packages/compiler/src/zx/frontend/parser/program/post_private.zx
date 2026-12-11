@@ -1,0 +1,83 @@
+import { Phase } from "../body/model"
+import parse from "./private/parse"
+
+import type { BodyStage } from "./body/model"
+
+export type Input = BodyStage
+
+export type Output = BodyStage
+
+export default function (in: Input): Output {
+    const expression = in.body.expression
+    const lexical = expression.prepared.lexical.lexed.diagnostic
+    const imp_diag = in.prefix.import_diagnostic
+    const decl_diag = in.prefix.declaration_diagnostic
+    const priv_diag = in.prefix.private_diagnostic
+    const pre_diag = in.prefix.diagnostic
+    const hdr_diag = in.header.diagnostic
+
+    const header_ok = (
+        - lexical.message == ""
+        - and imp_diag.message == ""
+        - and !in.prefix.type_diagnostic
+        - and decl_diag.message == ""
+        - and priv_diag.message == ""
+        - and pre_diag.message == ""
+        - and hdr_diag.message == ""
+    )
+
+    const body_diag = in.body.control.diagnostic
+    const hdr_expr_diag = in.header.expression_diagnostic
+    const body_expr_diag = in.body.control.expression_diagnostic
+
+    const body_done = in.body.control.phase == Phase.Done
+
+    const body_ok = (
+        - in.prefix.present
+        - and !hdr_expr_diag
+        - and !body_expr_diag
+        - and body_diag.message == ""
+        - and body_done
+    )
+
+    const parsed = parse({
+        prepared: expression.prepared,
+        types: expression.types,
+        expressions: expression.tree,
+        blocks: in.body.tree,
+        private_functions: in.prefix.private_functions,
+        private_parameters: in.prefix.private_parameters,
+        index: expression.control.index,
+        before_default: false,
+        enabled: header_ok && body_ok
+    })
+
+    const private_diagnostic = match {
+        in.prefix.private_diagnostic.message != "" => in.prefix.private_diagnostic,
+        _ => parsed.diagnostic
+    }
+
+    return {
+        prefix: {
+            ...in.prefix,
+            private_functions: parsed.private_functions,
+            private_parameters: parsed.private_parameters,
+            private_diagnostic
+        },
+        contracts: in.contracts,
+        header: in.header,
+        body: {
+            ...in.body,
+            tree: parsed.blocks,
+            expression: {
+                ...expression,
+                types: parsed.types,
+                tree: parsed.expressions,
+                control: {
+                    ...expression.control,
+                    index: parsed.index
+                }
+            }
+        }
+    }
+}

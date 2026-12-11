@@ -61,12 +61,41 @@ export default function (in: Input): Output {
         return: state => state.items
     })
 
+    const empty_privates: Span[] = []
+    const empty_before: bool[] = []
+
+    const private_state = loop({
+        row: 0,
+        spans: empty_privates,
+        before: empty_before
+    }, {
+        while: state => state.row < header.private_functions.length,
+        next: state => {
+            const item = header.private_functions[state.row]
+
+            state.spans = state.spans.push(item.span)[0]
+            state.before = state.before.push(item.before_default)[0]
+            state.row += 1
+        },
+        return: state => state
+    })
+
+    const body = header.body
+
+    const default_end: u64? = match {
+        body != null => header.blocks.blocks[body].span.end,
+        _ => null
+    }
+
     return {
         source,
         comments: header.comments,
         imports: import_rows,
         declarations: declaration_rows,
         constants: constant_rows,
+        private_functions: private_state.spans,
+        private_before: private_state.before,
+        default_end,
         function_start: header.function_start
     }
 }

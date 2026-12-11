@@ -1,0 +1,37 @@
+import emptyExternal from "core/external_table/empty"
+
+import type { Complete } from "core/function_table/complete"
+import type { Traversal } from "./privates_model"
+
+export type Input = Complete?
+
+export type Output = Traversal
+
+export default function (in: Input): Output {
+    const empty: Complete = {
+        files: [],
+        input_types: [],
+        output_types: [],
+        ownership: [],
+        store_modes: [],
+        contracts: [],
+        externals: [],
+        external: emptyExternal(),
+        symbols: [],
+        expressions: [],
+        control: [],
+        roots: [],
+        stores: []
+    }
+
+    const source = in ?? empty
+
+    return {
+        state: {
+            source,
+            pos: 0,
+            owned: empty
+        },
+        running: source.files.length != 0
+    }
+}

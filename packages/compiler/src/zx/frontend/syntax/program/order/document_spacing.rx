@@ -13,7 +13,13 @@
 
     <Call module="document_body" in={$in.program} />
 
-    <Call fn="../../../../../lint/syntax/boundaries" />
+    <Call
+        fn="../../../../../lint/syntax/boundaries"
+        in={[
+            $ctx.document_body,
+            $in.program.private_functions
+        ]}
+    />
 
     <Call
         fn="remap_spacing"
@@ -65,5 +71,16 @@
         ]}
     />
 
-    <Return value={$ctx.apply_edits} />
+    <Call
+        fn="reorder_privates"
+        in={{
+            source: $ctx.apply_edits,
+            edits: $ctx.merge,
+            private_functions: $ctx.remap_spacing.header.private_functions,
+            private_before: $ctx.remap_spacing.header.private_before,
+            default_end: $ctx.remap_spacing.header.default_end
+        }}
+    />
+
+    <Return value={$ctx.reorder_privates} />
 </Module>

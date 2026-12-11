@@ -1,0 +1,28 @@
+import integers from "std:integer"
+
+import type { ExprTree } from "../../../../frontend/parser/expressions/state/model"
+
+export type Input = {
+    expressions: ExprTree,
+    work_exprs: u64[],
+    head: u64,
+    count: u64
+}
+
+export type Output = u64[]
+
+export default function (in: Input): Output {
+    return loop({
+        pos: 0,
+        we: in.work_exprs
+    }, {
+        while: a => a.pos < in.count,
+        next: a => {
+            a.we = a.we.push(integers.widen(
+                in.expressions.extra_data[in.head + a.pos]
+            ))[0]
+            a.pos += 1
+        },
+        return: a => a.we
+    })
+}

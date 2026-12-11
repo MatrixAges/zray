@@ -1,22 +1,51 @@
 import emptyExternal from "core/external_table/empty"
 
+import type { Contracts } from "core/contract_table/model"
 import type { Complete } from "core/function_table/complete"
 import type { Registration, Source } from "./model"
 
-export type Input = [Source?, bool]
+export type Input = [Source?, Complete?, bool]
 
 export type Output = Registration?
 
 export default function (in: Input): Output {
-    const [source, split] = in
+    const [source, privates, split] = in
+
+    const has_privates = privates != null && privates.files.length != 0
+
+    if (source == null && !has_privates) {
+        return null
+    }
+
+    const base: Complete = match {
+        privates != null && privates.files.length != 0 => copy(privates),
+        _ => {
+            files: [],
+            input_types: [],
+            output_types: [],
+            ownership: [],
+            store_modes: [],
+            contracts: [],
+            externals: [],
+            external: emptyExternal(),
+            symbols: [],
+            expressions: [],
+            control: [],
+            roots: [],
+            stores: []
+        }
+    }
 
     if (source == null) {
-        return null
+        return {
+            functions: base,
+            split
+        }
     }
 
     const { body } = source
 
-    const contracts = source.contracts ?? {
+    const contracts: Contracts = source.contracts ?? {
         kinds: [],
         predicates: [],
         symbols: [],
@@ -25,28 +54,30 @@ export default function (in: Input): Output {
         span_end: []
     }
 
+    const ext_null: u32? = null
+
     const functions: Complete = {
-        files: [source.file_name],
-        input_types: [source.input_type],
-        output_types: [source.output_type],
-        ownership: [source.ownership],
-        store_modes: [source.store_mode],
-        contracts: [{
+        files: base.files.concat([source.file_name])[0],
+        input_types: base.input_types.concat([source.input_type])[0],
+        output_types: base.output_types.concat([source.output_type])[0],
+        ownership: base.ownership.concat([source.ownership])[0],
+        store_modes: base.store_modes.concat([source.store_mode])[0],
+        contracts: base.contracts.concat([{
             ...contracts
-        }],
-        externals: [null],
-        external: emptyExternal(),
-        symbols: [{
+        }])[0],
+        externals: base.externals.concat([ext_null])[0],
+        external: base.external,
+        symbols: base.symbols.concat([{
             ...body.symbols
-        }],
-        expressions: [{
+        }])[0],
+        expressions: base.expressions.concat([{
             ...body.expressions
-        }],
-        control: [body.control],
-        roots: [body.root],
-        stores: [{
+        }])[0],
+        control: base.control.concat([body.control])[0],
+        roots: base.roots.concat([body.root])[0],
+        stores: base.stores.concat([{
             ...body.stores
-        }]
+        }])[0]
     }
 
     return {

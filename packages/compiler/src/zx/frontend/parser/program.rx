@@ -13,11 +13,13 @@
 
     <Call module="program/declarations" />
 
+    <Call fn="program/pre_private" />
     <Call fn="program/header" />
     <Call fn="program/body" />
+    <Call fn="program/post_private" />
     <Call fn="program/local_span" />
 
-    <Call fn="program/diagnostic" in={$ctx.body} />
+    <Call fn="program/diagnostic" in={$ctx.post_private} />
 
     <Call fn="../diagnostic/present" />
 
@@ -33,23 +35,29 @@
 
     <Return
         value={{
-            types: $ctx.body.body.expression.types.tree,
-            expressions: $ctx.body.body.expression.tree,
-            blocks: $ctx.body.body.tree,
+            types: $ctx.post_private.body.expression.types.tree,
+            expressions: $ctx.post_private.body.expression.tree,
+            blocks: $ctx.post_private.body.tree,
             ...$ctx.select_lexical,
-            imports: $ctx.body.prefix.imports,
-            import_names: $ctx.body.prefix.names,
-            import_sources: $ctx.body.prefix.sources,
-            declarations: $ctx.body.prefix.declarations,
-            constants: $ctx.body.prefix.constants,
-            members: $ctx.body.prefix.members,
-            member_types: $ctx.body.prefix.member_types,
-            contracts: $ctx.body.contracts,
-            has_store: $ctx.body.header.has_store,
-            function_start: $ctx.body.prefix.function_start,
-            function_name: $ctx.body.prefix.function_name,
+            imports: $ctx.post_private.prefix.imports,
+            import_names: $ctx.post_private.prefix.names,
+            import_sources: $ctx.post_private.prefix.sources,
+            declarations: $ctx.post_private.prefix.declarations,
+            constants: $ctx.post_private.prefix.constants,
+            members: $ctx.post_private.prefix.members,
+            member_types: $ctx.post_private.prefix.member_types,
+            contracts: $ctx.post_private.contracts,
+            private_functions: $ctx.post_private.prefix.private_functions,
+            private_parameters: $ctx.post_private.prefix.private_parameters,
+            has_store: $ctx.post_private.header.has_store,
+            function_start: $ctx.post_private.prefix.function_start,
+            function_name: $ctx.post_private.prefix.function_name,
             local_span: $ctx.local_span,
-            body: $ctx.body.prefix.present ? $ctx.body.body.control.result : null,
+            body: match {
+                $ctx.post_private.prefix.present =>
+                    $ctx.post_private.body.control.result,
+                _ => null
+            },
             diagnostic: $ctx.present
         }}
     />

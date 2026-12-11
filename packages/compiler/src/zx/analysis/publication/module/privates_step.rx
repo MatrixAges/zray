@@ -1,0 +1,21 @@
+<Module>
+    <Type from="privates_model" as="Privates" />
+
+    <Args in={Privates.Traversal} out={Privates.Traversal} />
+
+    <Call fn="privates_row" in={$in.state} />
+    <Call fn="description" in={$ctx.privates_row.file} />
+
+    <Call module="../own_body" in={$ctx.privates_row.body} />
+
+    <Call
+        fn="privates_append"
+        in={{
+            state: $in.state,
+            file: $ctx.description,
+            body: $ctx.own_body
+        }}
+    />
+
+    <Return value={$ctx.privates_append} />
+</Module>

@@ -37,10 +37,26 @@
     />
 
     <Call
-        module="module/body"
+        module="module/privates"
         in={{
             module: $in,
             analysis: $ctx.constants
+        }}
+    />
+
+    <Call
+        module="module/body"
+        in={{
+            module: $in,
+            analysis: $ctx.privates
+        }}
+    />
+
+    <Call
+        fn="module/check_unused"
+        in={{
+            module: $in,
+            analysis: $ctx.body
         }}
     />
 

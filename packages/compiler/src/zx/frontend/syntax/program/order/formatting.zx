@@ -9,6 +9,7 @@ export type Header = Program.Pick(
     "imports",
     "declarations",
     "constants",
+    "private_functions",
     "body",
     "function_start"
 )
@@ -66,7 +67,7 @@ export default function (in: Input): Output {
 
     const start = header.function_start
 
-    const boundaries = match {
+    const body_boundary = match {
         header.body != null => constants.push({
             kind: Kind.Boundary,
             span: {
@@ -77,6 +78,18 @@ export default function (in: Input): Output {
         })[0],
         _ => constants
     }
+
+    const boundaries = header.private_functions.reduce(
+        (marks, item) => marks.push({
+            kind: Kind.Boundary,
+            span: {
+                start: item.span.start,
+                end: item.span.start
+            },
+            count: 0
+        })[0],
+        body_boundary
+    )[1]
 
     const body = syntaxMarks({
         trees,

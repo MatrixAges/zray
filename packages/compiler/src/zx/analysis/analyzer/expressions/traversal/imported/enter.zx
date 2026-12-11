@@ -81,7 +81,22 @@ export default function (in: Input): Output {
         id: input
     })
 
-    const tuple = native_tuple || (target.kind == Kind.Tuple && node.count > 1)
+    const is_local =
+        work.imports.columns == null || in.index < work.imports.locals.length
+
+    const local_tuples = work.imports.local_tuples
+
+    const is_local_private =
+        is_local &&
+        local_tuples != null &&
+        in.index < local_tuples.length
+
+    const local_tuple = is_local_private && local_tuples[in.index]
+
+    const tuple = match {
+        is_local_private => local_tuple,
+        _ => native_tuple || (target.kind == Kind.Tuple && node.count > 1)
+    }
 
     const valid = match {
         tuple => node.count == integers.widen(target.second),

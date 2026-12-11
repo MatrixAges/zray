@@ -1,0 +1,135 @@
+import encoding from "std:encoding"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import text from "../../../semantic/resolving/source/text"
+import annotation from "../../types/annotation"
+
+import type { PrivateParameter } from "../../../../frontend/parser/syntax/model"
+import type { Prepared } from "../../model"
+import type { ResolvedParam } from "./model"
+
+export type Input = {
+    state: Prepared,
+    bytes: u8[],
+    parameters: PrivateParameter[],
+    first: u64,
+    count: u64
+}
+
+export type Output = {
+    state: Prepared,
+    params: ResolvedParam[],
+    type_ids: u32[]
+}
+
+export default function (in: Input): Output {
+    const empty_params: ResolvedParam[] = []
+    const empty_types: u32[] = []
+
+    return loop({
+        state: in.state,
+        pos: 0,
+        params: empty_params,
+        type_ids: empty_types
+    }, {
+        while: cur => cur.state.diagnostic.message == "" && cur.pos < in.count,
+        next: cur => {
+            const raw = in.parameters[in.first + cur.pos]
+
+            const param = text({
+                source: in.bytes,
+                span: raw.name
+            }).text
+
+            const raw_bytes = encoding.encodeUtf8(param)
+            const dollar = raw_bytes.length != 0 && raw_bytes[0] == 36
+
+            const reserved = (
+                - dollar
+                - or param == "in"
+                - or param == "_"
+            )
+
+            const duplicate = cur.params.some(item => item.name == param)
+
+            if (reserved) {
+                cur.state = {
+                    ...cur.state,
+                    diagnostic: {
+                        code: "name",
+                        message: "invalid parameter name",
+                        start: raw.name.start,
+                        end: raw.name.end
+                    }
+                }
+            } else if (duplicate) {
+                cur.state = {
+                    ...cur.state,
+                    diagnostic: {
+                        code: "name",
+                        message: "duplicate parameter name",
+                        start: raw.name.start,
+                        end: raw.name.end
+                    }
+                }
+            } else {
+                const resolved = annotation({
+                    state: cur.state,
+                    reference: {
+                        enumeration: false,
+                        index: raw.value
+                    }
+                })
+
+                cur.state = resolved.state
+
+                if (cur.state.diagnostic.message == "") {
+                    if (resolved.id == 0) {
+                        cur.state = {
+                            ...cur.state,
+                            diagnostic: {
+                                code: "type_mismatch",
+                                message:
+                                    "private function parameters cannot be void",
+                                start: raw.name.start,
+                                end: raw.name.end
+                            }
+                        }
+                    } else if (row({
+                        tables: {
+                            base: cur.state.types.context.base,
+                            delta: cur.state.types.delta
+                        },
+                        id: resolved.id
+                    }).kind == Kind.Task) {
+                        cur.state = {
+                            ...cur.state,
+                            diagnostic: {
+                                code: "ownership",
+                                message:
+                                    "private function parameters cannot accept task handles",
+                                start: raw.name.start,
+                                end: raw.name.end
+                            }
+                        }
+                    } else {
+                        cur.params = cur.params.push({
+                            name: param,
+                            span: raw.name,
+                            type_id: resolved.id
+                        })[0]
+                        cur.type_ids = cur.type_ids.push(resolved.id)[0]
+                    }
+                }
+            }
+
+            cur.pos += 1
+        },
+        return: cur => ({
+            state: cur.state,
+            params: cur.params,
+            type_ids: cur.type_ids
+        })
+    })
+}

@@ -1,0 +1,135 @@
+import integers from "std:integer"
+import strings from "std:string"
+import { StoreMode } from "core/function_table/complete"
+
+import combine from "./combine"
+
+import type { Contracts } from "core/contract_table/model"
+import type { Complete } from "core/function_table/complete"
+import type { Ownership } from "core/symbol_table/model"
+import type { Prepared } from "../../model"
+import type { LoopState, Traversal } from "./model"
+
+export type Input = {
+    loop_state: LoopState,
+    state: Prepared,
+    root?: u32,
+    ownership: Ownership
+}
+
+export type Output = Traversal
+
+export default function (in: Input): Output {
+    const { loop_state, state, root, ownership } = in
+
+    if (state.diagnostic.message != "") {
+        return {
+            state: {
+                ...loop_state,
+                state: {
+                    ...loop_state.state,
+                    types: state.types,
+                    diagnostic: state.diagnostic
+                }
+            },
+            running: false
+        }
+    }
+
+    const idx = loop_state.order[loop_state.pos]
+    const sig = loop_state.signatures[idx]
+    const fn_id = integers.narrow(loop_state.base_count + loop_state.pos)
+
+    const unique_file = strings.join("", [
+        loop_state.module.file_name,
+        "#",
+        sig.name
+    ])
+
+    const empty_contracts: Contracts = {
+        kinds: [],
+        predicates: [],
+        symbols: [],
+        expressions: [],
+        span_start: [],
+        span_end: []
+    }
+
+    const ext_null: u32? = null
+
+    const row_privates: Complete = {
+        files: [unique_file],
+        input_types: [sig.input_type],
+        output_types: [sig.output_type],
+        ownership: [ownership],
+        store_modes: [StoreMode.transaction],
+        contracts: [empty_contracts],
+        externals: [ext_null],
+        external: loop_state.privates.external,
+        symbols: [state.local.symbols],
+        expressions: [state.local.expressions],
+        control: [state.local.control],
+        roots: [root],
+        stores: [state.local.stores]
+    }
+
+    const privates: Complete = {
+        files: loop_state.privates.files.concat(row_privates.files)[0],
+        input_types:
+            loop_state.privates.input_types.concat(row_privates.input_types)[0],
+        output_types:
+            loop_state.privates.output_types.concat(
+                row_privates.output_types
+            )[0],
+        ownership:
+            loop_state.privates.ownership.concat(row_privates.ownership)[0],
+        store_modes:
+            loop_state.privates.store_modes.concat(
+                row_privates.store_modes
+            )[0],
+        contracts:
+            loop_state.privates.contracts.concat(row_privates.contracts)[0],
+        externals:
+            loop_state.privates.externals.concat(row_privates.externals)[0],
+        external: loop_state.privates.external,
+        symbols: loop_state.privates.symbols.concat(row_privates.symbols)[0],
+        expressions:
+            loop_state.privates.expressions.concat(row_privates.expressions)[0],
+        control: loop_state.privates.control.concat(row_privates.control)[0],
+        roots: loop_state.privates.roots.concat(row_privates.roots)[0],
+        stores: loop_state.privates.stores.concat(row_privates.stores)[0]
+    }
+
+    const combined = combine({
+        base: loop_state.base_functions,
+        extra: privates
+    })
+
+    const bindings = loop_state.bindings.push({
+        name: sig.name,
+        id: fn_id,
+        input_type: sig.input_type,
+        output_type: sig.output_type
+    })[0]
+
+    const tuples = loop_state.tuples.push(sig.params.length > 1)[0]
+    const spans = loop_state.spans.push(sig.name_span)[0]
+    const next_pos = loop_state.pos + 1
+
+    return {
+        state: {
+            ...loop_state,
+            state: {
+                ...loop_state.state,
+                types: state.types
+            },
+            combined,
+            pos: next_pos,
+            privates,
+            bindings,
+            tuples,
+            spans
+        },
+        running: next_pos < loop_state.order.length
+    }
+}
