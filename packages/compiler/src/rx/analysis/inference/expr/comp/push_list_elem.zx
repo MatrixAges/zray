@@ -1,10 +1,18 @@
 import sourceSpan from "../source_span"
 
-import type { ExprTree } from "../../../../../zx/frontend/parser/expressions/state/model"
+import type { ExprTree } from "@/zx/frontend/parser/expressions/state/model"
 import type { Span } from "../../graph/span_model"
 import type { ParsedAttr } from "../model"
 
-export type Input = [ParsedAttr, u64, u32[], Span[], ExprTree, u64, u32]
+export type Input = [
+    ParsedAttr,
+    u64,
+    u32[],
+    Span[],
+    ExprTree,
+    u64,
+    u32
+]
 
 export type Output = {
     list_vals: u32[],
@@ -12,7 +20,15 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const [attr, span_offset, list_vals, list_spans, tree, node_idx, val] = in
+    const [
+        attr,
+        span_offset,
+        list_vals,
+        list_spans,
+        tree,
+        node_idx,
+        val
+    ] = in
 
     const s = tree.nodes[node_idx].span
 

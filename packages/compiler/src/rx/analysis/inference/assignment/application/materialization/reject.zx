@@ -7,15 +7,25 @@ import {
     recursive_optional
 } from "../const"
 
-import type { Diagnostic, SpanSource } from "../../../projections/site"
+import type { Diagnostic, SpanSource } from "@/rx/analysis/inference/projections/site"
 import type { Output as IssueSite } from "../../depth/model"
 
-export type Input = [SpanSource, SpanSource, u64, IssueSite]
+export type Input = [
+    SpanSource,
+    SpanSource,
+    u64,
+    IssueSite
+]
 
 export type Output = Diagnostic
 
 export default function (in: Input): Output {
-    const [node_spans, spans, edges, issue] = in
+    const [
+        node_spans,
+        spans,
+        edges,
+        issue
+    ] = in
 
     const message = match issue.issue {
         Issue.Bounds => incompatible_optional,

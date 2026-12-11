@@ -3,13 +3,13 @@
 
     <Args in={Result.Surface} out={Result.Published} />
 
-    <Call module="../../../artifact/surface/owned" in={$in.surface} />
+    <Call module="@/zx/modules/artifact/surface/owned" in={$in.surface} />
 
-    <Call fn="../../../artifact/path" in={$in.path} />
+    <Call fn="@/zx/modules/artifact/path" in={$in.path} />
 
     <If on={$in.retained != null && $in.retained.recursive != null}>
         <Call
-            fn="../../../forward_entry/recursive_request"
+            fn="@/zx/modules/forward_entry/recursive_request"
             in={{
                 symbols: $in.retained.body.symbols,
                 input_type: $in.retained.ports.input_type,
@@ -18,7 +18,7 @@
             }}
         />
 
-        <Call module="../../../forward_entry/build" />
+        <Call module="@/zx/modules/forward_entry/build" />
 
         <Return
             value={{

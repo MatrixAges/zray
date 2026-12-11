@@ -2,7 +2,7 @@
     <Type from="model" as="Resolve" />
 
     <Type
-        from="../../../../zx/analysis/semantic/merging/publication/model"
+        from="@/zx/analysis/semantic/merging/publication/model"
         as="Publication"
     />
 
@@ -11,7 +11,7 @@
     <Call fn="candidate" in={$in} />
 
     <Call
-        module="../../../../zx/analysis/semantic/construct_type"
+        module="@/zx/analysis/semantic/construct_type"
         in={{
             tables: $in.resolver.tables,
             candidate: $ctx.candidate,
@@ -42,12 +42,12 @@
 
     <If on={$ctx.construct_type.row != null}>
         <Call
-            fn="../../../../zx/analysis/semantic/merging/empty_origins"
+            fn="@/zx/analysis/semantic/merging/empty_origins"
             in={{}}
         />
 
         <Call
-            module="../../../../zx/analysis/semantic/merging/publication/write"
+            module="@/zx/analysis/semantic/merging/publication/write"
             in={{
                 delta: {
                     kinds: [$ctx.construct_type.row.layout.kind],

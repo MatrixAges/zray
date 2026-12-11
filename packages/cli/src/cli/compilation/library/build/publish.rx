@@ -1,10 +1,10 @@
 <Module>
-    <Type from="../../../publication/library/model" as="Publication" />
+    <Type from="@/publication/library/model" as="Publication" />
     <Type from="publication" as="Plan" />
 
     <Args in={Plan.Input} out={Plan.Output} />
 
-    <Call module="../../../publication/library/verify_inputs" in={$in.publication} />
+    <Call module="@/publication/library/verify_inputs" in={$in.publication} />
 
     <If on={$ctx.verify_inputs.scan != null && $ctx.verify_inputs.scan.failure != null}>
         <Return
@@ -27,12 +27,12 @@
             $ctx.verify_inputs.scan != null}
     >
         <Call
-            fn="../../../library/retirement/inventory_source"
+            fn="@/library/retirement/inventory_source"
             in={$in.publication.destination}
         />
 
         <Call
-            fn="../../../sources/read_file"
+            fn="@/sources/read_file"
             in={[
                 $ctx.inventory_source,
                 16 * 1024 * 1024
@@ -55,7 +55,7 @@
         </If>
 
         <Call
-            module="../../../library/retirement/read"
+            module="@/library/retirement/read"
             in={{
                 bytes: $ctx.read_file.bytes,
                 managed: $in.managed,

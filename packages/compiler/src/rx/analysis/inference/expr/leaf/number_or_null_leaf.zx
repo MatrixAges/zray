@@ -1,6 +1,7 @@
 import encoding from "std:encoding"
 
-import { ExprKind } from "../../../../../zx/frontend/parser/expressions/state/model"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
+
 import addCont from "../../graph/add_cont"
 import appendNode from "../../graph/add_node"
 import numberNode from "../../graph/number"
@@ -13,12 +14,20 @@ import { FrameKind } from "../model"
 import type {
     ExprNode,
     ExprTree
-} from "../../../../../zx/frontend/parser/expressions/state/model"
+} from "@/zx/frontend/parser/expressions/state/model"
 import type { State } from "../../graph/model"
 import type { CollectSpans, Span } from "../../graph/span_model"
 import type { ExprEnv, Frame } from "../model"
 
-export type Input = [Frame[], ExprEnv, ExprTree, State, CollectSpans, ExprNode, Span]
+export type Input = [
+    Frame[],
+    ExprEnv,
+    ExprTree,
+    State,
+    CollectSpans,
+    ExprNode,
+    Span
+]
 
 export type Output = {
     handled: bool,
@@ -31,7 +40,15 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const [stack, env, tree, state, spans, node, span] = in
+    const [
+        stack,
+        env,
+        tree,
+        state,
+        spans,
+        node,
+        span
+    ] = in
 
     if (node.kind == ExprKind.Null) {
         const added = addCont({

@@ -1,16 +1,19 @@
 <Module>
     <Type from="model" as="Source" />
-    <Type from="../../../artifact/materializing/publication/model" as="Rows" />
+    <Type from="@/zx/modules/artifact/materializing/publication/model" as="Rows" />
 
     <Args in={Source.Write} out={Source.Publication} />
 
     <If on={$in.root != null}>
-        <Call module="../../../artifact/materializing/publication/root" in={$in.root} />
+        <Call
+            module="@/zx/modules/artifact/materializing/publication/root"
+            in={$in.root}
+        />
 
         <If on={$ctx.root.status == Rows.PublicationStatus.Complete}>
             <If on={$in.initializer != null}>
                 <Call
-                    fn="../../../compiled/initializer_registry/insert"
+                    fn="@/zx/modules/compiled/initializer_registry/insert"
                     in={$in.initializer}
                 />
 
@@ -41,7 +44,7 @@
 
     <If on={$in.batch != null}>
         <Call
-            module="../../../artifact/materializing/publication/source"
+            module="@/zx/modules/artifact/materializing/publication/source"
             in={$in.batch}
         />
 

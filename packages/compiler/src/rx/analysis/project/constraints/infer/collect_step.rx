@@ -1,6 +1,6 @@
 <Module>
     <Type from="collect/model" as="Ops" />
-    <Type from="../../../inference/solve/span_site" as="Site" />
+    <Type from="@/rx/analysis/inference/solve/span_site" as="Site" />
 
     <Args in={Ops.CollectLoop} out={Ops.CollectLoop} />
 
@@ -109,7 +109,7 @@
                         on={$ctx.run.port != null && $ctx.run.port.default_type != null}
                     >
                         <Call
-                            module="../../../inference/graph/known"
+                            module="@/rx/analysis/inference/graph/known"
                             in={{
                                 state: $ctx.mod_run.collect.state,
                                 types: [
@@ -123,7 +123,7 @@
                         />
 
                         <Call
-                            fn="../../../inference/graph/node_span"
+                            fn="@/rx/analysis/inference/graph/node_span"
                             in={[
                                 $ctx.mod_run.collect.spans.nodes,
                                 $ctx.mod_run.collect.ports

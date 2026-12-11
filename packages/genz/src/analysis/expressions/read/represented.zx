@@ -1,6 +1,7 @@
 import { convertStateValue, StateValueMode } from "ast_rows"
 
-import collectAstSpans from "../../../ast/rows/collect_spans"
+import collectAstSpans from "@/ast/rows/collect_spans"
+
 import finishStored from "../../aggregate/execute/finish_stored"
 
 import type { AstWriter } from "ast_rows"
@@ -19,7 +20,14 @@ export default function (in: Input): Output {
     const { frame, writer, type_id, value } = in
 
     const read =
-        convertStateValue(writer, type_id, value, StateValueMode.Value, true, null)
+        convertStateValue(
+            writer,
+            type_id,
+            value,
+            StateValueMode.Value,
+            true,
+            null
+        )
 
     const span = collectAstSpans([
         writer,

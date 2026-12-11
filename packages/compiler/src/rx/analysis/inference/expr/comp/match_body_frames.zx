@@ -3,16 +3,32 @@ import { Kind as OperandsKind } from "../../expression/operands"
 import emptyFrame from "../empty_frame"
 import { FrameKind } from "../model"
 
-import type { ExprTree } from "../../../../../zx/frontend/parser/expressions/state/model"
+import type { ExprTree } from "@/zx/frontend/parser/expressions/state/model"
 import type { Operand } from "../../expression/operands"
 import type { Frame } from "../model"
 
-export type Input = [Frame[], ExprTree, u64, u64, u64, u32, u32]
+export type Input = [
+    Frame[],
+    ExprTree,
+    u64,
+    u64,
+    u64,
+    u32,
+    u32
+]
 
 export type Output = Frame[]
 
 export default function (in: Input): Output {
-    const [stack, tree, head, count, fallback, subject, res] = in
+    const [
+        stack,
+        tree,
+        head,
+        count,
+        fallback,
+        subject,
+        res
+    ] = in
 
     const empty_ops: Operand[] = []
 

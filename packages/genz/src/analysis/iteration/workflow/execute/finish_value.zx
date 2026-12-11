@@ -1,16 +1,27 @@
-import collectAstSpans from "../../../../ast/rows/collect_spans"
-import finishStored from "../../../aggregate/execute/finish_stored"
+import finishStored from "@/analysis/aggregate/execute/finish_stored"
+import collectAstSpans from "@/ast/rows/collect_spans"
 
-import type { Guard as BlockGuard } from "../../../aggregate/binding/model"
+import type { Guard as BlockGuard } from "@/analysis/aggregate/binding/model"
 import type { Finish } from "./emission_model"
 import type { Snapshot } from "./spans"
 
-export type Input = [Finish, u32, u32?, Snapshot?]
+export type Input = [
+    Finish,
+    u32,
+    u32?,
+    Snapshot?
+]
 
 export type Output = u32
 
 export default function (in: Input): Output {
-    const [source, value, fallback, outer] = in
+    const [
+        source,
+        value,
+        fallback,
+        outer
+    ] = in
+
     const { result, guard_info } = source
     const { lower: frame, writer } = result
 

@@ -1,14 +1,27 @@
-import collectAstSpans from "../../../ast/rows/collect_spans"
+import collectAstSpans from "@/ast/rows/collect_spans"
+
 import unpackSpan from "../../tasks/worker/execute/reference"
 import commit from "../traversal/commit"
 
 import type { AstWriter } from "ast_rows"
 import type { Output } from "../traversal/commit"
 
-export type Input = [AstWriter, u64, u64, u64, bool]
+export type Input = [
+    AstWriter,
+    u64,
+    u64,
+    u64,
+    bool
+]
 
 export default function (in: Input): Output {
-    const [writer, index, prefix_span, emitted, consumed_previous] = in
+    const [
+        writer,
+        index,
+        prefix_span,
+        emitted,
+        consumed_previous
+    ] = in
 
     const prefix = unpackSpan(prefix_span)
 

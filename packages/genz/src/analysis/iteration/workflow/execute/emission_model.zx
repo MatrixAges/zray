@@ -1,6 +1,6 @@
 import type { LoopProjection } from "lowering_host"
-import type { Facts as OwnershipFacts } from "../../../state/ownership/model"
-import type { Layout } from "../../../types/layout"
+import type { Facts as OwnershipFacts } from "@/analysis/state/ownership/model"
+import type { Layout } from "@/analysis/types/layout"
 import type { Facts as AssignmentFacts } from "../../assignment/model"
 import type { Output as RenewalPlan } from "../../deferred/model"
 import type { Mode } from "../../fields/projection/model"
@@ -104,7 +104,13 @@ export type FieldResult = {
 }
 
 export type Projection =
-    FieldValue.Pick("frame", "writer", "type_id", "fields", "value") & {
+    FieldValue.Pick(
+        "frame",
+        "writer",
+        "type_id",
+        "fields",
+        "value"
+    ) & {
         facts: OwnershipFacts.Pick("types", "selected"),
         layout: u32,
         mode: Mode,

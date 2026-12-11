@@ -5,14 +5,14 @@
 
     <Call fn="type_validation" in={$in} />
 
-    <Call module="../../../analysis/semantic/validate_types" />
+    <Call module="@/zx/analysis/semantic/validate_types" />
 
     <If on={!$ctx.validate_types}>
         <Return value={State.Admission.Types} />
     </If>
 
     <Call
-        module="../../../ir/canonical/native_modules_check"
+        module="@/zx/ir/canonical/native_modules_check"
         in={$in.pick("table", "modules")}
     />
 
@@ -21,7 +21,7 @@
     </If>
 
     <Call
-        module="../../../analysis/semantic/origins"
+        module="@/zx/analysis/semantic/origins"
         in={$in.pick("table", "origins", "names")}
     />
 

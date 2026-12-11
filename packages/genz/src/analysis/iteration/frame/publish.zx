@@ -3,18 +3,19 @@ import { AstPayloadOwnership } from "ast_rows"
 import { max_u32 } from "core/const"
 import { requireAllocation } from "memory"
 
-import emptyExpressions from "../../../ast/expressions/empty"
-import emptyForms from "../../../ast/expressions/forms/empty"
-import collectAstSpans from "../../../ast/rows/collect_spans"
-import { astStatementCount } from "../../../ast/rows/counts"
-import publishAstRows from "../../../ast/rows/publish"
-import emptyStatements from "../../../ast/statements/empty"
-import publishBasic from "../../../ast/statements/publish_basic"
+import emptyExpressions from "@/ast/expressions/empty"
+import emptyForms from "@/ast/expressions/forms/empty"
+import collectAstSpans from "@/ast/rows/collect_spans"
+import { astStatementCount } from "@/ast/rows/counts"
+import publishAstRows from "@/ast/rows/publish"
+import emptyStatements from "@/ast/statements/empty"
+import publishBasic from "@/ast/statements/publish_basic"
 import {
     ExpressionsKind,
     ExpressionsUnaryOperator
-} from "../../../printer/model/expressions"
-import { StatementsKind } from "../../../printer/model/statements"
+} from "@/printer/model/expressions"
+import { StatementsKind } from "@/printer/model/statements"
+
 import packSpan from "../../node_headers/block/span"
 import basicStatements from "../../statements/basic/empty"
 import unpackSpan from "../../tasks/worker/execute/reference"
@@ -24,7 +25,12 @@ import type { Output, Publication as Input } from "./model"
 import type { Output as Scratch } from "./scratch"
 
 export default function (in: Input): Output {
-    const [source, loop_body, guard, entry] = in
+    const [
+        source,
+        loop_body,
+        guard,
+        entry
+    ] = in
 
     if (guard != null) {
         const published_expression = publishAstRows([

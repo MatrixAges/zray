@@ -1,11 +1,16 @@
 import { Status } from "native_build_host"
 
-import bindingPaths from "../../../../publication/bindings/paths"
-import { Status as PlanStatus } from "../../../../publication/bindings/paths"
+import bindingPaths from "@/publication/bindings/paths"
+import { Status as PlanStatus } from "@/publication/bindings/paths"
 
 import type { BindingsPlan as Output, Invocation } from "../turn"
 
-export type Input = Invocation.Pick("output", "node", "bundled_runner", "has_signature")
+export type Input = Invocation.Pick(
+    "output",
+    "node",
+    "bundled_runner",
+    "has_signature"
+)
 
 export default function (in: Input): Output {
     if (!in.node) {

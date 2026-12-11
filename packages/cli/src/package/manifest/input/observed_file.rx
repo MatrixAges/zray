@@ -1,12 +1,12 @@
 <Module>
     <Type from="model" as="Input" />
-    <Type from="../../../sources/read_file" as="File" />
+    <Type from="@/sources/read_file" as="File" />
 
     <Args in={Input.Observed} out={File.Output} />
 
     <If on={$in.registration != null}>
         <Call
-            module="../../../observation/add"
+            module="@/observation/add"
             in={{
                 registration: $in.registration,
                 path: $in.path,
@@ -25,7 +25,7 @@
 
     <If on={$in.registration != null && $ctx.readPackageFile.bytes != null}>
         <Call
-            module="../../../observation/register_file"
+            module="@/observation/register_file"
             in={{
                 registration: $in.registration,
                 path: $in.path,

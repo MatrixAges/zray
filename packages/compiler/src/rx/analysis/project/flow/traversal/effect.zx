@@ -1,5 +1,5 @@
 import type { ReadColumn } from "memory"
-import type { Coverage as BooleanCoverage } from "../../../condition/coverage"
+import type { Coverage as BooleanCoverage } from "@/rx/analysis/condition/coverage"
 import type { Batch, Cursor, Lengths, SavedReturn } from "./model"
 import type { Rows as ResultRows } from "./select_result"
 
@@ -24,10 +24,22 @@ export type Input = Batch.Pick("action", "item", "position") & Cursor.Pick(
 }
 
 export type CaseCoverage =
-    Input.Pick("position", "labels", "label_kinds", "fallback", "end")
+    Input.Pick(
+        "position",
+        "labels",
+        "label_kinds",
+        "fallback",
+        "end"
+    )
 
 export type Lookahead =
-    CaseCoverage.Pick("labels", "label_kinds", "fallback", "end", "position") & {
+    CaseCoverage.Pick(
+        "labels",
+        "label_kinds",
+        "fallback",
+        "end",
+        "position"
+    ) & {
         stopped: bool,
         remaining?: bool,
         needs_label?: u64

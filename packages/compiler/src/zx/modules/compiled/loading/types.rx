@@ -1,11 +1,11 @@
 <Module>
     <Type from="types/model" as="Model" />
-    <Type from="../../../analysis/semantic/merging/model" as="Merge" />
+    <Type from="@/zx/analysis/semantic/merging/model" as="Merge" />
 
     <Args in={Model.Request} out={Merge.State} />
 
     <Call
-        module="../../../analysis/semantic/merging/prepare"
+        module="@/zx/analysis/semantic/merging/prepare"
         in={{
             request: {
                 ...$in.omit("names"),
@@ -23,7 +23,7 @@
         <Return value={$ctx.prepare} />
     </If>
 
-    <Call fn="../../../analysis/semantic/merging/initial" in={Merge.Status.Invalid} />
+    <Call fn="@/zx/analysis/semantic/merging/initial" in={Merge.Status.Invalid} />
 
     <Return value={$ctx.initial} />
 </Module>

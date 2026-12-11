@@ -6,12 +6,20 @@ import { Kind } from "../../unification/model"
 import emptyFrame from "../empty_frame"
 import { FrameKind } from "../model"
 
-import type { ExprNode } from "../../../../../zx/frontend/parser/expressions/state/model"
+import type { ExprNode } from "@/zx/frontend/parser/expressions/state/model"
 import type { State } from "../../graph/model"
 import type { CollectSpans, Span } from "../../graph/span_model"
 import type { Frame } from "../model"
 
-export type Input = [Frame[], State, CollectSpans, ExprNode, u64, Span, u32[]]
+export type Input = [
+    Frame[],
+    State,
+    CollectSpans,
+    ExprNode,
+    u64,
+    Span,
+    u32[]
+]
 
 export type Output = {
     state: State,
@@ -21,7 +29,15 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const [stack, state, spans, node, list_base, span, tree_extra] = in
+    const [
+        stack,
+        state,
+        spans,
+        node,
+        list_base,
+        span,
+        tree_extra
+    ] = in
 
     const empty_u32: u32[] = []
 

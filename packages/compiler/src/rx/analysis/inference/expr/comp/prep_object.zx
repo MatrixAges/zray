@@ -8,13 +8,22 @@ import { FrameKind } from "../model"
 import type {
     ExprNode,
     ExprTree
-} from "../../../../../zx/frontend/parser/expressions/state/model"
+} from "@/zx/frontend/parser/expressions/state/model"
 import type { State } from "../../graph/model"
 import type { CollectSpans, Span } from "../../graph/span_model"
 import type { ExprEnv, Frame } from "../model"
 
 export type Input =
-    [Frame[], ExprEnv, ExprTree, State, CollectSpans, ExprNode, u32?, Span]
+    [
+        Frame[],
+        ExprEnv,
+        ExprTree,
+        State,
+        CollectSpans,
+        ExprNode,
+        u32?,
+        Span
+    ]
 
 export type Output = {
     state: State,
@@ -23,7 +32,16 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const [stack, env, tree, state, spans, node, hint, span] = in
+    const [
+        stack,
+        env,
+        tree,
+        state,
+        spans,
+        node,
+        hint,
+        span
+    ] = in
 
     const order = tree.extra_data.slice(node.head, node.head + node.count)
     const empty_bools: bool[] = []

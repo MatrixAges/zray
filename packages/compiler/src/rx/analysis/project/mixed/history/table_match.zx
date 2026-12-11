@@ -1,13 +1,19 @@
 import bytes from "std:bytes"
 import memory from "memory"
 
-import texts from "../../../../../zx/ir/compare/texts"
+import texts from "@/zx/ir/compare/texts"
+
 import { extent_slots, word_bytes } from "./table_layout"
 
 import type { Input as Capture } from "./snapshot"
 import type { Checkpoints } from "./table_layout"
 
-export type Input = [Capture, Checkpoints, u64[], u64]
+export type Input = [
+    Capture,
+    Checkpoints,
+    u64[],
+    u64
+]
 
 export type Output = bool
 
@@ -23,7 +29,12 @@ export type BytePair = {
 }
 
 export default function (in: Input): Output {
-    const [current, earlier, checkpoint, position] = in
+    const [
+        current,
+        earlier,
+        checkpoint,
+        position
+    ] = in
 
     const column_count = checkpoint.length - extent_slots
     const start = position * earlier.stride

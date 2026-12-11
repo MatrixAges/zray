@@ -1,8 +1,8 @@
 import integers from "std:integer"
 
-import remap from "../../../artifact/remapping/id"
+import remap from "@/zx/modules/artifact/remapping/id"
 
-import type { Mapping } from "../../../artifact/remapping/model"
+import type { Mapping } from "@/zx/modules/artifact/remapping/model"
 import type { Output as Declarations } from "../declarations/model"
 import type { Output as Initializers } from "../initializers/resolve_model"
 import type { Result } from "../members/model"
@@ -19,7 +19,13 @@ export type Source = {
     types: Mapping
 }
 
-export type Input = [Source, Result, bool, Initializers, Declarations]
+export type Input = [
+    Source,
+    Result,
+    bool,
+    Initializers,
+    Declarations
+]
 
 export type Output = Result & Ports & {
     initializers: Initializers,
@@ -28,7 +34,14 @@ export type Output = Result & Ports & {
 }
 
 export default function (in: Input): Output {
-    const [source, members, append, initializers, declarations] = in
+    const [
+        source,
+        members,
+        append,
+        initializers,
+        declarations
+    ] = in
+
     const { declared, types } = source
 
     const linked = append ? null : members.entry

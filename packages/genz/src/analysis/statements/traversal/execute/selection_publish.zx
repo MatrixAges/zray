@@ -1,18 +1,30 @@
 import integers from "std:integer"
 
-import collectAstSpans from "../../../../ast/rows/collect_spans"
-import packSpan from "../../../node_headers/block/span"
-import unpackSpan from "../../../tasks/worker/execute/reference"
+import packSpan from "@/analysis/node_headers/block/span"
+import unpackSpan from "@/analysis/tasks/worker/execute/reference"
+import collectAstSpans from "@/ast/rows/collect_spans"
+
 import saveScopeWrites from "./save_scope_writes"
 
 import type { Block } from "../../switch/model"
 import type { Write } from "../commit"
 import type { Step, StepResult as Output } from "./model"
 
-export type Input = [Step, u32, u64, Block]
+export type Input = [
+    Step,
+    u32,
+    u64,
+    Block
+]
 
 export default function (in: Input): Output {
-    const [step, first_statement, statement_count, tail] = in
+    const [
+        step,
+        first_statement,
+        statement_count,
+        tail
+    ] = in
+
     const { context, state, scope, first, placement, child } = step
 
     const outer = unpackSpan(packSpan([

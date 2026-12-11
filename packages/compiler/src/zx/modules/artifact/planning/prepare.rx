@@ -1,11 +1,11 @@
 <Module>
     <Type from="prepare_model" as="Prepare" />
-    <Type from="../../../analysis/semantic/extracting/planning/model" as="Planning" />
+    <Type from="@/zx/analysis/semantic/extracting/planning/model" as="Planning" />
 
     <Args in={Prepare.Request} out={Prepare.Result} />
 
     <If on={$in.constants != null}>
-        <Call module="../../../analysis/constants/validation/pair" in={$in.constants} />
+        <Call module="@/zx/analysis/constants/validation/pair" in={$in.constants} />
 
         <If on={!$ctx.pair}>
             <Return
@@ -18,7 +18,7 @@
     </If>
 
     <Call
-        fn="../../../analysis/semantic/types/nominal/shape"
+        fn="@/zx/analysis/semantic/types/nominal/shape"
         in={{
             origins: $in.origins,
             names: $in.origin_names

@@ -1,10 +1,10 @@
-import type { Capture } from "../../../../ast/expressions/fallible"
-import type { ExpressionsKind } from "../../../../printer/model/expressions"
 import type {
     Nodes as ReferenceNodes,
     Output as Reference,
     Target
-} from "../../../functions/requests/reference/model"
+} from "@/analysis/functions/requests/reference/model"
+import type { Capture } from "@/ast/expressions/fallible"
+import type { ExpressionsKind } from "@/printer/model/expressions"
 import type { Nodes as CallNodes } from "../../model"
 import type { Output as Call } from "../../nodes"
 
@@ -19,7 +19,12 @@ export type Input = {
     capture?: Capture
 }
 
-export type ResourceInput = Input.Pick("base", "io", "process", "scratch")
+export type ResourceInput = Input.Pick(
+    "base",
+    "io",
+    "process",
+    "scratch"
+)
 
 export type Resources = {
     tags: ExpressionsKind[],

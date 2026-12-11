@@ -1,5 +1,5 @@
 <Module>
-    <Type from="../../../../analysis/semantic/merging/model" as="Merge" />
+    <Type from="@/zx/analysis/semantic/merging/model" as="Merge" />
     <Type from="restore_input" as="Restore" />
     <Type from="failed" as="Failed" />
     <Type from="result" as="Result" />
@@ -7,7 +7,7 @@
     <Args in={Restore.Preparation} out={Failed.Output} />
 
     <Call
-        fn="../../../compiled/loading/type_base"
+        fn="@/zx/modules/compiled/loading/type_base"
         in={{
             table: $in.base,
             scalar_count: $in.validation.scalar_count
@@ -15,7 +15,7 @@
     />
 
     <Call
-        module="../../../compiled/loading/types"
+        module="@/zx/modules/compiled/loading/types"
         in={{
             source: $in.validation.types,
             origins: $in.validation.request.origins,
@@ -35,7 +35,7 @@
         />
 
         <Call
-            fn="../../../compiled/loading/type_delta"
+            fn="@/zx/modules/compiled/loading/type_delta"
             in={{
                 base: $ctx.type_base,
                 delta: $ctx.types.delta,

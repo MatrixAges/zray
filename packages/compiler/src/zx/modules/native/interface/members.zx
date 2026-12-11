@@ -1,8 +1,9 @@
-import text from "../../../analysis/semantic/resolving/source/text"
+import text from "@/zx/analysis/semantic/resolving/source/text"
+
 import errors from "./member_errors"
 
-import type { Span } from "../../../frontend/lexer/token_model"
-import type { Function } from "../../../frontend/parser/native/model"
+import type { Span } from "@/zx/frontend/lexer/token_model"
+import type { Function } from "@/zx/frontend/parser/native/model"
 import type { Signature } from "../signatures/model"
 
 export type Member = {
@@ -17,12 +18,22 @@ export type Member = {
     concurrent: bool
 }
 
-export type Input = [u8[], Function[], Span[], Signature[]]
+export type Input = [
+    u8[],
+    Function[],
+    Span[],
+    Signature[]
+]
 
 export type Output = Member[]
 
 export default function (in: Input): Output {
-    const [source, functions, error_spans, signatures] = in
+    const [
+        source,
+        functions,
+        error_spans,
+        signatures
+    ] = in
 
     const members: Member[] = []
 

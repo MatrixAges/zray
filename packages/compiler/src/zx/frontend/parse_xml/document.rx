@@ -4,7 +4,7 @@
     <Args in={Document.Input} out={Document.Output} />
 
     <If on={$in.prepared != null}>
-        <Call module="../../../rx/syntax/format/run" in={$in.prepared} />
+        <Call module="@/rx/syntax/format/run" in={$in.prepared} />
 
         <Return
             value={{
@@ -15,7 +15,7 @@
 
     <If on={$in.schema != null}>
         <Call
-            module="../../../rx/syntax/format/prepare"
+            module="@/rx/syntax/format/prepare"
             in={[
                 $in.source,
                 $in.schema
@@ -27,7 +27,7 @@
         <If on={$in.format == true && $ctx.prepared.issue == null}>
             <Call fn="format_document" in={$ctx.prepare} />
 
-            <Call module="../../../rx/syntax/format/run" />
+            <Call module="@/rx/syntax/format/run" />
 
             <Return
                 value={{
@@ -41,7 +41,7 @@
     </If>
 
     <Call
-        module="../../../rx/syntax/parse"
+        module="@/rx/syntax/parse"
         in={[
             $in.source,
             true

@@ -1,6 +1,6 @@
 <Module>
     <Type from="core/store_table/model" as="Store" />
-    <Type from="../../../artifact/remapping/model" as="Remap" />
+    <Type from="@/zx/modules/artifact/remapping/model" as="Remap" />
 
     <Args
         in={{
@@ -15,7 +15,7 @@
     <If on={$in.reuse}>
         <If on={$in.body != null}>
             <Call
-                fn="../../../artifact/materializing/stores/own"
+                fn="@/zx/modules/artifact/materializing/stores/own"
                 in={{
                     source: $in.source,
                     types: $in.body.stores
@@ -27,7 +27,7 @@
     </If>
 
     <Call
-        fn="../../../artifact/remapping/ids"
+        fn="@/zx/modules/artifact/remapping/ids"
         in={{
             values: $in.source.types,
             mapping: $in.mapping
@@ -35,7 +35,7 @@
     />
 
     <Call
-        fn="../../../artifact/materializing/stores/own"
+        fn="@/zx/modules/artifact/materializing/stores/own"
         in={{
             source: $in.source,
             types: $ctx.ids

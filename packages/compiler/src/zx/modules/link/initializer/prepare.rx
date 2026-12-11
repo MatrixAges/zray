@@ -1,11 +1,11 @@
 <Module>
     <Type from="model" as="Initializer" />
-    <Type from="../../../analysis/semantic/merging/model" as="Types" />
+    <Type from="@/zx/analysis/semantic/merging/model" as="Types" />
 
     <Args in={Initializer.Input} out={Initializer.Plan} />
 
     <Call
-        fn="../../../../backends/zig/store_initializers/validation/eligible"
+        fn="@/backends/zig/store_initializers/validation/eligible"
         in={{
             type_only: $in.program.unit.type_only,
             function_count: $in.program.context.functions.files.length,
@@ -27,7 +27,7 @@
     </If>
 
     <Call
-        module="../../../../backends/zig/store_initializers/validation/validate"
+        module="@/backends/zig/store_initializers/validation/validate"
         in={$in.program}
     />
 
@@ -41,7 +41,7 @@
         />
     </If>
 
-    <Call module="../../../analysis/semantic/merging/register" in={$in.types} />
+    <Call module="@/zx/analysis/semantic/merging/register" in={$in.types} />
 
     <Switch on={$ctx.register.status}>
         <Case value={Types.Status.Ready}>
@@ -57,7 +57,7 @@
                     ]}
                 />
 
-                <Call module="../../../ir/compare/initializer/source" />
+                <Call module="@/zx/ir/compare/initializer/source" />
 
                 <If on={!$ctx.source}>
                     <Return

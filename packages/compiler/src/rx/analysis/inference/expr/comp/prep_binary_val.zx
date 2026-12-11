@@ -4,12 +4,20 @@ import { FrameKind } from "../model"
 import classifyOp from "../operator"
 import prepUnknownNode from "./prep_unknown_node"
 
-import type { ExprNode } from "../../../../../zx/frontend/parser/expressions/state/model"
+import type { ExprNode } from "@/zx/frontend/parser/expressions/state/model"
 import type { State } from "../../graph/model"
 import type { CollectSpans, Span } from "../../graph/span_model"
 import type { ExprEnv, Frame } from "../model"
 
-export type Input = [Frame[], ExprEnv, State, CollectSpans, ExprNode, u32?, Span]
+export type Input = [
+    Frame[],
+    ExprEnv,
+    State,
+    CollectSpans,
+    ExprNode,
+    u32?,
+    Span
+]
 
 export type Output = {
     state: State,
@@ -21,7 +29,15 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const [stack, env, state, spans, node, hint, span] = in
+    const [
+        stack,
+        env,
+        state,
+        spans,
+        node,
+        hint,
+        span
+    ] = in
 
     const op = classifyOp(node.operator)
 

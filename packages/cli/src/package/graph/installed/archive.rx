@@ -1,6 +1,6 @@
 <Module>
     <Type from="../model" as="Project" />
-    <Type from="../../../store/receipt/model" as="Receipt" />
+    <Type from="@/store/receipt/model" as="Receipt" />
 
     <Args in={Project.Archive} out={Project.RowResult} />
 
@@ -25,10 +25,10 @@
     </If>
 
     <If on={$in.registration != null}>
-        <Call fn="../../../store/cache/receipt_path" in={$ctx.archive_parent ?? ""} />
+        <Call fn="@/store/cache/receipt_path" in={$ctx.archive_parent ?? ""} />
 
         <Call
-            module="../../../observation/add"
+            module="@/observation/add"
             in={{
                 registration: $in.registration,
                 path: $ctx.receipt_path,
@@ -39,7 +39,7 @@
     </If>
 
     <Call
-        module="../../../store/receipt/verify"
+        module="@/store/receipt/verify"
         in={{
             root: $ctx.archive_parent ?? "",
             expected: $in.digest,

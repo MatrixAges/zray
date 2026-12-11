@@ -1,8 +1,8 @@
 <Module>
     <Type from="index" as="IO" />
     <Type from="turn" as="Backend" />
-    <Type from="../../../options" as="CLI" />
-    <Type from="../../../abi/plan/model" as="ABI" />
+    <Type from="@/options" as="CLI" />
+    <Type from="@/abi/plan/model" as="ABI" />
 
     <Args in={Backend.Invocation} out={Backend.Step} />
 
@@ -57,7 +57,7 @@
             />
         </If>
 
-        <Call module="../../../abi/run" in={$in.abi_input} />
+        <Call module="@/abi/run" in={$in.abi_input} />
 
         <Switch on={$ctx.run.status}>
             <Case value={ABI.Status.ConflictingAlias}>
@@ -79,8 +79,8 @@
             </Case>
         </Switch>
 
-        <Call fn="../../../workspace_files/options" in={$in.cli_options} />
-        <Call fn="../../../workspace_files/node_resources" in={$in.node_sources} />
+        <Call fn="@/workspace_files/options" in={$in.cli_options} />
+        <Call fn="@/workspace_files/node_resources" in={$in.node_sources} />
 
         <Return
             value={{

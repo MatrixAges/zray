@@ -1,19 +1,31 @@
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import publishAstRows from "../../../ast/rows/publish"
+import publishAstRows from "@/ast/rows/publish"
 
 import type { AstWriter } from "ast_rows"
 import type { Output as Initial } from "./initial"
 import type { Output as Fragment } from "./model"
 import type { Output as UpdateOutput } from "./update_model"
 
-export type Input = [AstWriter, Fragment, Initial, u64[], bool]
+export type Input = [
+    AstWriter,
+    Fragment,
+    Initial,
+    u64[],
+    bool
+]
 
 export type Output = UpdateOutput
 
 export default function (in: Input): Output {
-    const [writer, output, initial, spans, in_place] = in
+    const [
+        writer,
+        output,
+        initial,
+        spans,
+        in_place
+    ] = in
 
     requireAllocation(output.valid)
 

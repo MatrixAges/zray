@@ -1,19 +1,20 @@
 import bytes from "std:bytes"
 
-import binary from "../../../../../ast/context/binary"
-import path from "../../../../../ast/context/path"
-import text from "../../../../../ast/context/text"
-import assignment from "../../../../../ast/statements/builder/assignment"
-import branch from "../../../../../ast/statements/builder/branch"
-import open from "../../../../../ast/statements/builder/open"
+import binary from "@/ast/context/binary"
+import path from "@/ast/context/path"
+import text from "@/ast/context/text"
+import assignment from "@/ast/statements/builder/assignment"
+import branch from "@/ast/statements/builder/branch"
+import open from "@/ast/statements/builder/open"
 import {
     ExpressionsKind as K,
     ExpressionsBinaryOperator as B
-} from "../../../../../printer/model/expressions"
+} from "@/printer/model/expressions"
+
 import { self_name } from "../../context/const"
 import { status_name, ok_tag, output_name, cancelled_error } from "../const"
 
-import type { State as Input, State as Output } from "../../../tree/model"
+import type { State as Input, State as Output } from "@/analysis/host/tree/model"
 
 export default function (in: Input): Output {
     const status = path({

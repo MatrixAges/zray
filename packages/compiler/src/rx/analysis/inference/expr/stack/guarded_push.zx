@@ -1,15 +1,25 @@
 import encoding from "std:encoding"
 
-import walkCondition from "../../../condition/walk"
+import walkCondition from "@/rx/analysis/condition/walk"
+
 import emptyFrame from "../empty_frame"
 import { FrameKind } from "../model"
 
 import type {
     ExprTree
-} from "../../../../../zx/frontend/parser/expressions/state/model"
+} from "@/zx/frontend/parser/expressions/state/model"
 import type { ExprEnv, Frame } from "../model"
 
-export type Input = [Frame[], ExprEnv, ExprTree, string[], u64, bool, u64, u32?]
+export type Input = [
+    Frame[],
+    ExprEnv,
+    ExprTree,
+    string[],
+    u64,
+    bool,
+    u64,
+    u32?
+]
 
 export type Output = {
     nonnull: string[],
@@ -17,7 +27,16 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const [stack, env, tree, nonnull, predicate, present, operand, expected] = in
+    const [
+        stack,
+        env,
+        tree,
+        nonnull,
+        predicate,
+        present,
+        operand,
+        expected
+    ] = in
 
     const saved = nonnull.length
 

@@ -4,14 +4,14 @@ import type { Expressions } from "core/expression_table/model"
 import type { StoreMode } from "core/function_table/complete"
 import type { Table as TypeTable } from "core/type_table/model"
 import type { Lowering, StatementCases } from "lowering_host"
-import type { Input as Binary } from "../../../expressions/evaluate/binary/model"
-import type { Expression } from "../../../expressions/evaluate/requests"
-import type { Receipt, Request as Work } from "../../../expressions/evaluate/requests"
+import type { Input as Binary } from "@/analysis/expressions/evaluate/binary/model"
+import type { Expression } from "@/analysis/expressions/evaluate/requests"
+import type { Receipt, Request as Work } from "@/analysis/expressions/evaluate/requests"
 import type {
     Environment as References
-} from "../../../functions/requests/reference/model"
-import type { Facts as LocalsFacts } from "../../../value/locals/model"
-import type { Storage as LocalsStorage } from "../../../value/locals/registration"
+} from "@/analysis/functions/requests/reference/model"
+import type { Facts as LocalsFacts } from "@/analysis/value/locals/model"
+import type { Storage as LocalsStorage } from "@/analysis/value/locals/registration"
 import type { Effects } from "../../emit/set_effects"
 import type { Write } from "../commit"
 import type { Action, Schedule } from "../model"
@@ -101,7 +101,12 @@ export type Published = Effects & {
     span?: u64
 }
 
-export type Run = Planned.Pick("context", "plan", "effects", "symbols")
+export type Run = Planned.Pick(
+    "context",
+    "plan",
+    "effects",
+    "symbols"
+)
 
 export type Step = Input.Pick("context") & {
     state: State,
@@ -166,7 +171,12 @@ export enum ScopeStep {
 }
 
 export type ScopeWalk =
-    Scope.Pick("context", "routes", "writes", "effects") & {
+    Scope.Pick(
+        "context",
+        "routes",
+        "writes",
+        "effects"
+    ) & {
         first: u64,
         cursor: u64,
         scope_first: u64,

@@ -1,11 +1,11 @@
 <Module>
     <Type from="ports/model" as="Apply" />
-    <Type from="../../../inference/solve/span_site" as="Site" />
+    <Type from="@/rx/analysis/inference/solve/span_site" as="Site" />
 
     <Args in={Apply.DeclLoopState} out={Apply.DeclLoopState} />
 
     <Call
-        module="../../../inference/graph/known"
+        module="@/rx/analysis/inference/graph/known"
         in={{
             state: $in.collect.state,
             types: [
@@ -19,7 +19,7 @@
     />
 
     <Call
-        fn="../../../inference/graph/sync_spans"
+        fn="@/rx/analysis/inference/graph/sync_spans"
         in={{
             spans: $in.collect.spans,
             nodes_len: $ctx.known.state.buf.core.parents.length,

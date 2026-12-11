@@ -1,12 +1,12 @@
 <Module>
     <Type from="model" as="Publication" />
-    <Type from="../../../../analysis/semantic/merging/publication/model" as="Tail" />
+    <Type from="@/zx/analysis/semantic/merging/publication/model" as="Tail" />
 
     <Args in={Publication.Types} out={Tail.Plan} />
 
     <If on={$in.scalars != null}>
         <Call
-            fn="../../../compiled/loading/type_delta"
+            fn="@/zx/modules/compiled/loading/type_delta"
             in={{
                 base: $in.scalars,
                 delta: $in.plan.delta,
@@ -15,7 +15,7 @@
         />
 
         <Call
-            module="../../../../analysis/semantic/merging/publication/write"
+            module="@/zx/analysis/semantic/merging/publication/write"
             in={{
                 ...$in.target,
                 delta: $ctx.type_delta,
@@ -27,7 +27,7 @@
     </If>
 
     <Call
-        module="../../../../analysis/semantic/merging/publication/write"
+        module="@/zx/analysis/semantic/merging/publication/write"
         in={{
             ...$in.target,
             delta: $in.plan.delta,

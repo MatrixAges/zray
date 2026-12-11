@@ -25,7 +25,7 @@
 
         <If on={$ctx.artifact_cache.cacheable}>
             <Call
-                fn="../../../workspace_files/retain"
+                fn="@/workspace_files/retain"
                 in={{
                     path: $ctx.artifact_cache.stamp_path,
                     source: $ctx.artifact_cache.signature
@@ -34,7 +34,7 @@
 
             <If on={!$ctx.retain}>
                 <Call
-                    fn="../../../publication/stat_probe"
+                    fn="@/publication/stat_probe"
                     in={{
                         directory: $in.prepared.directory,
                         file: $ctx.artifact_cache.binary_name,
@@ -44,7 +44,7 @@
 
                 <If on={$ctx.stat_probe.opened && $ctx.stat_probe.file_size != null}>
                     <Call
-                        fn="../../../publication/index.copyPublishedFile"
+                        fn="@/publication/index.copyPublishedFile"
                         in={[
                             $ctx.artifact_cache.binary_path,
                             $in.output,
@@ -103,7 +103,7 @@
 
         <If on={$in.files.assembly != null && $in.assembly != null}>
             <Call
-                fn="../../../publication/index.copyPublishedFile"
+                fn="@/publication/index.copyPublishedFile"
                 in={[
                     $in.files.assembly,
                     $in.assembly,
@@ -114,7 +114,7 @@
 
         <If on={$ctx.artifact_cache.cacheable}>
             <Call
-                fn="../../../publication/index.copyPublishedFile"
+                fn="@/publication/index.copyPublishedFile"
                 in={[
                     $in.files.binary,
                     $ctx.artifact_cache.binary_path,
@@ -123,7 +123,7 @@
             />
 
             <Call
-                module="../../../workspace_files/write_artifact"
+                module="@/workspace_files/write_artifact"
                 in={{
                     path: $ctx.artifact_cache.stamp_path,
                     source: $ctx.artifact_cache.signature
@@ -132,7 +132,7 @@
         </If>
 
         <Call
-            module="../../../publication/staged/publish"
+            module="@/publication/staged/publish"
             in={{
                 binary_source: $in.files.binary,
                 binary_target: $in.output
@@ -163,7 +163,7 @@
         </If>
 
         <Call
-            fn="../../../backend/diagnostics/render/report"
+            fn="@/backend/diagnostics/render/report"
             in={$ctx.pending_translation}
         />
 

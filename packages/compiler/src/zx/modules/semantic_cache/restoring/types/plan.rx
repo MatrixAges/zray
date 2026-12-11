@@ -1,13 +1,13 @@
 <Module>
     <Type from="model" as="Plan" />
-    <Type from="../../../../analysis/semantic/merging/model" as="Merge" />
-    <Type from="../../../../analysis/constants/bindings/model" as="Bindings" />
+    <Type from="@/zx/analysis/semantic/merging/model" as="Merge" />
+    <Type from="@/zx/analysis/constants/bindings/model" as="Bindings" />
 
     <Args in={Plan.Input} out={Plan.Plan?} />
 
     <If on={$in.current_constants.count != 0}>
         <Call
-            fn="../../../../analysis/constants/validation/rows"
+            fn="@/zx/analysis/constants/validation/rows"
             in={{
                 types: {
                     base: $in.current_types,
@@ -24,7 +24,7 @@
 
     <If on={!$in.decoded}>
         <Call
-            module="../../../../analysis/semantic/validate_types"
+            module="@/zx/analysis/semantic/validate_types"
             in={{
                 table: $in.merge.source,
                 scalar_count: $in.scalar_count,
@@ -43,7 +43,7 @@
         in={$in.pick("merge", "current_types", "scalar_types")}
     />
 
-    <Call module="../../../compiled/loading/types" />
+    <Call module="@/zx/modules/compiled/loading/types" />
 
     <If on={$ctx.types.status != Merge.Status.Ready}>
         <Return value={null} />
@@ -51,7 +51,7 @@
 
     <If on={!$in.decoded}>
         <Call
-            module="../../../../analysis/constants/validation/pair"
+            module="@/zx/analysis/constants/validation/pair"
             in={{
                 types: {
                     base: $in.merge.source,
@@ -70,20 +70,20 @@
     <If on={$in.current_constants.count != 0}>
         <Task name="previous" out={$ctx.borrowed_values}>
             <Call
-                fn="../../../../analysis/constants/borrowed_values"
+                fn="@/zx/analysis/constants/borrowed_values"
                 in={$in.cached_constants}
             />
         </Task>
 
         <Task name="current" out={$ctx.borrowed_values}>
             <Call
-                fn="../../../../analysis/constants/borrowed_values"
+                fn="@/zx/analysis/constants/borrowed_values"
                 in={$in.current_constants}
             />
         </Task>
 
         <Call
-            module="../../../../analysis/constants/bindings"
+            module="@/zx/analysis/constants/bindings"
             in={{
                 previous: $ctx.task.previous,
                 current: $ctx.task.current,

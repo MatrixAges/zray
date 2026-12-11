@@ -6,7 +6,7 @@
     <Call fn="modules/requires_libc" in={$in.native.modules} />
 
     <Call
-        fn="../../../command/scope/paths"
+        fn="@/command/scope/paths"
         in={{
             root: $in.native.setup.root,
             paths: $in.native.setup.libraries
@@ -15,7 +15,7 @@
 
     <Task name="prefix" out={$ctx.build}>
         <Call
-            module="../../../command/prefix/build"
+            module="@/command/prefix/build"
             in={{
                 spec: {
                     optimize: $in.options.optimize,
@@ -35,7 +35,7 @@
     </Task>
 
     <Call
-        fn="../../../command/settings"
+        fn="@/command/settings"
         in={{
             spec: {
                 optimize: $in.options.optimize,
@@ -49,7 +49,7 @@
 
     <Task name="entry" out={$ctx.build}>
         <Call
-            module="../../../command/entry/build"
+            module="@/command/entry/build"
             in={{
                 spec: {
                     settings: $ctx.settings,
@@ -115,7 +115,7 @@
         />
     </Loop>
 
-    <Call fn="../../../command/append" in={$ctx.views.chunks} />
+    <Call fn="@/command/append" in={$ctx.views.chunks} />
 
     <Return value={$ctx.append} />
 </Module>

@@ -1,11 +1,11 @@
 <Module>
     <Type from="flow_getters_model" as="G" />
-    <Type from="../../../inference/solve/span_site" as="Site" />
+    <Type from="@/rx/analysis/inference/solve/span_site" as="Site" />
 
     <Args in={G.Input} out={G.Output} />
 
     <Call
-        fn="../../../inference/known/lookup"
+        fn="@/rx/analysis/inference/known/lookup"
         in={{
             known: $in.state.buf.known,
             type_id: $in.getters.types[$in.idx]
@@ -33,7 +33,7 @@
     </If>
 
     <Call
-        module="../../../inference/graph/known"
+        module="@/rx/analysis/inference/graph/known"
         in={{
             state: $in.state,
             types: [
@@ -47,7 +47,7 @@
     />
 
     <Call
-        fn="../../../inference/graph/sync_spans"
+        fn="@/rx/analysis/inference/graph/sync_spans"
         in={{
             spans: $in.spans,
             nodes_len: $ctx.known.state.buf.core.parents.length,

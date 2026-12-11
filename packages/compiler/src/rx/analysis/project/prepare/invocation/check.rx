@@ -1,6 +1,6 @@
 <Module>
     <Type from="model" as="Invocation" />
-    <Type from="../../../call/admission_model" as="Admission" />
+    <Type from="@/rx/analysis/call/admission_model" as="Admission" />
 
     <Args in={Invocation.Check} out={Invocation.Checked} />
 
@@ -20,7 +20,7 @@
     </If>
 
     <Call
-        fn="../../../call/availability"
+        fn="@/rx/analysis/call/availability"
         in={{
             ...$in.admission,
             setter: $ctx.setter != null
@@ -29,13 +29,13 @@
 
     <If on={$ctx.availability == Admission.CallRoute.Compiled}>
         <Call
-            module="../../../../../zx/modules/compiled/resolution/resolve"
+            module="@/zx/modules/compiled/resolution/resolve"
             in={$in.resolution}
         />
 
         <If on={$ctx.resolve.conflict}>
             <Call
-                fn="../../../call/compiled_issue"
+                fn="@/rx/analysis/call/compiled_issue"
                 in={Admission.CompiledCallStatus.Conflict}
             />
 
@@ -51,7 +51,7 @@
 
         <If on={$ctx.resolve.row == null}>
             <Call
-                fn="../../../call/compiled_issue"
+                fn="@/rx/analysis/call/compiled_issue"
                 in={Admission.CompiledCallStatus.Missing}
             />
 
@@ -88,7 +88,7 @@
         }}
     />
 
-    <Call fn="../../../call/issue" />
+    <Call fn="@/rx/analysis/call/issue" />
 
     <If on={$ctx.issue != null}>
         <Call

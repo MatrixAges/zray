@@ -38,7 +38,7 @@
     <Call fn="cases/read_selection" in={$in[4]} />
 
     <If on={$ctx.read_selection != null}>
-        <Call fn="../../../selection/domain" in={$ctx.read_selection.subject} />
+        <Call fn="@/rx/analysis/selection/domain" in={$ctx.read_selection.subject} />
 
         <If on={!$ctx.domain.valid}>
             <Call
@@ -63,12 +63,12 @@
         </If>
 
         <Call
-            fn="../../../selection/scan_start"
+            fn="@/rx/analysis/selection/scan_start"
             in={$ctx.read_selection.subject.case_count}
         />
 
         <Call
-            fn="../../../selection/scan_all"
+            fn="@/rx/analysis/selection/scan_all"
             in={[
                 $ctx.scan_start,
                 $ctx.read_selection.labels

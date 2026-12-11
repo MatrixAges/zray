@@ -7,7 +7,7 @@
     <Store from="../translation" as="translation" />
 
     <Call
-        fn="../../../../workspace_files/native_header"
+        fn="@/workspace_files/native_header"
         in={{
             directory: $in.options.directory,
             name: $in.name,
@@ -15,10 +15,10 @@
         }}
     />
 
-    <Call module="../../../../workspace_files/retain_file" />
+    <Call module="@/workspace_files/retain_file" />
 
     <Call
-        fn="../../../../command/translation"
+        fn="@/command/translation"
         in={{
             spec: {
                 tool: $in.options.tool,
@@ -64,7 +64,7 @@
             <Call fn="../translation_digest" in={$ctx.listen.response.digest} />
 
             <Call
-                fn="../../../../backend_dependencies/cache_path"
+                fn="@/backend_dependencies/cache_path"
                 in={{
                     root: $in.options.local,
                     hash: $ctx.translation_digest,
@@ -73,7 +73,7 @@
             />
 
             <Call
-                fn="../../../../workspace_files/native_path"
+                fn="@/workspace_files/native_path"
                 in={{
                     directory: $in.options.directory,
                     name: $in.name
@@ -82,12 +82,12 @@
 
             <Call fn="../../../../genz/analysis/host/bindings/c_adapter" in={{}} />
 
-            <Call fn="../../../../library/resources/adapter_declarations" />
+            <Call fn="@/library/resources/adapter_declarations" />
 
-            <Call module="../../../../abi/print_declarations" />
+            <Call module="@/abi/print_declarations" />
 
             <Call
-                module="../../../../workspace_files/retain_file"
+                module="@/workspace_files/retain_file"
                 in={{
                     path: $ctx.native_path,
                     source: $ctx.print_declarations

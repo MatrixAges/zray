@@ -1,7 +1,8 @@
 import bytes from "std:bytes"
 import { ascii_null } from "core/ascii/const"
 
-import { maximum_entries } from "../../../store/const"
+import { maximum_entries } from "@/store/const"
+
 import {
     block_size,
     end_marker_size,
@@ -41,7 +42,12 @@ export default function (in: Input): Output {
                 const payload = offset + block_size
                 const empty =
                     source[offset] == ascii_null &&
-                    bytes.allEqual(source, offset, payload, ascii_null)
+                    bytes.allEqual(
+                        source,
+                        offset,
+                        payload,
+                        ascii_null
+                    )
 
                 if (empty) {
                     const short = remaining < end_marker_size
@@ -52,7 +58,12 @@ export default function (in: Input): Output {
                         s.status = Status.InvalidPackageTarEnd
                     } else {
                         const clean =
-                            bytes.allEqual(source, payload, source.length, ascii_null)
+                            bytes.allEqual(
+                                source,
+                                payload,
+                                source.length,
+                                ascii_null
+                            )
 
                         s.status = clean ? Status.Valid : Status.TrailingPackageTarData
                     }

@@ -1,14 +1,28 @@
 import memory from "memory"
 
 import type { Index } from "core/bytes/index/model"
-import type { Graph } from "../../../../rx/dependency_graph/model"
-import type { Output as Walk } from "../../../../rx/dependency_graph/walk"
+import type { Graph } from "@/rx/dependency_graph/model"
+import type { Output as Walk } from "@/rx/dependency_graph/walk"
 import type { Output, Status } from "./model"
 
-export type Input = [Status, u8[][], Index, Graph, u64?, Walk?]
+export type Input = [
+    Status,
+    u8[][],
+    Index,
+    Graph,
+    u64?,
+    Walk?
+]
 
 export default function (in: Input): Output {
-    const [status, paths, index, graph, entry, walk] = in
+    const [
+        status,
+        paths,
+        index,
+        graph,
+        entry,
+        walk
+    ] = in
 
     if (walk == null) {
         return {

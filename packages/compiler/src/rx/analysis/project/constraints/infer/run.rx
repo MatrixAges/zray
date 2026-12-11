@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="M" />
     <Type from="prepare/model" as="Prep" />
-    <Type from="../../../inference/solve/model" as="Solve" />
+    <Type from="@/rx/analysis/inference/solve/model" as="Solve" />
 
     <Args in={Prep.RawInferRequest} out={M.InferOutcome} />
 
@@ -39,7 +39,7 @@
             <Call fn="collect/to_solve" in={$ctx.defaults} />
 
             <Call
-                module="../../../inference/solve/run"
+                module="@/rx/analysis/inference/solve/run"
                 in={$ctx.to_solve.request}
             />
 

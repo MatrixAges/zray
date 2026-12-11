@@ -1,4 +1,5 @@
-import { part_prefix } from "../../../partition/placement/const"
+import { part_prefix } from "@/backends/zig/partition/placement/const"
+
 import { signatures_file } from "../../assembly/const"
 import { abi_hash_file, abi_suffix } from "../const"
 import digest from "../digest"
@@ -6,10 +7,20 @@ import text from "../render/text"
 
 import type { Partitions as Output } from "./model"
 
-export type Input = [Output, string, string?, string[]]
+export type Input = [
+    Output,
+    string,
+    string?,
+    string[]
+]
 
 export default function (in: Input): Output {
-    const [state, signatures, facade, paths] = in
+    const [
+        state,
+        signatures,
+        facade,
+        paths
+    ] = in
 
     if (facade == null) {
         return {

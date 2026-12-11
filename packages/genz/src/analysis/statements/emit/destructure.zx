@@ -4,8 +4,9 @@ import {
 } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import { astExpressionCount, astStatementCount } from "../../../ast/rows/counts"
-import publishAstRows from "../../../ast/rows/publish"
+import { astExpressionCount, astStatementCount } from "@/ast/rows/counts"
+import publishAstRows from "@/ast/rows/publish"
+
 import packSpan from "../../node_headers/block/span"
 import discard from "../destructure/discard"
 import finish from "../destructure/finish"
@@ -14,12 +15,23 @@ import projectItems from "../destructure/project_items"
 
 import type { Context } from "../traversal/execute/model"
 
-export type Input = [Context, u64, u8[], u32]
+export type Input = [
+    Context,
+    u64,
+    u8[],
+    u32
+]
 
 export type Output = u64
 
 export default function (in: Input): Output {
-    const [context, statement, name, operand] = in
+    const [
+        context,
+        statement,
+        name,
+        operand
+    ] = in
+
     const { writer, control } = context
 
     const payload = integers.widen(control.statement_payloads[statement])
