@@ -1,0 +1,42 @@
+import integers from "std:integer"
+
+export type Input = {
+    src_pool: u32[],
+    dst_pool: u32[],
+    first: u32,
+    count: u32
+}
+
+export type Output = {
+    arm_pool: u32[],
+    first: u32
+}
+
+export default function (in: Input): Output {
+    if (in.count == 0) {
+        return {
+            arm_pool: in.dst_pool,
+            first: 0
+        }
+    }
+
+    const dst_first = integers.narrow(in.dst_pool.length)
+
+    return loop({
+        src: in.src_pool,
+        pool: in.dst_pool,
+        base: integers.widen(in.first),
+        count: integers.widen(in.count),
+        index: 0
+    }, {
+        while: state => state.index < state.count,
+        next: state => {
+            state.pool = state.pool.push(state.src[state.base + state.index])[0]
+            state.index += 1
+        },
+        return: state => ({
+            arm_pool: state.pool,
+            first: dst_first
+        })
+    })
+}

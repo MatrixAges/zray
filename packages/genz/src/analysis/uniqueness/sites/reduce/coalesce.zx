@@ -1,0 +1,175 @@
+import sameArms from "../arms/same"
+
+import type { Frame } from "../model"
+
+export type Input = {
+    frames: Frame[],
+    arm_pool: u32[]
+}
+
+export type Output = Frame[]
+
+export default function (in: Input): Output {
+    if (in.frames.length <= 1 || !canMerge(in.frames, in.arm_pool)) {
+        return in.frames
+    }
+
+    const empty_scratch: Frame[] = []
+
+    return loop({
+        frames: in.frames,
+        scratch: empty_scratch,
+        arm_pool: in.arm_pool,
+        changed: true
+    }, {
+        while: pass => pass.changed && pass.frames.length > 1,
+        next: pass => {
+            const empty = drainFrames(pass.scratch)
+
+            const merged = loop({
+                src: pass.frames,
+                out: empty,
+                arm_pool: pass.arm_pool,
+                index: 0,
+                grew: false
+            }, {
+                while: cur => cur.index < cur.src.length,
+                next: cur => {
+                    const cand = cur.src[cur.index]
+
+                    const hit = loop({
+                        out: cur.out,
+                        arm_pool: cur.arm_pool,
+                        cand,
+                        pos: 0,
+                        found: false
+                    }, {
+                        while: s => !s.found && s.pos < s.out.length,
+                        next: s => {
+                            const existing = s.out[s.pos]
+
+                            const adjacent_or_overlap =
+                                existing.lo <= s.cand.hi &&
+                                s.cand.lo <= existing.hi
+                            const same_key =
+                                adjacent_or_overlap &&
+                                existing.delta == s.cand.delta &&
+                                existing.region == s.cand.region
+                            const matched =
+                                same_key &&
+                                sameArms({
+                                    left_pool: s.arm_pool,
+                                    left_first: existing.arm_first,
+                                    left_count: existing.arms,
+                                    right_pool: s.arm_pool,
+                                    right_first: s.cand.arm_first,
+                                    right_count: s.cand.arms
+                                })
+
+                            if (matched) {
+                                s.found = true
+                            } else {
+                                s.pos += 1
+                            }
+                        }
+                    })
+
+                    if (hit.found) {
+                        const existing = cur.out[hit.pos]
+                        const min_lo =
+                            cand.lo < existing.lo ? cand.lo : existing.lo
+                        const max_hi =
+                            cand.hi > existing.hi ? cand.hi : existing.hi
+
+                        if (min_lo != existing.lo || max_hi != existing.hi) {
+                            cur.out[hit.pos] = {
+                                ...existing,
+                                lo: min_lo,
+                                hi: max_hi
+                            }
+                            cur.grew = true
+                        }
+                    } else {
+                        cur.out = cur.out.push(cand)[0]
+                    }
+
+                    cur.index += 1
+                }
+            })
+
+            const prev = pass.frames
+
+            pass.frames = merged.out
+            pass.scratch = prev
+            pass.changed =
+                merged.grew &&
+                merged.out.length > 1 &&
+                canMerge(merged.out, pass.arm_pool)
+        },
+        return: pass => pass.frames
+    })
+}
+
+function drainFrames (list: Frame[]): Frame[] {
+    return loop({
+        items: list
+    }, {
+        while: s => s.items.length != 0,
+        next: s => {
+            s.items = s.items.pop()[0]
+        },
+        return: s => s.items
+    })
+}
+
+function canMerge (frames: Frame[], arm_pool: u32[]): bool {
+    return loop({
+        frames,
+        arm_pool,
+        i: 0,
+        hit: false
+    }, {
+        while: outer => !outer.hit && outer.i + 1 < outer.frames.length,
+        next: outer => {
+            const a = outer.frames[outer.i]
+
+            outer.hit = loop({
+                frames: outer.frames,
+                arm_pool: outer.arm_pool,
+                a,
+                j: outer.i + 1,
+                hit: false
+            }, {
+                while: inner => !inner.hit && inner.j < inner.frames.length,
+                next: inner => {
+                    const b = inner.frames[inner.j]
+                    const span = inner.a.lo <= b.hi && b.lo <= inner.a.hi
+                    const key =
+                        span &&
+                        inner.a.delta == b.delta &&
+                        inner.a.region == b.region
+
+                    if (
+                        key &&
+                            sameArms({
+                                left_pool: inner.arm_pool,
+                                left_first: inner.a.arm_first,
+                                left_count: inner.a.arms,
+                                right_pool: inner.arm_pool,
+                                right_first: b.arm_first,
+                                right_count: b.arms
+                            })
+                    ) {
+                        inner.hit = true
+                    } else {
+                        inner.j += 1
+                    }
+                },
+                return: inner => inner.hit
+            })
+
+            outer.i += 1
+        },
+        return: outer => outer.hit
+    })
+}

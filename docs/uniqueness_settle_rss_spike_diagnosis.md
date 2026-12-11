@@ -1,6 +1,6 @@
 # uniqueness `Settle` 单函数体瞬时 RSS 尖峰诊断（`main.json` 241 → ~300 MB）
 
-> **状态**：根因已定位到触发源码形态与编译器阶段，整改待排期（见 [终局自举任务清单](todos_self_hosted.md) “P0 后续性能专项”）。
+> **状态**：**已闭环**（见 §6 与 [终局自举任务清单](todos_self_hosted.md) “P0 后续性能专项”；`main.json` `300 → 249–250 MB`，`scan.zx` `126,432 KB → 18,161 KB`，`s4_flat` 误报同步修复）。
 > **结论一句话**：编译器二进制本身没有回退。`main.json` 峰值 RSS 抬升约 55 MB，是因为 E5 换行改动给 `packages/lint/src/layout/scan.zx` 加了一种分支写法，它在 `genz` uniqueness `Settle`（`05c1`）分析单个函数体时触发了超线性的瞬时工作集。这是分析器的可扩展性缺陷，不是源码规模增长的正常代价。
 
 ## 1. 现象
@@ -61,3 +61,18 @@
     - 6 清单所有权冲突仍为 `total=0`，生成物逐字节一致。
     - 补测 `calc` 端到端冷构建和自举冷构建的 RSS。
     - 修复 `s4_flat` 的 `loop_capture` 误报，并补正反例。
+
+## 6. 整改闭环实测（Wave 279）
+
+1. **精确埋点精确定位（推翻早先猜测）**：
+    - 在 `bodies.zig` / `visits.zig` / `driver.zig` 增加 `ZXC_PROFILE=1` 每函数体 `prepare` / `visit` Top-5 埋点后，`uniqueness.settled` 与 `uniqueness.demanded` 全仓 `visit` 峰值均 `<= 579 KB`；真正的 `+126 MB` 尖峰发生在 **`PrebuildCtx`（`uniqueness.prebuild`）**：`lint/layout/scan.zx` 单体 `prepare=126,432 KB`（`v1` 未扁平化传 `node_heads` 前更高达 `2.57 GB`），`order/walk.zx` `44,155 KB`，`emit_fns.zx` `16,610 KB`；
+    - 根因是旧 `packages/genz/src/analysis/uniqueness/sites/trace.zx` 按 DFS 路径指数级展开“多臂分支 × 13 列表字段”帧状态。
+2. **算法与分配器级修复（严禁改写 `scan.zx`）**：
+    - 将 `sites/trace.zx` 重构为按 `nodes.finish` 升序执行的最小堆拓扑归约，并在汇聚节点通过 `sites/reduce/`（`coalesce` 相邻/重叠同键区间合并 + `split` 区间切片 + `collapse` / `find_fork` / `matches_fork` 完整分叉折叠 + `arms/insert` 公共祖先收敛）线性消除分支乘积；
+    - 为单调/无交叠路径、单帧出堆、`Bind` 单边消费投影与每轮工作缓冲补齐零分配快路径（`reduce.zx` `canMerge`/`hasOverlap`/`singleDelta`、`bind_filter.zx`、`reset.zx` 与 `split`/`collapse`/`coalesce` ping-pong 缓冲区复用）；
+    - 修复 `packages/genz/src/analysis/loop_copy/bound_in_loop.zx`：对 `Field`/`TupleField`/`OptionalValue`/`Reference` 绑定做至多 16 步迭代剥离，使先经过条件 `if` 重绑的 `iteration_value` 局部投影不再误报 `LoopCapture`。
+3. **最终验收数据（`w279-stage1`，零改动 `scan.zx`）**：
+    - `ZXC_PROFILE=1` `main.json`：`05c1_settle_done` `max_rss` 从 `+293 MB` 降至 **`+246 MB`**；`scan.zx` `prepare` 从 `126,432 KB` 降至 **`18,161 KB`**（`-85.6%`），`order/walk.zx` 降至 **`8,876 KB`**（`-81.6%`），`emit_fns.zx` 降至 **`4,776 KB`**，`trace.zx` / `signatures.zx` 均退出 Top 5（`< 2.1 MB`）；
+    - `smoke_stage1.py` × 3（`main.json`）：**`249 MB (10.08s)` / `249 MB (10.04s)` / `250 MB (10.06s)`**，`bin=11.27 MB`，`STAGE1_SMOKE=PASS`；
+    - 语义等价与零冲突：`w278-stage1` vs `w279-stage1` 在 `main`（4,242 文件）、`execution`（3,979 文件）、`io`（152 文件）、`host`（159 文件）生成物 `diff -rq -x .zxc-inputs` 全部 **0 差异**；全仓 6 清单 `[ownership-audit] total=0`；
+    - 回归与端到端实测：`test-ownership-contracts` **`142/142` 全绿**（含 `scan_shape_src` `Peak=12,513,178 B < 16 MB`、`s4_flat` 0 冲突与实跑 `== 111`、外层捕获 `loop_capture` vs 局部 `.subsequent_ref`）；`calc.zx` 冷构建（空 `ZIG_GLOBAL_CACHE_DIR` + `--no-cache`）**`1.43s` / `309.7 MiB` max_rss / `166,248 B`**。

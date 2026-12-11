@@ -1,0 +1,167 @@
+import integers from "std:integer"
+
+import { Role } from "../order/model"
+import appendArms from "./arms/append"
+import isDuplicateSite from "./emit_site"
+import enter from "./enter"
+import { StepKind } from "./model"
+import step from "./step"
+
+import type { Frame, Site, Walk } from "./model"
+
+export type Input = {
+    walk: Walk,
+    sites: Site[],
+    arm_pool: u32[],
+    work_arms: u32[],
+    sites_start: u64,
+    frame: Frame,
+    cursor: u64
+}
+
+export type Output = {
+    action: u32,
+    sites: Site[],
+    arm_pool: u32[],
+    work_arms: u32[],
+    next_frame: Frame,
+    bind_first: u64,
+    bind_end: u64
+}
+
+export default function (in: Input): Output {
+    const zero_u32: u32 = 0
+    const zero_u64: u64 = 0
+
+    const edge = integers.widen(in.walk.consumers.items[in.cursor])
+    const edges = in.walk.source.edges
+    const role = edges.role[edge]
+
+    if (role == Role.evaluation) {
+        return {
+            action: zero_u32,
+            sites: in.sites,
+            arm_pool: in.arm_pool,
+            work_arms: in.work_arms,
+            next_frame: in.frame,
+            bind_first: zero_u64,
+            bind_end: zero_u64
+        }
+    }
+
+    const next = step({
+        walk: in.walk,
+        frame: in.frame,
+        arm_first: zero_u32,
+        arm_count: zero_u32,
+        cursor: in.cursor
+    })
+
+    if (next.kind == StepKind.None) {
+        return {
+            action: zero_u32,
+            sites: in.sites,
+            arm_pool: in.arm_pool,
+            work_arms: in.work_arms,
+            next_frame: in.frame,
+            bind_first: zero_u64,
+            bind_end: zero_u64
+        }
+    }
+
+    const entered = enter({
+        regions: in.walk.source.regions,
+        arms: {
+            arm_pool: in.work_arms,
+            first: in.frame.arm_first,
+            count: in.frame.arms
+        },
+        region: edges.region[edge],
+        base_region: in.frame.region
+    })
+
+    const next_frame: Frame = {
+        ...next.frame,
+        region: entered.region,
+        arm_first: entered.first,
+        arms: entered.count
+    }
+
+    if (next.kind == StepKind.Push) {
+        const act: u32 = 1
+
+        return {
+            action: act,
+            sites: in.sites,
+            arm_pool: in.arm_pool,
+            work_arms: entered.arm_pool,
+            next_frame,
+            bind_first: zero_u64,
+            bind_end: zero_u64
+        }
+    }
+
+    if (next.kind == StepKind.Bind) {
+        const act: u32 = 2
+
+        return {
+            action: act,
+            sites: in.sites,
+            arm_pool: in.arm_pool,
+            work_arms: entered.arm_pool,
+            next_frame,
+            bind_first: next.first,
+            bind_end: next.end
+        }
+    }
+
+    const cand_site: Site = {
+        ...next.site,
+        region: entered.region
+    }
+
+    const dup = isDuplicateSite({
+        sites: in.sites,
+        arm_pool: in.arm_pool,
+        work_arms: entered.arm_pool,
+        sites_start: in.sites_start,
+        site: cand_site,
+        work_first: entered.first,
+        work_count: entered.count
+    })
+
+    if (dup) {
+        return {
+            action: zero_u32,
+            sites: in.sites,
+            arm_pool: in.arm_pool,
+            work_arms: entered.arm_pool,
+            next_frame: in.frame,
+            bind_first: zero_u64,
+            bind_end: zero_u64
+        }
+    }
+
+    const app = appendArms({
+        src_pool: entered.arm_pool,
+        dst_pool: in.arm_pool,
+        first: entered.first,
+        count: entered.count
+    })
+
+    const next_sites = in.sites.push({
+        ...cand_site,
+        arm_first: app.first,
+        arms: entered.count
+    })[0]
+
+    return {
+        action: zero_u32,
+        sites: next_sites,
+        arm_pool: app.arm_pool,
+        work_arms: entered.arm_pool,
+        next_frame: in.frame,
+        bind_first: zero_u64,
+        bind_end: zero_u64
+    }
+}

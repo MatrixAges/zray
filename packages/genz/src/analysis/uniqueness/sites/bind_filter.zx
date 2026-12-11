@@ -1,0 +1,80 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { Role } from "../order/model"
+import projectedRange from "./projection_range"
+
+import type { Frame, Walk } from "./model"
+
+export type Input = {
+    walk: Walk,
+    target: u32,
+    frame: Frame,
+    edge_first: u32,
+    edge_end: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (in.edge_first + 1 != in.edge_end) {
+        return true
+    }
+
+    const edge =
+        integers.widen(in.walk.consumers.items[integers.widen(in.edge_first)])
+
+    const source = in.walk.source
+    const edges = source.edges
+    const role = edges.role[edge]
+
+    if (role == Role.evaluation) {
+        return false
+    }
+
+    const flow_or_member = role == Role.flow || role == Role.member
+    const bind_or_part = role == Role.bind || role == Role.part
+
+    if (flow_or_member || bind_or_part) {
+        return true
+    }
+
+    const parent = edges.parent[edge]
+
+    if (parent == max_u32) {
+        return true
+    }
+
+    const parent_idx = integers.widen(parent)
+    const kind = source.expressions.kinds[parent_idx]
+
+    if (kind == ExpressionKind.Length) {
+        return false
+    }
+
+    const is_field =
+        kind == ExpressionKind.Field || kind == ExpressionKind.TupleField
+
+    if (is_field && source.expressions.lhs[parent_idx] == in.target) {
+        const pf = in.walk.consumers.first[parent_idx]
+        const pe = in.walk.consumers.first[parent_idx + 1]
+
+        if (pf == pe) {
+            return false
+        }
+
+        const window = projectedRange({
+            source,
+            frame: {
+                ...in.frame,
+                node: in.target
+            },
+            member: integers.widen(source.expressions.rhs[parent_idx])
+        })
+
+        return window.first < window.last
+    }
+
+    return true
+}

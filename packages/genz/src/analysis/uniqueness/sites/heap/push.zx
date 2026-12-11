@@ -1,0 +1,43 @@
+import integers from "std:integer"
+
+export type Input = {
+    heap: u32[],
+    finish: u32[],
+    node: u32
+}
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const start_pos = in.heap.length
+    const pushed = in.heap.push(in.node)[0]
+    const node_key = in.finish[integers.widen(in.node)]
+
+    return loop({
+        heap: pushed,
+        finish: in.finish,
+        pos: start_pos,
+        node: in.node,
+        node_key,
+        done: start_pos == 0
+    }, {
+        while: state => !state.done && state.pos > 0,
+        next: state => {
+            const parent = (state.pos - 1) / 2
+            const parent_node = state.heap[parent]
+            const parent_key = state.finish[integers.widen(parent_node)]
+
+            const less =
+                state.node_key < parent_key ||
+                (state.node_key == parent_key && state.node < parent_node)
+
+            if (less) {
+                state.heap[state.pos] = parent_node
+                state.pos = parent
+            } else {
+                state.done = true
+            }
+        },
+        return: state => state.heap.with(state.pos, state.node)
+    })
+}

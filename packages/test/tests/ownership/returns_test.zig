@@ -5203,6 +5203,375 @@ test "loop scratch arena keeps escaping push and filter in durable allocator" {
     );
 }
 
+test "uniqueness prebuild keeps memory bounded on multi-list multi-arm loop state" {
+    const allocator = std.testing.allocator;
+    const io = std.testing.io;
+
+    const Peak = struct {
+        live: usize = 0,
+        peak: usize = 0,
+        fn allocFn(self: *@This()) std.mem.Allocator {
+            return .{ .ptr = self, .vtable = &.{ .alloc = allocate, .resize = std.mem.Allocator.noResize, .remap = std.mem.Allocator.noRemap, .free = free } };
+        }
+        fn allocate(context: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
+            const self: *@This() = @ptrCast(@alignCast(context));
+            const result = std.testing.allocator.rawAlloc(len, alignment, ret_addr) orelse return null;
+
+            self.live += len;
+            self.peak = @max(self.peak, self.live);
+
+            return result;
+        }
+        fn free(context: *anyopaque, memory: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
+            const self: *@This() = @ptrCast(@alignCast(context));
+
+            self.live -= memory.len;
+
+            std.testing.allocator.rawFree(memory, alignment, ret_addr);
+        }
+    };
+
+    const scan_shape_src =
+        \\export type Input = { tokens: u64[], flags: bool[] }
+        \\
+        \\export type Output = {
+        \\    a: u64[],
+        \\    b: bool[],
+        \\    c: u64[],
+        \\    d: bool[],
+        \\    e: bool[],
+        \\    f: bool[],
+        \\    g: u64[],
+        \\    h: u64[],
+        \\    k: bool[],
+        \\    l: bool[],
+        \\    m: u64?[],
+        \\    n: u64?[]
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const empty_u64: u64[] = []
+        \\    const empty_bool: bool[] = []
+        \\    const empty_opt: u64?[] = []
+        \\
+        \\    const out = loop({
+        \\        input: in,
+        \\        a: empty_u64,
+        \\        b: empty_bool,
+        \\        c: empty_u64,
+        \\        d: empty_bool,
+        \\        e: empty_bool,
+        \\        f: empty_bool,
+        \\        g: empty_u64,
+        \\        h: empty_u64,
+        \\        k: empty_bool,
+        \\        l: empty_bool,
+        \\        m: empty_opt,
+        \\        n: empty_opt,
+        \\        stack: empty_u64,
+        \\        index: 0,
+        \\        depth: 0,
+        \\        vcount: 0
+        \\    }, {
+        \\        while: cur => cur.index < cur.input.tokens.length,
+        \\        next: cur => {
+        \\            const tok = cur.input.tokens[cur.index]
+        \\            const closing = cur.input.flags[cur.index]
+        \\            const parent: u64? = match {
+        \\                cur.stack.length == 0 => null,
+        \\                _ => cur.stack[cur.stack.length - 1]
+        \\            }
+        \\
+        \\            if (tok == 1) {
+        \\                cur.vcount += 1
+        \\            }
+        \\
+        \\            cur.a = cur.a.push(tok)[0]
+        \\            cur.b = cur.b.push(closing)[0]
+        \\            cur.c = cur.c.push(cur.index)[0]
+        \\            cur.d = cur.d.push(false)[0]
+        \\            cur.e = cur.e.push(false)[0]
+        \\            cur.f = cur.f.push(false)[0]
+        \\            cur.g = cur.g.push(cur.vcount)[0]
+        \\            cur.h = cur.h.push(0)[0]
+        \\            cur.k = cur.k.push(false)[0]
+        \\            cur.l = cur.l.push(false)[0]
+        \\            cur.m = cur.m.push(null)[0]
+        \\            cur.n = cur.n.push(parent)[0]
+        \\
+        \\            if (parent != null && !closing) {
+        \\                if (tok == 2) {
+        \\                    cur.l[parent] = true
+        \\                } else if (tok == 3) {
+        \\                    cur.k[parent] = false
+        \\                } else if (!cur.k[parent]) {
+        \\                    cur.h[parent] += 1
+        \\                    cur.k[parent] = true
+        \\                }
+        \\            }
+        \\
+        \\            const cond2 = tok == 4 && parent != null && !cur.d[parent]
+        \\
+        \\            if (cond2) {
+        \\                cur.d[parent] = true
+        \\                cur.depth += 1
+        \\            }
+        \\
+        \\            if (closing && cur.stack.length != 0) {
+        \\                const popped = cur.stack.pop()
+        \\                const first = popped[1]
+        \\
+        \\                if (first != null) {
+        \\                    cur.m[first] = cur.index
+        \\                    cur.m[cur.index] = first
+        \\                    cur.depth -= cur.d[first] ? 1 : 0
+        \\                    cur.e[first] = cur.g[cur.index] > cur.g[first]
+        \\
+        \\                    if (cur.e[first]) {
+        \\                        cur.vcount += 1
+        \\                    }
+        \\                }
+        \\
+        \\                cur.stack = popped[0]
+        \\            }
+        \\
+        \\            if (!closing) {
+        \\                cur.stack = cur.stack.push(cur.index)[0]
+        \\            }
+        \\
+        \\            cur.index += 1
+        \\        }
+        \\    })
+        \\
+        \\    return {
+        \\        a: out.a,
+        \\        b: out.b,
+        \\        c: out.c,
+        \\        d: out.d,
+        \\        e: out.e,
+        \\        f: out.f,
+        \\        g: out.g,
+        \\        h: out.h,
+        \\        k: out.k,
+        \\        l: out.l,
+        \\        m: out.m,
+        \\        n: out.n
+        \\    }
+        \\}
+    ;
+
+    var analysis = try compiler.project.analyze(allocator, &.{
+        .{ .path = "main.zx", .source = scan_shape_src },
+    }, .{ .entry = "main.zx", .root_dir = "/project" });
+
+    defer analysis.deinit();
+
+    if (analysis.value == .diagnostic) {
+        std.debug.print("unexpected analysis diagnostic: {s}\n", .{analysis.value.diagnostic.message});
+
+        return error.TestUnexpectedCompileFailure;
+    }
+
+    var owner_arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer owner_arena.deinit();
+
+    const Uniqueness = compiler.function_analysis.Uniqueness;
+    const basis = try Uniqueness.Basis.create(owner_arena.allocator(), owner_arena.allocator(), analysis.value.ir, null);
+    var peak: Peak = .{};
+    _ = try Uniqueness.analyzeEntry(owner_arena.allocator(), peak.allocFn(), analysis.value.ir, &basis);
+
+    try std.testing.expectEqual(@as(usize, 0), peak.live);
+
+    if (peak.peak >= 16 * 1024 * 1024) {
+        std.debug.print("unexpected prebuild peak: {d} bytes\n", .{peak.peak});
+
+        return error.TestUnexpectedResult;
+    }
+
+    var sink: std.Io.Writer.Discarding = .init(&.{});
+
+    const compiled = try compiler.compileProjectVerified(allocator, .{
+        .io = io,
+        .sources = &.{.{ .path = "main.zx", .source = scan_shape_src }},
+        .project = .{ .entry = "main.zx", .root_dir = "/project" },
+        .writer = &sink.writer,
+    });
+
+    defer compiled.deinit(allocator);
+
+    if (compiled == .diagnostic) {
+        std.debug.print("unexpected compileProjectVerified diagnostic: {s}: {s}\n", .{ @tagName(compiled.diagnostic.code), compiled.diagnostic.message });
+
+        return error.TestUnexpectedCompileFailure;
+    }
+}
+
+test "sequential ifs updating distinct loop lists avoid false loop_capture" {
+    const allocator = std.testing.allocator;
+
+    const s4_flat_src =
+        \\export type Input = { tokens: u64[], flags: bool[] }
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const empty_u64: u64[] = []
+        \\    const empty_bool: bool[] = []
+        \\
+        \\    const out = loop({
+        \\        input: in,
+        \\        item_counts: empty_u64,
+        \\        has_pending: empty_bool,
+        \\        direct_comments: empty_bool,
+        \\        selections: empty_bool,
+        \\        stack: empty_u64,
+        \\        index: 0,
+        \\        depth: 0
+        \\    }, {
+        \\        while: current => current.index < current.input.tokens.length,
+        \\        next: current => {
+        \\            const tok = current.input.tokens[current.index]
+        \\            const closing = current.input.flags[current.index]
+        \\            const parent: u64? = match {
+        \\                current.stack.length == 0 => null,
+        \\                _ => current.stack[current.stack.length - 1]
+        \\            }
+        \\
+        \\            current.item_counts = current.item_counts.push(0)[0]
+        \\            current.has_pending = current.has_pending.push(false)[0]
+        \\            current.direct_comments = current.direct_comments.push(false)[0]
+        \\            current.selections = current.selections.push(false)[0]
+        \\
+        \\            if (parent != null && !closing) {
+        \\                const is_comment = tok == 2
+        \\                const is_comma = tok == 3
+        \\
+        \\                if (is_comment) {
+        \\                    current.direct_comments[parent] = true
+        \\                }
+        \\
+        \\                if (!is_comment && is_comma) {
+        \\                    current.has_pending[parent] = false
+        \\                }
+        \\
+        \\                if (!is_comment && !is_comma && !current.has_pending[parent]) {
+        \\                    current.item_counts[parent] += 1
+        \\                    current.has_pending[parent] = true
+        \\                }
+        \\            }
+        \\
+        \\            if (!closing) {
+        \\                current.stack = current.stack.push(current.index)[0]
+        \\            } else if (current.stack.length != 0) {
+        \\                current.stack = current.stack.pop()[0]
+        \\            }
+        \\
+        \\            current.index += 1
+        \\        }
+        \\    })
+        \\
+        \\    return out.item_counts[0] + (out.direct_comments[0] ? 10 : 0) + (out.has_pending[0] ? 100 : 0)
+        \\}
+    ;
+
+    const s4_main_src =
+        \\import run from "./s4_flat"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return run({ tokens: [0, 2, 0, 3, 0, 1], flags: [false, false, true, false, true, false] })
+        \\}
+    ;
+
+    const conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = s4_flat_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    try std.testing.expectEqual(@as(usize, 0), conflicts.len);
+
+    try runEmittedModulesTest(allocator, &.{
+        .{ .path = "main.zx", .source = s4_main_src },
+        .{ .path = "s4_flat.zx", .source = s4_flat_src },
+    }, null,
+        \\const std = @import("std");
+        \\test "runtime output" {
+        \\    const out = try entry.callValue(std.testing.allocator);
+        \\    try std.testing.expectEqual(@as(u64, 111), out);
+        \\}
+    );
+}
+
+test "loop_capture still rejects outer capture alias while local alias reports subsequent_ref" {
+    const allocator = std.testing.allocator;
+
+    const outer_alias_src =
+        \\export type Input = { outer: { xs: u64[] } }
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ i: 0, acc: 0 }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            const alias = in.outer.xs
+        \\            const grown = alias.push(s.i)[0]
+        \\            s.acc += grown.length
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\}
+    ;
+
+    const outer_conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = outer_alias_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, outer_conflicts);
+
+    try std.testing.expect(outer_conflicts.len >= 1);
+    try std.testing.expectEqual(compiler.loop_copy.Reason.loop_capture, outer_conflicts[0].reason);
+
+    const local_alias_src =
+        \\export type Input = { flag: bool }
+        \\export type Output = { a: u64[], b: u64[], acc: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const a0: u64[] = [1]
+        \\    const b0: u64[] = [2]
+        \\    const r = loop({ i: 0, flag: in.flag, a: a0, b: b0, acc: 0 }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            if (s.flag) {
+        \\                s.a[0] = 7
+        \\            }
+        \\            const grown = s.b.push(s.i)[0]
+        \\            s.acc += s.b[0] + grown.length
+        \\            s.i += 1
+        \\        }
+        \\    })
+        \\    return { a: r.a, b: r.b, acc: r.acc }
+        \\}
+    ;
+
+    const local_conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = local_alias_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, local_conflicts);
+
+    try std.testing.expect(local_conflicts.len >= 1);
+
+    for (local_conflicts) |c| {
+        try std.testing.expect(c.reason != .loop_capture);
+    }
+
+    try std.testing.expectEqual(compiler.loop_copy.Reason.subsequent_ref, local_conflicts[0].reason);
+}
+
 comptime {
     _ = @import("loans/root.zig");
     _ = @import("reduce/root.zig");

@@ -1,0 +1,41 @@
+import integers from "std:integer"
+
+export type Input = {
+    left_pool: u32[],
+    left_first: u32,
+    left_count: u32,
+    right_pool: u32[],
+    right_first: u32,
+    right_count: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (in.left_count != in.right_count) {
+        return false
+    }
+
+    if (in.left_count == 0) {
+        return true
+    }
+
+    return loop({
+        left_pool: in.left_pool,
+        right_pool: in.right_pool,
+        left_base: integers.widen(in.left_first),
+        right_base: integers.widen(in.right_first),
+        count: integers.widen(in.left_count),
+        index: 0,
+        equal: true
+    }, {
+        while: state => state.equal && state.index < state.count,
+        next: state => {
+            state.equal =
+                state.left_pool[state.left_base + state.index] ==
+                state.right_pool[state.right_base + state.index]
+            state.index += 1
+        },
+        return: state => state.equal
+    })
+}

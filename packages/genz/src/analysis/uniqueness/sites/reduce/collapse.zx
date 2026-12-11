@@ -1,0 +1,179 @@
+import integers from "std:integer"
+
+import insertRegion from "../arms/insert"
+import sameArms from "../arms/same"
+import { arm_capacity, max_bucket_frames } from "../const"
+import findFork from "./find_fork"
+import intersect from "./intersect"
+import matchesFork from "./matches_fork"
+
+import type { Regions } from "../../order/plan"
+import type { Frame } from "../model"
+
+export type Input = {
+    bucket: Frame[],
+    arm_pool: u32[],
+    regions: Regions,
+    fork_region_count: u32[]
+}
+
+export type Output = {
+    frames: Frame[],
+    arm_pool: u32[]
+}
+
+export default function (in: Input): Output {
+    if (in.bucket.length <= 1) {
+        return {
+            frames: in.bucket,
+            arm_pool: in.arm_pool
+        }
+    }
+
+    const empty_scratch: Frame[] = []
+
+    const collapsed = loop({
+        bucket: in.bucket,
+        scratch: empty_scratch,
+        arm_pool: in.arm_pool,
+        regions: in.regions,
+        fork_region_count: in.fork_region_count,
+        changed: true
+    }, {
+        while: state => state.changed && state.bucket.length > 1,
+        next: state => {
+            const search = findFork({
+                bucket: state.bucket,
+                arm_pool: state.arm_pool,
+                regions: state.regions,
+                fork_region_count: state.fork_region_count
+            })
+
+            if (search.found) {
+                const template = state.bucket[search.base_frame_idx]
+                const base_first = integers.narrow(state.arm_pool.length)
+
+                const copied = loop({
+                    pool: state.arm_pool,
+                    src_first: integers.widen(template.arm_first),
+                    src_count: integers.widen(template.arms),
+                    skip: integers.widen(search.skip_pos),
+                    idx: 0
+                }, {
+                    while: cp => cp.idx < cp.src_count,
+                    next: cp => {
+                        if (cp.idx != cp.skip) {
+                            cp.pool = cp.pool.push(
+                                cp.pool[cp.src_first + cp.idx]
+                            )[0]
+                        }
+
+                        cp.idx += 1
+                    },
+                    return: cp => cp.pool
+                })
+
+                const inserted = insertRegion({
+                    regions: state.regions,
+                    arm_pool: copied,
+                    first: base_first,
+                    count: template.arms - 1,
+                    region: search.parent_region,
+                    limit: arm_capacity
+                })
+
+                const merged_frame: Frame = {
+                    ...template,
+                    region: inserted.region,
+                    arm_first: inserted.first,
+                    arms: inserted.count
+                }
+
+                const empty_next = drainFrames(state.scratch)
+
+                const rebuilt = loop({
+                    src: state.bucket,
+                    template,
+                    skip_pos: search.skip_pos,
+                    fork_id: search.fork_id,
+                    regions: state.regions,
+                    arm_pool: inserted.arm_pool,
+                    merged_frame,
+                    out: empty_next,
+                    idx: 0,
+                    seen_merged: false
+                }, {
+                    while: rb => rb.idx < rb.src.length,
+                    next: rb => {
+                        const f = rb.src[rb.idx]
+
+                        const drop = matchesFork({
+                            template: rb.template,
+                            candidate: f,
+                            arm_pool: rb.arm_pool,
+                            regions: rb.regions,
+                            skip_pos: rb.skip_pos,
+                            fork_id: rb.fork_id
+                        })
+
+                        if (!drop.matched) {
+                            const dup =
+                                f.region == rb.merged_frame.region &&
+                                sameArms({
+                                    left_pool: rb.arm_pool,
+                                    left_first: f.arm_first,
+                                    left_count: f.arms,
+                                    right_pool: rb.arm_pool,
+                                    right_first: rb.merged_frame.arm_first,
+                                    right_count: rb.merged_frame.arms
+                                })
+
+                            if (dup) {
+                                rb.seen_merged = true
+                            }
+
+                            rb.out = rb.out.push(f)[0]
+                        }
+
+                        rb.idx += 1
+                    },
+                    return: rb =>
+                        rb.seen_merged ? rb.out : rb.out.push(rb.merged_frame)[0]
+                })
+
+                const prev_bucket = state.bucket
+
+                state.arm_pool = inserted.arm_pool
+                state.bucket = rebuilt
+                state.scratch = prev_bucket
+            } else {
+                state.changed = false
+            }
+        }
+    })
+
+    if (collapsed.bucket.length <= max_bucket_frames) {
+        return {
+            frames: collapsed.bucket,
+            arm_pool: collapsed.arm_pool
+        }
+    }
+
+    return intersect({
+        bucket: collapsed.bucket,
+        arm_pool: collapsed.arm_pool,
+        regions: in.regions
+    })
+}
+
+function drainFrames (list: Frame[]): Frame[] {
+    return loop({
+        items: list
+    }, {
+        while: s => s.items.length != 0,
+        next: s => {
+            s.items = s.items.pop()[0]
+        },
+        return: s => s.items
+    })
+}

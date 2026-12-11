@@ -1,0 +1,217 @@
+import collapse from "./collapse"
+
+import type { Regions } from "../../order/plan"
+import type { Frame } from "../model"
+
+export type Input = {
+    group: Frame[],
+    arm_pool: u32[],
+    regions: Regions,
+    fork_region_count: u32[]
+}
+
+export type Output = {
+    frames: Frame[],
+    arm_pool: u32[]
+}
+
+export default function (in: Input): Output {
+    if (in.group.length <= 1) {
+        return {
+            frames: in.group,
+            arm_pool: in.arm_pool
+        }
+    }
+
+    const empty_cuts: u32[] = []
+
+    const cuts = loop({
+        group: in.group,
+        cuts: empty_cuts,
+        index: 0
+    }, {
+        while: state => state.index < state.group.length,
+        next: state => {
+            const frame = state.group[state.index]
+
+            state.cuts = insertCut(insertCut(state.cuts, frame.lo), frame.hi)
+            state.index += 1
+        },
+        return: state => state.cuts
+    })
+
+    if (cuts.length <= 2) {
+        return collapse({
+            bucket: in.group,
+            arm_pool: in.arm_pool,
+            regions: in.regions,
+            fork_region_count: in.fork_region_count
+        })
+    }
+
+    const empty_frames: Frame[] = []
+    const empty_scratch: Frame[] = []
+
+    return loop({
+        group: in.group,
+        cuts,
+        regions: in.regions,
+        fork_region_count: in.fork_region_count,
+        arm_pool: in.arm_pool,
+        out: empty_frames,
+        bucket: empty_scratch,
+        c: 0
+    }, {
+        while: state => state.c + 1 < state.cuts.length,
+        next: state => {
+            const c_lo = state.cuts[state.c]
+            const c_hi = state.cuts[state.c + 1]
+
+            const count_scan = loop({
+                group: state.group,
+                c_lo,
+                c_hi,
+                idx: 0,
+                count: 0,
+                first_idx: 0
+            }, {
+                while: b => b.idx < b.group.length,
+                next: b => {
+                    const f = b.group[b.idx]
+
+                    if (f.lo <= b.c_lo && f.hi >= b.c_hi) {
+                        if (b.count == 0) {
+                            b.first_idx = b.idx
+                        }
+
+                        b.count += 1
+                    }
+
+                    b.idx += 1
+                }
+            })
+
+            if (count_scan.count == 1) {
+                state.out = state.out.push({
+                    ...state.group[count_scan.first_idx],
+                    lo: c_lo,
+                    hi: c_hi
+                })[0]
+            } else if (count_scan.count > 1) {
+                const bucket_seed = drainFrames(state.bucket)
+
+                const bucket = loop({
+                    group: state.group,
+                    c_lo,
+                    c_hi,
+                    out: bucket_seed,
+                    idx: 0
+                }, {
+                    while: b => b.idx < b.group.length,
+                    next: b => {
+                        const f = b.group[b.idx]
+
+                        if (f.lo <= b.c_lo && f.hi >= b.c_hi) {
+                            b.out = b.out.push({
+                                ...f,
+                                lo: b.c_lo,
+                                hi: b.c_hi
+                            })[0]
+                        }
+
+                        b.idx += 1
+                    },
+                    return: b => b.out
+                })
+
+                const collapsed = collapse({
+                    bucket,
+                    arm_pool: state.arm_pool,
+                    regions: state.regions,
+                    fork_region_count: state.fork_region_count
+                })
+
+                state.arm_pool = collapsed.arm_pool
+
+                state.out = loop({
+                    dst: state.out,
+                    src: collapsed.frames,
+                    idx: 0
+                }, {
+                    while: cp => cp.idx < cp.src.length,
+                    next: cp => {
+                        cp.dst = cp.dst.push(cp.src[cp.idx])[0]
+                        cp.idx += 1
+                    },
+                    return: cp => cp.dst
+                })
+
+                state.bucket = collapsed.frames
+            }
+
+            state.c += 1
+        },
+        return: state => ({
+            frames: state.out,
+            arm_pool: state.arm_pool
+        })
+    })
+}
+
+function drainFrames (list: Frame[]): Frame[] {
+    return loop({
+        items: list
+    }, {
+        while: s => s.items.length != 0,
+        next: s => {
+            s.items = s.items.pop()[0]
+        },
+        return: s => s.items
+    })
+}
+
+function insertCut (cuts: u32[], value: u32): u32[] {
+    const scan = loop({
+        cuts,
+        value,
+        pos: 0,
+        done: false,
+        exists: false
+    }, {
+        while: s => !s.done && s.pos < s.cuts.length,
+        next: s => {
+            const cur = s.cuts[s.pos]
+
+            if (cur == s.value) {
+                s.exists = true
+                s.done = true
+            } else if (cur > s.value) {
+                s.done = true
+            } else {
+                s.pos += 1
+            }
+        }
+    })
+
+    if (scan.exists) {
+        return cuts
+    }
+
+    const len = cuts.length
+    const grown = cuts.push(value)[0]
+
+    const shifted = loop({
+        cuts: grown,
+        pos: scan.pos,
+        idx: len
+    }, {
+        while: s => s.idx > s.pos,
+        next: s => {
+            s.cuts[s.idx] = s.cuts[s.idx - 1]
+            s.idx -= 1
+        },
+        return: s => s.cuts
+    })
+
+    return shifted.with(scan.pos, value)
+}

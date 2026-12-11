@@ -1,0 +1,216 @@
+import coalesce from "./reduce/coalesce"
+import split from "./reduce/split"
+
+import type { Regions } from "../order/plan"
+import type { Frame } from "./model"
+
+export type Input = {
+    frames: Frame[],
+    arm_pool: u32[],
+    regions: Regions,
+    fork_region_count: u32[]
+}
+
+export type Output = {
+    frames: Frame[],
+    arm_pool: u32[]
+}
+
+export default function (in: Input): Output {
+    if (in.frames.length <= 1) {
+        return {
+            frames: in.frames,
+            arm_pool: in.arm_pool
+        }
+    }
+
+    const coalesced = coalesce({
+        frames: in.frames,
+        arm_pool: in.arm_pool
+    })
+
+    if (coalesced.length <= 1 || !hasOverlap(coalesced)) {
+        return {
+            frames: coalesced,
+            arm_pool: in.arm_pool
+        }
+    }
+
+    if (singleDelta(coalesced)) {
+        const partitioned = split({
+            group: coalesced,
+            arm_pool: in.arm_pool,
+            regions: in.regions,
+            fork_region_count: in.fork_region_count
+        })
+
+        return {
+            frames: coalesce({
+                frames: partitioned.frames,
+                arm_pool: partitioned.arm_pool
+            }),
+            arm_pool: partitioned.arm_pool
+        }
+    }
+
+    const empty_deltas: i64[] = []
+
+    const deltas = loop({
+        frames: coalesced,
+        deltas: empty_deltas,
+        idx: 0
+    }, {
+        while: s => s.idx < s.frames.length,
+        next: s => {
+            const d = s.frames[s.idx].delta
+
+            const seen = loop({
+                deltas: s.deltas,
+                target: d,
+                k: 0,
+                hit: false
+            }, {
+                while: chk => !chk.hit && chk.k < chk.deltas.length,
+                next: chk => {
+                    if (chk.deltas[chk.k] == chk.target) {
+                        chk.hit = true
+                    } else {
+                        chk.k += 1
+                    }
+                },
+                return: chk => chk.hit
+            })
+
+            if (!seen) {
+                s.deltas = s.deltas.push(d)[0]
+            }
+
+            s.idx += 1
+        },
+        return: s => s.deltas
+    })
+
+    const empty_out: Frame[] = []
+
+    const reduced = loop({
+        deltas,
+        frames: coalesced,
+        arm_pool: in.arm_pool,
+        regions: in.regions,
+        fork_region_count: in.fork_region_count,
+        out: empty_out,
+        d_idx: 0
+    }, {
+        while: state => state.d_idx < state.deltas.length,
+        next: state => {
+            const delta = state.deltas[state.d_idx]
+            const empty_group: Frame[] = []
+
+            const group = loop({
+                frames: state.frames,
+                delta,
+                out: empty_group,
+                idx: 0
+            }, {
+                while: g => g.idx < g.frames.length,
+                next: g => {
+                    if (g.frames[g.idx].delta == g.delta) {
+                        g.out = g.out.push(g.frames[g.idx])[0]
+                    }
+
+                    g.idx += 1
+                },
+                return: g => g.out
+            })
+
+            const partitioned = split({
+                group,
+                arm_pool: state.arm_pool,
+                regions: state.regions,
+                fork_region_count: state.fork_region_count
+            })
+
+            state.arm_pool = partitioned.arm_pool
+
+            state.out = loop({
+                dst: state.out,
+                src: partitioned.frames,
+                idx: 0
+            }, {
+                while: cp => cp.idx < cp.src.length,
+                next: cp => {
+                    cp.dst = cp.dst.push(cp.src[cp.idx])[0]
+                    cp.idx += 1
+                },
+                return: cp => cp.dst
+            })
+
+            state.d_idx += 1
+        }
+    })
+
+    return {
+        frames: coalesce({
+            frames: reduced.out,
+            arm_pool: reduced.arm_pool
+        }),
+        arm_pool: reduced.arm_pool
+    }
+}
+
+function hasOverlap (frames: Frame[]): bool {
+    return loop({
+        frames,
+        i: 0,
+        hit: false
+    }, {
+        while: outer => !outer.hit && outer.i + 1 < outer.frames.length,
+        next: outer => {
+            const a = outer.frames[outer.i]
+
+            outer.hit = loop({
+                frames: outer.frames,
+                a,
+                j: outer.i + 1,
+                hit: false
+            }, {
+                while: inner => !inner.hit && inner.j < inner.frames.length,
+                next: inner => {
+                    const b = inner.frames[inner.j]
+                    const overlaps = inner.a.lo < b.hi && b.lo < inner.a.hi
+
+                    if (inner.a.delta == b.delta && overlaps) {
+                        inner.hit = true
+                    } else {
+                        inner.j += 1
+                    }
+                },
+                return: inner => inner.hit
+            })
+
+            outer.i += 1
+        },
+        return: outer => outer.hit
+    })
+}
+
+function singleDelta (frames: Frame[]): bool {
+    const first = frames[0].delta
+
+    return loop({
+        frames,
+        first,
+        idx: 1,
+        same: true
+    }, {
+        while: s => s.same && s.idx < s.frames.length,
+        next: s => {
+            if (s.frames[s.idx].delta != s.first) {
+                s.same = false
+            } else {
+                s.idx += 1
+            }
+        },
+        return: s => s.same
+    })
+}

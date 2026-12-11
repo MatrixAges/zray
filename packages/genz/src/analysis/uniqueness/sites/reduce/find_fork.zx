@@ -1,0 +1,195 @@
+import integers from "std:integer"
+
+import matchesFork from "./matches_fork"
+
+import type { Regions } from "../../order/plan"
+import type { Frame } from "../model"
+
+export type Input = {
+    bucket: Frame[],
+    arm_pool: u32[],
+    regions: Regions,
+    fork_region_count: u32[]
+}
+
+export type Output = {
+    found: bool,
+    base_frame_idx: u64,
+    skip_pos: u32,
+    parent_region: u32,
+    fork_id: u32
+}
+
+export default function (in: Input): Output {
+    const zero_u32: u32 = 0
+
+    return loop({
+        bucket: in.bucket,
+        arm_pool: in.arm_pool,
+        regions: in.regions,
+        fork_region_count: in.fork_region_count,
+        i: 0,
+        found: false,
+        base_frame_idx: 0,
+        skip_pos: zero_u32,
+        parent_region: zero_u32,
+        fork_id: zero_u32
+    }, {
+        while: outer => !outer.found && outer.i < outer.bucket.length,
+        next: outer => {
+            const frame_i = outer.bucket[outer.i]
+
+            const inner = loop({
+                bucket: outer.bucket,
+                arm_pool: outer.arm_pool,
+                regions: outer.regions,
+                fork_region_count: outer.fork_region_count,
+                frame_i,
+                pos: zero_u32,
+                found: false,
+                parent_region: zero_u32,
+                fork_id: zero_u32
+            }, {
+                while: cur => !cur.found && cur.pos < cur.frame_i.arms,
+                next: cur => {
+                    const r_i = cur
+                        .arm_pool[
+                            integers.widen(
+                                cur.frame_i.arm_first + cur.pos
+                            )
+                        ]
+                    const fork_id = cur.regions.fork[integers.widen(r_i)]
+                    const f_id = integers.widen(fork_id)
+                    const needed: u32 = match {
+                        f_id < cur.fork_region_count.length =>
+                            cur.fork_region_count[f_id],
+                        _ => zero_u32
+                    }
+
+                    if (needed == 2) {
+                        const two = loop({
+                            bucket: cur.bucket,
+                            arm_pool: cur.arm_pool,
+                            regions: cur.regions,
+                            frame_i: cur.frame_i,
+                            pos: cur.pos,
+                            fork_id,
+                            r_i,
+                            j: 0,
+                            hit: false
+                        }, {
+                            while: m => !m.hit && m.j < m.bucket.length,
+                            next: m => {
+                                const check = matchesFork({
+                                    template: m.frame_i,
+                                    candidate: m.bucket[m.j],
+                                    arm_pool: m.arm_pool,
+                                    regions: m.regions,
+                                    skip_pos: m.pos,
+                                    fork_id: m.fork_id
+                                })
+
+                                if (check.matched && check.region != m.r_i) {
+                                    m.hit = true
+                                } else {
+                                    m.j += 1
+                                }
+                            },
+                            return: m => m.hit
+                        })
+
+                        if (two) {
+                            cur.found = true
+                            cur.parent_region =
+                                cur.regions.parent[integers.widen(r_i)]
+                            cur.fork_id = fork_id
+                        } else {
+                            cur.pos += 1
+                        }
+                    } else if (needed > 2) {
+                        const empty_seen: u32[] = []
+
+                        const count = loop({
+                            bucket: cur.bucket,
+                            arm_pool: cur.arm_pool,
+                            regions: cur.regions,
+                            frame_i: cur.frame_i,
+                            pos: cur.pos,
+                            fork_id,
+                            j: 0,
+                            seen: empty_seen
+                        }, {
+                            while: m => m.j < m.bucket.length,
+                            next: m => {
+                                const check = matchesFork({
+                                    template: m.frame_i,
+                                    candidate: m.bucket[m.j],
+                                    arm_pool: m.arm_pool,
+                                    regions: m.regions,
+                                    skip_pos: m.pos,
+                                    fork_id: m.fork_id
+                                })
+
+                                if (check.matched) {
+                                    m.seen = recordSeen(m.seen, check.region)
+                                }
+
+                                m.j += 1
+                            },
+                            return: m => m.seen.length
+                        })
+
+                        if (count == integers.widen(needed)) {
+                            cur.found = true
+                            cur.parent_region =
+                                cur.regions.parent[integers.widen(r_i)]
+                            cur.fork_id = fork_id
+                        } else {
+                            cur.pos += 1
+                        }
+                    } else {
+                        cur.pos += 1
+                    }
+                }
+            })
+
+            if (inner.found) {
+                outer.found = true
+                outer.base_frame_idx = outer.i
+                outer.skip_pos = inner.pos
+                outer.parent_region = inner.parent_region
+                outer.fork_id = inner.fork_id
+            } else {
+                outer.i += 1
+            }
+        },
+        return: outer => ({
+            found: outer.found,
+            base_frame_idx: outer.base_frame_idx,
+            skip_pos: outer.skip_pos,
+            parent_region: outer.parent_region,
+            fork_id: outer.fork_id
+        })
+    })
+}
+
+function recordSeen (seen: u32[], region: u32): u32[] {
+    const hit = loop({
+        seen,
+        region,
+        idx: 0,
+        yes: false
+    }, {
+        while: s => !s.yes && s.idx < s.seen.length,
+        next: s => {
+            if (s.seen[s.idx] == s.region) {
+                s.yes = true
+            } else {
+                s.idx += 1
+            }
+        },
+        return: s => s.yes
+    })
+
+    return hit ? seen : seen.push(region)[0]
+}

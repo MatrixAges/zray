@@ -1,12 +1,13 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
 
-import { Role } from "../order/model"
-import { arm_frame_budget } from "./const"
-import enter from "./enter"
-import { StepKind } from "./model"
-import recordFrame from "./record_frame"
-import step from "./step"
+import bindStep from "./bind_step"
+import { max_node_pops } from "./const"
+import heapPop from "./heap/pop"
+import heapPush from "./heap/push"
+import joinFrames from "./join_frames"
+import resetState from "./reset"
+import traceEdge from "./trace_edge"
 
 import type { Frame, Site, Walk } from "./model"
 
@@ -15,16 +16,27 @@ export type Input = {
     node: u32,
     size: u32,
     sites: Site[],
-    frames: Frame[],
-    cursors: u64[],
-    arm_pool: u32[]
+    arm_pool: u32[],
+    fork_region_count: u32[],
+    node_heads: u32[],
+    node_pops: u32[],
+    heap: u32[],
+    pending_frames: Frame[],
+    pending_next: u32[],
+    touched: u32[],
+    work_arms: u32[]
 }
 
 export type Output = {
     sites: Site[],
-    frames: Frame[],
-    cursors: u64[],
-    arm_pool: u32[]
+    arm_pool: u32[],
+    node_heads: u32[],
+    node_pops: u32[],
+    heap: u32[],
+    pending_frames: Frame[],
+    pending_next: u32[],
+    touched: u32[],
+    work_arms: u32[]
 }
 
 export default function (in: Input): Output {
@@ -35,9 +47,14 @@ export default function (in: Input): Output {
     if (first == end) {
         return {
             sites: in.sites,
-            frames: in.frames,
-            cursors: in.cursors,
-            arm_pool: in.arm_pool
+            arm_pool: in.arm_pool,
+            node_heads: in.node_heads,
+            node_pops: in.node_pops,
+            heap: in.heap,
+            pending_frames: in.pending_frames,
+            pending_next: in.pending_next,
+            touched: in.touched,
+            work_arms: in.work_arms
         }
     }
 
@@ -53,129 +70,170 @@ export default function (in: Input): Output {
         hi: in.size
     }
 
-    const empty_seen: Frame[] = []
-    const empty_buckets: u32[] = []
+    const empty_batch: Frame[] = []
+    const zero_u32: u32 = 0
 
-    return loop({
+    const done = loop({
         walk: in.walk,
-        initial_frame,
-        frames: in.frames.push(initial_frame)[0],
-        cursors: in.cursors.push(integers.widen(first))[0],
+        sites_start: in.sites.length,
         sites: in.sites,
         arm_pool: in.arm_pool,
-        seen_frames: empty_seen,
-        seen_buckets: empty_buckets,
-        bind_first: integers.widen(0),
-        bind_end: integers.widen(0),
+        fork_region_count: in.fork_region_count,
+        node_heads: in.node_heads.with(start, zero_u32),
+        node_pops: in.node_pops,
+        heap: in.heap.push(in.node)[0],
+        pending_frames: in.pending_frames.push(initial_frame)[0],
+        pending_next: in.pending_next.push(max_u32)[0],
+        touched: in.touched.push(in.node)[0],
+        work_arms: in.work_arms,
+        queue_ready: false,
+        queue_target: zero_u32,
+        queue_frame: initial_frame,
+        batch: empty_batch,
+        batch_idx: 0,
+        active_frame: initial_frame,
+        node_edge_first: 0,
+        node_edge_end: 0,
+        edge_cursor: 0,
+        edge_end: 0,
+        bind_first: 0,
+        bind_end: 0,
         bind_path: initial_frame
     }, {
-        while: current => current.bind_end > current.bind_first ||
-            current.frames.length != 0,
-        next: current => {
-            if (current.bind_end > current.bind_first) {
-                current.bind_end -= 1
-                const target = current.walk.references.items[current.bind_end]
-                const target_idx = integers.widen(target)
-                const next_first = current.walk.consumers.first[target_idx]
-                const next_end = current.walk.consumers.first[target_idx + 1]
+        while: c => {
+            const q = c.queue_ready || c.bind_end > c.bind_first
+            const e = c.edge_cursor < c.edge_end || c.batch_idx < c.batch.length
 
-                if (next_first < next_end) {
-                    const candidate: Frame = {
-                        ...current.bind_path,
-                        node: target,
-                        end: integers.widen(next_end)
+            return q || e || c.heap.length != 0
+        },
+        next: c => {
+            if (c.queue_ready) {
+                c.queue_ready = false
+                const t_idx = integers.widen(c.queue_target)
+
+                if (c.node_pops[t_idx] < max_node_pops) {
+                    const entry_idx = integers.narrow(c.pending_frames.length)
+                    const old_head = c.node_heads[t_idx]
+
+                    c.pending_frames = c.pending_frames.push(c.queue_frame)[0]
+                    c.pending_next = c.pending_next.push(old_head)[0]
+                    c.node_heads[t_idx] = entry_idx
+
+                    if (old_head == max_u32) {
+                        if (c.node_pops[t_idx] == 0) {
+                            c.touched = c.touched.push(c.queue_target)[0]
+                        }
+
+                        c.heap = heapPush({
+                            heap: c.heap,
+                            finish: c.walk.source.nodes.finish,
+                            node: c.queue_target
+                        })
                     }
+                }
+            } else if (c.bind_end > c.bind_first) {
+                const picked = bindStep({
+                    walk: c.walk,
+                    bind_first: c.bind_first,
+                    bind_end: c.bind_end,
+                    bind_path: c.bind_path
+                })
 
-                    const recorded = recordFrame({
-                        seen_frames: current.seen_frames,
-                        seen_buckets: current.seen_buckets,
-                        arm_pool: current.arm_pool,
-                        initial_frame: current.initial_frame,
-                        candidate
+                c.bind_end = picked.bind_end
+                c.queue_ready = picked.ready
+                c.queue_target = picked.target
+                c.queue_frame = picked.frame
+            } else if (c.edge_cursor < c.edge_end) {
+                const cursor = c.edge_cursor
+
+                c.edge_cursor += 1
+                const out = traceEdge({
+                    walk: c.walk,
+                    sites: c.sites,
+                    arm_pool: c.arm_pool,
+                    work_arms: c.work_arms,
+                    sites_start: c.sites_start,
+                    frame: c.active_frame,
+                    cursor
+                })
+
+                c.sites = out.sites
+                c.arm_pool = out.arm_pool
+                c.work_arms = out.work_arms
+
+                if (out.action == 1) {
+                    c.queue_ready = true
+                    c.queue_target = out.next_frame.node
+                    c.queue_frame = out.next_frame
+                } else if (out.action == 2) {
+                    c.bind_first = out.bind_first
+                    c.bind_end = out.bind_end
+                    c.bind_path = out.next_frame
+                }
+            } else if (c.batch_idx < c.batch.length) {
+                c.active_frame = c.batch[c.batch_idx]
+                c.batch_idx += 1
+                c.edge_cursor = c.node_edge_first
+                c.edge_end = c.node_edge_end
+            } else {
+                const popped = heapPop({
+                    heap: c.heap,
+                    finish: c.walk.source.nodes.finish
+                })
+
+                c.heap = popped.heap
+                const u_idx = integers.widen(popped.node)
+                const head = c.node_heads[u_idx]
+
+                c.node_heads[u_idx] = max_u32
+                c.node_pops[u_idx] += 1
+
+                const ef = integers.widen(c.walk.consumers.first[u_idx])
+                const ee = integers.widen(c.walk.consumers.first[u_idx + 1])
+                const h_idx = integers.widen(head)
+
+                if (c.pending_next[h_idx] == max_u32) {
+                    c.active_frame = c.pending_frames[h_idx]
+                    c.edge_cursor = ef
+                    c.edge_end = ee
+                } else {
+                    const reduced = joinFrames({
+                        pending_frames: c.pending_frames,
+                        pending_next: c.pending_next,
+                        head,
+                        arm_pool: c.work_arms,
+                        regions: c.walk.source.regions,
+                        fork_region_count: c.fork_region_count
                     })
 
-                    current.seen_frames = recorded.seen_frames
-                    current.seen_buckets = recorded.seen_buckets
-
-                    if (recorded.added) {
-                        current.frames = current.frames.push(candidate)[0]
-                        current.cursors =
-                            current.cursors.push(integers.widen(next_first))[0]
-                    }
-                }
-            } else {
-                const top = current.frames.length - 1
-                const frame = current.frames[top]
-                const cursor = current.cursors[top]
-
-                if (cursor == frame.end) {
-                    current.frames = current.frames.pop()[0]
-                    current.cursors = current.cursors.pop()[0]
-                } else {
-                    current.cursors[top] += 1
-
-                    const edge =
-                        integers.widen(current.walk.consumers.items[cursor])
-                    const edges = current.walk.source.edges
-                    const role = edges.role[edge]
-
-                    if (role != Role.evaluation) {
-                        const entered = enter({
-                            regions: current.walk.source.regions,
-                            arms: {
-                                arm_pool: current.arm_pool,
-                                first: frame.arm_first,
-                                count: frame.arms
-                            },
-                            region: edges.region[edge],
-                            budget_ok:
-                                current.seen_frames.length < arm_frame_budget
-                        })
-
-                        current.arm_pool = entered.arm_pool
-
-                        const next = step({
-                            walk: current.walk,
-                            frame,
-                            arm_first: entered.first,
-                            arm_count: entered.count,
-                            cursor
-                        })
-
-                        if (next.kind == StepKind.Push) {
-                            const recorded = recordFrame({
-                                seen_frames: current.seen_frames,
-                                seen_buckets: current.seen_buckets,
-                                arm_pool: current.arm_pool,
-                                initial_frame: current.initial_frame,
-                                candidate: next.frame
-                            })
-
-                            current.seen_frames = recorded.seen_frames
-                            current.seen_buckets = recorded.seen_buckets
-
-                            if (recorded.added) {
-                                current.frames =
-                                    current.frames.push(next.frame)[0]
-                                current.cursors =
-                                    current.cursors.push(next.cursor)[0]
-                            }
-                        } else if (next.kind == StepKind.Bind) {
-                            current.bind_first = next.first
-                            current.bind_end = next.end
-                            current.bind_path = next.frame
-                        } else if (next.kind == StepKind.Emit) {
-                            current.sites = current.sites.push(next.site)[0]
-                        }
-                    }
+                    c.work_arms = reduced.arm_pool
+                    c.batch = reduced.frames
+                    c.batch_idx = 0
+                    c.node_edge_first = ef
+                    c.node_edge_end = ee
                 }
             }
-        },
-        return: state => ({
-            sites: state.sites,
-            frames: state.frames,
-            cursors: state.cursors,
-            arm_pool: state.arm_pool
-        })
+        }
     })
+
+    const cleared = resetState({
+        node_heads: done.node_heads,
+        node_pops: done.node_pops,
+        touched: done.touched,
+        pending_frames: done.pending_frames,
+        pending_next: done.pending_next,
+        work_arms: done.work_arms
+    })
+
+    return {
+        sites: done.sites,
+        arm_pool: done.arm_pool,
+        node_heads: cleared.node_heads,
+        node_pops: cleared.node_pops,
+        heap: done.heap,
+        pending_frames: cleared.pending_frames,
+        pending_next: cleared.pending_next,
+        touched: cleared.touched,
+        work_arms: cleared.work_arms
+    }
 }

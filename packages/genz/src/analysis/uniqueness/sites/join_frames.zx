@@ -1,0 +1,34 @@
+import gather from "./gather"
+import reduce from "./reduce"
+
+import type { Regions } from "../order/plan"
+import type { Frame } from "./model"
+
+export type Input = {
+    pending_frames: Frame[],
+    pending_next: u32[],
+    head: u32,
+    arm_pool: u32[],
+    regions: Regions,
+    fork_region_count: u32[]
+}
+
+export type Output = {
+    frames: Frame[],
+    arm_pool: u32[]
+}
+
+export default function (in: Input): Output {
+    const gathered = gather({
+        pending_frames: in.pending_frames,
+        pending_next: in.pending_next,
+        head: in.head
+    })
+
+    return reduce({
+        frames: gathered,
+        arm_pool: in.arm_pool,
+        regions: in.regions,
+        fork_region_count: in.fork_region_count
+    })
+}

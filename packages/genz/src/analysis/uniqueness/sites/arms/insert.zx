@@ -1,0 +1,157 @@
+import integers from "std:integer"
+
+import isAncestor from "./ancestor"
+import canonicalDeepest from "./deepest"
+
+import type { Regions } from "../../order/plan"
+
+export type Input = {
+    regions: Regions,
+    arm_pool: u32[],
+    first: u32,
+    count: u32,
+    region: u32,
+    limit: u32
+}
+
+export type Output = {
+    arm_pool: u32[],
+    first: u32,
+    count: u32,
+    region: u32
+}
+
+export default function (in: Input): Output {
+    const empty_arm_region = canonicalDeepest({
+        regions: in.regions,
+        arm_pool: in.arm_pool,
+        first: in.first,
+        count: in.count
+    })
+
+    if (
+        in.region == 0 ||
+            in.regions.depth[integers.widen(in.region)] == 0
+    ) {
+        return {
+            arm_pool: in.arm_pool,
+            first: in.first,
+            count: in.count,
+            region: empty_arm_region
+        }
+    }
+
+    const base = integers.widen(in.first)
+    const count = integers.widen(in.count)
+
+    const scan = loop({
+        regions: in.regions,
+        pool: in.arm_pool,
+        base,
+        count,
+        region: in.region,
+        index: 0,
+        superseded: false,
+        kept: 0,
+        shallow_pos: 0,
+        shallow_depth: in.regions.depth[integers.widen(in.region)] + 1
+    }, {
+        while: state => !state.superseded && state.index < state.count,
+        next: state => {
+            const existing = state.pool[state.base + state.index]
+
+            if (isAncestor({
+                regions: state.regions,
+                ancestor: state.region,
+                descendant: existing
+            })) {
+                state.superseded = true
+            } else if (!isAncestor({
+                regions: state.regions,
+                ancestor: existing,
+                descendant: state.region
+            })) {
+                const depth = state.regions.depth[integers.widen(existing)]
+
+                if (state.kept == 0 || depth < state.shallow_depth) {
+                    state.shallow_pos = state.index
+                    state.shallow_depth = depth
+                }
+
+                state.kept += 1
+            }
+
+            state.index += 1
+        }
+    })
+
+    if (scan.superseded) {
+        return {
+            arm_pool: in.arm_pool,
+            first: in.first,
+            count: in.count,
+            region: empty_arm_region
+        }
+    }
+
+    const at_limit = scan.kept >= integers.widen(in.limit)
+    const drop_pos = at_limit ? scan.shallow_pos : count
+    const next_first = integers.narrow(in.arm_pool.length)
+
+    const written = loop({
+        regions: in.regions,
+        pool: in.arm_pool,
+        base,
+        count,
+        region: in.region,
+        drop_pos,
+        index: 0,
+        inserted: false,
+        written: 0
+    }, {
+        while: state => state.index < state.count,
+        next: state => {
+            if (state.index != state.drop_pos) {
+                const existing = state.pool[state.base + state.index]
+
+                if (!isAncestor({
+                    regions: state.regions,
+                    ancestor: existing,
+                    descendant: state.region
+                })) {
+                    if (!state.inserted && state.region < existing) {
+                        state.pool = state.pool.push(state.region)[0]
+                        state.inserted = true
+                        state.written += 1
+                    }
+
+                    state.pool = state.pool.push(existing)[0]
+                    state.written += 1
+                }
+            }
+
+            state.index += 1
+        }
+    })
+
+    const next_pool = match {
+        written.inserted => written.pool,
+        _ => written.pool.push(in.region)[0]
+    }
+
+    const next_count = integers.narrow(
+        written.inserted ? written.written : written.written + 1
+    )
+
+    return {
+        arm_pool: next_pool,
+        first: next_first,
+        count: next_count,
+        region: canonicalDeepest({
+            regions: in.regions,
+            arm_pool: next_pool,
+            first: next_first,
+            count: next_count
+        })
+    }
+}

@@ -2,6 +2,7 @@ import integers from "std:integer"
 import { max_u32 } from "core/const"
 import { ExpressionKind } from "core/expression_table/kinds"
 
+import buildForkCounts from "./fork_counts"
 import trace from "./trace"
 
 import type { Frame, Site, Trace as Output, Walk as Input } from "./model"
@@ -9,9 +10,25 @@ import type { Frame, Site, Trace as Output, Walk as Input } from "./model"
 export default function (in: Input): Output {
     const empty_first: u32[] = []
     const empty_sites: Site[] = []
-    const empty_frames: Frame[] = []
-    const empty_cursors: u64[] = []
     const empty_arms: u32[] = []
+    const empty_u32: u32[] = []
+    const empty_frames: Frame[] = []
+    const zero_u32: u32 = 0
+
+    const fork_region_count = buildForkCounts(in)
+    const expr_count = in.source.expressions.kinds.length
+
+    const scratch = loop({
+        node_heads: empty_u32,
+        node_pops: empty_u32,
+        target: expr_count
+    }, {
+        while: s => s.node_heads.length < s.target,
+        next: s => {
+            s.node_heads = s.node_heads.push(max_u32)[0]
+            s.node_pops = s.node_pops.push(zero_u32)[0]
+        }
+    })
 
     const root_count =
         in.source.symbols.length + in.source.expressions.kinds.length
@@ -20,9 +37,15 @@ export default function (in: Input): Output {
         walk: in,
         first: empty_first,
         sites: empty_sites,
-        frames: empty_frames,
-        cursors: empty_cursors,
         arm_pool: empty_arms,
+        fork_region_count,
+        node_heads: scratch.node_heads,
+        node_pops: scratch.node_pops,
+        heap: empty_u32,
+        pending_frames: empty_frames,
+        pending_next: empty_u32,
+        touched: empty_u32,
+        work_arms: empty_u32,
         root: 0,
         ref_index: 0,
         ref_end: 0,
@@ -44,15 +67,26 @@ export default function (in: Input): Output {
                             node,
                             size,
                             sites: current.sites,
-                            frames: current.frames,
-                            cursors: current.cursors,
-                            arm_pool: current.arm_pool
+                            arm_pool: current.arm_pool,
+                            fork_region_count: current.fork_region_count,
+                            node_heads: current.node_heads,
+                            node_pops: current.node_pops,
+                            heap: current.heap,
+                            pending_frames: current.pending_frames,
+                            pending_next: current.pending_next,
+                            touched: current.touched,
+                            work_arms: current.work_arms
                         })
 
                         current.sites = traced.sites
-                        current.frames = traced.frames
-                        current.cursors = traced.cursors
                         current.arm_pool = traced.arm_pool
+                        current.node_heads = traced.node_heads
+                        current.node_pops = traced.node_pops
+                        current.heap = traced.heap
+                        current.pending_frames = traced.pending_frames
+                        current.pending_next = traced.pending_next
+                        current.touched = traced.touched
+                        current.work_arms = traced.work_arms
                     }
 
                     current.ref_index += 1
@@ -101,15 +135,26 @@ export default function (in: Input): Output {
                             node: integers.narrow(node),
                             size,
                             sites: current.sites,
-                            frames: current.frames,
-                            cursors: current.cursors,
-                            arm_pool: current.arm_pool
+                            arm_pool: current.arm_pool,
+                            fork_region_count: current.fork_region_count,
+                            node_heads: current.node_heads,
+                            node_pops: current.node_pops,
+                            heap: current.heap,
+                            pending_frames: current.pending_frames,
+                            pending_next: current.pending_next,
+                            touched: current.touched,
+                            work_arms: current.work_arms
                         })
 
                         current.sites = traced.sites
-                        current.frames = traced.frames
-                        current.cursors = traced.cursors
                         current.arm_pool = traced.arm_pool
+                        current.node_heads = traced.node_heads
+                        current.node_pops = traced.node_pops
+                        current.heap = traced.heap
+                        current.pending_frames = traced.pending_frames
+                        current.pending_next = traced.pending_next
+                        current.touched = traced.touched
+                        current.work_arms = traced.work_arms
                     }
 
                     current.root += 1

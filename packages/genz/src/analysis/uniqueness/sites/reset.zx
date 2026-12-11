@@ -1,0 +1,73 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+
+import type { Frame } from "./model"
+
+export type Input = {
+    node_heads: u32[],
+    node_pops: u32[],
+    touched: u32[],
+    pending_frames: Frame[],
+    pending_next: u32[],
+    work_arms: u32[]
+}
+
+export type Output = Input
+
+export default function (in: Input): Output {
+    const zero_u32: u32 = 0
+
+    const cleared = loop({
+        node_heads: in.node_heads,
+        node_pops: in.node_pops,
+        touched: in.touched
+    }, {
+        while: s => s.touched.length != 0,
+        next: s => {
+            const popped = s.touched.pop()
+
+            s.touched = popped[0]
+            const node = popped[1]
+
+            if (node != null) {
+                const u_idx = integers.widen(node)
+
+                s.node_heads[u_idx] = max_u32
+                s.node_pops[u_idx] = zero_u32
+            }
+        }
+    })
+
+    return {
+        node_heads: cleared.node_heads,
+        node_pops: cleared.node_pops,
+        touched: cleared.touched,
+        pending_frames: drainFrames(in.pending_frames),
+        pending_next: drainU32(in.pending_next),
+        work_arms: drainU32(in.work_arms)
+    }
+}
+
+function drainU32 (list: u32[]): u32[] {
+    return loop({
+        items: list
+    }, {
+        while: s => s.items.length != 0,
+        next: s => {
+            s.items = s.items.pop()[0]
+        },
+        return: s => s.items
+    })
+}
+
+function drainFrames (list: Frame[]): Frame[] {
+    return loop({
+        items: list
+    }, {
+        while: s => s.items.length != 0,
+        next: s => {
+            s.items = s.items.pop()[0]
+        },
+        return: s => s.items
+    })
+}

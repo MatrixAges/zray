@@ -249,26 +249,41 @@ const Host = struct {
                     }
 
                     if (active_len != 0) {
+                        var empty_peaks: [0]usize = .{};
+                        const peaks: []usize = if (zx.profile.isEnabled()) try ctx.temporary.alloc(usize, active_len) else &empty_peaks;
+
+                        if (peaks.len != 0) @memset(peaks, 0);
+
                         const PrebuildCtx = struct {
                             ctx: *Context,
                             active: []const usize,
+                            peaks: []usize,
                             failed: std.atomic.Value(bool) = .init(false),
                             fn run(self: *@This(), worker: *Analysis.Worker, i: u32) void {
                                 if (self.failed.load(.monotonic)) return;
 
                                 const body_idx = self.active[i];
+                                const peak_out = if (self.peaks.len != 0) &self.peaks[i] else null;
 
-                                _ = self.ctx.bodies.units[body_idx].facts(worker.lasting.allocator(), &worker.prepare_scratch, Bodies.View.at(self.ctx.bodies.program, body_idx), self.ctx.slots, self.ctx.summaries) catch {
+                                _ = self.ctx.bodies.units[body_idx].factsWithPeak(worker.lasting.allocator(), &worker.prepare_scratch, Bodies.View.at(self.ctx.bodies.program, body_idx), self.ctx.slots, self.ctx.summaries, peak_out) catch {
                                     self.failed.store(true, .release);
                                 };
                             }
                         };
 
-                        var pctx: PrebuildCtx = .{ .ctx = ctx, .active = active[0..active_len] };
+                        var pctx: PrebuildCtx = .{ .ctx = ctx, .active = active[0..active_len], .peaks = peaks };
 
                         ctx.workers.?.runBatch(PrebuildCtx, PrebuildCtx.run, &pctx, @intCast(active_len));
 
                         if (pctx.failed.load(.acquire)) return error.OutOfMemory;
+
+                        if (peaks.len != 0) {
+                            var prebuild_peaks: @import("visits.zig").ProfilePeaks = .{};
+
+                            for (pctx.active, peaks) |body_idx, peak| prebuild_peaks.record(body_idx, peak, 0);
+
+                            prebuild_peaks.print("prebuild", ctx.bodies.program.functions.files, active_len);
+                        }
                     }
                 }
 

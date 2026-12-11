@@ -24,9 +24,9 @@ export default function (in: Input): Output {
     const cond_sym = is_iter ? in.expressions.extra[l_lhs + 1] : max_u32
     const param_sym = is_iter ? in.expressions.extra[l_lhs + 2] : max_u32
 
-    const is_loop_sym = cond_sym == in.sym || param_sym == in.sym
+    const direct_loop = is_iter && (in.sym == cond_sym || in.sym == param_sym)
 
-    if (is_iter && is_loop_sym) {
+    if (direct_loop) {
         return true
     }
 
@@ -36,71 +36,170 @@ export default function (in: Input): Output {
     })
 
     return loop({
-        idx: 0,
-        found: false
+        expressions: in.expressions,
+        mask,
+        cond_sym,
+        param_sym,
+        is_iter,
+        cur_sym: in.sym,
+        steps: 0,
+        done: false,
+        bound: false
     }, {
-        while: st => !st.found && st.idx < mask.length,
-        next: st => {
-            if (mask[st.idx]) {
-                const kind = in.expressions.kinds[st.idx]
-                const lhs = integers.widen(in.expressions.lhs[st.idx])
+        while: outer => !outer.done && outer.steps < 16,
+        next: outer => {
+            const cur_loop =
+                outer.is_iter &&
+                (outer.cur_sym == outer.cond_sym ||
+                    outer.cur_sym == outer.param_sym)
 
-                if (kind == ExpressionKind.Iteration) {
-                    st.found = in.expressions.extra[lhs + 1] == in.sym ||
-                        in.expressions.extra[lhs + 2] == in.sym
-                } else if (kind == ExpressionKind.Scope) {
-                    const bc = integers.widen(in.expressions.rhs[st.idx])
+            if (cur_loop) {
+                outer.done = true
+                outer.bound = true
+            } else {
+                const scan = loop({
+                    expressions: outer.expressions,
+                    mask: outer.mask,
+                    target_sym: outer.cur_sym,
+                    idx: 0,
+                    matched: false,
+                    bound: false,
+                    peel: false,
+                    next_sym: max_u32
+                }, {
+                    while: st => !st.matched && st.idx < st.mask.length,
+                    next: st => {
+                        if (st.mask[st.idx]) {
+                            const kind = st.expressions.kinds[st.idx]
+                            const lhs =
+                                integers.widen(st.expressions.lhs[st.idx])
 
-                    st.found = loop({
-                        pos: 0,
-                        hit: false
-                    }, {
-                        while: k => !k.hit && k.pos < bc,
-                        next: k => {
-                            const bsym = decodeOptional(
-                                in.expressions.extra[lhs + 1 + k.pos]
-                            )
-
-                            if (bsym != null && bsym == in.sym) {
-                                const rhs_id = integers.widen(
-                                    in.expressions.extra[lhs + 1 + bc + k.pos]
-                                )
-                                const rk = in.expressions.kinds[rhs_id]
-                                const is_proj =
-                                    rk == ExpressionKind.TupleField ||
-                                    rk == ExpressionKind.Field
-                                const env_idx = match {
-                                    is_proj =>
-                                        integers.widen(
-                                            in.expressions.lhs[rhs_id]
-                                        ),
-                                    _ => 0
+                            if (kind == ExpressionKind.Iteration) {
+                                if (
+                                    st.expressions.extra[lhs + 1] ==
+                                        st.target_sym ||
+                                        st.expressions.extra[lhs + 2] ==
+                                        st.target_sym
+                                ) {
+                                    st.matched = true
+                                    st.bound = true
                                 }
-                                const env_ref = is_proj &&
-                                    in.expressions.kinds[env_idx] ==
-                                    ExpressionKind.Reference
-                                const env_sym = match {
-                                    env_ref => in.expressions.lhs[env_idx],
-                                    _ => max_u32
-                                }
-                                const env_outer =
-                                    env_sym != cond_sym && env_sym != param_sym
-                                const is_capture =
-                                    rk == ExpressionKind.Capture ||
-                                    (env_ref && env_outer)
+                            } else if (kind == ExpressionKind.Scope) {
+                                const bc =
+                                    integers.widen(st.expressions.rhs[st.idx])
 
-                                k.hit = !is_capture
+                                const sc = loop({
+                                    expressions: st.expressions,
+                                    lhs,
+                                    bc,
+                                    target_sym: st.target_sym,
+                                    pos: 0,
+                                    matched: false,
+                                    bound: false,
+                                    peel: false,
+                                    next_sym: max_u32
+                                }, {
+                                    while: k => !k.matched && k.pos < k.bc,
+                                    next: k => {
+                                        const bsym = decodeOptional(
+                                            k.expressions.extra[
+                                                k.lhs + 1 + k.pos
+                                            ]
+                                        )
+
+                                        if (
+                                            bsym != null &&
+                                                bsym == k.target_sym
+                                        ) {
+                                            k.matched = true
+                                            const rhs_id =
+                                                k.expressions
+                                                .extra[
+                                                    k.lhs + 1 + k.bc + k.pos
+                                                ]
+                                            const base = peelExpression(
+                                                k.expressions,
+                                                rhs_id
+                                            )
+
+                                            if (
+                                                base.kind ==
+                                                    ExpressionKind.Capture
+                                            ) {
+                                                k.bound = false
+                                            } else if (
+                                                base.kind ==
+                                                    ExpressionKind.Reference
+                                            ) {
+                                                k.peel = true
+                                                k.next_sym =
+                                                    k.expressions.lhs[base.id]
+                                            } else {
+                                                k.bound = true
+                                            }
+                                        }
+
+                                        k.pos += 1
+                                    }
+                                })
+
+                                if (sc.matched) {
+                                    st.matched = true
+                                    st.bound = sc.bound
+                                    st.peel = sc.peel
+                                    st.next_sym = sc.next_sym
+                                }
                             }
+                        }
 
-                            k.pos += 1
-                        },
-                        return: k => k.hit
-                    })
+                        st.idx += 1
+                    }
+                })
+
+                if (!scan.matched) {
+                    outer.done = true
+                    outer.bound = false
+                } else if (scan.peel) {
+                    outer.cur_sym = scan.next_sym
+                    outer.steps += 1
+                } else {
+                    outer.done = true
+                    outer.bound = scan.bound
                 }
             }
-
-            st.idx += 1
         },
-        return: st => st.found
+        return: outer => outer.bound
+    })
+}
+
+function peelExpression (expressions: Expressions, expr_id: u32): {
+    kind: ExpressionKind,
+    id: u64
+} {
+    return loop({
+        expressions,
+        cur: integers.widen(expr_id),
+        steps: 0,
+        done: false
+    }, {
+        while: state => !state.done && state.steps < 16,
+        next: state => {
+            const rk = state.expressions.kinds[state.cur]
+            const is_proj =
+                rk == ExpressionKind.TupleField ||
+                rk == ExpressionKind.Field ||
+                rk == ExpressionKind.OptionalValue
+
+            if (is_proj) {
+                state.cur = integers.widen(state.expressions.lhs[state.cur])
+                state.steps += 1
+            } else {
+                state.done = true
+            }
+        },
+        return: state => ({
+            kind: state.expressions.kinds[state.cur],
+            id: state.cur
+        })
     })
 }

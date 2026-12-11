@@ -1,0 +1,67 @@
+import integers from "std:integer"
+
+import bindFilter from "./bind_filter"
+
+import type { Frame, Walk } from "./model"
+
+export type Input = {
+    walk: Walk,
+    bind_first: u64,
+    bind_end: u64,
+    bind_path: Frame
+}
+
+export type Output = {
+    ready: bool,
+    bind_end: u64,
+    target: u32,
+    frame: Frame
+}
+
+export default function (in: Input): Output {
+    const zero_u32: u32 = 0
+
+    return loop({
+        walk: in.walk,
+        bind_first: in.bind_first,
+        bind_end: in.bind_end,
+        bind_path: in.bind_path,
+        ready: false,
+        target: zero_u32,
+        frame: in.bind_path
+    }, {
+        while: s => !s.ready && s.bind_end > s.bind_first,
+        next: s => {
+            s.bind_end -= 1
+            const target = s.walk.references.items[s.bind_end]
+            const target_idx = integers.widen(target)
+            const nf = s.walk.consumers.first[target_idx]
+            const ne = s.walk.consumers.first[target_idx + 1]
+
+            if (
+                nf < ne &&
+                    bindFilter({
+                        walk: s.walk,
+                        target,
+                        frame: s.bind_path,
+                        edge_first: nf,
+                        edge_end: ne
+                    })
+            ) {
+                s.ready = true
+                s.target = target
+                s.frame = {
+                    ...s.bind_path,
+                    node: target,
+                    end: integers.widen(ne)
+                }
+            }
+        },
+        return: s => ({
+            ready: s.ready,
+            bind_end: s.bind_end,
+            target: s.target,
+            frame: s.frame
+        })
+    })
+}

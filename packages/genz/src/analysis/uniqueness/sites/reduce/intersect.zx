@@ -1,0 +1,97 @@
+import integers from "std:integer"
+
+import canonicalDeepest from "../arms/deepest"
+
+import type { Regions } from "../../order/plan"
+import type { Frame } from "../model"
+
+export type Input = {
+    bucket: Frame[],
+    arm_pool: u32[],
+    regions: Regions
+}
+
+export type Output = {
+    frames: Frame[],
+    arm_pool: u32[]
+}
+
+export default function (in: Input): Output {
+    const first_frame = in.bucket[0]
+    const common_first = integers.narrow(in.arm_pool.length)
+
+    const intersected = loop({
+        bucket: in.bucket,
+        arm_pool: in.arm_pool,
+        first_arm_first: integers.widen(first_frame.arm_first),
+        first_arms: integers.widen(first_frame.arms),
+        idx: 0,
+        kept: 0
+    }, {
+        while: cur => cur.idx < cur.first_arms,
+        next: cur => {
+            const target = cur.arm_pool[cur.first_arm_first + cur.idx]
+
+            const in_all = loop({
+                bucket: cur.bucket,
+                arm_pool: cur.arm_pool,
+                target,
+                b: 1,
+                ok: true
+            }, {
+                while: chk => chk.ok && chk.b < chk.bucket.length,
+                next: chk => {
+                    const bf = chk.bucket[chk.b]
+
+                    chk.ok = loop({
+                        pool: chk.arm_pool,
+                        base: integers.widen(bf.arm_first),
+                        count: integers.widen(bf.arms),
+                        target: chk.target,
+                        p: 0,
+                        hit: false
+                    }, {
+                        while: s => !s.hit && s.p < s.count,
+                        next: s => {
+                            if (s.pool[s.base + s.p] == s.target) {
+                                s.hit = true
+                            } else {
+                                s.p += 1
+                            }
+                        },
+                        return: s => s.hit
+                    })
+
+                    chk.b += 1
+                },
+                return: chk => chk.ok
+            })
+
+            if (in_all) {
+                cur.arm_pool = cur.arm_pool.push(target)[0]
+                cur.kept += 1
+            }
+
+            cur.idx += 1
+        }
+    })
+
+    const common_count = integers.narrow(intersected.kept)
+
+    const common_region = canonicalDeepest({
+        regions: in.regions,
+        arm_pool: intersected.arm_pool,
+        first: common_first,
+        count: common_count
+    })
+
+    return {
+        frames: [{
+            ...first_frame,
+            region: common_region,
+            arm_first: common_first,
+            arms: common_count
+        }],
+        arm_pool: intersected.arm_pool
+    }
+}

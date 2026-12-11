@@ -52,6 +52,8 @@ pub fn batch(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, batch_arena:
         digest: [32]u8 = @splat(0),
         encoded: ?[]const u8 = null,
         analysis: ?Analysis.Output(kind, kind != .planned) = null,
+        prepare_bytes: usize = 0,
+        visit_bytes: usize = 0,
     };
 
     const chunk_limit: usize = 512;
@@ -77,6 +79,11 @@ pub fn batch(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, batch_arena:
             const scratch = worker.scratch.allocator();
             const kept = worker.kept.allocator();
             var slot = &self.slots[i];
+
+            defer if (zx.profile.isEnabled()) {
+                slot.visit_bytes = worker.scratch.queryCapacity();
+            };
+
             var growth: Memo.GrowthRows = if (kind == .demanded) self.ctx.bodies.units[body_idx].growth else .{};
 
             const visited = try Analysis.executeWithIntake(kind, kind != .planned, .{
@@ -89,6 +96,7 @@ pub fn batch(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, batch_arena:
                 .scratch = scratch,
                 .lasting = worker.lasting.allocator(),
                 .owner = kept,
+                .prepare_peak = if (zx.profile.isEnabled()) &slot.prepare_bytes else null,
             }, if (self.memo) |active_memo| .{ .memo = active_memo, .ctx = self.ctx } else null, null);
 
             if (visited.digest) |d| {
@@ -117,6 +125,7 @@ pub fn batch(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, batch_arena:
         .planned => ctx.allocator,
     };
 
+    var peaks = ProfilePeaks{};
     var chunk_start: usize = 0;
 
     while (chunk_start < active.len) {
@@ -175,6 +184,8 @@ pub fn batch(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, batch_arena:
         var reuse_buf: [4096]u8 = undefined;
 
         for (chunk_active, chunk_slots, 0..) |body_idx, *slot, local_idx| {
+            if (zx.profile.isEnabled()) peaks.record(body_idx, slot.prepare_bytes, slot.visit_bytes);
+
             defer if (reuse_scratch.queryCapacity() != 0) {
                 _ = reuse_scratch.reset(.{ .retain_with_limit = 64 << 10 });
             };
@@ -239,8 +250,46 @@ pub fn batch(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, batch_arena:
         chunk_start = chunk_end;
     }
 
+    if (zx.profile.isEnabled() and kind != .planned) peaks.print(@tagName(kind), ctx.bodies.program.functions.files, active.len);
+
     return if (kind == .planned) .{ .plans = out_plans } else .{ .items = out_fbs };
 }
+
+pub const ProfilePeaks = struct {
+    items: [5]Entry = @splat(.{}),
+    count: usize = 0,
+    const Entry = struct { body: usize = 0, prepare: usize = 0, visit: usize = 0 };
+
+    pub fn record(self: *ProfilePeaks, body: usize, prepare: usize, visit: usize) void {
+        const score = @max(prepare, visit);
+
+        if (score < 512 * 1024) return;
+
+        var pos = self.count;
+
+        while (pos > 0 and score > @max(self.items[pos - 1].prepare, self.items[pos - 1].visit)) : (pos -= 1) {
+            if (pos < self.items.len) self.items[pos] = self.items[pos - 1];
+        }
+
+        if (pos < self.items.len) {
+            self.items[pos] = .{ .body = body, .prepare = prepare, .visit = visit };
+
+            if (self.count < self.items.len) self.count += 1;
+        }
+    }
+
+    pub fn print(self: *const ProfilePeaks, label: []const u8, files: []const []const u8, total: usize) void {
+        if (self.count == 0) return;
+
+        std.debug.print("[profile] uniqueness.{s} top bodies (n={d}):\n", .{ label, total });
+
+        for (self.items[0..self.count]) |item| {
+            const file = if (item.body < files.len) files[item.body] else "<entry>";
+
+            std.debug.print("[profile]   body={d} file={s} prepare={d}KB visit={d}KB\n", .{ item.body, file, item.prepare / 1024, item.visit / 1024 });
+        }
+    }
+};
 
 const Reuse = struct {
     const entry = zx.facade.OperationWith(@import("generated_genz_analysis_facade"), "UniquenessVisitReuse", "uniqueness_visit_reuse", .{ .wrap_out = true });
@@ -414,6 +463,7 @@ pub const Analysis = struct {
         owner: std.mem.Allocator,
         restored_growth: bool = false,
         memo: ?*Memo = null,
+        prepare_peak: ?*usize = null,
     };
 
     fn invoke(allocator: std.mem.Allocator, input: BodyInput) Error!generated.ValueOutput {
@@ -444,6 +494,7 @@ pub const Analysis = struct {
             .owner = in.owner,
             .restored_growth = in.restored_growth,
             .memo = in.memo,
+            .prepare_peak = in.prepare_peak,
         };
 
         if (read_only == null and following == null) {
@@ -562,7 +613,7 @@ pub const Analysis = struct {
         return (try executeVisit(kind, deferred, independent, frame.body.function orelse frame.summaries.input.len, frame, null, null, @as(?void, null))).analysis.?;
     }
     fn executeVisit(comptime kind: Memo.Kind, comptime deferred: bool, comptime independent: bool, body_index: usize, frame: Frame, intake_opt: ?IntakeInput, following: ?FollowingIntake, history: anytype) Error!BodyOutcome(kind, deferred) {
-        const facts = try frame.unit.facts(frame.lasting, frame.prepare_scratch, frame.body, frame.slots, frame.summaries);
+        const facts = try frame.unit.factsWithPeak(frame.lasting, frame.prepare_scratch, frame.body, frame.slots, frame.summaries, frame.prepare_peak);
         const metadata = frame.summaries;
         const types = zx.ir.TypeTable.borrow(zx.facade.DerefField(Input, "types"), frame.slots.types);
         const growth = frame.growth;
@@ -729,6 +780,7 @@ pub const Analysis = struct {
         owner: std.mem.Allocator,
         restored_growth: bool = false,
         memo: ?*Memo = null,
+        prepare_peak: ?*usize = null,
     };
     pub fn Output(comptime kind: Memo.Kind, comptime deferred: bool) type {
         return struct {

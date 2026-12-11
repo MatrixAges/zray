@@ -1,0 +1,77 @@
+import integers from "std:integer"
+
+export type Input = {
+    heap: u32[],
+    finish: u32[]
+}
+
+export type Output = {
+    heap: u32[],
+    node: u32
+}
+
+export default function (in: Input): Output {
+    const top = in.heap[0]
+    const popped = in.heap.pop()
+    const shrunk = popped[0]
+    const last_opt = popped[1]
+
+    if (shrunk.length == 0 || last_opt == null) {
+        return {
+            heap: shrunk,
+            node: top
+        }
+    }
+
+    const tail = last_opt
+    const tail_key = in.finish[integers.widen(tail)]
+
+    return loop({
+        heap: shrunk,
+        finish: in.finish,
+        pos: 0,
+        tail,
+        tail_key,
+        done: false
+    }, {
+        while: state => !state.done,
+        next: state => {
+            const left = state.pos * 2 + 1
+
+            if (left >= state.heap.length) {
+                state.done = true
+            } else {
+                const right = left + 1
+                const left_node = state.heap[left]
+                const left_key = state.finish[integers.widen(left_node)]
+                const has_right = right < state.heap.length
+                const right_node = has_right ? state.heap[right] : left_node
+                const right_key = state.finish[integers.widen(right_node)]
+
+                const right_tied =
+                    right_key == left_key && right_node < left_node
+                const pick_right =
+                    has_right && (right_key < left_key || right_tied)
+
+                const best_pos = pick_right ? right : left
+                const best_node = state.heap[best_pos]
+                const best_key = state.finish[integers.widen(best_node)]
+
+                const child_less =
+                    best_key < state.tail_key ||
+                    (best_key == state.tail_key && best_node < state.tail)
+
+                if (child_less) {
+                    state.heap[state.pos] = best_node
+                    state.pos = best_pos
+                } else {
+                    state.done = true
+                }
+            }
+        },
+        return: state => ({
+            heap: state.heap.with(state.pos, state.tail),
+            node: top
+        })
+    })
+}

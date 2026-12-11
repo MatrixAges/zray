@@ -1,5 +1,6 @@
 import integers from "std:integer"
 
+import insertRegion from "./arms/insert"
 import { arm_capacity } from "./const"
 
 import type { Regions } from "../order/plan"
@@ -9,87 +10,34 @@ export type Input = {
     regions: Regions,
     arms: Arms,
     region: u32,
-    budget_ok: bool
+    base_region: u32
 }
 
-export type Output = Arms
+export type Output = {
+    arm_pool: u32[],
+    first: u32,
+    count: u32,
+    region: u32
+}
 
 export default function (in: Input): Output {
-    const depth = in.regions.depth[integers.widen(in.region)]
-    const count = in.arms.count
-
-    if (depth == 0) {
-        return in.arms
-    }
-
-    const first = integers.widen(in.arms.first)
-    const zero_u32: u32 = 0
-
-    const last = match {
-        count == 0 => zero_u32,
-        _ => in.arms.arm_pool[first + integers.widen(count) - 1]
-    }
-
-    const last_depth = match {
-        count == 0 => zero_u32,
-        _ => in.regions.depth[integers.widen(last)]
-    }
-
-    const ascending = count != 0 && last_depth >= depth
-    const start = ascending ? last : in.region
-    const target_depth = ascending ? depth : last_depth
-
-    const ancestor = match {
-        count == 0 => zero_u32,
-        _ => loop({
-            regions: in.regions,
-            target_depth,
-            cur: start
-        }, {
-            while: state =>
-                state.regions.depth[integers.widen(state.cur)] >
-                state.target_depth,
-            next: state => {
-                state.cur = state.regions.parent[integers.widen(state.cur)]
-            },
-            return: state => state.cur
-        })
-    }
-
-    if (ascending && ancestor == in.region) {
-        return in.arms
-    }
-
-    const replaces_last = count != 0 && !ascending && ancestor == last
-    const limit: u32 = in.budget_ok ? arm_capacity : 4
-    const base_count: u32 = replaces_last ? count - 1 : count
-    const max_prefix: u32 = limit - 1
-    const keep: u32 = base_count <= max_prefix ? base_count : max_prefix
-    const copy_start = first + integers.widen(base_count - keep)
-    const next_first = integers.narrow(in.arms.arm_pool.length)
-
-    const scope = {
-        copy_start,
-        keep: integers.widen(keep)
-    }
-
-    const copied = loop({
-        pool: in.arms.arm_pool,
-        index: 0
-    }, {
-        while: state => state.index < scope.keep,
-        next: state => {
-            const value = state.pool[scope.copy_start + state.index]
-
-            state.pool = state.pool.push(value)[0]
-            state.index += 1
-        },
-        return: state => state.pool
+    const inserted = insertRegion({
+        regions: in.regions,
+        arm_pool: in.arms.arm_pool,
+        first: in.arms.first,
+        count: in.arms.count,
+        region: in.region,
+        limit: arm_capacity
     })
 
+    const depth = in.regions.depth[integers.widen(in.region)]
+    const base_depth = in.regions.depth[integers.widen(in.base_region)]
+    const anchor = depth > base_depth ? in.region : in.base_region
+
     return {
-        arm_pool: copied.push(in.region)[0],
-        first: next_first,
-        count: keep + 1
+        arm_pool: inserted.arm_pool,
+        first: inserted.first,
+        count: inserted.count,
+        region: anchor
     }
 }

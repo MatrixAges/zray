@@ -1,0 +1,37 @@
+import integers from "std:integer"
+
+import type { Regions } from "../../order/plan"
+
+export type Input = {
+    regions: Regions,
+    ancestor: u32,
+    descendant: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (in.ancestor == in.descendant) {
+        return true
+    }
+
+    const anc_depth = in.regions.depth[integers.widen(in.ancestor)]
+    const desc_depth = in.regions.depth[integers.widen(in.descendant)]
+
+    if (anc_depth >= desc_depth) {
+        return false
+    }
+
+    return loop({
+        regions: in.regions,
+        target_depth: anc_depth,
+        cur: in.descendant
+    }, {
+        while: state =>
+            state.regions.depth[integers.widen(state.cur)] > state.target_depth,
+        next: state => {
+            state.cur = state.regions.parent[integers.widen(state.cur)]
+        },
+        return: state => state.cur == in.ancestor
+    })
+}

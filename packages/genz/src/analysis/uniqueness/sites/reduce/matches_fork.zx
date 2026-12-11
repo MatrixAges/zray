@@ -1,0 +1,76 @@
+import integers from "std:integer"
+
+import sameArmsWithout from "../arms/same_without"
+
+import type { Regions } from "../../order/plan"
+import type { Frame } from "../model"
+
+export type Input = {
+    template: Frame,
+    candidate: Frame,
+    arm_pool: u32[],
+    regions: Regions,
+    skip_pos: u32,
+    fork_id: u32
+}
+
+export type Output = {
+    matched: bool,
+    region: u32
+}
+
+export default function (in: Input): Output {
+    const zero_u32: u32 = 0
+
+    if (in.candidate.arms != in.template.arms) {
+        return {
+            matched: false,
+            region: zero_u32
+        }
+    }
+
+    const arm_scan = loop({
+        candidate: in.candidate,
+        arm_pool: in.arm_pool,
+        regions: in.regions,
+        fork_id: integers.widen(in.fork_id),
+        p: 0,
+        hit: false,
+        region: zero_u32
+    }, {
+        while: a => !a.hit && a.p < integers.widen(a.candidate.arms),
+        next: a => {
+            const r = a
+                .arm_pool[integers.widen(a.candidate.arm_first) + a.p]
+            const r_fork = integers.widen(a.regions.fork[integers.widen(r)])
+
+            if (r_fork == a.fork_id) {
+                a.hit = true
+                a.region = r
+            } else {
+                a.p += 1
+            }
+        }
+    })
+
+    if (!arm_scan.hit) {
+        return {
+            matched: false,
+            region: 0
+        }
+    }
+
+    const same_base = sameArmsWithout({
+        arm_pool: in.arm_pool,
+        left_first: in.template.arm_first,
+        skip_left: in.skip_pos,
+        right_first: in.candidate.arm_first,
+        skip_right: integers.narrow(arm_scan.p),
+        len: in.template.arms
+    })
+
+    return {
+        matched: same_base,
+        region: arm_scan.region
+    }
+}

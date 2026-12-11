@@ -1,0 +1,94 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+
+import type { Walk } from "./model"
+
+export type Input = Walk
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const regions = in.source.regions
+    const reg_count = regions.fork.length
+
+    const max_fork = loop({
+        forks: regions.fork,
+        idx: 1,
+        end: reg_count,
+        limit: 0
+    }, {
+        while: s => s.idx < s.end,
+        next: s => {
+            const f = s.forks[s.idx]
+
+            if (f != max_u32) {
+                const needed = integers.widen(f) + 1
+
+                if (needed > s.limit) {
+                    s.limit = needed
+                }
+            }
+
+            s.idx += 1
+        },
+        return: s => s.limit
+    })
+
+    const empty_u32: u32[] = []
+    const empty_bools: bool[] = []
+    const zero_u32: u32 = 0
+
+    const init = loop({
+        counts: empty_u32,
+        has_ret: empty_bools,
+        target: max_fork
+    }, {
+        while: s => s.counts.length < s.target,
+        next: s => {
+            s.counts = s.counts.push(zero_u32)[0]
+            s.has_ret = s.has_ret.push(false)[0]
+        }
+    })
+
+    const counted = loop({
+        forks: regions.fork,
+        returns: regions.returns,
+        counts: init.counts,
+        has_ret: init.has_ret,
+        idx: 1,
+        end: reg_count
+    }, {
+        while: s => s.idx < s.end,
+        next: s => {
+            const f = s.forks[s.idx]
+
+            if (f != max_u32) {
+                const f_idx = integers.widen(f)
+
+                s.counts[f_idx] += 1
+
+                if (s.returns[s.idx]) {
+                    s.has_ret[f_idx] = true
+                }
+            }
+
+            s.idx += 1
+        }
+    })
+
+    return loop({
+        counts: counted.counts,
+        has_ret: counted.has_ret,
+        idx: 0
+    }, {
+        while: s => s.idx < s.counts.length,
+        next: s => {
+            if (s.counts[s.idx] < 2 || s.has_ret[s.idx]) {
+                s.counts[s.idx] = 0
+            }
+
+            s.idx += 1
+        },
+        return: s => s.counts
+    })
+}

@@ -1,0 +1,32 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+
+import type { Frame } from "./model"
+
+export type Input = {
+    pending_frames: Frame[],
+    pending_next: u32[],
+    head: u32
+}
+
+export type Output = Frame[]
+
+export default function (in: Input): Output {
+    const empty: Frame[] = []
+
+    return loop({
+        pending_frames: in.pending_frames,
+        pending_next: in.pending_next,
+        cursor: in.head,
+        batch: empty
+    }, {
+        while: g => g.cursor != max_u32,
+        next: g => {
+            const idx = integers.widen(g.cursor)
+
+            g.batch = g.batch.push(g.pending_frames[idx])[0]
+            g.cursor = g.pending_next[idx]
+        },
+        return: g => g.batch
+    })
+}

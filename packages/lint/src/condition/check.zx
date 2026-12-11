@@ -8,7 +8,6 @@ import {
     pipeline_steps,
     expression_width,
     short_pipeline,
-    wide_pipeline,
     multiline_pipeline,
     wide_condition,
     multiline_condition,
@@ -65,11 +64,7 @@ export default function (in: Input): Output {
             return short_pipeline
         }
 
-        if (multiline) {
-            return multiline_pipeline
-        }
-
-        return width(in.text) > expression_width ? wide_pipeline : null
+        return multiline ? multiline_pipeline : null
     }
 
     if (in.nested) {
