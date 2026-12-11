@@ -29,12 +29,14 @@ export default function (in: Input): Output {
         })[0]
     }
 
+    const zero: u32 = 0
+
     return loop({
         roots: in.roots,
         first,
         node: in.node,
         count,
-        slot: integers.narrow(0)
+        slot: zero
     }, {
         while: s => s.slot < s.count,
         next: s => {

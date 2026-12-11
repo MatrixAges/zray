@@ -6,13 +6,14 @@ export type Output = u32[]
 
 export default function (in: Input): Output {
     const first: u32[] = []
+    const zero: u32 = 0
 
     const result = loop({
         symbols: in.symbols,
         types: in.expressions.types,
         counts: in.counts,
         first,
-        total: integers.narrow(0),
+        total: zero,
         index: 0
     }, {
         while: current => current.index <

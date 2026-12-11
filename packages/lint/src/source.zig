@@ -100,7 +100,7 @@ pub fn collectSemanticShortcuts(allocator: std.mem.Allocator, source: []const u8
     defer arena.deinit();
 
     const Req = semantic_shortcuts_op.ValueInput;
-    const req: Req = .{ .source = source, .expr_kinds = zx.columns.view(@FieldType(Req, "expr_kinds"), expressions.kinds), .expr_types = expressions.types, .expr_lhs = expressions.lhs, .expr_rhs = expressions.rhs, .expr_spans = expressions.spans, .type_kinds = types.kinds, .type_second = types.second };
+    const req: Req = .{ .source = source, .expr_kinds = zx.columns.view(@FieldType(Req, "expr_kinds"), expressions.kinds), .expr_types = expressions.types, .expr_lhs = expressions.lhs, .expr_rhs = expressions.rhs, .expr_extra = expressions.extra, .expr_spans = expressions.spans, .type_kinds = types.kinds, .type_second = types.second };
 
     const res = semantic_shortcuts_op.executeCanonical(arena.allocator(), req) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,

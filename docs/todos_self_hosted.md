@@ -141,13 +141,13 @@ flowchart TD
     - [ ] 字节魔数、`bytes.fromText("字面量")`、分散 ASCII 常量与纯线性查找 `loop` 存量清零，“`integers.narrow(xs.length)` + 追加”配对改写为 `append`，lint 升默认硬门禁
     - [ ] 推广已有能力：点路径展开替换 ≥2 层嵌套展开、string `==` 替换 `bytes.equals(fromText…)`、`scalar_*` 常量替换类型 ID 魔数；同步修订 `rx_design_doc.md`、`zx_design_doc.md`、`zx_match设计.md`、`rules/RX开发约定.md` 与 `packages/skills/rx/编码约定.md`
 - [ ] **低垂果实清理（[方案](zx_low_hanging_cleanup_plan.md)；不需要新 `stage0`，可在任意两波之间插入；与 P0 / ABI / 性能波分离）**
-    - [ ] 内容完全相同的重复文件清零（25 组 / 26 个，刻意保留项标注）
-    - [ ] 无意义转换清理（`integers.narrow(0)` 等字面量转换、窄宽来回转换）
+    - [x] 内容完全相同的重复文件清零（25 组 / 26 个，刻意保留项标注）
+    - [x] 无意义转换清理（`integers.narrow(0)` 等字面量转换、窄宽来回转换）
     - [x] 用已有的 `.with(i, v)` 替换 `splice(i, 1, [v])[0]` 单元素替换
     - [ ] `std:bytes` 新增 `readU16` 与原生端序读取，改写 6 个列/行读取热点，去掉运行时 `os.endianness() == "LE"` 字符串比较
     - [ ] 内建 `Map`/`Set` 替换手写线性探测哈希表：`hardware/construction/dag` 与 `pkgs/workspace/edges` 试点无回退
     - [ ] 其余模块私有探测表替换完成（保留 `core` 共享驻留池；热路径保留项写明理由）
-    - [ ] 冗余布尔写法 lint 上线并清零（只针对非可选 `bool`）
+    - [x] 冗余布尔写法 lint 上线并清零（只针对非可选 `bool`）
     - [ ] 模块说明符注册表改为“前缀约定 + 例外表”：`source_packages.zig` 与 `cli`/`pkgs` 的 `source.json` 删除恒等映射，生成物零差异（如需生成器前缀回退解析，删除条目要等新 `stage0`）
     - [ ] 宿主 57 处 `IntegerOverflow → OutOfMemory` 改为独立错误，`check_repo_rules.py` 禁止新增
     - [ ] 基于编译器模块图的存量未引用文件/导出符号报告上线，清零后 `unref` 扩展为全量硬门禁

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import depth from "./depth"
 
 import type { Depths, Functions } from "./model"
@@ -11,11 +9,13 @@ export type Output = Depths
 export default function (in: Input): Output {
     const values: u32[] = in.externals.map(module => 0)[0]
 
+    const zero: u32 = 0
+
     const result = loop({
         functions: in,
         values,
         index: 0,
-        maximum: integers.narrow(0),
+        maximum: zero,
         ordered: true
     }, {
         while: current => current.ordered &&

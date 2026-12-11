@@ -85,6 +85,20 @@ pkgs/src/workspace/edges/insert_name.zx
 - 只有两份 barrel 或 `const.zx` 恰好相同、但属于不同职责的情况，**不合并**（避免制造跨职责依赖），在清单中标注“刻意保留”。
 - `arena_runtime` 与 `map_runtime` 的 `declarations/ast` 是两套平行的 AST 构造器，顺带核查**近似重复**，能统一的收敛到同一个共享目录。
 
+#### 复核分类结论（刻意保留与可合并项）
+
+- **已物理合并**：
+    - `cli/src/cli/lint/source/same_format.zx` → 合并至 `cli/src/cli/lint/source/same_text.zx`（删除 1 文件）。
+    - `genz/src/analysis/consumer/literal.zx` → 合并至 `genz/src/analysis/expressions/evaluate/literal_kind.zx`（删除 1 文件）。
+- **刻意保留（字节相同但单态类型/`$store`/包边界不同，强行合并会制造跨职责或跨包耦合）**：
+    - `genz/src/analysis/{arena_runtime,map_runtime}/declarations/ast/{wrapper,container_type,std_path,add_fn,struct_type,method_call,stmt_pos}.zx`：绑定各自目录下的 `../model` 中不同的 `State`（且 `container_type`/`add_fn`/`struct_type` 绑定各自 `./append_fields`），ZX 无泛型，保留各属其主。
+    - `genz/src/analysis/host/node/{enqueue,runner}/busy.zx` 与 `genz/src/analysis/host/node/{enqueue,napi/codec,napi/value,runner}/guard.zx`：绑定各自 `./model` 的不同 `State` 结构体。
+    - `genz/src/analysis/functions/requests/reference/publish.zx` vs `genz/src/analysis/invocation/regular/emission/publish.zx`：绑定各自 `./execute_model` 中不同的 `Output` 结构体。
+    - `genz/src/analysis/partition/{exports,stub}/import.zx`、`genz/src/analysis/iteration/{borrow,conversion}/walk/traverse.zx`、`genz/src/analysis/iteration/fields/{layout/apply_origin,projection/origin}.zx`：绑定各自 `./model`、`../model` 或 `./advance`。
+    - `core/src/integer/{index,wide_index}/empty.zx`：`Index` 中 `keys` 分别为 `u32[]` 与 `u64[]`（不同导出输出类型）。
+    - `cli/src/cli/toolchain/workflow/record_staging.zx` vs `cli/src/package/store/cache/record_staging.zx`：绑定不同包的 `$store.staging`。
+    - 跨包或各自职责偶合的 `const.zx` / `index.zx` / `empty_response.zx` / `same_bytes.zx` / `description.zx` / `path.zx` / `translation_digest.zx` / `stamp.zx` / `declaration/expression publish.zx` / `schema/{module,selection}/model.zx`：跨越独立模块/包边界，刻意保留。
+
 ---
 
 ## F3：无意义的转换调用

@@ -1,9 +1,12 @@
 import integers from "std:integer"
 import { ascii_close_bracket } from "core/ascii/const"
-import { ExpressionKind } from "core/expression_table/kinds"
+import { type_id_bool } from "core/const"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 import kindOf from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import type { Span } from "@/source/model"
 import type { ShortcutIssue } from "../../syntax/style/shortcut/model"
 import type { Input, Output } from "./model"
 
@@ -16,7 +19,15 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.expr_kinds.length,
         next: state => {
-            const issue = inspectTupleField(in, state.index)
+            const first = inspectTupleField(in, state.index)
+            const second = inspectRedundantBoolBinary(in, state.index)
+            const third = inspectRedundantBoolConditional(in, state.index)
+
+            const issue = match {
+                first != null => first,
+                second != null => second,
+                _ => third
+            }
 
             if (issue != null) {
                 state.issues = state.issues.push(issue)[0]
@@ -50,11 +61,7 @@ function ordinalHint(index: u32, arity: u32): string? {
     return `${base} instead of tuple index`
 }
 
-function inspectTupleField(req: Input, index: u64): ShortcutIssue? {
-    if (req.expr_kinds[index] != ExpressionKind.TupleField) {
-        return null
-    }
-
+function validSpan(req: Input, index: u64): Span? {
     const span_index = index * 2
 
     if (span_index + 1 >= req.expr_spans.length) {
@@ -68,7 +75,17 @@ function inspectTupleField(req: Input, index: u64): ShortcutIssue? {
         return null
     }
 
-    if (req.source[end - 1] != ascii_close_bracket) {
+    return { start, end }
+}
+
+function inspectTupleField(req: Input, index: u64): ShortcutIssue? {
+    if (req.expr_kinds[index] != ExpressionKind.TupleField) {
+        return null
+    }
+
+    const span = validSpan(req, index)
+
+    if (span == null || req.source[span.end - 1] != ascii_close_bracket) {
         return null
     }
 
@@ -102,8 +119,107 @@ function inspectTupleField(req: Input, index: u64): ShortcutIssue? {
         return null
     }
 
-    return {
-        span: { start, end },
-        message
+    return { span, message }
+}
+
+function inspectRedundantBoolBinary(req: Input, index: u64): ShortcutIssue? {
+    if (req.expr_kinds[index] != ExpressionKind.Binary) {
+        return null
     }
+
+    const span = validSpan(req, index)
+
+    if (span == null) {
+        return null
+    }
+
+    const op = decodeBinaryOperator(req.expr_rhs[index])
+
+    if (op != BinaryOperator.Equal && op != BinaryOperator.NotEqual) {
+        return null
+    }
+
+    const extra_pos = integers.widen(req.expr_lhs[index])
+
+    if (extra_pos + 1 >= req.expr_extra.length) {
+        return null
+    }
+
+    const left = integers.widen(req.expr_extra[extra_pos])
+    const right = integers.widen(req.expr_extra[extra_pos + 1])
+
+    const in_bounds =
+        left < req.expr_kinds.length &&
+        right < req.expr_kinds.length &&
+        left < req.expr_types.length
+
+    if (!in_bounds || right >= req.expr_types.length) {
+        return null
+    }
+
+    const left_bool =
+        req.expr_kinds[left] == ExpressionKind.Boolean &&
+        req.expr_types[right] == type_id_bool
+
+    const right_bool =
+        req.expr_kinds[right] == ExpressionKind.Boolean &&
+        req.expr_types[left] == type_id_bool
+
+    if (!left_bool && !right_bool) {
+        return null
+    }
+
+    return {
+        span,
+        message:
+            "redundant boolean comparison: use the bool value directly or negate with !"
+    }
+}
+
+function inspectRedundantBoolConditional(req: Input, index: u64): ShortcutIssue? {
+    if (req.expr_kinds[index] != ExpressionKind.Conditional) {
+        return null
+    }
+
+    const span = validSpan(req, index)
+
+    if (span == null) {
+        return null
+    }
+
+    const extra_pos = integers.widen(req.expr_lhs[index])
+
+    if (extra_pos + 1 >= req.expr_extra.length) {
+        return null
+    }
+
+    const cond = integers.widen(req.expr_rhs[index])
+    const yes = integers.widen(req.expr_extra[extra_pos])
+    const no = integers.widen(req.expr_extra[extra_pos + 1])
+
+    const in_bounds =
+        cond < req.expr_types.length &&
+        yes < req.expr_kinds.length &&
+        no < req.expr_kinds.length
+
+    const lhs_bounds = yes < req.expr_lhs.length && no < req.expr_lhs.length
+
+    if (!in_bounds || !lhs_bounds) {
+        return null
+    }
+
+    const same_bool =
+        req.expr_types[cond] == type_id_bool &&
+        req.expr_kinds[yes] == ExpressionKind.Boolean &&
+        req.expr_kinds[no] == ExpressionKind.Boolean
+
+    if (same_bool && (req.expr_lhs[yes] != 0) != (req.expr_lhs[no] != 0)) {
+        return {
+            span,
+            message:
+                "redundant boolean ternary: use the condition directly or negate with !"
+        }
+    }
+
+    return null
 }

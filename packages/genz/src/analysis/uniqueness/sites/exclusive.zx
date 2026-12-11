@@ -45,8 +45,10 @@ export default function (in: Input): Output {
     const left_first = integers.widen(sites.arm_first[left])
     const right_first = integers.widen(sites.arm_first[right])
 
+    const zero: u32 = 0
+
     return loop({
-        index: integers.narrow(0),
+        index: zero,
         found: false
     }, {
         while: current => !current.found && current.index < left_count,
@@ -55,7 +57,7 @@ export default function (in: Input): Output {
                 sites.arm_regions[left_first + integers.widen(current.index)]
 
             current.found = loop({
-                index: integers.narrow(0),
+                index: zero,
                 found: false
             }, {
                 while: other => !other.found && other.index < right_count,

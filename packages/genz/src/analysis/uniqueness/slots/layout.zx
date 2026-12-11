@@ -16,6 +16,7 @@ export default function (in: Input): Output {
     const offsets: u32[][] = []
     const members: u32[][] = []
     const unwrapped: u32[] = in.types.kinds.map(code => 0)[0]
+    const zero: u32 = 0
 
     const result = loop({
         types: in.types,
@@ -45,7 +46,7 @@ export default function (in: Input): Output {
                         _ => 0
                     },
                 index: 0,
-                total: integers.narrow(0),
+                total: zero,
                 offsets: current.empty,
                 members: current.empty
             }, {

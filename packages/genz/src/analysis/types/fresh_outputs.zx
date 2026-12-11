@@ -17,6 +17,8 @@ export default function (in: Input): Output {
     const pending: u32[] = []
     const fresh: bool[] = []
     const total = program.functions.input_types.length
+    const zero: u32 = 0
+    const one: u32 = 1
 
     return loop({
         types: program.types,
@@ -28,8 +30,8 @@ export default function (in: Input): Output {
         index: 0,
         active: false,
         count: 0,
-        round: integers.narrow(1),
-        input: integers.narrow(0),
+        round: one,
+        input: zero,
         fresh_current: true
     }, {
         while: current => current.index < current.total,

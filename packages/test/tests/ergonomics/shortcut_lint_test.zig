@@ -377,3 +377,57 @@ test "deep-relative-import lint flags >=3-level relative imports and ignores sha
 
     try std.testing.expectEqual(@as(usize, 0), clean.len);
 }
+
+test "H5 semantic lint flags redundant non-optional bool comparisons and preserves bool?" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+
+    const positive = try collectZxSemantic(alloc,
+        \\export type Input = {
+        \\    flag: bool
+        \\}
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const a = in.flag == true
+        \\    const b = in.flag == false
+        \\    const c = in.flag != true
+        \\    const d = in.flag != false
+        \\    const e = in.flag ? true : false
+        \\    const f = in.flag ? false : true
+        \\    const first = a && b && c
+        \\    const second = d && e && f
+        \\
+        \\    return first && second
+        \\}
+    );
+
+    try std.testing.expectEqual(@as(usize, 6), positive.len);
+    try expectHasMessage(positive, "redundant boolean comparison");
+    try expectHasMessage(positive, "redundant boolean ternary");
+
+    const optional_preserved = try collectZxSemantic(alloc,
+        \\export type Input = {
+        \\    opt: bool?
+        \\}
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const a = in.opt == true
+        \\    const b = in.opt == false
+        \\    const c = in.opt != true
+        \\    const d = in.opt != false
+        \\    const left = a || b
+        \\    const right = c || d
+        \\
+        \\    return left || right
+        \\}
+    );
+
+    try std.testing.expectEqual(@as(usize, 0), optional_preserved.len);
+}
