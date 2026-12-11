@@ -4,6 +4,7 @@ import {
     ascii_carriage_return,
     ascii_double_quote,
     ascii_line_feed,
+    ascii_single_quote,
     ascii_slash
 } from "core/ascii/const"
 
@@ -57,12 +58,15 @@ export default function (in: Input): Output {
 
     const finished = match mode {
         Mode.String => byte == ascii_double_quote,
+        Mode.Char => byte == ascii_single_quote,
         Mode.LineComment =>
             byte == ascii_line_feed || byte == ascii_carriage_return,
         _ => byte == ascii_asterisk && next == ascii_slash
     }
 
-    const escaped = mode == Mode.String && byte == ascii_backslash
+    const string_escape = mode == Mode.String && byte == ascii_backslash
+    const char_escape = mode == Mode.Char && byte == ascii_backslash
+    const escaped = string_escape || char_escape
     const comment_end = mode == Mode.BlockComment && finished
 
     const skip = (

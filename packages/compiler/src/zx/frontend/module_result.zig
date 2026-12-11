@@ -266,6 +266,8 @@ pub const IndexedSyntax = struct {
                 pub const Value = union(enum) {
                     number: []const u8,
                     string: []const u8,
+                    char: []const u8,
+                    byte_string: []const u8,
                     boolean: bool,
                     null_value,
                     capture: Expression,
@@ -276,6 +278,7 @@ pub const IndexedSyntax = struct {
                     identifier: zx.ast.Name,
                     field: struct { target: Expression, name: zx.ast.Name },
                     index: struct { target: Expression, index: Expression },
+                    range: struct { start: Expression, end: Expression },
                     list: Sequence(.arguments),
                     call: struct { callee: Expression, arguments: Sequence(.arguments), type_argument: ?Type },
                     lambda: struct { parameters: Sequence(.parameters), body: Expression },

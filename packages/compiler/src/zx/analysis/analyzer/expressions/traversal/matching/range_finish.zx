@@ -1,0 +1,148 @@
+import integers from "std:integer"
+import appendScope from "core/expression_table/append/scope"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import restore from "../../../../../ir/canonical/refinement/facts/restore"
+import reference from "../../../collections/building/reference"
+import bindSubject from "../../../statements/selection/bind_subject"
+import rangeCondition from "../../../statements/selection/range_condition"
+import reusable from "../../selection/reusable"
+import { Phase } from "../model"
+import conditional from "./conditional"
+
+import type { Work } from "../model"
+
+export type Input = {
+    work: Work,
+    fallback: u32
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const work = in.work
+    const frame = work.frames.selections[work.frames.selections.length - 1]
+    const node = work.source.tree.nodes[frame.node]
+    const subject = frame.subject ?? 0
+    const subj_idx = integers.widen(subject)
+    const subj_kind = work.state.local.expressions.kinds[subj_idx]
+
+    const literal_int =
+        subj_kind == ExpressionKind.Integer ||
+        subj_kind == ExpressionKind.NegativeInteger
+
+    const can_reuse = literal_int || reusable({
+        expressions: work.state.local.expressions,
+        value: subject
+    })
+
+    const bound = bindSubject({
+        state: work.state,
+        can_reuse,
+        name: "$match_subject",
+        type_id: frame.subject_type,
+        span: node.span
+    })
+
+    const empty_u32: u32[] = []
+
+    const conds = loop({
+        state: bound.state,
+        built: empty_u32,
+        index: 0,
+        can_reuse,
+        sym: bound.symbol,
+        subject,
+        range_lo: frame.range_lo,
+        range_hi: frame.range_hi,
+        conditions: frame.conditions,
+        span: node.span
+    }, {
+        while: s => s.index < s.conditions.length,
+        next: s => {
+            const subj_ref = match {
+                s.can_reuse => {
+                    state: s.state,
+                    value: s.subject
+                },
+                _ => reference({
+                    state: s.state,
+                    symbol: s.sym,
+                    span: s.span
+                })
+            }
+
+            const cond = rangeCondition({
+                table: subj_ref.state.local.expressions,
+                subject: subj_ref.value,
+                lo: s.range_lo[s.index],
+                hi: s.range_hi[s.index],
+                cond: s.conditions[s.index],
+                span: s.span
+            })
+
+            s.state = {
+                ...subj_ref.state,
+                local: {
+                    ...subj_ref.state.local,
+                    expressions: cond.table
+                }
+            }
+            s.built = s.built.push(cond.id)[0]
+            s.index += 1
+        }
+    })
+
+    const chained = conditional({
+        table: conds.state.local.expressions,
+        conditions: conds.built,
+        results: frame.results,
+        fallback: in.fallback,
+        start: node.span.start,
+        end: node.span.end
+    })
+
+    const final_expr = match {
+        can_reuse => {
+            table: chained.table,
+            id: chained.id
+        },
+        _ => appendScope({
+            table: chained.table,
+            metadata: {
+                type_id:
+                    chained.table.types[integers.widen(in.fallback)],
+                span_start: node.span.start,
+                span_end: node.span.end
+            },
+            result: chained.id,
+            symbols: [bound.symbol],
+            values: [subject],
+            borrows: [false]
+        })
+    }
+
+    return {
+        ...work,
+        state: {
+            ...conds.state,
+            local: {
+                ...conds.state.local,
+                expressions: final_expr.table,
+                refinement: {
+                    ...conds.state.local.refinement,
+                    facts: restore({
+                        facts: conds.state.local.refinement.facts,
+                        mark: frame.mark
+                    })
+                }
+            }
+        },
+        value: final_expr.id,
+        phase: Phase.Complete,
+        frames: {
+            ...work.frames,
+            selections: work.frames.selections.pop()[0]
+        }
+    }
+}

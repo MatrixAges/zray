@@ -19,9 +19,19 @@ export default function (in: Input): Output {
         }
 
         const value = native.text.expression_values[in.index]
-        const offset: u64 = in.source.tree.nodes[in.index].kind == ExprKind.String ? 1 : 0
+        const kind = in.source.tree.nodes[in.index].kind
+        const is_byte_string = kind == ExprKind.ByteString
 
-        return value.slice(offset, value.length - offset)
+        const start_offset: u64 = match kind {
+            ExprKind.String => 1,
+            ExprKind.ByteString => 2,
+            _ => 0
+        }
+
+        const end_offset: u64 =
+            kind == ExprKind.String || is_byte_string ? 1 : 0
+
+        return value.slice(start_offset, value.length - end_offset)
     }
 
     if (in.template) {
@@ -32,8 +42,19 @@ export default function (in: Input): Output {
 
     const node = in.source.tree.nodes[in.index]
     const is_string = node.kind == ExprKind.String
-    const offset: u64 = is_string ? 1 : 0
-    const span = is_string ? node.name : node.span
+    const is_byte_string = node.kind == ExprKind.ByteString
 
-    return in.source.bytes.slice(span.start + offset, span.end - offset)
+    const start_offset: u64 = match node.kind {
+        ExprKind.String => 1,
+        ExprKind.ByteString => 2,
+        _ => 0
+    }
+
+    const end_offset: u64 = is_string || is_byte_string ? 1 : 0
+    const span = is_string || is_byte_string ? node.name : node.span
+
+    return in.source.bytes.slice(
+        span.start + start_offset,
+        span.end - end_offset
+    )
 }

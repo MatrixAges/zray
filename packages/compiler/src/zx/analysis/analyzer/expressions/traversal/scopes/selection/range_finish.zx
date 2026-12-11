@@ -1,0 +1,151 @@
+import integers from "std:integer"
+import appendScope from "core/expression_table/append/scope"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import reference from "../../../../collections/building/reference"
+import advance from "../../../../statements/scopes/advance"
+import bindSubject from "../../../../statements/selection/bind_subject"
+import rangeCondition from "../../../../statements/selection/range_condition"
+import reusable from "../../../selection/reusable"
+import conditional from "../../matching/conditional"
+import { Phase } from "../../model"
+
+import type { Work } from "../../model"
+
+export type Input = {
+    work: Work,
+    fallback: u32
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const work = in.work
+    const frame = work.frames.switches[work.frames.switches.length - 1]
+    const span = work.source.blocks.statements[frame.statement].span
+    const subj_idx = integers.widen(frame.subject)
+    const subj_type = work.state.local.expressions.types[subj_idx]
+    const subj_kind = work.state.local.expressions.kinds[subj_idx]
+
+    const literal_int =
+        subj_kind == ExpressionKind.Integer ||
+        subj_kind == ExpressionKind.NegativeInteger
+
+    const can_reuse = literal_int || reusable({
+        expressions: work.state.local.expressions,
+        value: frame.subject
+    })
+
+    const bound = bindSubject({
+        state: work.state,
+        can_reuse,
+        name: "$switch_subject",
+        type_id: subj_type,
+        span
+    })
+
+    const empty_u32: u32[] = []
+
+    const conds = loop({
+        state: bound.state,
+        built: empty_u32,
+        index: 0,
+        can_reuse,
+        sym: bound.symbol,
+        subject: frame.subject,
+        range_lo: frame.range_lo,
+        range_hi: frame.range_hi,
+        conditions: frame.conditions,
+        span
+    }, {
+        while: s => s.index < s.conditions.length,
+        next: s => {
+            const subj_ref = match {
+                s.can_reuse => {
+                    state: s.state,
+                    value: s.subject
+                },
+                _ => reference({
+                    state: s.state,
+                    symbol: s.sym,
+                    span: s.span
+                })
+            }
+
+            const cond = rangeCondition({
+                table: subj_ref.state.local.expressions,
+                subject: subj_ref.value,
+                lo: s.range_lo[s.index],
+                hi: s.range_hi[s.index],
+                cond: s.conditions[s.index],
+                span: s.span
+            })
+
+            s.state = {
+                ...subj_ref.state,
+                local: {
+                    ...subj_ref.state.local,
+                    expressions: cond.table
+                }
+            }
+            s.built = s.built.push(cond.id)[0]
+            s.index += 1
+        }
+    })
+
+    const chained = conditional({
+        table: conds.state.local.expressions,
+        conditions: conds.built,
+        results: frame.results,
+        fallback: in.fallback,
+        start: span.start,
+        end: span.end
+    })
+
+    const scope_type =
+        conds.state.local.symbols.types[integers.widen(frame.state_symbol)]
+
+    const final_expr = match {
+        can_reuse => {
+            table: chained.table,
+            id: chained.id
+        },
+        _ => appendScope({
+            table: chained.table,
+            metadata: {
+                type_id: scope_type,
+                span_start: span.start,
+                span_end: span.end
+            },
+            result: chained.id,
+            symbols: [bound.symbol],
+            values: [frame.subject],
+            borrows: [false]
+        })
+    }
+
+    const advanced = advance({
+        scopes: work.scopes,
+        local: {
+            ...conds.state.local,
+            expressions: final_expr.table
+        },
+        value: final_expr.id,
+        span
+    })
+
+    return {
+        ...work,
+        state: {
+            ...conds.state,
+            local: advanced.local,
+            diagnostic: advanced.diagnostic
+        },
+        scopes: advanced.scopes,
+        phase: Phase.ScopeNext,
+        frames: {
+            ...work.frames,
+            switches: work.frames.switches.pop()[0]
+        }
+    }
+}

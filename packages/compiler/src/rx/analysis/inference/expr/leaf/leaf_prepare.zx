@@ -1,6 +1,7 @@
 import bytes from "std:bytes"
 import encoding from "std:encoding"
 import integers from "std:integer"
+import { scalar_u8 } from "core/type_table/const"
 
 import parseInt from "../../../../../zx/analysis/integer/parse"
 import { ExprKind } from "../../../../../zx/frontend/parser/expressions/state/model"
@@ -36,6 +37,7 @@ export type Input = [
 export type Output = {
     handled: bool,
     need_known?: u32,
+    need_list_known?: u32,
     union_ctor?: UnionCtor,
     input_used: bool,
     result?: u32,
@@ -69,6 +71,24 @@ export default function (in: Input): Output {
         return {
             handled: true,
             need_known: env.scalars.string_type,
+            input_used: false,
+            stack
+        }
+    }
+
+    if (kind == ExprKind.Char) {
+        return {
+            handled: true,
+            need_known: scalar_u8,
+            input_used: false,
+            stack
+        }
+    }
+
+    if (kind == ExprKind.ByteString) {
+        return {
+            handled: true,
+            need_list_known: scalar_u8,
             input_used: false,
             stack
         }

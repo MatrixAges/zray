@@ -5,6 +5,7 @@ import consume from "../state/consume"
 import fail from "../state/fail"
 import { Phase, FrameKind } from "../state/model"
 import finish from "./match_finish"
+import matchRange from "./match_range"
 import variantArms from "./match_variant_arms"
 
 import type { ExprState, ExprFrame, ExprControl, Arm } from "../state/model"
@@ -49,7 +50,43 @@ export default function (in: Input): Output {
         })
     }
 
+    if (in.frame.kind == FrameKind.MatchRangeEnd) {
+        return matchRange({
+            state: in.state,
+            frame: in.frame,
+            hi: result,
+            maximum
+        })
+    }
+
     if (in.frame.kind == FrameKind.MatchCondition) {
+        if (in.state.control.token.symbol == Symbol.Range) {
+            const frames = in.state.frames.push({
+                ...in.frame,
+                kind: FrameKind.MatchRangeEnd,
+                second: result,
+                maximum
+            })[0]
+
+            const control: ExprControl = {
+                ...in.state.control,
+                minimum: 0,
+                allow_lambda: false,
+                fresh_family: true
+            }
+
+            return consume({
+                state: {
+                    prepared: in.state.prepared,
+                    tree: in.state.tree,
+                    types: in.state.types,
+                    frames,
+                    control
+                },
+                phase: Phase.BeginBinary
+            })
+        }
+
         if (in.state.control.token.symbol != Symbol.Arrow) {
             return fail({
                 state: in.state,

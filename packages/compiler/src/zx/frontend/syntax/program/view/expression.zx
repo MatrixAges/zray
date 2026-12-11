@@ -8,6 +8,8 @@ import type { ExprNode } from "../../../parser/expressions/state/model"
 export enum Kind {
     number,
     string,
+    char,
+    byte_string,
     boolean,
     null_value,
     capture,
@@ -18,6 +20,7 @@ export enum Kind {
     identifier,
     field,
     index,
+    range,
     list,
     call,
     lambda,
@@ -52,6 +55,10 @@ export type Output = {
     index?: {
         target: u64,
         index: u64
+    },
+    range?: {
+        start: u64,
+        end: u64
     },
     call?: {
         callee: u64,
@@ -99,6 +106,14 @@ export default function (in: Input): Output {
             kind: Kind.string,
             text: encoding.sliceBytes(source, name.start, name.end)
         },
+        ExprKind.Char => {
+            kind: Kind.char,
+            text: encoding.sliceBytes(source, name.start, name.end)
+        },
+        ExprKind.ByteString => {
+            kind: Kind.byte_string,
+            text: encoding.sliceBytes(source, name.start, name.end)
+        },
         ExprKind.Boolean => {
             kind: Kind.boolean,
             boolean: node.flag
@@ -119,6 +134,13 @@ export default function (in: Input): Output {
             index: {
                 target: first,
                 index: second
+            }
+        },
+        ExprKind.Range => {
+            kind: Kind.range,
+            range: {
+                start: first,
+                end: second
             }
         },
         ExprKind.List => {

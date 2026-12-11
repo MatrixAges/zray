@@ -1,0 +1,31 @@
+import empty from "../../blocks/empty"
+
+import type { Local } from "../../../local"
+import type { Blocks } from "../../blocks/model"
+
+export type Input = {
+    blocks: Blocks,
+    local: Local,
+    fallback?: u32
+}
+
+export type Output = {
+    blocks: Blocks,
+    local: Local,
+    id: u32
+}
+
+export default function (in: Input): Output {
+    if (in.fallback != null) {
+        return {
+            blocks: in.blocks,
+            local: in.local,
+            id: in.fallback
+        }
+    }
+
+    return empty({
+        blocks: in.blocks,
+        local: in.local
+    })
+}

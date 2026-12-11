@@ -1,11 +1,14 @@
 import integers from "std:integer"
 import append from "core/expression_table/append/empty"
+import appendInteger from "core/expression_table/append/integer"
 
+import decodeChar from "../../../frontend/char_literal/decode"
 import { ExprKind } from "../../../frontend/parser/expressions/state/model"
 import literal from "../source/literal"
 import { NameKind } from "../source/model"
 import readName from "../source/name"
 import boolean from "./boolean"
+import byteString from "./byte_string"
 import identifier from "./identifier"
 import injected from "./injected/lookup"
 import none from "./none"
@@ -131,6 +134,93 @@ export default function (in: Input): Output {
                 template: false,
                 span: node.span
             })
+        }
+    }
+
+    if (node.kind == ExprKind.ByteString) {
+        return {
+            handled: true,
+            result: byteString({
+                state: in.state,
+                source: literal({
+                    source: in.source,
+                    index: in.node,
+                    template: false
+                }),
+                span: node.span
+            })
+        }
+    }
+
+    if (node.kind == ExprKind.Char) {
+        const decoded = decodeChar({
+            source: literal({
+                source: in.source,
+                index: in.node,
+                template: false
+            })
+        })
+
+        if (decoded.message != "") {
+            return {
+                handled: true,
+                result: {
+                    state: {
+                        ...in.state,
+                        diagnostic: {
+                            code: "lexical",
+                            message: decoded.message,
+                            start: node.span.start,
+                            end: node.span.end
+                        }
+                    },
+                    value: 0
+                }
+            }
+        }
+
+        const char_expr = appendInteger({
+            table: in.state.local.expressions,
+            metadata: {
+                type_id: 2,
+                span_start: node.span.start,
+                span_end: node.span.end
+            },
+            value: integers.widenByte(decoded.value),
+            negative: false
+        })
+
+        return {
+            handled: true,
+            result: {
+                state: {
+                    ...in.state,
+                    local: {
+                        ...in.state.local,
+                        expressions: char_expr.table
+                    }
+                },
+                value: char_expr.id
+            }
+        }
+    }
+
+    if (node.kind == ExprKind.Range) {
+        return {
+            handled: true,
+            result: {
+                state: {
+                    ...in.state,
+                    diagnostic: {
+                        code: "syntax",
+                        message:
+                            "range patterns are only allowed in match arms and switch cases",
+                        start: node.span.start,
+                        end: node.span.end
+                    }
+                },
+                value: 0
+            }
         }
     }
 

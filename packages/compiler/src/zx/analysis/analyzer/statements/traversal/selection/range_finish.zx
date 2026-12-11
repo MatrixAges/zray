@@ -1,0 +1,208 @@
+import integers from "std:integer"
+import appendBlock from "core/control_table/append/block"
+import appendBranch from "core/control_table/append/branch"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import reference from "../../../collections/building/reference"
+import reusable from "../../../expressions/selection/reusable"
+import rangeCondition from "../../selection/range_condition"
+import { Phase } from "../model"
+import rangeBind from "./range_bind"
+import rangeTail from "./range_tail"
+
+import type { Body } from "../model"
+
+export type Input = Body
+
+export type Output = Body
+
+export default function (in: Input): Output {
+    const frame = in.selections[in.selections.length - 1]
+    const state = in.expression.state
+    const statement = in.expression.source.blocks.statements[frame.statement]
+    const span = statement.span
+
+    const subj_idx = integers.widen(frame.subject)
+    const subj_type = state.local.expressions.types[subj_idx]
+    const subj_kind = state.local.expressions.kinds[subj_idx]
+
+    const literal_int =
+        subj_kind == ExpressionKind.Integer ||
+        subj_kind == ExpressionKind.NegativeInteger
+
+    const can_reuse = literal_int || reusable({
+        expressions: state.local.expressions,
+        value: frame.subject
+    })
+
+    const empty_u64: u64[] = []
+    const no_u32: u32? = null
+
+    const scan = loop({
+        values: frame.values,
+        bodies: frame.bodies,
+        index: 0,
+        non_default: empty_u64,
+        fallback_body: no_u32
+    }, {
+        while: s => s.index < s.values.length,
+        next: s => {
+            if (s.values[s.index] == null) {
+                s.fallback_body = s.bodies[s.index]
+            } else {
+                s.non_default = s.non_default.push(s.index)[0]
+            }
+
+            s.index += 1
+        }
+    })
+
+    const tail = rangeTail({
+        blocks: in.blocks,
+        local: state.local,
+        fallback: scan.fallback_body
+    })
+
+    const tail_state = {
+        ...state,
+        local: tail.local
+    }
+
+    const bound = rangeBind({
+        state: tail_state,
+        blocks: tail.blocks,
+        can_reuse,
+        subject: frame.subject,
+        type_id: subj_type,
+        span
+    })
+
+    const tail_returns = bound.blocks.returns[integers.widen(tail.id)]
+
+    const chain = loop({
+        state: bound.state,
+        blocks: bound.blocks,
+        pos: scan.non_default.length - 1,
+        cur_no: tail.id,
+        cur_returns: tail_returns,
+        can_reuse,
+        sym: bound.symbol,
+        subject: frame.subject,
+        non_default: scan.non_default,
+        range_lo: frame.range_lo,
+        range_hi: frame.range_hi,
+        values: frame.values,
+        bodies: frame.bodies,
+        span
+    }, {
+        while: s => s.pos > 0,
+        next: s => {
+            const case_idx = s.non_default[s.pos]
+
+            const subj_ref = match {
+                s.can_reuse => {
+                    state: s.state,
+                    value: s.subject
+                },
+                _ => reference({
+                    state: s.state,
+                    symbol: s.sym,
+                    span: s.span
+                })
+            }
+
+            const cond = rangeCondition({
+                table: subj_ref.state.local.expressions,
+                subject: subj_ref.value,
+                lo: s.range_lo[case_idx],
+                hi: s.range_hi[case_idx],
+                cond: s.values[case_idx] ?? 0,
+                span: s.span
+            })
+
+            const start = subj_ref.state.local.control.statement_kinds.length
+            const case_body = s.bodies[case_idx]
+
+            const with_branch = appendBranch({
+                table: subj_ref.state.local.control,
+                condition: cond.id,
+                yes: case_body,
+                no: s.cur_no
+            })
+
+            const wrapped = appendBlock({
+                table: with_branch,
+                first: start
+            })
+
+            const next_returns =
+                s.blocks.returns[integers.widen(case_body)] && s.cur_returns
+
+            s.state = {
+                ...subj_ref.state,
+                local: {
+                    ...subj_ref.state.local,
+                    expressions: cond.table,
+                    control: wrapped.table
+                }
+            }
+            s.blocks = {
+                ...s.blocks,
+                returns: s.blocks.returns.push(next_returns)[0]
+            }
+            s.cur_no = wrapped.id
+            s.cur_returns = next_returns
+            s.pos -= 1
+        }
+    })
+
+    const first_idx = scan.non_default[0]
+
+    const first_ref = match {
+        can_reuse => {
+            state: chain.state,
+            value: frame.subject
+        },
+        _ => reference({
+            state: chain.state,
+            symbol: bound.symbol,
+            span
+        })
+    }
+
+    const first_cond = rangeCondition({
+        table: first_ref.state.local.expressions,
+        subject: first_ref.value,
+        lo: frame.range_lo[first_idx],
+        hi: frame.range_hi[first_idx],
+        cond: frame.values[first_idx] ?? 0,
+        span
+    })
+
+    const final_pending = appendBranch({
+        table: chain.blocks.pending,
+        condition: first_cond.id,
+        yes: frame.bodies[first_idx],
+        no: chain.cur_no
+    })
+
+    return {
+        ...in,
+        expression: {
+            ...in.expression,
+            state: {
+                ...first_ref.state,
+                local: {
+                    ...first_ref.state.local,
+                    expressions: first_cond.table
+                }
+            }
+        },
+        blocks: {
+            ...chain.blocks,
+            pending: final_pending
+        },
+        selections: in.selections.pop()[0],
+        phase: Phase.Next
+    }
+}

@@ -1,5 +1,6 @@
 import type { Mark } from "../../../../ir/canonical/refinement/facts/model"
 import type { Place } from "../../iteration/update/model"
+import type { Interval } from "../selection/interval_model"
 
 export type StateUpdate = {
     statement: u64,
@@ -21,7 +22,12 @@ export type StateSelection = {
     index: u64,
     subject: u32,
     state_symbol: u32,
+    has_range: bool,
     conditions: u32[],
     results: u32[],
+    range_lo: u32?[],
+    range_hi: u32?[],
+    intervals: Interval[],
+    pending_lo: u32,
     fallback?: u32
 }

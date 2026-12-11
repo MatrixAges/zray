@@ -19,6 +19,8 @@ export default function (in: Input): Output {
 
     const state_symbol = in.scopes.frames[in.scopes.frames.length - 1].state_symbol
 
+    const empty_u32_opt: u32?[] = []
+
     const frame: StateSelection =
         {
             statement: in.node,
@@ -26,8 +28,13 @@ export default function (in: Input): Output {
             index: 0,
             subject: 0,
             state_symbol: state_symbol,
+            has_range: false,
             conditions: [],
             results: [],
+            range_lo: empty_u32_opt,
+            range_hi: empty_u32_opt,
+            intervals: [],
+            pending_lo: 0,
             fallback: null
         }
 

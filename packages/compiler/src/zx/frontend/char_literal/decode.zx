@@ -1,0 +1,146 @@
+import bytes from "std:bytes"
+import {
+    ascii_backslash,
+    ascii_double_quote,
+    ascii_lower_n,
+    ascii_lower_r,
+    ascii_lower_t,
+    ascii_lower_x,
+    ascii_single_quote
+} from "core/ascii/const"
+
+export type Input = {
+    source: u8[]
+}
+
+export type Output = {
+    value: u8,
+    message: string
+}
+
+export default function (in: Input): Output {
+    if (in.source.length < 2) {
+        return {
+            value: 0,
+            message: "empty character literal"
+        }
+    }
+
+    const inner = bytes.slice(in.source, 1, in.source.length - 1)
+
+    if (inner.length == 0) {
+        return {
+            value: 0,
+            message: "empty character literal"
+        }
+    }
+
+    if (inner[0] == ascii_backslash) {
+        if (inner.length == 1) {
+            return {
+                value: 0,
+                message: "unsupported character escape"
+            }
+        }
+
+        const kind = inner[1]
+
+        if (kind == ascii_lower_x) {
+            if (inner.length != 4) {
+                return {
+                    value: 0,
+                    message: "unsupported character escape"
+                }
+            }
+
+            const a = inner[2]
+            const b = inner[3]
+
+            const hi: u8 = match {
+                a >= 48 && a <= 57 => a - 48,
+                a >= 65 && a <= 70 => a - 55,
+                a >= 97 && a <= 102 => a - 87,
+                _ => 255
+            }
+
+            const lo: u8 = match {
+                b >= 48 && b <= 57 => b - 48,
+                b >= 65 && b <= 70 => b - 55,
+                b >= 97 && b <= 102 => b - 87,
+                _ => 255
+            }
+
+            if (hi > 15 || lo > 15) {
+                return {
+                    value: 0,
+                    message: "unsupported character escape"
+                }
+            }
+
+            const hex_val: u8 = hi * 16 + lo
+
+            if (hex_val > 127) {
+                return {
+                    value: 0,
+                    message: "character literal must be ASCII"
+                }
+            }
+
+            return {
+                value: hex_val,
+                message: ""
+            }
+        }
+
+        if (inner.length != 2) {
+            return {
+                value: 0,
+                message: "character literal must contain a single character"
+            }
+        }
+
+        const decoded: u8 = match kind {
+            ascii_single_quote => 39,
+            ascii_double_quote => 34,
+            ascii_backslash => 92,
+            ascii_lower_n => 10,
+            ascii_lower_r => 13,
+            ascii_lower_t => 9,
+            _ => 255
+        }
+
+        if (decoded == 255) {
+            return {
+                value: 0,
+                message: "unsupported character escape"
+            }
+        }
+
+        return {
+            value: decoded,
+            message: ""
+        }
+    }
+
+    if (inner.length != 1) {
+        return {
+            value: 0,
+            message: match {
+                inner[0] > 127 => "character literal must be ASCII",
+                _ => "character literal must contain a single character"
+            }
+        }
+    }
+
+    if (inner[0] > 127) {
+        return {
+            value: 0,
+            message: "character literal must be ASCII"
+        }
+    }
+
+    return {
+        value: inner[0],
+        message: ""
+    }
+}

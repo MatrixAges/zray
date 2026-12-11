@@ -24,6 +24,8 @@ export default function (in: Input): Output {
 
     const number = in.control.token.kind == Kind.Number
     const string = in.control.token.kind == Kind.String
+    const char_lit = in.control.token.kind == Kind.Char
+    const byte_string = in.control.token.kind == Kind.ByteString
     const not_identifier = in.control.token.kind != Kind.Identifier
 
     const invalid_token = (
@@ -31,6 +33,8 @@ export default function (in: Input): Output {
         - and !boolean
         - and !number
         - and !string
+        - and !char_lit
+        - and !byte_string
         - and not_identifier
     )
 
@@ -47,6 +51,8 @@ export default function (in: Input): Output {
         boolean => ExprKind.Boolean,
         number => ExprKind.Number,
         string => ExprKind.String,
+        char_lit => ExprKind.Char,
+        byte_string => ExprKind.ByteString,
         _ => ExprKind.Identifier
     }
 

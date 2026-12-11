@@ -5,7 +5,7 @@ pub const header = Header;
 pub const ContractKind = enum { requires, ensures };
 
 pub const Token = struct {
-    kind: enum { identifier, keyword, number, string, template, punctuation, eof },
+    kind: enum { identifier, keyword, number, string, char, byte_string, template, punctuation, eof },
     span: Span,
     pub fn text(self: Token, source: []const u8) []const u8 {
         return source[self.span.start..self.span.end];

@@ -30,6 +30,8 @@ pub const Expression = struct {
     value: union(enum) {
         number: []const u8,
         string: []const u8,
+        char: []const u8,
+        byte_string: []const u8,
         boolean: bool,
         null_value,
         capture: *const Expression,
@@ -40,6 +42,7 @@ pub const Expression = struct {
         identifier: Name,
         field: struct { target: *const Expression, name: Name },
         index: struct { target: *const Expression, index: *const Expression },
+        range: struct { start: *const Expression, end: *const Expression },
         list: []const *const Expression,
         call: struct { callee: *const Expression, arguments: []const *const Expression, type_argument: ?*const Type = null },
         lambda: struct { parameters: []const Name, body: *const Expression },

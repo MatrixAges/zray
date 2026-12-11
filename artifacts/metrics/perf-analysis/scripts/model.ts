@@ -57,6 +57,8 @@ export type CycleMetadata = {
     fallback_latest: boolean
     missing_boot_streak: number
     last_boot_wave?: WaveRecord
+    missing_user_streak: number
+    last_user_wave?: WaveRecord
 }
 
 export type HealthStatus = 'healthy' | 'drift'

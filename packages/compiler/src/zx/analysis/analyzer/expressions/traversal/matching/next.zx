@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import row from "core/type_table/row"
 
+import { ExprKind } from "../../../../../frontend/parser/expressions/state/model"
 import { Phase, Action } from "../model"
 import unionArm from "./union_arm"
 import unionFinish from "./union_finish"
@@ -64,6 +65,50 @@ export default function (in: Input): Output {
 
     const arm = in.source.tree.arms[frame.arms[frame.index]]
     const subject = frame.subject
+    const arm_node = in.source.tree.nodes[arm.condition]
+
+    if (arm_node.kind == ExprKind.Range) {
+        if (subject == null) {
+            return {
+                ...in,
+                state: {
+                    ...in.state,
+                    diagnostic: {
+                        code: "type_mismatch",
+                        message: "range patterns require a match subject",
+                        start: arm_node.span.start,
+                        end: arm_node.span.end
+                    }
+                }
+            }
+        }
+
+        if (frame.subject_type < 2 || frame.subject_type > 7) {
+            return {
+                ...in,
+                state: {
+                    ...in.state,
+                    diagnostic: {
+                        code: "type_mismatch",
+                        message: "range patterns require an integer match subject",
+                        start: arm_node.span.start,
+                        end: arm_node.span.end
+                    }
+                }
+            }
+        }
+
+        return {
+            ...in,
+            node: arm_node.first,
+            expected: frame.subject_type,
+            phase: Phase.Evaluate,
+            frames: {
+                ...in.frames,
+                actions: in.frames.actions.push(Action.MatchRangeLo)[0]
+            }
+        }
+    }
 
     const expected: u32 = match {
         subject == null => 1,

@@ -4,6 +4,7 @@ import append from "core/expression_table/append/match"
 import reference from "../../../../collections/building/reference"
 import advance from "../../../../statements/scopes/advance"
 import { Phase } from "../../model"
+import rangeFinish from "./range_finish"
 
 import type { Work } from "../../model"
 
@@ -26,6 +27,16 @@ export default function (in: Input): Output {
             state: in.state,
             value: fallback
         }
+    }
+
+    if (frame.has_range) {
+        return rangeFinish({
+            work: {
+                ...in,
+                state: value.state
+            },
+            fallback: value.value
+        })
     }
 
     const result = append({

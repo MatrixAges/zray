@@ -11,6 +11,7 @@ import {
     ascii_lower_r,
     ascii_lower_t,
     ascii_open_brace,
+    ascii_single_quote,
     ascii_slash
 } from "core/ascii/const"
 
@@ -98,6 +99,24 @@ export default function (in: Input): Output {
         }
     }
 
+    if (in.state.mode == Mode.InterpolationCharEscape) {
+        return {
+            ...in.state,
+            mode: Mode.InterpolationChar
+        }
+    }
+
+    if (in.state.mode == Mode.InterpolationChar) {
+        return {
+            ...in.state,
+            mode: match in.byte {
+                ascii_single_quote => Mode.Interpolation,
+                ascii_backslash => Mode.InterpolationCharEscape,
+                _ => Mode.InterpolationChar
+            }
+        }
+    }
+
     if (in.state.mode == Mode.InterpolationLineComment) {
         return {
             ...in.state,
@@ -153,6 +172,13 @@ export default function (in: Input): Output {
         return {
             ...in.state,
             mode: Mode.InterpolationString
+        }
+    }
+
+    if (in.byte == ascii_single_quote) {
+        return {
+            ...in.state,
+            mode: Mode.InterpolationChar
         }
     }
 

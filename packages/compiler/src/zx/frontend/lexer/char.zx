@@ -1,0 +1,112 @@
+import {
+    ascii_backslash,
+    ascii_double_quote,
+    ascii_lower_n,
+    ascii_lower_r,
+    ascii_lower_t,
+    ascii_lower_x,
+    ascii_single_quote,
+    ascii_space
+} from "core/ascii/const"
+
+import {
+    kind_char,
+    lexical_code,
+    unescaped_control,
+    unsupported_string_escape
+} from "./const"
+import emit from "./emit"
+import fail from "./fail"
+import { Mode } from "./model"
+
+import type { AdvanceInput, LexerState } from "./model"
+
+export type Input = AdvanceInput
+
+export type Output = LexerState
+
+export default function (in: Input): Output {
+    if (in.state.mode == Mode.CharEscape) {
+        if (in.byte == ascii_lower_x) {
+            return {
+                ...in.state,
+                mode: Mode.CharHex1
+            }
+        }
+
+        const escaped_ok = (
+            - in.byte == ascii_single_quote
+            - or in.byte == ascii_double_quote
+            - or in.byte == ascii_backslash
+            - or in.byte == ascii_lower_n
+            - or in.byte == ascii_lower_r
+            - or in.byte == ascii_lower_t
+        )
+
+        if (!escaped_ok) {
+            return fail({
+                code: lexical_code,
+                start: in.state.offset - 1,
+                end: in.state.offset + 1,
+                message: unsupported_string_escape,
+                state: in.state
+            })
+        }
+
+        return {
+            ...in.state,
+            mode: Mode.Char
+        }
+    }
+
+    if (in.state.mode == Mode.CharHex1 || in.state.mode == Mode.CharHex2) {
+        const is_digit = in.byte >= 48 && in.byte <= 57
+        const is_upper = in.byte >= 65 && in.byte <= 70
+        const is_lower = in.byte >= 97 && in.byte <= 102
+        const hex_alpha = is_upper || is_lower
+        const is_hex = is_digit || hex_alpha
+
+        if (!is_hex) {
+            return fail({
+                code: lexical_code,
+                start: in.state.start,
+                end: in.state.offset + 1,
+                message: unsupported_string_escape,
+                state: in.state
+            })
+        }
+
+        return {
+            ...in.state,
+            mode: in.state.mode == Mode.CharHex1 ? Mode.CharHex2 : Mode.Char
+        }
+    }
+
+    if (in.byte == ascii_single_quote) {
+        return emit({
+            kind: kind_char,
+            start: in.state.start,
+            end: in.state.offset + 1,
+            comment: false,
+            state: {
+                ...in.state,
+                mode: Mode.Idle
+            }
+        })
+    }
+
+    if (in.byte < ascii_space) {
+        return fail({
+            code: lexical_code,
+            start: in.state.start,
+            end: in.state.offset + 1,
+            message: unescaped_control,
+            state: in.state
+        })
+    }
+
+    return {
+        ...in.state,
+        mode: in.byte == ascii_backslash ? Mode.CharEscape : Mode.Char
+    }
+}

@@ -50,15 +50,41 @@ export default function (in: Input): Output {
                 current.decoded = current.decoded.push(10)[0]
             } else if (byte == 92 && current.index < current.source.length) {
                 const escaped = current.source[current.index]
-                const value: u8 = match escaped {
-                    110 => 10,
-                    114 => 13,
-                    116 => 9,
-                    _ => escaped,
-                }
 
-                current.decoded = current.decoded.push(value)[0]
-                current.index += 1
+                if (
+                    escaped == 120 &&
+                        current.index + 2 < current.source.length
+                ) {
+                    const a = current.source[current.index + 1]
+                    const b = current.source[current.index + 2]
+
+                    const hi: u8 = match {
+                        a >= 48 && a <= 57 => a - 48,
+                        a >= 65 && a <= 70 => a - 55,
+                        _ => a - 87
+                    }
+
+                    const lo: u8 = match {
+                        b >= 48 && b <= 57 => b - 48,
+                        b >= 65 && b <= 70 => b - 55,
+                        _ => b - 87
+                    }
+
+                    const hex_byte: u8 = hi * 16 + lo
+
+                    current.decoded = current.decoded.push(hex_byte)[0]
+                    current.index += 3
+                } else {
+                    const value: u8 = match escaped {
+                        110 => 10,
+                        114 => 13,
+                        116 => 9,
+                        _ => escaped,
+                    }
+
+                    current.decoded = current.decoded.push(value)[0]
+                    current.index += 1
+                }
             } else {
                 current.decoded = current.decoded.push(byte)[0]
             }

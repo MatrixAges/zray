@@ -1,0 +1,151 @@
+import integers from "std:integer"
+import decodeU64 from "core/expression_table/decode/u64"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Span } from "../../../../frontend/lexer/token_model"
+import type { Prepared } from "../../model"
+import type { Interval } from "./interval_model"
+
+export type Input = {
+    state: Prepared,
+    lo: u32,
+    hi: u32,
+    intervals: Interval[],
+    span: Span
+}
+
+export type Output = {
+    state: Prepared,
+    intervals: Interval[]
+}
+
+export default function (in: Input): Output {
+    const exprs = in.state.local.expressions
+    const lo_idx = integers.widen(in.lo)
+    const hi_idx = integers.widen(in.hi)
+    const lo_kind = exprs.kinds[lo_idx]
+    const hi_kind = exprs.kinds[hi_idx]
+
+    const lo_int =
+        lo_kind == ExpressionKind.Integer ||
+        lo_kind == ExpressionKind.NegativeInteger
+
+    const hi_int =
+        hi_kind == ExpressionKind.Integer ||
+        hi_kind == ExpressionKind.NegativeInteger
+
+    if (!lo_int || !hi_int) {
+        return {
+            state: {
+                ...in.state,
+                diagnostic: {
+                    code: "type_mismatch",
+                    message:
+                        "range pattern bounds must be compile-time integer constants",
+                    start: in.span.start,
+                    end: in.span.end
+                }
+            },
+            intervals: in.intervals
+        }
+    }
+
+    const lo_mag = decodeU64({
+        lo: exprs.lhs[lo_idx],
+        hi: exprs.rhs[lo_idx]
+    })
+
+    const hi_mag = decodeU64({
+        lo: exprs.lhs[hi_idx],
+        hi: exprs.rhs[hi_idx]
+    })
+
+    const lo_neg = lo_kind == ExpressionKind.NegativeInteger && lo_mag != 0
+    const hi_neg = hi_kind == ExpressionKind.NegativeInteger && hi_mag != 0
+
+    const lo_le_hi = match {
+        lo_neg && !hi_neg => true,
+        !lo_neg && hi_neg => false,
+        lo_neg && hi_neg => lo_mag >= hi_mag,
+        _ => lo_mag <= hi_mag
+    }
+
+    if (!lo_le_hi) {
+        return {
+            state: {
+                ...in.state,
+                diagnostic: {
+                    code: "type_mismatch",
+                    message:
+                        "range pattern lower bound must not exceed upper bound",
+                    start: in.span.start,
+                    end: in.span.end
+                }
+            },
+            intervals: in.intervals
+        }
+    }
+
+    const overlap = loop({
+        intervals: in.intervals,
+        lo_neg,
+        lo_mag,
+        hi_neg,
+        hi_mag,
+        index: 0,
+        found: false
+    }, {
+        while: s => s.index < s.intervals.length && !s.found,
+        next: s => {
+            const prev = s.intervals[s.index]
+
+            const lo_le_prev_hi = match {
+                s.lo_neg && !prev.hi_neg => true,
+                !s.lo_neg && prev.hi_neg => false,
+                s.lo_neg && prev.hi_neg => s.lo_mag >= prev.hi_mag,
+                _ => s.lo_mag <= prev.hi_mag
+            }
+
+            const prev_lo_le_hi = match {
+                prev.lo_neg && !s.hi_neg => true,
+                !prev.lo_neg && s.hi_neg => false,
+                prev.lo_neg && s.hi_neg => prev.lo_mag >= s.hi_mag,
+                _ => prev.lo_mag <= s.hi_mag
+            }
+
+            if (lo_le_prev_hi && prev_lo_le_hi) {
+                s.found = true
+            }
+
+            s.index += 1
+        },
+        return: s => s.found
+    })
+
+    if (overlap) {
+        return {
+            state: {
+                ...in.state,
+                diagnostic: {
+                    code: "name",
+                    message: "duplicate pattern",
+                    start: in.span.start,
+                    end: in.span.end
+                }
+            },
+            intervals: in.intervals
+        }
+    }
+
+    const entry: Interval = {
+        lo_neg,
+        lo_mag,
+        hi_neg,
+        hi_mag
+    }
+
+    return {
+        state: in.state,
+        intervals: in.intervals.push(entry)[0]
+    }
+}

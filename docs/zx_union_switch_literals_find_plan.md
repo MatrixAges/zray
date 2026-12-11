@@ -217,7 +217,7 @@ C1、C2、C3 都需要新编译器支持。自举源码（`compiler`/`genz`/`cor
 ## 7. 完成判据
 
 - [x] C1：RX `Switch` 联合分派、载荷收窄访问、变体构造落地，`rx/union-switch` 正反例全绿。
-- [ ] C2：字符字面量、字节串字面量、区间模式、`switch` 常量模式、string → `u8[]` 视图落地，测试全绿。
+- [x] C2：字符字面量、字节串字面量、区间模式、`switch` 常量模式、string → `u8[]` 视图落地，测试全绿。
 - [ ] C3：`find`/`findIndex`/`indexOf`/`includes` 与 `append`（`TableFull`，不映射为 OOM）落地，测试全绿。
 - [ ] 新 `stage0` 晋升（与其他方案合并的 Tier 2）。
 - [ ] C1 facade 胶水全部迁移（`unwrap_*`/`wrap_*`/`request_op`/`Op` 物理删除）。

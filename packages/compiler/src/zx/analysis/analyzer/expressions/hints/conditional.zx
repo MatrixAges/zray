@@ -1,3 +1,4 @@
+import { ExprKind } from "../../../../frontend/parser/expressions/state/model"
 import known from "./known"
 import literal from "./literal"
 
@@ -31,6 +32,14 @@ export default function (in: Input): Output {
         context: in.context,
         node: node.third
     })
+
+    if (
+        no == 10 &&
+            in.context.source.tree.nodes[node.second].kind ==
+            ExprKind.ByteString
+    ) {
+        return null
+    }
 
     return match {
         no != null => no,

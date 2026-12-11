@@ -6,7 +6,10 @@ import mark from "../../../../../ir/canonical/refinement/facts/mark"
 import restore from "../../../../../ir/canonical/refinement/facts/restore"
 import { Phase, Action } from "../model"
 import conditional from "./conditional"
+import foldArm from "./fold_arm"
 import next from "./next"
+import rangeFinish from "./range_finish"
+import rangeStep from "./range_step"
 import subject from "./subject"
 import unionFinish from "./union_finish"
 
@@ -36,27 +39,61 @@ export default function (in: Input): Output {
         })
     }
 
+    if (in.action == Action.MatchRangeLo || in.action == Action.MatchRangeHi) {
+        return rangeStep({
+            work,
+            action: in.action
+        })
+    }
+
     if (in.action == Action.MatchCondition) {
         const arm = work.source.tree.arms[frame.arms[frame.index]]
 
         const before = mark(work.state.local.refinement.facts)
 
+        const no_opt: u32? = null
+
+        const is_int_subject =
+            frame.subject != null &&
+            frame.subject_type >= 2 && frame.subject_type <= 7
+
+        const checked = match {
+            is_int_subject => foldArm({
+                state: work.state,
+                value: work.value,
+                intervals: frame.intervals,
+                span: work.source.tree.nodes[arm.condition].span
+            }),
+            _ => {
+                state: work.state,
+                intervals: frame.intervals,
+                value: work.value
+            }
+        }
+
+        if (checked.state.diagnostic.message != "") {
+            return {
+                ...work,
+                state: checked.state
+            }
+        }
+
         const refinement = match {
             frame.subject == null => assume({
-                state: work.state.local.refinement,
-                expressions: work.state.local.expressions,
-                condition: integers.widen(work.value),
+                state: checked.state.local.refinement,
+                expressions: checked.state.local.expressions,
+                condition: integers.widen(checked.value),
                 truth: true
             }),
-            _ => work.state.local.refinement
+            _ => checked.state.local.refinement
         }
 
         return {
             ...work,
             state: {
-                ...work.state,
+                ...checked.state,
                 local: {
-                    ...work.state.local,
+                    ...checked.state.local,
                     refinement
                 }
             },
@@ -68,7 +105,10 @@ export default function (in: Input): Output {
                 actions: work.frames.actions.push(Action.MatchResult)[0],
                 selections: work.frames.selections.splice(position, 1, [{
                     ...frame,
-                    conditions: frame.conditions.push(work.value)[0],
+                    conditions: frame.conditions.push(checked.value)[0],
+                    range_lo: frame.range_lo.push(no_opt)[0],
+                    range_hi: frame.range_hi.push(no_opt)[0],
+                    intervals: checked.intervals,
                     branch_mark: before
                 }])[0]
             }
@@ -126,6 +166,13 @@ export default function (in: Input): Output {
 
     if (frame.is_union) {
         return unionFinish({
+            work,
+            fallback: work.value
+        })
+    }
+
+    if (frame.has_range) {
+        return rangeFinish({
             work,
             fallback: work.value
         })

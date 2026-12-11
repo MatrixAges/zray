@@ -4,6 +4,7 @@ import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
 import { Phase } from "../model"
+import rangeFinish from "./range_finish"
 
 import type { Body } from "../model"
 
@@ -13,6 +14,11 @@ export type Output = Body
 
 export default function (in: Input): Output {
     const frame = in.selections[in.selections.length - 1]
+
+    if (frame.has_range) {
+        return rangeFinish(in)
+    }
+
     const state = in.expression.state
     const type_id = state.local.expressions.types[integers.widen(frame.subject)]
 

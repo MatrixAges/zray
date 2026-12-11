@@ -143,14 +143,14 @@ function parseDynamicWaveRow(args: {
     const contract_count = matchFirst(verify_cell, /test-ownership-contracts\s*([0-9]+\/[0-9]+)/)
     const status_items = [
         verify_cell.includes('stage2 == stage3') || verify_cell.includes('按位不动点') ? 'stage2==3' : 'Tier 1 PASS',
-        contract_count ? `合约 ${contract_count}` : '回归全绿'
+        ...(contract_count ? [`合约 ${contract_count}`] : [])
     ]
 
     const clean_summary = stripMarkdown(summary)
     const colon_index = clean_summary.indexOf('：')
     const headline = colon_index >= 0 ? clean_summary.slice(colon_index + 1).trim() : clean_summary
     const parts_summary = headline
-        .split(/\s*\+\s*|\s*·\s*/)
+        .split(/(?<!=)\s*\+\s*|\s*·\s*/)
         .map(segment => segment.trim())
         .filter(segment => segment.length > 0)
     const title = parts_summary[0] ?? clean_summary
@@ -160,13 +160,9 @@ function parseDynamicWaveRow(args: {
         id,
         wave: `W${id}`,
         phase: clean_summary.includes('P0') ? 'p0' : 'opt',
-        phase_label: clean_summary.includes('Step B')
-            ? 'P0 Step B'
-            : clean_summary.includes('P0')
-              ? 'P0 专项'
-              : '迭代波',
+        phase_label: clean_summary.includes('Step B') ? 'P0 Step B' : clean_summary.includes('P0') ? 'P0 专项' : '常规',
         title,
-        notes: notes.length > 0 ? notes : ['自 docs/perf_rss_100x_diagnosis.md 自动提取'],
+        notes,
         bins,
         to_zig,
         user_bin,

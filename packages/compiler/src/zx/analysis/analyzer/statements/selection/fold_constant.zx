@@ -1,0 +1,92 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import closure from "../../../constants/closure"
+import initial from "../../../constants/initial"
+import materialize from "../../../constants/materialize"
+import publish from "../../../constants/publish"
+import walk from "../../../constants/walk"
+
+import type { Span } from "../../../../frontend/lexer/token_model"
+import type { Prepared } from "../../model"
+
+export type Input = {
+    state: Prepared,
+    value: u32,
+    span: Span
+}
+
+export type Output = {
+    state: Prepared,
+    value: u32,
+    folded: bool
+}
+
+export default function (in: Input): Output {
+    const kind = in.state.local.expressions.kinds[integers.widen(in.value)]
+
+    const atom = (
+        match kind {
+            ExpressionKind.Integer => true,
+            ExpressionKind.NegativeInteger => true,
+            ExpressionKind.Boolean => true,
+            ExpressionKind.String => true,
+            ExpressionKind.EnumValue => true,
+            ExpressionKind.ErrorValue => true,
+            _ => false
+        }
+    )
+
+    if (atom) {
+        return {
+            state: in.state,
+            value: in.value,
+            folded: true
+        }
+    }
+
+    const request = {
+        expressions: in.state.local.expressions,
+        root: in.value
+    }
+
+    const closed = closure(request)
+
+    if (closed.message != "") {
+        return {
+            state: in.state,
+            value: in.value,
+            folded: false
+        }
+    }
+
+    const walked = walk({
+        input: request,
+        cursor: initial(request)
+    })
+
+    const published = publish({
+        input: request,
+        cursor: walked
+    })
+
+    if (published.diagnostic.message != "" || published.value == null) {
+        return {
+            state: in.state,
+            value: in.value,
+            folded: false
+        }
+    }
+
+    const materialized = materialize({
+        state: in.state,
+        value: published.value,
+        span: in.span
+    })
+
+    return {
+        state: materialized.state,
+        value: materialized.value,
+        folded: true
+    }
+}

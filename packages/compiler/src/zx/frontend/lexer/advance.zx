@@ -1,6 +1,7 @@
 import { ascii_underscore } from "core/const"
 
 import begin from "./begin"
+import char from "./char"
 import comment from "./comment"
 import endIdentifier from "./end_identifier"
 import isLetter from "./is_letter"
@@ -61,8 +62,30 @@ export default function (in: Input): Output {
         return number(in)
     }
 
-    if (in.state.mode == Mode.String || in.state.mode == Mode.StringEscape) {
+    const string_mode = match in.state.mode {
+        Mode.String => true,
+        Mode.StringEscape => true,
+        Mode.ByteString => true,
+        Mode.ByteStringEscape => true,
+        Mode.ByteStringHex1 => true,
+        Mode.ByteStringHex2 => true,
+        _ => false
+    }
+
+    if (string_mode) {
         return string(in)
+    }
+
+    const char_mode = match in.state.mode {
+        Mode.Char => true,
+        Mode.CharEscape => true,
+        Mode.CharHex1 => true,
+        Mode.CharHex2 => true,
+        _ => false
+    }
+
+    if (char_mode) {
+        return char(in)
     }
 
     if (in.state.mode == Mode.LineComment || in.state.mode == Mode.BlockComment) {

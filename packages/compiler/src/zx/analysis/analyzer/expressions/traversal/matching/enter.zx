@@ -19,12 +19,14 @@ export default function (in: Input): Output {
     })
 
     const empty_symbol: u32? = null
+    const empty_u32_opt: u32?[] = []
 
     const frame: Selection = {
         node: in.node,
         subject: null,
         subject_type: 0,
         is_union: false,
+        has_range: false,
         active_floor: in.state.local.active.length,
         arm_symbol: empty_symbol,
         expected: in.expected,
@@ -32,6 +34,10 @@ export default function (in: Input): Output {
         index: 0,
         conditions: [],
         results: [],
+        range_lo: empty_u32_opt,
+        range_hi: empty_u32_opt,
+        intervals: [],
+        pending_lo: 0,
         variants: [],
         symbols: [],
         mark: mark(in.state.local.refinement.facts),

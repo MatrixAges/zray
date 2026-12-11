@@ -1,0 +1,80 @@
+import { Symbol } from "../../../lexer/token_model"
+import consume from "../state/consume"
+import fail from "../state/fail"
+import { Phase, FrameKind, ExprKind } from "../state/model"
+import makeNode from "../state/node"
+
+import type { ExprState, ExprFrame, ExprControl } from "../state/model"
+
+export type Input = {
+    state: ExprState,
+    frame: ExprFrame,
+    hi: u64,
+    maximum: u64
+}
+
+export type Output = ExprState
+
+export default function (in: Input): Output {
+    if (in.state.control.token.symbol != Symbol.Arrow) {
+        return fail({
+            state: in.state,
+            code: "syntax",
+            message: "=>"
+        })
+    }
+
+    const lo_node = in.state.tree.nodes[in.frame.second]
+    const hi_node = in.state.tree.nodes[in.hi]
+
+    const max_depth =
+        lo_node.depth > hi_node.depth ? lo_node.depth : hi_node.depth
+
+    const range_node = {
+        ...makeNode({
+            kind: ExprKind.Range,
+            start: lo_node.span.start,
+            end: hi_node.span.end,
+            depth: max_depth + 1
+        }),
+        first: in.frame.second,
+        second: in.hi
+    }
+
+    const range_id = in.state.tree.nodes.length
+    const nodes = in.state.tree.nodes.push(range_node)[0]
+
+    const tree = {
+        nodes,
+        fields: in.state.tree.fields,
+        parameters: in.state.tree.parameters,
+        parts: in.state.tree.parts,
+        arms: in.state.tree.arms,
+        extra_data: in.state.tree.extra_data
+    }
+
+    const frames = in.state.frames.push({
+        ...in.frame,
+        kind: FrameKind.MatchResult,
+        second: range_id,
+        maximum: in.maximum
+    })[0]
+
+    const control: ExprControl = {
+        ...in.state.control,
+        minimum: 0,
+        allow_lambda: true,
+        fresh_family: true
+    }
+
+    return consume({
+        state: {
+            prepared: in.state.prepared,
+            tree,
+            types: in.state.types,
+            frames,
+            control
+        },
+        phase: Phase.BeginBinary
+    })
+}

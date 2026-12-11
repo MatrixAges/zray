@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { type_id_string, type_id_u8 } from "core/const"
 import { ValueKind } from "core/expression_table/append/model"
 import appendUnary from "core/expression_table/append/unary"
 import append from "core/expression_table/append/value"
@@ -26,6 +27,7 @@ export default function (in: Input): Output {
     const actual = in.state.local.expressions.types[integers.widen(in.value)]
     const wrappers: u32[] = []
     const widen_target: u32 = 0
+    const widen_op: UnaryOperator? = null
 
     const tables = {
         base: in.state.types.context.base,
@@ -39,6 +41,7 @@ export default function (in: Input): Output {
         wrappers,
         widened: false,
         widen_target,
+        widen_op,
         failed: false
     }, {
         while: current =>
@@ -51,15 +54,24 @@ export default function (in: Input): Output {
                 id: current.expected
             })
 
+            const is_string = current.actual == type_id_string
+            const is_byte_list = target.kind == Kind.List && target.first == type_id_u8
+            const to_bytes = is_string && is_byte_list
+
             if (target.kind == Kind.Optional) {
                 current.wrappers = current.wrappers.push(current.expected)[0]
                 current.expected = target.first
+            } else if (to_bytes) {
+                current.widened = true
+                current.widen_target = current.expected
+                current.widen_op = UnaryOperator.StringBytes
             } else if (widens({
                 from: current.actual,
                 to: current.expected
             })) {
                 current.widened = true
                 current.widen_target = current.expected
+                current.widen_op = UnaryOperator.Widen
             } else {
                 current.failed = true
             }
@@ -87,14 +99,14 @@ export default function (in: Input): Output {
     }
 
     const base = match {
-        path.widened => appendUnary({
+        path.widen_op != null => appendUnary({
             table: in.state.local.expressions,
             metadata: {
                 type_id: path.widen_target,
                 span_start: in.span.start,
                 span_end: in.span.end
             },
-            operator: UnaryOperator.Widen,
+            operator: path.widen_op,
             operand: in.value
         }),
         _ => {

@@ -1,0 +1,61 @@
+import append from "core/expression_table/append/binary"
+import { BinaryOperator } from "core/expression_table/kinds"
+
+import type { Metadata, Result } from "core/expression_table/append/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Span } from "../../../../frontend/lexer/token_model"
+
+export type Input = {
+    table: Expressions,
+    subject: u32,
+    lo?: u32,
+    hi?: u32,
+    cond: u32,
+    span: Span
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const metadata: Metadata = {
+        type_id: 1,
+        span_start: in.span.start,
+        span_end: in.span.end
+    }
+
+    if (in.lo != null) {
+        if (in.hi != null) {
+            const ge = append({
+                table: in.table,
+                metadata,
+                operator: BinaryOperator.GreaterEqual,
+                left: in.subject,
+                right: in.lo
+            })
+
+            const le = append({
+                table: ge.table,
+                metadata,
+                operator: BinaryOperator.LessEqual,
+                left: in.subject,
+                right: in.hi
+            })
+
+            return append({
+                table: le.table,
+                metadata,
+                operator: BinaryOperator.LogicalAnd,
+                left: ge.id,
+                right: le.id
+            })
+        }
+    }
+
+    return append({
+        table: in.table,
+        metadata,
+        operator: BinaryOperator.Equal,
+        left: in.subject,
+        right: in.cond
+    })
+}

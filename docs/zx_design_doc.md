@@ -350,8 +350,10 @@ import crypto from 'lib:crypto'
 支持：
 
 - 整数和浮点数字面量；
+- ASCII 字符字面量 `'a'`（仅单引号 ASCII `0–127` 与 `\'`、`\"`、`\\`、`\n`、`\r`、`\t`、`\xNN`，固定类型 `u8`，可按整数 Lattice 无损隐式拓宽）；
 - `true`、`false`；
-- 双引号字符串；
+- 双引号字符串（支持零拷贝隐式视图转换为只读 `u8[]`，禁止反向 `u8[] -> string`）；
+- 双引号字节串字面量 `b"..."`（UTF-8 校验，`u8[]` 静态零拷贝字面量）；
 - 模板字符串；
 - `null`；
 - 对象字面量；
@@ -359,10 +361,14 @@ import crypto from 'lib:crypto'
 
 ```ts
 const active = true;
+const ch: u8 = 'a';
+const header = b"GET ";
 const label = `ORDER-${in.order_id}`;
 const result = { id: in.order_id, active: active };
 const ids = [1, 2, 3];
 ```
+
+`match` 与 `switch` 整数/字符分支同时支持常量端点包含式区间模式 `lo..hi`（`lo <= hi`，校验分支重叠）及编译期整型/字符常量折叠（如 `case ascii_a + 1:`）。
 
 ### 6.2 访问表达式
 

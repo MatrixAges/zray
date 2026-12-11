@@ -1,5 +1,6 @@
 import integers from "std:integer"
 
+import { ExprKind } from "../../../../../../frontend/parser/expressions/state/model"
 import mark from "../../../../../../ir/canonical/refinement/facts/mark"
 import enter from "../../../../statements/scopes/enter"
 import { Phase, Action } from "../../model"
@@ -21,12 +22,47 @@ export default function (in: Input): Output {
     const source = in.source.blocks.cases[frame.cases[frame.index]]
 
     if (source.value != 0) {
+        const val_idx = source.value - 1
+        const val_node = in.source.tree.nodes[val_idx]
+
+        const subj_type =
+            in.state.local.expressions.types[integers.widen(
+                frame.subject
+            )]
+
+        if (val_node.kind == ExprKind.Range) {
+            if (subj_type < 2 || subj_type > 7) {
+                return {
+                    ...in,
+                    state: {
+                        ...in.state,
+                        diagnostic: {
+                            code: "type_mismatch",
+                            message:
+                                "range patterns require an integer switch subject",
+                            start: val_node.span.start,
+                            end: val_node.span.end
+                        }
+                    }
+                }
+            }
+
+            return {
+                ...in,
+                node: val_node.first,
+                expected: subj_type,
+                phase: Phase.Evaluate,
+                frames: {
+                    ...in.frames,
+                    actions: in.frames.actions.push(Action.StateRangeLo)[0]
+                }
+            }
+        }
+
         return {
             ...in,
-            node: source.value - 1,
-            expected: in.state.local.expressions.types[integers.widen(
-                frame.subject
-            )],
+            node: val_idx,
+            expected: subj_type,
             phase: Phase.Evaluate,
             frames: {
                 ...in.frames,

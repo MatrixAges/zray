@@ -1,6 +1,7 @@
 import type { Mark } from "../../../../ir/canonical/refinement/facts/model"
 import type { Work } from "../../expressions/traversal/model"
 import type { Blocks } from "../blocks/model"
+import type { Interval } from "../selection/interval_model"
 
 export enum Phase {
     Next,
@@ -21,6 +22,8 @@ export enum Action {
     No,
     Subject,
     Label,
+    RangeLo,
+    RangeHi,
     Case
 }
 
@@ -36,8 +39,13 @@ export type Selection = {
     cases: u64[],
     index: u64,
     subject: u32,
+    has_range: bool,
     labels: u32[],
     values: u32?[],
+    range_lo: u32?[],
+    range_hi: u32?[],
+    intervals: Interval[],
+    pending_lo: u32,
     bodies: u32[],
     fallback: bool
 }

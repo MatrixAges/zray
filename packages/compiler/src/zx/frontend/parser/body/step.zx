@@ -1,6 +1,8 @@
 import { Keyword } from "../../lexer/keyword_model"
 import { Symbol } from "../../lexer/token_model"
 import current from "../expressions/state/current"
+import { ExprKind } from "../expressions/state/model"
+import makeNode from "../expressions/state/node"
 import block from "./grammar/block"
 import branch from "./grammar/branch"
 import caseEnd from "./grammar/case_end"
@@ -15,6 +17,7 @@ import typed from "./grammar/typed"
 import update from "./grammar/update"
 import value from "./grammar/value"
 import { FrameKind, Phase } from "./model"
+import consume from "./state/consume"
 import expression from "./state/expression"
 import publish from "./state/publish"
 import resume from "./state/resume"
@@ -104,6 +107,11 @@ export default function (in: Input): Output {
             resume: Phase.CaseColon,
             minimum: 0
         })
+        case Phase.BeginCaseRange: return expression({
+            state,
+            resume: Phase.CaseRangeColon,
+            minimum: 0
+        })
         case Phase.BeginValue: return expression({
             state,
             resume: Phase.Value,
@@ -117,6 +125,23 @@ export default function (in: Input): Output {
 
             const named = state.frame.third != 0
 
+            if (named && state.expression.control.token.symbol == Symbol.Range) {
+                return consume({
+                    state: {
+                        expression: state.expression,
+                        tree: state.tree,
+                        frames: state.frames,
+                        suspended: state.suspended,
+                        frame: {
+                            ...state.frame,
+                            first: state.expression.control.result + 1
+                        },
+                        control: state.control
+                    },
+                    phase: Phase.BeginCaseRange
+                })
+            }
+
             const first = named ? state.expression.control.result + 1 : 0
 
             return selection({
@@ -129,6 +154,49 @@ export default function (in: Input): Output {
                     first: first
                 },
                 control: state.control
+            })
+        case Phase.CaseRangeColon:
+            const lo_idx = state.frame.first - 1
+            const hi_idx = state.expression.control.result
+            const lo_node = state.expression.tree.nodes[lo_idx]
+            const hi_node = state.expression.tree.nodes[hi_idx]
+
+            const max_depth =
+                lo_node.depth > hi_node.depth ? lo_node.depth : hi_node.depth
+
+            const range_node = {
+                ...makeNode({
+                    kind: ExprKind.Range,
+                    start: lo_node.span.start,
+                    end: hi_node.span.end,
+                    depth: max_depth + 1
+                }),
+                first: lo_idx,
+                second: hi_idx
+            }
+
+            const range_id = state.expression.tree.nodes.length
+            const nodes = state.expression.tree.nodes.push(range_node)[0]
+
+            return selection({
+                expression: {
+                    ...state.expression,
+                    tree: {
+                        ...state.expression.tree,
+                        nodes
+                    }
+                },
+                tree: state.tree,
+                frames: state.frames,
+                suspended: state.suspended,
+                frame: {
+                    ...state.frame,
+                    first: range_id + 1
+                },
+                control: {
+                    ...state.control,
+                    phase: Phase.CaseColon
+                }
             })
         case Phase.CaseBody:
             const start = state.expression.control.token.span.start

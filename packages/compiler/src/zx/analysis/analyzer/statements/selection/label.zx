@@ -2,21 +2,55 @@ import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import same from "../../../../ir/canonical/scopes/same"
+import checkInterval from "./check_interval"
+import foldConstant from "./fold_constant"
 
 import type { Span } from "../../../../frontend/lexer/token_model"
 import type { Prepared } from "../../model"
+import type { Interval } from "./interval_model"
 
 export type Input = {
     state: Prepared,
     value: u32,
     previous: u32[],
+    intervals: Interval[],
     span: Span
 }
 
-export type Output = Prepared
+export type Output = {
+    state: Prepared,
+    value: u32,
+    intervals: Interval[]
+}
 
 export default function (in: Input): Output {
-    const kind = in.state.local.expressions.kinds[integers.widen(in.value)]
+    const folded = foldConstant({
+        state: in.state,
+        value: in.value,
+        span: in.span
+    })
+
+    if (!folded.folded) {
+        return {
+            state: {
+                ...folded.state,
+                diagnostic: {
+                    code: "type_mismatch",
+                    message:
+                        "case labels must be literals, enum members or finite errors",
+                    start: in.span.start,
+                    end: in.span.end
+                }
+            },
+            value: in.value,
+            intervals: in.intervals
+        }
+    }
+
+    const kind =
+        folded.state.local.expressions.kinds[integers.widen(
+            folded.value
+        )]
 
     const constant =
         (
@@ -33,20 +67,45 @@ export default function (in: Input): Output {
 
     if (!constant) {
         return {
-            ...in.state,
-            diagnostic: {
-                code: "type_mismatch",
-                message: "case labels must be literals, enum members or finite errors",
-                start: in.span.start,
-                end: in.span.end
-            }
+            state: {
+                ...folded.state,
+                diagnostic: {
+                    code: "type_mismatch",
+                    message:
+                        "case labels must be literals, enum members or finite errors",
+                    start: in.span.start,
+                    end: in.span.end
+                }
+            },
+            value: folded.value,
+            intervals: in.intervals
+        }
+    }
+
+    const is_int =
+        kind == ExpressionKind.Integer ||
+        kind == ExpressionKind.NegativeInteger
+
+    if (is_int) {
+        const checked = checkInterval({
+            state: folded.state,
+            lo: folded.value,
+            hi: folded.value,
+            intervals: in.intervals,
+            span: in.span
+        })
+
+        return {
+            state: checked.state,
+            value: folded.value,
+            intervals: checked.intervals
         }
     }
 
     const duplicate = loop({
-        expressions: in.state.local.expressions,
+        expressions: folded.state.local.expressions,
         previous: in.previous,
-        value: integers.widen(in.value),
+        value: integers.widen(folded.value),
         index: 0,
         found: false
     }, {
@@ -62,16 +121,25 @@ export default function (in: Input): Output {
         return: state => state.found
     })
 
-    return match {
-        duplicate => {
-            ...in.state,
-            diagnostic: {
-                code: "name",
-                message: "duplicate switch case",
-                start: in.span.start,
-                end: in.span.end
-            }
-        },
-        _ => in.state
+    if (duplicate) {
+        return {
+            state: {
+                ...folded.state,
+                diagnostic: {
+                    code: "name",
+                    message: "duplicate switch case",
+                    start: in.span.start,
+                    end: in.span.end
+                }
+            },
+            value: folded.value,
+            intervals: in.intervals
+        }
+    }
+
+    return {
+        state: folded.state,
+        value: folded.value,
+        intervals: in.intervals
     }
 }

@@ -1,0 +1,53 @@
+import appendConstant from "core/control_table/append/constant"
+
+import bindSubject from "../../selection/bind_subject"
+
+import type { Span } from "../../../../../frontend/lexer/token_model"
+import type { Prepared } from "../../../model"
+import type { Blocks } from "../../blocks/model"
+
+export type Input = {
+    state: Prepared,
+    blocks: Blocks,
+    can_reuse: bool,
+    subject: u32,
+    type_id: u32,
+    span: Span
+}
+
+export type Output = {
+    state: Prepared,
+    blocks: Blocks,
+    symbol: u32
+}
+
+export default function (in: Input): Output {
+    if (in.can_reuse) {
+        return {
+            state: in.state,
+            blocks: in.blocks,
+            symbol: 0
+        }
+    }
+
+    const bound = bindSubject({
+        state: in.state,
+        can_reuse: false,
+        name: "$switch_subject",
+        type_id: in.type_id,
+        span: in.span
+    })
+
+    return {
+        state: bound.state,
+        blocks: {
+            ...in.blocks,
+            pending: appendConstant({
+                table: in.blocks.pending,
+                symbol: bound.symbol,
+                value: in.subject
+            })
+        },
+        symbol: bound.symbol
+    }
+}

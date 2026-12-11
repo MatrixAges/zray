@@ -4,6 +4,7 @@ import {
     ascii_close_brace,
     ascii_double_quote,
     ascii_open_brace,
+    ascii_single_quote,
     ascii_slash
 } from "core/ascii/const"
 import { max_nesting_depth } from "core/const"
@@ -58,6 +59,7 @@ export default function (in: Input): Output {
 
     const mode = match {
         byte == ascii_double_quote => Mode.String,
+        byte == ascii_single_quote => Mode.Char,
         byte == ascii_slash && next == ascii_slash => Mode.LineComment,
         byte == ascii_slash && next == ascii_asterisk => Mode.BlockComment,
         _ => Mode.Interpolation

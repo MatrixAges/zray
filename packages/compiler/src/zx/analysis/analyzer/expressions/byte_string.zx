@@ -1,0 +1,109 @@
+import encoding from "std:encoding"
+import { type_id_string, type_id_u8 } from "core/const"
+import appendString from "core/expression_table/append/string"
+import appendUnary from "core/expression_table/append/unary"
+import { UnaryOperator } from "core/expression_table/kinds"
+import { Kind } from "core/type_table/model"
+
+import decodedBytes from "../../../frontend/string_literal/decoded_bytes"
+import construct from "../types/construct"
+
+import type { Span } from "../../../frontend/lexer/token_model"
+import type { Prepared } from "../model"
+import type { Result } from "./model"
+
+export type Input = {
+    state: Prepared,
+    source: u8[],
+    span: Span
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const raw = decodedBytes({
+        source: in.source,
+        template: false
+    }) ?? in.source
+
+    const [utf_err, text] = try encoding.decodeUtf8(raw)
+
+    if (utf_err != null) {
+        return {
+            state: {
+                ...in.state,
+                diagnostic: {
+                    code: "lexical",
+                    message: "byte string literal must be valid UTF-8",
+                    start: in.span.start,
+                    end: in.span.end
+                }
+            },
+            value: 0
+        }
+    }
+
+    const str = appendString({
+        table: in.state.local.expressions,
+        metadata: {
+            type_id: type_id_string,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        value: text
+    })
+
+    const state_with_str = {
+        ...in.state,
+        local: {
+            ...in.state.local,
+            expressions: str.table
+        }
+    }
+
+    const list_type = construct({
+        state: state_with_str,
+        span: in.span,
+        candidate: {
+            kind: Kind.List,
+            first: type_id_u8,
+            second: 0,
+            label: "",
+            children: [],
+            fields: {
+                names: [],
+                types: []
+            },
+            names: []
+        }
+    })
+
+    if (list_type.state.diagnostic.message != "") {
+        return {
+            state: list_type.state,
+            value: 0
+        }
+    }
+
+    const unary = appendUnary({
+        table: list_type.state.local.expressions,
+        metadata: {
+            type_id: list_type.id,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        operator: UnaryOperator.StringBytes,
+        operand: str.id
+    })
+
+    return {
+        state: {
+            ...list_type.state,
+            local: {
+                ...list_type.state.local,
+                expressions: unary.table
+            }
+        },
+        value: unary.id
+    }
+}

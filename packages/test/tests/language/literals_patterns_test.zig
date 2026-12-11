@@ -1,0 +1,675 @@
+const std = @import("std");
+const compiler = @import("compiler");
+const rx = @import("rx");
+const rx_analysis = @import("rx_analysis");
+
+fn compileSingle(allocator: std.mem.Allocator, source: []const u8) ![:0]u8 {
+    return compileProject(allocator, &.{.{ .path = "main.zx", .source = source }});
+}
+
+fn compileProject(
+    allocator: std.mem.Allocator,
+    sources: []const compiler.project.Source,
+) ![:0]u8 {
+    var result = try compiler.analyzeProject(allocator, sources, .{ .entry = "main.zx" });
+
+    defer result.deinit();
+
+    if (result.value == .diagnostic) {
+        std.debug.print(
+            "unexpected diagnostic ({s}) at {d}:{d}: {s}\n",
+            .{
+                @tagName(result.value.diagnostic.code),
+                result.value.diagnostic.span.start,
+                result.value.diagnostic.span.end,
+                result.value.diagnostic.message,
+            },
+        );
+
+        return error.TestUnexpectedCompileFailure;
+    }
+
+    if (try compiler.validateIr(allocator, result.value.ir)) |issue| {
+        defer issue.deinit();
+        std.debug.print("unexpected IR validation diagnostic ({s}): {s}\n", .{ @tagName(issue.code), issue.message });
+
+        return error.TestInvalidIr;
+    }
+
+    const code = try compiler.zig.emit(allocator, result.value.ir);
+    const zcode = try allocator.allocSentinel(u8, code.len, 0);
+
+    @memcpy(zcode, code);
+    allocator.free(code);
+
+    var ast = try std.zig.Ast.parse(allocator, zcode, .{ .mode = .zig });
+
+    defer ast.deinit(allocator);
+
+    if (ast.errors.len != 0) {
+        std.debug.print("emitted invalid zig:\n{s}\n", .{zcode});
+
+        return error.TestInvalidEmittedZig;
+    }
+
+    return zcode;
+}
+
+fn compileRx(
+    allocator: std.mem.Allocator,
+    rx_src: []const u8,
+    sources: []const compiler.project.Source,
+) ![:0]u8 {
+    var parsed = try rx.parseXml(allocator, rx_src);
+
+    defer parsed.deinit();
+
+    try std.testing.expect(parsed.value == .node);
+
+    var inferred = try rx_analysis.project.infer(allocator, .{
+        .entry = "main.rx",
+        .modules = &.{.{ .path = "main.rx", .node = parsed.value.node }},
+        .sources = sources,
+    });
+
+    defer inferred.deinit();
+
+    if (inferred.value == .diagnostic) {
+        std.debug.print("unexpected rx diagnostic ({s}): {s}\n", .{
+            inferred.value.diagnostic.code,
+            inferred.value.diagnostic.message,
+        });
+
+        return error.TestUnexpectedCompileFailure;
+    }
+
+    const contract = inferred.value.contract;
+
+    if (try compiler.validateIr(allocator, contract.program)) |issue| {
+        defer issue.deinit();
+        std.debug.print("invalid rx IR ({s}): {s}\n", .{ @tagName(issue.code), issue.message });
+
+        return error.TestInvalidRxIr;
+    }
+
+    const code = try compiler.zig.emit(allocator, contract.program);
+    const zcode = try allocator.allocSentinel(u8, code.len, 0);
+
+    @memcpy(zcode, code);
+    allocator.free(code);
+
+    var ast = try std.zig.Ast.parse(allocator, zcode, .{ .mode = .zig });
+
+    defer ast.deinit(allocator);
+
+    if (ast.errors.len != 0) {
+        std.debug.print("emitted invalid rx zig:\n{s}\n", .{zcode});
+
+        return error.TestInvalidEmittedZig;
+    }
+
+    return zcode;
+}
+
+fn expectCompileError(
+    allocator: std.mem.Allocator,
+    source: []const u8,
+    expected_tag: ?[]const u8,
+    expected_substr: []const u8,
+) !void {
+    var result = try compiler.analyzeProject(
+        allocator,
+        &.{.{ .path = "main.zx", .source = source }},
+        .{ .entry = "main.zx" },
+    );
+
+    defer result.deinit();
+
+    switch (result.value) {
+        .ir => {
+            std.debug.print("expected compile error ('{s}'), but compiled cleanly:\n{s}\n", .{
+                expected_substr,
+                source,
+            });
+
+            return error.TestExpectedCompileError;
+        },
+        .diagnostic => |issue| {
+            if (expected_tag) |tag| {
+                if (!std.mem.eql(u8, @tagName(issue.code), tag)) {
+                    std.debug.print("diagnostic code mismatch: expected '{s}', got '{s}' ({s})\n", .{
+                        tag,
+                        @tagName(issue.code),
+                        issue.message,
+                    });
+
+                    return error.TestUnexpectedDiagnosticCode;
+                }
+            }
+
+            if (expected_substr.len > 0 and std.mem.indexOf(u8, issue.message, expected_substr) == null) {
+                std.debug.print("diagnostic message mismatch: expected '{s}', got '{s}'\n", .{
+                    expected_substr,
+                    issue.message,
+                });
+
+                return error.TestUnexpectedDiagnostic;
+            }
+        },
+    }
+}
+
+fn runGeneratedRunner(allocator: std.mem.Allocator, generated_code: []const u8, runner_code: []const u8) !void {
+    var tmp = std.testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    const dir_path = try tmp.dir.realPathFileAlloc(std.testing.io, ".", allocator);
+
+    defer allocator.free(dir_path);
+
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "gen.zig", .data = generated_code });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "runner.zig", .data = runner_code });
+
+    const runner_path = try std.fs.path.join(allocator, &.{ dir_path, "runner.zig" });
+
+    defer allocator.free(runner_path);
+
+    const proc = try std.process.run(allocator, std.testing.io, .{
+        .argv = &.{ "zig", "test", runner_path },
+        .timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } },
+    });
+
+    defer {
+        allocator.free(proc.stdout);
+        allocator.free(proc.stderr);
+    }
+
+    if (proc.term != .exited or proc.term.exited != 0) {
+        std.debug.print("generated runner failed:\n{s}\n{s}\n--- gen.zig ---\n{s}\n", .{
+            proc.stdout,
+            proc.stderr,
+            generated_code,
+        });
+
+        return error.ChildProcessFailed;
+    }
+}
+
+test "char literals: escapes, u8 arithmetic, widening, exports, and template brace interpolations" {
+    const allocator = std.testing.allocator;
+
+    const source =
+        \\export const exp_char: u8 = 'a'
+        \\
+        \\export const exp_inferred: u8 = 'Z'
+        \\
+        \\export type Input = u8
+        \\
+        \\export type Output = {
+        \\    digit: u8,
+        \\    plus_one: u8,
+        \\    widened: u32,
+        \\    mixed_add: u32,
+        \\    nl: u8,
+        \\    cr: u8,
+        \\    tab: u8,
+        \\    sq: u8,
+        \\    dq: u8,
+        \\    bs: u8,
+        \\    hex: u8,
+        \\    nul: u8,
+        \\    brace_text: string,
+        \\    exp: u8,
+        \\    exp_inf: u8,
+        \\    local_inf: u8
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const base_u32: u32 = 100
+        \\    const w: u32 = 'a'
+        \\    const local_inf = 'Z'
+        \\    const brace_text = `${'{'}${'a'}${'}'}`
+        \\
+        \\    return {
+        \\        digit: in - '0',
+        \\        plus_one: '0' + 1,
+        \\        widened: w,
+        \\        mixed_add: base_u32 + '0',
+        \\        nl: '\n',
+        \\        cr: '\r',
+        \\        tab: '\t',
+        \\        sq: '\'',
+        \\        dq: '\"',
+        \\        bs: '\\',
+        \\        hex: '\x7f',
+        \\        nul: '\x00',
+        \\        brace_text,
+        \\        exp: exp_char,
+        \\        exp_inf: exp_inferred,
+        \\        local_inf
+        \\    }
+        \\}
+    ;
+
+    const code = try compileSingle(allocator, source);
+
+    defer allocator.free(code);
+
+    const runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "char literal runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    const out = try gen.executeIn(arena.allocator(), '7');
+        \\    try std.testing.expectEqual(@as(u8, 7), out.digit);
+        \\    try std.testing.expectEqual(@as(u8, 49), out.plus_one);
+        \\    try std.testing.expectEqual(@as(u32, 97), out.widened);
+        \\    try std.testing.expectEqual(@as(u32, 148), out.mixed_add);
+        \\    try std.testing.expectEqual(@as(u8, 10), out.nl);
+        \\    try std.testing.expectEqual(@as(u8, 13), out.cr);
+        \\    try std.testing.expectEqual(@as(u8, 9), out.tab);
+        \\    try std.testing.expectEqual(@as(u8, 39), out.sq);
+        \\    try std.testing.expectEqual(@as(u8, 34), out.dq);
+        \\    try std.testing.expectEqual(@as(u8, 92), out.bs);
+        \\    try std.testing.expectEqual(@as(u8, 127), out.hex);
+        \\    try std.testing.expectEqual(@as(u8, 0), out.nul);
+        \\    try std.testing.expectEqualStrings("12397125", out.brace_text);
+        \\    try std.testing.expectEqual(@as(u8, 97), out.exp);
+        \\    try std.testing.expectEqual(@as(u8, 90), out.exp_inf);
+        \\    try std.testing.expectEqual(@as(u8, 90), out.local_inf);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, code, runner);
+}
+
+test "byte string literals and string -> u8[] zero-copy coercion across call sites" {
+    const allocator = std.testing.allocator;
+
+    const helper_zx =
+        \\export type Input = u8[]
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.length == 0 ? 0 : in[0] + in.length
+        \\}
+    ;
+
+    const main_zx =
+        \\import helper from "./helper"
+        \\
+        \\export type Input = {
+        \\    cond: bool,
+        \\    text: string
+        \\}
+        \\
+        \\export type Output = u8[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const bs = b"GET "
+        \\    const crlf: u8[] = b"\r\n\x7f"
+        \\    const empty_bs = b""
+        \\    const as_bytes: u8[] = in.text
+        \\    const opt_bytes: u8[]? = in.text
+        \\    const box: { data: u8[] } = { data: in.text }
+        \\    const items: u8[][] = [b"a", "bc"]
+        \\    const tern = in.cond ? b"yes" : "no"
+        \\    const a = helper(bs) + helper("GET ") + helper(crlf) + helper(empty_bs)
+        \\    const b = helper(as_bytes) + helper(box.data) + items[1].length + tern.length + (opt_bytes ?? b"").length
+        \\
+        \\    if (a + b > 1000) {
+        \\        return bs
+        \\    }
+        \\
+        \\    return in.text
+        \\}
+    ;
+
+    const code = try compileProject(allocator, &.{
+        .{ .path = "helper.zx", .source = helper_zx },
+        .{ .path = "main.zx", .source = main_zx },
+    });
+
+    defer allocator.free(code);
+
+    // Zero-copy guarantee: static byte literals and string coercion emit @as([]const u8, ...), never fromText.
+    try std.testing.expect(std.mem.indexOf(u8, code, "@as([]const u8, \"GET \")") != null);
+    try std.testing.expect(std.mem.indexOf(u8, code, "fromText") == null);
+
+    const runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "byte string and coercion runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    const res = try gen.executeIn(arena.allocator(), .{ .cond = false, .text = "hello" });
+        \\    try std.testing.expectEqualStrings("hello", res);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, code, runner);
+}
+
+test "switch case constants and inclusive range patterns across match, statement switch, and loop switch" {
+    const allocator = std.testing.allocator;
+
+    const consts_zx =
+        \\export const ascii_zero: u8 = '0'
+        \\
+        \\export const ascii_nine: u8 = '9'
+        \\
+        \\export const ascii_a: u8 = 'a'
+    ;
+
+    const main_zx =
+        \\import { ascii_zero, ascii_nine, ascii_a } from "./consts"
+        \\
+        \\export const k_four: u64 = 4
+        \\
+        \\export const const_match: u64 = match 5 {
+        \\    0..3 => 10,
+        \\    4..9 => 20,
+        \\    _ => 30,
+        \\}
+        \\
+        \\export type LoopState = { i: u64, acc: u64 }
+        \\
+        \\export type Input = {
+        \\    b: u8,
+        \\    wide: u32,
+        \\    signed: i32,
+        \\    n: u64
+        \\}
+        \\
+        \\export type Output = {
+        \\    matched_b: u8,
+        \\    switch_wide: u64,
+        \\    switch_signed: i64,
+        \\    loop_acc: u64,
+        \\    default_first: u64,
+        \\    const_res: u64
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const matched_b: u8 = match in.b {
+        \\        ascii_zero..ascii_nine => in.b - '0',
+        \\        'a'..'f' => in.b - 'a' + 10,
+        \\        'A'..'F' => in.b - 'A' + 10,
+        \\        '_' => 99,
+        \\        _ => 255,
+        \\    }
+        \\
+        \\    // Validate returning switch with ranges and default placed before cases.
+        \\    const default_first: u64 = match in.b {
+        \\        0..10 => 100,
+        \\        _ => 0,
+        \\    }
+        \\
+        \\    const switch_wide = match in.wide {
+        \\        'a' => 11,
+        \\        ascii_a + 2 => 22,
+        \\        100..200 => 33,
+        \\        _ => 44,
+        \\    }
+        \\
+        \\    const switch_signed = match in.signed {
+        \\        -10..-1 => -1,
+        \\        0..0 => 0,
+        \\        1..10 => 1,
+        \\        _ => 99,
+        \\    }
+        \\
+        \\    const initial: LoopState = { i: in.n, acc: 0 }
+        \\
+        \\    const loop_state = loop(initial, {
+        \\        while: s => s.i > 0,
+        \\        next: s => {
+        \\            switch (s.i) {
+        \\                case 1..3:
+        \\                    s.acc += 10
+        \\                case k_four:
+        \\                    s.acc += 100
+        \\                case 5..6:
+        \\                    s.acc += 100
+        \\                default:
+        \\                    s.acc += 1
+        \\            }
+        \\
+        \\            s.i -= 1
+        \\        }
+        \\    })
+        \\
+        \\    return {
+        \\        matched_b,
+        \\        switch_wide,
+        \\        switch_signed,
+        \\        loop_acc: loop_state.acc,
+        \\        default_first,
+        \\        const_res: const_match
+        \\    }
+        \\}
+    ;
+
+    // Dedicated test for statement switch side-effects/early return with ranges + constant cases + default-first.
+    const stmt_switch_zx =
+        \\export const ascii_space: u8 = ' '
+        \\
+        \\export const ascii_a: u8 = 'a'
+        \\
+        \\export type Input = { b: u8, wide: u32, signed: i32 }
+        \\
+        \\export type Output = i64
+        \\
+        \\export default function (in: Input): Output {
+        \\    switch (in.b) {
+        \\        default:
+        \\        case '0'..'9':
+        \\            return 100 + (in.b - '0')
+        \\        case ascii_space:
+        \\            return 200
+        \\        case ascii_a + 1:
+        \\            return 300
+        \\    }
+        \\
+        \\    switch (in.wide) {
+        \\        case 'Z':
+        \\            return 400
+        \\        case ascii_space:
+        \\            return 500
+        \\    }
+        \\
+        \\    switch (in.signed) {
+        \\        case -20..-5:
+        \\            return -10
+        \\        case -4..0:
+        \\            return -1
+        \\        default:
+        \\            return 999
+        \\    }
+        \\}
+    ;
+
+    // Also validate single evaluation of non-reusable subject expression in match & switch ranges.
+    const call_subject_zx =
+        \\export type SumState = { i: u64, sum: u64 }
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const initial: SumState = { i: 0, sum: 0 }
+        \\
+        \\    const loop_state = loop(initial, {
+        \\        while: s => s.i < 1,
+        \\        next: s => {
+        \\            s.sum = match in + 5 {
+        \\                0..4 => 1,
+        \\                5..10 => 2,
+        \\                _ => 3,
+        \\            }
+        \\
+        \\            s.i += 1
+        \\        }
+        \\    })
+        \\
+        \\    switch (in * 2) {
+        \\        case 0..3:
+        \\            return loop_state.sum + 10
+        \\        case 4..8:
+        \\            return loop_state.sum + 20
+        \\        default:
+        \\            return loop_state.sum + 30
+        \\    }
+        \\}
+    ;
+
+    const code = try compileProject(allocator, &.{
+        .{ .path = "consts.zx", .source = consts_zx },
+        .{ .path = "main.zx", .source = main_zx },
+    });
+
+    defer allocator.free(code);
+
+    const code2 = try compileSingle(allocator, stmt_switch_zx);
+
+    defer allocator.free(code2);
+
+    const code3 = try compileSingle(allocator, call_subject_zx);
+
+    defer allocator.free(code3);
+
+    const runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "ranges and match runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    const alloc = arena.allocator();
+        \\    const o1 = try gen.executeIn(alloc, .{ .b = 'f', .wide = 99, .signed = -5, .n = 7 });
+        \\    try std.testing.expectEqual(@as(u8, 15), o1.matched_b);
+        \\    try std.testing.expectEqual(@as(u64, 22), o1.switch_wide);
+        \\    try std.testing.expectEqual(@as(i64, -1), o1.switch_signed);
+        \\    try std.testing.expectEqual(@as(u64, 331), o1.loop_acc);
+        \\    try std.testing.expectEqual(@as(u64, 20), o1.const_res);
+        \\}
+    ;
+
+    const runner2 =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "stmt switch ranges and folded constants runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    const alloc = arena.allocator();
+        \\    try std.testing.expectEqual(@as(i64, 107), try gen.executeIn(alloc, .{ .b = '7', .wide = 1, .signed = 5 }));
+        \\    try std.testing.expectEqual(@as(i64, 200), try gen.executeIn(alloc, .{ .b = ' ', .wide = 1, .signed = 5 }));
+        \\    try std.testing.expectEqual(@as(i64, 300), try gen.executeIn(alloc, .{ .b = 'b', .wide = 1, .signed = 5 }));
+        \\    try std.testing.expectEqual(@as(i64, 400), try gen.executeIn(alloc, .{ .b = 'z', .wide = 'Z', .signed = 5 }));
+        \\    try std.testing.expectEqual(@as(i64, 500), try gen.executeIn(alloc, .{ .b = 'z', .wide = ' ', .signed = 5 }));
+        \\    try std.testing.expectEqual(@as(i64, -10), try gen.executeIn(alloc, .{ .b = 'z', .wide = 999, .signed = -10 }));
+        \\    try std.testing.expectEqual(@as(i64, -1), try gen.executeIn(alloc, .{ .b = 'z', .wide = 999, .signed = 0 }));
+        \\    try std.testing.expectEqual(@as(i64, 999), try gen.executeIn(alloc, .{ .b = 'z', .wide = 999, .signed = 1 }));
+        \\}
+    ;
+
+    const runner3 =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "non-reusable range subjects runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    const alloc = arena.allocator();
+        \\    try std.testing.expectEqual(@as(u64, 22), try gen.executeIn(alloc, 3));
+        \\    try std.testing.expectEqual(@as(u64, 33), try gen.executeIn(alloc, 6));
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, code, runner);
+    try runGeneratedRunner(allocator, code2, runner2);
+    try runGeneratedRunner(allocator, code3, runner3);
+}
+
+test "char and byte string literals in RX attributes" {
+    const allocator = std.testing.allocator;
+
+    const classify_zx =
+        \\export type Input = { ch: u8, bs: u8[] }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.ch + in.bs.length
+        \\}
+    ;
+
+    const main_rx =
+        \\<Module>
+        \\    <Args in={u64} out={u64} />
+        \\
+        \\    <Call fn="classify" in={{ ch: 'a', bs: b"GET " }} />
+        \\
+        \\    <Return value={$ctx.classify + $in} />
+        \\</Module>
+    ;
+
+    const rx_code = try compileRx(allocator, main_rx, &.{
+        .{ .path = "classify.zx", .source = classify_zx },
+    });
+
+    defer allocator.free(rx_code);
+
+    const runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "rx char and byte string runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    try std.testing.expectEqual(@as(u64, 106), try gen.executeIn(arena.allocator(), 5));
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, rx_code, runner);
+}
+
+test "negative diagnostics for C2 literals, coercion, and range patterns" {
+    const allocator = std.testing.allocator;
+
+    // 1. Char literal errors
+    try expectCompileError(allocator, "export type Input = u64\n\nexport type Output = u8\n\nexport default function (in: Input): Output { return '' }\n", null, "empty character literal");
+    try expectCompileError(allocator, "export type Input = u64\n\nexport type Output = u8\n\nexport default function (in: Input): Output { return 'ab' }\n", null, "single character");
+    try expectCompileError(allocator, "export type Input = u64\n\nexport type Output = u8\n\nexport default function (in: Input): Output { return '中' }\n", null, "ASCII");
+    try expectCompileError(allocator, "export type Input = u64\n\nexport type Output = u8\n\nexport default function (in: Input): Output { return '\\x80' }\n", null, "ASCII");
+    try expectCompileError(allocator, "export type Input = u64\n\nexport type Output = u8\n\nexport default function (in: Input): Output { return '\\q' }\n", null, "escape");
+    try expectCompileError(allocator, "export type Input = u64\n\nexport type Output = u8\n\nexport default function (in: Input): Output { return 'a }", null, "unterminated character");
+    try expectCompileError(allocator, "export type Input = u64\n\nexport type Output = u8\n\nexport default function (in: Input): Output { const x = -'a'\n\n return 'a' }\n", "type_mismatch", "negation requires a signed integer or float");
+    // 2. Byte string errors
+    try expectCompileError(allocator, "export type Input = u64\n\nexport type Output = u8[]\n\nexport default function (in: Input): Output { return b\"\\q\" }\n", null, "escape");
+    try expectCompileError(allocator, "export type Input = u64\n\nexport type Output = u8[]\n\nexport default function (in: Input): Output { return b\"\\xzz\" }\n", null, "escape");
+    try expectCompileError(allocator, "export type Input = u64\n\nexport type Output = u8[]\n\nexport default function (in: Input): Output { return b\"\\xff\" }\n", null, "UTF-8");
+    // 3. Reverse u8[] -> string coercion forbidden
+    try expectCompileError(allocator, "export type Input = u8[]\n\nexport type Output = string\n\nexport default function (in: Input): Output { return in }\n", "type_mismatch", "");
+    try expectCompileError(allocator, "export type Input = u8[]\n\nexport type Output = string\n\nexport default function (in: Input): Output { const s: string = in\n\n return s }\n", "type_mismatch", "");
+    // 4. Range pattern errors (reversed, overlap, non-constant, non-integer, subjectless, expression-position)
+    try expectCompileError(allocator, "export type Input = u8\n\nexport type Output = u64\n\nexport default function (in: Input): Output { return match in { 'z'..'a' => 1, _ => 0 } }\n", null, "lower bound");
+    try expectCompileError(allocator, "export type Input = i32\n\nexport type Output = u64\n\nexport default function (in: Input): Output { switch (in) { case -1..-5: return 1\n default: return 0 } }\n", null, "lower bound");
+    try expectCompileError(allocator, "export type Input = u8\n\nexport type Output = u64\n\nexport default function (in: Input): Output { return match in { 'a'..'f' => 1, 'd'..'z' => 2, _ => 0 } }\n", "name", "duplicate pattern");
+    try expectCompileError(allocator, "export type Input = u8\n\nexport type Output = u64\n\nexport default function (in: Input): Output { return match in { '0'..'9' => 1, '5' => 2, _ => 0 } }\n", "name", "duplicate pattern");
+    try expectCompileError(allocator, "export type Input = u8\n\nexport type Output = u64\n\nexport default function (in: Input): Output { return match in { '5' => 1, '0'..'9' => 2, _ => 0 } }\n", "name", "duplicate pattern");
+    try expectCompileError(allocator, "export type Input = u8\n\nexport type Output = u64\n\nexport default function (in: Input): Output { switch (in) { case '0'..'9': return 1\n case '5': return 2\n default: return 0 } }\n", "name", "duplicate pattern");
+    try expectCompileError(allocator, "export type Input = u8\n\nexport type Output = u64\n\nexport default function (in: Input): Output { switch (in) { case '5': return 1\n case '0'..'9': return 2\n default: return 0 } }\n", "name", "duplicate pattern");
+    try expectCompileError(allocator, "export type Input = u8\n\nexport type Output = u64\n\nexport default function (in: Input): Output { return match in { '0'..in => 1, _ => 0 } }\n", "type_mismatch", "compile-time integer constants");
+    try expectCompileError(allocator, "export type Input = string\n\nexport type Output = u64\n\nexport default function (in: Input): Output { return match in { 1..5 => 1, _ => 0 } }\n", "type_mismatch", "integer match subject");
+    try expectCompileError(allocator, "export type Input = bool\n\nexport type Output = u64\n\nexport default function (in: Input): Output { switch (in) { case true..false: return 1 } }\n", "type_mismatch", "integer switch subject");
+    try expectCompileError(allocator, "export type Input = u64\n\nexport type Output = u64\n\nexport default function (in: Input): Output { return match { 1..5 => 1, _ => 0 } }\n", "type_mismatch", "match subject");
+    try expectCompileError(allocator, "export type Input = u64\n\nexport type Output = u64\n\nexport default function (in: Input): Output { const x = 1..5\n\n return x }\n", null, "");
+}

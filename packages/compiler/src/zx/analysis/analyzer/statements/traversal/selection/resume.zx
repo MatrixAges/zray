@@ -6,6 +6,7 @@ import mark from "../../../../../ir/canonical/refinement/facts/mark"
 import enter from "../../blocks/enter"
 import label from "../../selection/label"
 import { Phase, Action } from "../model"
+import rangeStep from "./range_step"
 
 import type { Body } from "../model"
 
@@ -81,6 +82,13 @@ export default function (in: Input): Output {
         }
     }
 
+    if (in.action == Action.RangeLo || in.action == Action.RangeHi) {
+        return rangeStep({
+            body,
+            action: in.action
+        })
+    }
+
     const source = body.expression.source.blocks.cases[frame.cases[frame.index]]
 
     if (in.action == Action.Label) {
@@ -88,38 +96,44 @@ export default function (in: Input): Output {
             state,
             value,
             previous: frame.labels,
+            intervals: frame.intervals,
             span: body.expression.source.tree.nodes[source.value - 1].span
         })
 
-        if (checked.diagnostic.message != "") {
+        if (checked.state.diagnostic.message != "") {
             return {
                 ...body,
                 expression: {
                     ...body.expression,
-                    state: checked
+                    state: checked.state
                 }
             }
         }
 
         const blocks = enter({
             blocks: body.blocks,
-            active_mark: checked.local.active.length,
-            facts_mark: mark(checked.local.refinement.facts),
+            active_mark: checked.state.local.active.length,
+            facts_mark: mark(checked.state.local.refinement.facts),
             tree: body.expression.source.blocks,
             block: source.body
         })
 
+        const no_opt: u32? = null
+
         const selections = body.selections.splice(position, 1, [{
             ...frame,
-            labels: frame.labels.push(value)[0],
-            values: frame.values.push(value)[0]
+            labels: frame.labels.push(checked.value)[0],
+            values: frame.values.push(checked.value)[0],
+            range_lo: frame.range_lo.push(no_opt)[0],
+            range_hi: frame.range_hi.push(no_opt)[0],
+            intervals: checked.intervals
         }])[0]
 
         return {
             ...body,
             expression: {
                 ...body.expression,
-                state: checked
+                state: checked.state
             },
             blocks,
             selections: selections,

@@ -84,20 +84,36 @@ function pruneHistory(args: { history_dir: string; max_history: number }): {
     return { kept_files, removed_files }
 }
 
-function computeBootGap(waves: Array<WaveRecord>): {
-    missing_boot_streak: number
-    last_boot_wave?: WaveRecord
-} {
-    let missing_boot_streak = 0
+type GapGroup = 'boot_bin' | 'user_bin'
+
+function computeGap(waves: Array<WaveRecord>, group: GapGroup): { streak: number; last_wave?: WaveRecord } {
+    let streak = 0
 
     for (let index = waves.length - 1; index >= 0; index -= 1) {
-        if (waves[index].boot_bin.every(row => row.missing)) missing_boot_streak += 1
+        if (waves[index][group].every(row => row.missing)) streak += 1
         else break
     }
 
-    const last_boot_wave = [...waves].reverse().find(wave => wave.boot_bin.some(row => !row.missing))
+    const last_wave = [...waves].reverse().find(wave => wave[group].some(row => !row.missing))
 
-    return { missing_boot_streak, last_boot_wave }
+    return { streak, last_wave }
+}
+
+function computeGaps(waves: Array<WaveRecord>): {
+    missing_boot_streak: number
+    last_boot_wave?: WaveRecord
+    missing_user_streak: number
+    last_user_wave?: WaveRecord
+} {
+    const boot = computeGap(waves, 'boot_bin')
+    const user = computeGap(waves, 'user_bin')
+
+    return {
+        missing_boot_streak: boot.streak,
+        last_boot_wave: boot.last_wave,
+        missing_user_streak: user.streak,
+        last_user_wave: user.last_wave
+    }
 }
 
 function selectCycleWaves(args: { all_waves: Array<WaveRecord>; options: InsertArgs; now: Date }): {
@@ -106,19 +122,18 @@ function selectCycleWaves(args: { all_waves: Array<WaveRecord>; options: InsertA
 } {
     const { all_waves, options, now } = args
     const until_date = options.until ? new Date(options.until) : now
-    const { missing_boot_streak, last_boot_wave } = computeBootGap(all_waves)
+    const gaps = computeGaps(all_waves)
 
     if (options.include_all) {
         return {
             waves: all_waves,
             cycle: {
                 scope: 'all',
-                label: `全量历史（${all_waves.length} 波）`,
+                label: `全部历史 ${all_waves.length} 波`,
                 until: until_date.toISOString(),
                 total_waves_in_history: all_waves.length,
                 fallback_latest: false,
-                missing_boot_streak,
-                last_boot_wave
+                ...gaps
             }
         }
     }
@@ -131,12 +146,11 @@ function selectCycleWaves(args: { all_waves: Array<WaveRecord>; options: InsertA
             waves: selected,
             cycle: {
                 scope: 'explicit',
-                label: `指定波次（${selected.map(wave => wave.wave).join(', ')}）`,
+                label: `指定 ${selected.map(wave => wave.wave).join(', ')}`,
                 until: until_date.toISOString(),
                 total_waves_in_history: all_waves.length,
                 fallback_latest: false,
-                missing_boot_streak,
-                last_boot_wave
+                ...gaps
             }
         }
     }
@@ -157,11 +171,11 @@ function selectCycleWaves(args: { all_waves: Array<WaveRecord>; options: InsertA
 
     const fallback_latest = in_cycle.length === 0 && all_waves.length > 0
     const selected = fallback_latest ? all_waves.slice(-1) : in_cycle
-    const range_text = `${formatClock(since_date)} – ${formatClock(until_date)}`
-    const base_label = options.since
-        ? `当前健康检查周期（${range_text}）`
-        : `当前健康检查周期（近 ${window_hours}h：${range_text}）`
-    const label = fallback_latest ? `${base_label} · 无新提交，展示最新 1 波` : base_label
+    const until_clock = formatClock(until_date)
+    const same_day = formatClock(since_date).slice(0, 5) === until_clock.slice(0, 5)
+    const range_text = `${formatClock(since_date)}–${same_day ? until_clock.slice(6) : until_clock}`
+    const base_label = `本周期 ${range_text}`
+    const label = fallback_latest ? `${base_label}（无新提交，显示最近 1 波）` : base_label
 
     return {
         waves: selected,
@@ -173,8 +187,7 @@ function selectCycleWaves(args: { all_waves: Array<WaveRecord>; options: InsertA
             until: until_date.toISOString(),
             total_waves_in_history: all_waves.length,
             fallback_latest,
-            missing_boot_streak,
-            last_boot_wave
+            ...gaps
         }
     }
 }
@@ -281,6 +294,63 @@ function parseCliArgs(argv: Array<string>): InsertArgs {
     return result
 }
 
+// 健康结论写作规则：巡检报告给人看，只写这次才有的信息；数字看板已经展示，不要复述。
+export const HEALTH_GUIDE = `健康结论写作规则（insert.ts 会校验，不合规直接报错）：
+  --summary   必填，一句话（≤ ${60} 字）：谁在做什么 + 是否正常。
+              例：「db2b3f09 在做 W268（Part C2），进展正常。」
+  --finding   只写异常、风险或和上次不一样的变化，带数字和后果（每条 ≤ ${70} 字，最多 4 条）。
+              例：「smoke 内存从 241MB 涨到 293MB（+22%），已连续 5 波没回落。」
+  --action    只写这次实际做了什么；什么都没做就不传（最多 3 条）。
+  --directive 只写本周期用户新增或改口的指令；没有就不传（最多 2 条）。
+  不要写：每次都成立的检查项（无 worktree / 无残留进程 / REPO_RULES=PASS / 越界零新增 / 无卡死撞车）、
+          内部状态码（RUN_STATE_*）、总步数和压缩次数、完整会话 UUID（用前 8 位）、
+          照抄看板里的单波数字（引用数字只用于说明趋势或越线）。`
+
+const HEALTH_LIMITS = { summary: 60, item: 70, finding: 4, action: 3, directive: 2 }
+
+const HEALTH_BANNED: Array<{ pattern: RegExp; reason: string }> = [
+    { pattern: /RUN_STATE_/, reason: '内部状态码，读者看不懂' },
+    { pattern: /总步数|压缩次数|次压缩/, reason: '步数/压缩次数不是有效信息' },
+    { pattern: /零新增|无卡死|无越界|无撞车|无退化|撞车/, reason: '每次都成立的检查项，只在不通过时写' },
+    {
+        pattern: /REPO_RULES=PASS|extra_wt|serve_procs|zig_procs|worktree\s*=?\s*0/,
+        reason: '每次都成立的环境检查，只在不通过时写'
+    },
+    { pattern: /已核验|已读取|已确认用户/, reason: '描述巡检过程而不是结论' },
+    { pattern: /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i, reason: '用会话 ID 前 8 位即可' }
+]
+
+function charLength(text: string): number {
+    return [...text].length
+}
+
+export function validateHealth(health: HealthCheckSummary): Array<string> {
+    const errors: Array<string> = []
+    const check = (label: string, text: string, limit: number): void => {
+        if (charLength(text) > limit) errors.push(`${label} 超过 ${limit} 字（${charLength(text)} 字）：${text}`)
+        for (const rule of HEALTH_BANNED) {
+            if (rule.pattern.test(text)) errors.push(`${label} ${rule.reason}：${text}`)
+        }
+    }
+
+    if (!health.summary || health.summary.trim().length === 0) errors.push('--summary 必填')
+    else check('--summary', health.summary, HEALTH_LIMITS.summary)
+
+    const groups: Array<[string, Array<string>, number]> = [
+        ['--finding', health.findings, HEALTH_LIMITS.finding],
+        ['--action', health.actions, HEALTH_LIMITS.action],
+        ['--directive', health.user_directives, HEALTH_LIMITS.directive]
+    ]
+
+    for (const [label, items, max_count] of groups) {
+        if (items.length > max_count)
+            errors.push(`${label} 最多 ${max_count} 条（当前 ${items.length} 条），只留最重要的`)
+        items.forEach(item => check(label, item, HEALTH_LIMITS.item))
+    }
+
+    return errors
+}
+
 function resolveHealthSummary(args: InsertArgs, snapshot_health?: HealthCheckSummary): HealthCheckSummary | undefined {
     if (args.health) return args.health
 
@@ -298,6 +368,15 @@ function resolveHealthSummary(args: InsertArgs, snapshot_health?: HealthCheckSum
     }
 
     return snapshot_health
+}
+
+export class HealthTextError extends Error {
+    problems: Array<string>
+
+    constructor(problems: Array<string>) {
+        super(`健康结论不合规：\n${problems.map(item => `  - ${item}`).join('\n')}\n\n${HEALTH_GUIDE}`)
+        this.problems = problems
+    }
 }
 
 export default function insertArtifact(args: InsertArgs = {}): InsertResult {
@@ -319,6 +398,11 @@ export default function insertArtifact(args: InsertArgs = {}): InsertResult {
     const scoped = selectCycleWaves({ all_waves: full_waves, options: args, now })
 
     const health = resolveHealthSummary(args, raw_snapshot.health)
+    const health_errors = health && (args.health || args.health_json_path) ? validateHealth(health) : []
+
+    if (health_errors.length > 0) {
+        throw new HealthTextError(health_errors)
+    }
 
     const final_snapshot: PerfSnapshot = {
         ...raw_snapshot,
@@ -366,8 +450,20 @@ export default function insertArtifact(args: InsertArgs = {}): InsertResult {
 const is_direct_run = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 
 if (is_direct_run) {
-    const cli_args = parseCliArgs(process.argv.slice(2))
-    const summary = insertArtifact(cli_args)
+    const argv = process.argv.slice(2)
 
-    process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`)
+    if (argv.includes('--help') || argv.includes('-h')) {
+        process.stdout.write(`${HEALTH_GUIDE}\n`)
+        process.exit(0)
+    }
+
+    try {
+        const summary = insertArtifact(parseCliArgs(argv))
+
+        process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`)
+    } catch (error) {
+        if (!(error instanceof HealthTextError)) throw error
+        process.stderr.write(`${error.message}\n请按规则改写后重新运行。\n`)
+        process.exit(2)
+    }
 }

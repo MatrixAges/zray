@@ -1,7 +1,7 @@
 # Self-Hosting & Carbon Rectification Execution Handoff
 
-> **Updated**: 2026-12-10 (after Wave 267 = **RX Tagged Union Switch (`docs/zx_union_switch_literals_find_plan.md` Part C1)**: zero-new-IR `<Switch on={union}>` / `<Case value={Alias.Union.Variant}>` dispatch, flow-sensitive `<subject>.<Variant>` payload narrowing across RX expressions/cases, `Alias.Union.Variant(payload)` constructors, and `genz` exhaustive union switch emission [`fingerprint v103->v104`]; `w267-stage1` `smoke_stage1.py` **`10.72s / 293MB / 10.86MB`** [`STAGE1_SMOKE=PASS`]; `packages/test` 8 suites including `test-rx-union-switch`, `packages/compiler` `test-rx test`, `packages/cli` `test test-stores`, and `packages/pkgs` all passed with 0 leaks)
-> **Promoted Stage0 Generator**: `.zig-cache/verification-tmp/w259-stage3/bin/zxc-bootstrap` (`w259-stage3`, `10.75 MB`, SHA-256 `e134f1d689d614c8c1d7d58fc7d5fbd322a4b71300837331ce87f414c91508d9`, 4-stage `stage2 == stage3 == stage4` fixpoint verified; `w267-stage1` at `.zig-cache/verification-tmp/w267-stage1/bin/zxc-bootstrap`)
+> **Updated**: 2026-12-11 (after Wave 268 = **Char/Byte-String Literals, Inclusive Range Patterns, `switch` Constant Folding & `string -> u8[]` View Coercion (`docs/zx_union_switch_literals_find_plan.md` Part C2)**: zero new IR nodes and zero `packages/genz` edits; `'a'` ASCII char literals (`u8`), `b"..."` zero-copy `u8[]` literals via `UnaryOperator.StringBytes`, unidirectional zero-copy `string -> u8[]` coercion, constant-folded `switch`/`match` patterns, inclusive range patterns `lo..hi` across `match`, statement `switch`, & loop/lambda `switch` with `-0`/`0` normalized overlap diagnostics [`fingerprint v104->v105`]; `w268-stage1` `smoke_stage1.py` **`10.89s / 294MB / 10.94MB`** [`STAGE1_SMOKE=PASS`]; `test-literals-patterns`, 10 `packages/test` suites, `packages/compiler` `test-rx test`, `packages/cli` `test test-stores`, & `packages/pkgs` all passed with 0 leaks)
+> **Promoted Stage0 Generator**: `.zig-cache/verification-tmp/w259-stage3/bin/zxc-bootstrap` (`w259-stage3`, `10.75 MB`, SHA-256 `e134f1d689d614c8c1d7d58fc7d5fbd322a4b71300837331ce87f414c91508d9`, 4-stage `stage2 == stage3 == stage4` fixpoint verified; `w268-stage1` at `.zig-cache/verification-tmp/w268-stage1/bin/zxc-bootstrap`)
 > **Execution Mode**: `CODEX_DELEGATION=off` (Antigravity native coordinator + bounded verification via `scripts/run_bounded.py`; manually started `/goal` session has no 45–60m / 120m / 4-compaction / 1200-step limits and must NOT call `relay_goal_session.py`).
 
 ## 1. Current Completion State
@@ -48,23 +48,23 @@
     - Checked `[x]` in `SH2-E`: `packages/genz/src/zx/{loop_copy,string_append,map_runtime}.zig`.
     - Checked `[x]` in `SH4-D` & `SH4-E`: `packages/compiler/src/rx/analysis/inference/` is **100% `.zig`-free**.
 
-## 2. Wave 267 Summary & Verified Metrics
+## 2. Wave 268 Summary & Verified Metrics
 
-- **Scope (`compiler` + `genz`, zero new IR `ExpressionKind`/`StatementKind`, `fingerprint v103->v104`, `test-rx-union-switch`)**:
-    - **RX Value Policy & Type Imports**: Admitted `kind_tagged_union` in `rx/analysis/project/references/value_kind.zx` and 1-arg uppercase-rooted union constructors in `rx/analysis/value_rules/{selection,child}.zx`.
-    - **RX Inference & Refinement Narrowing**: Unified `<subject_path>#<Variant>` refinement entries in `nonnull`, implemented case-label variant acceptance, narrowed `<subject>.<Variant>` payload field access, and `Alias.Union.Variant(payload)` constructors across `rx/analysis/inference/` & `project/constraints/infer/`.
-    - **ZX Refinement Facts, Projections & RX Lowering**: Extended `zx/ir/canonical/refinement/facts/{model,union_variant}.zx`, `zx/analysis/expression_program/`, `projections/{member,special,field}.zx`, `zx/ir/canonical/`, and `rx/analysis/{expression,flow_compile,project/flow}.zig` (`Scope.pathText`, `refineFlowCase` last-statement result extraction).
-    - **`genz` Switch Codegen & Tests**: Updated `selection/labels/eligible.zx`, `literals/decode.zx` (bare `.Variant` switch prong labels without `@as`), and `statements/{traversal/execute/{case_plan,selection_finish},switch/{model,arm,selection}}.zx` (emitting trailing `else` only when partial), plus `packages/test/tests/rx/union_switch_test.zig` (2 generated Zig runtime tests + 13 negative diagnostics, keeping `stage0` compatibility across all self-hosted sources).
-- **Verified Benchmarks & Regressions (`w267-stage1`, `10.86 MB`, `-Doptimize=ReleaseSmall -Dgenerated-partitions=4`)**:
-    - **`smoke_stage1.py`**: `wall=10.72s, max_rss=293MB, bin=10.86MB` (`infer 4755ms, emit 3941ms, write 286ms`), `STAGE1_SMOKE=PASS`.
-    - **Tier 1 Matrix**: `packages/test` 8 suites (`test-rx-union-switch`, `test-rx-inference`, `test-ergonomics`, `test-integer-widening`, `test-ownership-contracts`, `test-loop-string-copy`, `test-map-set`, `test-rx-state-app`), `packages/compiler` (`zig build test-rx test`), `packages/cli` (`zig build test test-stores`), `packages/pkgs` (`zig build`) -> all `exit 0` (`0` leaks).
+- **Scope (`core` + `lint` + `compiler` ZX/RX, zero new IR `ExpressionKind`/`StatementKind`, zero `packages/genz` edits, `fingerprint v104->v105`, `test-literals-patterns`)**:
+    - **Lexer & Decoders (`packages/core` & `packages/compiler/src/zx/frontend/`, `rx/syntax/`)**: Added `Char` (`'a'` ASCII `0–127`, escapes `\'`/`\"`/`\\`/`\n`/`\r`/`\t`/`\xNN`), `ByteString` (`b"..."`), `Symbol.Range` (`..`), and interpolation brace tracking; updated `decoded_bytes.zx` with `\xNN` hex decoding.
+    - **Parser, AST Mirrors, Lint Shapes & RX Inference**: Added `ExprKind.{Char,ByteString,Range}`, `match_range.zx`, `syntax/program/view/expression.zx` & `module_result.zig`, `lint/src/syntax/{atom,expression_shape,style/*}`, and `rx/analysis/inference/expr/{leaf_prepare.zx,eval_node_leaf.rx}`.
+    - **ZX Analyzer, Coercion & Range Dispatch (`packages/compiler/src/zx/analysis/analyzer/`)**: Implemented `Char` (`u8`) lowering, `ByteString` (`u8[]` via UTF-8 check + `UnaryOperator.StringBytes`), `string -> u8[]` unidirectional zero-copy view coercion in `coerce.zx` (plus `hints/conditional.zx` branch-hint guard for `b"..." : "..."`), constant folding via `fold_constant.zx`, and inclusive `lo..hi` range patterns across `match`, statement `switch`, and loop/lambda `switch` (normalizing `-0`/`0` in `check_interval.zx` + single subject evaluation via `bind_subject.zx`), bumping Zig fingerprint `v104 -> v105`.
+    - **Tests & Design Docs**: Added `packages/test/tests/language/literals_patterns_test.zig` (`test-literals-patterns`, 5/5 runtime + negative diagnostics) and updated `docs/zx_design_doc.md` & `docs/zx_match设计.md`.
+- **Verified Benchmarks & Regressions (`w268-stage1`, `10.94 MB`, `-Doptimize=ReleaseSmall -Dgenerated-partitions=4`)**:
+    - **`smoke_stage1.py`**: `wall=10.89s, max_rss=294MB, bin=10.94MB` (`infer 4884ms, emit 4027ms, write 271ms`), `STAGE1_SMOKE=PASS`.
+    - **Tier 1 Matrix**: `packages/test` (`test-literals-patterns` + 9 suites: `test-rx-union-switch`, `test-rx-inference`, `test-ergonomics`, `test-integer-widening`, `test-ownership-contracts`, `test-loop-string-copy`, `test-map-set`, `test-rx-state-app`, `test-match-module-types`), `packages/compiler` (`zig build test-rx test`), `packages/cli` (`zig build test test-stores` & `zig build`), `packages/pkgs` (`zig build`) -> all `exit 0` (`0` leaks).
 
 ## 3. Next Wave Priority (Next Stage Queue)
 
-1. **Wave 268 (`docs/zx_union_switch_literals_find_plan.md` Part C2)**:
-    - Char literals `'a'` (`u8`), byte string literals `b"..."`, inclusive range patterns (`'0'..'9'`), `switch case` constant patterns, `string -> u8[]` zero-copy view, plus updating `docs/zx_match设计.md`, tests, and warning lint (Tier 1 wave, keeping `stage0` compatibility in self-hosted sources).
+1. **Wave 269 (`docs/zx_union_switch_literals_find_plan.md` Part C3)**:
+    - Add zero-alloc linear search methods `.find`/`.findIndex`/`.indexOf`/`.includes` (lowering like `Some` to a `break` loop) and `xs.append(v) -> [T[], u32]` (returning `TableFull` on capacity overflow, never remapped to OOM), plus tests in `packages/test` (Tier 1 wave, keeping `stage0` compatibility in self-hosted sources).
 2. **Subsequent Pre-Tier-2 Queue -> Merged Tier 2 `stage0` Promotion Milestone**:
-    - Part C3 (`.find`/`.findIndex`/`.indexOf`/`.includes` + `xs.append(v) -> [T[], u32]` with `TableFull`) -> Private Helpers A-1 & `walk` B-1 (`docs/zx_private_helpers_and_walk_plan.md`) -> Clean-cache 3-stage Tier 2 `stage1 == stage2 == stage3` fixpoint promotion + 3x end-to-end `zray -> bin` cold benchmark (`calc.zx` + `zxc-bootstrap`) and investigation of W263+ `241 -> 282-293 MB` `main.json` RSS delta.
+    - Private Helpers A-1 & `walk` B-1 (`docs/zx_private_helpers_and_walk_plan.md`) -> Clean-cache 3-stage Tier 2 `stage1 == stage2 == stage3` fixpoint promotion + warning lint for C2/widening/ergonomics + 3x end-to-end `zray -> bin` cold benchmark (`calc.zx` + `zxc-bootstrap`) and investigation of W263+ `241 -> 294 MB` `main.json` RSS delta.
 
 ## 4. 后续排期 / Next Stage Queue
 

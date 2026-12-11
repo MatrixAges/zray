@@ -17,13 +17,20 @@ export default function (in: Input): Output {
         count: statement.count
     })
 
+    const empty_u32_opt: u32?[] = []
+
     const frame: Selection = {
         statement: in.statement,
         cases,
         index: 0,
         subject: 0,
+        has_range: false,
         labels: [],
         values: [],
+        range_lo: empty_u32_opt,
+        range_hi: empty_u32_opt,
+        intervals: [],
+        pending_lo: 0,
         bodies: [],
         fallback: false
     }

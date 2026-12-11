@@ -1,5 +1,6 @@
 import integers from "std:integer"
 
+import { ExprKind } from "../../../../../frontend/parser/expressions/state/model"
 import mark from "../../../../../ir/canonical/refinement/facts/mark"
 import enter from "../../blocks/enter"
 import { Phase, Action } from "../model"
@@ -23,14 +24,46 @@ export default function (in: Input): Output {
     const source = in.expression.source.blocks.cases[frame.cases[frame.index]]
 
     if (source.value != 0) {
+        const val_idx = source.value - 1
+        const val_node = in.expression.source.tree.nodes[val_idx]
+
+        const subj_type =
+            in.expression.state.local.expressions.types[integers.widen(
+                frame.subject
+            )]
+
+        if (val_node.kind == ExprKind.Range) {
+            if (subj_type < 2 || subj_type > 7) {
+                return {
+                    ...in,
+                    expression: {
+                        ...in.expression,
+                        state: {
+                            ...in.expression.state,
+                            diagnostic: {
+                                code: "type_mismatch",
+                                message:
+                                    "range patterns require an integer switch subject",
+                                start: val_node.span.start,
+                                end: val_node.span.end
+                            }
+                        }
+                    }
+                }
+            }
+
+            return request({
+                body: in,
+                node: val_node.first,
+                expected: subj_type,
+                action: Action.RangeLo
+            })
+        }
+
         return request({
             body: in,
-            node: source.value - 1,
-            expected:
-                in.expression.state.local.expressions
-                .types[integers.widen(
-                    frame.subject
-                )],
+            node: val_idx,
+            expected: subj_type,
             action: Action.Label
         })
     }
@@ -61,10 +94,14 @@ export default function (in: Input): Output {
         block: source.body
     })
 
+    const no_opt: u32? = null
+
     const selections = in.selections.splice(position, 1, [{
         ...frame,
         fallback: true,
-        values: frame.values.push(null)[0]
+        values: frame.values.push(null)[0],
+        range_lo: frame.range_lo.push(no_opt)[0],
+        range_hi: frame.range_hi.push(no_opt)[0]
     }])[0]
 
     return {

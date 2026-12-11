@@ -368,6 +368,28 @@ pub fn build(b: *std.Build) void {
     rx_union_switch_step.dependOn(&b.addRunArtifact(rx_union_switch_test).step);
     test_step.dependOn(rx_union_switch_step);
 
+    const literals_patterns_step = b.step("test-literals-patterns", "Validate char/byte-string literals, inclusive range patterns, switch constants, and string->u8[] coercion");
+
+    const literals_patterns_mod = b.createModule(.{
+        .root_source_file = b.path("tests/language/literals_patterns_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+        },
+    });
+
+    const literals_patterns_test = b.addTest(.{
+        .name = "literals-patterns-tests",
+        .root_module = literals_patterns_mod,
+    });
+
+    literals_patterns_step.dependOn(&b.addRunArtifact(literals_patterns_test).step);
+    test_step.dependOn(literals_patterns_step);
+
     const map_set_step = b.step("test-map-set", "Validate built-in Map<K, V> and Set<K> types and COW operations");
 
     const s4b1_map_set_mod = b.createModule(.{

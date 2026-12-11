@@ -1,0 +1,36 @@
+import { Ownership } from "core/symbol_table/model"
+
+import symbol from "../../collections/building/symbol"
+
+import type { Span } from "../../../../frontend/lexer/token_model"
+import type { Prepared } from "../../model"
+
+export type Input = {
+    state: Prepared,
+    can_reuse: bool,
+    name: string,
+    type_id: u32,
+    span: Span
+}
+
+export type Output = {
+    state: Prepared,
+    symbol: u32
+}
+
+export default function (in: Input): Output {
+    if (in.can_reuse) {
+        return {
+            state: in.state,
+            symbol: 0
+        }
+    }
+
+    return symbol({
+        state: in.state,
+        name: in.name,
+        type_id: in.type_id,
+        ownership: Ownership.Copy,
+        span: in.span
+    })
+}

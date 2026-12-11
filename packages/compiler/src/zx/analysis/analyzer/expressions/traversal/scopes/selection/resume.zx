@@ -7,6 +7,7 @@ import enter from "../../../../statements/scopes/enter"
 import label from "../../../../statements/selection/label"
 import { Phase, Action } from "../../model"
 import next from "./next"
+import rangeStep from "./range_step"
 
 import type { Work } from "../../model"
 
@@ -82,27 +83,35 @@ export default function (in: Input): Output {
         })
     }
 
+    if (in.action == Action.StateRangeLo || in.action == Action.StateRangeHi) {
+        return rangeStep({
+            work,
+            action: in.action
+        })
+    }
+
     const source = work.source.blocks.cases[frame.cases[frame.index]]
 
     if (in.action == Action.StateLabel) {
-        const state = label({
+        const checked = label({
             state: work.state,
             value: work.value,
             previous: frame.conditions,
+            intervals: frame.intervals,
             span: work.source.tree.nodes[source.value - 1].span
         })
 
-        if (state.diagnostic.message != "") {
+        if (checked.state.diagnostic.message != "") {
             return {
                 ...work,
-                state
+                state: checked.state
             }
         }
 
         const scopes = enter({
             scopes: work.scopes,
-            active_mark: state.local.active.length,
-            facts_mark: mark(state.local.refinement.facts),
+            active_mark: checked.state.local.active.length,
+            facts_mark: mark(checked.state.local.refinement.facts),
             tree: work.source.blocks,
             block: source.body,
             state_symbol: frame.state_symbol,
@@ -110,14 +119,19 @@ export default function (in: Input): Output {
             expected: null
         })
 
+        const no_opt: u32? = null
+
         const switches = work.frames.switches.splice(position, 1, [{
             ...frame,
-            conditions: frame.conditions.push(work.value)[0]
+            conditions: frame.conditions.push(checked.value)[0],
+            range_lo: frame.range_lo.push(no_opt)[0],
+            range_hi: frame.range_hi.push(no_opt)[0],
+            intervals: checked.intervals
         }])[0]
 
         return {
             ...work,
-            state,
+            state: checked.state,
             scopes,
             phase: Phase.ScopeNext,
             frames: {

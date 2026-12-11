@@ -1,0 +1,175 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import mark from "../../../../../ir/canonical/refinement/facts/mark"
+import enter from "../../blocks/enter"
+import checkInterval from "../../selection/check_interval"
+import foldConstant from "../../selection/fold_constant"
+import { Phase, Action } from "../model"
+import request from "../request"
+
+import type { Body } from "../model"
+
+export type Input = {
+    body: Body,
+    action: Action
+}
+
+export type Output = Body
+
+export default function (in: Input): Output {
+    const body = in.body
+    const position = body.selections.length - 1
+    const frame = body.selections[position]
+    const state = body.expression.state
+    const value = body.expression.value
+    const source = body.expression.source.blocks.cases[frame.cases[frame.index]]
+    const val_node = body.expression.source.tree.nodes[source.value - 1]
+
+    if (in.action == Action.RangeLo) {
+        const lo_span =
+            body.expression.source.tree.nodes[val_node.first].span
+
+        const folded = foldConstant({
+            state,
+            value,
+            span: lo_span
+        })
+
+        const lo_kind =
+            folded.state.local.expressions.kinds[integers.widen(
+                folded.value
+            )]
+
+        const lo_int =
+            lo_kind == ExpressionKind.Integer ||
+            lo_kind == ExpressionKind.NegativeInteger
+
+        if (!folded.folded || !lo_int) {
+            return {
+                ...body,
+                expression: {
+                    ...body.expression,
+                    state: {
+                        ...folded.state,
+                        diagnostic: {
+                            code: "type_mismatch",
+                            message:
+                                "range pattern bounds must be compile-time integer constants",
+                            start: lo_span.start,
+                            end: lo_span.end
+                        }
+                    }
+                }
+            }
+        }
+
+        const expected =
+            folded.state.local.expressions.types[integers.widen(
+                frame.subject
+            )]
+
+        return request({
+            body: {
+                ...body,
+                expression: {
+                    ...body.expression,
+                    state: folded.state
+                },
+                selections: body.selections.splice(position, 1, [{
+                    ...frame,
+                    pending_lo: folded.value
+                }])[0]
+            },
+            node: val_node.second,
+            expected,
+            action: Action.RangeHi
+        })
+    }
+
+    const hi_span = body.expression.source.tree.nodes[val_node.second].span
+
+    const folded = foldConstant({
+        state,
+        value,
+        span: hi_span
+    })
+
+    const hi_kind =
+        folded.state.local.expressions.kinds[integers.widen(
+            folded.value
+        )]
+
+    const hi_int =
+        hi_kind == ExpressionKind.Integer ||
+        hi_kind == ExpressionKind.NegativeInteger
+
+    if (!folded.folded || !hi_int) {
+        return {
+            ...body,
+            expression: {
+                ...body.expression,
+                state: {
+                    ...folded.state,
+                    diagnostic: {
+                        code: "type_mismatch",
+                        message:
+                            "range pattern bounds must be compile-time integer constants",
+                        start: hi_span.start,
+                        end: hi_span.end
+                    }
+                }
+            }
+        }
+    }
+
+    const checked = checkInterval({
+        state: folded.state,
+        lo: frame.pending_lo,
+        hi: folded.value,
+        intervals: frame.intervals,
+        span: val_node.span
+    })
+
+    if (checked.state.diagnostic.message != "") {
+        return {
+            ...body,
+            expression: {
+                ...body.expression,
+                state: checked.state
+            }
+        }
+    }
+
+    const blocks = enter({
+        blocks: body.blocks,
+        active_mark: checked.state.local.active.length,
+        facts_mark: mark(checked.state.local.refinement.facts),
+        tree: body.expression.source.blocks,
+        block: source.body
+    })
+
+    const lo_opt: u32? = frame.pending_lo
+    const hi_opt: u32? = folded.value
+
+    const selections = body.selections.splice(position, 1, [{
+        ...frame,
+        has_range: true,
+        values: frame.values.push(lo_opt)[0],
+        range_lo: frame.range_lo.push(lo_opt)[0],
+        range_hi: frame.range_hi.push(hi_opt)[0],
+        intervals: checked.intervals
+    }])[0]
+
+    return {
+        ...body,
+        expression: {
+            ...body.expression,
+            state: checked.state
+        },
+        blocks,
+        selections,
+        actions: body.actions.push(Action.Case)[0],
+        phase: Phase.Next
+    }
+}

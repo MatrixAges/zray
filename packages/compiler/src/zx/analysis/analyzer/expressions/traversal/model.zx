@@ -12,6 +12,7 @@ import type {
     StateSelection
 } from "../../statements/scopes/continuations"
 import type { Scopes } from "../../statements/scopes/model"
+import type { Interval } from "../../statements/selection/interval_model"
 import type { Entries } from "../objects/model"
 import type { Source } from "../request"
 import type { Frame as MapLiteral } from "./map/model"
@@ -45,6 +46,8 @@ export enum Action {
     No,
     MatchSubject,
     MatchCondition,
+    MatchRangeLo,
+    MatchRangeHi,
     MatchResult,
     MatchFallback,
     Sequence,
@@ -76,6 +79,8 @@ export enum Action {
     StateNo,
     StateSubject,
     StateLabel,
+    StateRangeLo,
+    StateRangeHi,
     StateCase,
     ValueReturn
 }
@@ -110,6 +115,7 @@ export type Selection = {
     subject?: u32,
     subject_type: u32,
     is_union: bool,
+    has_range: bool,
     active_floor: u64,
     arm_symbol?: u32,
     expected?: u32,
@@ -117,6 +123,10 @@ export type Selection = {
     index: u64,
     conditions: u32[],
     results: u32[],
+    range_lo: u32?[],
+    range_hi: u32?[],
+    intervals: Interval[],
+    pending_lo: u32,
     variants: u32[],
     symbols: u32?[],
     mark: Mark,
