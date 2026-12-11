@@ -319,6 +319,8 @@ def main() -> int:
     ap.add_argument("--monolith-exempt", action="store_true", help="Explicitly exempt +50 single-file cap for monolith assault")
     ap.add_argument("--verbose", action="store_true", help="Print every modified prod .zig file")
     ap.add_argument("--check-serve", action="store_true", help="Also report zxc-bootstrap --serve process count")
+    ap.add_argument("--unreferenced-json", nargs="*", default=[], help="Fail gate if compiler-graph unreferenced JSON reports have findings")
+    ap.add_argument("--unreferenced-bin", default="", help="Run report_unreferenced.py with zxc-bootstrap and fail if any findings exist")
     ap.add_argument("--json", action="store_true", help="Emit JSON report")
     args = ap.parse_args()
 
@@ -597,6 +599,48 @@ def main() -> int:
         hard_fails.append("git_diff_check_failed")
     if args.diagnosis_gate and unref_new_rxzx:
         hard_fails.append(f"unref_new_rxzx({len(unref_new_rxzx)}: {', '.join(unref_new_rxzx[:4])})")
+
+    unref_repo_summary: tuple[int, int] | None = None
+    if args.unreferenced_json or args.unreferenced_bin:
+        scripts_dir = str(Path(workdir) / "scripts")
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        import report_unreferenced
+
+        repo_payloads: list[dict] = []
+        merged_direct: dict | None = None
+        for raw_json in args.unreferenced_json:
+            jp = Path(raw_json)
+            if jp.is_file():
+                d = json.loads(jp.read_text(encoding="utf-8"))
+                if "unreferenced_files" in d and "unreferenced_exports" in d and not args.unreferenced_bin and len(args.unreferenced_json) == 1:
+                    merged_direct = d
+                else:
+                    repo_payloads.append(d)
+        if args.unreferenced_bin:
+            manifests = report_unreferenced.find_latest_manifests(Path(workdir) / "packages" / "compiler" / ".zig-cache" / "o")
+            extra: list[tuple[str, Path, Path]] = []
+            cli_m = report_unreferenced.find_latest_package_manifest(Path(workdir) / "packages" / "cli" / ".zig-cache" / "o", ("arguments", "compiler_path"))
+            if cli_m is not None:
+                extra.append(("cli", cli_m, cli_m.parent))
+            pkgs_m = report_unreferenced.find_latest_package_manifest(Path(workdir) / "packages" / "pkgs" / ".zig-cache" / "o", ("version", "lock"), forbidden_dirs=("arguments",))
+            if pkgs_m is not None:
+                extra.append(("pkgs", pkgs_m, pkgs_m.parent))
+            repo_payloads.extend(
+                report_unreferenced.collect_via_generator(
+                    Path(args.unreferenced_bin).resolve(),
+                    manifests,
+                    extra,
+                    include_test_entries=("main" in manifests),
+                )
+            )
+        merged_repo = merged_direct if merged_direct is not None else (report_unreferenced.merge_reports(repo_payloads) if repo_payloads else {"unreferenced_files": [], "unreferenced_exports": []})
+        rf = len(merged_repo.get("unreferenced_files", ()))
+        re_cnt = len(merged_repo.get("unreferenced_exports", ()))
+        unref_repo_summary = (rf, re_cnt)
+        if rf or re_cnt:
+            hard_fails.append(f"unref_repo({rf}f/{re_cnt}e)")
+
     if args.wave_gate and not args.diagnosis_gate and pow_fails:
         hard_fails.extend(pow_fails)
 
@@ -676,7 +720,9 @@ def main() -> int:
     print(
         f"EFF_RX_ZX: {eff_rx_net:+d} "
         f"(eff +{eff_rx_a}/-{eff_rx_d}, raw +{rx_a}/-{rx_d} net {rx_a - rx_d:+d}, new_files={len(new_rxzx_files)}, "
-        f"unref={len(unref_new_rxzx)}, micro_wrap={len(micro_wrappers)})"
+        f"unref={len(unref_new_rxzx)}, micro_wrap={len(micro_wrappers)}"
+        + (f", unref_repo={unref_repo_summary[0]}f/{unref_repo_summary[1]}e" if unref_repo_summary is not None else "")
+        + ")"
     )
     print(
         f"GOV: ptrCast={ptrcast_plus - ptrcast_minus:+d}(+{ptrcast_plus}/-{ptrcast_minus}) "

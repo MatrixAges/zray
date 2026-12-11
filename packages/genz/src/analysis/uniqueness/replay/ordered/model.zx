@@ -1,15 +1,5 @@
 import type { Renewals } from "../../renewals/model"
 
-export type Contribution = {
-    callee: u32,
-    levels: u8[]
-}
-
-export type Settled = {
-    passed: Contribution[],
-    output: u8[]
-}
-
 export type Planned = {
     flags: u8[],
     renewals: Renewals,
@@ -17,38 +7,9 @@ export type Planned = {
     slot_first: u32[]
 }
 
-export type Settlement = {
-    left: Settled,
-    right: Settled
-}
-
 export type Plan = {
     left: Planned,
     right: Planned
-}
-
-export type Mark = {
-    output: bool,
-    function: u32,
-    slot: u32,
-    want: u8
-}
-
-export type Normalized = {
-    id: u32,
-    want: u8
-}
-
-export type Renewed = {
-    key: u64,
-    want: u8
-}
-
-export type Demanded = {
-    marks: Mark[],
-    normalized: Normalized[],
-    renewed: Renewed[],
-    grew: bool
 }
 
 export type Flowed = {
@@ -57,9 +18,4 @@ export type Flowed = {
     written: bool[],
     read: bool[],
     out_held: u32[]
-}
-
-export type Demand = {
-    left: Demanded,
-    right: Demanded
 }

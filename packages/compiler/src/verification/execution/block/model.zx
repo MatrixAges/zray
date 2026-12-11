@@ -1,11 +1,8 @@
 import type { ContractKind } from "core/contract_table/model"
 import type { Control, StatementKind } from "core/control_table/model"
-import type { DefinitionFailure, Table } from "../../graph/workflow/model"
 import type { Layout } from "../../terms/layout"
 import type { Value } from "../expression/effect/model"
 import type { Path as SymbolicPath } from "./effect/model"
-
-export type Outcome = SymbolicPath
 
 export { StatementKind } from "core/control_table/model"
 
@@ -21,66 +18,4 @@ export type Scope = {
 
 export type Path = SymbolicPath & {
     scope: Scope
-}
-
-export type Input = Path & {
-    first: u64,
-    count: u64
-}
-
-export type Child = Path & {
-    row?: u32
-}
-
-export type Payload = Path & {
-    payload: u64
-}
-
-export type StepPrepare = Path & {
-    row: u64
-}
-
-export type Prepared = {
-    kind: StatementKind,
-    request: Payload,
-    expression?: u32,
-    symbol?: u32
-}
-
-export type Guard = SymbolicPath & {
-    safe: string,
-    file: string,
-    table: Table
-}
-
-export type BooleanInput = {
-    expression: string,
-    file: string,
-    table: Table
-}
-
-export type ConjoinInput = {
-    left: string,
-    right: string,
-    file: string,
-    table: Table
-}
-
-export type PathResult = {
-    path: string,
-    table: Table,
-    failure?: DefinitionFailure
-}
-
-export type ViolationsResult = {
-    violations: string[],
-    table: Table,
-    failure?: DefinitionFailure
-}
-
-export type GuardResult = {
-    path: string,
-    violations: string[],
-    table: Table,
-    failure?: DefinitionFailure
 }

@@ -117,11 +117,6 @@ export type Frame = {
     role: Role
 }
 
-export type Stack = {
-    top: u32,
-    nodes: Frame[]
-}
-
 export type Event = {
     action: Action,
     first?: u32,
@@ -129,15 +124,6 @@ export type Event = {
     third?: u32,
     fourth?: u32,
     role?: Role
-}
-
-export type State = {
-    graph: Graph,
-    stack: Stack,
-    clock: u32,
-    forks: u32,
-    region: u32,
-    repeated: u32
 }
 
 export type Input = {
@@ -156,7 +142,3 @@ export type Traversal = {
 }
 
 export type Build = Traversal.Pick("source", "capture_setters")
-
-export type Walk = Traversal & {
-    state: State
-}

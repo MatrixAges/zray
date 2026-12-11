@@ -1,9 +1,5 @@
 import type { Body } from "@/ast/body/model"
-import type { State as Context, Variables } from "@/ast/context/model"
-import type { Columns as Forms } from "@/ast/expressions/forms/model"
-import type { Columns as Expressions } from "@/ast/expressions/model"
-import type { Columns as Statements } from "@/ast/statements/model"
-import type { Outline } from "../model"
+import type { State as Context } from "@/ast/context/model"
 
 export enum Operation {
     List,
@@ -22,22 +18,6 @@ export type Plan = {
     entering: bool[]
 }
 
-export type Append = {
-    source: Outline,
-    plan: Plan,
-    parent: u32,
-    name: u8[]
-}
-
-export type Input = {
-    plan: Plan,
-    layouts: u32[],
-    value: u32,
-    expression_base: u32,
-    statement_base: u32,
-    serial: u64
-}
-
 export type State = {
     context: Context,
     body: Body,
@@ -47,21 +27,4 @@ export type State = {
     bodies: Body[],
     index: u64,
     layout_index: u64
-}
-
-export type Step = {
-    source: Input,
-    state: State,
-    node: u64
-}
-
-export type Output = {
-    expressions: Expressions,
-    forms: Forms,
-    statements: Statements,
-    body: Statements,
-    storage: Statements,
-    variables: Variables,
-    serial: u64,
-    valid: bool
 }

@@ -2,7 +2,7 @@ import { ContractKind } from "core/contract_table/model"
 
 import type { Path as SymbolicPath } from "../execution/block/effect/model"
 import type { Value } from "../execution/expression/effect/model"
-import type { DefinitionFailure, Table } from "../graph/workflow/model"
+import type { Table } from "../graph/workflow/model"
 
 export enum Mode {
     Entry,
@@ -24,45 +24,6 @@ export type Input = Path & {
 export type Output = Input & {
     row: u64,
     selected: ContractKind
-}
-
-export type ClauseRequest = {
-    row: u32,
-    environment: Value?[]
-}
-
-export type ClauseReply = {
-    safe: string,
-    term: string
-}
-
-export type StepInput = {
-    input?: Input,
-    state?: Output,
-    reply?: ClauseReply,
-    table?: Table
-}
-
-export type StepResult = {
-    done: bool,
-    path: string,
-    violations: string[],
-    table: Table,
-    clause?: ClauseRequest,
-    state?: Output,
-    failure?: DefinitionFailure
-}
-
-export type NextInput = {
-    state: Output,
-    reply: ClauseReply,
-    table: Table
-}
-
-export type NextResult = {
-    state: Output,
-    table: Table,
-    failure?: DefinitionFailure
 }
 
 export default function (in: Input): Output {

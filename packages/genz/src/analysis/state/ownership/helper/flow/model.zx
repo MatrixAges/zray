@@ -1,26 +1,13 @@
-import type { Variables, Node } from "@/ast/context/model"
+import type { Variables } from "@/ast/context/model"
 import type { Columns as Declarations } from "@/ast/declarations/function"
 import type { Columns as Forms } from "@/ast/expressions/forms/model"
 import type { Columns as Expressions } from "@/ast/expressions/model"
 import type { Columns as Statements } from "@/ast/statements/model"
-import type { Output as Cleared, Plan } from "../../clear/model"
-import type { Outline } from "../../model"
-import type { Output as Declared } from "../declare"
-import type { Input as DeclarationInput, Parameters, Prepared } from "../model"
+import type { Parameters } from "../model"
 
 export type Registration = {
     name: u8[],
     registered: bool
-}
-
-export type Input = Registration & {
-    source: Outline,
-    type_expr: u32,
-    value: u32,
-    expression_base: u32,
-    statement_base: u32,
-    declaration_base: u32,
-    serial: u64
 }
 
 export type Segment = {
@@ -44,22 +31,3 @@ export type Output = {
     serial: u64,
     valid: bool
 }
-
-export type ClearRequest = [Input, Prepared, Plan]
-
-export type BodyInput = [Input, Prepared, Cleared]
-
-export type Body = {
-    statements: Statements,
-    declaration: DeclarationInput
-}
-
-export type Invocation = [Input, u64]
-
-export type Created = [
-    Prepared,
-    Cleared,
-    Body,
-    Declared,
-    Node
-]

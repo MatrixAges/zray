@@ -1,22 +1,6 @@
-import type { Node, Variables } from "@/ast/context/model"
+import type { Variables } from "@/ast/context/model"
 import type { Columns as Statements } from "@/ast/statements/model"
-import type { Output as Cleared, Plan } from "../clear/model"
-import type { Output as Result, Registration } from "../helper/flow/model"
-import type { Outline } from "../model"
-
-export type Input = {
-    source: Outline,
-    name: u8[],
-    helper?: Registration,
-    clear_plan?: Plan,
-    layouts: u32[],
-    type_expr: u32,
-    value: u32,
-    expression_base: u32,
-    statement_base: u32,
-    declaration_base: u32,
-    serial: u64
-}
+import type { Output as Result } from "../helper/flow/model"
 
 export type Body = {
     statements: Statements,
@@ -29,27 +13,4 @@ export type Output = {
     binding: Body,
     body: Body,
     root: u32
-}
-
-export type Helper = {
-    source: Input,
-    projection: Node,
-    registration: Registration
-}
-
-export type Clear = {
-    source: Input,
-    projection: Node,
-    plan: Plan
-}
-
-export type Published = {
-    projection: Node,
-    result: Result,
-    borrow_body: bool
-}
-
-export type Inline = {
-    projection: Node,
-    clear: Cleared
 }

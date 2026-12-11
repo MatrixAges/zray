@@ -471,6 +471,10 @@ def check_serve_procs() -> list[str]:
 
 def summarize_unreferenced_reports(report_paths: list[str]) -> list[str]:
     """Read ZXC_REPORT_UNREFERENCED / report_unreferenced JSON files and return warning lines."""
+    return [f"WARN: {line}" for line in check_unreferenced_reports(report_paths)]
+
+
+def _load_merged_unreferenced_reports(report_paths: list[str]) -> dict | None:
     import report_unreferenced
 
     payloads = [
@@ -479,9 +483,48 @@ def summarize_unreferenced_reports(report_paths: list[str]) -> list[str]:
         if Path(p).is_file()
     ]
     if not payloads:
+        return None
+    if len(payloads) == 1 and "unreferenced_files" in payloads[0] and "unreferenced_exports" in payloads[0]:
+        return payloads[0]
+    return report_unreferenced.merge_reports(payloads)
+
+
+def check_unreferenced_reports(report_paths: list[str]) -> list[str]:
+    """Read report_unreferenced JSON files (raw or merged) and return finding lines."""
+    import report_unreferenced
+
+    merged = _load_merged_unreferenced_reports(report_paths)
+    if merged is None:
         return []
+    return report_unreferenced.format_findings(merged)
+
+
+def check_unreferenced_via_bin(bin_path: str) -> list[str]:
+    """Run report_unreferenced.py across workspace manifests using bin_path and return finding lines."""
+    import report_unreferenced
+
+    resolved = Path(bin_path).resolve()
+    if not resolved.is_file():
+        return [f"unreferenced check generator not found: {resolved}"]
+    manifests = report_unreferenced.find_latest_manifests(report_unreferenced.DEFAULT_COMPILER_CACHE_O)
+    if not manifests:
+        return [f"no compiler manifests found under {report_unreferenced.DEFAULT_COMPILER_CACHE_O}"]
+    extra: list[tuple[str, Path, Path]] = []
+    cli_manifest = report_unreferenced.find_latest_package_manifest(
+        report_unreferenced.DEFAULT_CLI_CACHE_O, ("arguments", "compiler_path")
+    )
+    if cli_manifest is not None:
+        extra.append(("cli", cli_manifest, cli_manifest.parent))
+    pkgs_manifest = report_unreferenced.find_latest_package_manifest(
+        report_unreferenced.DEFAULT_PKGS_CACHE_O, ("version", "lock"), forbidden_dirs=("arguments",)
+    )
+    if pkgs_manifest is not None:
+        extra.append(("pkgs", pkgs_manifest, pkgs_manifest.parent))
+    payloads = report_unreferenced.collect_via_generator(
+        resolved, manifests, extra, include_test_entries=("main" in manifests)
+    )
     merged = report_unreferenced.merge_reports(payloads)
-    return [f"WARN: {line}" for line in report_unreferenced.format_findings(merged)]
+    return report_unreferenced.format_findings(merged)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -492,7 +535,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--check-serve", action="store_true", help="Fail if lingering zxc-bootstrap --serve or zig build/test processes are running")
     ap.add_argument("--check-worktrees", action="store_true", help="Fail if any extra git worktree exists")
     ap.add_argument("--check-commit-msg", default="", help="Validate commit message file")
-    ap.add_argument("--report-unreferenced-json", nargs="*", default=[], help="Emit non-fatal unreferenced-file/export warnings from JSON reports")
+    ap.add_argument("--report-unreferenced-json", nargs="*", default=[], help="Enforce zero unreferenced files/exports from JSON reports")
+    ap.add_argument("--report-unreferenced-bin", default="", help="Run report_unreferenced.py with zxc-bootstrap binary and enforce zero findings")
+    ap.add_argument("--unreferenced-warn-only", action="store_true", help="Emit unreferenced findings as warnings instead of failing")
     args = ap.parse_args(argv)
 
     workdir = Path(args.workdir).resolve()
@@ -525,9 +570,18 @@ def main(argv: list[str] | None = None) -> int:
     if args.check_serve:
         errors.extend(check_serve_procs())
 
+    unref_findings: list[str] = []
     if args.report_unreferenced_json:
-        for warn_line in summarize_unreferenced_reports(args.report_unreferenced_json):
-            print(warn_line, file=sys.stderr)
+        unref_findings.extend(check_unreferenced_reports(args.report_unreferenced_json))
+    if args.report_unreferenced_bin:
+        unref_findings.extend(check_unreferenced_via_bin(args.report_unreferenced_bin))
+
+    if unref_findings:
+        if args.unreferenced_warn_only:
+            for line in unref_findings:
+                print(f"WARN: {line}", file=sys.stderr)
+        else:
+            errors.extend(unref_findings)
 
     if errors:
         for e in errors:

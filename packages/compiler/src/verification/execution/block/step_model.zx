@@ -3,14 +3,7 @@ import type { DefinitionFailure, Table } from "../../graph/workflow/model"
 import type { Value } from "../expression/effect/model"
 import type { Returned } from "../merge/model"
 import type { Calls, Parameters } from "../parallel/model"
-import type {
-    BlockReply,
-    ChildRequest,
-    ClauseRequest,
-    EvaluateRequest,
-    Path as SymbolicPath
-} from "./effect/model"
-import type { Input as BlockInput, Scope } from "./model"
+import type { Scope } from "./model"
 import type { Cases } from "./selection/model"
 
 export enum Phase {
@@ -63,39 +56,4 @@ export type State = {
     case_connect: string,
     parallel_params?: Parameters,
     parallel_calls?: Calls
-}
-
-export type StepIO = {
-    state: State,
-    continuing?: bool,
-    reply?: BlockReply,
-    evaluate?: EvaluateRequest,
-    clause?: ClauseRequest,
-    child?: ChildRequest
-}
-
-export type SwitchInput = {
-    state: State,
-    cases: Cases
-}
-
-export type WalkRequest = {
-    block: BlockInput,
-    bindings: Value?[],
-    returns: Returned[],
-    table: Table,
-    state?: State,
-    reply?: BlockReply
-}
-
-export type WalkResult = {
-    path?: SymbolicPath,
-    bindings: Value?[],
-    returns: Returned[],
-    table: Table,
-    state?: State,
-    evaluate?: EvaluateRequest,
-    clause?: ClauseRequest,
-    child?: ChildRequest,
-    failure?: DefinitionFailure
 }

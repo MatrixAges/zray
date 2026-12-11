@@ -1,6 +1,5 @@
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
-import type { Input as Projection } from "../model"
 import type { Input as Plan } from "../plan/model"
 
 export {
@@ -15,19 +14,4 @@ export type Input = {
     writer: AstWriter,
     plan: Plan.Omit("serial"),
     layouts: u32[]
-}
-
-export type Prepared = Projection.Pick(
-    "name",
-    "helper",
-    "clear_plan",
-    "type_expr"
-)
-
-export type Output = Prepared?
-
-export type LayoutCursor = Input.Pick("frame", "layouts") & {
-    references: u32[],
-    row: u64,
-    running: bool
 }

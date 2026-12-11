@@ -2,7 +2,7 @@ import type { Index } from "core/integer/index/model"
 import type { Bindings } from "@/analysis/tasks/worker/execute/step_model"
 import type { WorkerState } from "@/analysis/tasks/worker/execute/worker_snapshot"
 import type { Input as Source } from "./comparator_source"
-import type { Input as Worker, OperandCursor, Output as Completed } from "./model"
+import type { Input as Worker, OperandCursor } from "./model"
 
 export type Open = {
     source: Source,
@@ -28,17 +28,4 @@ export type Body = {
     prepared: Prepared,
     lowered: Lowered,
     state: WorkerState
-}
-
-export type Request = {
-    open: Open,
-    prepared?: Prepared,
-    value?: u32,
-    body?: Body
-}
-
-export type Outcome = {
-    prepared?: Prepared,
-    lowered?: Lowered,
-    completed?: Completed
 }

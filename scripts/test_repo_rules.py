@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -405,6 +406,56 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
             warns = rules.summarize_unreferenced_reports([str(p)])
             self.assertTrue(any("dead.zx" in w for w in warns))
             self.assertTrue(any("used_in_m2" in w for w in warns))
+
+            clean_p = Path(td) / "clean.json"
+            clean_p.write_text(
+                json.dumps(
+                    {
+                        "all_files": ["a.zx"],
+                        "reachable_files": ["a.zx"],
+                        "entry_files": ["a.zx"],
+                        "wildcards": [],
+                        "referenced": [],
+                        "exports": [],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            fail_res = subprocess.run(
+                [sys.executable, str(REPO_ROOT / "scripts" / "check_repo_rules.py"), "--report-unreferenced-json", str(p)],
+                cwd=str(REPO_ROOT),
+                text=True,
+                capture_output=True,
+            )
+            self.assertNotEqual(fail_res.returncode, 0, f"expected check_repo_rules fail:\n{fail_res.stderr}")
+            self.assertIn("REPO_RULES=FAIL", fail_res.stderr)
+
+            pass_res = subprocess.run(
+                [sys.executable, str(REPO_ROOT / "scripts" / "check_repo_rules.py"), "--report-unreferenced-json", str(clean_p)],
+                cwd=str(REPO_ROOT),
+                text=True,
+                capture_output=True,
+            )
+            self.assertEqual(pass_res.returncode, 0, f"expected check_repo_rules pass:\n{pass_res.stderr}")
+            self.assertIn("REPO_RULES=PASS", pass_res.stdout)
+
+            audit_fail = subprocess.run(
+                [sys.executable, str(REPO_ROOT / "skills" / "codex-executor" / "scripts" / "audit_wave.py"), "--diagnosis-gate", "--unreferenced-json", str(p)],
+                cwd=str(REPO_ROOT),
+                text=True,
+                capture_output=True,
+            )
+            self.assertNotEqual(audit_fail.returncode, 0)
+            self.assertIn("unref_repo(", audit_fail.stdout)
+
+            audit_pass = subprocess.run(
+                [sys.executable, str(REPO_ROOT / "skills" / "codex-executor" / "scripts" / "audit_wave.py"), "--diagnosis-gate", "--unreferenced-json", str(clean_p)],
+                cwd=str(REPO_ROOT),
+                text=True,
+                capture_output=True,
+            )
+            self.assertEqual(audit_pass.returncode, 0, f"expected audit_wave pass:\n{audit_pass.stdout}\n{audit_pass.stderr}")
+            self.assertIn("unref_repo=0f/0e", audit_pass.stdout)
 
     def test_zxc_check_report_unreferenced_zx_and_rx(self) -> None:
         with tempfile.TemporaryDirectory() as td:

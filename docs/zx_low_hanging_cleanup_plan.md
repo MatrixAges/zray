@@ -213,7 +213,7 @@ error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
 2. `scripts/check_repo_rules.py` 接入该报告：先作为 warning；存量清零后升为硬门禁，并把 `audit_wave.py` 的 `unref` 从“仅新增”扩展到全量。
 3. 按报告逐个确认后物理删除死文件和死导出。被宿主、测试或生成物间接使用的误报项，要把使用关系补进模块图，不能靠白名单压掉。
 4. 本项只改工具和脚本；如果需要编译器新增诊断模式，遵守自举顺序（新模式只用于报告，不影响生成结果）。
-5. **工具落地现状（Wave 295–296）**：Wave 295 落地 `compiler.unreferenced`（[unreferenced.zig](../packages/compiler/src/zx/modules/unreferenced.zig)）、`ZXC_REPORT_UNREFERENCED`、`zxc check --report-unreferenced`、[report_unreferenced.py](../scripts/report_unreferenced.py) 与 `check_repo_rules.py` warning 钩子；Wave 296 将 `packages/test` 的额外 RX/ZX 入口（`parser_manifest.ts`、`ir/effects`、`ownership/lifetimes/source`、`types_sharding`、`bytes_index`、`u64_map`）接入 `report_unreferenced.py` 真实模块图（修复 `access.zx:11` `copy(...)`），核准并物理删除全部 **`433`** 个确认死 `.zx`/`.rx` 文件（`compiler` 237 / `genz` 141 / `core` 34 / `cli` 12 / `pkgs` 9）及 `source_packages.zig`、`pkgs` 失效注册条目，**7 清单实测 `unreferenced_files` 已归零（`433 -> 0`，`12,463 / 12,518` 可达）**；下波清理剩余 `211` 个未引用导出并将 `check_repo_rules.py` 与 `audit_wave.py` `unref` 升为全仓硬门禁。
+5. **工具落地现状（Wave 295–297，已收口）**：Wave 295 落地 `compiler.unreferenced`（[unreferenced.zig](../packages/compiler/src/zx/modules/unreferenced.zig)）、`ZXC_REPORT_UNREFERENCED`、`zxc check --report-unreferenced`、[report_unreferenced.py](../scripts/report_unreferenced.py) 与 `check_repo_rules.py` warning 钩子；Wave 296 接入 `packages/test` 额外 RX/ZX 入口并物理删除 `433` 个死 `.zx`/`.rx` 文件及 `16` 处失效注册（`unreferenced_files: 433 -> 0`）；Wave 297 分 3 轮清理全部 `211` 处未引用导出及级联暴露的 `4` 个空/死文件与 `44` 处级联导出（4 轮收口至 **`files=0, exports=0`**，`12,459 / 12,514` 可达），并将 `check_repo_rules.py --report-unreferenced-{json,bin}` 与 `audit_wave.py --unreferenced-{json,bin}` `unref_repo` 升为全仓硬门禁。
 
 ---
 
@@ -245,4 +245,4 @@ error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
 - [ ] H5：冗余布尔写法 lint 上线并清零。
 - [ ] H1：模块说明符按前缀约定解析，`source_packages.zig` 与 `cli`/`pkgs` 的 `source.json` 只保留例外，生成结果零差异。
 - [x] H3：57 处 `IntegerOverflow → OutOfMemory` 替换为独立错误，禁止新增规则上线。
-- [ ] H4：基于模块图的存量未引用报告上线，存量死文件/死导出清零后升为硬门禁。
+- [x] H4：基于模块图的存量未引用报告上线，存量死文件/死导出清零后升为硬门禁。

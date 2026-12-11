@@ -1,5 +1,5 @@
 import type { Modules } from "core/native_module_table/model"
-import type { ReadColumn, TextColumn } from "memory"
+import type { TextColumn } from "memory"
 
 export type Configured = {
     names: TextColumn,
@@ -33,26 +33,9 @@ export type Item = Choice.Pick("next", "name") & {
     shared: bool
 }
 
-export type DeclarationRows = {
-    names: TextColumn,
-    identities: ReadColumn,
-    count: u64
-}
-
-export type Declarations = {
-    interfaces: DeclarationRows,
-    externals: DeclarationRows
-}
-
 export type Compiled = {
     modules: Modules,
     instance: string
-}
-
-export type Request = {
-    compiled?: Compiled,
-    source?: Declarations,
-    configured?: Configured
 }
 
 export type Aliases = {

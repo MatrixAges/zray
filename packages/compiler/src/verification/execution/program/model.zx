@@ -1,19 +1,10 @@
-import type { Table as Types } from "core/type_table/model"
 import type { Mode, Output as ContractsState } from "../../contracts/apply"
-import type { DefinitionFailure, Table } from "../../graph/workflow/model"
-import type { Definitions, Text } from "../../query/model"
-import type { Layout } from "../../terms/layout"
+import type { DefinitionFailure } from "../../graph/workflow/model"
+import type { Text } from "../../query/model"
 import type {
-    BlockReply,
-    ChildRequest,
-    ClauseRequest,
-    EvaluateRequest,
     Path
 } from "../block/effect/model"
-import type { Input as Block } from "../block/model"
 import type { State as BlockState } from "../block/step_model"
-import type { Value } from "../expression/effect/model"
-import type { Output as Merge, Returned } from "../merge/model"
 import type { Binding, Plan as Parameters, Ports } from "../parameter/model"
 
 export type { Ports } from "../parameter/model"
@@ -23,22 +14,6 @@ export enum Phase {
     WalkBlock,
     ReturnContracts,
     Done
-}
-
-export type ResultType = {
-    kinds: u8[],
-    first: u32[],
-    type_id: u32
-}
-
-export type Entry = {
-    types: Ports,
-    merge_types: Types,
-    layout: Layout,
-    file: string,
-    output: u32,
-    body: Block,
-    argument: Value
 }
 
 export type Diagnostic = {
@@ -62,39 +37,8 @@ export type State = {
     failure?: DefinitionFailure
 }
 
-export type Request = {
-    entry: Entry,
-    bindings: Value?[],
-    returns: Returned[],
-    table: Table,
-    state?: State,
-    reply?: BlockReply
-}
-
-export type StepFields = {
-    bindings: Value?[],
-    returns: Returned[],
-    table: Table,
-    state?: State,
-    evaluate?: EvaluateRequest,
-    clause?: ClauseRequest,
-    child?: ChildRequest,
-    failure?: DefinitionFailure
-}
-
-export type Called = Outcome & StepFields & {
-    merged?: Merge,
-    definitions?: Table
-}
-
 export type Query = Text & {
     inputs: Binding[]
-}
-
-export type Proof = Definitions
-
-export type Verification = Outcome & StepFields & {
-    proof?: Proof
 }
 
 export type Preparation = {
@@ -107,37 +51,4 @@ export type Preparation = {
 
 export type Prepared = Outcome & {
     parameters?: Parameters
-}
-
-export type BodyInput = Request & {
-    entry_mode: Mode
-}
-
-export type BodyWalkInput = {
-    entry: Entry,
-    entry_mode: Mode,
-    flow: Path,
-    precondition: string,
-    precondition_count: u64,
-    bindings: Value?[],
-    returns: Returned[],
-    table: Table,
-    state?: BlockState,
-    reply?: BlockReply
-}
-
-export type BodyOutcome = {
-    phase: Phase,
-    flow: Path,
-    precondition: string,
-    precondition_count: u64,
-    unsupported: bool,
-    bindings: Value?[],
-    returns: Returned[],
-    table: Table,
-    state?: State,
-    evaluate?: EvaluateRequest,
-    clause?: ClauseRequest,
-    child?: ChildRequest,
-    failure?: DefinitionFailure
 }

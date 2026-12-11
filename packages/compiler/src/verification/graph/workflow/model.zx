@@ -29,10 +29,6 @@ export type Table = {
     buckets: u64[]
 }
 
-export type Prepare = Input.Pick("expression", "file") & {
-    table: Table
-}
-
 export type Pending = {
     lookup: Lookup.Omit("width"),
     origin: Origin,
@@ -55,16 +51,8 @@ export type Definition = Identity & CommitResult & {
     width: u16
 }
 
-export type Request = Input & {
-    table: Table
-}
-
 export type Output = {
     name?: string,
     definition?: Definition,
     failure?: DefinitionFailure
-}
-
-export type Result = Output.Pick("name", "failure") & {
-    table: Table
 }
