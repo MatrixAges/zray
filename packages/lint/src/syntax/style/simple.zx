@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { ExprKind } from "../../../zx/frontend/parser/expressions/state/model"
 import atom from "../atom"
 
@@ -83,9 +81,8 @@ export default function (in: Input): Output {
                     }, {
                         while: args => args.index < node.count,
                         next: args => {
-                            const edge = integers.widen(
+                            const edge: u64 =
                                 body.expressions.extra_data[first + args.index]
-                            )
 
                             args.work = args.work.push({
                                 row: edge,

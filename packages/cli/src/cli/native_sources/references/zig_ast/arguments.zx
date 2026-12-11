@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Input as Ast, Arguments } from "./model"
 
 export type Input = [Ast, u64]
@@ -29,8 +27,8 @@ export default function (in: Input): Output {
         }
     }
 
-    const start = integers.widen(data[at + layout.range_start])
-    const end = integers.widen(data[at + layout.range_end])
+    const start: u64 = data[at + layout.range_start]
+    const end: u64 = data[at + layout.range_end]
 
     return {
         count: end - start,

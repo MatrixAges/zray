@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { StatementKind } from "../control_table/model"
 import selectionReturns from "../control_table/selection_returns"
 import { ExpressionKind } from "../expression_table/kinds"
@@ -84,17 +82,14 @@ export default function (in: Input): Output {
     }
 
     if (kind == StatementKind.Switch) {
+        const first: u64 = control.selection_first[payload]
+        const index: u64 = control.selection_count[payload]
+
         const pending = loop({
             control,
             source: in.frame.source,
-            first:
-                integers.widen(
-                    control.selection_first[payload]
-                ),
-            index:
-                integers.widen(
-                    control.selection_count[payload]
-                ),
+            first,
+            index,
             frames
         }, {
             while: current => current.index > 0,

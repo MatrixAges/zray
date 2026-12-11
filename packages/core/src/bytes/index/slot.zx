@@ -43,12 +43,12 @@ export default function (in: Input): Output {
                 state.done = true
             } else {
                 const rows = in.rows
-                const index = match {
+                const index: u64 = match {
                     rows == null => row - 1,
-                    _ => integers.widen(readU32({
+                    _ => readU32({
                         ...rows,
                         row: row - 1
-                    }))
+                    })
                 }
 
                 if (bytes.equals(keys[index], key)) {

@@ -1,5 +1,3 @@
-import integer from "std:integer"
-
 import {
     max_expanded,
     message_notes,
@@ -22,7 +20,7 @@ export default function (in: Input): Output {
     }
 
     const start = key + message_words
-    const count = integer.widen(words[key + message_notes])
+    const count: u64 = words[key + message_notes]
 
     if (start >= word_range || count > words.length - start) {
         return Status.InvalidBackendProtocol

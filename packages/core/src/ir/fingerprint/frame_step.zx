@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { FrameKind } from "./model"
 import statement from "./statement"
 import statementTag from "./statement_tag"
@@ -20,8 +18,8 @@ export default function (in: Input): Output {
                 word: index
             }
         case FrameKind.Block:
-            const first = integers.widen(control.block_first[index])
-            const count = integers.widen(control.block_count[index])
+            const first: u64 = control.block_first[index]
+            const count: u64 = control.block_count[index]
 
             const child: Frame? = match {
                 count == 0 => null,
@@ -65,7 +63,7 @@ export default function (in: Input): Output {
                     }
                 case FrameKind.Parallel:
                     const symbol = control.parallel_symbols[index]
-                    const value = integers.widen(control.parallel_values[index])
+                    const value: u64 = control.parallel_values[index]
 
                     return {
                         marker: symbol == null ? 0 : 1,
@@ -83,7 +81,7 @@ export default function (in: Input): Output {
                     }
                 default:
                     const kind = control.statement_kinds[index]
-                    const payload = integers.widen(control.statement_payloads[index])
+                    const payload: u64 = control.statement_payloads[index]
 
                     const tag = statementTag([
                         kind,

@@ -43,7 +43,7 @@ export type Output = {
 export default function (in: Input): Output {
     const expressions = in.expressions
     const kind = expressions.kinds[in.index]
-    const first = integers.widen(expressions.lhs[in.index])
+    const first: u64 = expressions.lhs[in.index]
 
     if (kind == ExpressionKind.AwaitTask) {
         return {

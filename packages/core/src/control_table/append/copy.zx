@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { StatementKind } from "../model"
 import branch from "./branch"
 import constant from "./constant"
@@ -25,15 +23,8 @@ export default function (in: Input): Output {
     const payload = in.source.statement_payloads[in.index]
 
     if (kind == StatementKind.Parallel) {
-        const first =
-            integers.widen(
-                in.source.parallel_first[payload]
-            )
-
-        const count =
-            integers.widen(
-                in.source.parallel_count[payload]
-            )
+        const first: u64 = in.source.parallel_first[payload]
+        const count: u64 = in.source.parallel_count[payload]
 
         return parallel({
             table: in.target,
@@ -43,14 +34,8 @@ export default function (in: Input): Output {
     }
 
     if (kind == StatementKind.Destructure) {
-        const first =
-            integers.widen(
-                in.source.destructure_first[payload]
-            )
-
-        const return_input = integers.widen(
-            in.source.destructure_count[payload]
-        )
+        const first: u64 = in.source.destructure_first[payload]
+        const return_input: u64 = in.source.destructure_count[payload]
 
         return destructure({
             table: in.target,
@@ -63,15 +48,8 @@ export default function (in: Input): Output {
     }
 
     if (kind == StatementKind.Switch) {
-        const first =
-            integers.widen(
-                in.source.selection_first[payload]
-            )
-
-        const count =
-            integers.widen(
-                in.source.selection_count[payload]
-            )
+        const first: u64 = in.source.selection_first[payload]
+        const count: u64 = in.source.selection_count[payload]
 
         return selection({
             table: in.target,

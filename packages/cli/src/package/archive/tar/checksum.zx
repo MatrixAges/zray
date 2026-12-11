@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ascii_space } from "core/ascii/const"
 
 import {
@@ -38,8 +37,9 @@ export default function (in: Input): Output {
             state.index += 1
         },
         return: state => {
+            const space: u64 = ascii_space
             const empty = in.expected == 0 &&
-                state.total == checksum_width * integers.widenByte(ascii_space)
+                state.total == checksum_width * space
             const unsigned = state.total == in.expected
             const signed = state.total == in.expected + state.signed_offset
 

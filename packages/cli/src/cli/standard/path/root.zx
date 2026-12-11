@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integer from "std:integer"
 
 import driveWidth from "./drive_width"
 import { Kind } from "./root_model"
@@ -73,11 +72,13 @@ export default function (in: Input): Output {
         const lower = data[0] >= 97 && data[0] <= 122
         const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
+        const first: u64 = data[0]
+
         const upper = match {
             lower => slice([
                 alphabet,
-                integer.widenByte(data[0]) - 97,
-                integer.widenByte(data[0]) - 96
+                first - 97,
+                first - 96
             ]),
             _ => letter
         }

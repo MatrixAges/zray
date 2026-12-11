@@ -1,5 +1,3 @@
-import integer from "std:integer"
-
 import { trace_source, trace_text, trace_words, word_range } from "./const"
 import { Status } from "./model"
 import validString from "./string"
@@ -23,8 +21,8 @@ export default function (in: Input): Output {
         while: state => state.valid && state.index < count,
         next: state => {
             const at = start + state.index * trace_words
-            const name = integer.widen(words[at + trace_text])
-            const source = integer.widen(words[at + trace_source])
+            const name: u64 = words[at + trace_text]
+            const source: u64 = words[at + trace_source]
 
             if (source == 0) {
                 state.valid = name < word_range - count

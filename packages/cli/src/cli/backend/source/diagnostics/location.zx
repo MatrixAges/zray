@@ -1,5 +1,3 @@
-import integer from "std:integer"
-
 import {
     max_expanded,
     source_column,
@@ -36,7 +34,7 @@ export default function (in: Input): Output {
     }
 
     const start = index + source_words
-    const count = integer.widen(words[index + source_trace_length])
+    const count: u64 = words[index + source_trace_length]
 
     if (count > (words.length - start) / trace_words) {
         return Status.InvalidBackendProtocol
@@ -46,8 +44,8 @@ export default function (in: Input): Output {
         return Status.BackendDiagnosticsTooComplex
     }
 
-    const line = integer.widen(words[index + source_line_number])
-    const column = integer.widen(words[index + source_column])
+    const line: u64 = words[index + source_line_number]
+    const column: u64 = words[index + source_column]
 
     if (line == word_range - 1 || column == word_range - 1) {
         return Status.InvalidBackendProtocol

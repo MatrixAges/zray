@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import {
     hex_digits,
@@ -34,13 +33,14 @@ export default function (in: Input): Output {
                 _ => zero_byte
             }
 
+            const wide_code: u64 = code
             const nibble: u64 = match {
                 code >= zero_char && code <= nine_char =>
-                    (code - zero_char),
+                    (wide_code - zero_char),
                 code >= lower_a && code <= lower_f =>
-                    integers.widenByte(code - lower_a) + hex_letter_offset,
+                    wide_code - lower_a + hex_letter_offset,
                 code >= upper_a && code <= upper_f =>
-                    integers.widenByte(code - upper_a) + hex_letter_offset,
+                    wide_code - upper_a + hex_letter_offset,
                 _ => 0
             }
 

@@ -1,5 +1,3 @@
-import integer from "std:integer"
-
 import type { GatewayRoutes } from "rx_collection_host"
 import type { Export } from "@/package/manifest/decode/model"
 
@@ -16,7 +14,7 @@ export default function (in: Input): Output {
     }, {
         while: row => row.index < in.service_routes.length,
         next: row => {
-            const route = integer.widen(in.service_routes[row.index])
+            const route: u64 = in.service_routes[row.index]
 
             const service = in.route_services[route]
 

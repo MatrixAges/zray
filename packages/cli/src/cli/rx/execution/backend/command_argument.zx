@@ -1,6 +1,5 @@
 import bytes from "std:bytes"
 import encoding from "std:encoding"
-import integers from "std:integer"
 import strings from "std:string"
 
 import quote from "@/package/manifest/write/json/quote"
@@ -25,7 +24,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < raw.length,
         next: state => {
-            const value = integers.widenByte(raw[state.index])
+            const value: u64 = raw[state.index]
             state.values = state.values.push(`${value}`)[0]
             state.index += 1
         },

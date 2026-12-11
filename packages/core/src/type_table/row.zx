@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import kind from "./kind"
 
 import type { Tables, TypeRow } from "./model"
@@ -13,7 +11,7 @@ export type Output = TypeRow
 
 export default function (in: Input): Output {
     const base_count = in.tables.base.kinds.length
-    const id = integers.widen(in.id)
+    const id: u64 = in.id
     const delta = id >= base_count
     const table = delta ? in.tables.delta : in.tables.base
     const index = delta ? id - base_count : id

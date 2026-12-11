@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { ExpressionKind } from "./kinds"
 
 import type { Expressions } from "./model"
@@ -23,8 +21,8 @@ export default function (in: Input): Output {
         while: state => state.index < kinds.length,
         next: state => {
             if (kinds[state.index] == ExpressionKind.Call) {
-                const first = integers.widen(lhs[state.index])
-                const callee = integers.widen(state.extra[first])
+                const first: u64 = lhs[state.index]
+                const callee: u64 = state.extra[first]
 
                 state.extra[first] = in.mapping[callee]
             }

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Binding, Modules } from "./model"
 
 export type Input = {
@@ -57,7 +55,7 @@ export default function (in: Input): Output {
     }, {
         while: current => current.valid && current.index < current.names.length,
         next: current => {
-            const candidate = integers.widen(current.value.ids[current.index])
+            const candidate: u64 = current.value.ids[current.index]
             const id = current.ids[current.index]
             const previous = current.previous_mapping
             const expected = previous == null ? id : previous[id]

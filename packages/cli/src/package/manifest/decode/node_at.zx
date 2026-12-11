@@ -1,5 +1,3 @@
-import integer from "std:integer"
-
 import type { Node as Output } from "./node"
 import type { Document } from "./value"
 
@@ -9,5 +7,7 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
-    return in.document[integer.widen(in.id) - 1]
+    const id: u64 = in.id
+
+    return in.document[id - 1]
 }

@@ -33,7 +33,7 @@ export default function (in: Input): Output {
     }, {
         while: s => !s.done,
         next: s => {
-            const entry = buckets[s.slot]
+            const entry: u64 = buckets[s.slot]
             const matches = match entry {
                 0 => true,
                 _ => bytes.equals(
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
                         (
                             memory.readTextColumn(
                                 keys,
-                                integers.widen(entry) - 1,
+                                entry - 1,
                                 false
                             ) ?? ""
                         )
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
 
             if (matches) {
                 s.done = true
-                s.entry = integers.widen(entry)
+                s.entry = entry
             } else {
                 s.slot = integers.andBits(s.slot + 1, mask)
             }

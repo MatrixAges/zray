@@ -1,12 +1,11 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import type { Entry as Input } from "./model"
 
 export type Output = u8[]?
 
 export default function (in: Input): Output {
-    const id = integers.widen(in.id)
+    const id: u64 = in.id
 
     if (id + 1 >= in.index.offsets.length) {
         return null

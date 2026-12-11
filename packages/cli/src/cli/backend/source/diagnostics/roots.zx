@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integer from "std:integer"
 
 import {
     max_expanded,
@@ -26,8 +25,8 @@ export default function (in: Input): Output {
         return Status.InvalidBackendProtocol
     }
 
-    const start = integer.widen(words[root_start])
-    const count = integer.widen(words[root_length])
+    const start: u64 = words[root_start]
+    const count: u64 = words[root_length]
 
     if (start > words.length || count > words.length - start) {
         return Status.InvalidBackendProtocol

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import {
     message_notes,
     message_source,
@@ -43,7 +41,7 @@ export default function (in: Input): Output {
 
     const { words, strings } = bundle
 
-    const start = integers.widen(words[root_start])
+    const start: u64 = words[root_start]
 
     const frames: Frame[] = [{
         index: start,
@@ -64,8 +62,8 @@ export default function (in: Input): Output {
             state.frames = state.frames.pop()[0]
 
             if (frame.index < frame.end) {
-                const index = integers.widen(words[frame.index])
-                const location = integers.widen(words[index + message_source])
+                const index: u64 = words[frame.index]
+                const location: u64 = words[index + message_source]
                 const source: u64? = location == 0 ? null : location
 
                 state.parts = renderMessage({

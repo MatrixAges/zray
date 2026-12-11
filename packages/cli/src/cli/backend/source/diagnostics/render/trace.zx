@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import {
     source_trace_length,
     source_words,
@@ -26,7 +24,7 @@ export default function (in: Input): Output {
     const { bundle, source, indent } = in
     const { words, strings } = bundle
 
-    const count = integers.widen(words[source + source_trace_length])
+    const count: u64 = words[source + source_trace_length]
 
     if (count == 0) {
         return in.parts
@@ -43,8 +41,8 @@ export default function (in: Input): Output {
         while: state => state.index < count,
         next: state => {
             const at = source + source_words + state.index * trace_words
-            const name = integers.widen(words[at + trace_text])
-            const location = integers.widen(words[at + trace_source])
+            const name: u64 = words[at + trace_text]
+            const location: u64 = words[at + trace_source]
 
             const detail = match {
                 location != 0 =>

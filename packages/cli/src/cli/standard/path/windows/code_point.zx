@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 export type Input = [string, u64]
 
@@ -13,7 +12,7 @@ export default function (in: Input): Output {
 
     const data = bytes.fromText(text)
 
-    const first = integers.widenByte(data[start])
+    const first: u64 = data[start]
 
     const width = match {
         first < 128 => 1,
@@ -42,7 +41,8 @@ export default function (in: Input): Output {
     }, {
         while: state => state.after < start + width,
         next: state => {
-            const next = integers.widenByte(data[state.after]) % 64
+            const byte: u64 = data[state.after]
+            const next = byte % 64
 
             state.value = state.value * 64 + next
             state.after += 1

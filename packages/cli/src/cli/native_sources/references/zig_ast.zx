@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import builtinName from "./name"
 import { Kind } from "./name"
 import arguments from "./zig_ast/arguments"
@@ -25,7 +23,7 @@ export default function (in: Input): Output {
             const ranged = tag == tags.range || tag == tags.range_comma
 
             if (short || ranged) {
-                const token = integers.widen(in.main_tokens[row])
+                const token: u64 = in.main_tokens[row]
                 const builtin = tokenName({
                     source: in.source,
                     start: in.starts[token]
@@ -36,7 +34,7 @@ export default function (in: Input): Output {
                         in,
                         row
                     ])
-                    const argument = integers.widen(info.first ?? 0)
+                    const argument: u64 = info.first ?? 0
                     const literal_argument = info.count == 1 &&
                         in.node_tags[argument] == tags.string_literal
 

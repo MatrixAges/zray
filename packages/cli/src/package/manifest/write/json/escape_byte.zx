@@ -1,5 +1,4 @@
 import encoding from "std:encoding"
-import integers from "std:integer"
 
 import { hex_digits } from "../const"
 
@@ -27,7 +26,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const wide = integers.widenByte(in)
+    const wide: u64 = in
     const high = wide < 16 ? "0" : "1"
     const nibble = wide % 16
     const low = encoding.sliceBytes(hex_digits, nibble, nibble + 1)

@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import { Operator } from "../../../../zx/frontend/parser/expressions/prepare/model"
 import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
@@ -52,8 +51,8 @@ export default function (in: Input): Output {
     }
 
     const extra = in.body.expressions.extra_data
-    const a0 = integers.widen(extra[yes.head])
-    const a1 = integers.widen(extra[yes.head + 1])
+    const a0: u64 = extra[yes.head]
+    const a1: u64 = extra[yes.head + 1]
 
     if (isLit(in, a0, bytes.fromText("1")) && isLenOf(in, a1, recv_bytes)) {
         return msg_tail

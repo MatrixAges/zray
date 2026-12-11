@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
 import sliceSpan from "./slice_span"
@@ -169,7 +168,7 @@ function isSecondArgOne(req: Input, node: ExprNode): bool {
         return false
     }
 
-    const row = integers.widen(req.body.expressions.extra_data[node.head + 1])
+    const row: u64 = req.body.expressions.extra_data[node.head + 1]
     const second = req.body.expressions.nodes[row]
 
     const span_bytes = sliceSpan({ source: req.source, span: second.span })

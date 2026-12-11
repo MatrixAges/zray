@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import fromFloat from "./integer/float"
 import { Kind } from "./model"
@@ -78,7 +77,8 @@ export default function (in: Input): Output {
             const byte = text[state.offset]
 
             if (byte >= 48 && byte <= 57) {
-                const digit = integers.widenByte(byte) - 48
+                const digit_byte: u64 = byte
+                const digit = digit_byte - 48
                 const maximum = in.maximum
                 const negative = first == 45 && digit != 0
 

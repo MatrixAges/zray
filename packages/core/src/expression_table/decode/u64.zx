@@ -10,8 +10,10 @@ export type Input = {
 export type Output = u64
 
 export default function (in: Input): Output {
+    const hi: u64 = in.hi
+
     return integers.orBits(
         in.lo,
-        integers.widen(in.hi) * u32_shift
+        hi * u32_shift
     )
 }

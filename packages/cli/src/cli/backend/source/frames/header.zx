@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integer from "std:integer"
 
 import { frame_header_size, word_size } from "./const"
 import tag from "./tag"
@@ -28,7 +27,7 @@ export default function (in: Input): Output {
     }
 
     const kind = tag(bytes.readU32(stream, offset, true))
-    const length = integer.widen(bytes.readU32(stream, offset + word_size, true))
+    const length: u64 = bytes.readU32(stream, offset + word_size, true)
 
     if (length > remaining - frame_header_size) {
         return null

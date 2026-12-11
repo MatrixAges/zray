@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Digits as Input } from "./model"
 
 export type Output = {
@@ -30,9 +28,8 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.whole,
         next: state => {
-            const digit = match {
-                state.index < in.significant =>
-                    integers.widenByte(in.digits[state.index]),
+            const digit: u64 = match {
+                state.index < in.significant => in.digits[state.index],
                 _ => 0
             }
 

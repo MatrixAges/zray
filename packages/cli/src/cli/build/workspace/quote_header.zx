@@ -1,6 +1,5 @@
 import bytes from "std:bytes"
 import encoding from "std:encoding"
-import integer from "std:integer"
 import strings from "std:string"
 
 import quote from "../package/manifest/write/json/quote"
@@ -18,7 +17,11 @@ export default function (in: Input): Output {
 
     const raw = bytes.fromText(in)
 
-    const [values, _] = raw.map(byte => `${integer.widenByte(byte)}`)
+    const [values, _] = raw.map(byte => {
+        const value: u64 = byte
+
+        return `${value}`
+    })
 
     return `[${strings.join(",", values)}]`
 }

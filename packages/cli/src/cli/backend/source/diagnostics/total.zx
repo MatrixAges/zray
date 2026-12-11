@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integer from "std:integer"
 
 import get from "../../core/bytes/index/get"
 import { max_expanded, metric_stride, root_length, root_start, visiting } from "./const"
@@ -12,7 +11,7 @@ export type Output = Status
 export default function (in: Input): Output {
     const { metrics, words } = in
 
-    const start = integer.widen(words[root_start])
+    const start: u64 = words[root_start]
     const end = start + words[root_length]
 
     return loop({
@@ -22,13 +21,14 @@ export default function (in: Input): Output {
     }, {
         while: state => !state.overflow && state.at < end,
         next: state => {
-            const key = integer.widen(words[state.at])
+            const key: u64 = words[state.at]
             const metric = get({
                 index: metrics,
                 key: bytes.encodeU64Le(key)
             }) ?? visiting
 
-            const expanded = integer.widen(metric) % metric_stride
+            const metric_u64: u64 = metric
+            const expanded = metric_u64 % metric_stride
 
             if (expanded > max_expanded - state.sum) {
                 state.overflow = true

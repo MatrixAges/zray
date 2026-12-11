@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import {
     kind_list,
     kind_native_reference,
@@ -35,8 +33,8 @@ export default function (in: Input): Output {
 
     const { types } = in
 
-    const input = integers.widen(in.input)
-    const output = integers.widen(in.output)
+    const input: u64 = in.input
+    const output: u64 = in.output
 
     if (
         types.kinds[input] == kind_native_reference ||
@@ -73,8 +71,8 @@ export default function (in: Input): Output {
         while: state => !state.found && state.index <= last,
         next: state => {
             const row = state.index
-            const first = integers.widen(types.first[row])
-            const length = integers.widen(types.second[row])
+            const first: u64 = types.first[row]
+            const length: u64 = types.second[row]
             const { marked } = state
 
             const contains = match types.kinds[row] {

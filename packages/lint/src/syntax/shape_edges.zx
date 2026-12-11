@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Body, Pair } from "./model"
 
 export type Input = {
@@ -29,10 +27,8 @@ export default function (in: Input): Output {
     }, {
         while: state => state.equal && state.index < in.count,
         next: state => {
-            const left =
-                integers.widen(expressions.extra_data[left_start + state.index])
-            const right =
-                integers.widen(expressions.extra_data[right_start + state.index])
+            const left: u64 = expressions.extra_data[left_start + state.index]
+            const right: u64 = expressions.extra_data[right_start + state.index]
 
             if (in.fields) {
                 const a = expressions.fields[left]

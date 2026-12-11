@@ -36,10 +36,7 @@ export default function (in: Input): Output {
     }, {
         while: current => !current.unknown && current.index < current.end,
         next: current => {
-            const member =
-                integers.widen(
-                    current.components.members[current.index]
-                )
+            const member: u64 = current.components.members[current.index]
 
             if (current.sources.unknown[member]) {
                 current.unknown = true
@@ -69,11 +66,8 @@ export default function (in: Input): Output {
                     while: call =>
                         !call.unknown && call.index < call.callees.length,
                     next: call => {
-                        const target =
-                            integers.widen(
-                                call
-                                    .components[call.callees[call.index]]
-                            )
+                        const target: u64 = call
+                            .components[call.callees[call.index]]
 
                         if (target != call.component) {
                             if (call.groups.unknown[target]) {

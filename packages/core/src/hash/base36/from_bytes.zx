@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { byte_count, byte_radix } from "./const"
 import encodeU64 from "./encode_u64"
 
@@ -15,9 +13,9 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < byte_count,
         next: state => {
-            const byte = match {
+            const byte: u64 = match {
                 state.index < state.source.length =>
-                    integers.widenByte(state.source[state.index]),
+                    state.source[state.index],
                 _ => 0
             }
 

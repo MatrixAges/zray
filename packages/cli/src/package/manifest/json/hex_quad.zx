@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Cursor as Input } from "./model"
 
 export type Output = {
@@ -23,7 +21,7 @@ export default function (in: Input): Output {
         },
         next: state => {
             const byte = source[state.cursor]
-            const code = integers.widenByte(byte)
+            const code: u64 = byte
             const digit: u64? = match {
                 byte >= 48 && byte <= 57 => code - 48,
                 byte >= 65 && byte <= 70 => code - 55,

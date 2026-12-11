@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import { ascii_minus, ascii_null, ascii_plus, ascii_space } from "core/ascii/const"
 import { ascii_digit_first, ascii_underscore } from "core/const"
 
@@ -28,10 +27,9 @@ export default function (in: Input): Output {
             return null
         }
 
-        const high = integers.widen(bytes.readU32(source, start + word_bytes, false))
+        const high: u64 = bytes.readU32(source, start + word_bytes, false)
 
-        const low =
-            integers.widen(bytes.readU32(source, start + word_bytes * 2, false))
+        const low: u64 = bytes.readU32(source, start + word_bytes * 2, false)
 
         return high * word_base + low
     }

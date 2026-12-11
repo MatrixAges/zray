@@ -16,7 +16,7 @@ export type Output = State
 export default function (in: Input): Output {
     const state = in.state
     const control = state.sources[in.frame.source].control
-    const payload = integers.widen(control.statement_payloads[in.frame.index])
+    const payload: u64 = control.statement_payloads[in.frame.index]
 
     const frames = match {
         in.frame.count == 1 => state.frames,
@@ -40,8 +40,8 @@ export default function (in: Input): Output {
         }
     }
 
-    const first = integers.widen(control.parallel_first[payload])
-    const count = integers.widen(control.parallel_count[payload])
+    const first: u64 = control.parallel_first[payload]
+    const count: u64 = control.parallel_count[payload]
 
     const pending = loop({
         frames,

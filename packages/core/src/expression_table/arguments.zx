@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { borrowU32Range } from "memory"
 
 import header from "./header"
@@ -30,7 +29,7 @@ export type Output = {
 export default function (in: Input): Output {
     const { expressions } = in
 
-    const index = integers.widen(in.id)
+    const index: u64 = in.id
 
     const expression = header({
         kinds: expressions.kinds,
@@ -39,7 +38,7 @@ export default function (in: Input): Output {
     })
 
     const kind = expression.kind
-    const first = integers.widen(expressions.lhs[index])
+    const first: u64 = expressions.lhs[index]
     const call = kind == ExpressionKind.Call
 
     const items = match kind {

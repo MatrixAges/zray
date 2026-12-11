@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import child from "../../expression_table/child"
 import { ExpressionKind } from "../../expression_table/kinds"
 
@@ -31,10 +29,10 @@ export default function (in: Input): Output {
         return child(in)
     }
 
-    const first = integers.widen(in.table.lhs[in.id])
-    const count = integers.widen(in.table.rhs[in.id])
+    const first: u64 = in.table.lhs[in.id]
+    const count: u64 = in.table.rhs[in.id]
     const extra = in.table.extra
-    const evaluations = integers.widen(extra[first])
+    const evaluations: u64 = extra[first]
 
     if (in.index < evaluations) {
         return extra[first + 1 + 2 * count + in.index]

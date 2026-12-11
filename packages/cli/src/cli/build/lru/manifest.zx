@@ -27,8 +27,8 @@ export default function (in: Input): Output {
     const has_header = data.length >= header_len &&
         bytes.startsWith(data, 0, magic_bytes)
 
-    const raw_count = match {
-        has_header => integers.widen(bytes.readU32Le(data, magic_bytes.length)),
+    const raw_count: u64 = match {
+        has_header => bytes.readU32Le(data, magic_bytes.length),
         _ => 0
     }
 

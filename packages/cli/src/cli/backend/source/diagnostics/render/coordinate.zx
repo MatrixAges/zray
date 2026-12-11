@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import {
     source_column,
     source_line_number,
@@ -23,8 +21,10 @@ export default function (in: Input): Output {
         start: words[source + source_path]
     })
 
-    const line = integers.widen(words[source + source_line_number]) + 1
-    const column = integers.widen(words[source + source_column]) + 1
+    const line_index: u64 = words[source + source_line_number]
+    const column_index: u64 = words[source + source_column]
+    const line = line_index + 1
+    const column = column_index + 1
 
     return `${path}:${line}:${column}`
 }

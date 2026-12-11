@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import powerFive from "./power_five"
 
 import type { Digits } from "./model"
@@ -62,8 +60,8 @@ export default function (in: Input): Output {
                 zero => 0,
                 _ => whole + state.position - leading_fraction
             }
-            const digit = match {
-                !zero && index < significant => integers.widenByte(digits[index]),
+            const digit: u64 = match {
+                !zero && index < significant => digits[index],
                 _ => 0
             }
 

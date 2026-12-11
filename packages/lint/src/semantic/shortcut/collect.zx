@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ascii_close_bracket } from "core/ascii/const"
 import { type_id_bool } from "core/const"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
@@ -89,13 +88,13 @@ function inspectTupleField(req: Input, index: u64): ShortcutIssue? {
         return null
     }
 
-    const target_row = integers.widen(req.expr_lhs[index])
+    const target_row: u64 = req.expr_lhs[index]
 
     if (target_row >= req.expr_types.length) {
         return null
     }
 
-    const target_type = integers.widen(req.expr_types[target_row])
+    const target_type: u64 = req.expr_types[target_row]
 
     if (target_type >= req.type_kinds.length || target_type >= req.type_second.length) {
         return null
@@ -139,14 +138,14 @@ function inspectRedundantBoolBinary(req: Input, index: u64): ShortcutIssue? {
         return null
     }
 
-    const extra_pos = integers.widen(req.expr_lhs[index])
+    const extra_pos: u64 = req.expr_lhs[index]
 
     if (extra_pos + 1 >= req.expr_extra.length) {
         return null
     }
 
-    const left = integers.widen(req.expr_extra[extra_pos])
-    const right = integers.widen(req.expr_extra[extra_pos + 1])
+    const left: u64 = req.expr_extra[extra_pos]
+    const right: u64 = req.expr_extra[extra_pos + 1]
 
     const in_bounds =
         left < req.expr_kinds.length &&
@@ -187,15 +186,15 @@ function inspectRedundantBoolConditional(req: Input, index: u64): ShortcutIssue?
         return null
     }
 
-    const extra_pos = integers.widen(req.expr_lhs[index])
+    const extra_pos: u64 = req.expr_lhs[index]
 
     if (extra_pos + 1 >= req.expr_extra.length) {
         return null
     }
 
-    const cond = integers.widen(req.expr_rhs[index])
-    const yes = integers.widen(req.expr_extra[extra_pos])
-    const no = integers.widen(req.expr_extra[extra_pos + 1])
+    const cond: u64 = req.expr_rhs[index]
+    const yes: u64 = req.expr_extra[extra_pos]
+    const no: u64 = req.expr_extra[extra_pos + 1]
 
     const in_bounds =
         cond < req.expr_types.length &&

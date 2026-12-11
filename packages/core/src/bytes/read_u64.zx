@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import { u32_word_range } from "../const"
 
@@ -18,8 +17,8 @@ export default function (in: Input): Output {
         return bytes.readU64Le(source, offset)
     }
 
-    const first = integers.widen(bytes.readU32(source, offset, false))
-    const second = integers.widen(bytes.readU32(source, offset + 4, false))
+    const first: u64 = bytes.readU32(source, offset, false)
+    const second: u64 = bytes.readU32(source, offset + 4, false)
 
     return first * u32_word_range + second
 }

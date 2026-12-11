@@ -30,7 +30,7 @@ export default function (in: Input): Output {
         _ => visiting
     }
 
-    const first = integer.widen(inherited)
+    const first: u64 = inherited
     const initial = first % metric_stride
 
     const record = loop({
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
                     key: bytes.encodeU64Le(next)
                 }) ?? visiting
 
-                const metric = integer.widen(value)
+                const metric: u64 = value
 
                 const expanded = metric % metric_stride
                 const height = metric / metric_stride + 1

@@ -43,12 +43,12 @@ export default function (in: Input): Output {
                 current.root += 1
             } else {
                 const top = current.state.frame_count - 1
-                const node = integers.widen(current.state.nodes[top])
+                const node: u64 = current.state.nodes[top]
                 const child = current.state.children[top]
 
                 if (child < current.callees[node].length) {
                     const target_id = current.callees[node][child]
-                    const target = integers.widen(target_id)
+                    const target: u64 = target_id
 
                     current.state.children[top] += 1
 
@@ -77,10 +77,8 @@ export default function (in: Input): Output {
                     current.state.frame_count -= 1
 
                     if (current.state.frame_count != 0) {
-                        const parent =
-                            integers.widen(
-                                current.state.nodes[current.state.frame_count - 1]
-                            )
+                        const parent: u64 =
+                            current.state.nodes[current.state.frame_count - 1]
 
                         if (
                             current.state.low[node] < current.state.low[parent]

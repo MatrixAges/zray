@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { StatementKind } from "../../zx/frontend/parser/body/model"
 import sameShape from "./statement_shape"
 
@@ -78,8 +76,8 @@ export default function (in: Input): Output {
                     const index = frame.index
 
                     if (index == block.count) {
-                        const start = integers.widen(edges[first])
-                        const end = integers.widen(edges[first + index - 1])
+                        const start: u64 = edges[first]
+                        const end: u64 = edges[first + index - 1]
 
                         state.boundaries = state.boundaries.push({
                             left: blocks.statements[start].span.start,
@@ -91,11 +89,11 @@ export default function (in: Input): Output {
                             same_shape: false
                         })[0]
                     } else {
-                        const id = integers.widen(edges[first + index])
+                        const id: u64 = edges[first + index]
                         const statement = blocks.statements[id]
 
                         if (index != 0) {
-                            const prior = integers.widen(edges[first + index - 1])
+                            const prior: u64 = edges[first + index - 1]
                             const previous = blocks.statements[prior]
 
                             state.boundaries = state.boundaries.push({
@@ -145,10 +143,7 @@ export default function (in: Input): Output {
                                 while: cases => cases.remaining != 0,
                                 next: cases => {
                                     cases.remaining -= 1
-                                    const edge =
-                                        integers.widen(
-                                            edges[start + cases.remaining]
-                                        )
+                                    const edge: u64 = edges[start + cases.remaining]
 
                                     cases.frames = cases.frames.push({
                                         block: blocks.cases[edge].body,
