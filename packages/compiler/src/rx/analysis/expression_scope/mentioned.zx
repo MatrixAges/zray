@@ -1,4 +1,6 @@
 import bytes from "std:bytes"
+import encoding from "std:encoding"
+import { ascii_hash } from "core/ascii/const"
 
 import matches from "../../../zx/analysis/binding_path/match"
 import overlaps from "../../../zx/analysis/expression_program/bindings/path/overlaps"
@@ -52,7 +54,29 @@ export default function (in: Input): Output {
     }, {
         while: state => !state.found && state.index < in.facts.length,
         next: state => {
-            const fact = in.facts[state.index]
+            const raw_fact = in.facts[state.index]
+            const raw_bytes = bytes.fromText(raw_fact)
+            const no_hash: u64? = null
+
+            const hash_at = loop({
+                pos: 0,
+                hash_at: no_hash
+            }, {
+                while: scan => scan.hash_at == null && scan.pos < raw_bytes.length,
+                next: scan => {
+                    if (raw_bytes[scan.pos] == ascii_hash) {
+                        scan.hash_at = scan.pos
+                    }
+
+                    scan.pos += 1
+                },
+                return: scan => scan.hash_at
+            })
+
+            const fact = match {
+                hash_at != null => encoding.sliceBytes(raw_fact, 0, hash_at),
+                _ => raw_fact
+            }
 
             if (length <= bytes.fromText(fact).length) {
                 state.found = overlaps({

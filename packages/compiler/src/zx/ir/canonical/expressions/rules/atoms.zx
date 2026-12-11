@@ -92,7 +92,7 @@ export default function (in: Input): Output {
         ExpressionKind.Unit => in.type_id == type_id_void,
         ExpressionKind.None => in.target == Kind.Optional,
         ExpressionKind.EnumValue =>
-            in.target == Kind.Enumeration &&
+            (in.target == Kind.Enumeration || in.target == Kind.TaggedUnion) &&
             expressions.lhs[in.payload] <
             in.context.table.second[integers.widen(
                 in.type_id

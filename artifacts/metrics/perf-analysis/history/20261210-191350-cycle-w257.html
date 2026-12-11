@@ -618,17 +618,20 @@
 
         <script>
             const PERF_PAYLOAD = {
-                generated_at: '2026-12-10T12:15:30.513Z',
-                git_head: '55e071101',
+                generated_at: '2026-12-11T00:13:50.322Z',
+                git_head: '3924c2fcc',
                 source_docs: ['docs/perf_rss_100x_diagnosis.md', 'docs/自举执行计划/waves/wave-*.md'],
                 waves: [
                     {
-                        id: 251,
-                        wave: 'W251',
+                        id: 257,
+                        wave: 'W257',
                         phase: 'p0',
                         phase_label: 'P0 Step B',
-                        title: '零复制结构化解耦 stdin_mode.zx（1->0）、sparse_setup.zx（1->0）、selection/lower.zx（1->0）、function_files/register.rx（1->0，消除重复初始化分支）、effect_task.rx（push_parallel 2->1）与 rx/dependency_graph/reference/{model.zx,scan_step.zx,scan.zx}（4->0），并回退 resume/transforms/define 无效修改及触发共享求解器 plan.rx:18 的 pick_bindings 改写；共 8 .zx/.rx 文件、零新增复制',
-                        notes: ['PROD_ZIG NET=0'],
+                        title: '全仓 4 清单所有权冲突从 13 彻底清零至 0 (-100% vs 807 基线) — contains.zx start 消 .slice、fields.zx 复制切片元素、contracts/advance 与 finish_transfer 结构拆借',
+                        notes: [
+                            '<Else>、pipeline/resume 提前投影、prepare/flow/apply 消重游标、scope/names 外层浅拷、define.zx 绕开 text_held 打包并删 workflow/prepare.zx、host_lookup.zx',
+                            'loop_step.rx 消别名、隔离试点 apply_index.zx insertion.head 且保持 246–247 MB 零 RSS 回退'
+                        ],
                         bins: [
                             {
                                 key: 'bootstrap',
@@ -645,7 +648,7 @@
                                             direction: 'flat',
                                             percent: 0,
                                             formatted: '0.0%',
-                                            compare_wave: 'W250',
+                                            compare_wave: 'W256',
                                             compare_text: '10.89 MB'
                                         },
                                         baseline_delta: {
@@ -673,7 +676,7 @@
                                 series: 'to_zig:smoke',
                                 dot: 'dot-zig',
                                 missing: false,
-                                raw_text: '7.58s / 248 MB',
+                                raw_text: '7.58s / 247 MB',
                                 parts: [
                                     {
                                         text: '7.58s',
@@ -681,10 +684,10 @@
                                         unit_kind: 'time',
                                         prev_delta: {
                                             direction: 'down',
-                                            percent: -0.5,
-                                            formatted: '0.5%',
-                                            compare_wave: 'W250',
-                                            compare_text: '7.62s'
+                                            percent: -9.1,
+                                            formatted: '9.1%',
+                                            compare_wave: 'W256',
+                                            compare_text: '8.34s'
                                         },
                                         baseline_delta: {
                                             direction: 'up',
@@ -695,20 +698,20 @@
                                         }
                                     },
                                     {
-                                        text: '248 MB',
-                                        numeric: 248,
+                                        text: '247 MB',
+                                        numeric: 247,
                                         unit_kind: 'bytes',
                                         prev_delta: {
-                                            direction: 'up',
-                                            percent: 0.4,
-                                            formatted: '0.4%',
-                                            compare_wave: 'W250',
-                                            compare_text: '247 MB'
+                                            direction: 'down',
+                                            percent: -0.8,
+                                            formatted: '0.8%',
+                                            compare_wave: 'W256',
+                                            compare_text: '249 MB'
                                         },
                                         baseline_delta: {
                                             direction: 'down',
-                                            percent: -0.4,
-                                            formatted: '0.4%',
+                                            percent: -0.8,
+                                            formatted: '0.8%',
                                             compare_wave: 'W227',
                                             compare_text: '249 MB'
                                         }
@@ -753,287 +756,18 @@
                             }
                         ],
                         status: ['Tier 1 PASS', '回归全绿'],
-                        committed_at: '2026-12-10T06:16:08-05:00'
-                    },
-                    {
-                        id: 252,
-                        wave: 'W252',
-                        phase: 'p0',
-                        phase_label: 'P0 Step B',
-                        title: '零复制结构化解耦 inference/known/{resume.zx,advance.rx}（1->0）、solve/step_defaults.rx（1->0）、lower/{with_stores.zx,fulfill_call_stores.rx,append_getters.zx,fulfill_call.rx}（2->0）、constraints/infer/{bind/push_seq.zx,flow_expr.rx,effect_call_bind.rx,effect_task.rx}（删除 pick_bindings.zx，4->0）、sorting/expression/{retain_name.zx,published.zx,execute.rx}（1->0）、object_update/emit/{boxed_values.zx,update_boxes.rx}（1->0）与 statements/traversal/execute/{advance.zx,execute_rows.rx,resume_scope.rx,next_action.rx}（5->0）；共 20 .zx/.rx 修改',
-                        notes: [
-                            '删 1 废弃 helper、零新增复制，回退引发峰值 RSS 升至 388–389 MB 的 rebuild.zx 深拷贝与 apply_index.zx',
-                            'PROD_ZIG NET=0'
-                        ],
-                        bins: [
-                            {
-                                key: 'bootstrap',
-                                series: 'bins:bootstrap',
-                                dot: 'dot-bin',
-                                missing: false,
-                                raw_text: '10.89 MB',
-                                parts: [
-                                    {
-                                        text: '10.89 MB',
-                                        numeric: 10.89,
-                                        unit_kind: 'bytes',
-                                        prev_delta: {
-                                            direction: 'flat',
-                                            percent: 0,
-                                            formatted: '0.0%',
-                                            compare_wave: 'W251',
-                                            compare_text: '10.89 MB'
-                                        },
-                                        baseline_delta: {
-                                            direction: 'down',
-                                            percent: -4.3,
-                                            formatted: '4.3%',
-                                            compare_wave: 'W186',
-                                            compare_text: '11.38 MB'
-                                        }
-                                    }
-                                ]
-                            },
-                            {
-                                key: 'calc',
-                                series: 'bins:calc',
-                                dot: 'dot-miss',
-                                missing: true,
-                                raw_text: '未记',
-                                parts: []
-                            }
-                        ],
-                        to_zig: [
-                            {
-                                key: 'smoke',
-                                series: 'to_zig:smoke',
-                                dot: 'dot-zig',
-                                missing: false,
-                                raw_text: '6.56s / 248 MB',
-                                parts: [
-                                    {
-                                        text: '6.56s',
-                                        numeric: 6.56,
-                                        unit_kind: 'time',
-                                        prev_delta: {
-                                            direction: 'down',
-                                            percent: -13.5,
-                                            formatted: '13.5%',
-                                            compare_wave: 'W251',
-                                            compare_text: '7.58s'
-                                        },
-                                        baseline_delta: {
-                                            direction: 'up',
-                                            percent: 0.6,
-                                            formatted: '0.6%',
-                                            compare_wave: 'W227',
-                                            compare_text: '6.52s'
-                                        }
-                                    },
-                                    {
-                                        text: '248 MB',
-                                        numeric: 248,
-                                        unit_kind: 'bytes',
-                                        prev_delta: {
-                                            direction: 'flat',
-                                            percent: 0,
-                                            formatted: '0.0%',
-                                            compare_wave: 'W251',
-                                            compare_text: '248 MB'
-                                        },
-                                        baseline_delta: {
-                                            direction: 'down',
-                                            percent: -0.4,
-                                            formatted: '0.4%',
-                                            compare_wave: 'W227',
-                                            compare_text: '249 MB'
-                                        }
-                                    }
-                                ]
-                            }
-                        ],
-                        user_bin: [
-                            {
-                                key: '全冷',
-                                series: 'user_bin:cold',
-                                dot: 'dot-miss',
-                                missing: true,
-                                raw_text: '未测',
-                                parts: []
-                            },
-                            {
-                                key: 'B1',
-                                series: 'user_bin:b1',
-                                dot: 'dot-miss',
-                                missing: true,
-                                raw_text: '未测',
-                                parts: []
-                            },
-                            {
-                                key: '热无改',
-                                series: 'user_bin:warm',
-                                dot: 'dot-miss',
-                                missing: true,
-                                raw_text: '未记',
-                                parts: []
-                            }
-                        ],
-                        boot_bin: [
-                            {
-                                key: '全冷',
-                                series: 'boot_bin:cold',
-                                dot: 'dot-miss',
-                                missing: true,
-                                raw_text: '未测',
-                                parts: []
-                            }
-                        ],
-                        status: ['Tier 1 PASS', '回归全绿'],
-                        committed_at: '2026-12-10T06:47:16-05:00'
-                    },
-                    {
-                        id: 253,
-                        wave: 'W253',
-                        phase: 'p0',
-                        phase_label: 'P0 Step B',
-                        title: '结构化解耦 inline/rebuild.zx（copy(bodySymbols(address))，inline/apply.zx 1->0）、inference/construction/{project.rx,projection/advance.rx}（2->0）、entry/public/state/prepare.zx（copy(parameters.value)，view.rx 1->0）、collections/update/evaluate.rx（1->0）、uniqueness/flow/body/{calls.zx,writes.zx,text.rx,analyze.rx}（2->0）与 tasks/parallel/execute/（transform/loop/call/mat/string_append/map .omit() 窄化，run.rx 4->3）；共 24 .zx/.rx 文件，回退 2 组零净效改动（transforms/*、prepare/flow/*）',
-                        notes: ['PROD_ZIG NET=0'],
-                        bins: [
-                            {
-                                key: 'bootstrap',
-                                series: 'bins:bootstrap',
-                                dot: 'dot-bin',
-                                missing: false,
-                                raw_text: '10.89 MB',
-                                parts: [
-                                    {
-                                        text: '10.89 MB',
-                                        numeric: 10.89,
-                                        unit_kind: 'bytes',
-                                        prev_delta: {
-                                            direction: 'flat',
-                                            percent: 0,
-                                            formatted: '0.0%',
-                                            compare_wave: 'W252',
-                                            compare_text: '10.89 MB'
-                                        },
-                                        baseline_delta: {
-                                            direction: 'down',
-                                            percent: -4.3,
-                                            formatted: '4.3%',
-                                            compare_wave: 'W186',
-                                            compare_text: '11.38 MB'
-                                        }
-                                    }
-                                ]
-                            },
-                            {
-                                key: 'calc',
-                                series: 'bins:calc',
-                                dot: 'dot-miss',
-                                missing: true,
-                                raw_text: '未记',
-                                parts: []
-                            }
-                        ],
-                        to_zig: [
-                            {
-                                key: 'smoke',
-                                series: 'to_zig:smoke',
-                                dot: 'dot-zig',
-                                missing: false,
-                                raw_text: '7.76s / 248 MB',
-                                parts: [
-                                    {
-                                        text: '7.76s',
-                                        numeric: 7.76,
-                                        unit_kind: 'time',
-                                        prev_delta: {
-                                            direction: 'up',
-                                            percent: 18.3,
-                                            formatted: '18.3%',
-                                            compare_wave: 'W252',
-                                            compare_text: '6.56s'
-                                        },
-                                        baseline_delta: {
-                                            direction: 'up',
-                                            percent: 19,
-                                            formatted: '19.0%',
-                                            compare_wave: 'W227',
-                                            compare_text: '6.52s'
-                                        }
-                                    },
-                                    {
-                                        text: '248 MB',
-                                        numeric: 248,
-                                        unit_kind: 'bytes',
-                                        prev_delta: {
-                                            direction: 'flat',
-                                            percent: 0,
-                                            formatted: '0.0%',
-                                            compare_wave: 'W252',
-                                            compare_text: '248 MB'
-                                        },
-                                        baseline_delta: {
-                                            direction: 'down',
-                                            percent: -0.4,
-                                            formatted: '0.4%',
-                                            compare_wave: 'W227',
-                                            compare_text: '249 MB'
-                                        }
-                                    }
-                                ]
-                            }
-                        ],
-                        user_bin: [
-                            {
-                                key: '全冷',
-                                series: 'user_bin:cold',
-                                dot: 'dot-miss',
-                                missing: true,
-                                raw_text: '未测',
-                                parts: []
-                            },
-                            {
-                                key: 'B1',
-                                series: 'user_bin:b1',
-                                dot: 'dot-miss',
-                                missing: true,
-                                raw_text: '未测',
-                                parts: []
-                            },
-                            {
-                                key: '热无改',
-                                series: 'user_bin:warm',
-                                dot: 'dot-miss',
-                                missing: true,
-                                raw_text: '未记',
-                                parts: []
-                            }
-                        ],
-                        boot_bin: [
-                            {
-                                key: '全冷',
-                                series: 'boot_bin:cold',
-                                dot: 'dot-miss',
-                                missing: true,
-                                raw_text: '未测',
-                                parts: []
-                            }
-                        ],
-                        status: ['Tier 1 PASS', '回归全绿'],
-                        committed_at: '2026-12-10T07:02:30-05:00'
+                        committed_at: '2026-12-10T08:51:19-05:00'
                     }
                 ],
                 cycle: {
                     scope: 'cycle',
-                    label: '当前健康检查周期（近 1h：12-10 06:15 – 12-10 07:15）',
+                    label: '当前健康检查周期（近 1h：12-10 18:13 – 12-10 19:13） · 无新提交，展示最新 1 波',
                     window_hours: 1,
-                    since: '2026-12-10T11:15:30.513Z',
-                    until: '2026-12-10T12:15:30.513Z',
-                    total_waves_in_history: 44,
-                    fallback_latest: false,
-                    missing_boot_streak: 36,
+                    since: '2026-12-10T23:13:50.322Z',
+                    until: '2026-12-11T00:13:50.322Z',
+                    total_waves_in_history: 34,
+                    fallback_latest: true,
+                    missing_boot_streak: 26,
                     last_boot_wave: {
                         id: 216,
                         wave: 'W216',
@@ -1355,26 +1089,25 @@
                     }
                 },
                 health: {
-                    status: 'healthy',
+                    status: 'drift',
                     session_id: 'db2b3f09-24d2-4cde-bc80-7a309a0a952e',
                     summary:
-                        '健康（本周期交付 W251–W253，当前正推进 W254 Step B 收尾）：P0 严格生命周期 Step B 4 清单冲突由 74 降至 42（-43.2%，较 807 基线降 94.8%；main 降至 9 且 shared_storage=0），w253-stage1 smoke 稳居 6.54–7.76s / 248MB / 10.89MB，无卡死、越界或跑偏。',
+                        '目标会话 db2b3f09 因裸 grep -rn 扫描未排除 .zig-cache 死锁强杀后未能自唤醒，已在 RUN_STATE_IDLE 停滞约 190 分钟；同时 perf_rss_100x_diagnosis.md 第五节连续 9 波断更/失配且缺少端到端 zray -> bin 实测、todos_self_hosted.md 拓宽复选框未勾选、.zig-cache 膨胀待清。',
                     user_directives: [
-                        '100x 优化口径必须涵盖冷启动端到端 zray->bin 总耗时与峰值 RSS，严格冷/热隔离（Honest Floor）',
-                        '手工 /goal 会话免除 120m / 4 压缩 / 1200 步硬上限，严禁调用 relay_goal_session.py',
-                        '优先彻底收口 P0 严格无标注生命周期模型（默认只读借用 + 显式 copy + <Store> + 迭代级 ZxArena），禁止提前夹带后续排期新功能或退回手写 Zig',
-                        '6 项后续排期方案（ergonomics / widening / private_helpers+walk / union_switch+find / low_hanging / @/）已入 HANDOFF，待 P0 Step B 清零后再按序启动'
+                        '100x 极致优化（/be-delusional）必须以端到端 zray -> bin 全冷耗时与峰值 RSS 为准（覆盖 zxc-bootstrap 与 calc.zx），严禁以热缓存/--serve 充冷态或调宽 1200MB/12s/13MB 红线。',
+                        '手工 /goal 会话免除 120m/4 压缩/1200 步硬上限，按 HANDOFF.md §4 排期顺序（Ergonomics -> 拓宽 -> Union Switch C1 -> 私有函数/walk -> 清理 -> 生成器 -> State/Hooks）推进并严守先试点再扩面。',
+                        '严禁对未排除 .zig-cache/、zig-out/、.zxc/ 的目录运行 grep -r/find/du，源码检索一律用 git grep，后台命令须经 run_bounded.py 并设 NotificationTimeoutSeconds。'
                     ],
                     findings: [
-                        '活跃态 (a)：仅 db2b3f09 单个手工 /goal 会话活跃（RUN_STATE_RUNNING，总 49,880+ 行 / 95 次压缩，上下文 ~229k，自 01:52 EST 最新指令起 5h19m 内持续产出；73 个子会话均 IDLE，无闲置 Swarm worker 或并发 /goal 冲突），近 1 小时连续落地 W251–W253 并正分析 W254 剩余 42 处冲突。',
-                        '性能与 100x 纪律 (b)：scripts/smoke_stage1.py 默认红线（1200MB/12s/13MB）与 --allow-perf-regression 未触碰；W252 严格执行小切片二分回退，及时撤销触发 388–389MB 峰值的 apply_index.zx 改写并保住 248MB；W253 主动回退 2 组零净效改动，smoke 稳在 6.54–7.76s / 248MB / 10.89MB，perf_rss_100x_diagnosis.md 第五节已实时更新至 W253。',
-                        '端到端 zray->bin 缺口 (b)：W251–W253 属 Tier 1 纯 .zx/.rx 所有权解耦波，沿用 w235-stage2 固定 stage0（calc.zx user_bin 距 W235 已间隔 18 波，zxc-bootstrap 全冷 boot_bin 距 W216 已间隔 37 波）；须在 W254 攻克 copy(u8[][]) SEGV、将 42 处冲突压至 0 并退役 zx_weaken 晋升 stage0 时按 Tier 2 补测端到端冷全量并记录。',
-                        '范围与合规门禁 (c)/(e)：todos_diagnosis.md 100% [x]（0 未勾选）；W251–W253（cb3048fe0..HEAD）实测 audit_wave.py AUDIT=PASS 与 check_repo_rules.py REPO_RULES=PASS（PROD_ZIG NET=+0，EFF_RX_ZX +211，unref=0，四类越界 0，零新增手写 Zig），且 W251–W253 定向 test-ownership-contracts / test-stores / test-rx / test / cli test 全绿。',
-                        '校验与环境卫生 (d)/(f)：严格使用 Tier 1 分包定向测试、-Dgenerated-partitions=4 与 ZXC_RESIDENT_GENERATOR=0；工作区干净、git worktree 仅主仓库、pgrep 零 --serve/zig 残留；.zig-cache 合计约 52.8G（test 30G / compiler 12G / cli 10G / root 833M，磁盘余 760GiB / 16% 已用）。'
+                        '(a)/(f) 目标会话 db2b3f09 自 16:03:48（21:03:48Z）起在 RUN_STATE_IDLE 停滞 ~190 分钟（steps=56,471, compactions=107, ctx=69,800）；16:03:32 裸 grep -rn 扫描 packages/test/.zig-cache 死锁后，虽已于 16:16 终止 PID 18190，但因外部 SIGTERM 仅产生 MESSAGE_PRIORITY_LOW 且跨项目隔离（fa500435 != afe16f75），会话未能自唤醒。',
+                        'Wave 267（RX 标签联合 Switch C1）代码主线合规：w267-stage1（10.86MB）于 16:01 编出并在第 56448 步通过 smoke_stage1.py（10.05s / 293MB / 10.86MB），当前未提交变更通过 AUDIT=PASS 与 REPO_RULES=PASS，worktrees=0、serve=0、zig_procs=0、active_subagents=0。',
+                        '(b)/(f) docs/perf_rss_100x_diagnosis.md 第五节连续 9 波断更/失配（W258–W259 首列嵌套括号破坏 WAVE_ROW_RE 正则，W260–W266 缺席致 insert.ts 回退至 W257，连续 7 波缺端到端冷 zray -> bin 实测，W263+ RSS 241->282–293MB 尚未归因），且 todos_self_hosted.md 整数拓宽 W1/W2 仍未勾选 [x]。',
+                        '(d) .zig-cache 持续膨胀未清理（packages/test/.zig-cache/o 7,204 目录、cli/o 1,850 目录、compiler/o 839 目录），构成后续检索死锁与磁盘隐患。'
                     ],
                     actions: [
-                        '当前状态完全健康，未修改任何仓库源码或文档，仅产出本次周期 HTML 看板（artifacts/metrics/perf-analysis/history/）。',
-                        '观察建议（非阻断）：按 HANDOFF Wave 254 计划优先定位 copy(u8[][]) exit=245 SEGV 并清零剩余 42 处冲突；在退役 zx_weaken 转入严报错与晋升新 stage0 时执行 Tier 2 固定点、补测 calc.zx 与 zxc-bootstrap 全冷 zray->bin 基准，并顺带运行 clean_build_artifacts.py --apply 清理约 52.8G 过期缓存。'
+                        '向 .zig-cache/hourly_monitor.log 追加 19:13 巡检行，覆写 docs/behavior_health_diagnosis.md 并刷新 AGENTS.md 更新日期至 2026-12-10 19:13。',
+                        '指令 db2b3f09 恢复后立即改用 git grep 完成 W267 test-rx-union-switch 剩余 3 项报错收尾与 Tier 1 验收。',
+                        '指令在 W267 提交前修复 docs/perf_rss_100x_diagnosis.md 第五节 W258–W259 括号并补齐 W260–W267 数据，同步勾选 docs/todos_self_hosted.md 拓宽 Phase 1/2 [x]，间隙运行 clean_build_artifacts.py --apply 清理缓存，并于合并 Tier 2 晋升时补齐 3 轮冷 zray -> bin 基准与 W263+ RSS 归因。'
                     ]
                 }
             }

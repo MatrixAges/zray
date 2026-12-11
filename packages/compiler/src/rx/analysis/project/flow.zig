@@ -380,7 +380,11 @@ const TraversalRuntime = struct {
 
             work.subject = .{
                 .type_id = @backingInt(id),
-                .enum_members = if (kind == .enumeration) kind.enumeration.members.len else null,
+                .enum_members = switch (kind) {
+                    .enumeration => |enum_type| enum_type.members.len,
+                    .tagged_union => |union_type| union_type.variants.len,
+                    else => null,
+                },
                 .case_count = frame.target_count,
             };
 
@@ -505,21 +509,52 @@ const TraversalRuntime = struct {
         const selected = state.plan.selections[state.active.item];
         const attribute = selected.cases[@intCast(row)].label.attribute();
         const compiler = state.target.work;
-        state.case_label = if (attribute) |from| try compiler.keep(try compiler.value(from, state.target.selections.getLast().subject.output_type, false)) else null;
+        const subject_type = state.target.selections.getLast().subject.output_type;
+        const is_union = compiler.types.get(subject_type) == .tagged_union;
+        state.case_label = if (attribute) |from| try compiler.keep(try compiler.caseLabel(from, subject_type, is_union)) else null;
     }
     fn refineFlowCase(state: *State, row: u64, coverage: anytype) Error!void {
         const selected = &state.plan.selections[state.active.item].cases[@intCast(row)];
 
         if (coverage) |update| selected.truth = update.truth;
 
-        const truth = selected.truth orelse return;
-        const parsed = &state.target.selections.items[state.target.selections.items.len - 1].parsed;
+        const compiler = state.target.work;
+        const sel = &state.target.selections.items[state.target.selections.items.len - 1];
 
-        Condition.assumeParsed(state.target.work.allocator, parsed, truth, state.target.work.conditionScope()) catch |err| {
-            if (err == error.OutOfMemory) return err;
+        if (selected.truth) |truth| {
+            Condition.assumeParsed(compiler.allocator, &sel.parsed, truth, compiler.conditionScope()) catch |err| {
+                if (err == error.OutOfMemory) return err;
 
-            return error.InvalidFlow;
-        };
+                return error.InvalidFlow;
+            };
+
+            return;
+        }
+
+        const label = state.case_label orelse return;
+        const union_type = compiler.types.get(sel.subject.output_type);
+
+        if (union_type != .tagged_union) return;
+
+        const root_block = label.body.root orelse return;
+        const blk = @backingInt(root_block);
+        const count = label.body.control.block_count[blk];
+
+        if (count == 0) return;
+
+        const last = label.body.control.block_first[blk] + count - 1;
+
+        if (label.body.control.statement_kinds[last] != .Result) return;
+
+        const r_idx = label.body.control.results[label.body.control.statement_payloads[last]] orelse return;
+
+        if (label.expressions.kinds[r_idx] != .EnumValue) return;
+
+        const variant_name = union_type.tagged_union.variants.names[label.expressions.lhs[r_idx]];
+        const subject_path = (try @import("../expression.zig").Scope.pathText(compiler.binding_allocator, &sel.parsed)) orelse return;
+        const fact = try std.fmt.allocPrint(compiler.binding_allocator, "{s}#{s}", .{ subject_path, variant_name });
+
+        try compiler.nonnull.append(compiler.allocator, fact);
     }
     fn pushFlowCase(state: *State, push: anytype) Error!Opened {
         const unit = state.plan.selections[state.active.item].cases[@intCast(push.row)].body;

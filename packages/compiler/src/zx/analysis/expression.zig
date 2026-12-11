@@ -39,6 +39,7 @@ pub const Options = struct {
     binding_columns: ?BindingColumns = null,
     unit_bindings: []const []const u8 = &.{},
     nonnull_bindings: []const []const u8 = &.{},
+    union_tag_label: bool = false,
     expected: ?ir.TypeId = null,
     scratch_backing: ?std.mem.Allocator = null,
 };
@@ -191,6 +192,7 @@ const Generated = struct {
             .alias_ids = @ptrCast(aliases.types),
             .unit_bindings = options.unit_bindings,
             .nonnull_bindings = options.nonnull_bindings,
+            .union_tag_label = options.union_tag_label,
             .expected = if (options.expected) |expected| @backingInt(expected) else null,
             .mode = mode,
             .existing_type_storage = if (options.type_storage) |storage| storage.count() != 0 else false,

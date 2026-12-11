@@ -1,6 +1,10 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
-import { kind_enumeration } from "core/type_table/const"
+import {
+    kind_enumeration,
+    kind_tagged_union,
+    scalar_void
+} from "core/type_table/const"
 import member from "core/type_table/member"
 
 import rooted from "../scope/rooted"
@@ -10,7 +14,14 @@ import type { Cache } from "../../../../zx/analysis/semantic/resolving/model"
 
 export type Input = {
     aliases: Cache,
-    types: Table.Pick("kinds", "first", "second", "names"),
+    types: Table.Pick(
+        "kinds",
+        "first",
+        "second",
+        "names",
+        "field_names",
+        "field_types"
+    ),
     bindings: string[],
     prefix: string,
     qualifier: string,
@@ -19,21 +30,30 @@ export type Input = {
 
 export type Output = {
     type_id?: u32,
-    member: bool
+    member: bool,
+    tagged_union: bool,
+    payload_type?: u32
 }
 
 export default function (in: Input): Output {
-    const owner = `${in.prefix}.${in.qualifier}`
+    const empty: Output = {
+        type_id: null,
+        member: false,
+        tagged_union: false,
+        payload_type: null
+    }
+
+    const owner = match {
+        in.qualifier == "" => in.prefix,
+        _ => `${in.prefix}.${in.qualifier}`
+    }
 
     if (rooted({
         names: in.bindings,
         path: bytes.fromText(owner),
         implicit_input: true
     })) {
-        return {
-            type_id: null,
-            member: false
-        }
+        return empty
     }
 
     const alias = member({
@@ -44,32 +64,59 @@ export default function (in: Input): Output {
     })
 
     if (alias == null) {
-        return {
-            type_id: null,
-            member: false
-        }
+        return empty
     }
 
     const type_id = in.aliases.ids[alias]
     const index = integers.widen(type_id)
     const types = in.types
+    const type_kind = types.kinds[index]
 
-    if (types.kinds[index] != kind_enumeration) {
+    if (type_kind == kind_enumeration) {
+        const selected = member({
+            names: types.names,
+            first: integers.widen(types.first[index]),
+            count: integers.widen(types.second[index]),
+            name: in.name
+        })
+
         return {
-            type_id: null,
-            member: false
+            type_id,
+            member: selected != null,
+            tagged_union: false,
+            payload_type: null
         }
     }
 
+    if (type_kind != kind_tagged_union) {
+        return empty
+    }
+
+    const first = integers.widen(types.first[index])
+    const count = integers.widen(types.second[index])
+
     const selected = member({
-        names: types.names,
-        first: integers.widen(types.first[index]),
-        count: integers.widen(types.second[index]),
+        names: types.field_names,
+        first,
+        count,
         name: in.name
     })
 
+    if (selected == null) {
+        return {
+            type_id,
+            member: false,
+            tagged_union: true,
+            payload_type: null
+        }
+    }
+
+    const payload_type = types.field_types[first + selected]
+
     return {
         type_id,
-        member: selected != null
+        member: true,
+        tagged_union: true,
+        payload_type: payload_type == scalar_void ? null : payload_type
     }
 }

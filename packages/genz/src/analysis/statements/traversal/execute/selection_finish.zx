@@ -1,4 +1,6 @@
 import integers from "std:integer"
+import typeKind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
 
 import unpackSpan from "../../../tasks/worker/execute/reference"
 
@@ -16,6 +18,14 @@ export default function (in: Input): Output {
     const cases = state.selection_cases[placement]
     const fallback = state.selection_fallbacks[placement]
     const block = unpackSpan(fallback ?? 0)
+    const subject_ir = integers.widen(state.selection_subjects[placement])
+    const subject_type = integers.widen(context.expressions.types[subject_ir])
+    const union_switch = typeKind(context.types.kinds[subject_type]) == Kind.TaggedUnion
+
+    const variant_count = match {
+        union_switch => integers.widen(context.types.second[subject_type]),
+        _ => 0
+    }
 
     return {
         bases,
@@ -23,6 +33,8 @@ export default function (in: Input): Output {
         subject: state.selection_values[placement],
         reference: state.selection_references[placement],
         selected: state.selection_selected[placement],
+        union_switch,
+        variant_count,
         exhaustive: context.control.selection_exhaustive[payload],
         total_count: integers.widen(context.control.selection_count[payload]),
         fallback_start: fallback != null ? block.start : null,

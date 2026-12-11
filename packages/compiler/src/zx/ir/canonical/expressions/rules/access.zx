@@ -77,9 +77,16 @@ export default function (in: Input): Output {
         return false
     }
 
+    const obj_field =
+        child_kind == Kind.Object && table.field_types[first + field] == in.type_id
+
+    const union_payload =
+        child_kind == Kind.TaggedUnion &&
+        in.type_id != 0 &&
+        table.field_types[first + field] == in.type_id
+
     return match {
-        in.kind == ExpressionKind.Field =>
-            child_kind == Kind.Object && table.field_types[first + field] == in.type_id,
+        in.kind == ExpressionKind.Field => obj_field || union_payload,
         _ => child_kind == Kind.Tuple && table.children[first + field] == in.type_id
     }
 }

@@ -1,5 +1,10 @@
+import encoding from "std:encoding"
 import integers from "std:integer"
 
+import {
+    method_omit,
+    method_pick
+} from "../../../zx/analysis/analyzer/expressions/selection/const"
 import { ExprKind } from "../../../zx/frontend/parser/expressions/state/model"
 import matching from "./matching"
 
@@ -16,7 +21,24 @@ export default function (in: Input): Output {
 
     switch (node.kind) {
         case ExprKind.Call:
-            return index == 0 ? tree.nodes[node.first].first : null
+            const callee = tree.nodes[node.first]
+
+            const callee_name =
+                encoding.sliceBytes(in.walk.source, callee.name.start, callee.name.end)
+
+            if (callee_name == method_pick || callee_name == method_omit) {
+                return index == 0 ? callee.first : null
+            }
+
+            if (index == 0) {
+                return callee.first
+            }
+
+            if (index - 1 < node.count) {
+                return integers.widen(tree.extra_data[node.head + index - 1])
+            }
+
+            return null
         case ExprKind.Field:
             return index == 0 ? node.first : null
         case ExprKind.Unary:

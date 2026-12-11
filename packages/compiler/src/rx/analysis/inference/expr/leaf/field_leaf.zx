@@ -3,8 +3,10 @@ import { scalar_u64 } from "core/type_table/const"
 
 import typeConstant from "../../../../../zx/analysis/analyzer/expressions/projections/builtin/type_constant"
 import { ExprKind } from "../../../../../zx/frontend/parser/expressions/state/model"
+import activeVariant from "../active_variant"
 import emptyFrame from "../empty_frame"
 import enumCheck from "../enum_check"
+import fieldPath from "../field_path"
 import { FrameKind } from "../model"
 import sourceSpan from "../source_span"
 
@@ -15,7 +17,15 @@ import type {
 import type { Span, SpanReject } from "../../graph/span_model"
 import type { ExprEnv, Frame } from "../model"
 
-export type Input = [Frame[], ExprEnv, ExprTree, Table, u64, Span]
+export type Input = [
+    Frame[],
+    ExprEnv,
+    ExprTree,
+    Table,
+    string[],
+    u64,
+    Span
+]
 
 export type Output = {
     handled: bool,
@@ -25,7 +35,15 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const [stack, env, tree, base, node_idx, span] = in
+    const [
+        stack,
+        env,
+        tree,
+        base,
+        nonnull,
+        node_idx,
+        span
+    ] = in
 
     const node = tree.nodes[node_idx]
 
@@ -34,12 +52,14 @@ export default function (in: Input): Output {
 
     const ec = enumCheck({
         aliases: env.aliases,
-        types: {
-            kinds: base.kinds,
-            first: base.first,
-            second: base.second,
-            names: base.names
-        },
+        types: base.pick([
+            "kinds",
+            "first",
+            "second",
+            "names",
+            "field_names",
+            "field_types"
+        ]),
         bindings: env.bindings.names,
         source: env.attr.source,
         nodes: tree.nodes,
@@ -71,6 +91,30 @@ export default function (in: Input): Output {
                     type_construction: false,
                     code: "name",
                     message: "unknown enum member",
+                    start: name_span.start,
+                    end: name_span.end
+                }
+            }
+        }
+
+        const is_root_case = env.case_label && node_idx == env.attr.root
+        const needs_payload = ec.tagged_union && ec.payload_type != null
+
+        if (needs_payload && !is_root_case) {
+            const name_span = sourceSpan([
+                env.attr,
+                env.span_offset,
+                node.name.start,
+                node.name.end
+            ])
+
+            return {
+                handled: true,
+                stack,
+                reject: {
+                    type_construction: false,
+                    code: "type_mismatch",
+                    message: "enum variant requires a payload argument",
                     start: name_span.start,
                     end: name_span.end
                 }
@@ -131,11 +175,31 @@ export default function (in: Input): Output {
         }
     }
 
+    const owner_path = match {
+        nonnull.length == 0 => null,
+        _ => fieldPath({
+            source: env.attr.source,
+            nodes: tree.nodes,
+            node: node.first
+        })
+    }
+
+    const variant = match {
+        owner_path == null => null,
+        _ => activeVariant({
+            facts: nonnull,
+            path: owner_path
+        })
+    }
+
+    const narrowed = variant != null && variant == field_name
+
     return {
         handled: true,
         stack: stack.push({
             ...emptyFrame(FrameKind.Field),
             name: field_name,
+            flag: narrowed,
             span
         })[0].push({
             ...emptyFrame(FrameKind.Eval),

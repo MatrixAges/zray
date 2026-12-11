@@ -1,0 +1,56 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import { ascii_hash } from "core/ascii/const"
+
+export type Input = {
+    facts: string[],
+    path: string
+}
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const missing: string? = null
+
+    return loop({
+        facts: in.facts,
+        target: in.path,
+        index: in.facts.length,
+        variant: missing,
+        done: false
+    }, {
+        while: state => !state.done && state.index > 0,
+        next: state => {
+            state.index -= 1
+
+            const fact = state.facts[state.index]
+            const raw = bytes.fromText(fact)
+            const no_pos: u64? = null
+
+            const found = loop({
+                pos: 0,
+                hash_at: no_pos
+            }, {
+                while: scan => scan.hash_at == null && scan.pos < raw.length,
+                next: scan => {
+                    if (raw[scan.pos] == ascii_hash) {
+                        scan.hash_at = scan.pos
+                    }
+
+                    scan.pos += 1
+                },
+                return: scan => scan.hash_at
+            })
+
+            if (found != null) {
+                const fact_path = encoding.sliceBytes(fact, 0, found)
+
+                if (fact_path == state.target) {
+                    state.variant = encoding.sliceBytes(fact, found + 1, raw.length)
+                    state.done = true
+                }
+            }
+        },
+        return: state => state.variant
+    })
+}

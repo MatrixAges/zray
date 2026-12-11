@@ -6,21 +6,37 @@ import parseInt from "../../../../../zx/analysis/integer/parse"
 import { ExprKind } from "../../../../../zx/frontend/parser/expressions/state/model"
 import selectAst from "../../../../../zx/frontend/syntax/program/order/selection"
 import emptyFrame from "../empty_frame"
+import enumCheck from "../enum_check"
 import { FrameKind } from "../model"
 import sourceSpan from "../source_span"
 import unsupportedReject from "./unsupported_reject"
 
+import type { Table } from "core/type_table/model"
 import type {
     ExprTree
 } from "../../../../../zx/frontend/parser/expressions/state/model"
 import type { Span, SpanReject } from "../../graph/span_model"
 import type { ExprEnv, Frame } from "../model"
 
-export type Input = [Frame[], ExprEnv, ExprTree, u64, Span]
+export type UnionCtor = {
+    union_type: u32,
+    payload_type: u32,
+    arg_node: u64
+}
+
+export type Input = [
+    Frame[],
+    ExprEnv,
+    ExprTree,
+    Table,
+    u64,
+    Span
+]
 
 export type Output = {
     handled: bool,
     need_known?: u32,
+    union_ctor?: UnionCtor,
     input_used: bool,
     result?: u32,
     stack: Frame[],
@@ -28,7 +44,14 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const [stack, env, tree, node_idx, span] = in
+    const [
+        stack,
+        env,
+        tree,
+        base,
+        node_idx,
+        span
+    ] = in
 
     const node = tree.nodes[node_idx]
     const kind = node.kind
@@ -136,11 +159,127 @@ export default function (in: Input): Output {
         })
 
         if (rec.recognized != true) {
+            const callee = tree.nodes[node.first]
+
+            if (callee.kind != ExprKind.Field) {
+                return {
+                    handled: true,
+                    input_used: false,
+                    stack,
+                    reject: unsupportedReject(span)
+                }
+            }
+
+            const callee_name = encoding.sliceBytes(
+                env.attr.source,
+                callee.name.start,
+                callee.name.end
+            )
+
+            const ec = enumCheck({
+                aliases: env.aliases,
+                types: base.pick([
+                    "kinds",
+                    "first",
+                    "second",
+                    "names",
+                    "field_names",
+                    "field_types"
+                ]),
+                bindings: env.bindings.names,
+                source: env.attr.source,
+                nodes: tree.nodes,
+                owner: callee.first,
+                name: callee_name
+            })
+
+            if (ec.type_id == null) {
+                return {
+                    handled: true,
+                    input_used: false,
+                    stack,
+                    reject: unsupportedReject(span)
+                }
+            }
+
+            if (!ec.tagged_union) {
+                return {
+                    handled: true,
+                    input_used: false,
+                    stack,
+                    reject: {
+                        type_construction: false,
+                        code: "type_mismatch",
+                        message: "enum members do not take payload arguments",
+                        start: span.start,
+                        end: span.end
+                    }
+                }
+            }
+
+            if (!ec.member) {
+                const name_span = sourceSpan([
+                    env.attr,
+                    env.span_offset,
+                    callee.name.start,
+                    callee.name.end
+                ])
+
+                return {
+                    handled: true,
+                    input_used: false,
+                    stack,
+                    reject: {
+                        type_construction: false,
+                        code: "name",
+                        message: "unknown enum member",
+                        start: name_span.start,
+                        end: name_span.end
+                    }
+                }
+            }
+
+            const payload_type = ec.payload_type
+
+            if (payload_type == null) {
+                return {
+                    handled: true,
+                    input_used: false,
+                    stack,
+                    reject: {
+                        type_construction: false,
+                        code: "type_mismatch",
+                        message: "unit enum variant does not take a payload",
+                        start: span.start,
+                        end: span.end
+                    }
+                }
+            }
+
+            if (node.type_argument != 0 || node.count != 1) {
+                return {
+                    handled: true,
+                    input_used: false,
+                    stack,
+                    reject: {
+                        type_construction: false,
+                        code: "type_mismatch",
+                        message: "enum variant constructor requires 1 payload argument",
+                        start: span.start,
+                        end: span.end
+                    }
+                }
+            }
+
             return {
                 handled: true,
+                union_ctor: {
+                    union_type: ec.type_id,
+                    payload_type,
+                    arg_node: integers.widen(tree.extra_data[node.head])
+                },
                 input_used: false,
-                stack,
-                reject: unsupportedReject(span)
+                stack
             }
         }
 

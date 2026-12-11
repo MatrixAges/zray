@@ -1,3 +1,4 @@
+import bytes from "std:bytes"
 import encoding from "std:encoding"
 import integers from "std:integer"
 
@@ -30,8 +31,29 @@ export default function (in: Input): Output {
     const name = encoding.sliceBytes(in.walk.source, callee.name.start, callee.name.end)
 
     if (name != method_pick && name != method_omit) {
+        const owner = tree.nodes[callee.first]
+
+        const qualified =
+            owner.kind == ExprKind.Field &&
+            tree.nodes[owner.first].kind == ExprKind.Identifier
+
+        const root = match {
+            qualified => tree.nodes[owner.first],
+            owner.kind == ExprKind.Identifier => owner,
+            _ => callee
+        }
+
+        const source_bytes = bytes.fromText(in.walk.source)
+
+        const has_root = qualified || owner.kind == ExprKind.Identifier
+        const has_arg = call.type_argument == 0 && call.count == 1
+        const non_empty = root.name.start < root.name.end
+        const first_byte: u8 = non_empty ? source_bytes[root.name.start] : 0
+        const is_upper = first_byte >= 65 && first_byte <= 90
+        const valid_ctor = has_root && has_arg && is_upper
+
         return {
-            issue: Issue.Unsupported,
+            issue: valid_ctor ? Issue.None : Issue.Unsupported,
             node: in.node
         }
     }

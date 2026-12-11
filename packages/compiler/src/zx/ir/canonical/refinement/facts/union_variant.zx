@@ -1,0 +1,116 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Facts } from "./model"
+
+export type Input = {
+    facts: Facts,
+    expressions: Expressions,
+    value: u32
+}
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const missing: u32? = null
+
+    if (in.facts.union_targets.length == 0) {
+        return missing
+    }
+
+    const expressions = in.expressions
+    const start = integers.widen(in.value)
+
+    if (start >= expressions.kinds.length) {
+        return missing
+    }
+
+    return loop({
+        facts: in.facts,
+        expressions,
+        start,
+        index: in.facts.union_targets.length,
+        variant: missing,
+        found: false
+    }, {
+        while: outer => !outer.found && outer.index > 0,
+        next: outer => {
+            outer.index -= 1
+
+            const target = integers.widen(outer.facts.union_targets[outer.index])
+
+            const matched = match {
+                target >= outer.expressions.kinds.length => false,
+                _ => loop({
+                    expressions: outer.expressions,
+                    left: outer.start,
+                    right: target,
+                    left_remaining: outer.expressions.kinds.length,
+                    right_remaining: outer.expressions.kinds.length,
+                    active: true,
+                    equal: false
+                }, {
+                    while: cur =>
+                        cur.active && cur.left_remaining != 0 && cur.right_remaining != 0,
+                    next: cur => {
+                        const out_of_bounds =
+                            cur.left >= cur.expressions.kinds.length ||
+                            cur.right >= cur.expressions.kinds.length
+
+                        if (out_of_bounds) {
+                            cur.active = false
+                        } else {
+                            const left_kind = cur.expressions.kinds[cur.left]
+                            const right_kind = cur.expressions.kinds[cur.right]
+                            const lp = cur.left
+                            const rp = cur.right
+
+                            const is_left_ref = left_kind == ExpressionKind.Reference
+                            const is_right_ref = right_kind == ExpressionKind.Reference
+
+                            if (left_kind == ExpressionKind.OptionalValue) {
+                                cur.left = integers.widen(cur.expressions.lhs[lp])
+                                cur.left_remaining -= 1
+                            } else if (right_kind == ExpressionKind.OptionalValue) {
+                                cur.right = integers.widen(cur.expressions.lhs[rp])
+                                cur.right_remaining -= 1
+                            } else if (is_left_ref && is_right_ref) {
+                                cur.equal =
+                                    cur.expressions.lhs[lp] == cur.expressions.lhs[rp]
+                                cur.active = false
+                            } else {
+                                const both_field =
+                                    left_kind == ExpressionKind.Field &&
+                                    right_kind == ExpressionKind.Field
+
+                                const same_field = match {
+                                    both_field =>
+                                        cur.expressions.rhs[lp] ==
+                                        cur.expressions.rhs[rp],
+                                    _ => false
+                                }
+
+                                if (same_field) {
+                                    cur.left = integers.widen(cur.expressions.lhs[lp])
+                                    cur.right = integers.widen(cur.expressions.lhs[rp])
+                                    cur.left_remaining -= 1
+                                    cur.right_remaining -= 1
+                                } else {
+                                    cur.active = false
+                                }
+                            }
+                        }
+                    },
+                    return: cur => cur.equal
+                })
+            }
+
+            if (matched) {
+                outer.variant = outer.facts.union_variants[outer.index]
+                outer.found = true
+            }
+        },
+        return: outer => outer.variant
+    })
+}

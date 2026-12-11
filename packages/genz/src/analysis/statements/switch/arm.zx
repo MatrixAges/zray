@@ -5,7 +5,7 @@ import type { Item as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const source = in.state.source
-    const last = in.index + 1 == source.cases.body_start.length
+    const last = !source.union_switch && in.index + 1 == source.cases.body_start.length
 
     const state = match {
         last => branch(in),

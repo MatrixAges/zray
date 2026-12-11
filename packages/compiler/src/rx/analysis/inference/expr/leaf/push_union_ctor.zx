@@ -1,0 +1,36 @@
+import emptyFrame from "../empty_frame"
+import { FrameKind } from "../model"
+
+import type { Span } from "../../graph/span_model"
+import type { Frame } from "../model"
+
+export type Input = [
+    Frame[],
+    u32,
+    u32,
+    u64,
+    Span
+]
+
+export type Output = Frame[]
+
+export default function (in: Input): Output {
+    const [
+        stack,
+        union_type,
+        expected_node,
+        arg_node,
+        span
+    ] = in
+
+    return stack.push({
+        ...emptyFrame(FrameKind.SetScalar),
+        value: union_type,
+        span
+    })[0].push({
+        ...emptyFrame(FrameKind.Eval),
+        node: arg_node,
+        expected: expected_node,
+        flag: true
+    })[0]
+}

@@ -1,0 +1,99 @@
+import integers from "std:integer"
+import { kind_tagged_union, scalar_void } from "core/type_table/const"
+import member from "core/type_table/member"
+
+import representative from "../../forest/borrowed_root"
+import { Kind } from "../../unification/model"
+
+import type { State } from "../../graph/model"
+
+export type Input = {
+    state: State,
+    target: u32,
+    name: string,
+    narrowed: bool
+}
+
+export type Output = {
+    handled: bool,
+    code: string,
+    message: string,
+    payload_type: u32
+}
+
+export default function (in: Input): Output {
+    const pass: Output = {
+        handled: false,
+        code: "",
+        message: "",
+        payload_type: 0
+    }
+
+    const root = representative({
+        parents: in.state.buf.core.parents,
+        value: in.target
+    })
+
+    const root_idx = integers.widen(root)
+
+    if (in.state.buf.core.kinds[root_idx] != Kind.Known) {
+        return pass
+    }
+
+    const type_id = integers.widen(in.state.buf.core.arguments[root_idx])
+    const base = in.state.meta.env.tables.base
+
+    if (type_id >= base.kinds.length || base.kinds[type_id] != kind_tagged_union) {
+        return pass
+    }
+
+    if (in.name == "tagName") {
+        return pass
+    }
+
+    if (!in.narrowed) {
+        return {
+            handled: true,
+            code: "type_mismatch",
+            message: "union payload access requires a matching Switch Case",
+            payload_type: 0
+        }
+    }
+
+    const first = integers.widen(base.first[type_id])
+    const count = integers.widen(base.second[type_id])
+
+    const selected = member({
+        names: base.field_names,
+        first,
+        count,
+        name: in.name
+    })
+
+    if (selected == null) {
+        return {
+            handled: true,
+            code: "name",
+            message: "unknown enum member",
+            payload_type: 0
+        }
+    }
+
+    const payload_type = base.field_types[first + selected]
+
+    if (payload_type == scalar_void) {
+        return {
+            handled: true,
+            code: "type_mismatch",
+            message: "unit enum variant has no payload",
+            payload_type: 0
+        }
+    }
+
+    return {
+        handled: true,
+        code: "",
+        message: "",
+        payload_type
+    }
+}

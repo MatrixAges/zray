@@ -1,7 +1,7 @@
 # Self-Hosting & Carbon Rectification Execution Handoff
 
-> **Updated**: 2026-12-10 (after Wave 266 = **Ergonomics Wave B (`docs/zx_ergonomics_and_builtin_properties_plan.md` — Unified Builtin Unary Primitives)**: extended `UnaryOperator` `4..31` in `core` [`ir_version 40->41`], added 10 Zig builtins + `builtin_unary_result.zx` + `Use.Borrow` classification in `genz`, implemented ZX/RX builtin unary projections & inference [`fingerprint v102->v103`], and fixed a 3-alloc `types.construction_index` leak in `rx/analysis/project/constraints.zig`; `w266-stage1` `smoke_stage1.py` **`9.80s / 282MB / 10.84MB`** [`STAGE1_SMOKE=PASS`]; `packages/test` 6 suites, `packages/compiler` `test-rx test`, `packages/cli` `test test-stores`, and `packages/pkgs` all passed)
-> **Promoted Stage0 Generator**: `.zig-cache/verification-tmp/w259-stage3/bin/zxc-bootstrap` (`w259-stage3`, `10.75 MB`, SHA-256 `e134f1d689d614c8c1d7d58fc7d5fbd322a4b71300837331ce87f414c91508d9`, 4-stage `stage2 == stage3 == stage4` fixpoint verified; `w266-stage1` at `.zig-cache/verification-tmp/w266-stage1/bin/zxc-bootstrap`)
+> **Updated**: 2026-12-10 (after Wave 267 = **RX Tagged Union Switch (`docs/zx_union_switch_literals_find_plan.md` Part C1)**: zero-new-IR `<Switch on={union}>` / `<Case value={Alias.Union.Variant}>` dispatch, flow-sensitive `<subject>.<Variant>` payload narrowing across RX expressions/cases, `Alias.Union.Variant(payload)` constructors, and `genz` exhaustive union switch emission [`fingerprint v103->v104`]; `w267-stage1` `smoke_stage1.py` **`10.72s / 293MB / 10.86MB`** [`STAGE1_SMOKE=PASS`]; `packages/test` 8 suites including `test-rx-union-switch`, `packages/compiler` `test-rx test`, `packages/cli` `test test-stores`, and `packages/pkgs` all passed with 0 leaks)
+> **Promoted Stage0 Generator**: `.zig-cache/verification-tmp/w259-stage3/bin/zxc-bootstrap` (`w259-stage3`, `10.75 MB`, SHA-256 `e134f1d689d614c8c1d7d58fc7d5fbd322a4b71300837331ce87f414c91508d9`, 4-stage `stage2 == stage3 == stage4` fixpoint verified; `w267-stage1` at `.zig-cache/verification-tmp/w267-stage1/bin/zxc-bootstrap`)
 > **Execution Mode**: `CODEX_DELEGATION=off` (Antigravity native coordinator + bounded verification via `scripts/run_bounded.py`; manually started `/goal` session has no 45–60m / 120m / 4-compaction / 1200-step limits and must NOT call `relay_goal_session.py`).
 
 ## 1. Current Completion State
@@ -48,20 +48,23 @@
     - Checked `[x]` in `SH2-E`: `packages/genz/src/zx/{loop_copy,string_append,map_runtime}.zig`.
     - Checked `[x]` in `SH4-D` & `SH4-E`: `packages/compiler/src/rx/analysis/inference/` is **100% `.zig`-free**.
 
-## 2. Wave 266 Summary & Verified Metrics
+## 2. Wave 267 Summary & Verified Metrics
 
-- **Scope (`core` `ir_version 40->41` + `genz` + `compiler` `fingerprint v102->v103`)**:
-    - **IR & Builtins**: Added 28 `UnaryOperator` variants (`4..31`) in `packages/core`, 10 Zig builtins + structured AST lowering (`builtin_unary_result.zx`) + `Use.Borrow` observation (`placement_observes.zx`) in `packages/genz`, and non-`Negate` guards + `rules/unary_builtin.zx` in `packages/compiler`.
-    - **ZX & RX Builtin Unary Properties**: Implemented `.toF64`/`.tryU8`/`.tryU16`/`.tryU32`/`.abs`/`.leadingZeros`/`.trailingZeros`/`.popCount`/`.byteSwap`/`.isPowerOfTwo` (`IntPopCount(x) == 1`), bool `.toU8`/`.toU64`, float `.isFinite`/`.isInfinite`/`.isInteger`/`.fract`/`.floor`/`.ceil`/`.round`/`.trunc`/`.sqrt`/`.toF64`/`.tryF32`/`.bits`, string `.bytes`/`.trimmed`/`.trimmedStart`/`.trimmedEnd`/`.isBlank`/`.isNotBlank`, enum `.ordinal`/`.name`, tagged union `.tagName`, and error `.name` across ZX & RX, plus `types.construction_index.deinit(backing)` leak fix in `rx/analysis/project/constraints.zig`.
-    - **Tests**: Added 3 Wave B runtime/codegen/negative test blocks in `packages/test/tests/ergonomics/builtin_properties_test.zig` (keeping `stage0` compatibility across all self-hosted sources).
-- **Verified Benchmarks & Regressions (`w266-stage1`, `10.84 MB`, `-Doptimize=ReleaseSmall -Dgenerated-partitions=4`)**:
-    - **`smoke_stage1.py`**: `wall=9.80s, max_rss=282MB, bin=10.84MB` (`infer 4647ms, emit 3858ms, write 273ms`), `STAGE1_SMOKE=PASS`.
-    - **Tier 1 Matrix**: `packages/test` (`test-ergonomics`, `test-integer-widening`, `test-ownership-contracts`, `test-loop-string-copy`, `test-map-set`, `test-rx-state-app`), `packages/compiler` (`zig build test-rx test`), `packages/cli` (`zig build test test-stores`), `packages/pkgs` (`zig build`) -> all `exit 0` (`0` leaks).
+- **Scope (`compiler` + `genz`, zero new IR `ExpressionKind`/`StatementKind`, `fingerprint v103->v104`, `test-rx-union-switch`)**:
+    - **RX Value Policy & Type Imports**: Admitted `kind_tagged_union` in `rx/analysis/project/references/value_kind.zx` and 1-arg uppercase-rooted union constructors in `rx/analysis/value_rules/{selection,child}.zx`.
+    - **RX Inference & Refinement Narrowing**: Unified `<subject_path>#<Variant>` refinement entries in `nonnull`, implemented case-label variant acceptance, narrowed `<subject>.<Variant>` payload field access, and `Alias.Union.Variant(payload)` constructors across `rx/analysis/inference/` & `project/constraints/infer/`.
+    - **ZX Refinement Facts, Projections & RX Lowering**: Extended `zx/ir/canonical/refinement/facts/{model,union_variant}.zx`, `zx/analysis/expression_program/`, `projections/{member,special,field}.zx`, `zx/ir/canonical/`, and `rx/analysis/{expression,flow_compile,project/flow}.zig` (`Scope.pathText`, `refineFlowCase` last-statement result extraction).
+    - **`genz` Switch Codegen & Tests**: Updated `selection/labels/eligible.zx`, `literals/decode.zx` (bare `.Variant` switch prong labels without `@as`), and `statements/{traversal/execute/{case_plan,selection_finish},switch/{model,arm,selection}}.zx` (emitting trailing `else` only when partial), plus `packages/test/tests/rx/union_switch_test.zig` (2 generated Zig runtime tests + 13 negative diagnostics, keeping `stage0` compatibility across all self-hosted sources).
+- **Verified Benchmarks & Regressions (`w267-stage1`, `10.86 MB`, `-Doptimize=ReleaseSmall -Dgenerated-partitions=4`)**:
+    - **`smoke_stage1.py`**: `wall=10.72s, max_rss=293MB, bin=10.86MB` (`infer 4755ms, emit 3941ms, write 286ms`), `STAGE1_SMOKE=PASS`.
+    - **Tier 1 Matrix**: `packages/test` 8 suites (`test-rx-union-switch`, `test-rx-inference`, `test-ergonomics`, `test-integer-widening`, `test-ownership-contracts`, `test-loop-string-copy`, `test-map-set`, `test-rx-state-app`), `packages/compiler` (`zig build test-rx test`), `packages/cli` (`zig build test test-stores`), `packages/pkgs` (`zig build`) -> all `exit 0` (`0` leaks).
 
 ## 3. Next Wave Priority (Next Stage Queue)
 
-1. **Merged Tier 2 `stage0` Promotion Milestone OR Pre-Tier-2 Compiler Feature Waves (`docs/zx_integer_widening_plan.md` W3 + `docs/zx_union_switch_literals_find_plan.md` C1–C3 + `docs/zx_private_helpers_and_walk_plan.md` A-1/B-1)**:
-    - Per §4 scheduling, evaluate whether to promote `stage0` immediately (unblocking Ergonomics Wave C `pick`/`omit` switch + E6 shortcut lint + Wave D1/D2) or land the remaining pre-promotion compiler syntax waves (`C1`–`C3`, `A-1`, `B-1`, `G1`) as Tier 1 compiler waves first so everything shares a single clean-cache 3-stage Tier 2 `stage2 == stage3` fixpoint promotion + 3x end-to-end `zray -> bin` cold benchmark.
+1. **Wave 268 (`docs/zx_union_switch_literals_find_plan.md` Part C2)**:
+    - Char literals `'a'` (`u8`), byte string literals `b"..."`, inclusive range patterns (`'0'..'9'`), `switch case` constant patterns, `string -> u8[]` zero-copy view, plus updating `docs/zx_match设计.md`, tests, and warning lint (Tier 1 wave, keeping `stage0` compatibility in self-hosted sources).
+2. **Subsequent Pre-Tier-2 Queue -> Merged Tier 2 `stage0` Promotion Milestone**:
+    - Part C3 (`.find`/`.findIndex`/`.indexOf`/`.includes` + `xs.append(v) -> [T[], u32]` with `TableFull`) -> Private Helpers A-1 & `walk` B-1 (`docs/zx_private_helpers_and_walk_plan.md`) -> Clean-cache 3-stage Tier 2 `stage1 == stage2 == stage3` fixpoint promotion + 3x end-to-end `zray -> bin` cold benchmark (`calc.zx` + `zxc-bootstrap`) and investigation of W263+ `241 -> 282-293 MB` `main.json` RSS delta.
 
 ## 4. 后续排期 / Next Stage Queue
 

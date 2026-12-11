@@ -3,10 +3,12 @@ import { type_id_string, type_id_u64 } from "core/const"
 import { ValueKind } from "core/expression_table/append/model"
 import project from "core/expression_table/append/projection"
 import append from "core/expression_table/append/value"
+import { scalar_void } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
 import contains from "../../../../ir/canonical/refinement/facts/contains_value"
+import unionVariant from "../../../../ir/canonical/refinement/facts/union_variant"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Tables } from "core/type_table/model"
@@ -64,7 +66,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (target.kind != Kind.Object) {
+    if (target.kind != Kind.Object && target.kind != Kind.TaggedUnion) {
         return {
             expressions: in.expressions,
             diagnostic: {
@@ -91,6 +93,47 @@ export default function (in: Input): Output {
             current.names[current.first + current.index] != current.name,
         next: current => { current.index += 1 }
     })
+
+    if (target.kind == Kind.TaggedUnion) {
+        const active_variant = unionVariant({
+            facts: in.facts,
+            expressions: in.expressions,
+            value: in.target
+        })
+
+        const matches_active =
+            active_variant != null &&
+            found.index < found.count &&
+            integers.narrow(found.index) == active_variant
+
+        if (!matches_active) {
+            return {
+                expressions: in.expressions,
+                diagnostic: {
+                    code: "type_mismatch",
+                    message: "union payload access requires a matching Switch Case",
+                    start: in.name.start,
+                    end: in.name.end
+                },
+                value: 0
+            }
+        }
+
+        const payload_type = table.field_types[found.first + found.index]
+
+        if (payload_type == scalar_void) {
+            return {
+                expressions: in.expressions,
+                diagnostic: {
+                    code: "type_mismatch",
+                    message: "unit enum variant has no payload",
+                    start: in.name.start,
+                    end: in.name.end
+                },
+                value: 0
+            }
+        }
+    }
 
     if (found.index == found.count) {
         return {

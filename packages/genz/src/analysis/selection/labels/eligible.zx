@@ -15,13 +15,21 @@ import type { Input } from "./model"
 export type Output = bool
 
 export default function (in: Input): Output {
-    if (in.subject == null || in.conditions.length < minimum_labels) {
+    if (in.subject == null) {
         return false
     }
 
     const type_id = in.expressions.types[integers.widen(in.subject)]
     const index = integers.widen(type_id)
     const target = kind(in.types.kinds[index])
+
+    if (target == Kind.TaggedUnion) {
+        return true
+    }
+
+    if (in.conditions.length < minimum_labels) {
+        return false
+    }
 
     if (target == Kind.Enumeration || target == Kind.ErrorSet) {
         return true

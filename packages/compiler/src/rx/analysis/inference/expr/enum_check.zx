@@ -11,7 +11,14 @@ import type {
 
 export type Input = {
     aliases: Cache,
-    types: Table.Pick("kinds", "first", "second", "names"),
+    types: Table.Pick(
+        "kinds",
+        "first",
+        "second",
+        "names",
+        "field_names",
+        "field_types"
+    ),
     bindings: string[],
     source: string,
     nodes: ExprNode[],
@@ -21,33 +28,50 @@ export type Input = {
 
 export type Output = {
     type_id?: u32,
-    member: bool
+    member: bool,
+    tagged_union: bool,
+    payload_type?: u32
 }
 
 export default function (in: Input): Output {
+    const empty: Output = {
+        type_id: null,
+        member: false,
+        tagged_union: false,
+        payload_type: null
+    }
+
     if (in.aliases.names.length == 0) {
-        return {
-            type_id: null,
-            member: false
-        }
+        return empty
     }
 
     const val_node = in.nodes[in.owner]
 
+    if (val_node.kind == ExprKind.Identifier) {
+        const prefix = encoding.sliceBytes(
+            in.source,
+            val_node.name.start,
+            val_node.name.end
+        )
+
+        return enumMember({
+            aliases: in.aliases,
+            types: in.types,
+            bindings: in.bindings,
+            prefix,
+            qualifier: "",
+            name: in.name
+        })
+    }
+
     if (val_node.kind != ExprKind.Field) {
-        return {
-            type_id: null,
-            member: false
-        }
+        return empty
     }
 
     const prefix_node = in.nodes[val_node.first]
 
     if (prefix_node.kind != ExprKind.Identifier) {
-        return {
-            type_id: null,
-            member: false
-        }
+        return empty
     }
 
     const prefix = encoding.sliceBytes(

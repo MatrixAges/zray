@@ -98,8 +98,8 @@ flowchart TD
 ## 语言能力补齐专项：整数无损隐式拓宽（[方案](zx_integer_widening_plan.md)）
 
 - [ ] **ZX 整数无损隐式拓宽落地并退役 `std:integer` 拓宽函数（前置：P0 Step B 收口；功能实现波，与 Ownership / ABI / 性能波分离；排期与 `zx_ergonomics_and_builtin_properties_plan.md` 衔接见方案 §7，启动前先修订该方案重叠条目）**
-    - [ ] Phase 1 试点：共享判定 `core/type_table/widens.zx` + `UnaryOperator.Widen` + `coerce` 单向拓宽 + genz 结构化 `@as` 生成 + 语义缓存/指纹版本升级 + `packages/test` `integer-widening` 正反例套件（自举源码零使用）
-    - [ ] Phase 2：二元算术/比较对称上确界统一（未定型字面量行为不变）+ 有损方向可操作诊断
+    - [x] Phase 1 试点：共享判定 `core/type_table/widens.zx` + `UnaryOperator.Widen` + `coerce` 单向拓宽 + genz 结构化 `@as` 生成 + 语义缓存/指纹版本升级 + `packages/test` `integer-widening` 正反例套件（自举源码零使用）
+    - [x] Phase 2：二元算术/比较对称上确界统一（未定型字面量行为不变）+ 有损方向可操作诊断
     - [ ] Tier 2 三阶段逐比特不动点并晋升新 `stage0`（优先与 ergonomics 方案引导器晋升合并为同一次 Tier 2）
     - [ ] 类型驱动 `redundant-widen` 语义 lint 上线（warning），非自举包冗余调用清零
     - [ ] 自举包（`core` → `lint` → `genz` → `compiler` → `cli`）冗余调用分包清零，物理删除 `std:integer` 的 `widen`/`widenShort`/`widenByte`/`widenSigned`，lint 升默认硬门禁，更新 `packages/skills/rx/编码约定.md`
@@ -111,7 +111,7 @@ flowchart TD
     - [ ] `walk` 单状态机目录试点端到端迁移（删除 `Action`/`Phase`/帧类型与对应文件，`ZXC_CHECK_OWNERSHIP` 不增，指标无回退）
     - [ ] 主要手写帧栈状态机目录逐个迁移完成，同步修订 `zx_design_doc.md`、`deepthink_optimization.md` 宪法措辞、`rules/代码规范.md`、`rules/RX开发约定.md` 与 `packages/skills/rx/编码约定.md`
 - [ ] **RX 联合分派 + 字符/字节串字面量 + 集合查找原语（[方案](zx_union_switch_literals_find_plan.md)；前置：P0 Step B 收口；三项各为独立功能实现波，不新增 RX 标签/属性）**
-    - [ ] RX `Switch on` 标签联合：沿用 `Case value={联合.变体}` + 穷尽检查 + `<主体>.<变体名>` 流敏感收窄访问载荷 + RX 值白名单放行 `联合.变体(值)` 构造（降级复用 `UnionMatch`/`UnionValue`，零新 IR）+ `rx/union-switch` 正反例
+    - [x] RX `Switch on` 标签联合：沿用 `Case value={联合.变体}` + 穷尽检查 + `<主体>.<变体名>` 流敏感收窄访问载荷 + RX 值白名单放行 `联合.变体(值)` 构造（降级复用 `UnionMatch`/`UnionValue`，零新 IR）+ `rx/union-switch` 正反例
     - [ ] 字符字面量 `'a'`（`u8`）+ 字节串字面量 `b"..."` + 包含式区间模式 + `switch case` 常量模式 + string → `u8[]` 零拷贝视图 + 测试与语义 lint（warning）
     - [ ] `find`/`findIndex`/`indexOf`/`includes`（仿 `Some` 路径降级为带 `break` 循环，零分配）+ `collections/find` 测试
     - [ ] `xs.append(v)` → `[T[], u32]`（仿 `Push` 路径，溢出抛 `TableFull`，严禁宿主重映射为 OOM）+ 测试

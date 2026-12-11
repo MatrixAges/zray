@@ -19,7 +19,8 @@ export type Input = {
     type_id: u32,
     name: Name,
     span: Span,
-    error_member: bool
+    error_member: bool,
+    union_tag_label: bool
 }
 
 export type Output = Result
@@ -92,7 +93,12 @@ export default function (in: Input): Output {
         }
     }
 
-    if (tagged_union && table.field_types[first + found] != scalar_void) {
+    const payload_forbidden =
+        tagged_union &&
+        !in.union_tag_label &&
+        table.field_types[first + found] != scalar_void
+
+    if (payload_forbidden) {
         return {
             state: {
                 ...in.state,
@@ -108,7 +114,7 @@ export default function (in: Input): Output {
     }
 
     const result = match {
-        tagged_union => appendUnion({
+        tagged_union && !in.union_tag_label => appendUnion({
             table: in.state.local.expressions,
             metadata: {
                 type_id: in.type_id,

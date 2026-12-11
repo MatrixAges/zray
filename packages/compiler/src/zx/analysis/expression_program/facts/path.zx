@@ -1,5 +1,9 @@
 import encoding from "std:encoding"
 import integers from "std:integer"
+import { ascii_dot, ascii_hash } from "core/ascii/const"
+import member from "core/type_table/member"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
 
 import add from "../../../ir/canonical/refinement/facts/add"
 import addValue from "../../../ir/canonical/refinement/facts/add_value"
@@ -25,10 +29,29 @@ export type Output = State
 export default function (in: Input): Output {
     const bytes = encoding.encodeUtf8(in.name)
     const missing: u32? = null
+    const no_pos: u64? = null
+
+    const hash_at = loop({
+        pos: 0,
+        hash_at: no_pos
+    }, {
+        while: scan => scan.hash_at == null && scan.pos < bytes.length,
+        next: scan => {
+            if (bytes[scan.pos] == ascii_hash) {
+                scan.hash_at = scan.pos
+            }
+
+            scan.pos += 1
+        },
+        return: scan => scan.hash_at
+    })
+
+    const path_len = hash_at ?? bytes.length
 
     const binding = loop({
         name: in.name,
         bytes,
+        path_len,
         bindings: in.bindings,
         symbols: in.symbols,
         index: 0,
@@ -41,7 +64,7 @@ export default function (in: Input): Output {
             const length = name.length
 
             const valid_length =
-                length >= current.length && length <= current.bytes.length
+                length >= current.length && length <= current.path_len
 
             const prefix_matches = match {
                 valid_length => encoding.sliceBytes(current.name, 0, length) == name,
@@ -50,8 +73,8 @@ export default function (in: Input): Output {
 
             const condition = match {
                 !prefix_matches => false,
-                length == current.bytes.length => true,
-                _ => current.bytes[length] == 46
+                length == current.path_len => true,
+                _ => current.bytes[length] == ascii_dot
             }
 
             if (condition) {
@@ -77,7 +100,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (binding.length == bytes.length) {
+    if (hash_at == null && binding.length == path_len) {
         const facts = add({
             facts: in.state.facts,
             symbol
@@ -98,53 +121,66 @@ export default function (in: Input): Output {
         span: in.span
     })
 
-    const resolved = loop({
-        expressions: root.expressions,
-        tables: in.tables,
-        facts: in.state.facts,
-        diagnostic: in.state.diagnostic,
-        value: root.value,
-        name: in.name,
-        bytes,
-        start: binding.length + 1,
-        end: binding.length + 1,
-        span: in.span
-    }, {
-        while: current =>
-            current.diagnostic.message == "" && current.end <= current.bytes.length,
-        next: current => {
-            if (
-                current.end == current.bytes.length ||
-                    current.bytes[current.end] == 46
-            ) {
-                const selected = field({
-                    expressions: current.expressions,
-                    tables: current.tables,
-                    facts: current.facts,
-                    diagnostic: current.diagnostic,
-                    target: current.value,
-                    name: {
-                        text:
-                            encoding.sliceBytes(
-                                current.name,
-                                current.start,
-                                current.end
-                            ),
-                        start: current.span.start,
-                        end: current.span.end
-                    },
-                    span: current.span
-                })
+    const resolved = match {
+        binding.length == path_len => {
+            expressions: root.expressions,
+            diagnostic: in.state.diagnostic,
+            value: root.value
+        },
+        _ => loop({
+            expressions: root.expressions,
+            tables: in.tables,
+            facts: in.state.facts,
+            diagnostic: in.state.diagnostic,
+            value: root.value,
+            name: in.name,
+            bytes,
+            path_len,
+            start: binding.length + 1,
+            end: binding.length + 1,
+            span: in.span
+        }, {
+            while: current =>
+                current.diagnostic.message == "" && current.end <= current.path_len,
+            next: current => {
+                if (
+                    current.end == current.path_len ||
+                        current.bytes[current.end] == ascii_dot
+                ) {
+                    const selected = field({
+                        expressions: current.expressions,
+                        tables: current.tables,
+                        facts: current.facts,
+                        diagnostic: current.diagnostic,
+                        target: current.value,
+                        name: {
+                            text:
+                                encoding.sliceBytes(
+                                    current.name,
+                                    current.start,
+                                    current.end
+                                ),
+                            start: current.span.start,
+                            end: current.span.end
+                        },
+                        span: current.span
+                    })
 
-                current.expressions = selected.expressions
-                current.diagnostic = selected.diagnostic
-                current.value = selected.value
-                current.start = current.end + 1
-            }
+                    current.expressions = selected.expressions
+                    current.diagnostic = selected.diagnostic
+                    current.value = selected.value
+                    current.start = current.end + 1
+                }
 
-            current.end += 1
-        }
-    })
+                current.end += 1
+            },
+            return: current => ({
+                expressions: current.expressions,
+                diagnostic: current.diagnostic,
+                value: current.value
+            })
+        })
+    }
 
     const state: State = {
         expressions: resolved.expressions,
@@ -164,14 +200,50 @@ export default function (in: Input): Output {
         }
     }
 
-    const facts = addValue({
-        facts: state.facts,
-        expressions: state.expressions,
-        value: resolved.value
+    if (hash_at == null) {
+        const facts = addValue({
+            facts: state.facts,
+            expressions: state.expressions,
+            value: resolved.value
+        })
+
+        return {
+            ...state,
+            facts: facts
+        }
+    }
+
+    const target_type = state.expressions.types[integers.widen(resolved.value)]
+
+    const target = row({
+        tables: in.tables,
+        id: target_type
     })
+
+    if (target.kind != Kind.TaggedUnion) {
+        return state
+    }
+
+    const table = target.delta ? in.tables.delta : in.tables.base
+    const variant_name = encoding.sliceBytes(in.name, hash_at + 1, bytes.length)
+
+    const found = member({
+        names: table.field_names,
+        first: integers.widen(target.first),
+        count: integers.widen(target.second),
+        name: variant_name
+    })
+
+    if (found == null) {
+        return state
+    }
 
     return {
         ...state,
-        facts: facts
+        facts: {
+            ...state.facts,
+            union_targets: state.facts.union_targets.push(resolved.value)[0],
+            union_variants: state.facts.union_variants.push(integers.narrow(found))[0]
+        }
     }
 }

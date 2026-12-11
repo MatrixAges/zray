@@ -1,5 +1,6 @@
 import integers from "std:integer"
 
+import block from "../../../ast/expressions/block"
 import header from "../../../ast/expressions/header"
 import { ExpressionsKind } from "../../../printer/model/expressions"
 import arm from "./arm"
@@ -7,7 +8,7 @@ import arm from "./arm"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const built = loop({
+    const after_cases = loop({
         state: in,
         index: in.source.cases.body_start.length
     }, {
@@ -22,36 +23,92 @@ export default function (in: Input): Output {
         return: current => current.state
     })
 
+    const needs_else =
+        after_cases.source.union_switch &&
+        after_cases.source.cases.body_start.length < after_cases.source.variant_count
+
+    if (needs_else) {
+        const fallback = block({
+            table: after_cases.context.expressions,
+            base: after_cases.source.bases.expression_base,
+            label: [],
+            start: after_cases.tail.start,
+            count: after_cases.tail.count
+        })
+
+        const arm_values = after_cases.arms.value.reverse()[0].push(null)[0]
+        const arm_captures = after_cases.arms.capture.reverse()[0].push(null)[0]
+        const arm_results = after_cases.arms.result.reverse()[0].push(fallback.id)[0]
+
+        const result = header({
+            ...fallback.table.pick([
+                "tags",
+                "offsets"
+            ]),
+            base: after_cases.source.bases.expression_base,
+            kind: ExpressionsKind.Selection,
+            offset: 0
+        })
+
+        return {
+            ...after_cases,
+            context: {
+                ...after_cases.context,
+                expressions: {
+                    ...fallback.table,
+                    tags: result.tags,
+                    offsets: result.offsets
+                },
+                valid: after_cases.context.valid && fallback.valid && result.valid
+            },
+            extra: {
+                selection_subject: [after_cases.source.reference],
+                selection_arms_start: [after_cases.source.arm_base],
+                selection_arms_len: [integers.narrow(arm_values.length)]
+            },
+            arms: {
+                value: arm_values,
+                capture: arm_captures,
+                result: arm_results
+            },
+            tail: {
+                start: 0,
+                count: 0
+            },
+            value: result.id
+        }
+    }
+
     const result = header({
-        ...built.context.expressions.pick([
+        ...after_cases.context.expressions.pick([
             "tags",
             "offsets"
         ]),
-        base: built.source.bases.expression_base,
+        base: after_cases.source.bases.expression_base,
         kind: ExpressionsKind.Selection,
         offset: 0
     })
 
     return {
-        ...built,
+        ...after_cases,
         context: {
-            ...built.context,
+            ...after_cases.context,
             expressions: {
-                ...built.context.expressions,
+                ...after_cases.context.expressions,
                 tags: result.tags,
                 offsets: result.offsets
             },
-            valid: built.context.valid && result.valid
+            valid: after_cases.context.valid && result.valid
         },
         extra: {
-            selection_subject: [built.source.reference],
-            selection_arms_start: [built.source.arm_base],
-            selection_arms_len: [integers.narrow(built.arms.value.length)]
+            selection_subject: [after_cases.source.reference],
+            selection_arms_start: [after_cases.source.arm_base],
+            selection_arms_len: [integers.narrow(after_cases.arms.value.length)]
         },
         arms: {
-            value: built.arms.value.reverse()[0],
-            capture: built.arms.capture.reverse()[0],
-            result: built.arms.result.reverse()[0]
+            value: after_cases.arms.value.reverse()[0],
+            capture: after_cases.arms.capture.reverse()[0],
+            result: after_cases.arms.result.reverse()[0]
         },
         tail: {
             start: 0,

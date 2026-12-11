@@ -618,8 +618,8 @@
 
         <script>
             const PERF_PAYLOAD = {
-                generated_at: '2026-12-10T15:15:29.059Z',
-                git_head: '1ef48fbf2',
+                generated_at: '2026-12-10T21:15:47.565Z',
+                git_head: '3924c2fcc',
                 source_docs: ['docs/perf_rss_100x_diagnosis.md', 'docs/自举执行计划/waves/wave-*.md'],
                 waves: [
                     {
@@ -761,10 +761,10 @@
                 ],
                 cycle: {
                     scope: 'cycle',
-                    label: '当前健康检查周期（近 1h：12-10 09:15 – 12-10 10:15） · 无新提交，展示最新 1 波',
+                    label: '当前健康检查周期（近 1h：12-10 15:15 – 12-10 16:15） · 无新提交，展示最新 1 波',
                     window_hours: 1,
-                    since: '2026-12-10T14:15:29.059Z',
-                    until: '2026-12-10T15:15:29.059Z',
+                    since: '2026-12-10T20:15:47.565Z',
+                    until: '2026-12-10T21:15:47.565Z',
                     total_waves_in_history: 34,
                     fallback_latest: true,
                     missing_boot_streak: 26,
@@ -1089,23 +1089,25 @@
                     }
                 },
                 health: {
-                    status: 'healthy',
+                    status: 'drift',
                     session_id: 'db2b3f09-24d2-4cde-bc80-7a309a0a952e',
                     summary:
-                        '健康（本周期交付 W258 全仓 6 清单冲突清零与默认硬报错，当前正推进 W259 退役 zx_weaken、skip_demand 优化与 Tier 2 四阶段不动点）：W258 提交 1ef48fbf2（09:41）将 cli/pkgs 96 处冲突清零至 6 清单 TOTAL=0 并默认开启编译硬报错；W259 已通过 Pilot 1B 将 smoke wall 从 10.85s 压回 9.02–9.14s（247MB / 10.77MB）并完成 w259-stage2==stage3==stage4 按位不动点，当前正规范排查 test-loop-string-copy 单套失败，无卡死、退化、越界或跑偏。',
+                        'Waves 262–266 按排期合规交付（W266 smoke 9.80s / 282MB / 10.84MB），Wave 267（RX 标签联合 Switch）stage1 达标（10.05s / 293MB / 10.86MB），但 task-56468（PID 18190）因裸 grep -rn 扫描 54GB packages/test/.zig-cache 死锁卡滞超 11 分钟，且 perf_rss_100x_diagnosis.md 连续 7 波断更/失配、.zig-cache 膨胀至 88.1GB。',
                     user_directives: [
-                        '100x 优化须覆盖端到端 zray->bin 冷构建耗时与峰值 RSS，严格隔离冷态与热缓存（Honest Floor）。',
-                        '当前最高优先级为 P0 严格无标注生命周期模型 Step B：清零全仓冲突、升级编译硬报错并彻底退役 zx_weaken，严禁提前夹带后续排期特性。',
-                        '手工 /goal 会话免除 120m / 4 次压缩 / 1200 步硬上限且禁调 relay_goal_session.py；每波继续执行先小切片试点与 Tier 1/Tier 2 分层验收。',
-                        'W259 Tier 2 收口并晋升新 stage0 后，按 HANDOFF 排期顺延推进 ergonomics/快捷属性、整数拓宽、私有函数与 walk、联合分派与查找、低垂清理及包根别名 @/。'
+                        '100x 优化须以端到端 zray -> bin 冷启动总耗时与峰值 RSS 为准，严格按文档冷热隔离（Honest Floor）',
+                        '手工 /goal 会话免除 120m/4 压缩/1200 步硬上限，按 HANDOFF §3 与 user_request.log 推进语言能力波并择机合并 Tier 2 晋升',
+                        '源码检索严禁裸扫未排除 .zig-cache/ 的目录，统一改用 git grep 或 run_bounded.py'
                     ],
                     findings: [
-                        '周期交付（W258）：commit 1ef48fbf2（09:41）通过 step.zx StoreGet 写传播去误染（cli 96->16）及 12 处 cli/pkgs 清理实现全仓 6 清单 TOTAL=0，并在 shared_generation.zig / verified_compile.zig / zxc check 默认开启所有权冲突硬报错（130/130 ownership-contracts 零泄漏，smoke 10.85–11.30s / 249MB / 10.89MB，AUDIT=PASS，REPO_RULES=PASS）。',
-                        '当前进展（W259 Tier 2 进行中）：先试点 Pilot 1（shared_memo）并干净回退，再以 Pilot 1B（skip_demand）将 smoke wall 降至 9.02–9.14s（247MB），停用 zx_weaken（二进制 10.89->10.77MB）并补充 returns_test.zig 声音性测试（当前未提交改动 AUDIT=PASS，PROD_ZIG +35 / MAX_SINGLE=+19，四类越界 0 新增）；已完成 w259-stage1..stage4 清缓存自编译收敛（stage2==stage3==stage4 SHA-256 一致）与 compiler/cli/pkgs 测试，正在定位 s4a2b_loop_string_copy_test 失败。',
-                        'zray->bin 端到端缺口与环境卫生：calc.zx 与自举全冷 zray->bin 指标自 W235 后已连续 23 波（W236–W258）未更新实测（W259 已检索 calc.zx 并进入 Tier 2 收尾，待回归全绿后需补全冷态端到端指标与 docs/perf_rss_100x_diagnosis.md 登记）；工作区 extra_wt=0、serve_procs=0、无闲置 Swarm 子会话，.zig-cache 累计约 64.3GB（test 36G/compiler 13G/cli 13G/root 2.3G）待本波封盘后清理。'
+                        '主线推进合规：W262(10.29s/241MB)→W263(10.48s/287MB)→W264(10.55s/292MB)→W265(10.43s/292MB)→W266(9.80s/282MB/10.84MB)，当前 W267 smoke=10.05s/293MB/10.86MB，REPO_RULES=PASS，AUDIT=PASS，extra_wt=0，serve=0，zig=0',
+                        '(a) 死锁：db2b3f09 自 16:03:41 起卡在 RUN_STATE_IDLE，task-56468(PID 18190) 未排除 .zig-cache 运行 grep -rn，以 98%+ CPU 死扫 packages/test/.zig-cache(54GB) 超 11 分钟',
+                        '(b)/(f) 报表与端到端缺口：perf_rss_100x_diagnosis.md W258-W259 含嵌套中文括号致正则失配、W260-W261 未入表、W262-W266(含本周期 15:27 W266)漏记，且连续 7 波缺 calc.zx / zxc-bootstrap 冷 zray -> bin 实测、W263+ RSS +46MB(241→287–293MB)未归因',
+                        '(d) 缓存膨胀：.zig-cache 达 88.1GB（test 54GB + compiler 17GB + cli 16GB + root 1.0GB）'
                     ],
                     actions: [
-                        '健康无需纠偏：继续在 W259 排查并修复 s4a2b_loop_string_copy_test，完成 Tier 2 端到端 zray->bin（calc.zx 与冷自举）实测、更新 docs/perf_rss_100x_diagnosis.md、晋升新 stage0 并清理过期 .zig-cache。'
+                        '已追加 .zig-cache/hourly_monitor.log 并覆写更新 docs/behavior_health_diagnosis.md',
+                        '已刷新 AGENTS.md 行为健康诊断更新日期至 2026-12-10 16:16，并明令禁止对未排除 .zig-cache/ 的目录运行 grep -r/find/du',
+                        '生成本次周期 perf-analysis drift HTML 后将终止死锁进程 PID 18190 唤醒 db2b3f09，令其用 git grep 恢复 W267、补齐 W258–W267 第五节台账并在合并 Tier 2 补测 3x 冷 zray -> bin 及运行 clean_build_artifacts.py --apply'
                     ]
                 }
             }

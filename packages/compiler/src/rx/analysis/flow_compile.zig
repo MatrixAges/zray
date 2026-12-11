@@ -93,11 +93,19 @@ pub fn value(self: *Self, attribute: rx.ast.Attribute, expected: ?zx.ir.TypeId, 
 
     defer parsed.deinit();
 
-    return self.compileValue(&parsed, attribute, expected, retain, null);
+    return self.compileValue(&parsed, attribute, expected, retain, null, false);
+}
+
+pub fn caseLabel(self: *Self, attribute: rx.ast.Attribute, expected: zx.ir.TypeId, union_tag_label: bool) Error!zx.ir.Program {
+    var parsed = try @import("expression.zig").Attribute.parseBorrowed(self.scratch, attribute, self.owner);
+
+    defer parsed.deinit();
+
+    return self.compileValue(&parsed, attribute, expected, false, null, union_tag_label);
 }
 
 pub fn valueParsed(self: *Self, parsed: *const frontend.ExpressionInput.Result, attribute: rx.ast.Attribute, expected: ?zx.ir.TypeId, retain: bool) Error!zx.ir.Program {
-    return self.compileValue(parsed, attribute, expected, retain, null);
+    return self.compileValue(parsed, attribute, expected, retain, null, false);
 }
 
 pub fn loopPredicate(self: *Self, attribute: rx.ast.Attribute, state: zx.ir.TypeId) Error!zx.ir.Program {
@@ -105,10 +113,10 @@ pub fn loopPredicate(self: *Self, attribute: rx.ast.Attribute, state: zx.ir.Type
 
     defer parsed.deinit();
 
-    return self.compileValue(&parsed, attribute, frontend.types.scalarId(.bool), false, state);
+    return self.compileValue(&parsed, attribute, frontend.types.scalarId(.bool), false, state, false);
 }
 
-fn compileValue(self: *Self, parsed: *const frontend.ExpressionInput.Result, attribute: rx.ast.Attribute, expected: ?zx.ir.TypeId, retain: bool, loop_state: ?zx.ir.TypeId) Error!zx.ir.Program {
+fn compileValue(self: *Self, parsed: *const frontend.ExpressionInput.Result, attribute: rx.ast.Attribute, expected: ?zx.ir.TypeId, retain: bool, loop_state: ?zx.ir.TypeId, union_tag_label: bool) Error!zx.ir.Program {
     var arena = std.heap.ArenaAllocator.init(self.scratch);
     var buffer: [std.heap.page_size_min / 8]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
@@ -136,6 +144,7 @@ fn compileValue(self: *Self, parsed: *const frontend.ExpressionInput.Result, att
         .alias_columns = self.aliases,
         .binding_columns = scope.bindings,
         .nonnull_bindings = facts,
+        .union_tag_label = union_tag_label,
         .unit_bindings = if (loop_state == null and self.unit_input) &.{"$in"} else &.{},
         .expected = expected,
         .scratch_backing = self.scratch,

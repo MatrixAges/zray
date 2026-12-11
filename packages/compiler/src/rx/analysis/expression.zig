@@ -236,6 +236,36 @@ pub const Scope = struct {
 
         return .{ .bindings = .{ .names = selected.names, .types = @ptrCast(selected.types) }, .positions = selected.positions };
     }
+    pub fn pathText(allocator: std.mem.Allocator, parsed: *const ParseResult) std.mem.Allocator.Error!?[]const u8 {
+        return switch (parsed.*) {
+            .native => |result| switch (result.value.parsed.analysis) {
+                .literal => null,
+                .indexed => |out| indexedPath(allocator, result.value.parsed.source, out.expressions.nodes, out.result),
+            },
+            .indexed => |result| indexedPath(allocator, result.source, result.output.expressions.nodes, result.output.result),
+        };
+    }
+    fn indexedPath(allocator: std.mem.Allocator, source: []const u8, nodes: anytype, root: u64) std.mem.Allocator.Error!?[]const u8 {
+        var reversed: std.ArrayList([]const u8) = .empty;
+
+        defer reversed.deinit(allocator);
+
+        var cur = root;
+
+        while (true) {
+            const node = nodes[@intCast(cur)];
+
+            if (node.kind != .Identifier and node.kind != .Field) return null;
+            try reversed.append(allocator, source[node.name.start..node.name.end]);
+            if (node.kind == .Identifier) break;
+
+            cur = node.first;
+        }
+
+        std.mem.reverse([]const u8, reversed.items);
+
+        return try std.mem.join(allocator, ".", reversed.items);
+    }
 };
 
 pub const Attribute = struct {

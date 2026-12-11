@@ -1,6 +1,9 @@
 import encoding from "std:encoding"
 import integers from "std:integer"
 
+import { ExprKind } from "../../../../../../zx/frontend/parser/expressions/state/model"
+import admitCondition from "../../../../condition/admit"
+import { Action } from "../../../../condition/model"
 import walkCondition from "../../../../condition/walk"
 
 import type { Opened as FlowOpened } from "../../../flow/traversal/model"
@@ -40,8 +43,75 @@ export default function (in: Input): Output {
     const active_truth = next_truths[global_row]
 
     if (active_truth == null) {
+        const label_idx = c.attr
+
+        if (label_idx == null) {
+            return {
+                ...flow,
+                case_truths: next_truths,
+                opened: next_opened
+            }
+        }
+
+        const label_attr = mod.attrs[label_idx]
+        const subject_attr = mod.attrs[sel.subject_attr]
+        const label_tree = label_attr.tree
+        const subject_tree = subject_attr.tree
+
+        if (label_tree == null || subject_tree == null) {
+            return {
+                ...flow,
+                case_truths: next_truths,
+                opened: next_opened
+            }
+        }
+
+        if (!label_attr.is_expression || !subject_attr.is_expression) {
+            return {
+                ...flow,
+                case_truths: next_truths,
+                opened: next_opened
+            }
+        }
+
+        const label_node = label_tree.nodes[label_attr.root]
+
+        if (label_node.kind != ExprKind.Field) {
+            return {
+                ...flow,
+                case_truths: next_truths,
+                opened: next_opened
+            }
+        }
+
+        const admitted = admitCondition({
+            source: subject_attr.source,
+            nodes: subject_tree.nodes,
+            names: flow.bindings.names,
+            implicit_input: true,
+            node: subject_attr.root
+        })
+
+        if (admitted.action != Action.Borrow && admitted.action != Action.Render) {
+            return {
+                ...flow,
+                case_truths: next_truths,
+                opened: next_opened
+            }
+        }
+
+        const variant_name = encoding.sliceBytes(
+            label_attr.source,
+            label_node.name.start,
+            label_node.name.end
+        )
+
+        const subject_path = encoding.decodeUtf8(admitted.view)
+        const fact = `${subject_path}#${variant_name}`
+
         return {
             ...flow,
+            nonnull: flow.nonnull.push(fact)[0],
             case_truths: next_truths,
             opened: next_opened
         }
