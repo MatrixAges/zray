@@ -375,6 +375,30 @@ class ZxcBuiltInEnforcementProofTests(unittest.TestCase):
         self.assertEqual(merged_pkg["unreferenced_files"], [])
         self.assertIn("cli/arguments/run.zx", m_cli["reachable_files"])
 
+        m_test = report_unreferenced.normalize_payload(
+            {
+                "all_files": ["core/u64_map/index.zx", "probe/plan.zx", "fixtures/type_parser/source.rx"],
+                "reachable_files": ["core/u64_map/index.zx", "probe/plan.zx"],
+                "entry_files": ["core/u64_map/index.zx", "probe/build.rx"],
+                "wildcards": ["probe/wild.zx"],
+                "referenced": [
+                    {"path": "core/u64_map/index.zx", "name": "init"},
+                    {"path": "probe/plan.zx", "name": "Plan"},
+                ],
+                "exports": [
+                    {"path": "core/u64_map/index.zx", "kind": "type", "name": "Map", "line": 1, "col": 13, "self_used": False},
+                    {"path": "fixtures/type_parser/source.rx", "kind": "type", "name": "Dead", "line": 1, "col": 13, "self_used": False},
+                ],
+            },
+            "test",
+        )
+        self.assertEqual(m_test["all_files"], ["core/u64_map/index.zx"])
+        self.assertEqual(m_test["reachable_files"], ["core/u64_map/index.zx"])
+        self.assertEqual(m_test["entry_files"], ["core/u64_map/index.zx"])
+        self.assertEqual(m_test["wildcards"], [])
+        self.assertEqual(len(m_test["referenced"]), 1)
+        self.assertEqual(len(m_test["exports"]), 1)
+
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "m1.json"
             p.write_text(json.dumps(m1), encoding="utf-8")

@@ -8,7 +8,7 @@ import type { Prepared as Input, Access as Output } from "./model"
 
 export default function (in: Input): Output {
     const expressions = in.source.expressions
-    const pending = in.linear.bindings.push(in.linear.result)[0]
+    const pending = copy(in.linear.bindings).push(in.linear.result)[0]
 
     return loop({
         pending,

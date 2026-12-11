@@ -26,10 +26,15 @@ DEFAULT_PKGS_CACHE_O = ROOT / "packages" / "pkgs" / ".zig-cache" / "o"
 DEFAULT_MANIFESTS = ("main", "execution", "io", "host")
 
 SHARED_PACKAGE_PREFIXES = ("core/", "genz/", "memory/", "genz_rows/")
+TEST_FIXTURE_PREFIXES = ("fixtures/", "probe/")
+
+
+def _is_test_fixture_path(path: str) -> bool:
+    return path.startswith(TEST_FIXTURE_PREFIXES)
 
 
 def _remap_package_path(path: str, scope: str) -> str:
-    if scope == "compiler" or not path:
+    if scope in ("compiler", "test") or not path:
         return path
     if path.startswith("compiler_rules/inputs/"):
         return "inputs/" + path[len("compiler_rules/inputs/") :]
@@ -52,6 +57,23 @@ def normalize_payload(data: dict, scope: str = "compiler") -> dict:
     """Normalize package-copied source paths into canonical workspace paths before merging."""
     if scope == "compiler":
         return data
+    if scope == "test":
+        return {
+            "all_files": [p for p in data.get("all_files", ()) if not _is_test_fixture_path(p)],
+            "reachable_files": [p for p in data.get("reachable_files", ()) if not _is_test_fixture_path(p)],
+            "entry_files": [p for p in data.get("entry_files", ()) if not _is_test_fixture_path(p)],
+            "wildcards": [p for p in data.get("wildcards", ()) if not _is_test_fixture_path(p)],
+            "referenced": [
+                {"path": pair.get("path", ""), "name": pair.get("name", "")}
+                for pair in data.get("referenced", ())
+                if not _is_test_fixture_path(pair.get("path", ""))
+            ],
+            "exports": [
+                decl
+                for decl in data.get("exports", ())
+                if not _is_test_fixture_path(decl.get("path", ""))
+            ],
+        }
     return {
         "all_files": [_remap_package_path(p, scope) for p in data.get("all_files", ())],
         "reachable_files": [_remap_package_path(p, scope) for p in data.get("reachable_files", ())],
@@ -126,6 +148,62 @@ def find_latest_manifests(cache_o_dir: Path, names: tuple[str, ...] = DEFAULT_MA
                 if prev is None or st.st_mtime > prev[0]:
                     found[name] = (st.st_mtime, candidate)
     return {k: v[1] for k, v in found.items()}
+
+
+def build_test_entries_manifest(base_main_manifest: Path, out_path: Path) -> Path:
+    """Build a merged compiler+test manifest covering packages/test's extra RX/ZX entrypoints."""
+    manifest = json.loads(base_main_manifest.read_text(encoding="utf-8"))
+    roots = list(manifest.get("roots", ()))
+    roots.extend(
+        [
+            {
+                "path": str(ROOT / "packages" / "test" / "tests" / "bootstrap" / "expression_preparation"),
+                "prefix": "fixtures/expression_preparation/",
+            },
+            {
+                "path": str(ROOT / "packages" / "test" / "tests" / "bootstrap" / "type_parser"),
+                "prefix": "fixtures/type_parser/",
+            },
+            {
+                "path": str(ROOT / "packages" / "test" / "tests" / "ownership" / "lifetimes" / "source"),
+                "prefix": "probe/",
+            },
+        ]
+    )
+    manifest["roots"] = roots
+
+    existing_pkgs = {(p.get("specifier"), p.get("entry")) for p in manifest.get("packages", ())}
+    extra_pkgs = [
+        {"specifier": "genz/scope_reads", "entry": "genz/analysis/scope/reads/collect.rx"},
+        {"specifier": "genz/scope_reads/model", "entry": "genz/analysis/scope/reads/model.zx"},
+        {"specifier": "core/bytes_index", "entry": "core/bytes_index/index.zx"},
+        {"specifier": "core/u64_map", "entry": "core/u64_map/index.zx"},
+    ]
+    packages = list(manifest.get("packages", ()))
+    for pkg in extra_pkgs:
+        if (pkg["specifier"], pkg["entry"]) not in existing_pkgs:
+            packages.append(pkg)
+    manifest["packages"] = packages
+
+    manifest["entries"] = [
+        {"path": "zx/frontend/parser/templates/prepare.rx", "name": "test_template_direct"},
+        {"path": "zx/frontend/lexical.rx", "name": "test_template_module"},
+        {"path": "fixtures/expression_preparation/source.rx", "name": "test_expression_direct"},
+        {"path": "zx/frontend/parser/prepare.rx", "name": "test_expression_module"},
+        {"path": "fixtures/type_parser/source.rx", "name": "test_type_plain"},
+        {"path": "zx/frontend/parser/type.rx", "name": "test_type_template"},
+        {"path": "zx/ir/canonical/functions/analyze.zx", "name": "test_analyze_effects"},
+        {"path": "probe/build.rx", "name": "test_loan_report"},
+        {"path": "probe/collect.zx", "name": "test_loan_collect"},
+        {"path": "genz/analysis/scope/reads/collect.rx", "name": "test_loan_reads"},
+        {"path": "probe/access.zx", "name": "test_loan_access"},
+        {"path": "probe/plan.zx", "name": "test_loan_plan"},
+        {"path": "backends/zig/output/type_shards/run.rx", "name": "test_type_shards"},
+        {"path": "core/bytes_index/index.zx", "name": "test_bytes_index"},
+        {"path": "core/u64_map/index.zx", "name": "test_u64_map"},
+    ]
+    out_path.write_text(json.dumps(manifest), encoding="utf-8")
+    return out_path
 
 
 def merge_reports(payloads: list[dict]) -> dict:
@@ -206,6 +284,7 @@ def collect_via_generator(
     bin_path: Path,
     manifests: dict[str, Path],
     extra_manifests: list[tuple[str, Path, Path]],
+    include_test_entries: bool = False,
     timeout: float = 120.0,
 ) -> list[dict]:
     payloads: list[dict] = []
@@ -220,6 +299,9 @@ def collect_via_generator(
             runs.append((name, "compiler", manifest_path, compiler_cwd, extra))
         for idx, (scope, manifest_path, cwd) in enumerate(extra_manifests):
             runs.append((f"{scope}_{idx}", scope, manifest_path, cwd, []))
+        if include_test_entries and "main" in manifests:
+            test_manifest = build_test_entries_manifest(manifests["main"], tmp_root / "test_entries.json")
+            runs.append(("test_entries", "test", test_manifest, compiler_cwd, []))
 
         for name, scope, manifest_path, cwd, extra in runs:
             report_path = tmp_root / f"{name}.json"
@@ -294,7 +376,13 @@ def main(argv: list[str] | None = None) -> int:
             )
             if pkgs_manifest is not None:
                 extra_manifests.append(("pkgs", pkgs_manifest, pkgs_manifest.parent))
-        payloads = collect_via_generator(bin_path, manifests, extra_manifests, timeout=args.timeout)
+        payloads = collect_via_generator(
+            bin_path,
+            manifests,
+            extra_manifests,
+            include_test_entries=not args.no_workspace_packages,
+            timeout=args.timeout,
+        )
     else:
         sys.stderr.write("[report_unreferenced] ERROR: specify either --bin or --reports\n")
         return 2
