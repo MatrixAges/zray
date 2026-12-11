@@ -1,8 +1,4 @@
-import capacityFor from "core/bytes/index/fixed_capacity"
 import readKey from "core/bytes/index/segments/key"
-import { max_u64 } from "core/const"
-
-import probe from "./probe"
 
 import type { Input as Validation, Names as Output } from "./model"
 
@@ -15,25 +11,13 @@ export default function (in: Input): Output {
 
     const { keys, roots } = in
 
-    const capacity = capacityFor({
-        count: keys.count,
-        limit: max_u64
-    })
-
-    const empty: u64[] = []
-
-    const buckets = loop(empty, {
-        while: items => items.length < capacity,
-        next: items => {
-            items = items.push(0)[0]
-        }
-    })
+    const empty_seen: Set<string> = Set.empty()
 
     return loop({
         invalid_name,
         duplicate,
         default_member,
-        buckets,
+        seen: empty_seen,
         cursor: 0
     }, {
         while: state => state.invalid_name == null && state.cursor < keys.count,
@@ -47,22 +31,14 @@ export default function (in: Input): Output {
             if (roots && key.length == 0) {
                 state.invalid_name = row
                 state.duplicate = key
+            } else if (state.seen.has(key)) {
+                state.invalid_name = row
+                state.duplicate = key
             } else {
-                const found = probe({
-                    keys,
-                    buckets: state.buckets,
-                    key
-                })
+                state.seen = state.seen.add(key)[0]
 
-                if (found.entry != 0) {
-                    state.invalid_name = row
-                    state.duplicate = key
-                } else {
-                    state.buckets = state.buckets.with(found.slot, row + 1)
-
-                    if (row >= keys.third_start && key.length == 0) {
-                        state.default_member = row - keys.third_start
-                    }
+                if (row >= keys.third_start && key.length == 0) {
+                    state.default_member = row - keys.third_start
                 }
             }
 

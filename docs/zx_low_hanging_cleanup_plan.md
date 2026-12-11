@@ -56,8 +56,16 @@ pkgs/src/workspace/edges/insert_name.zx
 3. **扩面**：按包推进（`pkgs` → `compiler/rx` → `compiler/zx/modules` → `compiler/verification` → `compiler/backends` → `genz/references`）。
 4. **热路径最后做**：`genz/src/analysis/uniqueness/{memo,sites,function/updates}` 和 `compiler/src/zx/analysis/semantic/types/index` 单独一波，单独测性能。如果内建 `Map` 确实慢于专用布局（墙钟或 RSS 超出容差），就保留现状，在代码旁写明理由，并在本计划中标注“保留”。
 5. **语义一致**：如果某个表依赖插入顺序或稳定的槽位编号（例如槽位号被当作 id 对外暴露），要先确认替换后行为一致，必要时改用“`Map<K, u32>` + 密集数组”的组合。
-6. **刻意保留项（ABI/热路径）**：
+6. **刻意保留项（ABI/复合键/热路径）**：
     - `compiler/src/rx/analysis/project/source_graph/construct/probe.zx`：保留——其 `buckets` 由宿主 [source_graph.zig](../packages/compiler/src/rx/analysis/project/source_graph.zig)（`@memcpy(self.paths.buckets, setup.buckets)`）直接拷入共享 Zig/ZX `project.source_index.Map` ABI 供后续 `collect.zig`/`signatures.zig` 原生查询。
+    - `compiler/src/backends/zig/output/type_shards/buckets.zx`：保留——固定 64-桶（`bucket_count`）前缀哈希分片划分器（无探测链表、非 `Map` 键值表）。
+    - `compiler/src/backends/zig/function_sources/updates/find_cache_row.zx`：保留——`cache_buckets` 直接来自宿主 [modules.zig](../packages/compiler/src/backends/zig/modules.zig) 的 Persistent `Cache` Native ABI。
+    - `compiler/src/backends/zig/store_initializers/index_slots/probe.zx`：保留——`buckets` 经 `gateway/bindings/build.rx` 写入 [modules.zig](../packages/compiler/src/backends/zig/modules.zig) Persistent Bindings ABI 并跨增量调用借用 `TextColumn`。
+    - `compiler/src/zx/modules/compiled/validation/exports/index_slot.zx`：保留——返回的 `export_index` (`u64[]`) 由宿主 `compiled/host/{input,root}.zig` 通过 `@memcpy` 写入原生导出散列索引（零分配 `u64` 原生 ABI）。
+    - `compiler/src/zx/modules/compiled/initializer_registry/probe.zx`：保留——叠加查询 persistent compiled registry 的 native `buckets` + incremental delta `pending.slots`。
+    - `compiler/src/zx/modules/project/load/imports/claim.zx`：保留——只读查询并增量叠加 Zig Native `buckets.values` 列，返回连续新增 `slot` 列表而非重建 `Map`。
+    - `compiler/src/zx/modules/source_index/probe.zx`：保留——对 `u8[]` key 的原生 Zig/ZX 共享 source index `buckets` 探测（`Set`/`Map` 仅支持 `string` / 标量键）。
+    - `compiler/src/verification/call_cache/slot.zx` & `compiler/src/verification/graph/probe_slot.zx`：保留——前者键为 `Digest{ digest, target, terms }` 复合结构体，后者键为 `u8[]` 且 `buckets` 持久化回写 `verification/graph/commit.zx` 宿主状态。
 
 ---
 
