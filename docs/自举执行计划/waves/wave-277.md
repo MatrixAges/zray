@@ -1,0 +1,27 @@
+# Wave 277 — Type-Driven `redundant-widen` Semantic Warning Lint + Non-Bootstrap Redundant Call Cleanup
+
+- **Stage0 Used**: `w272-stage3` -> `w277-stage1` (`11.24 MB`, `-Doptimize=ReleaseSmall -Dgenerated-partitions=4`, `HEAD=efb091320`)
+- **Work Breakdown**:
+    1. **Type-Driven Semantic `redundant-widen` Analysis (`packages/lint/src/semantic/widen/`, `facade`, `source.zig`)**:
+        - Added modular ZX semantic analyzer checking `std:integer` `{widen, widenShort, widenByte, widenSigned}` calls via `core/type_table/widens`:
+            - [model.zx](../../../packages/lint/src/semantic/widen/model.zx) & [classify_call.zx](../../../packages/lint/src/semantic/widen/classify_call.zx): linear classification + `widens({ from, to })` verification with early exit on functions without widen calls.
+            - [annotation.zx](../../../packages/lint/src/semantic/widen/annotation.zx) & [seed.zx](../../../packages/lint/src/semantic/widen/seed.zx): seeds expected-type roots from `ControlTable` (`results`, `setter_values`, `case_values`, explicitly annotated `constants`) plus synthetic loop state-update objects (`state_update_object` when `source[expr_start] != '{'`).
+            - [propagate.zx](../../../packages/lint/src/semantic/widen/propagate.zx), [range_bounds.zx](../../../packages/lint/src/semantic/widen/range_bounds.zx), [peer_binary.zx](../../../packages/lint/src/semantic/widen/peer_binary.zx), [peer.zx](../../../packages/lint/src/semantic/widen/peer.zx), and [collect.zx](../../../packages/lint/src/semantic/widen/collect.zx): bottom-to-top reverse propagation across coercion sites (`Some`, `Index`, `ListUpdate`, `ListOperation`, `Call`, `UnionValue`, `Object`, `Tuple`, `List`, `Map`, `Conditional`, `Match`, `UnionMatch`, `Scope`, `Iteration.body`, `Transform.Reduce`, `Unary.Widen`/`Copy`, `Binary.Coalesce`) and symmetric peer wide partners (skipping untyped literal arithmetic/comparisons, dual-widen expressions, and compiler-inserted `Unary.Widen` peers).
+        - Wired `LintRedundantWiden` in [facade/model.zx](../../../packages/lint/src/facade/model.zx), [facade/facade.rx](../../../packages/lint/src/facade/facade.rx), and [source.zig](../../../packages/lint/src/source.zig) (`+29` net Zig lines, `<= 50`).
+    2. **Non-Blocking `--warn-redundant-widen` CLI Wiring (`packages/cli`)**:
+        - Added `--warn-redundant-widen` flag & usage wiring across [const.zx](../../../packages/cli/src/arguments/const.zx), [model.zx](../../../packages/cli/src/arguments/model.zx), [initial.zx](../../../packages/cli/src/arguments/initial.zx), [scan.zx](../../../packages/cli/src/arguments/scan.zx), [lint_options.zx](../../../packages/cli/src/arguments/lint_options.zx), [options.zx](../../../packages/cli/src/arguments/options.zx), and [command/const.zx](../../../packages/cli/src/package/command/const.zx).
+        - Wired `warning[redundant-widen]:` emission across `zxc check`, `zxc lint`, `zxc lint --semantic`, and `zxc` compile in [shortcuts.zig](../../../packages/cli/src/cli/shortcuts.zig) (`+7` lines), [loop_copy.zig](../../../packages/cli/src/cli/loop_copy.zig) (`+10` net lines), and [main.zig](../../../packages/cli/src/main.zig) (`+0` net lines).
+    3. **Unit Tests & Non-Bootstrap Cleanup (`packages/test`, `packages/pkgs`)**:
+        - Wired `lint` into `integer_widening_mod` in [packages/test/build.zig](../../../packages/test/build.zig) and added positive + zero-false-positive unit tests in [integer_widening_test.zig](../../../packages/test/tests/ergonomics/integer_widening_test.zig).
+        - Cleaned all 5 confirmed redundant `integers.widen*` calls in non-bootstrap code and removed unused `std:integer` imports: [walk.zx](../../../packages/pkgs/src/graph/walk.zx), [eval_expr.zx](../../../packages/test/tests/language/types/tagged_union/fixtures/eval_expr.zx), [main.zx](../../../packages/test/tests/language/types/tagged_union/fixtures/main.zx), [wildcard_score.zx](../../../packages/test/tests/language/types/tagged_union/fixtures/wildcard_score.zx), and [candidate.zx](../../../packages/test/tests/ownership/lifetimes/source/candidate.zx); re-checked 0 `warning[redundant-widen]:` remaining.
+        - Closed `redundant-widen` warning lint + non-bootstrap cleanup `[x]` in [todos_self_hosted.md](../../todos_self_hosted.md).
+- **Verification**:
+    - `scripts/smoke_stage1.py --bin .zig-cache/verification-tmp/w277-stage1/bin/zxc-bootstrap`: **`wall=11.19s, max_rss=299MB, bin=11.24MB`** (`infer 5001ms, emit 4226ms, write 284ms`, `STAGE1_SMOKE=PASS`).
+    - `packages/test`: **`14/14` suites** (`test-integer-widening` `10/10`, `test-tagged-union`, and all 12 standard suites -> `230/230` tests passed; `test-loan-source-report` remains blocked by pre-existing `probe/build.rx` ownership prototype conflict unrelated to this wave).
+    - `packages/compiler` (`zig build test-rx test` -> `COMPILER_TESTS_PASS=1`), `packages/cli` (`zig build` + `zig build test test-stores` -> `CLI_TESTS_PASS=1`), `packages/pkgs` (`zig build` -> `PKGS_BUILD_PASS=1`), and 4-mode CLI `--warn-redundant-widen` E2E smoke (`CLI_WIDEN_E2E_SMOKE=PASS`).
+    - `scripts/check_repo_rules.py --files --base HEAD --check-serve`: `REPO_RULES=PASS`.
+    - `skills/codex-executor/scripts/audit_wave.py --base HEAD --diagnosis-gate --check-serve`: `AUDIT=PASS`.
+- **Self-Hosted Delta Summary**:
+    - `总 Zig 净删行`: `+47` (`PROD_ZIG +62/-15 NET=+47`；`source.zig +30`, `loop_copy.zig +10`, `shortcuts.zig +7`, `main.zig +0`)
+    - `单文件最大 Zig 净增`: `+30` (`packages/lint/src/source.zig` `<= 50`)
+    - `seed Zig 净变`: `0`

@@ -1,0 +1,117 @@
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import classifyCall from "./classify_call"
+
+import type { Input as Source } from "./model"
+
+export type Input = {
+    input: Source,
+    target_type: u32,
+    other: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { input, target_type, other } = in
+
+    if (other >= input.expr_kinds.length || other >= input.expr_types.length) {
+        return false
+    }
+
+    if (input.expr_types[other] != target_type) {
+        return false
+    }
+
+    if (classifyCall({
+        input,
+        row: other
+    }) != 0) {
+        return false
+    }
+
+    if (
+        input.expr_kinds[other] == ExpressionKind.Unary &&
+            decodeUnaryOperator(input.expr_rhs[other]) == UnaryOperator.Widen
+    ) {
+        return false
+    }
+
+    return !isUntypedLiteralExpr(input, other)
+}
+
+function isArithmeticBinary(op: BinaryOperator): bool {
+    return match op {
+        BinaryOperator.Add => true,
+        BinaryOperator.Subtract => true,
+        BinaryOperator.Multiply => true,
+        BinaryOperator.Divide => true,
+        BinaryOperator.Remainder => true,
+        _ => false
+    }
+}
+
+function isUntypedLiteralExpr(source_in: Source, root: u32): bool {
+    const empty: u32[] = []
+    const pending = empty.push(root)[0]
+
+    return loop({
+        pending,
+        untyped: true
+    }, {
+        while: state => state.untyped && state.pending.length > 0,
+        next: state => {
+            const top = state.pending[state.pending.length - 1]
+            state.pending = state.pending.pop()[0]
+
+            if (top >= source_in.expr_kinds.length) {
+                state.untyped = false
+            } else {
+                const kind = source_in.expr_kinds[top]
+
+                if (
+                    kind == ExpressionKind.Integer ||
+                        kind == ExpressionKind.NegativeInteger
+                ) {
+                    state.untyped = true
+                } else if (
+                    kind == ExpressionKind.Unary &&
+                        decodeUnaryOperator(source_in.expr_rhs[top]) ==
+                        UnaryOperator.Negate
+                ) {
+                    state.pending = state.pending.push(source_in.expr_lhs[top])[0]
+                } else if (
+                    kind == ExpressionKind.Binary &&
+                        isArithmeticBinary(
+                            decodeBinaryOperator(
+                                source_in.expr_rhs[top]
+                            )
+                        )
+                ) {
+                    const first: u64 = source_in.expr_lhs[top]
+
+                    if (first + 1 >= source_in.expr_extra.length) {
+                        state.untyped = false
+                    } else {
+                        state.pending = state.pending.push(
+                            source_in.expr_extra[first]
+                        )[0]
+
+                        state.pending = state.pending.push(
+                            source_in.expr_extra[first + 1]
+                        )[0]
+                    }
+                } else {
+                    state.untyped = false
+                }
+            }
+        },
+        return: state => state.untyped
+    })
+}

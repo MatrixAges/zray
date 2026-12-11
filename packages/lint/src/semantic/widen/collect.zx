@@ -1,0 +1,93 @@
+import classifyCall from "./classify_call"
+import propagateExpected from "./propagate"
+
+import type { ShortcutIssue } from "../../syntax/style/shortcut/model"
+import type { Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const n = in.expr_kinds.length
+
+    if (n == 0) {
+        return []
+    }
+
+    const empty_tags: u8[] = []
+
+    const pass1 = loop({
+        idx: 0,
+        tags: empty_tags,
+        any_widen: false
+    }, {
+        while: state => state.idx < n,
+        next: state => {
+            const tag = classifyCall({
+                input: in,
+                row: state.idx
+            })
+
+            state.tags = state.tags.push(tag)[0]
+
+            if (tag != 0) {
+                state.any_widen = true
+            }
+
+            state.idx += 1
+        }
+    })
+
+    if (!pass1.any_widen) {
+        return []
+    }
+
+    const widen_tags = pass1.tags
+
+    const propagated = propagateExpected({
+        input: in,
+        widen_tags
+    })
+
+    const empty_issues: ShortcutIssue[] = []
+
+    return loop({
+        idx: 0,
+        issues: empty_issues
+    }, {
+        while: state => state.idx < n,
+        next: state => {
+            const i = state.idx
+            const tag = widen_tags[i]
+
+            if (tag != 0 && propagated[i]) {
+                const span_idx = i * 2
+
+                if (span_idx + 1 < in.expr_spans.length) {
+                    const start = in.expr_spans[span_idx]
+                    const end = in.expr_spans[span_idx + 1]
+
+                    if (start < end) {
+                        state.issues = state.issues.push({
+                            span: { start, end },
+                            message: widenMessage(tag)
+                        })[0]
+                    }
+                }
+            }
+
+            state.idx += 1
+        },
+        return: state => state.issues
+    })
+}
+
+function widenMessage(tag: u8): string {
+    return match tag {
+        1 =>
+            "redundant std:integer.widen call; implicit lossless integer widening applies here",
+        2 =>
+            "redundant std:integer.widenShort call; implicit lossless integer widening applies here",
+        3 =>
+            "redundant std:integer.widenByte call; implicit lossless integer widening applies here",
+        _ =>
+            "redundant std:integer.widenSigned call; implicit lossless integer widening applies here"
+    }
+}

@@ -3,6 +3,7 @@ const zx = @import("zx");
 const generated = zx.facade.Operation(@import("lint_facade"), "LintSource", "lint_source");
 const shortcuts_op = zx.facade.Operation(@import("lint_facade"), "LintShortcuts", "lint_shortcuts");
 const semantic_shortcuts_op = zx.facade.Operation(@import("lint_facade"), "LintSemanticShortcuts", "lint_semantic_shortcuts");
+const redundant_widen_op = zx.facade.Operation(@import("lint_facade"), "LintRedundantWiden", "lint_redundant_widen");
 const BorrowedRequest = generated.ValueInput;
 const Header = zx.syntax.header;
 pub const formatting_required = "import order, blank lines or indentation require formatting";
@@ -88,6 +89,47 @@ pub fn collectSemanticShortcuts(allocator: std.mem.Allocator, source: []const u8
     const req: Req = .{ .source = source, .expr_kinds = zx.columns.view(@FieldType(Req, "expr_kinds"), expressions.kinds), .expr_types = expressions.types, .expr_lhs = expressions.lhs, .expr_rhs = expressions.rhs, .expr_spans = expressions.spans, .type_kinds = types.kinds, .type_second = types.second };
 
     const res = semantic_shortcuts_op.executeCanonical(arena.allocator(), req) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    return dupeWarnings(allocator, res.items);
+}
+
+fn classifyWidenCallee(functions: zx.ir.FunctionTable, native_modules: zx.ir.NativeModuleTable, fn_index: usize) u8 {
+    const ext = functions.externals[fn_index] orelse return 0;
+    const mod = functions.external.modules[ext];
+
+    if (mod >= native_modules.specifiers.len or !std.mem.eql(u8, native_modules.specifiers[mod], "std:integer")) return 0;
+
+    const members = functions.external.members[ext];
+
+    if (members.len == 0) return 0;
+
+    const name = members[members.len - 1];
+
+    if (std.mem.eql(u8, name, "widen")) return 1;
+    if (std.mem.eql(u8, name, "widenShort")) return 2;
+    if (std.mem.eql(u8, name, "widenByte")) return 3;
+    if (std.mem.eql(u8, name, "widenSigned")) return 4;
+
+    return 0;
+}
+
+pub fn collectRedundantWidens(allocator: std.mem.Allocator, source: []const u8, expressions: zx.ir.ExpressionTable, control: zx.ir.ControlTable, symbols: zx.ir.SymbolTable, functions: zx.ir.FunctionTable, native_modules: zx.ir.NativeModuleTable) std.mem.Allocator.Error![]ShortcutWarning {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    const tmp = arena.allocator();
+    const widen_callees = try tmp.alloc(u8, functions.count());
+
+    for (0..functions.count()) |i| widen_callees[i] = classifyWidenCallee(functions, native_modules, i);
+
+    const Req = redundant_widen_op.ValueInput;
+    const req: Req = .{ .source = source, .expr_kinds = zx.columns.view(@FieldType(Req, "expr_kinds"), expressions.kinds), .expr_types = expressions.types, .expr_lhs = expressions.lhs, .expr_rhs = expressions.rhs, .expr_extra = expressions.extra, .expr_spans = expressions.spans, .control_results = control.results, .control_setter_values = control.setter_values, .control_case_values = control.case_values, .control_constant_symbols = control.constant_symbols, .control_constant_values = control.constant_values, .symbol_span_end = symbols.span_end, .widen_callees = widen_callees };
+
+    const res = redundant_widen_op.executeCanonical(tmp, req) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => unreachable,
     };

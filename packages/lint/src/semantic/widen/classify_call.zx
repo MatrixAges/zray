@@ -1,0 +1,45 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+import widens from "core/type_table/widens"
+
+import type { Input as Source } from "./model"
+
+export type Input = {
+    input: Source,
+    row: u64
+}
+
+export type Output = u8
+
+export default function (in: Input): Output {
+    const { input, row } = in
+
+    if (input.expr_kinds[row] != ExpressionKind.Call) {
+        return 0
+    }
+
+    const first: u64 = input.expr_lhs[row]
+
+    if (first + 1 >= input.expr_extra.length) {
+        return 0
+    }
+
+    const callee = input.expr_extra[first]
+    const arg = input.expr_extra[first + 1]
+
+    if (callee >= input.widen_callees.length || input.widen_callees[callee] == 0) {
+        return 0
+    }
+
+    if (arg >= input.expr_types.length) {
+        return 0
+    }
+
+    if (!widens({
+        from: input.expr_types[arg],
+        to: input.expr_types[row]
+    })) {
+        return 0
+    }
+
+    return input.widen_callees[callee]
+}

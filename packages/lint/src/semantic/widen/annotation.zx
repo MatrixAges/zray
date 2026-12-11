@@ -1,0 +1,96 @@
+import {
+    ascii_asterisk,
+    ascii_colon,
+    ascii_equals,
+    ascii_line_feed,
+    ascii_open_brace,
+    ascii_slash
+} from "core/ascii/const"
+
+export type Input = {
+    source: u8[],
+    sym_end: u64,
+    expr_spans: u64[],
+    expr_id: u32,
+    state_update_object: bool
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const expr_start = exprStart(in.expr_spans, in.expr_id)
+
+    if (in.state_update_object && expr_start < in.source.length) {
+        if (in.source[expr_start] != ascii_open_brace) {
+            return true
+        }
+    }
+
+    if (in.sym_end >= expr_start || expr_start > in.source.length) {
+        return false
+    }
+
+    const scanned = loop({
+        pos: in.sym_end,
+        line_comment: false,
+        block_comment: false,
+        annotated: false,
+        done: false
+    }, {
+        while: state => !state.done && state.pos < expr_start,
+        next: state => {
+            const byte = in.source[state.pos]
+
+            if (state.line_comment) {
+                if (byte == ascii_line_feed) {
+                    state.line_comment = false
+                }
+
+                state.pos += 1
+            } else if (state.block_comment) {
+                if (byte == ascii_asterisk && state.pos + 1 < expr_start) {
+                    if (in.source[state.pos + 1] == ascii_slash) {
+                        state.block_comment = false
+                        state.pos += 2
+                    } else {
+                        state.pos += 1
+                    }
+                } else {
+                    state.pos += 1
+                }
+            } else if (byte == ascii_slash && state.pos + 1 < expr_start) {
+                const next_b = in.source[state.pos + 1]
+
+                if (next_b == ascii_slash) {
+                    state.line_comment = true
+                    state.pos += 2
+                } else if (next_b == ascii_asterisk) {
+                    state.block_comment = true
+                    state.pos += 2
+                } else {
+                    state.pos += 1
+                }
+            } else if (byte == ascii_colon) {
+                state.annotated = true
+                state.done = true
+            } else if (byte == ascii_equals) {
+                state.done = true
+            } else {
+                state.pos += 1
+            }
+        }
+    })
+
+    return scanned.annotated
+}
+
+function exprStart(spans: u64[], row: u32): u64 {
+    const idx: u64 = row
+    const offset = idx * 2
+
+    if (offset >= spans.length) {
+        return 0
+    }
+
+    return spans[offset]
+}

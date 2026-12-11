@@ -124,6 +124,23 @@
                 />
             </If>
         </Case>
+
+        <Case value={Facade.Op.LintRedundantWiden}>
+            <If on={$in.lint_redundant_widen != null}>
+                <Call
+                    fn="../semantic/widen/collect"
+                    in={$in.lint_redundant_widen}
+                />
+
+                <Return
+                    value={{
+                        lint_redundant_widen: {
+                            items: $ctx.collect
+                        }
+                    }}
+                />
+            </If>
+        </Case>
     </Switch>
 
     <Return value={{}} />

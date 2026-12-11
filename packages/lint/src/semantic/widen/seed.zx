@@ -1,0 +1,101 @@
+import hasAnnotation from "./annotation"
+
+import type { Input } from "./model"
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const n = in.expr_kinds.length
+    const empty_expected: bool[] = []
+
+    const base_expected = loop({
+        idx: 0,
+        expected: empty_expected
+    }, {
+        while: state => state.idx < n,
+        next: state => {
+            state.expected = state.expected.push(false)[0]
+            state.idx += 1
+        },
+        return: state => state.expected
+    })
+
+    const after_results = loop({
+        k: 0,
+        expected: base_expected
+    }, {
+        while: state => state.k < in.control_results.length,
+        next: state => {
+            const val = in.control_results[state.k]
+
+            if (val != null && val < n) {
+                state.expected = state.expected.with(val, true)
+            }
+
+            state.k += 1
+        },
+        return: state => state.expected
+    })
+
+    const after_setters = loop({
+        k: 0,
+        expected: after_results
+    }, {
+        while: state => state.k < in.control_setter_values.length,
+        next: state => {
+            const val = in.control_setter_values[state.k]
+
+            if (val < n) {
+                state.expected = state.expected.with(val, true)
+            }
+
+            state.k += 1
+        },
+        return: state => state.expected
+    })
+
+    const after_cases = loop({
+        k: 0,
+        expected: after_setters
+    }, {
+        while: state => state.k < in.control_case_values.length,
+        next: state => {
+            const val = in.control_case_values[state.k]
+
+            if (val != null && val < n) {
+                state.expected = state.expected.with(val, true)
+            }
+
+            state.k += 1
+        },
+        return: state => state.expected
+    })
+
+    return loop({
+        k: 0,
+        expected: after_cases
+    }, {
+        while: state =>
+            state.k < in.control_constant_values.length &&
+            state.k < in.control_constant_symbols.length,
+        next: state => {
+            const sym = in.control_constant_symbols[state.k]
+            const val = in.control_constant_values[state.k]
+
+            if (val < n && sym < in.symbol_span_end.length) {
+                if (hasAnnotation({
+                    source: in.source,
+                    sym_end: in.symbol_span_end[sym],
+                    expr_spans: in.expr_spans,
+                    expr_id: val,
+                    state_update_object: false
+                })) {
+                    state.expected = state.expected.with(val, true)
+                }
+            }
+
+            state.k += 1
+        },
+        return: state => state.expected
+    })
+}

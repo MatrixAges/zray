@@ -358,6 +358,7 @@ pub fn build(b: *std.Build) void {
         .strip = if (optimize == .safe) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "lint", .module = compiler.module("lint") },
         },
     });
 

@@ -19,6 +19,9 @@ import type { EntryInput as LintRxInput, EntryOutput as LintRxOutput } from "../
 import type {
     Input as LintSemanticShortcutsInput
 } from "../semantic/shortcut/model"
+import type {
+    Input as LintRedundantWidenInput
+} from "../semantic/widen/model"
 import type { Output as LintSourceOutput } from "../source/model"
 import type {
     Input as LintSourceInput,
@@ -36,6 +39,7 @@ export enum Op {
     LintSource,
     LintShortcuts,
     LintSemanticShortcuts,
+    LintRedundantWiden,
 }
 
 export type Request = {
@@ -49,6 +53,7 @@ export type Request = {
     lint_source?: LintSourceInput,
     lint_shortcuts?: LintShortcutsInput,
     lint_semantic_shortcuts?: LintSemanticShortcutsInput,
+    lint_redundant_widen?: LintRedundantWidenInput,
 }
 
 export type Response = {
@@ -69,6 +74,9 @@ export type Response = {
         items: ShortcutIssue[]
     },
     lint_semantic_shortcuts?: {
+        items: ShortcutIssue[]
+    },
+    lint_redundant_widen?: {
         items: ShortcutIssue[]
     },
 }

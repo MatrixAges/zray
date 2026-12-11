@@ -16,6 +16,6 @@ export default function (in: Input): Output {
             Op.Add => integers.widen(node.left) + integers.widen(node.right),
             _ => integers.widen(node.left) * integers.widen(node.right),
         },
-        Expr.Diagnostic(issue) => integers.widen(issue.line) * 1000 + integers.widen(issue.code),
+        Expr.Diagnostic(issue) => integers.widen(issue.line) * 1000 + issue.code,
     }
 }

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import evalExpr from "./eval_expr"
 import makeWrapped from "./make_wrapped"
 import opScore from "./op_score"
@@ -49,6 +47,6 @@ export default function (in: Input): Output {
         value: evalExpr(expr),
         wildcard_score: wildcardScore(expr),
         kind_score: opScore(op),
-        nested_value: evalExpr(wrapped.expr) + integers.widen(wrapped.tag)
+        nested_value: evalExpr(wrapped.expr) + wrapped.tag
     }
 }

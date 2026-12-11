@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Expr } from "./types"
 
 import type { Expr as ExprType } from "./types"
@@ -11,7 +9,7 @@ export type Output = u64
 export default function (in: Input): Output {
     return match in {
         Expr.Literal(_) => 7,
-        Expr.Diagnostic(issue) => integers.widen(issue.code),
+        Expr.Diagnostic(issue) => issue.code,
         _ => 99,
     }
 }

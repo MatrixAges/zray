@@ -1,5 +1,6 @@
 const std = @import("std");
 const compiler = @import("compiler");
+const lint = @import("lint");
 
 fn compileProjectAndValidate(
     allocator: std.mem.Allocator,
@@ -658,4 +659,398 @@ test "widening: lowers signed and unsigned peer arithmetic and length comparison
     try std.testing.expect(std.mem.indexOf(u8, zig, "signed_sum") != null);
     try std.testing.expect(std.mem.indexOf(u8, zig, "zero_ext_sum") != null);
     try std.testing.expect(std.mem.indexOf(u8, zig, "in_bounds") != null);
+}
+
+fn collectRedundantWidenWarnings(allocator: std.mem.Allocator, source: []const u8) ![]lint.source.ShortcutWarning {
+    var result = try compiler.analyzeProject(allocator, &.{.{ .path = "main.zx", .source = source }}, .{ .entry = "main.zx" });
+
+    defer result.deinit();
+
+    if (result.value == .diagnostic) {
+        std.debug.print("unexpected analyzeProject diagnostic ({s}): {s}\n", .{ @tagName(result.value.diagnostic.code), result.value.diagnostic.message });
+
+        return error.TestUnexpectedCompileFailure;
+    }
+
+    const program = result.value.ir;
+    var out: std.ArrayList(lint.source.ShortcutWarning) = .empty;
+
+    for (try lint.source.collectRedundantWidens(allocator, source, program.expressions, program.body.control.*, program.symbols, program.functions, program.native_modules)) |w| {
+        try out.append(allocator, w);
+    }
+
+    for (program.functions.expressions, 0..) |exprs, idx| {
+        const fname = program.functions.files[idx];
+        const base = if (std.mem.indexOfScalar(u8, fname, '#')) |h| fname[0..h] else fname;
+
+        if (!std.mem.eql(u8, base, "main.zx")) continue;
+
+        for (try lint.source.collectRedundantWidens(allocator, source, exprs, program.functions.control[idx], program.functions.symbols[idx], program.functions, program.native_modules)) |w| {
+            try out.append(allocator, w);
+        }
+    }
+
+    return out.toOwnedSlice(allocator);
+}
+
+test "redundant-widen: detects redundant std:integer widen* calls across coercion and peer sites" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+
+    const positive_cases = [_]struct { src: []const u8, count: usize, needle: []const u8 }{
+        // 1. Array/string indexing
+        .{
+            .src =
+            \\import integers from "std:integer"
+            \\
+            \\export type Input = {
+            \\    xs: u64[],
+            \\    i: u32,
+            \\    b: u8,
+            \\    s: u16,
+            \\    txt: string
+            \\}
+            \\
+            \\export type Output = {
+            \\    a: u64,
+            \\    c: u64,
+            \\    d: u8
+            \\}
+            \\
+            \\export default function (in: Input): Output {
+            \\    return {
+            \\        a: in.xs[integers.widen(in.i)],
+            \\        c: in.xs[integers.widenShort(in.s)],
+            \\        d: in.txt[integers.widenByte(in.b)]
+            \\    }
+            \\}
+            \\
+            ,
+            .count = 3,
+            .needle = "redundant std:integer.widen",
+        },
+        // 2. Explicit return coercion & optional return & widenSigned
+        .{
+            .src =
+            \\import integers from "std:integer"
+            \\
+            \\export type Input = u32
+            \\
+            \\export type Output = u64?
+            \\
+            \\export default function (in: Input): Output {
+            \\    return integers.widen(in)
+            \\}
+            \\
+            ,
+            .count = 1,
+            .needle = "redundant std:integer.widen call",
+        },
+        .{
+            .src =
+            \\import integers from "std:integer"
+            \\
+            \\export type Input = u32
+            \\
+            \\export type Output = i64
+            \\
+            \\export default function (in: Input): Output {
+            \\    return integers.widenSigned(in)
+            \\}
+            \\
+            ,
+            .count = 1,
+            .needle = "redundant std:integer.widenSigned call",
+        },
+        // 3. Explicitly type-annotated const (top-level and inside loop next block)
+        .{
+            .src =
+            \\import integers from "std:integer"
+            \\
+            \\export type Input = u32
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    const top: u64 = integers.widen(in)
+            \\
+            \\    return loop({
+            \\        total: top,
+            \\        left: 1
+            \\    }, {
+            \\        while: s => s.left > 0,
+            \\        next: s => {
+            \\            const step: u64 = integers.widen(in)
+            \\            s.total = s.total + step
+            \\            s.left = 0
+            \\        },
+            \\        return: s => s.total
+            \\    })
+            \\}
+            \\
+            ,
+            .count = 2,
+            .needle = "redundant std:integer.widen call",
+        },
+        // 4. Function call argument & object/tuple literal argument
+        .{
+            .src =
+            \\import integers from "std:integer"
+            \\
+            \\export type Input = {
+            \\    x: u32,
+            \\    mask: u64
+            \\}
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    return takesPair({
+            \\        a: integers.widen(in.x),
+            \\        pair: [integers.widen(in.x), in.mask]
+            \\    })
+            \\}
+            \\
+            \\function takesPair(row: {
+            \\    a: u64,
+            \\    pair: [u64, u64]
+            \\}): u64 {
+            \\    return integers.andBits(row.a, row.pair.first)
+            \\}
+            \\
+            ,
+            .count = 2,
+            .needle = "redundant std:integer.widen call",
+        },
+        // 5. ListOperation / ListUpdate (.push, .with, .slice)
+        .{
+            .src =
+            \\import integers from "std:integer"
+            \\
+            \\export type Input = {
+            \\    xs: u64[],
+            \\    i: u32,
+            \\    v: u32
+            \\}
+            \\
+            \\export type Output = u64[]
+            \\
+            \\export default function (in: Input): Output {
+            \\    const a = in.xs.push(integers.widen(in.v))[0]
+            \\    const b = a.with(integers.widen(in.i), integers.widen(in.v))
+            \\
+            \\    return b.slice(integers.widen(in.i), b.length)
+            \\}
+            \\
+            ,
+            .count = 4,
+            .needle = "redundant std:integer.widen call",
+        },
+        // 6. Binary peer wide partners & coalesce
+        .{
+            .src =
+            \\import integers from "std:integer"
+            \\
+            \\export type Input = {
+            \\    xs: u64[],
+            \\    i: u32,
+            \\    w: u64,
+            \\    opt?: u64
+            \\}
+            \\
+            \\export type Output = {
+            \\    lt: bool,
+            \\    gt: bool,
+            \\    add_l: u64,
+            \\    add_r: u64,
+            \\    coal: u64
+            \\}
+            \\
+            \\export default function (in: Input): Output {
+            \\    return {
+            \\        lt: integers.widen(in.i) < in.xs.length,
+            \\        gt: in.xs.length > integers.widen(in.i),
+            \\        add_l: in.w + integers.widen(in.i),
+            \\        add_r: integers.widen(in.i) + in.w,
+            \\        coal: in.opt ?? integers.widen(in.i)
+            \\    }
+            \\}
+            \\
+            ,
+            .count = 5,
+            .needle = "redundant std:integer.widen call",
+        },
+        // 7. Conditional & Match inside expected return & private function
+        .{
+            .src =
+            \\import integers from "std:integer"
+            \\
+            \\export enum Tag {
+            \\    A,
+            \\    B
+            \\}
+            \\
+            \\export type Input = {
+            \\    tag: Tag,
+            \\    a: u32,
+            \\    b: u32,
+            \\    flag: bool,
+            \\    wide: u64
+            \\}
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    const v = pickVal(in.flag, in.a, in.wide)
+            \\
+            \\    return match in.tag {
+            \\        Tag.A => integers.widen(in.b),
+            \\        _ => v
+            \\    }
+            \\}
+            \\
+            \\function pickVal(flag: bool, x: u32, wide: u64): u64 {
+            \\    return flag ? integers.widen(x) : wide
+            \\}
+            \\
+            ,
+            .count = 2,
+            .needle = "redundant std:integer.widen call",
+        },
+        // 8. Iteration body field assignment & +=
+        .{
+            .src =
+            \\import integers from "std:integer"
+            \\
+            \\export type Input = {
+            \\    x: u32
+            \\}
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\    return loop({
+            \\        total: 0 + 0,
+            \\        step: 0 + 0,
+            \\        rem: 1
+            \\    }, {
+            \\        while: s => s.rem > 0,
+            \\        next: s => {
+            \\            s.step = integers.widen(in.x)
+            \\            s.total += integers.widen(in.x)
+            \\            s.rem = 0
+            \\        },
+            \\        return: s => s.total + s.step
+            \\    })
+            \\}
+            \\
+            ,
+            .count = 2,
+            .needle = "redundant std:integer.widen call",
+        },
+    };
+
+    for (positive_cases) |case| {
+        const warnings = try collectRedundantWidenWarnings(alloc, case.src);
+
+        try std.testing.expectEqual(case.count, warnings.len);
+
+        for (warnings) |w| {
+            try std.testing.expect(std.mem.indexOf(u8, w.message, case.needle) != null);
+        }
+    }
+}
+
+test "redundant-widen: zero false positives on width-changing, unannotated, and dual-widen sites" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+
+    const negative_src =
+        \\import integers from "std:integer"
+        \\
+        \\export type Input = {
+        \\    a: u32,
+        \\    b: u32,
+        \\    byte_val: u8,
+        \\    arm: u64,
+        \\    flag: bool
+        \\}
+        \\
+        \\export type Output = {
+        \\    sum_lit: u64,
+        \\    mul_both: u64,
+        \\    add_chain: u64,
+        \\    cmp_lit: bool,
+        \\    bits: u8,
+        \\    flt: f64,
+        \\    loop_res: u64,
+        \\    obj_v: u64,
+        \\    ternary_v: u64,
+        \\    mixed: u64
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const unannotated = integers.widen(in.a)
+        \\    const lit_arith = integers.widen(in.a) + 1
+        \\    const lit_mul = integers.widen(in.a) * 1000
+        \\    const lit_nested = integers.widen(in.a) + (1 + 2)
+        \\    const lit_chain = integers.widen(in.a) + 2 + in.arm
+        \\    const dual_add = integers.widen(in.a) + integers.widen(in.b)
+        \\    const dual_mul = integers.widen(in.a) * integers.widen(in.b)
+        \\    const mixed_peer = integers.widen(in.a) + in.b
+        \\    const cmp_lit = integers.widenByte(in.byte_val) < 128
+        \\
+        \\    const obj = {
+        \\        v: integers.widen(in.a)
+        \\    }
+        \\
+        \\    const ternary = in.flag ? integers.widen(in.a) : integers.widen(in.b)
+        \\    const clz_bits = integers.widen(in.a).leadingZeros
+        \\    const as_f64 = integers.widen(in.a).toF64
+        \\
+        \\    const loop_res = loop({
+        \\        index: integers.widen(in.a),
+        \\        left: 1
+        \\    }, {
+        \\        while: s => s.left > 0,
+        \\        next: s => {
+        \\            s.index += 1
+        \\            s.left = 0
+        \\        },
+        \\        return: s => s.index
+        \\    })
+        \\
+        \\    return {
+        \\        sum_lit: unannotated + lit_arith + lit_mul + lit_nested,
+        \\        mul_both: dual_add + dual_mul,
+        \\        add_chain: lit_chain,
+        \\        cmp_lit,
+        \\        bits: clz_bits,
+        \\        flt: as_f64,
+        \\        loop_res,
+        \\        obj_v: obj.v,
+        \\        ternary_v: ternary,
+        \\        mixed: mixed_peer
+        \\    }
+        \\}
+        \\
+    ;
+
+    const warnings = try collectRedundantWidenWarnings(alloc, negative_src);
+
+    if (warnings.len != 0) {
+        std.debug.print("unexpected redundant-widen warnings ({d}):\n", .{warnings.len});
+
+        for (warnings) |w| {
+            std.debug.print("  {d}..{d}: {s}\n", .{ w.span.start, w.span.end, w.message });
+        }
+
+        return error.TestUnexpectedRedundantWidenWarning;
+    }
 }

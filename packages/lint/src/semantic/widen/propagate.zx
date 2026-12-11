@@ -1,0 +1,240 @@
+import { none_id } from "core/expression_table/const"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    TransformKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import hasAnnotation from "./annotation"
+import peerPartner from "./peer"
+import isPeerBinary from "./peer_binary"
+import rangeBounds from "./range_bounds"
+import seedExpected from "./seed"
+
+import type { Input as Source } from "./model"
+
+export type Input = {
+    input: Source,
+    widen_tags: u8[]
+}
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const { input, widen_tags } = in
+
+    const n = input.expr_kinds.length
+    const extra_len = input.expr_extra.length
+    const seeded = seedExpected(input)
+
+    return loop({
+        remaining: n,
+        expected: seeded
+    }, {
+        while: state => state.remaining > 0,
+        next: state => {
+            state.remaining -= 1
+            const row = state.remaining
+            const exp = state.expected[row]
+            const kind = input.expr_kinds[row]
+            const lhs = input.expr_lhs[row]
+            const rhs = input.expr_rhs[row]
+            const first: u64 = lhs
+            const count: u64 = rhs
+
+            if (kind == ExpressionKind.Some) {
+                if (lhs < n) {
+                    state.expected = state.expected.with(lhs, true)
+                }
+            } else if (kind == ExpressionKind.Index) {
+                if (rhs < n) {
+                    state.expected = state.expected.with(rhs, true)
+                }
+            } else if (kind == ExpressionKind.ListUpdate) {
+                if (first + 1 < extra_len) {
+                    const idx_id = input.expr_extra[first]
+                    const val_id = input.expr_extra[first + 1]
+
+                    if (idx_id < n) {
+                        state.expected = state.expected.with(idx_id, true)
+                    }
+
+                    if (val_id < n) {
+                        state.expected = state.expected.with(val_id, true)
+                    }
+                }
+            } else if (kind == ExpressionKind.Call) {
+                if (first + 1 < extra_len) {
+                    const arg = input.expr_extra[first + 1]
+
+                    if (arg < n) {
+                        state.expected = state.expected.with(arg, true)
+                    }
+                }
+            } else if (kind == ExpressionKind.UnionValue) {
+                if (rhs != none_id && rhs < n) {
+                    state.expected = state.expected.with(rhs, true)
+                }
+            } else if (kind == ExpressionKind.Conditional) {
+                if (exp && first + 1 < extra_len) {
+                    const yes = input.expr_extra[first]
+                    const no = input.expr_extra[first + 1]
+
+                    if (yes < n) {
+                        state.expected = state.expected.with(yes, true)
+                    }
+
+                    if (no < n) {
+                        state.expected = state.expected.with(no, true)
+                    }
+                }
+            } else if (kind == ExpressionKind.Scope) {
+                if (first + 1 + 3 * count <= extra_len) {
+                    if (exp) {
+                        const result = input.expr_extra[first]
+
+                        if (result < n) {
+                            state.expected = state.expected.with(result, true)
+                        }
+                    }
+
+                    state.expected = loop({
+                        k: 0,
+                        expected: state.expected
+                    }, {
+                        while: sub => sub.k < count,
+                        next: sub => {
+                            const sym = input.expr_extra[first + 1 + sub.k]
+                            const val = input.expr_extra[first + 1 + count + sub.k]
+
+                            if (sym != none_id && val < n) {
+                                if (sym < input.symbol_span_end.length) {
+                                    const state_update =
+                                        exp &&
+                                        input.expr_kinds[val] == ExpressionKind.Object
+
+                                    if (hasAnnotation({
+                                        source: input.source,
+                                        sym_end: input.symbol_span_end[sym],
+                                        expr_spans: input.expr_spans,
+                                        expr_id: val,
+                                        state_update_object: state_update
+                                    })) {
+                                        sub.expected = sub.expected.with(val, true)
+                                    }
+                                }
+                            }
+
+                            sub.k += 1
+                        },
+                        return: sub => sub.expected
+                    })
+                }
+            } else if (kind == ExpressionKind.Iteration) {
+                if (first + 5 < extra_len) {
+                    const body = input.expr_extra[first + 5]
+
+                    if (body < n) {
+                        state.expected = state.expected.with(body, true)
+                    }
+                }
+            } else if (kind == ExpressionKind.Transform) {
+                if (
+                    first + 2 < extra_len &&
+                        decodeTransformKind(input.expr_extra[first]) ==
+                        TransformKind.Reduce
+                ) {
+                    const body = input.expr_extra[first + 2]
+
+                    if (body < n) {
+                        state.expected = state.expected.with(body, true)
+                    }
+                }
+            } else if (kind == ExpressionKind.Unary) {
+                const op = decodeUnaryOperator(rhs)
+                const copy_expected = op == UnaryOperator.Copy && exp
+
+                if (lhs < n) {
+                    if (op == UnaryOperator.Widen || copy_expected) {
+                        state.expected = state.expected.with(lhs, true)
+                    }
+                }
+            } else if (kind == ExpressionKind.Binary) {
+                if (first + 1 < extra_len) {
+                    const op = decodeBinaryOperator(rhs)
+                    const left = input.expr_extra[first]
+                    const right = input.expr_extra[first + 1]
+
+                    if (op == BinaryOperator.Coalesce) {
+                        if (right < n) {
+                            state.expected = state.expected.with(right, true)
+                        }
+                    } else if (isPeerBinary(op)) {
+                        if (left < n && widen_tags[left] != 0) {
+                            if (peerPartner({
+                                input,
+                                target_type: input.expr_types[left],
+                                other: right
+                            })) {
+                                state.expected = state.expected.with(left, true)
+                            }
+                        }
+
+                        if (right < n && widen_tags[right] != 0) {
+                            if (peerPartner({
+                                input,
+                                target_type: input.expr_types[right],
+                                other: left
+                            })) {
+                                state.expected = state.expected.with(
+                                    right,
+                                    true
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                const bounds = rangeBounds({
+                    kind,
+                    exp,
+                    first,
+                    count,
+                    extra_len
+                })
+
+                if (bounds != null) {
+                    if (bounds.fallback_offset != null) {
+                        const fallback = input.expr_extra[bounds.fallback_offset]
+
+                        if (fallback != none_id && fallback < n) {
+                            state.expected = state.expected.with(fallback, true)
+                        }
+                    }
+
+                    state.expected = loop({
+                        k: 0,
+                        expected: state.expected
+                    }, {
+                        while: sub => sub.k < bounds.length,
+                        next: sub => {
+                            const val = input.expr_extra[bounds.start + sub.k]
+
+                            if (val < n) {
+                                sub.expected = sub.expected.with(val, true)
+                            }
+
+                            sub.k += 1
+                        },
+                        return: sub => sub.expected
+                    })
+                }
+            }
+        },
+        return: state => state.expected
+    })
+}

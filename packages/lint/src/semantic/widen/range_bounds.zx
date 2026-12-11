@@ -1,0 +1,63 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+export type Input = {
+    kind: ExpressionKind,
+    exp: bool,
+    first: u64,
+    count: u64,
+    extra_len: u64
+}
+
+export type Output = {
+    start: u64,
+    length: u64,
+    fallback_offset?: u64
+}?
+
+export default function (in: Input): Output {
+    if (!isRangeKind(in.kind)) {
+        return null
+    }
+
+    if (in.kind != ExpressionKind.ListOperation && !in.exp) {
+        return null
+    }
+
+    const start = match in.kind {
+        ExpressionKind.ListOperation => in.first + 2,
+        ExpressionKind.Object => in.first + 1 + in.count,
+        ExpressionKind.Match => in.first + 2 + in.count,
+        ExpressionKind.UnionMatch => in.first + 2 + 2 * in.count,
+        _ => in.first
+    }
+
+    const length = in.kind == ExpressionKind.Map ? 2 * in.count : in.count
+
+    if (start + length > in.extra_len) {
+        return null
+    }
+
+    const has_fallback =
+        in.kind == ExpressionKind.Match || in.kind == ExpressionKind.UnionMatch
+
+    const fallback_offset: u64? = has_fallback ? in.first + 1 : null
+
+    return {
+        start,
+        length,
+        fallback_offset
+    }
+}
+
+function isRangeKind(kind: ExpressionKind): bool {
+    return match kind {
+        ExpressionKind.ListOperation => true,
+        ExpressionKind.Object => true,
+        ExpressionKind.Tuple => true,
+        ExpressionKind.List => true,
+        ExpressionKind.Map => true,
+        ExpressionKind.Match => true,
+        ExpressionKind.UnionMatch => true,
+        _ => false
+    }
+}
