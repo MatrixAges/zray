@@ -88,6 +88,9 @@ pub const State = struct {
     pub fn dependencies(self: *State) []const compiler.project.Package {
         return self.import_scope.dependencies(self.project.packages);
     }
+    pub fn aliasRoot(self: *const State, path: []const u8) []const u8 {
+        return self.project.aliasRoot(path, self.import_scope.root(""));
+    }
     pub fn local(self: *State, path: []const u8, at: Location, role: Role) Error!void {
         return self.recordReference(.Local, path, at, role, null, null);
     }

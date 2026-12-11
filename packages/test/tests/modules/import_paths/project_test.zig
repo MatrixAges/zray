@@ -162,3 +162,38 @@ test "explicit ZX suffixes are rejected for existing function type and enum modu
         }, .{ .entry = "main.zx", .root_dir = "/project" }, "project imports must omit the .zx extension; runtime and RX imports are forbidden");
     }
 }
+
+test "extensionless root alias selects longest matching alias root without cross-package bleed" {
+    const core_main = "import root_h from \"@/shared/helper\"\nimport rel_h from \"../shared/helper\"\n\nexport type Input = u64\nexport type Output = u64\nexport default function (in: Input): Output {\n  return root_h(rel_h(in))\n}\n";
+    const genz_main = "import root_h from \"@/shared/helper\"\n\nexport type Input = u64\nexport type Output = u64\nexport default function (in: Input): Output {\n  return root_h(in)\n}\n";
+    const roots = [_][]const u8{ "core", "genz" };
+
+    var core_result = try compiler.project.analyze(std.testing.allocator, &.{
+        .{ .path = "core/sub/main.zx", .source = core_main },
+        .{ .path = "core/shared/helper.zx", .source = f.helper },
+        .{ .path = "genz/sub/main.zx", .source = genz_main },
+        .{ .path = "genz/shared/helper.zx", .source = f.identity },
+    }, .{ .entry = "core/sub/main.zx", .root_dir = ".", .alias_roots = &roots });
+
+    defer core_result.deinit();
+
+    try std.testing.expect(core_result.value == .ir);
+    try std.testing.expectEqual(@as(usize, 2), core_result.modules.len);
+    try std.testing.expectEqualStrings("core/shared/helper.zx", core_result.modules[0].path);
+    try std.testing.expectEqualStrings("core/shared/helper.zx", core_result.modules[1].imports[0].target.path);
+    try std.testing.expectEqualStrings("core/shared/helper.zx", core_result.modules[1].imports[1].target.path);
+
+    var genz_result = try compiler.project.analyze(std.testing.allocator, &.{
+        .{ .path = "core/sub/main.zx", .source = core_main },
+        .{ .path = "core/shared/helper.zx", .source = f.helper },
+        .{ .path = "genz/sub/main.zx", .source = genz_main },
+        .{ .path = "genz/shared/helper.zx", .source = f.identity },
+    }, .{ .entry = "genz/sub/main.zx", .root_dir = ".", .alias_roots = &roots });
+
+    defer genz_result.deinit();
+
+    try std.testing.expect(genz_result.value == .ir);
+    try std.testing.expectEqual(@as(usize, 2), genz_result.modules.len);
+    try std.testing.expectEqualStrings("genz/shared/helper.zx", genz_result.modules[0].path);
+    try std.testing.expectEqualStrings("genz/shared/helper.zx", genz_result.modules[1].imports[0].target.path);
+}

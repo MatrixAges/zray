@@ -65,11 +65,24 @@ pub const Options = struct {
     externals: []const External = &.{},
     packages: []const Package = &.{},
     package_scopes: []const PackageScope = &.{},
+    alias_roots: []const []const u8 = &.{},
     compiled_libraries: []const compiled.Library = &.{},
     entry: []const u8,
     root_dir: []const u8 = ".",
     scratch_allocator: ?std.mem.Allocator = null,
     context: Analysis.Context = .{},
+    pub fn aliasRoot(self: Options, from: []const u8, fallback: []const u8) []const u8 {
+        var best: ?[]const u8 = null;
+
+        for (self.alias_roots) |candidate| {
+            const trimmed = trimAliasEnd(candidate);
+
+            if (trimmed.len != 0 and (best == null or trimmed.len > best.?.len) and containsAliasPath(from, trimmed)) best = trimmed;
+        }
+
+        return best orelse fallback;
+    }
+
     pub fn jsonStringify(self: Options, writer: anytype) !void {
         try writer.beginObject();
 
@@ -570,6 +583,38 @@ pub fn resolveModuleReference(allocator: std.mem.Allocator, from: []const u8, pa
         .target = try Target.resolve(allocator, from, path, route, options, reporter, span),
         .file = route == .File,
     };
+}
+
+fn isAliasSep(b: u8) bool {
+    return b == '/' or (@import("builtin").os.tag == .windows and b == '\\');
+}
+
+fn trimAliasEnd(p: []const u8) []const u8 {
+    var s = p;
+
+    while (s.len > 1 and isAliasSep(s[s.len - 1])) s = s[0 .. s.len - 1];
+
+    return s;
+}
+
+fn trimDotPrefix(p: []const u8) []const u8 {
+    var s = p;
+
+    while (s.len >= 2 and s[0] == '.' and isAliasSep(s[1])) s = s[2..];
+
+    return s;
+}
+
+fn containsAliasPath(path: []const u8, root: []const u8) bool {
+    const p, const r = .{ trimDotPrefix(path), trimDotPrefix(root) };
+
+    if (r.len == 0 or r.len > p.len) return false;
+
+    for (p[0..r.len], r) |a, b| {
+        if (!(isAliasSep(a) and isAliasSep(b)) and (if (@import("builtin").os.tag == .windows) std.ascii.toLower(a) != std.ascii.toLower(b) else a != b)) return false;
+    }
+
+    return r.len == p.len or isAliasSep(r[r.len - 1]) or isAliasSep(p[r.len]);
 }
 
 pub const ImportScope = Target.Scope;

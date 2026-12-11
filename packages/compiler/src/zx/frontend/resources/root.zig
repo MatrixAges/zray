@@ -38,7 +38,7 @@ const Indexed = struct {
 
         const target = rule.executeCanonical(allocator, .{
             .roots = roots_view,
-            .root = options.root_dir,
+            .root = options.aliasRoot(owner, options.root_dir),
             .owner = owner,
             .reference = reference.path,
             .windows = @import("builtin").os.tag == .windows,

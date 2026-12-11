@@ -1,11 +1,19 @@
+import bytes from "std:bytes"
 import encoding from "std:encoding"
 import path from "std:path"
 import strings from "std:string"
+import { ascii_backslash, ascii_dot, ascii_slash } from "core/ascii/const"
 
-import { current_directory, index_file, index_rx_file } from "../../../path/const"
+import {
+    current_directory,
+    directory_separator,
+    index_file,
+    index_rx_file
+} from "../../../path/const"
 import parent from "../../../path/parent"
 import resolve from "../../../path/resolve"
 import trim from "../../../path/trim_directory"
+import { invalid_path } from "../const"
 import { PathBase } from "../model"
 
 import type { Base, FileRequest, FileTarget } from "../model"
@@ -22,6 +30,16 @@ export type Output = FileTarget
 
 export default function (in: Input): Output {
     const { context, stem, base, directory } = in
+
+    if (
+        base.kind == PathBase.Root &&
+            escapesRoot(encoding.sliceBytes(stem.path, base.prefix, stem.path.length))
+    ) {
+        return {
+            issue: invalid_path,
+            fallback: false
+        }
+    }
 
     const anchor = match base.kind {
         PathBase.Root => context.root,
@@ -55,4 +73,52 @@ export default function (in: Input): Output {
         }),
         fallback: !stem.rx
     }
+}
+
+function escapesRoot(tail: string): bool {
+    const source = bytes.fromText(tail)
+
+    if (source.length == 0) {
+        return false
+    }
+
+    const starts_slash = source[0] == ascii_slash
+    const has_backslash = bytes.count(source, ascii_backslash) != 0
+
+    if (starts_slash || has_backslash) {
+        return true
+    }
+
+    return loop({
+        offset: 0,
+        depth: 0,
+        escaped: false
+    }, {
+        while: state => !state.escaped && state.offset < source.length,
+        next: state => {
+            const end =
+                bytes.indexOfText(source, state.offset, directory_separator) ??
+                source.length
+            const width = end - state.offset
+            const is_dot = width == 1 && source[state.offset] == ascii_dot
+
+            const dot_pair =
+                width == 2 && source[state.offset] == ascii_dot
+            const is_parent =
+                dot_pair && source[state.offset + 1] == ascii_dot
+
+            if (is_parent) {
+                if (state.depth == 0) {
+                    state.escaped = true
+                } else {
+                    state.depth -= 1
+                }
+            } else if (width != 0 && !is_dot) {
+                state.depth += 1
+            }
+
+            state.offset = end < source.length ? end + 1 : end
+        },
+        return: state => state.escaped
+    })
 }

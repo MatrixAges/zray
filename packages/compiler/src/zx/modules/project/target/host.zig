@@ -35,7 +35,7 @@ pub fn resolveIndexed(memory: Memory, from: []const u8, path: []const u8, route:
     const allow_rx = std.mem.endsWith(u8, from, ".rx");
 
     return switch (route) {
-        .File => resolveFile(memory.source, from, path, scope.root(options.root_dir), options.source_index, scope, allow_rx, true, reporter, span),
+        .File => resolveFile(memory.source, from, path, options.aliasRoot(from, scope.root(options.root_dir)), options.source_index, scope, allow_rx, true, reporter, span),
         .Package => .{ .target = try resolvePackage(memory, options.root_dir, scope.dependencies(options.packages), path, matched_package, allow_rx, reporter, span) },
         .Intrinsic, .Interface => reporter.fail(.module, span, "native and standard imports must use the interface registry"),
         .Invalid => unreachable,
@@ -57,15 +57,15 @@ fn resolveFile(allocator: std.mem.Allocator, from: []const u8, path: []const u8,
 
     view.bind(.{ .from = from, .path = path, .root = root, .table = index orelse &source_index.Map.empty, .scope = scope, .allow_rx = allow_rx, .check_direction = check_direction });
 
-    const selected = rule.executeCanonical(allocator, view.input) catch |err| return if (err == error.OutOfMemory or err == error.WriteFailed) error.OutOfMemory else unreachable;
+    var arena = std.heap.ArenaAllocator.init(allocator);
 
-    if (selected.discarded) |discarded| allocator.free(discarded);
+    defer arena.deinit();
 
-    errdefer if (selected.path.len != 0) allocator.free(selected.path);
+    const selected = rule.executeCanonical(arena.allocator(), view.input) catch |err| return if (err == error.OutOfMemory or err == error.WriteFailed) error.OutOfMemory else unreachable;
 
     if (selected.issue) |issue| return reporter.fail(.module, span, issue);
 
-    return .{ .target = .{ .source = selected.path }, .source_row = if (selected.row) |value| @intCast(value) else null };
+    return .{ .target = .{ .source = try allocator.dupe(u8, selected.path) }, .source_row = if (selected.row) |value| @intCast(value) else null };
 }
 
 pub fn FileView(comptime Input: type) type {

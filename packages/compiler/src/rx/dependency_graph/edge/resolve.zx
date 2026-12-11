@@ -1,5 +1,14 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import {
+    directory_separator,
+    root_prefix
+} from "../../../zx/modules/path/const"
 import select from "../../../zx/modules/project/target/select"
 import { Kind } from "../../path_kind/model"
+import normalize from "../../path_segments/normalize"
 import resolve from "../../path_segments/reference/resolve"
 import { Issue } from "../model"
 import lookup from "./lookup"
@@ -21,6 +30,64 @@ export default function (in: Input): Output {
                 issue: Issue.None
             }
         }
+    }
+
+    const ref_bytes = bytes.fromText(in.reference)
+
+    if (bytes.startsWithText(ref_bytes, 0, root_prefix)) {
+        const tail =
+            encoding.sliceBytes(in.reference, root_prefix.length, ref_bytes.length)
+
+        const tail_bytes = bytes.fromText(tail)
+
+        const empty_or_abs =
+            tail_bytes.length == 0 ||
+            bytes.startsWithText(tail_bytes, 0, directory_separator)
+
+        if (empty_or_abs) {
+            return {
+                included: true,
+                target: 0,
+                issue: Issue.InvalidPath
+            }
+        }
+
+        const empty_dir: u8[] = []
+
+        const normalized = normalize({
+            directory: empty_dir,
+            path: tail_bytes,
+            kind: Kind.ModuleReference,
+            suffix: "",
+            collect: true,
+            spelling: {
+                directory: "",
+                path: tail
+            }
+        })
+
+        if (!normalized.valid) {
+            return {
+                included: true,
+                target: 0,
+                issue: Issue.InvalidPath
+            }
+        }
+
+        const tail_text = normalized.spelling ?? ""
+
+        const target_text = match {
+            in.alias_root == "" => tail_text,
+            _ => strings.join(directory_separator, [
+                in.alias_root,
+                tail_text
+            ])
+        }
+
+        return lookup({
+            registry: in.registry,
+            path: bytes.fromText(target_text)
+        })
     }
 
     const resolved = resolve({

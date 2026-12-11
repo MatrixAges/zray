@@ -8,10 +8,22 @@ const File = struct { input: Input, source: ?[]const u8 = null };
 pub const Graph = struct {
     files: Files = .empty,
     aliases: std.StringHashMapUnmanaged([]const u8) = .empty,
+    prefixes: []const []const u8 = &.{},
     pub fn index(b: *std.Build, roots: []const @import("../generation_manifest.zig").Root, tracked: []const []const Input) !Graph {
         var graph: Graph = .{};
+        var prefixes: std.ArrayList([]const u8) = .empty;
 
         for (roots, tracked) |root, inputs| {
+            const trimmed = std.mem.trimEnd(u8, root.alias_root orelse root.prefix, "/\\");
+
+            if (trimmed.len != 0) {
+                const normalized = try std.mem.concat(b.allocator, u8, &.{ trimmed, "/" });
+
+                std.mem.replaceScalar(u8, normalized, std.fs.path.sep, '/');
+
+                try prefixes.append(b.allocator, normalized);
+            }
+
             for (inputs) |input| {
                 const key = try std.mem.concat(b.allocator, u8, &.{ root.prefix, input.relative });
 
@@ -20,6 +32,8 @@ pub const Graph = struct {
                 try graph.files.put(b.allocator, key, .{ .input = input });
             }
         }
+
+        graph.prefixes = try prefixes.toOwnedSlice(b.allocator);
 
         for (@import("../source_packages.zig").entries) |package| {
             try graph.aliases.put(b.allocator, package.specifier, package.entry);

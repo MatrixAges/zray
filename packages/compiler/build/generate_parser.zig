@@ -42,7 +42,7 @@ pub const Request = compiler.resident_protocol.Request;
 /// Runs `request` and returns its summary line, or nothing when the output is already current.
 pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, request: Request) ![]const u8 {
     const manifest_source = try std.Io.Dir.cwd().readFileAlloc(io, request.manifest, allocator, .unlimited);
-    const project = try std.json.parseFromSliceLeaky(manifest.Project, allocator, manifest_source, .{});
+    const project = try std.json.parseFromSliceLeaky(manifest.Project, allocator, manifest_source, .{ .ignore_unknown_fields = true });
 
     if (project.entries.len == 0) return error.EmptyEntrySet;
 
@@ -51,6 +51,15 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
     defer if (one_shot_inputs) |*inputs_arena| inputs_arena.deinit();
 
     const owned = if (one_shot_inputs) |*inputs_arena| inputs_arena.allocator() else resident.inputAllocator(allocator);
+    var alias_roots_list: std.ArrayList([]const u8) = .empty;
+
+    for (project.roots) |root| {
+        const trimmed = std.mem.trimEnd(u8, root.alias_root orelse root.prefix, "/\\");
+
+        if (trimmed.len != 0) try alias_roots_list.append(allocator, trimmed);
+    }
+
+    const alias_roots = alias_roots_list.items;
     const stamp_path = if (request.write) try std.fs.path.join(allocator, &.{ request.output, publication.stamp_name }) else "";
     const workflow = @import("generated_generation_request");
     const StepInput = workflow.Input;
@@ -145,7 +154,7 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
     const summary = switch (stage3.phase) {
         .Done => return try allocator.dupe(u8, stage3.text.?),
         .CompileFail => {
-            _ = try prepareInputs(owned, resident, stage3.preparation.?);
+            _ = try prepareInputs(owned, resident, stage3.preparation.?, alias_roots);
 
             return @errorFromInt(stage3.failure.?);
         },
@@ -156,7 +165,7 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
                 one_shot_finalize = try cloneFinalizeStage(FinalizeStage, finalize_arena.?.allocator(), observed, batches, stage3.external.?, stage3.digest.?);
             }
 
-            const prepared = try prepareInputs(owned, resident, stage3.preparation.?);
+            const prepared = try prepareInputs(owned, resident, stage3.preparation.?, alias_roots);
             const emission = stage3.emission.?;
             const fp = emission.fingerprints;
             const width = @sizeOf(fingerprint.Digest);
@@ -191,6 +200,7 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
                 .interfaces = bindings[0..external_count],
                 .internal_modules = bindings[external_count..],
                 .packages = prepared.packages,
+                .alias_roots = alias_roots,
                 .frame = frame_digest,
                 .shape = shape_digest,
                 .rx_digests = digests,
@@ -418,7 +428,7 @@ fn resolveOneShotSource(owned: std.mem.Allocator, resident: *Resident, path: []c
     return owned.dupe(u8, source);
 }
 
-fn prepareInputs(owned: std.mem.Allocator, resident: *Resident, plan: anytype) !PreparedInputs {
+fn prepareInputs(owned: std.mem.Allocator, resident: *Resident, plan: anytype, alias_roots: []const []const u8) !PreparedInputs {
     const catalog = plan.catalog;
     const templates = try owned.alloc(compiler.project.Resource, catalog.templates.len);
     const sources = try owned.alloc(compiler.project.Source, catalog.sources.len);
@@ -439,7 +449,7 @@ fn prepareInputs(owned: std.mem.Allocator, resident: *Resident, plan: anytype) !
         const source = &sources[@intCast(row)];
         var reporter: zx.Reporter = .{};
 
-        source.* = compiler.project.resources.expand(owned, source.*, .{ .entry = "" }, &reporter) catch |err| {
+        source.* = compiler.project.resources.expand(owned, source.*, .{ .entry = "", .alias_roots = alias_roots }, &reporter) catch |err| {
             if (err == error.OutOfMemory) return error.OutOfMemory;
 
             std.debug.print("{s}: {s}\n", .{ source.path, reporter.diagnostic.?.message });

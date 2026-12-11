@@ -317,7 +317,12 @@ pub const Derivation = struct {
         const items = try allocator.dupe(rx.ModuleSource, options.modules);
 
         if (self.project_options.package_scopes.len == 0) {
-            for (items) |*source| source.packages = self.project_options.packages;
+            for (items) |*source| {
+                source.packages = self.project_options.packages;
+
+                const raw_root = self.project_options.aliasRoot(source.path, "");
+                source.alias_root = if (raw_root.len == 0) "" else try relativeAliasRoot(allocator, self.project_options.root_dir, raw_root);
+            }
         } else {
             var owner_buffer: [512]u8 = undefined;
             var scope_paths = std.heap.BufferFirstAllocator.init(&owner_buffer, self.backing);
@@ -328,7 +333,11 @@ pub const Derivation = struct {
 
                 defer temporary.free(owner);
 
-                source.packages = rx.module_reference.dependencies(self.project_options, owner);
+                const import_scope = frontend.project.ImportScope.init(self.project_options.package_scopes, owner);
+                source.packages = import_scope.dependencies(self.project_options.packages);
+                const raw_root = self.project_options.aliasRoot(owner, import_scope.root(self.project_options.root_dir));
+
+                source.alias_root = try relativeAliasRoot(allocator, self.project_options.root_dir, raw_root);
             }
         }
 
@@ -645,5 +654,25 @@ pub const Derivation = struct {
         self.issue.* = value.diagnostic;
 
         return error.InvalidSource;
+    }
+    fn relativeAliasRoot(allocator: std.mem.Allocator, root_dir: []const u8, raw_root: []const u8) std.mem.Allocator.Error![]const u8 {
+        var scratch_buf: [512]u8 = undefined;
+        var fb = std.heap.BufferFirstAllocator.init(&scratch_buf, allocator);
+        const temp = fb.allocator();
+        const base = try std.fs.path.resolve(temp, &.{ "/", root_dir });
+        const target_path = try std.fs.path.resolve(temp, &.{ base, raw_root });
+        const rel = try std.fs.path.relativeAlloc(allocator, "/", null, base, target_path);
+
+        if (@import("builtin").os.tag == .windows) std.mem.replaceScalar(u8, rel, '\\', '/');
+
+        const trimmed = std.mem.trimEnd(u8, rel, "/");
+
+        if (trimmed.len == 0 or std.mem.eql(u8, trimmed, ".") or std.mem.eql(u8, trimmed, "..") or std.mem.startsWith(u8, trimmed, "../")) {
+            allocator.free(rel);
+
+            return "";
+        }
+
+        return trimmed;
     }
 };

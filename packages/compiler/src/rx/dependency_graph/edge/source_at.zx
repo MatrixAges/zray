@@ -12,6 +12,7 @@ export default function (in: Input): Output {
 
     const entries = in.indices[owner]
     const path = in.registry.keys[owner]
+    const alias_root = (memory.readTextColumn(in.alias_roots.items, owner, false) ?? "")
 
     const separator = bytes.lastIndexOfScalar(path, ascii_slash)
 
@@ -27,6 +28,7 @@ export default function (in: Input): Output {
 
     return {
         directory,
+        alias_root,
         root,
         packages: {
             items: {

@@ -243,11 +243,19 @@ pub const references = struct {
 
         try execute(collector, .{
             .scan = undefined,
-            .xml = .{ .owner = module.path, .directory = std.fs.path.dirname(module.path) orelse ".", .layout = comptime rx.astLayout(Layout) },
+            .xml = .{ .owner = module.path, .directory = std.fs.path.dirname(module.path) orelse ".", .root = aliasAnchor(collector, module.path), .layout = comptime rx.astLayout(Layout) },
             .indexed = if (indexed != null) indexed_val else null,
             .root = if (indexed == null) std.mem.asBytes(&module.node) else null,
             .imports = null,
         }, if (indexed == null) project.intrinsic_import else null);
+    }
+
+    fn aliasAnchor(collector: anytype, module_path: []const u8) []const u8 {
+        if (comptime @TypeOf(collector) == *Self) {
+            return collector.options.aliasRoot(collector.ownerPath(), collector.scope().root(""));
+        }
+
+        return collector.aliasRoot(module_path);
     }
     const RegistrationView = struct {
         const Buckets = zx.facade.DerefOne(@FieldType(Table, "buckets"));
@@ -322,7 +330,7 @@ pub const references = struct {
 
         const owner_val: zx.facade.DerefOne(OwnerOptChild) = if (discovering or input.imports == null) undefined else .{
             .path = collector.ownerPath(),
-            .root = registration.scope.root(collector.options.root_dir),
+            .root = collector.options.aliasRoot(collector.ownerPath(), registration.scope.root(collector.options.root_dir)),
         };
 
         const PackagesField = @FieldType(ScanInput, "packages");

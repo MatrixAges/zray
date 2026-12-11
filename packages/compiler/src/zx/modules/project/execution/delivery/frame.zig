@@ -84,7 +84,7 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
             inline else => |item| {
                 try route.bind(project.scratch(), &frame.active.imported_names, options.internal_modules, scoped, frame.externals, item);
 
-                file.bind(.{ .from = from, .path = item.path, .root = frame.scope.root(options.root_dir), .table = index, .scope = frame.scope, .allow_rx = std.mem.endsWith(u8, from, ".rx"), .check_direction = true });
+                file.bind(.{ .from = from, .path = item.path, .root = options.aliasRoot(from, frame.scope.root(options.root_dir)), .table = index, .scope = frame.scope, .allow_rx = std.mem.endsWith(u8, from, ".rx"), .check_direction = true });
             },
         }
     }

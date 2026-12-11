@@ -4,7 +4,7 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, compiler: *std.Build.Depen
     const step = b.step("test-zx-import-paths", "Validate extensionless ZX import identity boundaries and cycles");
     const module = compiler.module("compiler");
 
-    for ([_][]const u8{ "resolve", "project" }) |name| {
+    for ([_][]const u8{ "resolve", "project", "rx_root" }) |name| {
         const tests = b.addTest(.{ .root_module = b.createModule(.{
             .root_source_file = b.path(b.fmt("tests/modules/import_paths/{s}_test.zig", .{name})),
             .target = target,
@@ -12,6 +12,8 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, compiler: *std.Build.Depen
             .imports = &.{
                 .{ .name = "compiler", .module = module },
                 .{ .name = "zx", .module = module.import_table.get("zx").? },
+                .{ .name = "rx", .module = compiler.module("rx") },
+                .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
             },
         }) });
 

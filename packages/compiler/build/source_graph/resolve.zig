@@ -20,7 +20,27 @@ fn lookup(allocator: std.mem.Allocator, graph: anytype, from: []const u8, path: 
 
     const dirname = std.fs.path.dirnamePosix(from) orelse "";
 
-    if (std.mem.startsWith(u8, path, "@/")) return candidate(allocator, graph, path[2..], kind);
+    if (std.mem.startsWith(u8, path, "@/")) {
+        const tail = path[2..];
+
+        if (tail.len == 0 or tail[0] == '/' or std.mem.indexOfScalar(u8, tail, '\\') != null) return null;
+
+        const normalized = try std.fs.path.resolvePosix(allocator, &.{ "", tail });
+
+        defer allocator.free(normalized);
+
+        if (std.mem.eql(u8, normalized, ".") or std.mem.eql(u8, normalized, "..") or std.mem.startsWith(u8, normalized, "../")) return null;
+
+        const prefix = aliasPrefix(graph.prefixes, from);
+
+        if (prefix.len == 0) return candidate(allocator, graph, normalized, kind);
+
+        const target = try std.mem.concat(allocator, u8, &.{ prefix, normalized });
+
+        defer allocator.free(target);
+
+        return candidate(allocator, graph, target, kind);
+    }
 
     const relative = try std.fs.path.resolvePosix(allocator, &.{ dirname, path });
 
@@ -50,4 +70,14 @@ fn candidate(allocator: std.mem.Allocator, graph: anytype, path: []const u8, kin
     }
 
     return null;
+}
+
+fn aliasPrefix(prefixes: []const []const u8, from: []const u8) []const u8 {
+    var best: []const u8 = "";
+
+    for (prefixes) |prefix| {
+        if (prefix.len > best.len and std.mem.startsWith(u8, from, prefix)) best = prefix;
+    }
+
+    return best;
 }

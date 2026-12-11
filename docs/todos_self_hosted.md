@@ -93,6 +93,14 @@ flowchart TD
     - [x] **机制 4：精准编译期冲突错误诊断（OWNS: `packages/genz/src/analysis/loop_copy`, `packages/compiler/src/`, `packages/cli/src/cli/lint`）**
         - [x] 当消费/修改触发中间态冲突被编译器拒收时，直接给出精准诊断（指出阻止独占转移的后续存活引用位置，并提示改写消除引用、显式 `copy(...)` 或改用 `<Store>`），已通过 `compiler.loop_copy.analyzeOwnershipConflicts` / `formatConflict` 与 `zxc check --check-ownership` 覆盖直线/分支/可变被调/ZX `loop` 与 RX `<Loop>`（编译器默认硬报错拦截随机制 2 清零快照与退役 `zx_weaken` 一并切换）
 
+## P0 后续性能专项：uniqueness `Settle` 单函数体瞬时 RSS 尖峰（[诊断](uniqueness_settle_rss_spike_diagnosis.md)）
+
+- [ ] **消除 `genz` uniqueness `Settle` 对“多臂分支 × 多列表循环状态下标写入”的超线性瞬时工作集（`main.json` 峰值 RSS `~300 → ≤ 250 MB`；独立性能/回退修复波，严禁夹带功能轨道；插入时机：当前进行中的功能波收口后、下一个功能波开始前）**
+    - [ ] 埋点试点：`ZXC_PROFILE=1` 下输出 `Settle`/`Demand` 每个函数体 `Worker.scratch` 峰值 Top-N（函数名 + 字节），确认 `lint/layout/scan.zx` 为 Top-1 并定位膨胀的 `flow/body` / `function/levels` 数据结构
+    - [ ] `packages/test` 最小复现夹具（多列表状态 `loop` + 三臂分支各写不同列表）与 `CountingAllocator` 单函数体 `scratch` 峰值有界断言
+    - [ ] 修复分析器（分支臂状态稀疏/增量化或按语句/分支粒度回收；严禁改写 `scan.zx` 掩盖），`smoke_stage1.py` `main.json` 3 轮峰值 `≤ 250 MB` 且墙钟不劣化，6 清单 `total=0`，生成物逐字节一致，补测 `calc` 与自举冷构建 `zray -> bin` RSS
+    - [ ] 修复顺序 `if` 改写触发的 `ownership-conflict` `loop_capture`（`iteration_value`）误报并补正反例
+
 ---
 
 ## 语言能力补齐专项：ZX / RX 表达力优化与零成本内建快捷属性（[方案](zx_ergonomics_and_builtin_properties_plan.md)）

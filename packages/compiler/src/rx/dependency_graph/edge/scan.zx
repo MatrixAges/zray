@@ -6,6 +6,7 @@ import next from "../reference/tree/next"
 import resolve from "./resolve"
 
 import type { ListColumn, ReadColumn } from "memory"
+import type { Rows } from "../../../zx/modules/project/target/select"
 import type { Layout } from "../../syntax/tree/layout"
 import type { Issue } from "../model"
 import type { Reference } from "../reference/tree/model"
@@ -13,13 +14,14 @@ import type { Output as TreeStep } from "../reference/tree/next"
 import type { ReferenceLayout } from "./model"
 import type { Indexed, Input as Edge, Registry } from "./model"
 
-export type Source = Edge.Pick("directory", "packages") & {
+export type Source = Edge.Pick("directory", "alias_root", "packages") & {
     root: u8[],
     indexed?: Indexed
 }
 
 export type Sources = {
     nodes: ReadColumn,
+    alias_roots: Rows,
     packages: ListColumn,
     indices: u8[]?[],
     reference_layout: ReferenceLayout,
@@ -121,6 +123,7 @@ export default function (in: Input): Output {
             if (candidate != null) {
                 const edge = resolve({
                     directory: source.directory,
+                    alias_root: source.alias_root,
                     reference: candidate.value,
                     package_allowed: candidate.allowed,
                     packages: source.packages,

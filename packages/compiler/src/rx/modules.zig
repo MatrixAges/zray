@@ -9,6 +9,7 @@ pub const ValidatedSchema = opaque {};
 
 pub const Source = struct {
     path: []const u8,
+    alias_root: []const u8 = "",
     node: dsl.ast.Node,
     packages: []const @import("frontend").project.Package = &.{},
     references: ?*const references.Index = null,
@@ -195,6 +196,8 @@ const DependencyGraph = struct {
         const Request = rule.ValueInput;
         const SourcesField = @FieldType(Request, "sources");
         const Input = zx.facade.DerefOne(SourcesField);
+        const AliasRootsField = @FieldType(Input, "alias_roots");
+        const AliasRootsInput = zx.facade.DerefOne(AliasRootsField);
         const RefLayoutField = @FieldType(Input, "reference_layout");
         const RegistryField = @FieldType(Input, "registry");
         const RegistryInput = zx.facade.DerefOne(RegistryField);
@@ -202,6 +205,7 @@ const DependencyGraph = struct {
         const memory = zx.memory;
         const layout = comptime @import("root.zig").astLayout(zx.facade.DerefOne(@FieldType(Input, "layout")));
         const nodes = memory.borrowReadColumn(dsl.ast.Node, "node", sources);
+        const alias_roots = memory.borrowTextColumn("alias_root", sources);
         const packages = memory.borrowListPath([]const u8, &.{"packages"}, &.{"specifier"}, sources);
         const indices = try temporary.alloc(?[]const u8, sources.len);
 
@@ -226,9 +230,11 @@ const DependencyGraph = struct {
 
         const buckets_val: zx.facade.DerefOne(BucketsField) = .{ .values = registry.buckets };
         const registry_val: RegistryInput = .{ .keys = registry.keys, .buckets = buckets_val, .capacity = registry.buckets.len };
+        const alias_roots_val: AliasRootsInput = .{ .items = zx.columns.pointer(@FieldType(AliasRootsInput, "items"), &alias_roots), .length = alias_roots.count };
 
         const sources_val: Input = .{
             .nodes = zx.columns.pointer(@FieldType(Input, "nodes"), &nodes),
+            .alias_roots = alias_roots_val,
             .packages = zx.columns.pointer(@FieldType(Input, "packages"), &packages),
             .indices = indices,
             .reference_layout = ref_layout,

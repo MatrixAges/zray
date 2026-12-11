@@ -62,6 +62,21 @@ test "directory references resolve index modules and explicit extensions preserv
     }
 }
 
+test "root alias rejects escaping or backslash paths" {
+    const escaped = [_][]const u8{ "@/../escape", "@/..", "@/a/../../escape", "@//foo", "@/\\foo" };
+
+    for (escaped) |path| {
+        var reporter = zx.Reporter{};
+
+        try std.testing.expectError(error.InvalidSource, compiler.project.resolvePath(std.testing.allocator, "/project/app/main.zx", path, "/project", &reporter, span));
+
+        const diagnostic = reporter.diagnostic orelse return error.MissingDiagnostic;
+
+        try std.testing.expectEqual(.module, diagnostic.code);
+        try std.testing.expectEqualStrings("imports require ./, ../ or @/ paths; external interfaces require explicit registration", diagnostic.message);
+    }
+}
+
 test "extensionless resolution cleans every allocation failure" {
     for ([_][]const u8{ "./helper", "../app/helper", "@/app/helper" }) |path| {
         try allocation_testing.checkAllAllocationFailures(std.testing.allocator, check, .{ path, "/project/app/helper.zx" });

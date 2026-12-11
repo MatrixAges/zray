@@ -1,7 +1,13 @@
 import bytes from "std:bytes"
+import encoding from "std:encoding"
 
+import {
+    directory_separator,
+    root_prefix
+} from "../../../../../../zx/modules/path/const"
 import select from "../../../../../../zx/modules/project/target/select"
 import normalize from "../../../../../path_segments/normalize"
+import resolvePath from "../../resolve_path"
 import { Kind } from "./model"
 import pathKind from "./path_kind"
 
@@ -26,6 +32,67 @@ export default function (in: Input): Output {
     }
 
     const placement = pathKind(in.target)
+    const ref_bytes = bytes.fromText(in.reference)
+
+    if (bytes.startsWithText(ref_bytes, 0, root_prefix)) {
+        const tail_text =
+            encoding.sliceBytes(in.reference, root_prefix.length, ref_bytes.length)
+
+        const tail_bytes = bytes.fromText(tail_text)
+
+        const empty_or_abs =
+            tail_bytes.length == 0 ||
+            bytes.startsWithText(tail_bytes, 0, directory_separator)
+
+        if (empty_or_abs) {
+            return {
+                kind: Kind.Invalid,
+                first: null,
+                duplicate: false,
+                path: ""
+            }
+        }
+
+        const empty_dir: u8[] = []
+
+        const resolved = normalize({
+            kind: placement.path,
+            directory: empty_dir,
+            path: tail_bytes,
+            suffix: "",
+            collect: true,
+            spelling: {
+                directory: "",
+                path: tail_text
+            }
+        })
+
+        if (!resolved.valid) {
+            return {
+                kind: Kind.Invalid,
+                first: null,
+                duplicate: false,
+                path: ""
+            }
+        }
+
+        const tail_path = resolved.spelling ?? ""
+
+        const full_path = match {
+            in.root == "" => tail_path,
+            _ => resolvePath({
+                root: in.root,
+                path: tail_path
+            })
+        }
+
+        return {
+            kind: placement.destination,
+            first: null,
+            duplicate: false,
+            path: full_path
+        }
+    }
 
     const resolved = normalize({
         kind: placement.path,

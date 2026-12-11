@@ -26,6 +26,7 @@ const Inputs = struct {
     interfaces: []const compiler.project.NativeInterface,
     internal_modules: []const compiler.project.NativeInterface,
     packages: []const compiler.project.Package,
+    alias_roots: []const []const u8 = &.{},
     /// Identifies every input besides the ZX sources.
     frame: [32]u8,
     /// The frame without the RX sources' texts, and their digests by path.
@@ -104,6 +105,7 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
         .native_interfaces = inputs.interfaces,
         .internal_modules = inputs.internal_modules,
         .packages = inputs.packages,
+        .alias_roots = inputs.alias_roots,
     };
 
     const parse_cache = &resident.parse_cache;
