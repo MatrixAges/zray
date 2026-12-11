@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { kind_optional } from "core/type_table/const"
 
 import known from "../../optional/known"
@@ -18,7 +17,7 @@ export default function (in: Input): Output {
             return match kind {
                 Kind.Optional => 1,
                 Kind.Known => match {
-                    in.types.kinds[integers.widen(expected)] == kind_optional =>
+                    in.types.kinds[expected] == kind_optional =>
                         known({
                             types: in.types,
                             expected,

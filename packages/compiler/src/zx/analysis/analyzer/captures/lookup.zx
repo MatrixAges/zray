@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Captures } from "../captures"
 
 export type Input = {
@@ -15,7 +13,7 @@ export default function (in: Input): Output {
 
     return loop({
         bindings: in.captures.bindings,
-        row: in.captures.frames.first[integers.widen(in.frame)],
+        row: in.captures.frames.first[in.frame],
         source: in.source,
         found: missing
     }, {
@@ -25,16 +23,12 @@ export default function (in: Input): Output {
 
             if (row != null) {
                 if (
-                    current.bindings.sources[integers.widen(row)] == current.source
+                    current.bindings.sources[row] == current.source
                 ) {
-                    current.found = current.bindings.targets[integers.widen(
-                        row
-                    )]
+                    current.found = current.bindings.targets[row]
                 }
 
-                current.row = current.bindings.next[integers.widen(
-                    row
-                )]
+                current.row = current.bindings.next[row]
             }
         },
         return: state => state.found

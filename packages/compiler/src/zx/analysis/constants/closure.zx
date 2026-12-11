@@ -92,69 +92,49 @@ export default function (in: Input): Output {
 
                 if (kind == ExpressionKind.Unary) {
                     current
-                        .required[integers.widen(
-                            current.expressions.lhs[payload]
-                        )] = true
+                        .required[current.expressions.lhs[payload]] = true
                 }
 
                 if (kind == ExpressionKind.Binary) {
                     current
-                        .required[integers.widen(
-                            current.expressions
-                                .extra[integers.widen(
-                                    current.expressions.lhs[payload]
-                                )]
-                        )] = true
+                        .required[current.expressions
+                            .extra[current.expressions.lhs[payload]]] = true
                     current
-                        .required[integers.widen(
-                            current.expressions
-                                .extra[integers.widen(
-                                    current.expressions.lhs[payload]
-                                ) + 1]
-                        )] = true
+                        .required[current.expressions
+                            .extra[integers.widen(
+                                current.expressions.lhs[payload]
+                            ) + 1]] = true
                 }
 
                 if (kind == ExpressionKind.Conditional) {
                     current
-                        .required[integers.widen(
-                            current.expressions.rhs[payload]
-                        )] = true
+                        .required[current.expressions.rhs[payload]] = true
                     current
-                        .required[integers.widen(
-                            current.expressions
-                                .extra[integers.widen(
-                                    current.expressions.lhs[payload]
-                                )]
-                        )] = true
+                        .required[current.expressions
+                            .extra[current.expressions.lhs[payload]]] = true
                     current
-                        .required[integers.widen(
-                            current.expressions
-                                .extra[integers.widen(
-                                    current.expressions.lhs[payload]
-                                ) + 1]
-                        )] = true
+                        .required[current.expressions
+                            .extra[integers.widen(
+                                current.expressions.lhs[payload]
+                            ) + 1]] = true
                 }
 
                 if (kind == ExpressionKind.Match) {
                     const subject =
                         decodeOptional(
                             current.expressions
-                                .extra[integers.widen(
-                                    current.expressions.lhs[payload]
-                                )]
+                                .extra[current.expressions.lhs[payload]]
                         )
 
                     if (subject != null) {
-                        current.required[integers.widen(subject)] = true
+                        current.required[subject] = true
                     }
 
                     current
-                        .required[integers.widen(
-                            current.expressions
-                                .extra[integers.widen(
-                                    current.expressions.lhs[payload]
-                                ) + 1]
-                        )] = true
+                        .required[current.expressions
+                            .extra[integers.widen(
+                                current.expressions.lhs[payload]
+                            ) + 1]] = true
                     const expressions = current.expressions
                     const first = integers.widen(expressions.lhs[payload]) + 2
                     const count = integers.widen(expressions.rhs[payload])
@@ -168,13 +148,10 @@ export default function (in: Input): Output {
                         while: arm => arm.index < arm.count,
                         next: arm => {
                             arm
-                                .required[integers.widen(
-                                    arm.extra[arm.first + arm.index]
-                                )] = true
+                                .required[arm.extra[arm.first + arm.index]] = true
                             arm
-                                .required[integers.widen(
-                                    arm.extra[arm.first + arm.count + arm.index]
-                                )] = true
+                                .required[arm.extra[arm.first + arm.count + arm.index]] =
+                                true
                             arm.index += 1
                         }
                     })

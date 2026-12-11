@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import apply from "../../snapshots/apply"
 import drop from "../../snapshots/drop"
 import { Action } from "../../snapshots/model"
@@ -75,9 +73,7 @@ export default function (in: Input): Output {
 
                 if (
                     frame.index <
-                        integers.widen(
-                            current.program.control.selection_count[selection]
-                        )
+                        current.program.control.selection_count[selection]
                 ) {
                     current.memory = apply({
                         types: current.program.types,
@@ -101,14 +97,9 @@ export default function (in: Input): Output {
                         frame: {
                             action: WorkAction.Block,
                             subject:
-                                integers.widen(
-                                    current.program.control
-                                        .case_bodies[integers
-                                            .widen(
-                                                current.program.control
-                                                    .selection_first[selection]
-                                            ) + frame.index]
-                                ),
+                                current.program.control
+                                .case_bodies[(current.program.control
+                                    .selection_first[selection]) + frame.index],
                             moving: false,
                             index: 0
                         }
@@ -132,12 +123,9 @@ export default function (in: Input): Output {
 
                 const continuing =
                     !current
-                    .returns[integers.widen(
-                        current.program.control
-                            .case_bodies[integers.widen(
-                                current.program.control.selection_first[selection]
-                            ) + frame.index]
-                    )]
+                    .returns[current.program.control
+                        .case_bodies[current.program.control.selection_first[selection] +
+                            frame.index]]
 
                 if (continuing) {
                     const updated = update({

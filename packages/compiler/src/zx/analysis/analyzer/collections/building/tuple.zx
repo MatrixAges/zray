@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { SequenceKind } from "core/expression_table/append/model"
 import append from "core/expression_table/append/sequence"
 import { Kind } from "core/type_table/model"
@@ -30,9 +29,7 @@ export default function (in: Input): Output {
         next: current => {
             current.fields =
                 current.fields.push(
-                    current.types[integers.widen(
-                        current.values[current.index]
-                    )]
+                    current.types[current.values[current.index]]
                 )[0]
             current.index += 1
         },

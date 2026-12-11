@@ -20,9 +20,7 @@ export default function (in: Input): Output {
     if (in.kind == ExpressionKind.UnionMatch) {
         const subject = integers.widen(
             in.machine.program.expressions
-                .extra[integers.widen(
-                    in.machine.program.expressions.lhs[in.payload]
-                )]
+                .extra[in.machine.program.expressions.lhs[in.payload]]
         )
 
         const work = push({
@@ -54,9 +52,7 @@ export default function (in: Input): Output {
             optionalId(
                 decodeOptional(
                     in.machine.program.expressions
-                        .extra[integers.widen(
-                            in.machine.program.expressions.lhs[in.payload]
-                        )]
+                        .extra[in.machine.program.expressions.lhs[in.payload]]
                 )
             )
 
@@ -144,12 +140,10 @@ export default function (in: Input): Output {
                 frame: {
                     action: WorkAction.Value,
                     subject:
-                        integers.widen(
-                            in.machine.program.expressions
-                                .extra[integers.widen(
-                                    in.machine.program.expressions.lhs[in.payload]
-                                ) + 1]
-                        ),
+                        in.machine.program.expressions
+                        .extra[integers.widen(
+                            in.machine.program.expressions.lhs[in.payload]
+                        ) + 1],
                     moving: false,
                     index: 0
                 }
@@ -175,12 +169,8 @@ export default function (in: Input): Output {
                 frame: {
                     action: WorkAction.Value,
                     subject:
-                        integers.widen(
-                            in.machine.program.expressions
-                                .extra[integers.widen(
-                                    in.machine.program.expressions.lhs[in.payload]
-                                )]
-                        ),
+                        in.machine.program.expressions
+                        .extra[in.machine.program.expressions.lhs[in.payload]],
                     moving: in.container && in.frame.moving,
                     index: 0
                 }
@@ -206,9 +196,7 @@ export default function (in: Input): Output {
                 frame: {
                     action: WorkAction.Value,
                     subject:
-                        integers.widen(
-                            in.machine.program.expressions.rhs[in.payload]
-                        ),
+                        in.machine.program.expressions.rhs[in.payload],
                     moving: false,
                     index: 0
                 }

@@ -21,7 +21,7 @@ export type Input = {
 export type Output = Outcome
 
 export default function (in: Input): Output {
-    if (in.index >= integers.widen(in.type_row.second)) {
+    if (in.index >= in.type_row.second) {
         return reject({
             state: in.state,
             code: type_code,
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
     }
 
     const table = in.type_row.delta ? in.state.types.delta : in.state.types.context.base
-    const element_type = table.children[integers.widen(in.type_row.first) + in.index]
+    const element_type = table.children[in.type_row.first + in.index]
 
     const result = append({
         table: in.state.local.expressions,

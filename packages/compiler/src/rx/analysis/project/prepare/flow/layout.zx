@@ -30,12 +30,12 @@ export default function (in: Input): Output {
     const flags = event.flags
 
     const action =
-        integers.narrow(integers.andBits(flags, integers.widen(action_mask)))
+        integers.narrow(integers.andBits(flags, action_mask))
 
     const route = match {
         !event.ready => Route.Done,
         phase == check_task_phase => Route.TaskReturns,
-        integers.andBits(flags, integers.widen(unreachable)) != 0 => Route.Unreachable,
+        integers.andBits(flags, unreachable) != 0 => Route.Unreachable,
         _ => match action {
             call_action => Route.Call,
             return_action => Route.Result,
@@ -70,11 +70,11 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    const task_output = integers.andBits(flags, integers.widen(task_has_output)) != 0
-    const else_branch = integers.andBits(flags, integers.widen(if_has_else)) != 0
+    const task_output = integers.andBits(flags, task_has_output) != 0
+    const else_branch = integers.andBits(flags, if_has_else) != 0
 
     const row = published ? index.step_rows[slot] : 0
-    const previous = integers.andBits(flags, integers.widen(previous_output)) != 0
+    const previous = integers.andBits(flags, previous_output) != 0
 
     const selection = route == Route.If || route == Route.Switch
     const last_child = selection && phase != 0 ? phase - selection_child_phase_offset : 0

@@ -40,9 +40,7 @@ export default function (in: Input): Output {
 
     const operation =
         decodeCollectionKind(
-            expressions.extra[integers.widen(
-                expressions.lhs[in.payload]
-            )]
+            expressions.extra[expressions.lhs[in.payload]]
         )
 
     const source_id = expressions.types[source_index]
@@ -207,12 +205,8 @@ export default function (in: Input): Output {
 
     return match operation {
         CollectionKind.Pop =>
-            kind(table.kinds[integers.widen(
-                business
-            )]) == Kind.Optional &&
-            table.first[integers.widen(
-                business
-            )] == element,
+            kind(table.kinds[business]) == Kind.Optional &&
+            table.first[business] == element,
         CollectionKind.Splice => business == source_id,
         CollectionKind.Append => business == type_id_u32,
         CollectionKind.Sort =>

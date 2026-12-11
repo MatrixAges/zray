@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Span } from "@/zx/frontend/lexer/token_model"
 import type { Prepared } from "../../model"
 import type { Body } from "./model"
@@ -19,9 +17,7 @@ export default function (in: Input): Output {
 
     if (
         state.local.output_type != 0 &&
-            !in.body.blocks.returns[integers.widen(
-                in.body.value
-            )]
+            !in.body.blocks.returns[in.body.value]
     ) {
         return {
             state: {

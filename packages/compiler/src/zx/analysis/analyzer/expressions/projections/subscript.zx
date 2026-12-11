@@ -22,7 +22,7 @@ export type Output = Result
 
 export default function (in: Input): Output {
     const expressions = in.state.local.expressions
-    const type_id = expressions.types[integers.widen(in.target)]
+    const type_id = expressions.types[in.target]
 
     const tables = {
         base: in.state.types.context.base,
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
 
     if (target.kind == Kind.Tuple) {
         if (
-            expressions.kinds[integers.widen(in.index)] != ExpressionKind.Integer
+            expressions.kinds[in.index] != ExpressionKind.Integer
         ) {
             return {
                 state: {
@@ -54,11 +54,11 @@ export default function (in: Input): Output {
 
         const index =
             decodeU64({
-                lo: expressions.lhs[integers.widen(in.index)],
-                hi: expressions.rhs[integers.widen(in.index)]
+                lo: expressions.lhs[in.index],
+                hi: expressions.rhs[in.index]
             })
 
-        if (index >= integers.widen(target.second)) {
+        if (index >= target.second) {
             return {
                 state: {
                     ...in.state,
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
         const result = project({
             table: expressions,
             metadata: {
-                type_id: table.children[integers.widen(target.first) + index],
+                type_id: table.children[target.first + index],
                 span_start: in.span.start,
                 span_end: in.span.end
             },

@@ -57,7 +57,7 @@ export default function (in: Input): Output {
 
     if (tag == DeclarationsKind.Function) {
         const start = integers.widen(decls.function_parameters_start[slot])
-        const end = start + integers.widen(decls.function_parameters_len[slot])
+        const end = start + decls.function_parameters_len[slot]
 
         const with_params = loop({
             row: start,
@@ -72,7 +72,7 @@ export default function (in: Input): Output {
         })
 
         const body_start = integers.widen(decls.function_body_start[slot])
-        const body_end = body_start + integers.widen(decls.function_body_len[slot])
+        const body_end = body_start + decls.function_body_len[slot]
 
         const with_body = loop({
             row: body_start,
@@ -106,7 +106,7 @@ export default function (in: Input): Output {
 
     if (tag == DeclarationsKind.ComptimeScope) {
         const start = integers.widen(decls.comptime_scope_start[slot])
-        const end = start + integers.widen(decls.comptime_scope_len[slot])
+        const end = start + decls.comptime_scope_len[slot]
 
         return {
             ...work,

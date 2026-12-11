@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import groupCollision from "./group_collision"
 
 import type { Collision, Fragments } from "./model"
@@ -23,12 +21,12 @@ export default function (in: Input): Output {
         while: state => state.index < starts.length,
         next: state => {
             const first = starts[state.index]
-            const following = next[integers.widen(first)]
+            const following = next[first]
             const before = state.finding
 
             if (following != null) {
                 if (
-                    before == null || integers.widen(following) < before.fragment
+                    before == null || following < before.fragment
                 ) {
                     const result = groupCollision({
                         fragments,

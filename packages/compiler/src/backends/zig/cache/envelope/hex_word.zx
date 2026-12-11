@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import { hexadecimal_radix } from "core/const"
 import { hexadecimal_digits } from "genz/const"
 
@@ -21,7 +20,7 @@ export default function (in: Input): Output {
         next: state => {
             const digit = digits[state.remaining % hexadecimal_radix]
 
-            state.encoded = state.encoded * byte_radix + integers.widenByte(digit)
+            state.encoded = state.encoded * byte_radix + digit
             state.remaining /= hexadecimal_radix
             state.index += 1
         },

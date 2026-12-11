@@ -22,11 +22,9 @@ export default function (in: Input): Output {
         frame: {
             phase: Phase.Expression,
             a:
-                integers.widen(
-                    expressions.extra[integers.widen(
-                        expressions.lhs[payload]
-                    ) + 1]
-                ),
+                expressions.extra[integers.widen(
+                    expressions.lhs[payload]
+                ) + 1],
             b: depth,
             c: in.frame.c
         }
@@ -52,9 +50,7 @@ export default function (in: Input): Output {
                 state: current.state,
                 frame: {
                     phase: Phase.Expression,
-                    a: integers.widen(
-                        expressions.extra[position + current.count]
-                    ),
+                    a: expressions.extra[position + current.count],
                     b: current.depth,
                     c: current.flags
                 }
@@ -63,9 +59,7 @@ export default function (in: Input): Output {
                 state: current.state,
                 frame: {
                     phase: Phase.Expression,
-                    a: integers.widen(
-                        expressions.extra[position]
-                    ),
+                    a: expressions.extra[position],
                     b: current.depth,
                     c: current.flags
                 }
@@ -76,9 +70,7 @@ export default function (in: Input): Output {
 
     const subject =
         decodeOptional(
-            expressions.extra[integers.widen(
-                expressions.lhs[payload]
-            )]
+            expressions.extra[expressions.lhs[payload]]
         )
 
     return {
@@ -88,7 +80,7 @@ export default function (in: Input): Output {
                 state: cases,
                 frame: {
                     phase: Phase.Expression,
-                    a: integers.widen(subject),
+                    a: subject,
                     b: depth,
                     c: in.frame.c
                 }

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Table } from "core/signature_table/model"
 
 export type Input = Table
@@ -17,7 +15,7 @@ export default function (in: Input): Output {
         next: state => {
             const slot = in.externals[state.row]
 
-            if (slot != null && integers.widen(slot) >= ext_count) {
+            if (slot != null && slot >= ext_count) {
                 state.valid = false
             }
 

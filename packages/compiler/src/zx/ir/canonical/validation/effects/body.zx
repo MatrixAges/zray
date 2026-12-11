@@ -67,9 +67,7 @@ export default function (in: Input): Output {
                     current.index
                 const value = match {
                     kind == ExpressionKind.Task =>
-                        expressions.extra[integers.widen(
-                            expressions.lhs[payload]
-                        )],
+                        expressions.extra[expressions.lhs[payload]],
                     _ => expressions.lhs[payload]
                 }
 
@@ -90,24 +88,16 @@ export default function (in: Input): Output {
                     match {
                         kind == ExpressionKind.Task => table.second[type_id],
                         _ => table
-                            .first[integers.widen(
-                                table
-                                    .children[integers.widen(
-                                        table.first[type_id]
-                                    )]
-                            )]
+                            .first[table
+                                .children[table.first[type_id]]]
                     }
                 const first =
                     integers.widen(
-                        table.first[integers.widen(
-                            error_id
-                        )]
+                        table.first[error_id]
                     )
                 const count =
                     integers.widen(
-                        table.second[integers.widen(
-                            error_id
-                        )]
+                        table.second[error_id]
                     )
 
                 if (members == null) {

@@ -1,4 +1,3 @@
-import integer from "std:integer"
 import {
     ascii_tab,
     ascii_line_feed,
@@ -94,10 +93,10 @@ export default function (in: Input): Output {
     const valid_character_2 =
         character >= xml_supplementary_first && character <= unicode_last
 
-    const allowed_tab = character == integer.widenByte(ascii_tab)
-    const allowed_newline = character == integer.widenByte(ascii_line_feed)
-    const allowed_return = character == integer.widenByte(ascii_carriage_return)
-    const above_space = character >= integer.widenByte(ascii_space)
+    const allowed_tab = character == ascii_tab
+    const allowed_newline = character == ascii_line_feed
+    const allowed_return = character == ascii_carriage_return
+    const above_space = character >= ascii_space
     const below_surrogates = character <= xml_before_surrogates_last
     const basic_character = above_space && below_surrogates
 

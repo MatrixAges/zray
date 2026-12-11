@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import readRowId from "core/named_rows/id"
 
 import type { NamedRows } from "memory"
@@ -23,7 +22,7 @@ export default function (in: Input): Output {
                 index: state.row
             })
 
-            state.valid = integers.widen(id) < in.type_count
+            state.valid = id < in.type_count
             state.row += 1
         },
         return: state => state.valid

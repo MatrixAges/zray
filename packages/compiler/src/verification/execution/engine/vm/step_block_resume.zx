@@ -96,7 +96,7 @@ export default function (in: Input): Output {
     if (f.stage == 2) {
         const dfirst = integers.widen(ctrl.destructure_first[f.count])
         const dcount = integers.widen(ctrl.destructure_count[f.count])
-        const node = g.state.pool.nodes[integers.widen(got.value)]
+        const node = g.state.pool.nodes[got.value]
 
         const next_env = loop({
             i: 0,
@@ -108,7 +108,7 @@ export default function (in: Input): Output {
 
                 if (sym != null) {
                     const child =
-                        g.state.pool.children[integers.widen(node.first) + s.i]
+                        g.state.pool.children[node.first + s.i]
 
                     s.env = setBinding({
                         env: s.env,

@@ -68,12 +68,12 @@ export default function (in: Input): Output {
                 const k = typeKind(types.kinds[row])
 
                 if (k == Kind.Object || k == Kind.Tuple) {
-                    const val = s.st.values[integers.widen(frame.value_id)]
+                    const val = s.st.values[frame.value_id]
                     const count = integers.widen(types.second[row])
 
                     if (
                         val.kind != ValueKind.Aggregate ||
-                            integers.widen(val.count) != count
+                            val.count != count
                     ) {
                         s.st = {
                             ...s.st,
@@ -85,8 +85,8 @@ export default function (in: Input): Output {
                             ...frame,
                             entered: true,
                             is_obj: k == Kind.Object,
-                            first: integers.widen(types.first[row]),
-                            val_first: integers.widen(val.first),
+                            first: types.first[row],
+                            val_first: val.first,
                             count,
                             next: 0
                         }
@@ -106,7 +106,7 @@ export default function (in: Input): Output {
                             message: "unsupported hardware output port type"
                         }
                     } else if (!info.is_void) {
-                        const val = s.st.values[integers.widen(frame.value_id)]
+                        const val = s.st.values[frame.value_id]
 
                         if (val.kind != ValueKind.Scalar) {
                             s.st = {

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Local } from "../local"
 
 export type Input = {
@@ -17,14 +15,14 @@ export default function (in: Input): Output {
         active:
             in.local.active.splice(
                 0,
-                frames.starts[integers.widen(in.frame)],
+                frames.starts[in.frame],
                 []
             )[1],
-        scope_floor: frames.floors[integers.widen(in.frame)],
+        scope_floor: frames.floors[in.frame],
         lambda_depth: in.local.lambda_depth - 1,
         captures: {
             ...in.local.captures,
-            current: frames.parents[integers.widen(in.frame)]
+            current: frames.parents[in.frame]
         }
     }
 }

@@ -28,17 +28,13 @@ export default function (in: Input): Output {
         next: current => {
             if (
                 current.index ==
-                    integers.widen(
-                        current.control.block_count[current.block]
-                    )
+                    current.control.block_count[current.block]
             ) {
                 current.block += 1
                 current.index = 0
             } else {
                 const statement =
-                    integers.widen(
-                        current.control.block_first[current.block]
-                    ) + current.index
+                    current.control.block_first[current.block] + current.index
                 const kind = current.control.statement_kinds[statement]
                 const payload =
                     integers.widen(
@@ -69,9 +65,8 @@ export default function (in: Input): Output {
                         _ =>
                             integers.widen(
                                 current.control
-                                    .case_bodies[integers.widen(
-                                        current.control.selection_first[payload]
-                                    ) + current.edge]
+                                    .case_bodies[current.control.selection_first[payload] +
+                                        current.edge]
                             )
                     }
                     const child_depth = current.depths[child]
@@ -83,7 +78,7 @@ export default function (in: Input): Output {
                         current.depths = current.depths.with(child, max_u32)
 
                         if (
-                            depth > integers.widen(current.depths[current.block])
+                            depth > current.depths[current.block]
                         ) {
                             current.depths = current.depths.with(
                                 current.block,

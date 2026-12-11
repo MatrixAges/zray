@@ -49,8 +49,8 @@ export default function (in: Input): Output {
     const op = decodeBinary(op_code)
 
     if (op == BinaryOperator.LogicalAnd || op == BinaryOperator.LogicalOr) {
-        const lv = state.values[integers.widen(left_val)]
-        const rv = state.values[integers.widen(right_val)]
+        const lv = state.values[left_val]
+        const rv = state.values[right_val]
 
         if (lv.kind != ValueKind.Scalar || rv.kind != ValueKind.Scalar) {
             return {
@@ -195,8 +195,8 @@ export default function (in: Input): Output {
             }
         }
 
-        const lv = state.values[integers.widen(left_val)]
-        const rv = state.values[integers.widen(right_val)]
+        const lv = state.values[left_val]
+        const rv = state.values[right_val]
 
         if (lv.kind != ValueKind.Scalar || rv.kind != ValueKind.Scalar) {
             return {

@@ -43,7 +43,7 @@ export default function (in: Input): Output {
             row: first
         })
 
-        return integers.widen(referenced) == index &&
+        return referenced == index &&
             sameSort({
                 sorts: inputs.pick("widths", "booleans"),
                 index: first,
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
 
     if (kind == Kind.Constant) {
         return width >= literal_bit_width ||
-            first < integers.bitMask(integers.widenShort(width))
+            first < integers.bitMask(width)
     }
 
     if (first >= index) {

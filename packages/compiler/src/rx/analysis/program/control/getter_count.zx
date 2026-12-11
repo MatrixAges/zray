@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 export type Input = {
     getters: u32[],
     first: u64,
@@ -17,7 +15,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < end,
         next: state => {
-            state.total += integers.widen(in.getters[state.index])
+            state.total += in.getters[state.index]
             state.index += 1
         },
         return: state => state.total

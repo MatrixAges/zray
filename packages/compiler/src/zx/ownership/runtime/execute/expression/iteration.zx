@@ -27,12 +27,8 @@ export default function (in: Input): Output {
                 frame: {
                     action: WorkAction.Value,
                     subject:
-                        integers.widen(
-                            in.machine.program.expressions
-                                .extra[integers.widen(
-                                    in.machine.program.expressions.lhs[in.payload]
-                                )]
-                        ),
+                        in.machine.program.expressions
+                        .extra[in.machine.program.expressions.lhs[in.payload]],
                     moving: true,
                     index: 0
                 }
@@ -64,12 +60,10 @@ export default function (in: Input): Output {
             frame: {
                 action: WorkAction.Aggregate,
                 subject:
-                    integers.widen(
-                        in.machine.program.expressions
-                            .extra[integers.widen(
-                                in.machine.program.expressions.lhs[in.payload]
-                            ) + 1]
-                    ),
+                    in.machine.program.expressions
+                    .extra[integers.widen(
+                        in.machine.program.expressions.lhs[in.payload]
+                    ) + 1],
                 moving: false,
                 index: 0
             }

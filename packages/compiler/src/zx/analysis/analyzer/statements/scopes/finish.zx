@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ValueKind } from "core/expression_table/append/model"
 import scope from "core/expression_table/append/scope"
 import reference from "core/expression_table/append/value"
@@ -27,8 +26,8 @@ export default function (in: Input): Output {
     const metadata = {
         type_id: match {
             frame.result != null =>
-                in.local.expressions.types[integers.widen(frame.result)],
-            _ => in.local.symbols.types[integers.widen(frame.state_symbol)]
+                in.local.expressions.types[frame.result],
+            _ => in.local.symbols.types[frame.state_symbol]
         },
         span_start: in.span.start,
         span_end: in.span.end

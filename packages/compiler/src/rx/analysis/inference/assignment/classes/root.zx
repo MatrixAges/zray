@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 export type Input = {
     parents: u32[],
     item: u32
@@ -9,9 +7,9 @@ export type Output = u32
 
 export default function (in: Input): Output {
     return loop(in.item, {
-        while: item => in.parents[integers.widen(item)] != item,
+        while: item => in.parents[item] != item,
         next: item => {
-            item = in.parents[integers.widen(item)]
+            item = in.parents[item]
         },
         return: item => item
     })

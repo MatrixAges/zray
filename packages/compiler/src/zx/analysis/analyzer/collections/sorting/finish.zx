@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import scope from "core/expression_table/append/scope"
 import append from "core/expression_table/append/transform"
 import { TransformKind } from "core/expression_table/kinds"
@@ -26,9 +25,7 @@ export default function (in: Input): Output {
     const options = in.options
 
     const type_id = options.state.local.expressions
-        .types[integers.widen(
-            options.target
-        )]
+        .types[options.target]
 
     const sorted = append({
         table: options.state.local.expressions,
@@ -79,9 +76,7 @@ export default function (in: Input): Output {
         table: selected.state.local.expressions,
         metadata: {
             type_id: selected.state.local.expressions
-                .types[integers.widen(
-                    selected.value
-                )],
+                .types[selected.value],
             span_start: options.span.start,
             span_end: options.span.end
         },

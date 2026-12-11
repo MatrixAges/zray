@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Action } from "../known/model"
 import { SpanSource } from "../solve/span_site"
 import appendMany from "./add_many"
@@ -46,7 +44,7 @@ export default function (in: Input): Output {
 
             const batch_site: SpanSite = site ?? {
                 source: SpanSource.Node,
-                row: integers.widen(batch.root)
+                row: batch.root
             }
 
             s.state = appendMany([
@@ -71,7 +69,7 @@ export default function (in: Input): Output {
             updated.meta.sites,
             site ?? {
                 source: SpanSource.Node,
-                row: integers.widen(failure.root)
+                row: failure.root
             }
         ])
 
@@ -101,7 +99,7 @@ export default function (in: Input): Output {
             updated.meta.sites,
             {
                 source: SpanSource.Node,
-                row: integers.widen(diagnostic.root)
+                row: diagnostic.root
             }
         ])
 

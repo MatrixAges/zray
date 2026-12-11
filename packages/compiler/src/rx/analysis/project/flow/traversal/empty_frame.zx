@@ -5,7 +5,13 @@ import type { Cursor, Frame as Output, Opened } from "./model"
 export type Input =
     [
         Opened,
-        Cursor.Pick("region", "item", "destination", "saved_bindings", "saved_facts")
+        Cursor.Pick(
+            "region",
+            "item",
+            "destination",
+            "saved_bindings",
+            "saved_facts"
+        )
     ]
 
 export default function (in: Input): Output {
@@ -17,7 +23,7 @@ export default function (in: Input): Output {
         cursor: {
             ...target,
             first,
-            end: first + integers.widen(opened.count),
+            end: first + opened.count,
             target_count: opened.count,
             target_first: opened.target_first
         },

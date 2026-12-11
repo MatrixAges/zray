@@ -25,10 +25,10 @@ export type Output = {
 export default function (in: Input): Output {
     const { state, op_raw, left, right } = in
 
-    const ln = state.pool.nodes[integers.widen(left.value)]
-    const l_some_id = state.pool.children[integers.widen(ln.first)]
+    const ln = state.pool.nodes[left.value]
+    const l_some_id = state.pool.children[ln.first]
     const l_pay_id = state.pool.children[integers.widen(ln.first) + 1]
-    const l_some = state.pool.nodes[integers.widen(l_some_id)].scalar ?? smt_false
+    const l_some = state.pool.nodes[l_some_id].scalar ?? smt_false
 
     if (op_raw == 0) {
         const guard = strings.join("", [
@@ -61,10 +61,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const rn = state.pool.nodes[integers.widen(right.value)]
-    const r_some_id = state.pool.children[integers.widen(rn.first)]
+    const rn = state.pool.nodes[right.value]
+    const r_some_id = state.pool.children[rn.first]
     const r_pay_id = state.pool.children[integers.widen(rn.first) + 1]
-    const r_some = state.pool.nodes[integers.widen(r_some_id)].scalar ?? smt_false
+    const r_some = state.pool.nodes[r_some_id].scalar ?? smt_false
 
     const both_none = strings.join("", [
         "(and (not ",

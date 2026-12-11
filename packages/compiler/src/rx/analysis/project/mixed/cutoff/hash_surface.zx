@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import readU32 from "core/column_view/u32"
 import { scalar_boolean, scalar_string } from "core/constant/const"
 import payloadWord from "core/constant/payload_word"
@@ -164,9 +163,7 @@ export default function (in: Input): Output {
             state.parts = state.parts.push(bytes.encodeU64Le(id_raw.length))[0]
             state.parts = state.parts.push(id_raw)[0]
             state.parts = state.parts.push(
-                bytes.encodeU64Le(integers.widen(
-                    version
-                ))
+                bytes.encodeU64Le(version)
             )[0]
             state.parts = state.parts.push(
                 hashFn({

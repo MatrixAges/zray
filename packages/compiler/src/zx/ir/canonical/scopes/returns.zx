@@ -19,12 +19,8 @@ export default function (in: Input): Output {
         StatementKind.Result => true,
         StatementKind.Branch =>
             in.context.prepared
-            .returns[integers.widen(
-                control.branch_yes[payload]
-            )] &&
-            in.context.prepared.returns[integers.widen(
-                control.branch_no[payload]
-            )],
+            .returns[control.branch_yes[payload]] &&
+            in.context.prepared.returns[control.branch_no[payload]],
         StatementKind.Switch => selectionReturns({
             control,
             selection: payload,

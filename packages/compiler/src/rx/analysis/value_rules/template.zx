@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Cursor } from "./model"
 
 export type Input = Cursor
@@ -23,7 +21,7 @@ export default function (in: Input): Output {
         while: state => state.next < count && state.node == null,
         next: state => {
             const part =
-                tree.parts[integers.widen(tree.extra_data[first + state.next])]
+                tree.parts[tree.extra_data[first + state.next]]
 
             if (part.expression) {
                 state.node = part.value

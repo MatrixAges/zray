@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import append from "core/expression_table/append/binary"
 
 import prepare from "@/zx/analysis/analyzer/iteration/update/prepare"
@@ -58,9 +57,7 @@ export default function (in: Input): Output {
             scopes: prepared.scopes,
             node: statement.second,
             expected: prepared.state.local.expressions
-                .types[integers.widen(
-                    target
-                )],
+                .types[target],
             phase: Phase.Evaluate,
             frames: {
                 ...work.frames,
@@ -72,9 +69,7 @@ export default function (in: Input): Output {
 
     const compound = statement.operator != Operator.None
 
-    const type_id = work.state.local.expressions.types[integers.widen(
-        frame.target
-    )]
+    const type_id = work.state.local.expressions.types[frame.target]
 
     const condition = (
         - compound

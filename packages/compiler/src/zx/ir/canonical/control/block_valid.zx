@@ -31,12 +31,8 @@ export default function (in: Input): Output {
 
             if (kind == StatementKind.Branch) {
                 current.valid =
-                    integers.widen(
-                        current.control.branch_yes[payload]
-                    ) < current.block &&
-                    integers.widen(
-                        current.control.branch_no[payload]
-                    ) < current.block
+                    current.control.branch_yes[payload] < current.block &&
+                    current.control.branch_no[payload] < current.block
             } else if (kind == StatementKind.Switch) {
                 const first_case =
                     integers.widen(
@@ -57,9 +53,7 @@ export default function (in: Input): Output {
                         selected.valid && selected.index < selected.end,
                     next: selected => {
                         selected.valid =
-                            integers.widen(
-                                selected.bodies[selected.index]
-                            ) < selected.block
+                            selected.bodies[selected.index] < selected.block
                         selected.index += 1
                     }
                 })

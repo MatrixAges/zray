@@ -20,10 +20,8 @@ export default function (in: Input): Output {
         if (in.target != Kind.Task || !typed({
             expressions,
             index: context.index,
-            id: expressions.extra[integers.widen(
-                expressions.lhs[in.payload]
-            )],
-            type_id: table.first[integers.widen(in.type_id)]
+            id: expressions.extra[expressions.lhs[in.payload]],
+            type_id: table.first[in.type_id]
         })) {
             return false
         }
@@ -46,9 +44,7 @@ export default function (in: Input): Output {
                     symbol_index >= context.symbols.types.length ||
                         kind(
                             context.table
-                                .kinds[integers.widen(
-                                    context.symbols.types[symbol_index]
-                                )]
+                                .kinds[context.symbols.types[symbol_index]]
                         ) == Kind.Task
                 ) {
                     current.valid = false
@@ -118,9 +114,7 @@ export default function (in: Input): Output {
     if (
         kind(table.kinds[errors]) != Kind.Optional ||
             kind(
-                table.kinds[integers.widen(
-                    table.first[errors]
-                )]
+                table.kinds[table.first[errors]]
             ) != Kind.ErrorSet
     ) {
         return false
@@ -129,14 +123,12 @@ export default function (in: Input): Output {
     return match {
         child_type == 0 => result == 0,
         _ => kind(
-            table.kinds[integers.widen(
-                result
-            )]
+            table.kinds[result]
         ) == Kind.Optional && typed({
             expressions,
             index: context.index,
             id: child,
-            type_id: table.first[integers.widen(result)]
+            type_id: table.first[result]
         })
     }
 }

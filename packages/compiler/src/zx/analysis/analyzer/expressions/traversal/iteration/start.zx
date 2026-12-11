@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import callback from "@/zx/analysis/analyzer/iteration/callback"
 
 import { Phase, Action } from "../model"
@@ -16,7 +14,7 @@ export default function (in: Input): Output {
     const work = in.work
     const position = work.frames.iterations.length - 1
     const current = work.frames.iterations[position]
-    const type_id = work.state.local.expressions.types[integers.widen(work.value)]
+    const type_id = work.state.local.expressions.types[work.value]
 
     if (type_id == 0) {
         const span = work.source.tree.nodes[current.initial_node].span

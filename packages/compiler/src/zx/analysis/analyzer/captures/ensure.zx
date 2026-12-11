@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import symbol from "core/symbol_table/append"
 import { Ownership } from "core/symbol_table/model"
 import { Kind } from "core/type_table/model"
@@ -44,7 +43,7 @@ export default function (in: Input): Output {
             delta: in.state.types.delta
         },
         facts: in.state.local.refinement.facts,
-        type_id: in.state.local.symbols.types[integers.widen(in.source)],
+        type_id: in.state.local.symbols.types[in.source],
         symbol: in.source,
         span: in.span
     })
@@ -57,7 +56,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const type_id = state.local.expressions.types[integers.widen(value.value)]
+    const type_id = state.local.expressions.types[value.value]
 
     const target = row({
         tables: {
@@ -85,7 +84,7 @@ export default function (in: Input): Output {
 
     const bound = symbol({
         table: state.local.symbols,
-        name: state.local.symbols.names[integers.widen(in.source)],
+        name: state.local.symbols.names[in.source],
         type_id,
         span_start: in.span.start,
         span_end: in.span.end,

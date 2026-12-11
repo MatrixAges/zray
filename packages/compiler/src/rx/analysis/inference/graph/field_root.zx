@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Input as FieldInput } from "./field_mod"
 
 export type Input = FieldInput
@@ -10,9 +8,9 @@ export default function (in: Input): Output {
     const parents = in.state.buf.core.parents
 
     return loop(in.target, {
-        while: current => parents[integers.widen(current)] != current,
+        while: current => parents[current] != current,
         next: current => {
-            current = parents[integers.widen(current)]
+            current = parents[current]
         }
     })
 }

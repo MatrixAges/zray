@@ -39,7 +39,7 @@ export default function (in: Input): Output {
             _ => in.left
         }
 
-    const type_id = expressions.types[integers.widen(left)]
+    const type_id = expressions.types[left]
 
     if (in.operator == BinaryOperator.Coalesce) {
         const target = row({
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
         flags.logical => assume({
             state: in.state.local.refinement,
             expressions: in.state.local.expressions,
-            condition: integers.widen(in.left),
+            condition: in.left,
             truth: in.operator == BinaryOperator.LogicalAnd
         }),
         _ => in.state.local.refinement

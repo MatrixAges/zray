@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import representative from "../forest/borrowed_root"
 import { Kind } from "../unification/model"
 import observe from "./observe"
@@ -44,7 +42,7 @@ export default function (in: Input): Output {
                 parents: view.parents,
                 value: source
             })
-            const kind = view.graph.kinds[integers.widen(node)]
+            const kind = view.graph.kinds[node]
 
             if (kind == Kind.Unknown) {
                 if (infer_source) {
@@ -54,7 +52,7 @@ export default function (in: Input): Output {
                     })
 
                     if (
-                        view.graph.kinds[integers.widen(target)] != Kind.Unknown
+                        view.graph.kinds[target] != Kind.Unknown
                     ) {
                         state.action = Action.Infer
                     }

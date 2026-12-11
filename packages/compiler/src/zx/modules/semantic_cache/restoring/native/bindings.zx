@@ -54,7 +54,7 @@ export default function (in: Input): Output {
                 !valid => true,
                 binding.intrinsic != null => true,
                 signatures.files[index] != declaration.path => true,
-                integers.widen(binding.id ?? 0) != index => true,
+                (binding.id ?? 0) != index => true,
                 memory.readTextColumn(imports.namespace, index, true) != null => true,
                 input_type != signatures.input_types[index] => true,
                 _ => output_type != signatures.output_types[index]

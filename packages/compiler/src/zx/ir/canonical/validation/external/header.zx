@@ -22,12 +22,12 @@ export default function (in: Input): Output {
     const module_id = table.external.modules[ext]
 
     const condition = match {
-        integers.widen(module_id) >= in.modules.specifiers.length => true,
+        module_id >= in.modules.specifiers.length => true,
         table.external.members[ext].length == 0 => true,
         table.ownership[index] != Ownership.Borrowed => true,
-        integers.widen(table.input_types[index]) >= in.table.kinds.length => true,
+        table.input_types[index] >= in.table.kinds.length => true,
         _ =>
-            integers.widen(table.output_types[index]) >= in.table.kinds.length
+            table.output_types[index] >= in.table.kinds.length
     }
 
     if (condition) {

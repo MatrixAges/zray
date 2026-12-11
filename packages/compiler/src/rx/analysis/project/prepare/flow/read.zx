@@ -31,7 +31,7 @@ export default function (in: Input): Output {
             const phase = word / event_stride
             const flags = integers.widen(index.facts[slot])
 
-            const did_return = integers.andBits(flags, integers.widen(returns)) != 0
+            const did_return = integers.andBits(flags, returns) != 0
 
             if (phase != check_task_phase || did_return) {
                 state.slot = slot

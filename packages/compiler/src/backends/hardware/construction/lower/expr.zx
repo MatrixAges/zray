@@ -246,7 +246,7 @@ export default function (in: Input): Output {
                         boolean: false,
                         value: {
                             width: info.width,
-                            l0: integers.widen(lhs),
+                            l0: lhs,
                             l1: 0,
                             l2: 0,
                             l3: 0
@@ -268,7 +268,7 @@ export default function (in: Input): Output {
                     s.res_safes = s.res_safes.push(t.id)[0]
                 } else if (kind == ExpressionKind.Reference) {
                     s.stack = s.stack.pop()[0]
-                    const val = s.st.env[integers.widen(lhs)]
+                    const val = s.st.env[lhs]
 
                     if (val == unset_binding) {
                         s.st = {
@@ -574,7 +574,7 @@ export default function (in: Input): Output {
                     kind == ExpressionKind.Field || kind == ExpressionKind.TupleField
                 ) {
                     s.stack = s.stack.pop()[0]
-                    const tv = s.st.values[integers.widen(c_val)]
+                    const tv = s.st.values[c_val]
 
                     if (tv.kind != ValueKind.Aggregate) {
                         s.st = {
@@ -598,7 +598,7 @@ export default function (in: Input): Output {
                         op_code: rhs,
                         operand_val: c_val,
                         operand_safe: c_safe,
-                        operand_type: program.expressions.types[integers.widen(lhs)],
+                        operand_type: program.expressions.types[lhs],
                         target_type: type_id,
                         origin
                     })
@@ -634,9 +634,7 @@ export default function (in: Input): Output {
                             state: s.st,
                             op_code: rhs,
                             left_type:
-                                program.expressions.types[integers.widen(
-                                    left_expr
-                                )],
+                                program.expressions.types[left_expr],
                             left_val: f.val_a,
                             left_safe: f.safe_a,
                             right_val: c_val,
@@ -687,7 +685,7 @@ export default function (in: Input): Output {
                         })[0]
                     } else {
                         s.stack = s.stack.pop()[0]
-                        const cv = s.st.values[integers.widen(f.val_a)]
+                        const cv = s.st.values[f.val_a]
                         const mv = muxValues({
                             state: s.st,
                             cond: cv.node,
@@ -831,7 +829,7 @@ export default function (in: Input): Output {
                         }, {
                             while: p => p.i < s.st.env.length,
                             next: p => {
-                                const hit = sym != none_id && p.i == integers.widen(sym)
+                                const hit = sym != none_id && p.i == sym
 
                                 p.arr = p.arr.push(hit ? c_val : s.st.env[p.i])[0]
                                 p.i += 1
@@ -956,9 +954,7 @@ export default function (in: Input): Output {
                                 }),
                                 _ => {
                                     state: s.st,
-                                    node: s.st.values[integers.widen(
-                                        c_val
-                                    )].node
+                                    node: s.st.values[c_val].node
                                 }
                             }
 

@@ -95,15 +95,11 @@ export default function (in: Input): Output {
         ExpressionKind.EnumValue =>
             (in.target == Kind.Enumeration || in.target == Kind.TaggedUnion) &&
             expressions.lhs[in.payload] <
-            in.context.table.second[integers.widen(
-                in.type_id
-            )],
+            in.context.table.second[in.type_id],
         ExpressionKind.ErrorValue =>
             in.target == Kind.ErrorSet &&
             expressions.lhs[in.payload] <
-            in.context.table.second[integers.widen(
-                in.type_id
-            )],
+            in.context.table.second[in.type_id],
         _ => false
     }
 }

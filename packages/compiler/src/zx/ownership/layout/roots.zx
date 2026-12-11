@@ -65,7 +65,7 @@ export default function (in: Input): Output {
                         current.reference_flags.push(
                             referenceType({
                                 types: current.program.types,
-                                id: integers.widen(type_id)
+                                id: type_id
                             })
                         )[0]
                     current.place_types = current.place_types.push(type_id)[0]
@@ -93,12 +93,8 @@ export default function (in: Input): Output {
 
                         current.cached_count =
                             current.cached_count.push(
-                                integers.widen(
-                                    current.program.expressions
-                                        .extra[integers.widen(
-                                            current.program.expressions.lhs[object]
-                                        )]
-                                )
+                                current.program.expressions
+                                    .extra[current.program.expressions.lhs[object]]
                             )[0]
                         current.item = 0
                         current.phase = Phase.Evaluation
@@ -113,12 +109,8 @@ export default function (in: Input): Output {
 
                 if (
                     current.item ==
-                        integers.widen(
-                            current.program.expressions
-                                .extra[integers.widen(
-                                    current.program.expressions.lhs[object]
-                                )]
-                        )
+                        current.program.expressions
+                        .extra[current.program.expressions.lhs[object]]
                 ) {
                     current.index += 1
                     current.phase = Phase.Expressions
@@ -146,7 +138,7 @@ export default function (in: Input): Output {
                         current.reference_flags.push(
                             referenceType({
                                 types: current.program.types,
-                                id: integers.widen(type_id)
+                                id: type_id
                             })
                         )[0]
                     current.place_types = current.place_types.push(type_id)[0]

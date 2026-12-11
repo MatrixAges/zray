@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import validBounds from "./bounds"
 import collect from "./collect"
 import emitFns from "./emit_fns"
@@ -82,12 +80,12 @@ export default function (in: Input): Output {
         record.body_kind == BodyKind.Entry && record.own_function == null
 
     const entry_input_type = match {
-        keep_entry_body => type_map[integers.widen(entry.input_type)],
+        keep_entry_body => type_map[entry.input_type],
         _ => zero
     }
 
     const entry_output_type = match {
-        keep_entry_body => type_map[integers.widen(entry.output_type)],
+        keep_entry_body => type_map[entry.output_type],
         _ => zero
     }
 
@@ -131,12 +129,12 @@ export default function (in: Input): Output {
 
     const body_function: u32? = match {
         record.body_kind == BodyKind.Function && record.body_function != null =>
-            func_map[integers.widen(record.body_function)],
+            func_map[record.body_function],
         _ => null
     }
 
     const own_function: u32? = match {
-        record.own_function != null => func_map[integers.widen(record.own_function)],
+        record.own_function != null => func_map[record.own_function],
         _ => null
     }
 

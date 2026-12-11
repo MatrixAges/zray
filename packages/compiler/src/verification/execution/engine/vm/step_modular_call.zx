@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import strings from "std:string"
 import { ContractKind } from "core/contract_table/model"
 
@@ -39,7 +38,7 @@ export default function (in: Input): Output {
         }
 
         const term = match f.stage {
-            1 => vm_cur.state.pool.nodes[integers.widen(got_val)].scalar ?? smt_false,
+            1 => vm_cur.state.pool.nodes[got_val].scalar ?? smt_false,
             _ => smt_true
         }
 
@@ -145,9 +144,7 @@ export default function (in: Input): Output {
             right: conjoin({
                 left: got_safe,
                 right:
-                    vm_cur.state.pool.nodes[integers.widen(
-                        got_val
-                    )].scalar ??
+                    vm_cur.state.pool.nodes[got_val].scalar ??
                     smt_false
             })
         }),

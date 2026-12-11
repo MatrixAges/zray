@@ -83,7 +83,7 @@ export default function (in: Input): Output {
 
                 const edge = in.callees[state.edge_node][state.edge_pos]
 
-                if (!state.visited[integers.widen(edge)]) {
+                if (!state.visited[edge]) {
                     if (state.top < state.stack.length) {
                         state.stack[state.top] = edge
                     } else {
@@ -109,7 +109,7 @@ export default function (in: Input): Output {
 
                 state.seed_index += 1
 
-                if (!state.visited[integers.widen(root)]) {
+                if (!state.visited[root]) {
                     if (state.stack.length > 0) {
                         state.stack[0] = root
                     } else {
@@ -157,7 +157,7 @@ export default function (in: Input): Output {
         while: state => state.bucket < limit,
         next: state => {
             if (state.node < node_count) {
-                if (integers.widen(owners[state.node]) == state.bucket) {
+                if (owners[state.node] == state.bucket) {
                     state.current = state.current.push(
                         integers.narrow(state.node)
                     )[0]

@@ -42,11 +42,9 @@ export default function (in: Input): Output {
                     state: current.state,
                     frame: {
                         phase: Phase.Declare,
-                        a: integers.widen(symbol),
+                        a: symbol,
                         b:
-                            integers.widen(
-                                current.control.parallel_values[position]
-                            ),
+                            current.control.parallel_values[position],
                         c: 0
                     }
                 })
@@ -80,9 +78,7 @@ export default function (in: Input): Output {
             } else {
                 const function_index =
                     integers.widen(
-                        expressions.extra[integers.widen(
-                            expressions.lhs[id]
-                        )]
+                        expressions.extra[expressions.lhs[id]]
                     )
 
                 if (!current.context.prepared.pure[function_index]) {

@@ -175,12 +175,12 @@ export default function walk(in: Input): Output {
         index: plan.inputs.length,
         proof,
         width: match shape {
-            Kind.Enumeration => enumWidth(integers.widen(types.second[row])),
+            Kind.Enumeration => enumWidth(types.second[row]),
             Kind.Scalar => symbolicWidth(start),
             _ => max_u64
         },
         members: match shape {
-            Kind.Enumeration => integers.widen(types.second[row]),
+            Kind.Enumeration => types.second[row],
             _ => 0
         }
     })

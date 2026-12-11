@@ -21,11 +21,11 @@ export default function (in: Input): Output {
     const constant = integers.widen(layout[start + constants_lane])
 
     const statement =
-        integers.widen(layout[start + evaluations_lane]) +
+        layout[start + evaluations_lane] +
         constant +
-        integers.widen(layout[start + parallels_lane]) +
-        integers.widen(layout[start + selections_lane]) +
-        integers.widen(layout[start + results_lane])
+        layout[start + parallels_lane] +
+        layout[start + selections_lane] +
+        layout[start + results_lane]
 
     return {
         prefix: {

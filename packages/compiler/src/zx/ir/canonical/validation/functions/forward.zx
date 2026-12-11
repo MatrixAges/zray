@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Context } from "../model"
@@ -27,12 +26,8 @@ export default function (in: Input): Output {
                     current.index
 
                 current.valid =
-                    integers.widen(
-                        current.expressions
-                            .extra[integers.widen(
-                                current.expressions.lhs[payload]
-                            )]
-                    ) <= current.limit
+                    (current.expressions
+                        .extra[current.expressions.lhs[payload]]) <= current.limit
             }
 
             current.index += 1

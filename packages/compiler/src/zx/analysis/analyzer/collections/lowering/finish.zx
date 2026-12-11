@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import iteration from "core/expression_table/append/iteration"
 import scope from "core/expression_table/append/scope"
 import { Ownership } from "core/symbol_table/model"
@@ -33,7 +32,7 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const type_id = in.state.local.expressions.types[integers.widen(in.initial)]
+    const type_id = in.state.local.expressions.types[in.initial]
 
     const iterated = iteration({
         table: in.state.local.expressions,
@@ -106,9 +105,7 @@ export default function (in: Input): Output {
         metadata: {
             type_id:
                 selected.state.local.expressions
-                .types[integers.widen(
-                    selected.value
-                )],
+                .types[selected.value],
             span_start: in.span.start,
             span_end: in.span.end
         },

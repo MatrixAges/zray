@@ -28,7 +28,7 @@ export default function (in: Input): Output {
     const last = integers.widen(control.block_first[block]) +
         integers.widen(control.block_count[block]) - 1
 
-    const root = control.results[integers.widen(control.statement_payloads[last])]
+    const root = control.results[control.statement_payloads[last]]
 
     if (root == null) {
         return {
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
         ExpressionKind.String => {
             ...empty,
             kind: Kind.String,
-            text: expressions.strings[integers.widen(expressions.lhs[payload])]
+            text: expressions.strings[expressions.lhs[payload]]
         },
         ExpressionKind.Boolean => {
             ...empty,
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
         ExpressionKind.EnumValue => {
             ...empty,
             kind: Kind.Enumeration,
-            number: integers.widen(expressions.lhs[payload])
+            number: expressions.lhs[payload]
         },
         _ => {
             ...empty,

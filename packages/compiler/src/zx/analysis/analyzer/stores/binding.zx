@@ -1,5 +1,4 @@
 import encoding from "std:encoding"
-import integers from "std:integer"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 import memory from "memory"
@@ -74,7 +73,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (supplied != null && integers.widen(supplied) >= in.type_count) {
+    if (supplied != null && supplied >= in.type_count) {
         return {
             code: "capability",
             message: "Store type ID must belong to the supplied shared type table",

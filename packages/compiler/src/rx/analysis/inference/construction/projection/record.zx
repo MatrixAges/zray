@@ -1,15 +1,25 @@
-import integers from "std:integer"
-
 import type { Members } from "../../fields/model"
 import type { Spread } from "../model"
 import type { Cursor } from "./model"
 
-export type Input = [Spread[], u32, u32, bool, Members]
+export type Input = [
+    Spread[],
+    u32,
+    u32,
+    bool,
+    Members
+]
 
 export type Output = Spread[]
 
 export default function (in: Input): Output {
-    const [spreads, root, result_node, open, source] = in
+    const [
+        spreads,
+        root,
+        result_node,
+        open,
+        source
+    ] = in
 
     const aliases = root == result_node
 
@@ -23,7 +33,7 @@ export default function (in: Input): Output {
 
     return spreads.push({
         ...members,
-        root: integers.widen(root),
+        root: root,
         open,
         aliases
     })[0]

@@ -65,12 +65,10 @@ export default function (in: Input): Output {
             if (condition) {
                 const value =
                     current.memory
-                    .facts[integers.widen(
-                        current.program.expressions
-                            .extra[integers.widen(
-                                current.program.expressions.lhs[iteration]
-                            ) + 1]
-                    )]
+                    .facts[current.program.expressions
+                        .extra[integers.widen(
+                            current.program.expressions.lhs[iteration]
+                        ) + 1]]
                 const captured = capture({
                     types: current.program.types,
                     memory: current.memory,

@@ -26,7 +26,7 @@ export default function (in: Input): Output {
         next: current => {
             const symbol = in.captures.sources[current.index]
             const value = in.captures.values[current.index]
-            const type_id = in.expressions.types[integers.widen(value)]
+            const type_id = in.expressions.types[value]
             const index_initial = {
                 index: 0,
                 found: false
@@ -46,9 +46,7 @@ export default function (in: Input): Output {
                     const candidate = index_scope.shared.values[search.index]
                     const matching =
                         index_scope.shared.sources[search.index] == index_scope.symbol &&
-                        index_scope.expressions.types[integers.widen(
-                            candidate
-                        )] ==
+                        index_scope.expressions.types[candidate] ==
                         index_scope.type_id
 
                     search.found = matching

@@ -18,9 +18,9 @@ export default function (in: Input): Output {
     const first = integers.widen(expressions.lhs[row])
     const initial = decodeOptional(expressions.extra[first + 3])
     const target = expressions.extra[first + 1]
-    const source = expressions.types[integers.widen(target)]
+    const source = expressions.types[target]
 
-    const source_kind = kind(context.table.kinds[integers.widen(source)])
+    const source_kind = kind(context.table.kinds[source])
 
     const valid = (
         - source_kind == Kind.List
@@ -56,14 +56,10 @@ export default function (in: Input): Output {
             const expected = match {
                 current.index == 2 => parameters_scope.expressions
                     .types[
-                        integers.widen(
-                            parameters_scope.initial
-                        )
+                        parameters_scope.initial
                     ],
                 _ => parameters_scope.context.table
-                    .first[integers.widen(
-                        parameters_scope.source
-                    )]
+                    .first[parameters_scope.source]
             }
 
             current.valid = symbol < parameters_scope.context.symbols.types.length &&
@@ -74,7 +70,7 @@ export default function (in: Input): Output {
     })
 
     const body_type =
-        expressions.types[integers.widen(expressions.extra[first + 2])]
+        expressions.types[expressions.extra[first + 2]]
 
     return parameters && body_type >= type_id_u8 && body_type <= type_id_f64
 }

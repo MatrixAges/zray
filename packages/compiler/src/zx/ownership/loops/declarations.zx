@@ -70,9 +70,7 @@ export default function (in: Input): Output {
                             .extra[integers.widen(
                                 current.expressions.lhs[current.payload]
                             ) + 2 + current.index +
-                                integers.widen(
-                                    current.expressions.rhs[current.payload]
-                                )]
+                                current.expressions.rhs[current.payload]]
                     ),
                 _ =>
                     current.expressions
@@ -82,7 +80,7 @@ export default function (in: Input): Output {
             }
 
             if (symbol != null) {
-                current.locals[integers.widen(symbol)] = true
+                current.locals[symbol] = true
             }
 
             current.index += 1

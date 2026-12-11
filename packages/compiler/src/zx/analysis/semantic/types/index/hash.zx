@@ -13,7 +13,7 @@ export type Output = u64
 
 export default function (in: Input): Output {
     const kind = in.kind
-    const seed = integers.hash(integers.widenByte(code(kind)))
+    const seed = integers.hash(code(kind))
 
     const direct = match kind {
         Kind.Scalar => true,
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
                 seed,
                 first
             ]),
-            integers.widen(in.second)
+            in.second
         ]),
         _ => loop({
             index: 0,
@@ -64,11 +64,11 @@ export default function (in: Input): Output {
                             state.hash,
                             bytes.fromText(in.field_names[item])
                         ),
-                        integers.widen(in.field_types[item])
+                        in.field_types[item]
                     ]),
                     Kind.Tuple => mix([
                         state.hash,
-                        integers.widen(in.children[item])
+                        in.children[item]
                     ]),
                     _ =>
                         bytes.hashSeeded(

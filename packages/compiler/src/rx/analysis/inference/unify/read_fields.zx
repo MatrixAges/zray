@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Input as Publish } from "../unification/fields/publish"
 import type { Row, View } from "./model"
 
@@ -14,8 +12,8 @@ export default function (in: Input): Output {
     const [view, row] = in
 
     const frame = row.snapshot
-    const left_storage = view.fields[integers.widen(frame.parent)]
-    const right_storage = view.fields[integers.widen(frame.child)]
+    const left_storage = view.fields[frame.parent]
+    const right_storage = view.fields[frame.child]
     const prefix = frame.left_members.length
     const capacity = left_storage == null ? 0 : left_storage.names.length
     const published = left_storage == null ? 0 : left_storage.published

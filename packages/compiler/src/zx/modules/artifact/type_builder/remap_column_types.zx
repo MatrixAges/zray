@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import readU32 from "core/column_view/u32"
 
 import type { ReadColumn } from "memory"
@@ -23,7 +22,7 @@ export default function (in: Input): Output {
                 ...in.column,
                 row: state.row
             })
-            const mapped = in.type_map[integers.widen(raw)]
+            const mapped = in.type_map[raw]
 
             state.items = state.items.push(mapped)[0]
             state.row += 1

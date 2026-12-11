@@ -49,9 +49,7 @@ export default function (in: Input): Output {
     }
 
     const kind =
-        folded.state.local.expressions.kinds[integers.widen(
-            folded.value
-        )]
+        folded.state.local.expressions.kinds[folded.value]
 
     const constant =
         (
@@ -115,7 +113,7 @@ export default function (in: Input): Output {
             current.found = same({
                 expressions: current.expressions,
                 left: current.value,
-                right: integers.widen(current.previous[current.index])
+                right: current.previous[current.index]
             })
             current.index += 1
         },

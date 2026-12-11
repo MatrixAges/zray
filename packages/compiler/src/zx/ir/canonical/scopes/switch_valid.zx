@@ -23,11 +23,9 @@ export default function (in: Input): Output {
 
     const type_id =
         computed_expressions
-        .types[integers.widen(
-            control.selection_subjects[in.payload]
-        )]
+        .types[control.selection_subjects[in.payload]]
 
-    const target = kind(program.table.kinds[integers.widen(type_id)])
+    const target = kind(program.table.kinds[type_id])
     const number = numeric(type_id)
 
     const condition = (
@@ -107,7 +105,7 @@ export default function (in: Input): Output {
                                     expressions:
                                         previous.program.body.expressions,
                                     left: previous.value,
-                                    right: integers.widen(other)
+                                    right: other
                                 })
                             }
 
@@ -132,9 +130,7 @@ export default function (in: Input): Output {
 
     const exhaustive = match {
         result.has_default => true,
-        finite_type && count == integers.widen(
-            program.table.second[integers.widen(type_id)]
-        ) => true,
+        finite_type && count == program.table.second[type_id] => true,
         _ => bool_complete
     }
 

@@ -14,8 +14,8 @@ export default function (in: Input): Output {
     const { frame, members, view } = publication
 
     const same = frame.parent == frame.child
-    const left_rank = view.ranks[integers.widen(frame.parent)]
-    const right_rank = view.ranks[integers.widen(frame.child)]
+    const left_rank = view.ranks[frame.parent]
+    const right_rank = view.ranks[frame.child]
     const swap = !same && left_rank < right_rank
     const parent = swap ? frame.child : frame.parent
     const child = swap ? frame.parent : frame.child

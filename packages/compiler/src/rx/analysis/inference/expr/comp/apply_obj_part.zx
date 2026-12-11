@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import appendNode from "../../graph/add_node"
 import findRoot from "../../graph/root"
 import { SpanSource } from "../../solve/span_site"
@@ -8,7 +6,15 @@ import { Kind } from "../../unification/model"
 import type { State } from "../../graph/model"
 import type { CollectSpans, Span } from "../../graph/span_model"
 
-export type Input = [State, CollectSpans, u64, string, bool, u32, Span]
+export type Input = [
+    State,
+    CollectSpans,
+    u64,
+    string,
+    bool,
+    u32,
+    Span
+]
 
 export type Output = {
     state: State,
@@ -17,7 +23,15 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const [state, spans, part_idx, name, spread, val, val_span] = in
+    const [
+        state,
+        spans,
+        part_idx,
+        name,
+        spread,
+        val,
+        val_span
+    ] = in
 
     const prev_obj = state.pending.objects
     const opt_name: string? = spread ? null : name
@@ -51,7 +65,7 @@ export default function (in: Input): Output {
         val
     ])
 
-    if (next_state.buf.core.kinds[integers.widen(r)] != Kind.Unknown) {
+    if (next_state.buf.core.kinds[r] != Kind.Unknown) {
         return {
             state: next_state,
             spans: next_spans

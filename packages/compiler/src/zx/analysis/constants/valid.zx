@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import literal from "./validation/literal"
 
 import type { Values } from "core/constant/model"
@@ -37,7 +35,7 @@ export default function (in: Input): Output {
             const name = current.constants.names[current.index]
 
             current.valid =
-                name != "" && integers.widen(value.type_id) < current.count
+                name != "" && value.type_id < current.count
 
             if (current.valid) {
                 const unique = loop({

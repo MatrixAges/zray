@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import constant from "@/zx/analysis/constants/lookup"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
 import typeOf from "@/zx/ir/canonical/refinement/type_of"
@@ -69,16 +67,14 @@ export default function (in: Input): Output {
         return {
             handled: true,
             type_id: match {
-                in.declared => state.local.symbols.types[integers.widen(
-                    symbol
-                )],
+                in.declared => state.local.symbols.types[symbol],
                 _ => typeOf({
                     facts: state.local.refinement.facts,
                     tables: {
                         base: state.types.context.base,
                         delta: state.types.delta
                     },
-                    type_id: state.local.symbols.types[integers.widen(symbol)],
+                    type_id: state.local.symbols.types[symbol],
                     symbol
                 })
             }

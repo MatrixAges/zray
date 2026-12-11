@@ -75,9 +75,7 @@ export default function (in: Input): Output {
 
     const left_index =
         integers.widen(
-            expressions.extra[integers.widen(
-                expressions.lhs[in.payload]
-            )]
+            expressions.extra[expressions.lhs[in.payload]]
         )
 
     const right_index =
@@ -93,14 +91,12 @@ export default function (in: Input): Output {
 
     const left = expressions.types[left_index]
     const right = expressions.types[right_index]
-    const target = kind(context.table.kinds[integers.widen(left)])
+    const target = kind(context.table.kinds[left])
     const operator = decodeBinaryOperator(expressions.rhs[in.payload])
 
     if (operator == BinaryOperator.Coalesce) {
         return target == Kind.Optional &&
-            context.table.first[integers.widen(
-                left
-            )] == right && in.type_id == right
+            context.table.first[left] == right && in.type_id == right
     }
 
     if (left != right) {

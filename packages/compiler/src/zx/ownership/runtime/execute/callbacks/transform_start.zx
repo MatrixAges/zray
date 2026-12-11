@@ -81,9 +81,7 @@ export default function (in: Input): Output {
                             moving:
                                 decodeTransformKind(
                                     current.program.expressions
-                                        .extra[integers.widen(
-                                            current.program.expressions.lhs[transform]
-                                        )]
+                                        .extra[current.program.expressions.lhs[transform]]
                                 ) ==
                                 TransformKind.Reduce,
                             index: 0
@@ -123,9 +121,7 @@ export default function (in: Input): Output {
 
                 if (
                     frame.index <
-                        integers.widen(
-                            current.program.expressions.rhs[transform]
-                        )
+                        current.program.expressions.rhs[transform]
                 ) {
                     const parameter =
                         integers.widen(
@@ -136,9 +132,7 @@ export default function (in: Input): Output {
                         )
                     const reference = referenceType({
                         types: current.program.types,
-                        id: integers.widen(
-                            current.program.symbols.types[parameter]
-                        )
+                        id: current.program.symbols.types[parameter]
                     })
                     const initial = match {
                         frame.moving => uniform(State.Borrowed),
@@ -149,9 +143,7 @@ export default function (in: Input): Output {
                         match {
                             decodeTransformKind(
                                 current.program.expressions
-                                    .extra[integers.widen(
-                                        current.program.expressions.lhs[transform]
-                                    )]
+                                    .extra[current.program.expressions.lhs[transform]]
                             ) ==
                                 TransformKind.Reduce && frame.index == 0 => initial,
                             _ => uniform(
@@ -182,12 +174,10 @@ export default function (in: Input): Output {
                         frame: {
                             action: WorkAction.Value,
                             subject:
-                                integers.widen(
-                                    current.program.expressions
-                                        .extra[integers.widen(
-                                            current.program.expressions.lhs[transform]
-                                        ) + 2]
-                                ),
+                                current.program.expressions
+                                .extra[integers.widen(
+                                    current.program.expressions.lhs[transform]
+                                ) + 2],
                             moving: true,
                             index: 0
                         }

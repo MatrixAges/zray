@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import exclude from "@/verification/predicate/exclude"
 import conjoin from "@/verification/scalar/conjunction"
 import { smt_false } from "@/verification/scalar/const"
@@ -35,7 +33,7 @@ export default function (in: Input): Output {
         }
 
         const term =
-            vm1.state.pool.nodes[integers.widen(got.value)].scalar ?? smt_false
+            vm1.state.pool.nodes[got.value].scalar ?? smt_false
 
         if (f.contract_mode == ContractMode.Entry) {
             const unsafe_s = exclude({

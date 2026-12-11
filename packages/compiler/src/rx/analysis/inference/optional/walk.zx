@@ -25,7 +25,7 @@ export default function (in: Input): Output {
         while: state => state.remaining != 0 && state.route == Route.Boundary,
         next: state => {
             const published = state.published
-            const fresh = integers.widen(state.value) >= state.parents.length
+            const fresh = state.value >= state.parents.length
             const parent = match {
                 fresh && published != null => state.value,
                 _ => representative({

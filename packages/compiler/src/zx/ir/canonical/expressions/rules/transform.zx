@@ -28,7 +28,7 @@ export default function (in: Input): Output {
 
     const body = expressions.extra[integers.widen(expressions.lhs[in.payload]) + 2]
 
-    if (source_index >= context.index || integers.widen(body) >= context.index) {
+    if (source_index >= context.index || body >= context.index) {
         return false
     }
 
@@ -37,9 +37,7 @@ export default function (in: Input): Output {
 
     const operation =
         decodeTransformKind(
-            expressions.extra[integers.widen(
-                expressions.lhs[in.payload]
-            )]
+            expressions.extra[expressions.lhs[in.payload]]
         )
 
     const count = integers.widen(expressions.rhs[in.payload])
@@ -51,7 +49,7 @@ export default function (in: Input): Output {
             ) + 3]
         )
 
-    if (initial != null && integers.widen(initial) >= context.index) {
+    if (initial != null && initial >= context.index) {
         return false
     }
 
@@ -62,11 +60,7 @@ export default function (in: Input): Output {
         !not_reduce => false,
         _ => kind(
             table
-                .kinds[integers.widen(
-                    expressions.types[integers.widen(
-                        initial
-                    )]
-                )]
+                .kinds[expressions.types[initial]]
         ) == Kind.Task
     }
 
@@ -98,9 +92,7 @@ export default function (in: Input): Output {
         operation,
         context_type:
             match {
-                initial != null => expressions.types[integers.widen(
-                    initial
-                )],
+                initial != null => expressions.types[initial],
                 _ => 0
             },
         element: table.first[source_type],
@@ -136,7 +128,7 @@ export default function (in: Input): Output {
             expressions,
             index: context.index,
             id: body,
-            type_id: table.first[integers.widen(in.type_id)]
+            type_id: table.first[in.type_id]
         }),
         TransformKind.Filter => in.type_id == source_id && typed({
             expressions,

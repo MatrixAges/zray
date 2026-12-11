@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import rewrite from "../../facts/rewrite"
@@ -54,9 +53,7 @@ export default function (in: Input): Output {
                     frame.subject
                 const container = referenceType({
                     types: current.program.types,
-                    id: integers.widen(
-                        current.program.expressions.types[frame.subject]
-                    )
+                    id: current.program.expressions.types[frame.subject]
                 })
                 const located = find({
                     expressions: current.program.expressions,

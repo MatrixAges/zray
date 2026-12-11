@@ -73,7 +73,7 @@ export default function (in: Input): Output {
 
     if (in.operation == CollectionKind.MapGet) {
         return in.check.target == Kind.Optional &&
-            table.first[integers.widen(in.check.type_id)] == val_type
+            table.first[in.check.type_id] == val_type
     }
 
     const type_index = integers.widen(in.check.type_id)
@@ -94,6 +94,6 @@ export default function (in: Input): Output {
         return second == type_id_bool
     }
 
-    return kind(table.kinds[integers.widen(second)]) == Kind.Optional &&
-        table.first[integers.widen(second)] == val_type
+    return kind(table.kinds[second]) == Kind.Optional &&
+        table.first[second] == val_type
 }

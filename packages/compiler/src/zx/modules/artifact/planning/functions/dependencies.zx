@@ -41,7 +41,7 @@ export default function (in: Input): Output {
             state: in.plan.state,
             natives: in.plan.natives
         },
-        integers.widen(external_slot) >= in.signatures.external_modules.length => {
+        external_slot >= in.signatures.external_modules.length => {
             state: {
                 ...in.plan.state,
                 status: Status.Invalid
@@ -53,11 +53,7 @@ export default function (in: Input): Output {
             state: in.plan.state,
             modules: in.modules,
             natives: in.plan.natives,
-            index: integers.widen(
-                in.signatures.external_modules[integers.widen(
-                    external_slot
-                )]
-            )
+            index: in.signatures.external_modules[external_slot]
         })
     }
 

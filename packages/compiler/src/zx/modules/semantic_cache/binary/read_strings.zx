@@ -1,6 +1,5 @@
 import bytes from "std:bytes"
 import encoding from "std:encoding"
-import integer from "std:integer"
 import strings from "std:string"
 
 import type { Layout } from "./model"
@@ -25,8 +24,8 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index + 1 < offsets.length,
         next: state => {
-            const start = blob_start + integer.widen(offsets[state.index])
-            const end = blob_start + integer.widen(offsets[state.index + 1])
+            const start = blob_start + offsets[state.index]
+            const end = blob_start + offsets[state.index + 1]
             const slice = bytes.slice(source, start, end)
             const text = strings.copy(encoding.decodeUtf8(slice))
 

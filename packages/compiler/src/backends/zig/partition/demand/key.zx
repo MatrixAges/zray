@@ -10,7 +10,7 @@ export type Input = {
 export type Output = u64
 
 export default function (in: Input): Output {
-    const high = integers.shiftLeft(integers.widen(in.scope), scope_shift)
+    const high = integers.shiftLeft(in.scope, scope_shift)
 
-    return integers.orBits(high, integers.widen(in.callee))
+    return integers.orBits(high, in.callee)
 }

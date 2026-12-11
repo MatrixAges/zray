@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Action } from "../unification/application/model"
 import { Kind } from "../unification/model"
 
@@ -15,10 +13,10 @@ export default function (in: Input): Output {
 
     if (closed) {
         const left_known =
-            view.graph.kinds[integers.widen(frame.parent)] == Kind.Known
+            view.graph.kinds[frame.parent] == Kind.Known
 
         const inferred = left_known ? frame.child : frame.parent
-        const storage = view.fields[integers.widen(inferred)]
+        const storage = view.fields[inferred]
 
         const incoming: string[] = match {
             storage == null => [],
@@ -32,8 +30,8 @@ export default function (in: Input): Output {
         }
     }
 
-    const left_storage = view.fields[integers.widen(frame.parent)]
-    const right_storage = view.fields[integers.widen(frame.child)]
+    const left_storage = view.fields[frame.parent]
+    const right_storage = view.fields[frame.child]
 
     const existing: string[] = match {
         left_storage == null => [],

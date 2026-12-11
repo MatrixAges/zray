@@ -17,7 +17,7 @@ export type Output = Row
 
 export default function (in: Input): Output {
     const first = integers.widen(in.shape.units.firsts[in.unit])
-    const end = first + integers.widen(in.shape.units.counts[in.unit])
+    const end = first + in.shape.units.counts[in.unit]
     const steps = in.shape.steps
 
     return loop({
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
                         const call = integers.widen(steps.firsts[index])
 
                         state.constants +=
-                            integers.widen(in.shape.calls.getters[call])
+                            in.shape.calls.getters[call]
 
                         if (in.shape.calls.publishes[call]) {
                             state.constants += 1
@@ -56,7 +56,7 @@ export default function (in: Input): Output {
 
                         state.constants += getterCount({
                             getters: in.shape.calls.getters,
-                            first: integers.widen(steps.firsts[index]),
+                            first: steps.firsts[index],
                             count
                         })
                         state.parallels += 1
@@ -65,15 +65,15 @@ export default function (in: Input): Output {
                         state.results += 1
                         state.exit = returns
                     case Kind.Task:
-                        const child = in.rows[integers.widen(steps.firsts[index])]
+                        const child = in.rows[steps.firsts[index]]
 
-                        state.evaluations += integers.widen(child.evaluations)
-                        state.constants += integers.widen(child.constants)
-                        state.parallels += integers.widen(child.parallels)
-                        state.invocations += integers.widen(child.invocations)
-                        state.selections += integers.widen(child.selections)
-                        state.cases += integers.widen(child.cases)
-                        state.results += integers.widen(child.results)
+                        state.evaluations += child.evaluations
+                        state.constants += child.constants
+                        state.parallels += child.parallels
+                        state.invocations += child.invocations
+                        state.selections += child.selections
+                        state.cases += child.cases
+                        state.results += child.results
 
                         if (output == Publish.None || child.tag == unreachable) {
                             state.exit = child.tag
@@ -86,7 +86,7 @@ export default function (in: Input): Output {
                         state.exit = selectionExit({
                             rows: in.rows,
                             cases: in.shape.cases,
-                            first: integers.widen(steps.firsts[index]),
+                            first: steps.firsts[index],
                             count,
                             exhaustive: steps.exhaustive[index]
                         })

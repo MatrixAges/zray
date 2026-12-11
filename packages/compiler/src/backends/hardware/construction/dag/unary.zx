@@ -25,7 +25,7 @@ export type Output = EmitResult
 export default function (in: Input): Output {
     const { builder, kind, operand, signed, extra, origin } = in
 
-    const entry = builder.nodes[integers.widen(operand)]
+    const entry = builder.nodes[operand]
 
     if (kind == UnaryKind.Extend) {
         if (extra == 0) {
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
                 kind: Kind.Extend,
                 width,
                 boolean: false,
-                first: integers.widen(operand),
+                first: operand,
                 second: 0,
                 third: 0,
                 operator: 0,
@@ -131,7 +131,7 @@ export default function (in: Input): Output {
                 kind: Kind.Invert,
                 width: 1,
                 boolean: true,
-                first: integers.widen(operand),
+                first: operand,
                 second: 0,
                 third: 0,
                 operator: 0,
@@ -192,7 +192,7 @@ export default function (in: Input): Output {
             kind: Kind.Negate,
             width,
             boolean: false,
-            first: integers.widen(operand),
+            first: operand,
             second: 0,
             third: 0,
             operator: 0,

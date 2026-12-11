@@ -109,7 +109,7 @@ export default function (in: Input): Output {
                                 parents: in.parents,
                                 value: item.root
                             })
-                            const tag = in.kinds[integers.widen(root)]
+                            const tag = in.kinds[root]
                             const is_seq =
                                 item.lane != WatchLane.NonNull && tag == Kind.Sequence
                             const blocked = tag == Kind.Unknown || is_seq
@@ -153,7 +153,7 @@ export default function (in: Input): Output {
                 parents: in.parents,
                 value: in.length_targets[state.row]
             })
-            const tag = in.kinds[integers.widen(root)]
+            const tag = in.kinds[root]
             const blocked = tag == Kind.Unknown || tag == Kind.Sequence
 
             const item: WatchItem = {

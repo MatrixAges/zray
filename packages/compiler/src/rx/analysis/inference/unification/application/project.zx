@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Route } from "../model"
 import declared from "./declared"
 import { Action } from "./model"
@@ -23,8 +21,8 @@ export default function (in: Input): Output {
         return {
             action: Action.Child,
             source: left,
-            left_operand: arguments[integers.widen(left)],
-            right_operand: arguments[integers.widen(right)],
+            left_operand: arguments[left],
+            right_operand: arguments[right],
             left_members: [],
             right_members: [],
             right_names: []
@@ -33,8 +31,8 @@ export default function (in: Input): Output {
 
     if (route == Route.Object || route == Route.Tuple) {
         const members = in.graph.members
-        const first = members[integers.widen(left)]
-        const second = members[integers.widen(right)]
+        const first = members[left]
+        const second = members[right]
 
         const empty_object = route == Route.Object &&
             (first.length == 0 || second.length == 0)

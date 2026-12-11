@@ -14,13 +14,8 @@ export default function (in: Input): Output {
     const input_type = in.functions.input_types[in.index]
     const output_type = in.functions.output_types[in.index]
 
-    const input_kind = kind(in.table.kinds[integers.widen(
-        input_type
-    )])
-
-    const output_kind = kind(in.table.kinds[integers.widen(
-        output_type
-    )])
+    const input_kind = kind(in.table.kinds[input_type])
+    const output_kind = kind(in.table.kinds[output_type])
 
     if (input_kind == Kind.Task || output_kind == Kind.Task) {
         return false

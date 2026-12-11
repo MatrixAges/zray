@@ -31,7 +31,7 @@ export type Output = ExprResult
 export default function (in: Input): Output {
     const { state, op_code, operand_val, operand_safe, origin } = in
 
-    const v = state.values[integers.widen(operand_val)]
+    const v = state.values[operand_val]
 
     const op = decodeUnary(op_code)
 
@@ -149,7 +149,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const width = state.builder.nodes[integers.widen(v.node)].node.width
+    const width = state.builder.nodes[v.node].node.width
 
     const neg_node = unary({
         builder: state.builder,

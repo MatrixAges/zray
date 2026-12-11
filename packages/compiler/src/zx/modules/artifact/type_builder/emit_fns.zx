@@ -94,8 +94,8 @@ export default function (in: Input): Output {
         next: it => {
             const raw_gid = fns[it.index]
             const gid = integers.widen(raw_gid)
-            const in_type = type_map[integers.widen(source.input_types[gid])]
-            const out_type = type_map[integers.widen(source.output_types[gid])]
+            const in_type = type_map[source.input_types[gid]]
+            const out_type = type_map[source.output_types[gid]]
             const ext_slot = source.externals[gid]
 
             it.files = it.files.push(source.files[gid])[0]
@@ -110,7 +110,7 @@ export default function (in: Input): Output {
                 const ext = integers.widen(ext_slot)
                 const next_ext = integers.narrow(it.ext_modules.length)
                 const mapped_nat =
-                    native_map[integers.widen(source.external.modules[ext])]
+                    native_map[source.external.modules[ext]]
 
                 it.externals = it.externals.push(next_ext)[0]
                 it.ext_inputs =

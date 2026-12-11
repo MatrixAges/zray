@@ -37,7 +37,7 @@ export default function (in: Input): Output {
 
     if (tag == ExpressionsKind.Block) {
         const start = integers.widen(exprs.block_statements_start[slot])
-        const end = start + integers.widen(exprs.block_statements_len[slot])
+        const end = start + exprs.block_statements_len[slot]
 
         return {
             ...work,
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
 
     if (tag == ExpressionsKind.CatchScope) {
         const start = integers.widen(exprs.catch_scope_body_start[slot])
-        const end = start + integers.widen(exprs.catch_scope_body_len[slot])
+        const end = start + exprs.catch_scope_body_len[slot]
 
         return {
             ...work,
@@ -110,7 +110,7 @@ export default function (in: Input): Output {
 
     if (tag == ExpressionsKind.Selection) {
         const start = integers.widen(exprs.selection_arms_start[slot])
-        const end = start + integers.widen(exprs.selection_arms_len[slot])
+        const end = start + exprs.selection_arms_len[slot]
 
         const with_arms = loop({
             row: start,

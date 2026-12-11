@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Header, Request } from "./model"
 
 export type Input = Request
@@ -13,12 +11,12 @@ export default function (in: Input): Output {
 
     const module_id: u32? = match {
         native_id == null => null,
-        _ => mapping.natives[integers.widen(native_id)]
+        _ => mapping.natives[native_id]
     }
 
     return {
-        input_type: mapping.types[integers.widen(header.input_type)],
-        output_type: mapping.types[integers.widen(header.output_type)],
+        input_type: mapping.types[header.input_type],
+        output_type: mapping.types[header.output_type],
         native_module: module_id
     }
 }

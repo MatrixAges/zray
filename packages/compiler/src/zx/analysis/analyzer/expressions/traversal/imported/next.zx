@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import row from "core/type_table/row"
 
 import readBinding from "@/zx/analysis/analyzer/imports/read"
@@ -59,7 +58,7 @@ export default function (in: Input): Output {
     const table = target.delta ? tables.delta : tables.base
 
     const expected = match {
-        frame.tuple => table.children[integers.widen(target.first) + frame.index],
+        frame.tuple => table.children[target.first + frame.index],
         _ => input
     }
 

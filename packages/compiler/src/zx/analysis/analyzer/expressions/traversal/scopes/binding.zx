@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import { NameKind } from "@/zx/analysis/analyzer/source/model"
@@ -35,12 +34,11 @@ export default function (in: Input): Output {
     if (in.action == Action.StateEvaluate) {
         const result =
             match {
-                work.state.local.expressions.kinds[integers.widen(
-                    work.value
-                )] == ExpressionKind.Iteration => {
-                    state: work.state,
-                    value: work.value
-                },
+                work.state.local.expressions.kinds[work.value] ==
+                    ExpressionKind.Iteration => {
+                        state: work.state,
+                        value: work.value
+                    },
                 _ => coerce({
                     state: work.state,
                     value: work.value,

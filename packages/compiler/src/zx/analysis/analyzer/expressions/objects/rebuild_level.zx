@@ -66,9 +66,7 @@ export default function (in: Input): Output {
             if (f.i == f.lvl_index) {
                 f.values = f.values.push(f.updated)[0]
                 f.field_types = f.field_types.push(
-                    f.expressions.types[integers.widen(
-                        f.updated
-                    )]
+                    f.expressions.types[f.updated]
                 )[0]
             } else {
                 const child = nestedField({
@@ -88,7 +86,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const updated_type = gathered.expressions.types[integers.widen(in.updated)]
+    const updated_type = gathered.expressions.types[in.updated]
     const orig_field_type = tbl.field_types[first + lvl_index]
 
     const with_fields: Prepared = {

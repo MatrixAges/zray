@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Scope } from "../demand/model"
 import type { Output as Publication, State } from "./model"
 
@@ -24,14 +22,14 @@ export default function (in: Input): Output {
         next: state => {
             const index = state.index
             const callee = demand.callees[index]
-            const name = in.originals.paths[integers.widen(callee)]
+            const name = in.originals.paths[callee]
             const path = match in.use_prefix {
                 true => `${in.prefix}${name}`,
                 _ => name
             }
             const destination = state.files.length
             const comptime_entry =
-                !in.use_prefix && in.originals.comptime_entries[integers.widen(callee)]
+                !in.use_prefix && in.originals.comptime_entries[callee]
 
             state.files = state.files.push({
                 path,
@@ -40,7 +38,7 @@ export default function (in: Input): Output {
             state.jobs = state.jobs.push({
                 destination,
                 stub: {
-                    name: in.originals.names[integers.widen(callee)],
+                    name: in.originals.names[callee],
                     variants: demand.variants[index],
                     comptime_entry
                 }

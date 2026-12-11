@@ -38,10 +38,10 @@ export default function (in: Input): Output {
         depth: 0
     })
 
-    const own = bytes.encodeU64Le(integers.widenByte(functions.ownership[index]))
+    const own = bytes.encodeU64Le(functions.ownership[index])
 
     const mode = bytes.encodeU64Le(
-        integers.widenByte(functions.store_modes[index])
+        functions.store_modes[index]
     )
 
     const ext_id = functions.externals[index]
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
                 mode,
                 bytes.encodeU64Le(exp.length),
                 exp,
-                bytes.encodeU64Le(integers.widen(module_id))
+                bytes.encodeU64Le(module_id)
             ])
         )
     )

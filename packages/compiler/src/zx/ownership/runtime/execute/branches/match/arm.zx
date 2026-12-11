@@ -19,18 +19,16 @@ export default function (in: Input): Output {
     const expressions = in.expressions
     const selection = frame.subject
 
-    if (frame.index >= integers.widen(expressions.rhs[selection])) {
+    if (frame.index >= expressions.rhs[selection]) {
         return push({
             work: in.work,
             frame: {
                 action: WorkAction.Value,
                 subject:
-                    integers.widen(
-                        expressions
-                            .extra[integers.widen(
-                                expressions.lhs[selection]
-                            ) + 1]
-                    ),
+                    expressions
+                    .extra[integers.widen(
+                        expressions.lhs[selection]
+                    ) + 1],
                 moving: frame.moving,
                 index: 0
             }
@@ -49,12 +47,10 @@ export default function (in: Input): Output {
         work,
         frame: {
             action: WorkAction.Value,
-            subject: integers.widen(
-                expressions
-                    .extra[integers.widen(
-                        expressions.lhs[selection]
-                    ) + 2 + frame.index]
-            ),
+            subject: expressions
+                .extra[integers.widen(
+                    expressions.lhs[selection]
+                ) + 2 + frame.index],
             moving: false,
             index: 0
         }

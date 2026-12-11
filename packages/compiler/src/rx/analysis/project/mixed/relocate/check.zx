@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import rowList from "core/column_view/row_list"
 import kindOf from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -166,11 +165,7 @@ export default function (in: Input): Output {
 
             if (
                 ext_id != null &&
-                    integers.widen(
-                        in.prev_fn_external_modules[integers.widen(
-                            ext_id
-                        )]
-                    ) >= in.extents.native_modules_count
+                    in.prev_fn_external_modules[ext_id] >= in.extents.native_modules_count
             ) {
                 state.ok = false
             } else if (

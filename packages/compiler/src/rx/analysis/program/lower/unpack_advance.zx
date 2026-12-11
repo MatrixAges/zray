@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { LoopState } from "../statements/traversal/workflow"
 import type { AdvanceSummary } from "./model"
 
@@ -16,17 +14,17 @@ export default function (in: Input): Output {
         paused: in.paused,
         reject: out.reject,
         write: out.write,
-        prepare_call: out.prepare_call != null ? integers.widen(out.prepare_call) : null,
+        prepare_call: out.prepare_call != null ? out.prepare_call : null,
         link_call: out.link_call,
         constant_count: out.constant_count ?? 0,
         evaluate_value: match {
             ev != null => ({
-                row: integers.widen(ev.row),
+                row: ev.row,
                 borrowed: ev.borrowed,
                 define_task: ev.define_task
             }),
             _ => null
         },
-        open_case: out.open_case != null ? integers.widen(out.open_case) : null
+        open_case: out.open_case != null ? out.open_case : null
     }
 }

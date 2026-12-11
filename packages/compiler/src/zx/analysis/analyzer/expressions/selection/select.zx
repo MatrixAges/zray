@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import row from "core/type_table/row"
 
 import plan from "@/zx/analysis/selection/plan"
@@ -44,15 +43,15 @@ export default function (in: Input): Output {
 
     const target = row({
         tables,
-        id: in.state.local.expressions.types[integers.widen(in.target)]
+        id: in.state.local.expressions.types[in.target]
     })
 
     const table = target.delta ? tables.delta : tables.base
 
     const selected = plan({
         names: table.field_names,
-        first: integers.widen(target.first),
-        count: integers.widen(target.second),
+        first: target.first,
+        count: target.second,
         keys: fields.names,
         omit: in.omit
     })

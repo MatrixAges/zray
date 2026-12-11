@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import readU32 from "core/column_view/u32"
 import memory from "memory"
 
@@ -46,18 +45,16 @@ export default function (in: Input): Output {
             const method = memory.readColumnOptionalU8(routes.methods, row)
             const name: string? = match {
                 method == null => null,
-                _ => routes.method_names[integers.widenByte(method)]
+                _ => routes.method_names[method]
             }
 
             state.items = state.items.push({
                 path: (memory.readTextColumn(routes.paths, row, false) ?? ""),
                 method: name,
-                service: integers.widen(
-                    readU32({
-                        ...routes.services,
-                        row
-                    })
-                )
+                service: readU32({
+                    ...routes.services,
+                    row
+                })
             })[0]
             state.row += 1
         },

@@ -14,8 +14,8 @@ export default function (in: Input): Output {
     const program = in.context.program
     const expressions = program.body.expressions
     const payload = in.frame.a
-    const subject = expressions.extra[integers.widen(expressions.lhs[payload])]
-    const subject_type = integers.widen(expressions.types[integers.widen(subject)])
+    const subject = expressions.extra[expressions.lhs[payload]]
+    const subject_type = integers.widen(expressions.types[subject])
     const variant_first = integers.widen(program.table.first[subject_type])
 
     const fallback =
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
             }),
             frame: {
                 phase: Phase.Expression,
-                a: integers.widen(fallback),
+                a: fallback,
                 b: depth,
                 c: in.frame.c
             }
@@ -94,9 +94,7 @@ export default function (in: Input): Output {
                 state: current.state,
                 frame: {
                     phase: Phase.Expression,
-                    a: integers.widen(
-                        current.expressions.extra[pos + 2 * count]
-                    ),
+                    a: current.expressions.extra[pos + 2 * count],
                     b: current.depth,
                     c: current.flags
                 }
@@ -107,9 +105,9 @@ export default function (in: Input): Output {
                     state: current.state,
                     frame: {
                         phase: Phase.UnionDeclare,
-                        a: integers.widen(arm_symbol),
+                        a: arm_symbol,
                         b: current.owner,
-                        c: integers.widen(payload_type)
+                        c: payload_type
                     }
                 })
             }
@@ -122,7 +120,7 @@ export default function (in: Input): Output {
             state: with_arms,
             frame: {
                 phase: Phase.Expression,
-                a: integers.widen(subject),
+                a: subject,
                 b: in.frame.b,
                 c: in.frame.c
             }

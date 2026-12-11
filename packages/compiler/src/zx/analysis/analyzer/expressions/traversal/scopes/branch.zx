@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import append from "core/expression_table/append/conditional"
 
 import reference from "@/zx/analysis/analyzer/collections/building/reference"
@@ -31,7 +30,7 @@ export default function (in: Input): Output {
         const refinement = assume({
             state: work.state.local.refinement,
             expressions: work.state.local.expressions,
-            condition: integers.widen(work.value),
+            condition: work.value,
             truth: true
         })
 
@@ -87,7 +86,7 @@ export default function (in: Input): Output {
         const refinement = assume({
             state: restored,
             expressions: work.state.local.expressions,
-            condition: integers.widen(frame.condition),
+            condition: frame.condition,
             truth: false
         })
 
@@ -149,9 +148,7 @@ export default function (in: Input): Output {
     const value = append({
         table: work.state.local.expressions,
         metadata: {
-            type_id: work.state.local.expressions.types[integers.widen(
-                frame.yes
-            )],
+            type_id: work.state.local.expressions.types[frame.yes],
             span_start: statement.span.start,
             span_end: statement.span.end
         },

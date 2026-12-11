@@ -46,12 +46,8 @@ export default function (in: Input): Output {
 
                 if (
                     frame.index <
-                        integers.widen(
-                            current.program.expressions
-                                .extra[integers.widen(
-                                    current.program.expressions.lhs[object]
-                                )]
-                        )
+                        (current.program.expressions
+                            .extra[current.program.expressions.lhs[object]])
                 ) {
                     current.work = push({
                         work: current.work,
@@ -67,16 +63,14 @@ export default function (in: Input): Output {
                         frame: {
                             action: WorkAction.Aggregate,
                             subject:
-                                integers.widen(
-                                    current.program.expressions
-                                        .extra[integers.widen(
-                                            current.program.expressions.lhs[object]
-                                        ) + 1 +
-                                            2 *
-                                            integers.widen(
-                                                current.program.expressions.rhs[object]
-                                            ) + frame.index]
-                                ),
+                                current.program.expressions
+                                .extra[integers.widen(
+                                    current.program.expressions.lhs[object]
+                                ) + 1 +
+                                    2 *
+                                    integers.widen(
+                                        current.program.expressions.rhs[object]
+                                    ) + frame.index],
                             moving: frame.moving,
                             index: 0
                         }
@@ -142,9 +136,7 @@ export default function (in: Input): Output {
 
                 if (
                     frame.index <
-                        integers.widen(
-                            current.program.expressions.rhs[object]
-                        )
+                        current.program.expressions.rhs[object]
                 ) {
                     current.work = push({
                         work: current.work,
@@ -160,15 +152,11 @@ export default function (in: Input): Output {
                         frame: {
                             action: WorkAction.Aggregate,
                             subject:
-                                integers.widen(
-                                    current.program.expressions
-                                        .extra[integers.widen(
-                                            current.program.expressions.lhs[object]
-                                        ) + 1 + frame.index +
-                                            integers.widen(
-                                                current.program.expressions.rhs[object]
-                                            )]
-                                ),
+                                current.program.expressions
+                                .extra[integers.widen(
+                                    current.program.expressions.lhs[object]
+                                ) + 1 + frame.index +
+                                    current.program.expressions.rhs[object]],
                             moving: frame.moving,
                             index: 0
                         }

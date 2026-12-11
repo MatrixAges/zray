@@ -105,22 +105,22 @@ export default function (in: Input): Output {
     const first_half = loop(init_state, {
         while: state => state.index < max_cap,
         next: state => {
-            if (state.index < integers.widen(capacity.statement_kinds)) {
+            if (state.index < capacity.statement_kinds) {
                 state.statement_kinds =
                     state.statement_kinds.push(StatementKind.Evaluate)[0]
                 state.statement_payloads = state.statement_payloads.push(0)[0]
             }
 
-            if (state.index < integers.widen(capacity.evaluations)) {
+            if (state.index < capacity.evaluations) {
                 state.evaluations = state.evaluations.push(0)[0]
             }
 
-            if (state.index < integers.widen(capacity.constant_symbols)) {
+            if (state.index < capacity.constant_symbols) {
                 state.constant_symbols = state.constant_symbols.push(0)[0]
                 state.constant_values = state.constant_values.push(0)[0]
             }
 
-            if (state.index < integers.widen(capacity.parallel_first)) {
+            if (state.index < capacity.parallel_first) {
                 state.parallel_first = state.parallel_first.push(0)[0]
                 state.parallel_count = state.parallel_count.push(0)[0]
             }
@@ -136,24 +136,24 @@ export default function (in: Input): Output {
     const base_table: Table = loop(first_half, {
         while: state => state.index < max_cap,
         next: state => {
-            if (state.index < integers.widen(capacity.parallel_symbols)) {
+            if (state.index < capacity.parallel_symbols) {
                 state.parallel_symbols = state.parallel_symbols.push(null)[0]
                 state.parallel_values = state.parallel_values.push(0)[0]
             }
 
-            if (state.index < integers.widen(capacity.selection_subjects)) {
+            if (state.index < capacity.selection_subjects) {
                 state.selection_subjects = state.selection_subjects.push(0)[0]
                 state.selection_first = state.selection_first.push(0)[0]
                 state.selection_count = state.selection_count.push(0)[0]
                 state.selection_exhaustive = state.selection_exhaustive.push(false)[0]
             }
 
-            if (state.index < integers.widen(capacity.case_values)) {
+            if (state.index < capacity.case_values) {
                 state.case_values = state.case_values.push(null)[0]
                 state.case_bodies = state.case_bodies.push(0)[0]
             }
 
-            if (state.index < integers.widen(capacity.results)) {
+            if (state.index < capacity.results) {
                 state.results = state.results.push(null)[0]
             }
 

@@ -23,7 +23,7 @@ export default function (in: Input): Output {
 
     if (tag == StatementsKind.Scope) {
         const first = integers.widen(stmts.scope_start[slot])
-        const end = first + integers.widen(stmts.scope_len[slot])
+        const end = first + stmts.scope_len[slot]
 
         return {
             ...work,
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
 
     if (tag == StatementsKind.DeferScope) {
         const first = integers.widen(stmts.defer_scope_start[slot])
-        const end = first + integers.widen(stmts.defer_scope_len[slot])
+        const end = first + stmts.defer_scope_len[slot]
 
         return {
             ...work,
@@ -87,7 +87,7 @@ export default function (in: Input): Output {
 
     if (tag == StatementsKind.ForLoop) {
         const first = integers.widen(stmts.for_loop_body_start[slot])
-        const end = first + integers.widen(stmts.for_loop_body_len[slot])
+        const end = first + stmts.for_loop_body_len[slot]
 
         return {
             ...work,
@@ -108,7 +108,7 @@ export default function (in: Input): Output {
 
     if (tag == StatementsKind.WhileLoop) {
         const first = integers.widen(stmts.while_loop_body_start[slot])
-        const end = first + integers.widen(stmts.while_loop_body_len[slot])
+        const end = first + stmts.while_loop_body_len[slot]
 
         return {
             ...work,
@@ -129,9 +129,9 @@ export default function (in: Input): Output {
 
     if (tag == StatementsKind.Branch) {
         const yes_start = integers.widen(stmts.branch_yes_start[slot])
-        const yes_end = yes_start + integers.widen(stmts.branch_yes_len[slot])
+        const yes_end = yes_start + stmts.branch_yes_len[slot]
         const no_start = integers.widen(stmts.branch_no_start[slot])
-        const no_end = no_start + integers.widen(stmts.branch_no_len[slot])
+        const no_end = no_start + stmts.branch_no_len[slot]
 
         const with_yes = loop({
             row: yes_start,

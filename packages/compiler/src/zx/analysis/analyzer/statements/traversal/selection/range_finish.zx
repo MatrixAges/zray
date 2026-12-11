@@ -78,7 +78,7 @@ export default function (in: Input): Output {
         span
     })
 
-    const tail_returns = bound.blocks.returns[integers.widen(tail.id)]
+    const tail_returns = bound.blocks.returns[tail.id]
 
     const chain = loop({
         state: bound.state,
@@ -137,7 +137,7 @@ export default function (in: Input): Output {
             })
 
             const next_returns =
-                s.blocks.returns[integers.widen(case_body)] && s.cur_returns
+                s.blocks.returns[case_body] && s.cur_returns
 
             s.state = {
                 ...subj_ref.state,

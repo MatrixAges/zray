@@ -42,12 +42,12 @@ export default function (in: Input): Output {
             }
             const root = loop({
                 value,
-                parent: parents[integers.widen(value)]
+                parent: parents[value]
             }, {
                 while: current => current.value != current.parent,
                 next: current => {
                     current.value = current.parent
-                    current.parent = parents[integers.widen(current.parent)]
+                    current.parent = parents[current.parent]
                 },
                 return: current => current.value
             })

@@ -38,8 +38,8 @@ export default function (in: Input): Output {
     const left = swap ? in.right : in.left
     const right = swap ? in.left : in.right
 
-    const l_entry = builder.nodes[integers.widen(left)]
-    const r_entry = builder.nodes[integers.widen(right)]
+    const l_entry = builder.nodes[left]
+    const r_entry = builder.nodes[right]
 
     const is_bool = match op {
         Operator.logical_and => true,
@@ -137,7 +137,7 @@ export default function (in: Input): Output {
             kind: Kind.Binary,
             width: res_width,
             boolean: is_bool,
-            first: integers.widen(cur_left),
+            first: cur_left,
             second: cur_right,
             third: 0,
             operator: code,

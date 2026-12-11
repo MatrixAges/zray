@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Output as Layout } from "./model"
 
 export type Input = {
@@ -23,7 +21,7 @@ export default function (in: Input): Output {
         next: state => {
             const parent = in.parents[state.index]
             const prefix = match {
-                parent != null => state.lengths[integers.widen(parent)],
+                parent != null => state.lengths[parent],
                 _ => 0
             }
             const length = prefix + in.lengths[state.index]

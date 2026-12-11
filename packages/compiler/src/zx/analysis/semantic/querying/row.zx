@@ -34,13 +34,13 @@ export default function (in: Input): Output {
     }
 
     if (single_ref) {
-        return in.flags[integers.widen(selected.first)]
+        return in.flags[selected.first]
     }
 
     if (type_kind == Kind.Task || type_kind == Kind.Map) {
         return (
-            in.flags[integers.widen(selected.first)] ||
-                in.flags[integers.widen(selected.second)]
+            in.flags[selected.first] ||
+                in.flags[selected.second]
         )
     }
 
@@ -63,9 +63,7 @@ export default function (in: Input): Output {
         next: current => {
             current.found =
                 current
-                .flags[integers.widen(
-                    current.children[current.offset + current.index]
-                )]
+                .flags[current.children[current.offset + current.index]]
             current.index += 1
         },
         return: state => state.found

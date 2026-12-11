@@ -17,22 +17,18 @@ export default function (in: Input): Output {
         [
             reference({
                 context,
-                id: expressions.extra[integers.widen(
-                    expressions.lhs[payload]
-                )]
+                id: expressions.extra[expressions.lhs[payload]]
             }),
             bytes.encodeU64Le(
-                integers.widen(
-                    expressions.extra[integers.widen(
-                        expressions.lhs[payload]
-                    ) + 1]
-                )
+                expressions.extra[integers.widen(
+                    expressions.lhs[payload]
+                ) + 1]
             ),
             words(
                 memory.borrowU32Range(
                     expressions.extra,
                     integers.widen(expressions.lhs[payload]) + 2,
-                    integers.widen(expressions.rhs[payload])
+                    expressions.rhs[payload]
                 )
             )
         ]

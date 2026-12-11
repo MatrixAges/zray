@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type {
     Output as External
 } from "@/zx/modules/artifact/materializing/copy_external"
@@ -13,16 +11,16 @@ export default function (in: Input): Output {
     const ext_slot = source.externals[row]
 
     const native_module: u32? = match {
-        ext_slot != null => source.external.modules[integers.widen(ext_slot)],
+        ext_slot != null => source.external.modules[ext_slot],
         _ => null
     }
 
     const external: External? = match {
         ext_slot != null => {
-            members: source.external.members[integers.widen(ext_slot)],
-            errors: source.external.errors[integers.widen(ext_slot)],
-            export_name: source.external.exports[integers.widen(ext_slot)],
-            parameters: source.external.inputs[integers.widen(ext_slot)]
+            members: source.external.members[ext_slot],
+            errors: source.external.errors[ext_slot],
+            export_name: source.external.exports[ext_slot],
+            parameters: source.external.inputs[ext_slot]
         },
         _ => null
     }

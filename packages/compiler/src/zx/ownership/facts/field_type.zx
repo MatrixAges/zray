@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
@@ -19,7 +18,7 @@ export default function (in: Input): Output {
     })
 
     const table = target.delta ? in.types.delta : in.types.base
-    const position = integers.widen(target.first) + in.index
+    const position = target.first + in.index
 
     return match {
         target.kind == Kind.Object ||

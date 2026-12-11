@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
@@ -32,7 +31,7 @@ export default function (in: Input): Output {
     const tuple = hint != null && target.kind == Kind.Tuple
 
     const message = match {
-        tuple && integers.widen(target.second) != node.count =>
+        tuple && target.second != node.count =>
             "tuple arity does not match the declared type",
         hint != null && !tuple && target.kind != Kind.List =>
             "a list literal requires a list or tuple type",

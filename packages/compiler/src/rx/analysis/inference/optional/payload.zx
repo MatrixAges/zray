@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import representative from "../forest/borrowed_root"
 import find from "../known/lookup"
 import { Route } from "./model"
@@ -67,7 +65,7 @@ export default function (in: Input): Output {
             } else if (result.route == Route.Boundary) {
                 state.root = match {
                     in.published != null &&
-                        integers.widen(result.value) >= parents.length =>
+                        result.value >= parents.length =>
                         result.value,
                     _ => representative({
                         parents,

@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { Operator } from "@/zx/frontend/parser/expressions/prepare/model"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
 
@@ -62,10 +60,8 @@ export default function (in: Input): Output {
                     next: inner => {
                         const arm = inner.tree
                             .arms[
-                                integers.widen(
-                                    inner.tree
-                                        .extra_data[inner.head + inner.index]
-                                )
+                                inner.tree
+                                    .extra_data[inner.head + inner.index]
                             ]
 
                         inner.pending = inner.pending.push(arm.result)[0]

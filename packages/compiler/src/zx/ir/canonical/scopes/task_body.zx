@@ -56,9 +56,7 @@ export default function (in: Input): Output {
             current.activity = set({
                 activity: current.activity,
                 symbol:
-                    integers.widen(
-                        current.expressions.extra[current.first + current.index]
-                    ),
+                    current.expressions.extra[current.first + current.index],
                 value: true
             })
             current.index += 1
@@ -76,11 +74,7 @@ export default function (in: Input): Output {
         frame: {
             phase: Phase.Expression,
             a:
-                integers.widen(
-                    expressions.extra[integers.widen(
-                        expressions.lhs[payload]
-                    )]
-                ),
+                expressions.extra[expressions.lhs[payload]],
             b: in.frame.b + 1,
             c: in.frame.c == 1 || in.frame.c == 3 ? 3 : 2
         }

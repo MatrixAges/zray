@@ -6,7 +6,12 @@ import scope from "../../identity/scope"
 import type { Row } from "./model"
 import type { Header as Output } from "./rows"
 
-export type Input = Row.Pick("exports", "first", "instance", "row")
+export type Input = Row.Pick(
+    "exports",
+    "first",
+    "instance",
+    "row"
+)
 
 export default function (in: Input): Output {
     const { exports, row } = in
@@ -15,7 +20,7 @@ export default function (in: Input): Output {
 
     const function_id: u32? = match {
         id == null => null,
-        _ => integers.narrow(in.first + integers.widen(id))
+        _ => integers.narrow(in.first + id)
     }
 
     return {

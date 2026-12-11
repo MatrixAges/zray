@@ -11,11 +11,7 @@ export default function (in: Input): Output {
     if (in.index == 0) {
         return {
             found: true,
-            expression: integers.widen(
-                in.expressions.extra[integers.widen(
-                    in.expressions.lhs[payload]
-                )]
-            )
+            expression: in.expressions.extra[in.expressions.lhs[payload]]
         }
     }
 
@@ -26,9 +22,7 @@ export default function (in: Input): Output {
     if (index < count) {
         return {
             found: true,
-            expression: integers.widen(
-                in.expressions.extra[first + index + 2 * count]
-            )
+            expression: in.expressions.extra[first + index + 2 * count]
         }
     }
 
@@ -41,6 +35,6 @@ export default function (in: Input): Output {
 
     return {
         found: index == count && fallback != null,
-        expression: fallback != null ? integers.widen(fallback) : 0
+        expression: fallback != null ? fallback : 0
     }
 }

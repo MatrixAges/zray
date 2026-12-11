@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 export type Input = {
     active: bool[],
     symbols: u32[],
@@ -22,9 +20,7 @@ export default function (in: Input): Output {
         next: current => {
             current.valid =
                 current
-                .active[integers.widen(
-                    current.symbols[current.first + current.index]
-                )]
+                .active[current.symbols[current.first + current.index]]
             current.index += 1
         },
         return: state => state.valid

@@ -39,8 +39,8 @@ export default function (in: Input): Output {
             const current: u64? = match {
                 pending != null => work.rows[pending].key,
                 entry == max_u32 => null,
-                integers.widen(entry) < base => storage.keys[integers.widen(entry)],
-                _ => work.rows[integers.widen(entry) - base].key
+                entry < base => storage.keys[entry],
+                _ => work.rows[entry - base].key
             }
 
             if (current == null || current == key) {

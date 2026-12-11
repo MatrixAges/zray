@@ -50,7 +50,7 @@ export default function (in: Input): Output {
         )
 
     const known =
-        integers.widen(in.source.first) < in.mapping.first + in.mapping.ids.length
+        in.source.first < in.mapping.first + in.mapping.ids.length
 
     const mapped = match {
         direct && known => reference({
@@ -99,9 +99,7 @@ export default function (in: Input): Output {
                 match {
                     current.direct => current.known &&
                         table.first[local] == current.mapped,
-                    _ => integers.widen(
-                        table.second[local]
-                    ) == current.input.source.count
+                    _ => table.second[local] == current.input.source.count
                 }
             const candidate =
                 current.nominal ||

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import row from "core/type_table/row"
 
 import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
@@ -27,7 +26,7 @@ export default function (in: Input): Output {
                 id: frame.subject_type
             })
 
-            if (frame.variants.length < integers.widen(target.second)) {
+            if (frame.variants.length < target.second) {
                 return {
                     ...in,
                     state: {
@@ -113,9 +112,7 @@ export default function (in: Input): Output {
 
     const expected: u32 = match {
         subject == null => 1,
-        _ => in.state.local.expressions.types[integers.widen(
-            subject
-        )]
+        _ => in.state.local.expressions.types[subject]
     }
 
     return {

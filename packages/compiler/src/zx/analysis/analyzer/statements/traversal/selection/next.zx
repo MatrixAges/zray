@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { ExprKind } from "@/zx/frontend/parser/expressions/state/model"
 import mark from "@/zx/ir/canonical/refinement/facts/mark"
 
@@ -29,9 +27,7 @@ export default function (in: Input): Output {
         const val_node = in.expression.source.tree.nodes[val_idx]
 
         const subj_type =
-            in.expression.state.local.expressions.types[integers.widen(
-                frame.subject
-            )]
+            in.expression.state.local.expressions.types[frame.subject]
 
         if (val_node.kind == ExprKind.Range) {
             if (subj_type < 2 || subj_type > 7) {

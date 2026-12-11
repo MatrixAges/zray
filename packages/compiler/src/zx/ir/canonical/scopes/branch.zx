@@ -35,9 +35,7 @@ export default function (in: Input): Output {
         const yes =
             match {
                 in.context.prepared
-                    .returns[integers.widen(
-                        control.branch_no[payload]
-                    )] => schedule({
+                    .returns[control.branch_no[payload]] => schedule({
                         state: restored,
                         frame: {
                             phase: Phase.Assume,
@@ -51,9 +49,7 @@ export default function (in: Input): Output {
 
         const no = match {
             in.context.prepared
-                .returns[integers.widen(
-                    control.branch_yes[payload]
-                )] => schedule({
+                .returns[control.branch_yes[payload]] => schedule({
                     state: yes,
                     frame: {
                         phase: Phase.Assume,
@@ -88,7 +84,7 @@ export default function (in: Input): Output {
         state: post,
         frame: {
             phase: Phase.Block,
-            a: integers.widen(control.branch_no[payload]),
+            a: control.branch_no[payload],
             b: in.frame.b + 1,
             c: 0
         }
@@ -118,7 +114,7 @@ export default function (in: Input): Output {
         state: computed_restored,
         frame: {
             phase: Phase.Block,
-            a: integers.widen(control.branch_yes[payload]),
+            a: control.branch_yes[payload],
             b: in.frame.b + 1,
             c: 0
         }

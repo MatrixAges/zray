@@ -16,10 +16,10 @@ export default function (in: Input): Output {
     const { values, mapping } = in
 
     return match mapping.kind {
-        Kind.Dense => values.map(id => mapping.dense[integers.widen(id)])[0],
+        Kind.Dense => values.map(id => mapping.dense[id])[0],
         Kind.Sparse => values.map(
             id => {
-                const target = mapping.sparse[integers.widen(id)]
+                const target = mapping.sparse[id]
                 const value = target == null ? first_invalid_id : integers.widen(target)
 
                 return integers.narrow(value)
@@ -27,7 +27,7 @@ export default function (in: Input): Output {
         )[0],
         Kind.Planned => values.map(
             id => {
-                const target = mapping.planned[integers.widen(id)]
+                const target = mapping.planned[id]
                 const value = target == 0 ? first_invalid_id : target - 1
 
                 return integers.narrow(value)

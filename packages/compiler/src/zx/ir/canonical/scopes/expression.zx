@@ -47,9 +47,7 @@ export default function (in: Input): Output {
             state: in.state,
             valid:
                 in.state.activity
-                .active[integers.widen(
-                    expressions.lhs[payload]
-                )]
+                .active[expressions.lhs[payload]]
         }
     }
 
@@ -86,11 +84,7 @@ export default function (in: Input): Output {
         if (
             in_task &&
                 !in.context.prepared
-                .concurrent[integers.widen(
-                    expressions.extra[integers.widen(
-                        expressions.lhs[payload]
-                    )]
-                )]
+                .concurrent[expressions.extra[expressions.lhs[payload]]]
         ) {
             return {
                 state: in.state,
@@ -113,11 +107,7 @@ export default function (in: Input): Output {
             frame: {
                 phase: Phase.Expression,
                 a:
-                    integers.widen(
-                        expressions.extra[integers.widen(
-                            expressions.lhs[payload]
-                        )]
-                    ),
+                    expressions.extra[expressions.lhs[payload]],
                 b: frame.b + 1,
                 c: frame.c
             }
@@ -151,7 +141,7 @@ export default function (in: Input): Output {
                 state: callback,
                 frame: {
                     phase: Phase.Expression,
-                    a: integers.widen(initial),
+                    a: initial,
                     b: frame.b + 1,
                     c: frame.c
                 }
@@ -163,12 +153,10 @@ export default function (in: Input): Output {
             frame: {
                 phase: Phase.Expression,
                 a:
-                    integers.widen(
-                        expressions
-                            .extra[integers.widen(
-                                expressions.lhs[payload]
-                            ) + 1]
-                    ),
+                    expressions
+                    .extra[integers.widen(
+                        expressions.lhs[payload]
+                    ) + 1],
                 b: frame.b + 1,
                 c: frame.c
             }
@@ -195,7 +183,7 @@ export default function (in: Input): Output {
                 state: in.state,
                 frame: {
                     phase: Phase.Expression,
-                    a: integers.widen(payload_expr),
+                    a: payload_expr,
                     b: frame.b,
                     c: frame.c
                 }

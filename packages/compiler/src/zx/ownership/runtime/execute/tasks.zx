@@ -51,9 +51,7 @@ export default function (in: Input): Output {
 
                 if (
                     frame.index <
-                        integers.widen(
-                            current.program.expressions.rhs[task]
-                        )
+                        current.program.expressions.rhs[task]
                 ) {
                     const symbol =
                         integers.widen(
@@ -113,12 +111,8 @@ export default function (in: Input): Output {
                         frame: {
                             action: WorkAction.Value,
                             subject:
-                                integers.widen(
-                                    current.program.expressions
-                                        .extra[integers.widen(
-                                            current.program.expressions.lhs[task]
-                                        )]
-                                ),
+                                current.program.expressions
+                                .extra[current.program.expressions.lhs[task]],
                             moving: false,
                             index: 0
                         }
@@ -165,10 +159,8 @@ export default function (in: Input): Output {
                         frame: {
                             action: WorkAction.Value,
                             subject:
-                                integers.widen(
-                                    current.program.expressions
-                                        .extra[branches.first + frame.index]
-                                ),
+                                current.program.expressions
+                                .extra[branches.first + frame.index],
                             moving: true,
                             index: 0
                         }

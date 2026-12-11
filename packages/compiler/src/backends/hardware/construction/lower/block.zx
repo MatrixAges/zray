@@ -185,7 +185,7 @@ export default function (in: Input): Output {
                         if (!res.state.valid) {
                             s.st = res.state
                         } else {
-                            const agg = res.state.values[integers.widen(res.value)]
+                            const agg = res.state.values[res.value]
 
                             if (agg.kind != ValueKind.Aggregate) {
                                 s.st = {
@@ -208,11 +208,9 @@ export default function (in: Input): Output {
                                             ctrl.destructure_symbols[d_first + p.i]
 
                                         if (sym != null) {
-                                            p.env[integers.widen(sym)] =
+                                            p.env[sym] =
                                                 res.state
-                                                .children[integers.widen(
-                                                    agg.first
-                                                ) + p.i]
+                                                .children[agg.first + p.i]
                                         }
 
                                         p.i += 1
@@ -302,7 +300,7 @@ export default function (in: Input): Output {
                             s.st = c_res.state
                         } else {
                             const cv = c_res.state
-                                .values[integers.widen(c_res.value)]
+                                .values[c_res.value]
                             const g_safe = binary({
                                 builder: c_res.state.builder,
                                 op: Operator.logical_and,

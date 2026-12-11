@@ -67,9 +67,7 @@ export default function (in: Input): Output {
             }
             const fixed_first = match {
                 fixed => integers.narrow(
-                    current.plan.mapping[integers.widen(
-                        first
-                    )] - 1
+                    current.plan.mapping[first] - 1
                 ),
                 _ => first
             }
@@ -78,9 +76,7 @@ export default function (in: Input): Output {
             const mapped_second =
                 match {
                     two_children => integers.narrow(
-                        current.plan.mapping[integers.widen(
-                            second
-                        )] - 1
+                        current.plan.mapping[second] - 1
                     ),
                     _ => second
                 }
@@ -97,8 +93,8 @@ export default function (in: Input): Output {
                     )[0]
             }
 
-            if (dynamic && current.member < integers.widen(second)) {
-                const source_index = integers.widen(first) + current.member
+            if (dynamic && current.member < second) {
+                const source_index = first + current.member
 
                 if (type_kind == Kind.Tuple) {
                     const child =
@@ -142,7 +138,7 @@ export default function (in: Input): Output {
                 current.member += 1
             }
 
-            if (!dynamic || current.member >= integers.widen(second)) {
+            if (!dynamic || current.member >= second) {
                 current.index += 1
                 current.member = 0
             }

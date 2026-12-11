@@ -30,16 +30,14 @@ export default function (in: Input): Output {
 
     if (condition) {
         const first =
-            in.mapping[integers.widen(in.source.first[in.index])]
+            in.mapping[in.source.first[in.index]]
 
         const single = empty.push(first)[0]
         const two_children = type_kind == Kind.Task || type_kind == Kind.Map
 
         return match {
             two_children => single.push(
-                in.mapping[integers.widen(
-                    in.source.second[in.index]
-                )]
+                in.mapping[in.source.second[in.index]]
             )[0],
             _ => single
         }

@@ -42,11 +42,9 @@ export default function (in: Input): Output {
             if (kind == ExpressionKind.Reference) {
                 const symbol = expressions.lhs[current.index]
 
-                if (integers.widen(symbol) < current.symbols) {
+                if (symbol < current.symbols) {
                     const type_id =
-                        current.state.local.symbols.types[integers.widen(
-                            symbol
-                        )]
+                        current.state.local.symbols.types[symbol]
                     const tables = {
                         base: current.state.types.context.base,
                         delta: current.state.types.delta
@@ -106,9 +104,7 @@ export default function (in: Input): Output {
                 const id =
                     integers.widen(
                         expressions
-                            .extra[integers.widen(
-                                expressions.lhs[current.index]
-                            )]
+                            .extra[expressions.lhs[current.index]]
                     )
 
                 if (id >= current.concurrent.length || !current.concurrent[id]) {

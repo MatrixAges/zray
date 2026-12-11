@@ -61,7 +61,7 @@ export default function (in: Input): Output {
             environment == null => clear(restoration.activity),
             _ => activate({
                 activity: clear(restoration.activity),
-                symbol: integers.widen(environment),
+                symbol: environment,
                 value: true
             })
         }
@@ -110,12 +110,10 @@ export default function (in: Input): Output {
                 frame: {
                     phase: Phase.Expression,
                     a:
-                        integers.widen(
-                            expressions
-                                .extra[integers.widen(
-                                    expressions.lhs[payload]
-                                ) + 2]
-                        ),
+                        expressions
+                        .extra[integers.widen(
+                            expressions.lhs[payload]
+                        ) + 2],
                     b: in.frame.b + 1,
                     c: in.frame.c == 2 || in.frame.c == 3 ? 3 : 1
                 }
@@ -141,7 +139,7 @@ export default function (in: Input): Output {
     const declared = declare({
         program,
         state: cleared,
-        symbol: integers.widen(parameter),
+        symbol: parameter,
         type_id: 0,
         owner: in.frame.a,
         mode: Declaration.Callback
@@ -182,7 +180,7 @@ export default function (in: Input): Output {
         state: continuation,
         frame: {
             phase: Phase.Expression,
-            a: integers.widen(value),
+            a: value,
             b: in.frame.b + 1,
             c: next_context
         }

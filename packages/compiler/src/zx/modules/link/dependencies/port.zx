@@ -34,7 +34,7 @@ export default function (in: Input): Output {
         return Status.Invalid
     }
 
-    const mapped = in.functions[integers.widen(id)]
+    const mapped = in.functions[id]
 
     if (mapped == null) {
         return Status.Invalid
@@ -43,11 +43,11 @@ export default function (in: Input): Output {
     const target = integers.widen(mapped)
     const types = in.types
 
-    if (types[integers.widen(input)] != linked.input_types[target]) {
+    if (types[input] != linked.input_types[target]) {
         return Status.Conflict
     }
 
-    const same_output = types[integers.widen(output)] == linked.output_types[target]
+    const same_output = types[output] == linked.output_types[target]
 
     return same_output ? Status.Ready : Status.Conflict
 }

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import append from "core/expression_table/append/projection"
 import { CollectionKind } from "core/expression_table/kinds"
 
@@ -35,9 +34,7 @@ export default function (in: Input): Output {
         table: operation.state.local.expressions,
         metadata: {
             type_id:
-                operation.state.local.expressions.types[integers.widen(
-                    in.target
-                )],
+                operation.state.local.expressions.types[in.target],
             span_start: in.span.start,
             span_end: in.span.end
         },

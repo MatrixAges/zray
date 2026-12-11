@@ -1,4 +1,3 @@
-import integer from "std:integer"
 import {
     ascii_ampersand,
     ascii_carriage_return,
@@ -138,9 +137,7 @@ export default function (in: Input): Output {
         return character({
             state: in,
             codepoint:
-                integer.widenByte(
-                    kind == ValueKind.Attribute ? ascii_space : ascii_line_feed
-                ),
+                kind == ValueKind.Attribute ? ascii_space : ascii_line_feed,
             count: has_crlf ? crlf.length : 1
         })
     }

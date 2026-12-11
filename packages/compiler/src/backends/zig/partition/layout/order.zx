@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import { sort_less, sort_greater, sort_equal } from "./const"
 
@@ -18,10 +17,8 @@ export default function (in: Input): Output {
         (left, right) => match {
             left == right => sort_equal,
             bytes.lessThan(
-                in.paths[integers.widen(
-                    in.exports.callees[left]
-                )],
-                in.paths[integers.widen(in.exports.callees[right])]
+                in.paths[in.exports.callees[left]],
+                in.paths[in.exports.callees[right]]
             ) => sort_less,
             _ => sort_greater
         }

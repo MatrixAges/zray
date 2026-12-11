@@ -34,7 +34,7 @@ export default function (in: Input): Output {
         const valid_index = typed({
             expressions,
             index: context.index,
-            id: expressions.extra[integers.widen(expressions.lhs[in.payload])],
+            id: expressions.extra[expressions.lhs[in.payload]],
             type_id: type_id_u64
         })
 
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
             expressions,
             index: context.index,
             id: expressions.extra[integers.widen(expressions.lhs[in.payload]) + 1],
-            type_id: context.table.first[integers.widen(in.type_id)]
+            type_id: context.table.first[in.type_id]
         })
     }
 
@@ -76,7 +76,7 @@ export default function (in: Input): Output {
     const valid_initial = typed({
         expressions,
         index: context.index,
-        id: expressions.extra[integers.widen(expressions.lhs[in.payload])],
+        id: expressions.extra[expressions.lhs[in.payload]],
         type_id: in.type_id
     })
 

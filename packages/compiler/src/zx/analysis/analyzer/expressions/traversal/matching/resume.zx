@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import append from "core/expression_table/append/match"
 
 import assume from "@/zx/ir/canonical/refinement/assume"
@@ -29,9 +28,7 @@ export default function (in: Input): Output {
     const frame = work.frames.selections[position]
     const node = work.source.tree.nodes[frame.node]
 
-    const type_id = work.state.local.expressions.types[integers.widen(
-        work.value
-    )]
+    const type_id = work.state.local.expressions.types[work.value]
 
     if (in.action == Action.MatchSubject) {
         return subject({
@@ -83,7 +80,7 @@ export default function (in: Input): Output {
             frame.subject == null => assume({
                 state: checked.state.local.refinement,
                 expressions: checked.state.local.expressions,
-                condition: integers.widen(checked.value),
+                condition: checked.value,
                 truth: true
             }),
             _ => checked.state.local.refinement
@@ -129,7 +126,7 @@ export default function (in: Input): Output {
             frame.subject == null => assume({
                 state: restored,
                 expressions: work.state.local.expressions,
-                condition: integers.widen(frame.conditions[frame.index]),
+                condition: frame.conditions[frame.index],
                 truth: false
             }),
             _ => restored

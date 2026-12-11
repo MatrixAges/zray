@@ -102,9 +102,7 @@ export default function (in: Input): Output {
     if (
         kind == StatementKind.Branch &&
             program.body.expressions
-            .types[integers.widen(
-                control.branch_conditions[payload]
-            )] != 1
+            .types[control.branch_conditions[payload]] != 1
     ) {
         return {
             state: in.state,
@@ -117,8 +115,8 @@ export default function (in: Input): Output {
             state: in.state,
             frame: {
                 phase: Phase.Declare,
-                a: integers.widen(control.constant_symbols[payload]),
-                b: integers.widen(control.constant_values[payload]),
+                a: control.constant_symbols[payload],
+                b: control.constant_values[payload],
                 c: 0
             }
         }),
@@ -165,7 +163,7 @@ export default function (in: Input): Output {
             state: continuation,
             frame: {
                 phase: Phase.Expression,
-                a: integers.widen(computed_value),
+                a: computed_value,
                 b: 0,
                 c: 0
             }

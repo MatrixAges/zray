@@ -18,9 +18,7 @@ export default function (in: Input): Output {
 
     if (
         in.target != Kind.Object ||
-            integers.widen(
-                context.table.second[type_index]
-            ) != count
+            context.table.second[type_index] != count
     ) {
         return false
     }
@@ -32,9 +30,7 @@ export default function (in: Input): Output {
             2 * integers.widen(expressions.rhs[in.payload]),
         count:
             integers.widen(
-                expressions.extra[integers.widen(
-                    expressions.lhs[in.payload]
-                )]
+                expressions.extra[expressions.lhs[in.payload]]
             ),
         index: 0,
         valid: true
@@ -51,9 +47,7 @@ export default function (in: Input): Output {
                 item < context.index &&
                 kind(
                     context.table
-                        .kinds[integers.widen(
-                            context.expressions.types[item]
-                        )]
+                        .kinds[context.expressions.types[item]]
                 ) != Kind.Task
             current.index += 1
         }
@@ -102,10 +96,8 @@ export default function (in: Input): Output {
                         !previous.found && previous.index < previous.limit,
                     next: previous => {
                         previous.found =
-                            integers.widen(
-                                previous.indices[previous.first +
-                                    previous.index]
-                            ) == previous.field
+                            previous.indices[previous.first +
+                                previous.index] == previous.field
                         previous.index += 1
                     }
                 })

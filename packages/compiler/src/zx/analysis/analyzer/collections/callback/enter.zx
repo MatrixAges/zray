@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { Ownership } from "core/symbol_table/model"
 
 import contains from "@/zx/analysis/semantic/querying/contains"
@@ -73,9 +72,7 @@ export default function (in: Input): Output {
             const name = readName({
                 source: current.source,
                 kind: NameKind.Parameter,
-                index: integers.widen(
-                    current.source.tree.extra_data[node.head + current.index]
-                )
+                index: current.source.tree.extra_data[node.head + current.index]
             })
             const type_id = current.types[current.index]
             const binding = bind({
@@ -102,9 +99,7 @@ export default function (in: Input): Output {
                 }
 
                 current.state.local.symbols.ownership =
-                    current.state.local.symbols.ownership.with(integers.widen(
-                        binding.id
-                    ), ownership)
+                    current.state.local.symbols.ownership.with(binding.id, ownership)
                 current.parameters = current.parameters.push(binding.id)[0]
             }
 

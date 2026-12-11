@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { StatementKind } from "core/control_table/model"
 import selectionReturns from "core/control_table/selection_returns"
 
@@ -24,20 +23,12 @@ export default function (in: Input): Output {
         StatementKind.Result => true,
         StatementKind.Branch =>
             in
-            .returns[integers.widen(
-                in.table.branch_yes[integers.widen(
-                    payload
-                )]
-            )] &&
+            .returns[in.table.branch_yes[payload]] &&
             in
-            .returns[integers.widen(
-                in.table.branch_no[integers.widen(
-                    payload
-                )]
-            )],
+            .returns[in.table.branch_no[payload]],
         StatementKind.Switch => selectionReturns({
             control: in.table,
-            selection: integers.widen(payload),
+            selection: payload,
             returns: in.returns
         }),
         _ => false,

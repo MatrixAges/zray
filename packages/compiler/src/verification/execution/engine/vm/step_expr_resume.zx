@@ -65,10 +65,10 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.OptionalValue) {
-        const node = vm1.state.pool.nodes[integers.widen(got.value)]
-        const f0 = vm1.state.pool.children[integers.widen(node.first)]
+        const node = vm1.state.pool.nodes[got.value]
+        const f0 = vm1.state.pool.children[node.first]
         const f1 = vm1.state.pool.children[integers.widen(node.first) + 1]
-        const is_some = vm1.state.pool.nodes[integers.widen(f0)].scalar ?? smt_false
+        const is_some = vm1.state.pool.nodes[f0].scalar ?? smt_false
 
         return {
             ...vm1,
@@ -84,9 +84,9 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
-        const node = vm1.state.pool.nodes[integers.widen(got.value)]
+        const node = vm1.state.pool.nodes[got.value]
         const idx = integers.widen(exprs.rhs[row])
-        const child = vm1.state.pool.children[integers.widen(node.first) + idx]
+        const child = vm1.state.pool.children[node.first + idx]
 
         return {
             ...vm1,

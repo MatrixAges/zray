@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { CompiledCallStatus } from "@/rx/analysis/call/admission_model"
 import admit from "@/rx/analysis/call/compiled_admission"
 
@@ -31,10 +29,10 @@ export default function (in: Input): Output {
     if (reply.library) {
         const member: Member? = match {
             id != null => {
-                input_type: functions.inputs[integers.widen(id)],
-                output_type: functions.outputs[integers.widen(id)],
-                store_count: functions.stores[integers.widen(id)].paths.length,
-                store_mode: functions.modes[integers.widen(id)]
+                input_type: functions.inputs[id],
+                output_type: functions.outputs[id],
+                store_count: functions.stores[id].paths.length,
+                store_mode: functions.modes[id]
             },
             _ => null
         }

@@ -43,8 +43,8 @@ export type Output = {
 export default function (in: Input): Output {
     const { state, exprs, types, row, left, right, file } = in
 
-    const lid = exprs.extra[integers.widen(exprs.lhs[row])]
-    const lt_row = integers.widen(exprs.types[integers.widen(lid)])
+    const lid = exprs.extra[exprs.lhs[row]]
+    const lt_row = integers.widen(exprs.types[lid])
     const op_raw = exprs.rhs[row]
 
     const opt_op = match op_raw {
@@ -63,8 +63,8 @@ export default function (in: Input): Output {
         })
     }
 
-    const ltext = state.pool.nodes[integers.widen(left.value)].scalar
-    const rtext = state.pool.nodes[integers.widen(right.value)].scalar
+    const ltext = state.pool.nodes[left.value].scalar
+    const rtext = state.pool.nodes[right.value].scalar
 
     if (ltext == null || rtext == null) {
         return {

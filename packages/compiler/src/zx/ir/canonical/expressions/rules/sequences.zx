@@ -35,7 +35,7 @@ export default function (in: Input): Output {
     const condition = match {
         !is_tuple => false,
         in.target != Kind.Tuple => true,
-        _ => integers.widen(table.second[integers.widen(in.type_id)]) != count
+        _ => table.second[in.type_id] != count
     }
 
     if (condition) {
@@ -92,17 +92,13 @@ export default function (in: Input): Output {
                         current.valid =
                             type_id != 0 &&
                             kind(
-                                table.kinds[integers.widen(
-                                    type_id
-                                )]
+                                table.kinds[type_id]
                             ) == Kind.Scalar
                     }
                 } else {
                     const expected = match {
                         check.kind == ExpressionKind.List => first,
-                        _ => table.children[integers.widen(
-                            first
-                        ) + current.index]
+                        _ => table.children[first + current.index]
                     }
 
                     current.valid = typed({

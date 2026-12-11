@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ValueKind } from "core/expression_table/append/model"
 import append from "core/expression_table/append/value"
 
@@ -18,9 +17,7 @@ export default function (in: Input): Output {
     const result = append({
         table: in.state.local.expressions,
         metadata: {
-            type_id: in.state.local.symbols.types[integers.widen(
-                in.symbol
-            )],
+            type_id: in.state.local.symbols.types[in.symbol],
             span_start: in.span.start,
             span_end: in.span.end
         },

@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import append from "core/expression_table/append/empty"
 import appendInteger from "core/expression_table/append/integer"
 
@@ -71,9 +70,7 @@ export default function (in: Input): Output {
                 state: in.state,
                 constant_values: in.source.constant_values,
                 name: {
-                    text: in.state.local.symbols.names[integers.widen(
-                        symbol
-                    )],
+                    text: in.state.local.symbols.names[symbol],
                     start: node.span.start,
                     end: node.span.end
                 }
@@ -187,7 +184,7 @@ export default function (in: Input): Output {
                 span_start: node.span.start,
                 span_end: node.span.end
             },
-            value: integers.widenByte(decoded.value),
+            value: decoded.value,
             negative: false
         })
 

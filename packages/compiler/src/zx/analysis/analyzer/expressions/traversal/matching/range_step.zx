@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import checkInterval from "@/zx/analysis/analyzer/statements/selection/check_interval"
@@ -33,9 +32,7 @@ export default function (in: Input): Output {
         })
 
         const lo_kind =
-            folded.state.local.expressions.kinds[integers.widen(
-                folded.value
-            )]
+            folded.state.local.expressions.kinds[folded.value]
 
         const lo_int =
             lo_kind == ExpressionKind.Integer ||
@@ -83,9 +80,7 @@ export default function (in: Input): Output {
     })
 
     const hi_kind =
-        folded.state.local.expressions.kinds[integers.widen(
-            folded.value
-        )]
+        folded.state.local.expressions.kinds[folded.value]
 
     const hi_int =
         hi_kind == ExpressionKind.Integer ||

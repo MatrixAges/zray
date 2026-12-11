@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     const value = control.case_values[in.position]
 
     if (value != null) {
-        return (expressions.lhs[integers.widen(value)] == 1)
+        return (expressions.lhs[value] == 1)
     }
 
     const result = loop({
@@ -43,7 +43,7 @@ export default function (in: Input): Output {
 
             if (value != null) {
                 const truth =
-                    (current.expressions.lhs[integers.widen(value)] == 1)
+                    (current.expressions.lhs[value] == 1)
 
                 current.yes = current.yes || truth
                 current.no = current.no || !truth

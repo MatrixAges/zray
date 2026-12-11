@@ -53,7 +53,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.end > integers.widen(max_u32)) {
+    if (in.end > max_u32) {
         return {
             ...empty,
             action: Action.Overflow
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
     if (in.grow_index) {
         const enlarged = capacity * capacity_growth
 
-        if (enlarged > integers.widen(max_u32)) {
+        if (enlarged > max_u32) {
             return {
                 ...empty,
                 action: Action.Overflow

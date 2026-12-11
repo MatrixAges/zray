@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import memory from "memory"
 
 import valid from "./binding_valid"
@@ -31,7 +30,7 @@ export default function (in: Input): Output {
             const id = memory.readColumnOptionalU32(bindings.ids, row)
 
             if (state.ready && id != null) {
-                state.ready = integers.widen(id) < in.count
+                state.ready = id < in.count
             }
 
             state.row += 1

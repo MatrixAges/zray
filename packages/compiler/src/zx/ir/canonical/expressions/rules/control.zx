@@ -33,7 +33,7 @@ export default function (in: Input): Output {
             typed({
                 expressions,
                 index: context.index,
-                id: expressions.extra[integers.widen(expressions.lhs[in.payload])],
+                id: expressions.extra[expressions.lhs[in.payload]],
                 type_id: in.type_id
             }) &&
             typed({
@@ -48,25 +48,19 @@ export default function (in: Input): Output {
 
     const subject =
         decodeOptional(
-            expressions.extra[integers.widen(
-                expressions.lhs[in.payload]
-            )]
+            expressions.extra[expressions.lhs[in.payload]]
         )
 
-    if (subject != null && integers.widen(subject) >= context.index) {
+    if (subject != null && subject >= context.index) {
         return false
     }
 
     const condition_type = match {
         subject == null => 1,
-        _ => expressions.types[integers.widen(
-            subject
-        )]
+        _ => expressions.types[subject]
     }
 
-    const target = kind(context.table.kinds[integers.widen(
-        condition_type
-    )])
+    const target = kind(context.table.kinds[condition_type])
 
     const valid_target = match target {
         Kind.Scalar => true,

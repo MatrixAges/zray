@@ -15,7 +15,7 @@ export type Output = Captures
 export default function (in: Input): Output {
     const id = integers.narrow(in.captures.bindings.sources.length)
     const link: u32? = id
-    const previous = in.captures.frames.last[integers.widen(in.frame)]
+    const previous = in.captures.frames.last[in.frame]
     const next = in.captures.bindings.next.push(null)[0]
     const frame = integers.widen(in.frame)
 
@@ -38,7 +38,7 @@ export default function (in: Input): Output {
             next:
                 match {
                     previous !=
-                        null => next.with(integers.widen(previous), link),
+                        null => next.with(previous, link),
                     _ => next
                 }
         }

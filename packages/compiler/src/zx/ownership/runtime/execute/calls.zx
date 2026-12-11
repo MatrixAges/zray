@@ -71,12 +71,10 @@ export default function (in: Input): Output {
                         frame: {
                             action: WorkAction.Value,
                             subject:
-                                integers.widen(
-                                    current.program.control
-                                        .parallel_values[invocations
-                                            .first +
-                                            frame.index]
-                                ),
+                                current.program.control
+                                .parallel_values[invocations
+                                    .first +
+                                    frame.index],
                             moving: false,
                             index: 0
                         }
@@ -84,9 +82,7 @@ export default function (in: Input): Output {
                 }
             } else if (frame.action == WorkAction.InvocationResult) {
                 const invocation =
-                    integers.widen(
-                        current.program.control.parallel_first[frame.subject]
-                    ) + frame.index
+                    current.program.control.parallel_first[frame.subject] + frame.index
                 const symbol =
                     optionalId(
                         current.program.control.parallel_symbols[invocation]
@@ -113,12 +109,10 @@ export default function (in: Input): Output {
                     layout: current.layout,
                     memory: current.memory,
                     expression:
-                        integers.widen(
-                            current.program.expressions
-                                .extra[integers.widen(
-                                    current.program.expressions.lhs[call]
-                                ) + 1]
-                        ),
+                        current.program.expressions
+                        .extra[integers.widen(
+                            current.program.expressions.lhs[call]
+                        ) + 1],
                     permanent: true
                 })
                 current.work = push({
@@ -136,9 +130,7 @@ export default function (in: Input): Output {
                 const function_index =
                     integers.widen(
                         current.program.expressions
-                            .extra[integers.widen(
-                                current.program.expressions.lhs[call]
-                            )]
+                            .extra[current.program.expressions.lhs[call]]
                     )
                 const base = current.program.functions.base
                 const suffix = current.program.functions.suffix
@@ -150,9 +142,7 @@ export default function (in: Input): Output {
 
                 const container = referenceType({
                     types: current.program.types,
-                    id: integers.widen(
-                        current.program.expressions.types[frame.subject]
-                    )
+                    id: current.program.expressions.types[frame.subject]
                 })
                 const escapes = loop({
                     slots: functions.stores[row],
@@ -176,12 +166,10 @@ export default function (in: Input): Output {
                         layout: current.layout,
                         memory: current.memory,
                         expression:
-                            integers.widen(
-                                current.program.expressions
-                                    .extra[integers.widen(
-                                        current.program.expressions.lhs[call]
-                                    ) + 1]
-                            ),
+                            current.program.expressions
+                            .extra[integers.widen(
+                                current.program.expressions.lhs[call]
+                            ) + 1],
                         permanent: true
                     })
                 }

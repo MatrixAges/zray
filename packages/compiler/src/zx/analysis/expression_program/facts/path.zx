@@ -117,7 +117,7 @@ export default function (in: Input): Output {
         expressions: in.state.expressions,
         tables: in.tables,
         facts: in.state.facts,
-        type_id: in.symbol_types[integers.widen(symbol)],
+        type_id: in.symbol_types[symbol],
         symbol,
         span: in.span
     })
@@ -214,7 +214,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const target_type = state.expressions.types[integers.widen(resolved.value)]
+    const target_type = state.expressions.types[resolved.value]
 
     const target = row({
         tables: in.tables,
@@ -230,8 +230,8 @@ export default function (in: Input): Output {
 
     const found = member({
         names: table.field_names,
-        first: integers.widen(target.first),
-        count: integers.widen(target.second),
+        first: target.first,
+        count: target.second,
         name: variant_name
     })
 

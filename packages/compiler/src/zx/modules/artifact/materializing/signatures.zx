@@ -62,7 +62,7 @@ export default function (in: Input): Output {
 
                 if (
                     ext_slot != null &&
-                        integers.widen(ext_slot) >=
+                        ext_slot >=
                         current.source.external.modules.length
                 ) {
                     current.valid = false
@@ -70,9 +70,7 @@ export default function (in: Input): Output {
                     const native_module: u32? = match {
                         ext_slot != null => current.source.external
                             .modules[
-                                integers.widen(
-                                    ext_slot
-                                )
+                                ext_slot
                             ],
                         _ => null
                     }

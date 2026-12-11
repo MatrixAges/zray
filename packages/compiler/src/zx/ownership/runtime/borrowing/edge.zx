@@ -32,7 +32,7 @@ export default function (in: Input): Output {
         if (index < count) {
             return {
                 found: true,
-                expression: integers.widen(extra[first + 2 + 2 * count + index])
+                expression: extra[first + 2 + 2 * count + index]
             }
         }
 
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
 
         return {
             found: index == count && fallback != null,
-            expression: fallback != null ? integers.widen(fallback) : 0
+            expression: fallback != null ? fallback : 0
         }
     }
 
@@ -48,8 +48,8 @@ export default function (in: Input): Output {
         return {
             found: index <= count,
             expression: match {
-                index < count => integers.widen(extra[first + 2 + count + index]),
-                _ => integers.widen(extra[first + 1])
+                index < count => extra[first + 2 + count + index],
+                _ => extra[first + 1]
             }
         }
     }
@@ -76,7 +76,7 @@ export default function (in: Input): Output {
         return {
             found: index < length,
             expression: match {
-                index < length => integers.widen(extra[start + index]),
+                index < length => extra[start + index],
                 _ => 0
             }
         }
@@ -86,8 +86,8 @@ export default function (in: Input): Output {
         return {
             found: index < 2,
             expression: match index {
-                0 => integers.widen(rhs),
-                _ => integers.widen(extra[first + 1])
+                0 => rhs,
+                _ => extra[first + 1]
             }
         }
     }
@@ -95,7 +95,7 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.Conditional || kind == ExpressionKind.Binary) {
         return {
             found: index < 2,
-            expression: integers.widen(extra[first + index % 2])
+            expression: extra[first + index % 2]
         }
     }
 
@@ -103,7 +103,7 @@ export default function (in: Input): Output {
         if (index == 0) {
             return {
                 found: true,
-                expression: integers.widen(extra[first + 1])
+                expression: extra[first + 1]
             }
         }
 
@@ -121,7 +121,7 @@ export default function (in: Input): Output {
 
         return {
             found,
-            expression: initial != null ? integers.widen(initial) : 0
+            expression: initial != null ? initial : 0
         }
     }
 
@@ -151,6 +151,6 @@ export default function (in: Input): Output {
 
     return {
         found: operand != null,
-        expression: operand != null ? integers.widen(operand) : 0
+        expression: operand != null ? operand : 0
     }
 }

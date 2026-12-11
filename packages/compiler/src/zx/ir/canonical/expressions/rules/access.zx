@@ -21,7 +21,7 @@ export default function (in: Input): Output {
             expressions,
             index: context.index,
             id: expressions.lhs[in.payload],
-            type_id: table.first[integers.widen(in.type_id)]
+            type_id: table.first[in.type_id]
         })
     }
 
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
     const field = integers.widen(expressions.rhs[in.payload])
     const first = integers.widen(table.first[child_type_index])
 
-    if (field >= integers.widen(table.second[child_type_index])) {
+    if (field >= table.second[child_type_index]) {
         return false
     }
 

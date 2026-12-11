@@ -27,16 +27,14 @@ export default function (in: Input): Output {
     if (type_kind == Kind.Task || type_kind == Kind.Map) {
         return {
             ids:
-                pending.ids.push(integers.widen(in.table.first[in.index]))[0].push(
-                    integers.widen(
-                        in.table.second[in.index]
-                    )
+                pending.ids.push(in.table.first[in.index])[0].push(
+                    in.table.second[in.index]
                 )[0],
             ready: pending.ready.push(false)[0].push(false)[0]
         }
     } else if (single_ref) {
         return {
-            ids: pending.ids.push(integers.widen(in.table.first[in.index]))[0],
+            ids: pending.ids.push(in.table.first[in.index])[0],
             ready: pending.ready.push(false)[0]
         }
     }
@@ -63,9 +61,7 @@ export default function (in: Input): Output {
 
                 current.pending.ids =
                     current.pending.ids.push(
-                        integers.widen(
-                            current.values[current.first + current.remaining]
-                        )
+                        current.values[current.first + current.remaining]
                     )[0]
                 current.pending.ready = current.pending.ready.push(false)[0]
             },

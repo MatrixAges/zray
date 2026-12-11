@@ -35,7 +35,7 @@ export default function (in: Input): Output {
             state: sequence({
                 state: in.state,
                 values: expressions.extra,
-                first: integers.widen(expressions.lhs[payload]),
+                first: expressions.lhs[payload],
                 count: kind == ExpressionKind.Map ? 2 * raw_count : raw_count,
                 depth,
                 flags
@@ -49,8 +49,8 @@ export default function (in: Input): Output {
             state: sequence({
                 state: in.state,
                 values: expressions.extra,
-                first: integers.widen(expressions.lhs[payload]),
-                count: integers.widen(expressions.rhs[payload]),
+                first: expressions.lhs[payload],
+                count: expressions.rhs[payload],
                 depth,
                 flags
             }),
@@ -64,8 +64,8 @@ export default function (in: Input): Output {
             values: expressions.extra,
             first:
                 integers.widen(expressions.lhs[payload]) + 1 +
-                integers.widen(expressions.rhs[payload]),
-            count: integers.widen(expressions.rhs[payload]),
+                expressions.rhs[payload],
+            count: expressions.rhs[payload],
             depth,
             flags
         })
@@ -77,11 +77,7 @@ export default function (in: Input): Output {
                 integers.widen(expressions.lhs[payload]) + 1 +
                 2 * integers.widen(expressions.rhs[payload]),
             count:
-                integers.widen(
-                    expressions.extra[integers.widen(
-                        expressions.lhs[payload]
-                    )]
-                ),
+                expressions.extra[expressions.lhs[payload]],
             depth,
             flags
         })
@@ -97,7 +93,7 @@ export default function (in: Input): Output {
             state: in.state,
             values: expressions.extra,
             first: integers.widen(expressions.lhs[payload]) + 2,
-            count: integers.widen(expressions.rhs[payload]),
+            count: expressions.rhs[payload],
             depth,
             flags
         }),
@@ -110,12 +106,10 @@ export default function (in: Input): Output {
             frame: {
                 phase: Phase.Expression,
                 a:
-                    integers.widen(
-                        expressions
-                            .extra[integers.widen(
-                                expressions.lhs[payload]
-                            ) + 1]
-                    ),
+                    expressions
+                    .extra[integers.widen(
+                        expressions.lhs[payload]
+                    ) + 1],
                 b: depth,
                 c: flags
             }
@@ -126,9 +120,7 @@ export default function (in: Input): Output {
     const index = match kind {
         ExpressionKind.ListUpdate =>
             integers.widen(
-                expressions.extra[integers.widen(
-                    expressions.lhs[payload]
-                )]
+                expressions.extra[expressions.lhs[payload]]
             ),
         ExpressionKind.Index => integers.widen(expressions.rhs[payload]),
         _ => 0
@@ -169,7 +161,7 @@ export default function (in: Input): Output {
             state: indexed,
             frame: {
                 phase: Phase.Expression,
-                a: integers.widen(child),
+                a: child,
                 b: depth,
                 c: flags
             }

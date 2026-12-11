@@ -37,12 +37,10 @@ export default function (in: Input): Output {
             frame: {
                 phase: Phase.Expression,
                 a:
-                    integers.widen(
-                        expressions
-                            .extra[integers.widen(
-                                expressions.lhs[payload]
-                            ) + 1]
-                    ),
+                    expressions
+                    .extra[integers.widen(
+                        expressions.lhs[payload]
+                    ) + 1],
                 b: depth,
                 c: flags
             }
@@ -73,11 +71,7 @@ export default function (in: Input): Output {
             frame: {
                 phase: Phase.Expression,
                 a:
-                    integers.widen(
-                        expressions.extra[integers.widen(
-                            expressions.lhs[payload]
-                        )]
-                    ),
+                    expressions.extra[expressions.lhs[payload]],
                 b: depth,
                 c: flags
             }
@@ -111,9 +105,7 @@ export default function (in: Input): Output {
 
     const left =
         integers.widen(
-            expressions.extra[integers.widen(
-                expressions.lhs[payload]
-            )]
+            expressions.extra[expressions.lhs[payload]]
         )
 
     const operator = decodeBinaryOperator(expressions.rhs[payload])
@@ -123,11 +115,9 @@ export default function (in: Input): Output {
         frame: {
             phase: Phase.Expression,
             a:
-                integers.widen(
-                    expressions.extra[integers.widen(
-                        expressions.lhs[payload]
-                    ) + 1]
-                ),
+                expressions.extra[integers.widen(
+                    expressions.lhs[payload]
+                ) + 1],
             b: depth,
             c: flags
         }

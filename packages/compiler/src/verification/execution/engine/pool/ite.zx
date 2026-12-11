@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import strings from "std:string"
 
 import { smt_false, smt_true } from "@/verification/scalar/const"
@@ -72,8 +71,8 @@ export default function (in: Input): Output {
             const f = s.stack[top]
 
             if (!f.entered) {
-                const yn = s.pool.nodes[integers.widen(f.yes)]
-                const nn = s.pool.nodes[integers.widen(f.no)]
+                const yn = s.pool.nodes[f.yes]
+                const nn = s.pool.nodes[f.no]
 
                 if (yn.scalar != null) {
                     s.stack = s.stack.pop()[0]
@@ -106,14 +105,14 @@ export default function (in: Input): Output {
                     s.stack[top] = {
                         ...f,
                         entered: true,
-                        y_first: integers.widen(yn.first),
-                        n_first: integers.widen(nn.first),
-                        count: integers.widen(yn.count),
+                        y_first: yn.first,
+                        n_first: nn.first,
+                        count: yn.count,
                         next: 1
                     }
                     s.stack = s.stack.push({
-                        yes: s.pool.children[integers.widen(yn.first)],
-                        no: s.pool.children[integers.widen(nn.first)],
+                        yes: s.pool.children[yn.first],
+                        no: s.pool.children[nn.first],
                         entered: false,
                         y_first: 0,
                         n_first: 0,

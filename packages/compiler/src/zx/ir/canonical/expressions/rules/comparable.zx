@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -18,18 +17,14 @@ export default function (in: Input): Output {
     }, {
         while: current =>
             kind(
-                current.table.kinds[integers.widen(
-                    current.type_id
-                )]
+                current.table.kinds[current.type_id]
             ) == Kind.Optional,
         next: current => {
-            current.type_id = current.table.first[integers.widen(
-                current.type_id
-            )]
+            current.type_id = current.table.first[current.type_id]
         }
     })
 
-    const target = kind(in.table.kinds[integers.widen(result.type_id)])
+    const target = kind(in.table.kinds[result.type_id])
 
     return (
         - target == Kind.Scalar

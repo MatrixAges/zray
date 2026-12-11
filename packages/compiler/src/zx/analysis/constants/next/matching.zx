@@ -18,16 +18,12 @@ export default function (in: Input): Output {
 
     const subject_id =
         decodeOptional(
-            expressions.extra[integers.widen(
-                expressions.lhs[payload]
-            )]
+            expressions.extra[expressions.lhs[payload]]
         )
 
     const subject =
         match {
-            subject_id != null => in.cursor.values[integers.widen(
-                subject_id
-            )],
+            subject_id != null => in.cursor.values[subject_id],
             _ => null
         }
 
@@ -45,7 +41,7 @@ export default function (in: Input): Output {
 
     if (in.frame.arm < count) {
         const condition_id = expressions.extra[arm]
-        const condition = in.cursor.values[integers.widen(condition_id)]
+        const condition = in.cursor.values[condition_id]
 
         if (condition == null) {
             return {
@@ -84,7 +80,7 @@ export default function (in: Input): Output {
         _ => expressions.extra[integers.widen(expressions.lhs[payload]) + 1]
     }
 
-    const value = in.cursor.values[integers.widen(selected)]
+    const value = in.cursor.values[selected]
 
     return {
         frame: in.frame,

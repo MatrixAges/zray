@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import findRoot from "./root"
 
 import type { PendingObjects } from "../solve/views"
@@ -26,7 +24,7 @@ export default function (in: Input): Output {
                 objects.construction_results[s.idx]
             ])
 
-            s.producers = s.producers.with(integers.widen(root), true)
+            s.producers = s.producers.with(root, true)
             s.idx += 1
         },
         return: s => s
@@ -45,7 +43,7 @@ export default function (in: Input): Output {
                     objects.part_values[s.idx]
                 ])
 
-                s.keys = s.keys.with(integers.widen(root), root)
+                s.keys = s.keys.with(root, root)
             }
 
             s.idx += 1
@@ -69,8 +67,8 @@ export default function (in: Input): Output {
                 objects.selection_results[s.idx]
             ])
 
-            s.keys = s.keys.with(integers.widen(source_root), source_root)
-            s.producers = s.producers.with(integers.widen(result_root), true)
+            s.keys = s.keys.with(source_root, source_root)
+            s.producers = s.producers.with(result_root, true)
             s.idx += 1
         },
         return: s => s

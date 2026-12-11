@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import readPorts from "../../binding/read_ports"
 
 import type { PortRows, PortShape } from "../../binding/model"
@@ -28,19 +26,19 @@ export default function (in: Input): Output {
 
             const id: u32? = match {
                 port.intrinsic == null && port.id != null =>
-                    in.func_map[integers.widen(port.id)],
+                    in.func_map[port.id],
                 _ => port.id
             }
 
             const input_type: u32? = match {
                 port.input_type != null =>
-                    in.type_map[integers.widen(port.input_type)],
+                    in.type_map[port.input_type],
                 _ => null
             }
 
             const output_type: u32? = match {
                 port.output_type != null =>
-                    in.type_map[integers.widen(port.output_type)],
+                    in.type_map[port.output_type],
                 _ => null
             }
 

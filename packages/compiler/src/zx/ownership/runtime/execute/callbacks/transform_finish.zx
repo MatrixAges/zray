@@ -72,9 +72,7 @@ export default function (in: Input): Output {
                 const kind =
                     decodeTransformKind(
                         current.program.expressions
-                            .extra[integers.widen(
-                                current.program.expressions.lhs[transform]
-                            )]
+                            .extra[current.program.expressions.lhs[transform]]
                     )
                 const borrowed = match kind {
                     TransformKind.Reduce => summary({
@@ -116,12 +114,10 @@ export default function (in: Input): Output {
                 })
                 const element_input = integers.widen(
                     current.program.expressions
-                        .types[integers.widen(
-                            current.program.expressions
-                                .extra[integers.widen(
-                                    current.program.expressions.lhs[transform]
-                                ) + 1]
-                        )]
+                        .types[current.program.expressions
+                            .extra[integers.widen(
+                                current.program.expressions.lhs[transform]
+                            ) + 1]]
                 )
 
                 const element = integers.widen(row({
@@ -131,9 +127,7 @@ export default function (in: Input): Output {
                 const kind =
                     decodeTransformKind(
                         current.program.expressions
-                            .extra[integers.widen(
-                                current.program.expressions.lhs[transform]
-                            )]
+                            .extra[current.program.expressions.lhs[transform]]
                     )
                 const predicate =
                     kind == TransformKind.Every || kind == TransformKind.Some
@@ -178,12 +172,10 @@ export default function (in: Input): Output {
                         layout: current.layout,
                         memory: current.memory,
                         expression:
-                            integers.widen(
-                                current.program.expressions
-                                    .extra[integers.widen(
-                                        current.program.expressions.lhs[transform]
-                                    ) + 1]
-                            ),
+                            current.program.expressions
+                            .extra[integers.widen(
+                                current.program.expressions.lhs[transform]
+                            ) + 1],
                         permanent: true
                     })
 
@@ -191,9 +183,7 @@ export default function (in: Input): Output {
                         initial != null &&
                             decodeTransformKind(
                                 current.program.expressions
-                                    .extra[integers.widen(
-                                        current.program.expressions.lhs[transform]
-                                    )]
+                                    .extra[current.program.expressions.lhs[transform]]
                             ) !=
                             TransformKind.Filter
                     ) {

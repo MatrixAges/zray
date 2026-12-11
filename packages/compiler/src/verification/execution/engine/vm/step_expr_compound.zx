@@ -33,7 +33,7 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.Conditional) {
         if (f.stage == 1) {
             const cond_s =
-                vm.state.pool.nodes[integers.widen(got.value)].scalar ?? smt_false
+                vm.state.pool.nodes[got.value].scalar ?? smt_false
 
             return {
                 ...vm,
@@ -115,9 +115,7 @@ export default function (in: Input): Output {
     const next_items = match {
         f.index < watched => f.items,
         f.flag => f.items.with(
-            integers.widen(
-                exprs.extra[base + 1 + (f.index - watched)]
-            ),
+            exprs.extra[base + 1 + (f.index - watched)],
             got.value
         ),
         _ => f.items.with(f.index - watched, got.value)

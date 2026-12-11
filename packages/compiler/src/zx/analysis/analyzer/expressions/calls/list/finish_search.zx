@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { type_id_bool, type_id_string, type_id_u8, type_id_u64 } from "core/const"
 import iteration from "core/expression_table/append/iteration"
 import scope from "core/expression_table/append/scope"
@@ -35,7 +34,7 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const source_type = in.state.local.expressions.types[integers.widen(in.target)]
+    const source_type = in.state.local.expressions.types[in.target]
 
     const tables = {
         base: in.state.types.context.base,
@@ -101,7 +100,7 @@ export default function (in: Input): Output {
     }
 
     const needle_type =
-        result_slot.state.local.expressions.types[integers.widen(in.needle)]
+        result_slot.state.local.expressions.types[in.needle]
 
     const source_sym = symbol({
         state: result_slot.state,
@@ -195,7 +194,7 @@ export default function (in: Input): Output {
     }
 
     const iter_type =
-        step_res.state.local.expressions.types[integers.widen(initial_state.value)]
+        step_res.state.local.expressions.types[initial_state.value]
 
     const iterated = iteration({
         table: step_res.state.local.expressions,

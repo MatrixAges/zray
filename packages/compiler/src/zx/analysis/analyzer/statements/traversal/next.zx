@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { StatementKind } from "@/zx/frontend/parser/body/model"
 
 import { NameKind } from "../../source/model"
@@ -178,9 +176,7 @@ export default function (in: Input): Output {
             _ => request({
                 body: prepared,
                 node: statement.second,
-                expected: state.local.stores.types[integers.widen(
-                    resolved.slot
-                )],
+                expected: state.local.stores.types[resolved.slot],
                 action: Action.Setter
             })
         }

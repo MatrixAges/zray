@@ -1,6 +1,5 @@
 import bytes from "std:bytes"
 import encoding from "std:encoding"
-import integers from "std:integer"
 import { scalar_u8 } from "core/type_table/const"
 
 import parseInt from "@/zx/analysis/integer/parse"
@@ -108,7 +107,7 @@ export default function (in: Input): Output {
             next: s => {
                 s.pos -= 1
 
-                const part = tree.parts[integers.widen(tree.extra_data[s.pos])]
+                const part = tree.parts[tree.extra_data[s.pos]]
 
                 if (part.expression) {
                     s.out = s.out.push({
@@ -297,7 +296,7 @@ export default function (in: Input): Output {
                 union_ctor: {
                     union_type: ec.type_id,
                     payload_type,
-                    arg_node: integers.widen(tree.extra_data[node.head])
+                    arg_node: tree.extra_data[node.head]
                 },
                 input_used: false,
                 stack

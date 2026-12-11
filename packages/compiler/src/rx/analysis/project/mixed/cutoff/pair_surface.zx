@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import readU32 from "core/column_view/u32"
 import readRowId from "core/named_rows/id"
 
@@ -136,7 +135,7 @@ export default function (in: Input): Output {
                 initializers.little_endian
             )
 
-            if (integers.widen(old_fn) < func_map_len) {
+            if (old_fn < func_map_len) {
                 cur.pairs = cur.pairs.push({
                     old_id: old_fn,
                     new_id: new_fn
@@ -166,7 +165,7 @@ export default function (in: Input): Output {
         - and new_port_fn != null
     )
 
-    if (can_pair_port && integers.widen(old_port_fn) < func_map_len) {
+    if (can_pair_port && old_port_fn < func_map_len) {
         return {
             type_pairs: after_members.type_pairs,
             func_pairs: after_members.func_pairs.push({

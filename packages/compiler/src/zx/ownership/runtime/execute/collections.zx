@@ -54,9 +54,7 @@ export default function (in: Input): Output {
                     tables: current.program.types,
                     id:
                         expressions
-                        .types[integers.widen(
-                            expressions.extra[head + 1]
-                        )]
+                        .types[expressions.extra[head + 1]]
                 })
                 const op = decodeCollectionKind(expressions.extra[head])
                 const shares = sharesTarget({
@@ -93,9 +91,7 @@ export default function (in: Input): Output {
 
                 if (
                     frame.index <
-                        integers.widen(
-                            current.program.expressions.rhs[collection]
-                        )
+                        current.program.expressions.rhs[collection]
                 ) {
                     current.work = push({
                         work: current.work,
@@ -111,12 +107,10 @@ export default function (in: Input): Output {
                         frame: {
                             action: WorkAction.Value,
                             subject:
-                                integers.widen(
-                                    current.program.expressions
-                                        .extra[integers.widen(
-                                            current.program.expressions.lhs[collection]
-                                        ) + 2 + frame.index]
-                                ),
+                                current.program.expressions
+                                .extra[integers.widen(
+                                    current.program.expressions.lhs[collection]
+                                ) + 2 + frame.index],
                             moving: false,
                             index: 0
                         }
@@ -135,12 +129,10 @@ export default function (in: Input): Output {
                             layout: current.layout,
                             memory: current.memory,
                             expression:
-                                integers.widen(
-                                    current.program.expressions
-                                        .extra[integers.widen(
-                                            current.program.expressions.lhs[collection]
-                                        ) + 1]
-                                ),
+                                current.program.expressions
+                                .extra[integers.widen(
+                                    current.program.expressions.lhs[collection]
+                                ) + 1],
                             permanent: true
                         })
                         current.work = push({
@@ -166,26 +158,22 @@ export default function (in: Input): Output {
                     tables: current.program.types,
                     id:
                         current.program.expressions
-                        .types[integers.widen(
-                            current.program.expressions.extra[head + 1]
-                        )]
+                        .types[current.program.expressions.extra[head + 1]]
                 })
                 const referenced = match {
                     target_row.kind == Kind.List => referenceType({
                         types: current.program.types,
-                        id: integers.widen(target_row.first)
+                        id: target_row.first
                     }),
                     op == CollectionKind.MapSet && target_row.kind == Kind.Map =>
                         referenceType({
                             types: current.program.types,
-                            id: integers.widen(
-                                frame.index == 0 ? target_row.first : target_row.second
-                            )
+                            id: frame.index == 0 ? target_row.first : target_row.second
                         }),
                     op == CollectionKind.SetAdd && target_row.kind == Kind.Set =>
                         referenceType({
                             types: current.program.types,
-                            id: integers.widen(target_row.first)
+                            id: target_row.first
                         }),
                     _ => false
                 }

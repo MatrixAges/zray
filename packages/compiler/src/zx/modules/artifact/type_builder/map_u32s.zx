@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 export type Input = {
     values: u32[],
     map: u32[]
@@ -16,7 +14,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < in.values.length,
         next: state => {
-            const mapped = in.map[integers.widen(in.values[state.index])]
+            const mapped = in.map[in.values[state.index]]
 
             state.items = state.items.push(mapped)[0]
             state.index += 1

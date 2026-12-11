@@ -1,5 +1,4 @@
 import encoding from "std:encoding"
-import integers from "std:integer"
 import append from "core/symbol_table/append"
 import { Ownership } from "core/symbol_table/model"
 
@@ -46,9 +45,7 @@ export default function (in: Input): Output {
         while: current => !current.found && current.index < current.active.length,
         next: current => {
             current.found =
-                current.names[integers.widen(
-                    current.active[current.index]
-                )] == current.name
+                current.names[current.active[current.index]] == current.name
             current.index += 1
         }
     })

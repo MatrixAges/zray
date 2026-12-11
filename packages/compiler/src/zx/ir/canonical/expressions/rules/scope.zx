@@ -28,7 +28,7 @@ export default function (in: Input): Output {
             const value = context.expressions.extra[position + current.count]
             const symbol = decodeOptional(context.expressions.extra[position])
 
-            if (integers.widen(value) >= context.index) {
+            if (value >= context.index) {
                 current.valid = false
             } else if (symbol != null) {
                 const index = integers.widen(symbol)
@@ -46,9 +46,7 @@ export default function (in: Input): Output {
                     id: value,
                     type_id: 0
                 }) ||
-                    context.expressions.kinds[integers.widen(
-                        value
-                    )] == ExpressionKind.Iteration
+                    context.expressions.kinds[value] == ExpressionKind.Iteration
             }
 
             current.index += 1
@@ -58,7 +56,7 @@ export default function (in: Input): Output {
     return result.valid && typed({
         expressions,
         index: context.index,
-        id: expressions.extra[integers.widen(expressions.lhs[in.payload])],
+        id: expressions.extra[expressions.lhs[in.payload]],
         type_id: in.type_id
     })
 }

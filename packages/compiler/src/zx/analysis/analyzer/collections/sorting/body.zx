@@ -31,7 +31,7 @@ export default function (in: Input): Output {
     const symbols: u32?[] = []
     const borrows: bool[] = []
 
-    const body_type = in.state.local.expressions.types[integers.widen(in.body)]
+    const body_type = in.state.local.expressions.types[in.body]
 
     const bound_initial = {
         expressions: in.state.local.expressions,
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
                 _ => project({
                     table: current.expressions,
                     metadata: {
-                        type_id: bound_scope.types[integers.widen(target)],
+                        type_id: bound_scope.types[target],
                         span_start: bound_scope.span.start,
                         span_end: bound_scope.span.end
                     },

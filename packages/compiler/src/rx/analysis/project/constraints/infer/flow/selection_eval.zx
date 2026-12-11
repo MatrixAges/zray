@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { ExprTarget } from "../model"
 
 import type { FlowState, ModuleInput } from "../model"
@@ -13,7 +11,7 @@ export type Input = {
 export type Output = FlowState
 
 export default function (in: Input): Output {
-    const sel = in.mod.selections[integers.widen(in.item)]
+    const sel = in.mod.selections[in.item]
 
     return {
         ...in.flow,
@@ -29,7 +27,7 @@ export default function (in: Input): Output {
             target: ExprTarget.Selection,
             attr_idx: sel.subject_attr,
             expected: null,
-            row: integers.widen(in.item),
+            row: in.item,
             span: {
                 start: 0,
                 end: 0

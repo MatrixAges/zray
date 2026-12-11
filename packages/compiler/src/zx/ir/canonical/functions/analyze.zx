@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import calls from "./calls"
 
 import type { Functions } from "./model"
@@ -41,9 +39,7 @@ export default function (in: Input): Output {
                 (match {
                     ext_id != null =>
                         current.concurrent &&
-                        current.functions.external.concurrent[integers.widen(
-                            ext_id
-                        )],
+                        current.functions.external.concurrent[ext_id],
                     _ => calls({
                         expressions: current.functions.expressions[current.index],
                         allowed: prefix ?? current.values,

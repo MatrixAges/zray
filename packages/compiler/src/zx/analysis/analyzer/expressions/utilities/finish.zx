@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import append from "core/expression_table/append/scope"
 
 import type { Span } from "@/zx/frontend/lexer/token_model"
@@ -23,9 +22,7 @@ export default function (in: Input): Output {
         metadata: {
             type_id:
                 in.result.state.local.expressions
-                .types[integers.widen(
-                    in.result.value
-                )],
+                .types[in.result.value],
             span_start: in.span.start,
             span_end: in.span.end
         },

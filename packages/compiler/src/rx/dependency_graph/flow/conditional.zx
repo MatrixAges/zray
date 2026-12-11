@@ -28,7 +28,7 @@ export default function (in: Input): Output {
     const fallback = in.facts[view.slots[row]]
 
     const has_else =
-        integers.andBits(integers.widen(fallback), integers.widen(alternate))
+        integers.andBits(fallback, alternate)
 
     if (has_else == 0) {
         const body = sequence({
@@ -40,8 +40,8 @@ export default function (in: Input): Output {
         return {
             flags: integers.narrow(
                 integers.andBits(
-                    integers.widen(body.flags),
-                    integers.widen(returns)
+                    body.flags,
+                    returns
                 )
             ),
             facts: body.facts
@@ -58,13 +58,13 @@ export default function (in: Input): Output {
     })
 
     const either =
-        integers.orBits(integers.widen(body.flags), integers.widen(fallback))
+        integers.orBits(body.flags, fallback)
 
     const both =
-        integers.andBits(integers.widen(body.flags), integers.widen(fallback))
+        integers.andBits(body.flags, fallback)
 
-    const result = integers.andBits(either, integers.widen(returns))
-    const end = integers.andBits(both, integers.widen(terminates))
+    const result = integers.andBits(either, returns)
+    const end = integers.andBits(both, terminates)
 
     return {
         flags: integers.narrow(result + end),

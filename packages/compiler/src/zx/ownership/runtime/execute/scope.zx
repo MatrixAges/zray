@@ -51,9 +51,7 @@ export default function (in: Input): Output {
 
                 if (
                     frame.index <
-                        integers.widen(
-                            current.program.expressions.rhs[scope]
-                        )
+                        current.program.expressions.rhs[scope]
                 ) {
                     const binding =
                         integers.widen(current.program.expressions.lhs[scope]) + 1 +
@@ -73,14 +71,10 @@ export default function (in: Input): Output {
                         frame: {
                             action: WorkAction.Value,
                             subject:
-                                integers.widen(
-                                    current.program.expressions
-                                        .extra[binding +
-                                            integers.widen(
-                                                current.program.expressions
-                                                    .rhs[frame.subject]
-                                            )]
-                                ),
+                                current.program.expressions
+                                .extra[binding +
+                                    (current.program.expressions
+                                        .rhs[frame.subject])],
                             moving:
                                 optionalId(
                                     decodeOptional(
@@ -105,12 +99,8 @@ export default function (in: Input): Output {
                         frame: {
                             action: WorkAction.Value,
                             subject:
-                                integers.widen(
-                                    current.program.expressions
-                                        .extra[integers.widen(
-                                            current.program.expressions.lhs[scope]
-                                        )]
-                                ),
+                                current.program.expressions
+                                .extra[current.program.expressions.lhs[scope]],
                             moving: frame.moving,
                             index: 0
                         }
@@ -132,17 +122,11 @@ export default function (in: Input): Output {
                     ) &&
                         referenceType({
                             types: current.program.types,
-                            id: integers.widen(
-                                current.program.expressions
-                                    .types[integers.widen(
-                                        current.program.expressions
-                                            .extra[binding +
-                                                integers.widen(
-                                                    current.program.expressions
-                                                        .rhs[frame.subject]
-                                                )]
-                                    )]
-                            )
+                            id: current.program.expressions
+                                .types[current.program.expressions
+                                    .extra[binding +
+                                        (current.program.expressions
+                                            .rhs[frame.subject])]]
                         })
                 ) {
                     current.memory = borrow({
@@ -151,14 +135,10 @@ export default function (in: Input): Output {
                         layout: current.layout,
                         memory: current.memory,
                         expression:
-                            integers.widen(
-                                current.program.expressions
-                                    .extra[binding +
-                                        integers.widen(
-                                            current.program.expressions
-                                                .rhs[frame.subject]
-                                        )]
-                            ),
+                            current.program.expressions
+                            .extra[binding +
+                                (current.program.expressions
+                                    .rhs[frame.subject])],
                         permanent: true
                     })
                     const frozen = rewrite({

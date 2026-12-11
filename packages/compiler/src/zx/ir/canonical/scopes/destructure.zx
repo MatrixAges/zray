@@ -23,9 +23,7 @@ export default function (in: Input): Output {
 
     if (
         kind(program.table.kinds[type_id]) != Kind.Tuple ||
-            integers.widen(
-                program.table.second[type_id]
-            ) != count
+            program.table.second[type_id] != count
     ) {
         return {
             state: in.state,
@@ -55,7 +53,7 @@ export default function (in: Input): Output {
                 current.result = declare({
                     program: current.program,
                     state: current.result.state,
-                    symbol: integers.widen(symbol),
+                    symbol: symbol,
                     type_id:
                         current.program.table
                         .children[current.type_first +

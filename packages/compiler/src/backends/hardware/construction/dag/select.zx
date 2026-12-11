@@ -30,7 +30,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const cond_entry = builder.nodes[integers.widen(condition)]
+    const cond_entry = builder.nodes[condition]
 
     if (cond_entry.wide != null) {
         return {
@@ -44,8 +44,8 @@ export default function (in: Input): Output {
     const t = flipped ? no : yes
     const f = flipped ? yes : no
 
-    const t_entry = builder.nodes[integers.widen(t)]
-    const f_entry = builder.nodes[integers.widen(f)]
+    const t_entry = builder.nodes[t]
+    const f_entry = builder.nodes[f]
 
     if (t_entry.node.boolean) {
         if (t_entry.wide != null && f_entry.wide != null) {
@@ -107,7 +107,7 @@ export default function (in: Input): Output {
             kind: Kind.Select,
             width: t_entry.node.width,
             boolean: t_entry.node.boolean,
-            first: integers.widen(c),
+            first: c,
             second: t,
             third: f,
             operator: 0,

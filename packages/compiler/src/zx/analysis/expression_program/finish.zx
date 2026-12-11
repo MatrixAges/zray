@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import block from "core/control_table/append/block"
 import constant from "core/control_table/append/constant"
 import result from "core/control_table/append/result"
@@ -43,9 +42,7 @@ export default function (in: Input): Output {
     const local = {
         ...in.state.local,
         control: body.table,
-        output_type: in.state.local.expressions.types[integers.widen(
-            in.value
-        )]
+        output_type: in.state.local.expressions.types[in.value]
     }
 
     return {

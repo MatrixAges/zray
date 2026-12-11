@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { continues, returns, unreachable } from "./const"
 
 import type { Row } from "./model"
@@ -24,7 +22,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < end && state.exit != unreachable,
         next: state => {
-            const exit = in.rows[integers.widen(in.cases[state.index])].tag
+            const exit = in.rows[in.cases[state.index]].tag
 
             if (exit == unreachable || exit == continues) {
                 state.exit = exit

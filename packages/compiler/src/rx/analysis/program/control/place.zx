@@ -74,13 +74,13 @@ export default function (in: Input): Output {
                     integers.narrow(state.block_count)
                 ])[0]
 
-                state.evaluations += integers.widen(current.evaluations)
-                state.constants += integers.widen(current.constants)
-                state.parallels += integers.widen(current.parallels)
-                state.invocations += integers.widen(current.invocations)
-                state.selections += integers.widen(current.selections)
-                state.cases += integers.widen(current.cases)
-                state.results += integers.widen(current.results)
+                state.evaluations += current.evaluations
+                state.constants += current.constants
+                state.parallels += current.parallels
+                state.invocations += current.invocations
+                state.selections += current.selections
+                state.cases += current.cases
+                state.results += current.results
 
                 const end =
                     state.evaluations +
@@ -119,7 +119,7 @@ export default function (in: Input): Output {
             state.unit += 1
         },
         return: state => {
-            const overflow = state.statement + root_extra > integers.widen(max_u32)
+            const overflow = state.statement + root_extra > max_u32
             const ready = status == Status.Ready && !overflow
             const constants = state.constants + capture_count
 

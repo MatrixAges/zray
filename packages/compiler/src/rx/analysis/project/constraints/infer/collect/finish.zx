@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import allNodeSpans from "@/rx/analysis/inference/graph/all_node_spans"
 import resolveSpan from "@/rx/analysis/inference/graph/resolve_span"
 import { Action } from "@/rx/analysis/inference/solve/model"
@@ -121,7 +119,7 @@ export default function (in: Input): Output {
     const sig_reject = signatures != null ? signatures.reject : null
 
     if (sig_reject != null) {
-        const sp = node_spans[integers.widen(sig_reject.node)]
+        const sp = node_spans[sig_reject.node]
 
         return {
             binding_ends: ports.binding_ends,

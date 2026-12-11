@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import constants from "../../constants/valid"
 import aliasId from "../../semantic/resolving/alias_id"
 
@@ -35,10 +33,10 @@ export default function (in: Input): Output {
     }, {
         while: current => current.valid && current.index < alias_count,
         next: current => {
-            current.valid = integers.widen(aliasId({
+            current.valid = aliasId({
                 aliases,
                 row: current.index
-            })) < count
+            }) < count
             current.index += 1
         },
         return: state => state.valid
@@ -96,7 +94,7 @@ export default function (in: Input): Output {
         while: current => current.valid && current.index < current.types.length,
         next: current => {
             current.valid =
-                integers.widen(current.types[current.index]) < current.count
+                current.types[current.index] < current.count
             current.index += 1
         },
         return: state => state.valid
@@ -122,7 +120,7 @@ export default function (in: Input): Output {
 
     const expected = in.expected
 
-    if (expected != null && integers.widen(expected) >= count) {
+    if (expected != null && expected >= count) {
         return {
             ...in.analysis,
             state: {

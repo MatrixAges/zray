@@ -81,7 +81,7 @@ export default function (in: Input): Output {
                 plan.route != SequenceRoute.Tuple => [],
                 plan.declared => memory.borrowU32Range(
                     request.graph.type_children,
-                    integers.widen(plan.argument),
+                    plan.argument,
                     request.elements[row].length
                 ),
                 _ => request.graph.members[state.root].map(item => item)[0]

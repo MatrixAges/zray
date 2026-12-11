@@ -11,7 +11,13 @@ import type { Table } from "core/type_table/model"
 import type { Output as Field } from "../fields/model"
 import type { Kind as NodeKind } from "../unification/model"
 
-export type Types = Table.Pick("kinds", "first", "second", "field_names", "field_types")
+export type Types = Table.Pick(
+    "kinds",
+    "first",
+    "second",
+    "field_names",
+    "field_types"
+)
 
 export type Input = {
     types: Types,
@@ -44,8 +50,8 @@ export default function (in: Input): Output {
         return member({
             names: types.field_names,
             values: types.field_types,
-            first: integers.widen(argument),
-            count: integers.widen(types.second[id]),
+            first: argument,
+            count: types.second[id],
             name: length_name,
             declared: true
         })

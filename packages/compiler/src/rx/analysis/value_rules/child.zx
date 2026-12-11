@@ -1,5 +1,4 @@
 import encoding from "std:encoding"
-import integers from "std:integer"
 
 import {
     method_omit,
@@ -36,7 +35,7 @@ export default function (in: Input): Output {
             }
 
             if (index - 1 < node.count) {
-                return integers.widen(tree.extra_data[node.head + index - 1])
+                return tree.extra_data[node.head + index - 1]
             }
 
             return null
@@ -70,21 +69,19 @@ export default function (in: Input): Output {
                 return null
             }
 
-            return integers.widen(tree.extra_data[node.head + index])
+            return tree.extra_data[node.head + index]
         case ExprKind.Map:
             if (index >= node.count * 2) {
                 return null
             }
 
-            return integers.widen(tree.extra_data[node.head + index])
+            return tree.extra_data[node.head + index]
         case ExprKind.Object:
             if (index >= node.count) {
                 return null
             }
 
-            return tree.fields[integers.widen(
-                tree.extra_data[node.head + index]
-            )].value
+            return tree.fields[tree.extra_data[node.head + index]].value
         default:
             return null
     }

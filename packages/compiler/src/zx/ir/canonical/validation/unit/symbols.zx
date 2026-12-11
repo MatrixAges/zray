@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import type { Request } from "./model"
 
 export type Input = Request
@@ -24,9 +22,7 @@ export default function (in: Input): Output {
         next: current => {
             current.valid =
                 current.symbols.names[current.index].length != 0 &&
-                integers.widen(
-                    current.symbols.types[current.index]
-                ) < current.count
+                current.symbols.types[current.index] < current.count
             current.index += 1
         },
         return: state => state.valid

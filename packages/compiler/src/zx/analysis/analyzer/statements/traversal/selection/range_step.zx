@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import mark from "@/zx/ir/canonical/refinement/facts/mark"
@@ -38,9 +37,7 @@ export default function (in: Input): Output {
         })
 
         const lo_kind =
-            folded.state.local.expressions.kinds[integers.widen(
-                folded.value
-            )]
+            folded.state.local.expressions.kinds[folded.value]
 
         const lo_int =
             lo_kind == ExpressionKind.Integer ||
@@ -66,9 +63,7 @@ export default function (in: Input): Output {
         }
 
         const expected =
-            folded.state.local.expressions.types[integers.widen(
-                frame.subject
-            )]
+            folded.state.local.expressions.types[frame.subject]
 
         return request({
             body: {
@@ -97,9 +92,7 @@ export default function (in: Input): Output {
     })
 
     const hi_kind =
-        folded.state.local.expressions.kinds[integers.widen(
-            folded.value
-        )]
+        folded.state.local.expressions.kinds[folded.value]
 
     const hi_int =
         hi_kind == ExpressionKind.Integer ||

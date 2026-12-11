@@ -42,7 +42,7 @@ export default function (in: Input): Output {
 
     const normalized = normalize(in.candidate)
     const base_count = in.state.context.base.kinds.length
-    const local = integers.widen(in.shell_id) - base_count
+    const local = in.shell_id - base_count
 
     const insert_offset = loop({
         pos: 0,
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
             const k = kind(in.state.delta.kinds[s.pos])
 
             if (k == Kind.Object || k == Kind.TaggedUnion) {
-                s.offset += integers.widen(in.state.delta.second[s.pos])
+                s.offset += in.state.delta.second[s.pos]
             }
 
             s.pos += 1

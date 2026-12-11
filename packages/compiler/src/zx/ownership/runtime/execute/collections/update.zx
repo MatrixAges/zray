@@ -42,7 +42,7 @@ export default function (in: Input): Output {
             expressions,
             layout: machine.layout,
             memory: machine.memory,
-            expression: integers.widen(expressions.rhs[update]),
+            expression: expressions.rhs[update],
             permanent: true
         }),
         _ => machine.memory
@@ -55,11 +55,9 @@ export default function (in: Input): Output {
             layout: machine.layout,
             memory,
             expression:
-                integers.widen(
-                    expressions.extra[integers.widen(
-                        expressions.lhs[update]
-                    ) + 1]
-                ),
+                expressions.extra[integers.widen(
+                    expressions.lhs[update]
+                ) + 1],
             permanent: true
         }),
         _ => memory

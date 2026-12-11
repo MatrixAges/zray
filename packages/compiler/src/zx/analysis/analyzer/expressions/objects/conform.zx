@@ -79,9 +79,7 @@ export default function (in: Input): Output {
                 current.cursor = loop(current.cursor, {
                     while: index => index < indices.length && bytes.lessThan(
                         bytes.fromText(
-                            current.entries.names[integers.widen(
-                                indices[index]
-                            )]
+                            current.entries.names[indices[index]]
                         ),
                         bytes.fromText(name)
                     ),
@@ -99,10 +97,8 @@ export default function (in: Input): Output {
                     return: index => index < current.entries.names.length ? index : null
                 }),
                 current.cursor < indices.length &&
-                    current.entries.names[integers.widen(
-                        indices[current.cursor]
-                    )] == name =>
-                    integers.widen(indices[current.cursor]),
+                    current.entries.names[indices[current.cursor]] == name =>
+                    indices[current.cursor],
                 previous != null && current.entries.names[previous] == name => previous,
                 _ => null
             }

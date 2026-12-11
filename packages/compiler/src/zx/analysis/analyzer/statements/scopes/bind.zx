@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import { scalar_bool } from "core/type_table/const"
 
 import bindPredicate from "@/zx/ir/canonical/refinement/bind"
@@ -27,7 +26,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const type_id = in.local.expressions.types[integers.widen(in.value)]
+    const type_id = in.local.expressions.types[in.value]
 
     if (type_id == 0) {
         return {
@@ -67,7 +66,7 @@ export default function (in: Input): Output {
                 facts: bindPredicate({
                     facts: result.local.refinement.facts,
                     expressions: result.local.expressions,
-                    value: integers.widen(in.value),
+                    value: in.value,
                     count: 1,
                     err: result.id,
                     result: null
@@ -83,9 +82,7 @@ export default function (in: Input): Output {
         borrows:
             in.scopes.bindings.borrows.push(
                 borrow(
-                    in.local.expressions.kinds[integers.widen(
-                        in.value
-                    )]
+                    in.local.expressions.kinds[in.value]
                 )
             )[0]
     }

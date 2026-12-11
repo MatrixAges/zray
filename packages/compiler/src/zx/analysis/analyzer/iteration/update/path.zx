@@ -37,11 +37,9 @@ export default function (in: Input): Output {
     }, {
         while: current => !current.done && current.diagnostic.message == "",
         next: current => {
-            const kind = current.expressions.kinds[integers.widen(
-                current.target
-            )]
+            const kind = current.expressions.kinds[current.target]
             const payload =
-                integers.narrow(integers.widen(current.target))
+                integers.narrow(current.target)
             const span = {
                 start:
                     current.expressions.spans[integers.widen(current.target) * 2],
@@ -56,7 +54,7 @@ export default function (in: Input): Output {
 
             if (kind == ExpressionKind.Reference) {
                 if (
-                    current.expressions.lhs[integers.widen(payload)] != current.symbol
+                    current.expressions.lhs[payload] != current.symbol
                 ) {
                     current.diagnostic = {
                         code: "ownership",
@@ -72,22 +70,18 @@ export default function (in: Input): Output {
                     kind == ExpressionKind.TupleField
             ) {
                 const parent =
-                    current.expressions.lhs[integers.widen(payload)]
+                    current.expressions.lhs[payload]
 
                 current.target = parent
                 current.read_value =
-                    current.expressions.kinds[integers.widen(
-                        parent
-                    )] == ExpressionKind.Index
+                    current.expressions.kinds[parent] == ExpressionKind.Index
             } else if (kind == ExpressionKind.Index) {
                 const parent =
-                    current.expressions.lhs[integers.widen(payload)]
+                    current.expressions.lhs[payload]
 
                 if (row({
                     tables: current.tables,
-                    id: current.expressions.types[integers.widen(
-                        parent
-                    )]
+                    id: current.expressions.types[parent]
                 }).kind != Kind.List) {
                     current.diagnostic = {
                         code: "ownership",

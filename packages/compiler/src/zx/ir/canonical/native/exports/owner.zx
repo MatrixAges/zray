@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import key from "core/native_module_table/key"
 
 import type { ExportContext } from "../model"
@@ -14,11 +13,7 @@ export default function (in: Input): Output {
         ext_id == null => null,
         _ => key({
             modules: in.modules,
-            index: integers.widen(
-                in.functions.external.modules[integers.widen(
-                    ext_id
-                )]
-            )
+            index: in.functions.external.modules[ext_id]
         })
     }
 }

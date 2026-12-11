@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import apply from "../../snapshots/apply"
 import drop from "../../snapshots/drop"
 import { Action } from "../../snapshots/model"
@@ -65,9 +63,7 @@ export default function (in: Input): Output {
                     frame: {
                         action: WorkAction.Block,
                         subject:
-                            integers.widen(
-                                current.program.control.branch_yes[branch]
-                            ),
+                            current.program.control.branch_yes[branch],
                         moving: false,
                         index: 0
                     }
@@ -103,9 +99,7 @@ export default function (in: Input): Output {
                     frame: {
                         action: WorkAction.Block,
                         subject:
-                            integers.widen(
-                                current.program.control.branch_no[branch]
-                            ),
+                            current.program.control.branch_no[branch],
                         moving: false,
                         index: 0
                     }
@@ -115,15 +109,11 @@ export default function (in: Input): Output {
 
                 if (
                     current
-                        .returns[integers.widen(
-                            current.program.control.branch_yes[branch]
-                        )]
+                        .returns[current.program.control.branch_yes[branch]]
                 ) {
                     if (
                         current
-                            .returns[integers.widen(
-                                current.program.control.branch_no[branch]
-                            )]
+                            .returns[current.program.control.branch_no[branch]]
                     ) {
                         current.memory = apply({
                             types: current.program.types,
@@ -144,9 +134,8 @@ export default function (in: Input): Output {
                         action:
                             match {
                                 current
-                                    .returns[integers.widen(
-                                        current.program.control.branch_no[branch]
-                                    )] => Action.RestoreStates,
+                                    .returns[current.program.control.branch_no[branch]] =>
+                                    Action.RestoreStates,
                                 _ => Action.MergeStates
                             }
                     })

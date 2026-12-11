@@ -58,8 +58,8 @@ export default function (in: Input): Output {
             const frame = s.stack[top]
 
             if (!frame.entered) {
-                const yv = s.st.values[integers.widen(frame.yes_id)]
-                const nv = s.st.values[integers.widen(frame.no_id)]
+                const yv = s.st.values[frame.yes_id]
+                const nv = s.st.values[frame.no_id]
 
                 if (yv.kind == ValueKind.Unit) {
                     s.stack = s.stack.pop()[0]
@@ -116,9 +116,9 @@ export default function (in: Input): Output {
                     s.stack[top] = {
                         ...frame,
                         entered: true,
-                        y_first: integers.widen(yv.first),
-                        n_first: integers.widen(nv.first),
-                        count: integers.widen(yv.count),
+                        y_first: yv.first,
+                        n_first: nv.first,
+                        count: yv.count,
                         next: 0
                     }
                 }

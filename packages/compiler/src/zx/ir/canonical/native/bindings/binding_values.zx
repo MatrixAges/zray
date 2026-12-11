@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import text from "../text"
 
 import type { Context } from "../model"
@@ -29,9 +27,7 @@ export default function (in: Input): Output {
                     binding.valid && binding.index < binding.names.length,
                 next: binding => {
                     binding.valid =
-                        integers.widen(
-                            binding.ids[binding.index]
-                        ) < binding.type_count &&
+                        binding.ids[binding.index] < binding.type_count &&
                         text(
                             binding.names[binding.index]
                         )

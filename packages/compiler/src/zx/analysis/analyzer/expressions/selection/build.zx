@@ -23,7 +23,7 @@ export default function (in: Input): Output {
         delta: in.state.types.delta
     }
 
-    const type_id = in.state.local.expressions.types[integers.widen(in.target)]
+    const type_id = in.state.local.expressions.types[in.target]
 
     const target = row({
         tables,
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
         while: current => current.index < current.indices.length,
         next: current => {
             const index = current.indices[current.index]
-            const position = current.first + integers.widen(index)
+            const position = current.first + index
             const value = project({
                 table: current.expressions,
                 metadata: {

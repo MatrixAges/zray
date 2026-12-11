@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 export type Input = {
     values: u32[],
     count: u64
@@ -17,7 +15,7 @@ export default function (in: Input): Output {
             current.valid && current.index < current.input.values.length,
         next: current => {
             current.valid =
-                integers.widen(current.input.values[current.index]) <
+                current.input.values[current.index] <
                 current.input.count
             current.index += 1
         },

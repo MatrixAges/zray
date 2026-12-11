@@ -26,10 +26,10 @@ export default function (in: Input): Output {
                 name: memory.readListText(source.names, row, index),
                 id: match {
                     id == null => null,
-                    _ => integers.narrow(first + integers.widen(id))
+                    _ => integers.narrow(id + first)
                 },
-                input_type: input == null ? null : mapping[integers.widen(input)],
-                output_type: output == null ? null : mapping[integers.widen(output)],
+                input_type: input == null ? null : mapping[input],
+                output_type: output == null ? null : mapping[output],
                 intrinsic: memory.readColumnOptionalU8(in.intrinsics, index)
             })[0]
             state.index += 1

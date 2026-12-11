@@ -47,11 +47,7 @@ export default function (in: Input): Output {
         frame: {
             phase: Phase.Expression,
             a:
-                integers.widen(
-                    expressions.extra[integers.widen(
-                        expressions.lhs[payload]
-                    )]
-                ),
+                expressions.extra[expressions.lhs[payload]],
             b: in.frame.b + 1,
             c: in.frame.c
         }
@@ -80,7 +76,7 @@ export default function (in: Input): Output {
                     state: current.state,
                     frame: {
                         phase: Phase.ScopeDeclare,
-                        a: integers.widen(symbol),
+                        a: symbol,
                         b: current.owner,
                         c: value
                     }

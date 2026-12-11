@@ -1,4 +1,3 @@
-import integers from "std:integer"
 import append from "core/control_table/append/branch"
 
 import assume from "@/zx/ir/canonical/refinement/assume"
@@ -31,7 +30,7 @@ export default function (in: Input): Output {
         const refinement = assume({
             state: state.local.refinement,
             expressions: state.local.expressions,
-            condition: integers.widen(body.expression.value),
+            condition: body.expression.value,
             truth: true
         })
 
@@ -84,7 +83,7 @@ export default function (in: Input): Output {
         const refinement = assume({
             state: restored,
             expressions: state.local.expressions,
-            condition: integers.widen(frame.condition),
+            condition: frame.condition,
             truth: false
         })
 
@@ -148,20 +147,20 @@ export default function (in: Input): Output {
     }
 
     const after_yes = match {
-        body.blocks.returns[integers.widen(frame.yes)] => assume({
+        body.blocks.returns[frame.yes] => assume({
             state: restored,
             expressions: state.local.expressions,
-            condition: integers.widen(frame.condition),
+            condition: frame.condition,
             truth: false
         }),
         _ => restored
     }
 
     const refinement = match {
-        body.blocks.returns[integers.widen(body.value)] => assume({
+        body.blocks.returns[body.value] => assume({
             state: after_yes,
             expressions: state.local.expressions,
-            condition: integers.widen(frame.condition),
+            condition: frame.condition,
             truth: true
         }),
         _ => after_yes

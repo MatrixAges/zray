@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import capture from "@/zx/analysis/analyzer/captures/by_symbol"
 import { NameKind } from "@/zx/analysis/analyzer/source/model"
 import readName from "@/zx/analysis/analyzer/source/name"
@@ -64,9 +62,7 @@ export default function (in: Input): Output {
         next: state => {
             state.index -= 1
             state.found = shadowed_scope.local.symbols
-                .names[integers.widen(
-                    shadowed_scope.local.active[state.index]
-                )] == placeholder_name
+                .names[shadowed_scope.local.active[state.index]] == placeholder_name
         },
         return: state => state.found
     })
@@ -134,7 +130,7 @@ export default function (in: Input): Output {
             delta: captured.state.types.delta
         },
         facts: captured.state.local.refinement.facts,
-        type_id: captured.state.local.symbols.types[integers.widen(captured.symbol)],
+        type_id: captured.state.local.symbols.types[captured.symbol],
         symbol: captured.symbol,
         span: node.span
     })

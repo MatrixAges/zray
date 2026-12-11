@@ -10,22 +10,22 @@ export default function (in: Input): Output {
 
     const first_mask: u64? = match {
         frame.first_allowed == null => null,
-        _ => integers.widenShort(frame.first_allowed)
+        _ => frame.first_allowed
     }
 
     const second_mask: u64? = match {
         frame.second_allowed == null => null,
-        _ => integers.widenShort(frame.second_allowed)
+        _ => frame.second_allowed
     }
 
     const first_code: u32? = match {
         frame.first_fallback == null => null,
-        _ => integers.narrow(integers.widenByte(frame.first_fallback))
+        _ => integers.narrow(frame.first_fallback)
     }
 
     const second_code: u32? = match {
         frame.second_fallback == null => null,
-        _ => integers.narrow(integers.widenByte(frame.second_fallback))
+        _ => integers.narrow(frame.second_fallback)
     }
 
     return {
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
             root: frame.parent,
             kind: frame.kind,
             argument: frame.argument,
-            allowed: view.allowed[integers.widen(frame.parent)],
+            allowed: view.allowed[frame.parent],
             types: {
                 type_kinds: view.types.kinds,
                 type_arguments: view.types.first

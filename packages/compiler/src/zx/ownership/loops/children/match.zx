@@ -10,15 +10,13 @@ export default function (in: Input): Output {
 
     const subject =
         decodeOptional(
-            in.expressions.extra[integers.widen(
-                in.expressions.lhs[payload]
-            )]
+            in.expressions.extra[in.expressions.lhs[payload]]
         )
 
     if (subject != null && in.index == 0) {
         return {
             found: true,
-            expression: integers.widen(subject)
+            expression: subject
         }
     }
 
@@ -36,18 +34,16 @@ export default function (in: Input): Output {
 
         return {
             found: true,
-            expression: integers.widen(value)
+            expression: value
         }
     }
 
     return {
         found: index == count * 2,
         expression:
-            integers.widen(
-                in.expressions
-                    .extra[integers.widen(
-                        in.expressions.lhs[payload]
-                    ) + 1]
-            )
+            in.expressions
+            .extra[integers.widen(
+                in.expressions.lhs[payload]
+            ) + 1]
     }
 }

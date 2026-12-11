@@ -43,7 +43,7 @@ export default function (in: Input): Output {
 
     const target = row({
         tables,
-        id: in.state.local.expressions.types[integers.widen(in.value)]
+        id: in.state.local.expressions.types[in.value]
     })
 
     if (statement.second != 0) {
@@ -53,12 +53,12 @@ export default function (in: Input): Output {
         })
 
         const captured =
-            in.state.local.expressions.kinds[integers.widen(in.value)] ==
+            in.state.local.expressions.kinds[in.value] ==
             ExpressionKind.Capture
 
         const complete =
             simple && target.kind == Kind.Tuple &&
-            statement.count <= integers.widen(target.second)
+            statement.count <= target.second
 
         if (captured && !simple) {
             return {
@@ -82,11 +82,11 @@ export default function (in: Input): Output {
     }
 
     const captured =
-        in.state.local.expressions.kinds[integers.widen(in.value)] ==
+        in.state.local.expressions.kinds[in.value] ==
         ExpressionKind.Capture
 
     const strict = captured || statement.second == 0
-    const wrong_count = strict && integers.widen(target.second) != statement.count
+    const wrong_count = strict && target.second != statement.count
 
     if (target.kind != Kind.Tuple || wrong_count) {
         return {
@@ -199,7 +199,7 @@ export default function (in: Input): Output {
 
     const symbols = pad({
         values: result.symbols,
-        count: integers.widen(target.second)
+        count: target.second
     })
 
     const err = symbols.length == 2 ? symbols[0] : null
@@ -209,7 +209,7 @@ export default function (in: Input): Output {
         result.state.diagnostic.message == "" => refine({
             facts: result.state.local.refinement.facts,
             expressions: result.state.local.expressions,
-            value: integers.widen(in.value),
+            value: in.value,
             count: symbols.length,
             err,
             result: value
