@@ -9,6 +9,7 @@ import usage from "../levels/usage"
 import cachedTransfer from "./cached_transfer"
 import callHeldSlots from "./call_held_slots"
 import emptyOrigin from "./empty_origin"
+import peelTarget from "./peel_target"
 import referenceStep from "./reference_step"
 import repetitionTargets from "./repetition_targets"
 import terminalStep from "./terminal_step"
@@ -20,6 +21,7 @@ export type Input = {
     needed: bool[],
     limit: u64,
     transfers: u64[],
+    rep_body_ok: u64[],
     node: u32,
     slot: u32,
     check_body: bool
@@ -66,7 +68,9 @@ export default function qualify(in: Input): Output {
             body,
             node,
             symbol: expressions.lhs[node],
-            slot: in.slot
+            slot: in.slot,
+            check_body: in.check_body,
+            rep_body_ok: in.rep_body_ok
         })
 
         if (step.done) {
@@ -99,11 +103,7 @@ export default function qualify(in: Input): Output {
     }
 
     if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
-        const selected = aggregate({
-            body,
-            node: in.node,
-            slot: in.slot
-        })
+        const selected = aggregate({ body, node: in.node, slot: in.slot })
 
         return selected != null &&
             qualify({ ...in, node: selected.node, slot: selected.slot })
@@ -146,21 +146,46 @@ export default function qualify(in: Input): Output {
             }
         }
 
-        return qualify({ ...in, node: expressions.extra[offset] }) &&
-            qualify({ ...in, node: expressions.extra[offset + 1] })
+        const branches = peelTarget({
+            body,
+            left: expressions.extra[offset],
+            right: expressions.extra[offset + 1],
+            slot: in.slot
+        })
+
+        const left_ok = qualify({
+            ...in,
+            node: branches.left_node,
+            slot: branches.left_slot
+        })
+
+        return left_ok &&
+            (branches.same ||
+                qualify({
+                    ...in,
+                    node: branches.right_node,
+                    slot: branches.right_slot
+                }))
     }
 
     if (kind == ExpressionKind.Iteration || kind == ExpressionKind.Transform) {
-        const rep = repetitionTargets({ body, owner: in.node, slot: in.slot })
+        const rep = repetitionTargets({
+            body,
+            owner: in.node,
+            slot: in.slot,
+            check_body: in.check_body,
+            rep_body_ok: in.rep_body_ok
+        })
 
         if (!rep.matched) {
             return true
         }
 
         const init_ok = rep.valid && qualify({ ...in, node: rep.initial })
+        const skip_rep_body = !in.check_body || rep.skip_body
 
         return init_ok &&
-            (!in.check_body ||
+            (skip_rep_body ||
                 qualify({ ...in, node: rep.body, check_body: false }))
     }
 
@@ -177,22 +202,20 @@ export default function qualify(in: Input): Output {
         return loop({ idx: held.start, valid: true }, {
             while: s => s.valid && s.idx < held.end,
             next: s => {
-                if (use_matrix) {
-                    const entry = body.out_held[held.callee][s.idx]
+                const idx = s.idx
+                const entry = use_matrix ? body.out_held[held.callee][idx] : 0
+                const matched = match {
+                    use_matrix => entry >= shallow_edge_bit,
+                    _ => body.held[held.callee][idx]
+                }
 
-                    if (entry >= shallow_edge_bit) {
-                        s.valid = qualify({
-                            ...in,
-                            node: arg,
-                            slot: entry - shallow_edge_bit
-                        })
+                if (matched) {
+                    const target_slot = match {
+                        use_matrix => entry - shallow_edge_bit,
+                        _ => integers.narrow(idx)
                     }
-                } else if (body.held[held.callee][s.idx]) {
-                    s.valid = qualify({
-                        ...in,
-                        node: arg,
-                        slot: integers.narrow(s.idx)
-                    })
+
+                    s.valid = qualify({ ...in, node: arg, slot: target_slot })
                 }
 
                 s.idx += 1

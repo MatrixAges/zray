@@ -5,6 +5,7 @@ import { bits_per_word } from "../../flow/body/const"
 import empty from "../../flow/body/visited"
 import { Usage } from "../../sites/model"
 import guardIterations from "./guard_iterations"
+import precomputeBodies from "./precompute_bodies"
 import qualify from "./qualify"
 
 import type { Finish } from "../plan/model"
@@ -26,6 +27,13 @@ export default function (in: Input): Output {
     const slots = first[first.length - 1] - first[symbols]
     const transfers = empty(integers.widen(slots))
 
+    const rep_body_ok = precomputeBodies({
+        body,
+        needed,
+        repeated: in.repeated,
+        slots: integers.widen(slots)
+    })
+
     const loop_initial = {
         transfers,
         node: 0,
@@ -35,6 +43,7 @@ export default function (in: Input): Output {
     const loop_scope = {
         body,
         needed,
+        rep_body_ok,
         first,
         symbols
     }
@@ -57,6 +66,7 @@ export default function (in: Input): Output {
                     needed: loop_scope.needed,
                     limit: state.node,
                     transfers: state.transfers,
+                    rep_body_ok: loop_scope.rep_body_ok,
                     node: integers.narrow(state.node),
                     slot: integers.narrow(state.slot),
                     check_body: true

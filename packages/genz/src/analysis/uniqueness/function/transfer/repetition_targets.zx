@@ -4,74 +4,104 @@ import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import { ExpressionKind, TransformKind } from "core/expression_table/kinds"
 
 import usage from "../levels/usage"
+import cachedTransfer from "./cached_transfer"
 
 import type { Body } from "../levels/model"
 
 export type Input = {
     body: Body,
     owner: u32,
-    slot: u32
+    slot: u32,
+    check_body: bool,
+    rep_body_ok: u64[]
 }
 
 export type Output = {
     matched: bool,
     valid: bool,
+    skip_body: bool,
     initial: u32,
     body: u32
 }
 
-/// Resolves the initial/body expressions and condition-read safety for an `Iteration` or `Reduce` owner.
+/// Resolves repetition initial/body expressions, using precomputed `rep_body_ok` when available.
 export default function (in: Input): Output {
     const owner_idx = integers.widen(in.owner)
     const kind = in.body.expressions.kinds[owner_idx]
     const lhs = integers.widen(in.body.expressions.lhs[owner_idx])
-
-    if (kind == ExpressionKind.Iteration) {
-        const cond_sym = in.body.expressions.extra[lhs + 1]
-
-        const cond_ok = usage({
-            body: in.body,
-            root: cond_sym,
-            slot: in.slot,
-            observe: true
-        })
-
-        return {
-            matched: true,
-            valid: cond_ok,
-            initial: in.body.expressions.extra[lhs],
-            body: in.body.expressions.extra[lhs + 5]
-        }
-    }
+    const is_iter = kind == ExpressionKind.Iteration
 
     const is_reduce =
         kind == ExpressionKind.Transform &&
         decodeTransformKind(in.body.expressions.extra[lhs]) == TransformKind.Reduce
 
-    if (is_reduce) {
-        const initial = decodeOptional(in.body.expressions.extra[lhs + 3])
+    if (!is_iter && !is_reduce) {
+        return {
+            matched: false,
+            valid: true,
+            skip_body: false,
+            initial: 0,
+            body: 0
+        }
+    }
 
-        if (initial == null) {
+    const use_cache = in.check_body && in.rep_body_ok.length != 0
+
+    if (use_cache) {
+        const body_cached = cachedTransfer({
+            body: in.body,
+            node: owner_idx,
+            slot: in.slot,
+            transfers: in.rep_body_ok
+        })
+
+        if (body_cached.hit && !body_cached.value) {
             return {
                 matched: true,
                 valid: false,
+                skip_body: true,
                 initial: 0,
                 body: 0
             }
         }
+    }
+
+    if (is_iter) {
+        const cond_ok =
+            use_cache ||
+            usage({
+                body: in.body,
+                root: in.body.expressions.extra[lhs + 1],
+                slot: in.slot,
+                observe: true
+            })
 
         return {
             matched: true,
-            valid: true,
-            initial,
-            body: in.body.expressions.extra[lhs + 2]
+            valid: cond_ok,
+            skip_body: use_cache,
+            initial: in.body.expressions.extra[lhs],
+            body: in.body.expressions.extra[lhs + 5]
+        }
+    }
+
+    const initial = decodeOptional(in.body.expressions.extra[lhs + 3])
+
+    if (initial == null) {
+        return {
+            matched: true,
+            valid: false,
+            skip_body: use_cache,
+            initial: 0,
+            body: 0
         }
     }
 
     return {
-        matched: false,
+        matched: true,
         valid: true,
-        initial: 0,
-        body: 0
+        skip_body: use_cache,
+        initial,
+        body: in.body.expressions.extra[lhs + 2]
     }
 }

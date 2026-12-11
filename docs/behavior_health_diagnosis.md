@@ -1,37 +1,38 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-10 20:14`
-- **当前状态**：**Waves 262–266 主线特征交付合规（已交付 Ergonomics A1/E5/B 与整数拓宽 W1/W2），Wave 267（RX 标签联合 Switch C1）`w267-stage1` 已构建（16:01，`smoke_stage1.py` `10.05s / 293MB / 10.86MB`），但目标会话 `db2b3f09` 自 `16:03:48`（`2026-12-10T21:03:48Z`）起已在 `RUN_STATE_IDLE` 连续停滞约 `250 分钟`（`16:16` 外部终止死锁 `task-56468`/PID `18190` 后约 `237 分钟`仍未能唤醒，因仅产生 `MESSAGE_PRIORITY_LOW` 取消事件且跨项目消息 `fa500435 != afe16f75` 受隔离边界阻断）；同时 `docs/perf_rss_100x_diagnosis.md` 第五节连续 9 波断更/失配（`W258–W259` 嵌套括号破坏解析、`W260–W266` 缺失致周期报告回退至 `W257`、连续 7 波缺失端到端 `zray -> bin`、W263+ `+41~52 MB` RSS 抬升未归因）、`docs/todos_self_hosted.md` 拓宽 W1/W2 未勾选 `[x]`，以及 `.zig-cache`（`test/o=7,204`、`cli/o=1,850`、`compiler/o=839`）膨胀待清理（(a)/(b)/(d)/(f)）**
-- **目标会话**：`db2b3f09-24d2-4cde-bc80-7a309a0a952e`（用户手工启用 `/goal` + `Gemini 4 Hydrogen (High)`；最新用户需求涵盖 [user_request.log](user_request.log) 全量排期及 `/be-delusional` 端到端 `zray -> bin` `100x` 目标；手工 `/goal` 会话免除 120m / 4 压缩 / 1200 步硬上限，严禁调用 `relay_goal_session.py`；总行数/步数 `56,472` / `max_step=56,471`、`107` 次 `CHECKPOINT` 压缩、最新上下文 `69,800` tokens；自 `16:03:48` 起连续停滞 `~250 分钟` 于 `RUN_STATE_IDLE`，当前 `worktrees=0`、`serve_procs=0`、`zig_procs=0`、活跃子会话 `0`）
+- **最新更新时间**：`2026-12-11 08:48`
+- **当前状态**：**目标会话 `db2b3f09` 主线方向整体合规（Wave 280 达成三阶段固定点并晋升 `w280-stage3`，Wave 281–288 连续交付 `@/` 导入、低垂清理 Wave 1/2 及循环状态别名修复，当前正正常执行纯性能修复波 Wave 289），请继续完成 Wave 289 切勿停机或回退；但存在 3 项台账与卫生跑偏需在 Wave 289 收口时一并纠偏：(1) `docs/perf_rss_100x_diagnosis.md` 第五节在 Wave 280 后连续 8 波（W281–W288）断更，导致巡检性能看板 `insert.ts` 无法读取本周期波次并回退至 W280；(2) Wave 285 引入的 `qualify.zx` 耗时开销使 `smoke_stage1.py` 贴近 12.00s 红线（W285 `11.96s`、W288 `11.97s`，W286/W287 链接后首跑曾短暂超时），且连续 8 波未补测端到端 `zray -> bin`；(3) `.zig-cache` 积压逾 28 万条过期缓存且 `docs/todos_self_hosted.md` 第 148 行未随 W286 勾选 `[x]`（(b)/(d)/(f)）**
+- **目标会话**：`db2b3f09-24d2-4cde-bc80-7a309a0a952e`（用户手工启用 `/goal`，无 120m / 4 压缩 / 1200 步硬上限，严禁调用 `relay_goal_session.py`；当前正在 `packages/genz/src/analysis/uniqueness/function/transfer/` 实施 Wave 289 `qualify.zx` 性能优化；无多余 git worktree、无残留 `--serve`/孤儿 zig 进程、无未清理 Swarm worker）
 
 ## 1. 核查发现的既得成果与跑偏事实
 
-1. **已验证的既得成果（健康，务必保留）**：
-    - **Waves 262–266 严格按用户排期交付**：`d58cf2f10`（W262 Ergonomics A1：`10.29s / 241MB / 10.83MB`）→ `bea0c87b2`（W263 E5 灵活换行：`10.48s / 287MB / 10.83MB`）→ `2efc3a03e`（W264 整数拓宽 W1：`10.55s / 292MB / 10.83MB`）→ `d5521e050`（W265 整数拓宽 W2：`10.43s / 292MB / 10.81MB`）→ `3924c2fcc`（W266 Ergonomics B：`9.80s / 282MB / 10.84MB`）。
-    - **Wave 267（`docs/zx_union_switch_literals_find_plan.md` Part C1）主线合规**：`w267-stage1` 已存在于 `.zig-cache/verification-tmp/w267-stage1/bin/zxc-bootstrap`（Dec 10 16:01，`11,387,920 B`），第 `56448` 步已通过 `smoke_stage1.py`（`wall=10.05s max_rss=293MB bin=10.86MB`）；当前未提交工作区源码改动通过 `REPO_RULES=PASS` 与 `audit_wave.py --base HEAD --diagnosis-gate --check-serve` `AUDIT=PASS`（`PROD_ZIG +75/-12 NET=+63`、`MAX_SINGLE=+27 <= 50`、`SEED_NET=+0`、`EFF_RX_ZX=+785`、`bad_mem=0`、`zig_imp=0`、`std_opaque=0`、`ptrCast=+0`、`unref=0`、`extra_wt=0`、`serve_procs=0`、`zig_procs=0`）。
-2. **(a)/(f) `db2b3f09` 终止死锁任务后仍未能自唤醒，已在 `RUN_STATE_IDLE` 停滞约 `250 分钟`**：
-    - `16:03:32` 启动的裸 `grep -rn`（`task-56468` / PID `18190`）在未设 `NotificationTimeoutSeconds` 与 `run_bounded.py` 看门狗的情况下扫描未排除的 `packages/test/.zig-cache`（`7,204` 个 `o` 目录）并死锁，`16:16:47` 监控员终止 PID `18190`；
-    - 由于外部 `SIGTERM` 取消后台任务仅生成 `MESSAGE_PRIORITY_LOW` 事件，无法唤醒已处于 `RUN_STATE_IDLE` 的主会话，且监控会话（`projectId: fa500435`）与目标会话（`projectId: afe16f75`）跨项目隔离且无 `SendMessage` 通道，导致 `db2b3f09` 自 `16:03:48` 至今（`20:14`）已连续停滞约 `250 分钟`（仍停留在 `test-rx-union-switch` 3 项报错分析阶段，连续 4 小时零步推进）；近 2 小时内无其他项目会话活动或并发撞车。
-3. **(b)/(f) `docs/perf_rss_100x_diagnosis.md` 第五节断更/失配且缺少端到端 `zray -> bin` 覆盖**：
-    - 第五节汇总表中 **Wave 258、Wave 259** 首列仍保留嵌套中文括号，导致 `parse_docs.ts` 正则 `WAVE_ROW_RE` 提前截断；**Wave 260–261** 仅记于 6.2 节、**Wave 262–266** 完全缺席第五节，`insert.ts` 周期报表因此回退至 `W257`（遗漏 `W258–W266` 共 9 波）；
-    - 自 Wave 259 后连续 **7 波（W260–W266，含在途 W267）** 缺失 `calc.zx` 与 `zxc-bootstrap` 端到端冷 `zray -> bin` 实测，且 W263 起 `main.json` 峰值 RSS 从 `241 MB` 抬升至 `282–293 MB`（`+41~52 MB`，虽未破 `1200 MB` 红线或 `>1.5x` 阈值，但尚未归因）；另 [docs/todos_self_hosted.md](todos_self_hosted.md) 中整数拓宽 Phase 1/2 复选框尚未随 W264–W265 勾选 `[x]`。
-4. **(d) `.zig-cache` 缓存膨胀仍未清理**：
-    - `packages/test/.zig-cache/o` 累积 `7,204` 个目录、`packages/cli/.zig-cache/o` `1,850` 个、`packages/compiler/.zig-cache/o` `839` 个，待 Wave 267 收口间隙按 `.zig-cache/.cleanup-keep`（仅保留 `w259-stage3`）清理（切勿在 W267 收口前误删 `w267-stage1`）。
+1. **已验证的既得成果（健康，务必保留并继续）**：
+    - **Wave 280–288 推进节奏扎实**：`3c0df42dd`（W280 `w280-stage3` 清缓存三阶段固定点 + `calc.zx` 与 `zxc-bootstrap` 冷热端到端基线）→ `19d8d2dad`/`cd0c1524e`（W281–W282 `@/` 包根导入与 `deep-relative-import` lint）→ `2655ba332`/`60d487c2c`（W283–W284 低垂清理 Wave 1：`std:bytes`、`.with()`、F2/F3/H5）→ `091f053d6`（W285 修复 `qualify.zx`/`empty_walk.zx` 循环状态跨字段别名并清零全仓 15 处隐式别名）→ `8d6461998`/`4f6d56f62`/`a29030e12`（W286–W288 低垂清理 Wave 2 F1 试点及非热路径 `Map`/`Set` 替换）。
+    - **当前 Wave 289 方向完全正确**：`db2b3f09` 已主动识别 Wave 285 带来的 `qualify.zx` 重走耗时开销并启动纯性能修复波 Wave 289（`precompute_bodies.zx`），且 `AGENTS.md` 四类越界保持零新增、`PROD_ZIG NET=0`、`REPO_RULES=PASS`、`AUDIT=PASS`。
+    - **用户最新设计定案已同步**：`65ab349f` 会话将形式化证明方案定案为无侵入式 `.px` 伴随文件（`docs/zx_formal_verification_plan.md`），用户明确要求**暂不安排排期**（勿误加入近期执行队列）；`docs/user_request.log` 已同步至第 273 行。
+2. **(b)/(f) `docs/perf_rss_100x_diagnosis.md` 第五节连续 8 波断更，致 2 小时巡检看板完全失真**：
+    - 第五节汇总表仍停在 **Wave 280**（`06:05`）；`06:24–08:39` 提交的 **Wave 281–288**（共 8 波）均只写了 `docs/自举执行计划/waves/wave-NNN.md`，未同步写入 `docs/perf_rss_100x_diagnosis.md` 第五节；
+    - 由于 `insert.ts`（`parse_docs.ts` `WAVE_ROW_RE`）仅解析第五节表格，本周期（`06:48–08:48`）抓取不到任何提交记录，看板被迫回退显示 `W280`，完全掩盖了 W285–W288 `smoke_stage1` 耗时从 `10.10s` 抬升至 `11.96s–11.97s` 的趋势。
+3. **(b) `smoke_stage1.py` 逼近 12.00s 红线且连续 8 波缺端到端 `zray -> bin` 实测**：
+    - Wave 285 后 `infer + emit + write` 从 W280 的 `9.46s` 增至 W288 的 `10.22s`，叠加首跑 AMFI 扫描导致 W286（`12.64s`）、W287（`12.09s`）链接后首跑 `smoke_stage1.py` 失败、W288 复测耗时 `11.97s`（距 `12.00s` 红线仅剩 `0.03s` 余量，RSS 稳在 `256 MB`）；
+    - 自 W280 后已连续 8 波仅跑 Tier 1（当前正由 W289 追回耗时，待下一次合并 `stage0` 晋升时须补测 `calc.zx` 与 `zxc-bootstrap` 冷热 `zray -> bin`）。
+4. **(d)/(f) `.zig-cache` 过期缓存积压与 `todos_self_hosted.md` 漏勾**：
+    - `scripts/clean_build_artifacts.py` 扫描发现逾 `283,000` 个超过 6 小时的过期缓存条目待清理（`packages/test/.zig-cache/z` `123,872`、`cli/.zig-cache/z` `73,060`、`compiler/.zig-cache/z` `86,249` 等）；
+    - [docs/todos_self_hosted.md](todos_self_hosted.md) 第 148 行（`F1` 试点 `hardware/construction/dag` 与 `pkgs/workspace/edges`）已在 Wave 286 完成并勾选 `zx_low_hanging_cleanup_plan.md`，但未同步勾选 `[x]`。
 
 ## 2. 对目标会话（`db2b3f09-24d2-4cde-bc80-7a309a0a952e`）的明确纠偏指令
 
-1. **立即恢复 Wave 267（`test-rx-union-switch` 收尾）并严格禁用无超时后台任务**：
-    - 改用毫秒级 `git grep -n "IncompleteFlow\|every RX path must return Output" -- packages/test/ packages/compiler/src/rx/` 定位诊断字符串，完成 Wave 267 测试修复与 `smoke_stage1.py` / 对应 Tier 1 套件验收；
-    - 今后所有后台命令、构建与扫描必须经 `scripts/run_bounded.py --timeout` 并显式设置 `NotificationTimeoutSeconds`，严禁再启动无超时保护的扫描或对未排除 `.zig-cache/`/`zig-out/`/`.zxc/` 运行 `grep -r`/`find`/`du`（防止再次触发死锁与外部强杀后 `MESSAGE_PRIORITY_LOW` 永久挂起）。
-2. **在 Wave 267 提交前修复并补齐 `docs/perf_rss_100x_diagnosis.md` 第五节台账与清单状态**：
-    - 移除 [docs/perf_rss_100x_diagnosis.md](perf_rss_100x_diagnosis.md) 第五节 **Wave 258、Wave 259** 首列 `（...）` 内的嵌套中文括号，并将 **Wave 260–266 及 Wave 267** 实测行规范写入第五节汇总表，同时核对勾选 [docs/todos_self_hosted.md](todos_self_hosted.md) 已完成的整数拓宽 Phase 1/2 `[x]`；
-    - 在按 [HANDOFF.md](自举执行计划/HANDOFF.md) §3 完成本批语法前置波后执行合并 **Tier 2** `stage0` 晋升时，务必执行 **3 轮端到端冷 `zray -> bin`**（`calc.zx` 全冷/B1/热 + `zxc-bootstrap` 冷构建 `/usr/bin/time -l`），并排查定位 W263 起 `main.json` RSS 从 `241 MB -> 282–293 MB` 抬升的原因。
-3. **收口间隙清理过期 `.zig-cache` 并保持协作纪律**：
-    - Wave 267 验收通过后运行 `python3 scripts/clean_build_artifacts.py --apply`（`.zig-cache/.cleanup-keep` 仅保留 `w259-stage3`）释放过期缓存；
-    - 保持手工 `/goal` 会话运行（严禁调用 `relay_goal_session.py`），子智能体/Swarm 完成后立即 `kill`，严守 `workspace="inherit"`、`ZXC_RESIDENT_GENERATOR=0`、`-Dgenerated-partitions=4` 与四类越界零新增。
+1. **继续完成在途 Wave 289 性能优化（无需回退或止损），压回充足余量**：
+    - 保持当前 Wave 289 `qualify.zx` / `precompute_bodies.zx` 纯性能波不变，完成构建后用 A/B `smoke_stage1.py` 实测将耗时明显压回 `12.00s` 红线下方（目标回落至 `~10.0s / ~250 MB`）并保持全仓 `[ownership-audit] total=0` 与回归全绿。
+2. **Wave 289 提交前补齐 `docs/perf_rss_100x_diagnosis.md` 第五节并同步清单状态**：
+    - 按 `parse_docs.ts` `WAVE_ROW_RE` 格式（`| **Wave NNN**（...） | ... |`，首列括号内**禁止嵌套中文括号**）将 **Wave 281–289** 实测行补全写入 [docs/perf_rss_100x_diagnosis.md](perf_rss_100x_diagnosis.md) 第五节，确保后续每两小时 `insert.ts` 巡检能正常抓取本周期全部波次；
+    - 同步将 [docs/todos_self_hosted.md](todos_self_hosted.md) 第 148 行（`F1` 试点）勾选为 `[x]`；勿将暂不排期的 `.px` 形式化证明加入活跃排期。
+3. **Wave 289 收口后清理过期缓存，后续 `stage0` 晋升补齐端到端 `zray -> bin` 实测**：
+    - Wave 289 验收通过后顺手执行 `python3 scripts/clean_build_artifacts.py --apply`（保留 `.zig-cache/.cleanup-keep` 中的 `w280-stage3`）释放过期缓存；
+    - 完成剩余低垂清理后在下一次合并 **Tier 2** `stage0` 晋升波中，务必执行并登记 `calc.zx`（全冷 / B1 / 热）与 `bin/zxc-bootstrap` 冷态 `zray -> bin` 实测，并持续直击 100x 端到端冷启动瓶颈；继续保持手工 `/goal` 模式与当前全部红线约束。
 
 ## 3. 使用说明
 
-- **监控员触发提醒**：每小时巡检监控员发现执行跑偏或需纠偏/止损时，覆写更新本文件并同步刷新 [AGENTS.md](../AGENTS.md) 中的“行为健康诊断更新日期”。
+- **监控员触发提醒**：每两小时巡检监控员发现执行跑偏或需纠偏/止损时，覆写更新本文件并同步刷新 [AGENTS.md](../AGENTS.md) 中的“行为健康诊断更新日期”。
 - **活跃会话响应**：正在执行任务的会话一旦看到 [AGENTS.md](../AGENTS.md) 中的“行为健康诊断更新日期”发生变化，必须立即优先读取本文件并严格按“明确纠偏指令”执行。
 - **无人值守边界**：全流程处于无人值守状态，严禁指挥或要求用户执行任何操作。

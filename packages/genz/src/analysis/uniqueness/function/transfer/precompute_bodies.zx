@@ -1,0 +1,104 @@
+import integers from "std:integer"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
+import { ExpressionKind, TransformKind } from "core/expression_table/kinds"
+
+import { bits_per_word } from "../../flow/body/const"
+import empty from "../../flow/body/visited"
+import emptyOrigin from "./empty_origin"
+import qualify from "./qualify"
+import repetitionTargets from "./repetition_targets"
+
+import type { Body } from "../levels/model"
+
+export type Input = {
+    body: Body,
+    needed: bool[],
+    repeated: u32[],
+    slots: u64
+}
+
+export type Output = u64[]
+
+/// Precomputes per-loop `(owner, slot)` condition-read and body transfer eligibility into a bitset.
+export default function (in: Input): Output {
+    if (in.repeated.length == 0) {
+        return []
+    }
+
+    const body = in.body
+    const expressions = body.expressions
+    const first = body.facts.usage.slot_first
+    const symbols = body.symbols
+    const base_first = first[symbols]
+    const empty_u64: u64[] = []
+    const rep_body_ok = empty(in.slots)
+
+    return loop({
+        rep_body_ok,
+        index: 0,
+        slot: 0
+    }, {
+        while: state => state.index < in.repeated.length,
+        next: state => {
+            const owner = in.repeated[state.index]
+            const owner_idx = integers.widen(owner)
+            const kind = expressions.kinds[owner_idx]
+            const lhs = integers.widen(expressions.lhs[owner_idx])
+            const is_rep =
+                kind == ExpressionKind.Iteration ||
+                (
+                    kind == ExpressionKind.Transform &&
+                        decodeTransformKind(expressions.extra[lhs]) ==
+                        TransformKind.Reduce
+                )
+
+            const base = first[symbols + owner_idx]
+            const end = first[symbols + owner_idx + 1]
+            const count = integers.widen(end - base)
+
+            if (!is_rep || state.slot >= count) {
+                state.index += 1
+                state.slot = 0
+            } else {
+                const slot_u32: u32 = integers.narrow(state.slot)
+
+                const rep = repetitionTargets({
+                    body,
+                    owner,
+                    slot: slot_u32,
+                    check_body: false,
+                    rep_body_ok: empty_u64
+                })
+
+                const body_ok = rep.valid &&
+                    qualify({
+                        body,
+                        needed: in.needed,
+                        limit: 0,
+                        transfers: empty_u64,
+                        rep_body_ok: empty_u64,
+                        node: rep.body,
+                        slot: slot_u32,
+                        check_body: false
+                    })
+
+                const ok = !rep.matched ||
+                    body_ok ||
+                    emptyOrigin({ body, node: owner, slot: slot_u32 })
+
+                if (ok) {
+                    const bit = integers.widen(base - base_first) + state.slot
+                    const word = bit / bits_per_word
+
+                    state.rep_body_ok[word] = integers.orBits(
+                        state.rep_body_ok[word],
+                        integers.bitMask(bit % bits_per_word)
+                    )
+                }
+
+                state.slot += 1
+            }
+        },
+        return: state => state.rep_body_ok
+    })
+}

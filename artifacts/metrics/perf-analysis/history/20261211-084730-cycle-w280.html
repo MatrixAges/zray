@@ -3,7 +3,7 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>zray 分波端到端性能与 RSS 指标看板</title>
+        <title>zray 性能看板</title>
         <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
         <style>
             * {
@@ -161,57 +161,75 @@
                 color: var(--pa-primary-fg);
             }
 
-            .table-wrap {
-                width: 100%;
-                overflow-x: auto;
-                border-radius: 12px;
-                border: 1px solid var(--pa-border);
+            .wave-list {
+                display: flex;
+                flex-direction: column;
+                gap: 12px;
+            }
+
+            .wave-card {
                 background: var(--pa-card);
+                border: 1px solid var(--pa-card-border);
+                border-radius: 12px;
+                padding: 14px 16px;
+                display: flex;
+                flex-direction: column;
+                gap: 12px;
             }
 
-            table.metrics-table {
-                width: 100%;
-                min-width: 1320px;
-                border-collapse: separate;
-                border-spacing: 0;
-                text-align: left;
+            .wave-head {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px 16px;
             }
 
-            table.metrics-table thead th {
-                position: sticky;
-                top: 0;
-                z-index: 2;
-                background: var(--pa-sidebar);
+            .wave-title {
+                font-size: 13px;
+                font-weight: 500;
+                color: var(--pa-fg);
+            }
+
+            .note-chip {
+                display: inline-block;
+                padding: 1px 8px;
+                border-radius: 6px;
+                font-size: 12px;
                 color: var(--pa-muted);
+                background: var(--pa-content);
+                border: 1px solid var(--pa-card-border);
+            }
+
+            .group-card {
+                background: var(--pa-content);
+                border: 1px solid var(--pa-card-border);
+                border-radius: 10px;
+                padding: 10px 12px;
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+                min-width: 0;
+            }
+
+            .group-card.empty {
+                border-style: dashed;
+                background: transparent;
+            }
+
+            .group-title {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
                 font-size: 12px;
                 font-weight: 600;
-                letter-spacing: 0.01em;
-                padding: 11px 12px;
-                border-bottom: 1px solid var(--pa-border);
-                vertical-align: bottom;
-                white-space: nowrap;
+                color: var(--pa-muted);
             }
 
-            table.metrics-table thead th .th-sub {
-                display: block;
+            .group-sub {
                 font-size: 12px;
-                font-weight: 400;
                 color: var(--pa-placeholder);
-                margin-top: 2px;
-            }
-
-            table.metrics-table tbody tr:nth-child(even) td {
-                background: rgba(255, 255, 255, 0.024);
-            }
-
-            table.metrics-table tbody td {
-                padding: 10px 12px;
-                border-bottom: 1px solid var(--pa-card-border);
-                vertical-align: top;
-            }
-
-            table.metrics-table tbody tr:last-child td {
-                border-bottom: none;
             }
 
             .metric-list {
@@ -225,20 +243,16 @@
 
             .metric-row {
                 display: grid;
-                grid-template-columns: 66px minmax(max-content, 1fr);
+                grid-template-columns: auto 1fr;
                 align-items: start;
                 gap: 10px;
-                padding-bottom: 5px;
-                border-bottom: 1px dashed var(--pa-card-border);
             }
 
-            .metric-row.wide-label {
-                grid-template-columns: 76px minmax(max-content, 1fr);
-            }
-
-            .metric-row:last-child {
-                border-bottom: none;
-                padding-bottom: 0;
+            .metric-row .part-list {
+                flex-direction: row;
+                flex-wrap: wrap;
+                justify-content: flex-end;
+                column-gap: 14px;
             }
 
             .m-key {
@@ -416,37 +430,6 @@
                 white-space: nowrap;
             }
 
-            .scope-list {
-                list-style: none;
-                margin: 4px 0 0 0;
-                padding: 0;
-                display: flex;
-                flex-direction: column;
-                gap: 2px;
-                color: var(--pa-muted);
-                font-size: 12px;
-            }
-
-            .scope-list li {
-                position: relative;
-                padding-left: 10px;
-            }
-
-            .scope-list li::before {
-                content: '';
-                position: absolute;
-                left: 0;
-                top: 7px;
-                width: 4px;
-                height: 4px;
-                border-radius: 999px;
-                background: var(--pa-placeholder);
-            }
-
-            .col-highlight {
-                background: rgba(251, 191, 36, 0.045);
-            }
-
             .health-banner {
                 background: var(--pa-card);
                 border: 1px solid var(--pa-card-border);
@@ -538,19 +521,21 @@
                 <div class="space-y-1">
                     <div class="flex flex-wrap items-center gap-2">
                         <h1 id="pageTitle" class="text-base sm:text-lg font-semibold tracking-tight text-primary-fg">
-                            zray 分波端到端性能与 RSS 指标看板
+                            zray 性能看板
                         </h1>
-                        <span id="cycleBadge" class="phase-tag p0">当前健康检查周期</span>
-                        <span class="phase-tag">ReleaseSmall · -Dgenerated-partitions=4</span>
+                        <span id="cycleBadge" class="phase-tag p0">本周期</span>
+                        <span class="phase-tag" title="构建参数：-Doptimize=ReleaseSmall -Dgenerated-partitions=4"
+                            >ReleaseSmall · 4 分区</span
+                        >
                     </div>
                     <p id="pageMeta" class="text-xs text-muted-fg"></p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
-                    <div id="compareSwitch" class="segmented" role="group" aria-label="增减百分比对比基准">
-                        <button type="button" class="active" data-compare="prev">对比上一已测波次</button>
-                        <button type="button" data-compare="baseline">对比最早基线</button>
+                    <div id="compareSwitch" class="segmented" role="group" aria-label="百分比的对比对象">
+                        <button type="button" class="active" data-compare="prev">比上次实测</button>
+                        <button type="button" data-compare="baseline">比最早基线</button>
                     </div>
-                    <button id="sortBtn" type="button" class="chip">排序：最新波次在前 ↓</button>
+                    <button id="sortBtn" type="button" class="chip">最新在前 ↓</button>
                 </div>
             </header>
 
@@ -558,103 +543,69 @@
             <section id="kpiStrip" class="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-3"></section>
 
             <div class="flex flex-wrap items-center justify-between gap-3">
-                <div id="filterBar" class="flex items-center gap-2 overflow-x-auto pb-1">
+                <div id="filterBar" class="flex flex-wrap items-center gap-2">
                     <button type="button" class="chip active" data-filter="all">
-                        全部波次 (<span id="cnt-all">0</span>)
+                        全部 (<span id="cnt-all">0</span>)
                     </button>
-                    <button type="button" class="chip" data-filter="recent5">近期 5 波</button>
-                    <button type="button" class="chip" data-filter="p0">P0 生命周期</button>
-                    <button type="button" class="chip" data-filter="fullbin">含完整 zray→bin</button>
-                    <button type="button" class="chip" data-filter="missing">存在 zray→bin 缺口</button>
+                    <button type="button" class="chip" data-filter="recent5">最近 5 波</button>
+                    <button type="button" class="chip" data-filter="p0">P0 专项</button>
+                    <button type="button" class="chip" data-filter="fullbin">bin 已测</button>
+                    <button type="button" class="chip" data-filter="missing">bin 缺测</button>
                 </div>
                 <div class="flex flex-wrap items-center gap-3 text-xs text-muted-fg">
-                    <span class="inline-flex items-center gap-1.5"><span class="m-dot dot-cold"></span>全冷空缓存</span>
-                    <span class="inline-flex items-center gap-1.5"><span class="m-dot dot-b1"></span>B1 暖工具链</span>
                     <span class="inline-flex items-center gap-1.5"
-                        ><span class="m-dot dot-warm"></span>热缓存 / 增量</span
+                        ><span class="m-dot dot-cold"></span>全冷：清空缓存从头编</span
                     >
                     <span class="inline-flex items-center gap-1.5"
-                        ><span class="m-dot dot-miss"></span>未测 / 未记</span
+                        ><span class="m-dot dot-b1"></span>暖：编译器已就绪</span
                     >
-                    <span class="inline-flex items-center gap-1 text-ok-fg font-medium">↓ 下降(优)</span>
-                    <span class="inline-flex items-center gap-1 text-err-fg font-medium">↑ 上升(增)</span>
+                    <span class="inline-flex items-center gap-1.5"
+                        ><span class="m-dot dot-warm"></span>热：缓存命中</span
+                    >
+                    <span class="inline-flex items-center gap-1 text-ok-fg font-medium">↓ 变好</span>
+                    <span class="inline-flex items-center gap-1 text-err-fg font-medium">↑ 变差</span>
                 </div>
             </div>
 
-            <div class="table-wrap">
-                <table class="metrics-table">
-                    <thead>
-                        <tr>
-                            <th style="min-width: 205px">
-                                波次 &amp; 变更焦点
-                                <span class="th-sub">阶段标签与关键改动</span>
-                            </th>
-                            <th style="min-width: 245px">
-                                产物体积
-                                <span class="th-sub">bootstrap / calc · 环比%</span>
-                            </th>
-                            <th style="min-width: 280px">
-                                zray → .zig
-                                <span class="th-sub">smoke / main / execution · 环比%</span>
-                            </th>
-                            <th style="min-width: 280px">
-                                zray → bin（用户程序）
-                                <span class="th-sub">zxc build calc.zx · 环比%</span>
-                            </th>
-                            <th style="min-width: 270px">
-                                zray → bin（编译器自举）
-                                <span class="th-sub">bin/zxc-bootstrap · 环比%</span>
-                            </th>
-                            <th style="min-width: 125px">
-                                验收状态
-                                <span class="th-sub">合约 / 不动点</span>
-                            </th>
-                        </tr>
-                    </thead>
-                    <tbody id="tableBody"></tbody>
-                </table>
-            </div>
+            <div id="waveList" class="wave-list"></div>
         </div>
 
         <script>
             const PERF_PAYLOAD = {
-                generated_at: '2026-12-10T22:17:00.082Z',
-                git_head: '3924c2fcc',
+                generated_at: '2026-12-11T13:47:30.500Z',
+                git_head: 'a29030e12',
                 source_docs: ['docs/perf_rss_100x_diagnosis.md', 'docs/自举执行计划/waves/wave-*.md'],
                 waves: [
                     {
-                        id: 257,
-                        wave: 'W257',
-                        phase: 'p0',
-                        phase_label: 'P0 Step B',
-                        title: '全仓 4 清单所有权冲突从 13 彻底清零至 0 (-100% vs 807 基线) — contains.zx start 消 .slice、fields.zx 复制切片元素、contracts/advance 与 finish_transfer 结构拆借',
-                        notes: [
-                            '<Else>、pipeline/resume 提前投影、prepare/flow/apply 消重游标、scope/names 外层浅拷、define.zx 绕开 text_held 打包并删 workflow/prepare.zx、host_lookup.zx',
-                            'loop_step.rx 消别名、隔离试点 apply_index.zx insertion.head 且保持 246–247 MB 零 RSS 回退'
-                        ],
+                        id: 280,
+                        wave: 'W280',
+                        phase: 'opt',
+                        phase_label: '常规',
+                        title: '合并 Tier 2 三阶段固定点 stage1 == stage2 == stage3 晋升 w280-stage3 为新 stage0',
+                        notes: ['冷热端到端实测', '缓存清理'],
                         bins: [
                             {
                                 key: 'bootstrap',
                                 series: 'bins:bootstrap',
                                 dot: 'dot-bin',
                                 missing: false,
-                                raw_text: '10.89 MB',
+                                raw_text: '11.27 MB',
                                 parts: [
                                     {
-                                        text: '10.89 MB',
-                                        numeric: 10.89,
+                                        text: '11.27 MB',
+                                        numeric: 11.27,
                                         unit_kind: 'bytes',
                                         prev_delta: {
                                             direction: 'flat',
                                             percent: 0,
                                             formatted: '0.0%',
-                                            compare_wave: 'W256',
-                                            compare_text: '10.89 MB'
+                                            compare_wave: 'W279',
+                                            compare_text: '11.27 MB'
                                         },
                                         baseline_delta: {
                                             direction: 'down',
-                                            percent: -4.3,
-                                            formatted: '4.3%',
+                                            percent: -1,
+                                            formatted: '1.0%',
                                             compare_wave: 'W186',
                                             compare_text: '11.38 MB'
                                         }
@@ -664,10 +615,30 @@
                             {
                                 key: 'calc',
                                 series: 'bins:calc',
-                                dot: 'dot-miss',
-                                missing: true,
-                                raw_text: '未记',
-                                parts: []
+                                dot: 'dot-bin',
+                                missing: false,
+                                raw_text: '166,248 B',
+                                parts: [
+                                    {
+                                        text: '166,248 B',
+                                        numeric: 0.15854644775390625,
+                                        unit_kind: 'bytes',
+                                        prev_delta: {
+                                            direction: 'flat',
+                                            percent: 0,
+                                            formatted: '0.0%',
+                                            compare_wave: 'W279',
+                                            compare_text: '166,248 B'
+                                        },
+                                        baseline_delta: {
+                                            direction: 'down',
+                                            percent: -1.2,
+                                            formatted: '1.2%',
+                                            compare_wave: 'W193',
+                                            compare_text: '168,200 B'
+                                        }
+                                    }
+                                ]
                             }
                         ],
                         to_zig: [
@@ -676,44 +647,25 @@
                                 series: 'to_zig:smoke',
                                 dot: 'dot-zig',
                                 missing: false,
-                                raw_text: '7.58s / 247 MB',
+                                raw_text: '10.10s',
                                 parts: [
                                     {
-                                        text: '7.58s',
-                                        numeric: 7.58,
+                                        text: '10.10s',
+                                        numeric: 10.1,
                                         unit_kind: 'time',
                                         prev_delta: {
-                                            direction: 'down',
-                                            percent: -9.1,
-                                            formatted: '9.1%',
-                                            compare_wave: 'W256',
-                                            compare_text: '8.34s'
+                                            direction: 'up',
+                                            percent: 0.2,
+                                            formatted: '0.2%',
+                                            compare_wave: 'W279',
+                                            compare_text: '10.08s'
                                         },
                                         baseline_delta: {
                                             direction: 'up',
-                                            percent: 16.3,
-                                            formatted: '16.3%',
+                                            percent: 54.9,
+                                            formatted: '54.9%',
                                             compare_wave: 'W227',
                                             compare_text: '6.52s'
-                                        }
-                                    },
-                                    {
-                                        text: '247 MB',
-                                        numeric: 247,
-                                        unit_kind: 'bytes',
-                                        prev_delta: {
-                                            direction: 'down',
-                                            percent: -0.8,
-                                            formatted: '0.8%',
-                                            compare_wave: 'W256',
-                                            compare_text: '249 MB'
-                                        },
-                                        baseline_delta: {
-                                            direction: 'down',
-                                            percent: -0.8,
-                                            formatted: '0.8%',
-                                            compare_wave: 'W227',
-                                            compare_text: '249 MB'
                                         }
                                     }
                                 ]
@@ -731,18 +683,96 @@
                             {
                                 key: 'B1',
                                 series: 'user_bin:b1',
-                                dot: 'dot-miss',
-                                missing: true,
-                                raw_text: '未测',
-                                parts: []
+                                dot: 'dot-b1',
+                                missing: false,
+                                raw_text: '1.33–1.35s / 310.4–311.7 MiB',
+                                parts: [
+                                    {
+                                        text: '1.33–1.35s',
+                                        numeric: 1.34,
+                                        unit_kind: 'time',
+                                        prev_delta: {
+                                            direction: 'down',
+                                            percent: -6.3,
+                                            formatted: '6.3%',
+                                            compare_wave: 'W279',
+                                            compare_text: '1.43s'
+                                        },
+                                        baseline_delta: {
+                                            direction: 'down',
+                                            percent: -7.6,
+                                            formatted: '7.6%',
+                                            compare_wave: 'W193',
+                                            compare_text: '1.45s'
+                                        }
+                                    },
+                                    {
+                                        text: '310.4–311.7 MiB',
+                                        numeric: 311.04999999999995,
+                                        unit_kind: 'bytes',
+                                        prev_delta: {
+                                            direction: 'up',
+                                            percent: 0.4,
+                                            formatted: '0.4%',
+                                            compare_wave: 'W279',
+                                            compare_text: '309.7 MiB'
+                                        },
+                                        baseline_delta: {
+                                            direction: 'down',
+                                            percent: -0.7,
+                                            formatted: '0.7%',
+                                            compare_wave: 'W193',
+                                            compare_text: '313.1 MiB'
+                                        }
+                                    }
+                                ]
                             },
                             {
                                 key: '热无改',
                                 series: 'user_bin:warm',
-                                dot: 'dot-miss',
-                                missing: true,
-                                raw_text: '未记',
-                                parts: []
+                                dot: 'dot-warm',
+                                missing: false,
+                                raw_text: '0.00s / 10.1 MiB',
+                                parts: [
+                                    {
+                                        text: '0.00s',
+                                        numeric: 0,
+                                        unit_kind: 'time',
+                                        prev_delta: {
+                                            direction: 'down',
+                                            percent: -100,
+                                            formatted: '100.0%',
+                                            compare_wave: 'W272',
+                                            compare_text: '0.01s'
+                                        },
+                                        baseline_delta: {
+                                            direction: 'down',
+                                            percent: -100,
+                                            formatted: '100.0%',
+                                            compare_wave: 'W193',
+                                            compare_text: '18–39 ms'
+                                        }
+                                    },
+                                    {
+                                        text: '10.1 MiB',
+                                        numeric: 10.1,
+                                        unit_kind: 'bytes',
+                                        prev_delta: {
+                                            direction: 'down',
+                                            percent: -17.2,
+                                            formatted: '17.2%',
+                                            compare_wave: 'W272',
+                                            compare_text: '12.2 MiB'
+                                        },
+                                        baseline_delta: {
+                                            direction: 'down',
+                                            percent: -26.8,
+                                            formatted: '26.8%',
+                                            compare_wave: 'W193',
+                                            compare_text: '13.8 MiB'
+                                        }
+                                    }
+                                ]
                             }
                         ],
                         boot_bin: [
@@ -755,19 +785,19 @@
                                 parts: []
                             }
                         ],
-                        status: ['Tier 1 PASS', '回归全绿'],
-                        committed_at: '2026-12-10T08:51:19-05:00'
+                        status: ['Tier 1 PASS'],
+                        committed_at: '2026-12-11T06:05:14-05:00'
                     }
                 ],
                 cycle: {
                     scope: 'cycle',
-                    label: '当前健康检查周期（近 1h：12-10 16:17 – 12-10 17:17） · 无新提交，展示最新 1 波',
-                    window_hours: 1,
-                    since: '2026-12-10T21:17:00.082Z',
-                    until: '2026-12-10T22:17:00.082Z',
-                    total_waves_in_history: 34,
+                    label: '本周期 12-11 06:47–08:47（无新提交，显示最近 1 波）',
+                    window_hours: 2,
+                    since: '2026-12-11T11:47:30.500Z',
+                    until: '2026-12-11T13:47:30.500Z',
+                    total_waves_in_history: 57,
                     fallback_latest: true,
-                    missing_boot_streak: 26,
+                    missing_boot_streak: 49,
                     last_boot_wave: {
                         id: 216,
                         wave: 'W216',
@@ -1086,27 +1116,235 @@
                         ],
                         status: ['Tier 2 不动点', '晋升 stage0'],
                         committed_at: '2026-12-09T11:10:29-05:00'
+                    },
+                    missing_user_streak: 0,
+                    last_user_wave: {
+                        id: 280,
+                        wave: 'W280',
+                        phase: 'opt',
+                        phase_label: '常规',
+                        title: '合并 Tier 2 三阶段固定点 stage1 == stage2 == stage3 晋升 w280-stage3 为新 stage0',
+                        notes: ['冷热端到端实测', '缓存清理'],
+                        bins: [
+                            {
+                                key: 'bootstrap',
+                                series: 'bins:bootstrap',
+                                dot: 'dot-bin',
+                                missing: false,
+                                raw_text: '11.27 MB',
+                                parts: [
+                                    {
+                                        text: '11.27 MB',
+                                        numeric: 11.27,
+                                        unit_kind: 'bytes',
+                                        prev_delta: {
+                                            direction: 'flat',
+                                            percent: 0,
+                                            formatted: '0.0%',
+                                            compare_wave: 'W279',
+                                            compare_text: '11.27 MB'
+                                        },
+                                        baseline_delta: {
+                                            direction: 'down',
+                                            percent: -1,
+                                            formatted: '1.0%',
+                                            compare_wave: 'W186',
+                                            compare_text: '11.38 MB'
+                                        }
+                                    }
+                                ]
+                            },
+                            {
+                                key: 'calc',
+                                series: 'bins:calc',
+                                dot: 'dot-bin',
+                                missing: false,
+                                raw_text: '166,248 B',
+                                parts: [
+                                    {
+                                        text: '166,248 B',
+                                        numeric: 0.15854644775390625,
+                                        unit_kind: 'bytes',
+                                        prev_delta: {
+                                            direction: 'flat',
+                                            percent: 0,
+                                            formatted: '0.0%',
+                                            compare_wave: 'W279',
+                                            compare_text: '166,248 B'
+                                        },
+                                        baseline_delta: {
+                                            direction: 'down',
+                                            percent: -1.2,
+                                            formatted: '1.2%',
+                                            compare_wave: 'W193',
+                                            compare_text: '168,200 B'
+                                        }
+                                    }
+                                ]
+                            }
+                        ],
+                        to_zig: [
+                            {
+                                key: 'smoke',
+                                series: 'to_zig:smoke',
+                                dot: 'dot-zig',
+                                missing: false,
+                                raw_text: '10.10s',
+                                parts: [
+                                    {
+                                        text: '10.10s',
+                                        numeric: 10.1,
+                                        unit_kind: 'time',
+                                        prev_delta: {
+                                            direction: 'up',
+                                            percent: 0.2,
+                                            formatted: '0.2%',
+                                            compare_wave: 'W279',
+                                            compare_text: '10.08s'
+                                        },
+                                        baseline_delta: {
+                                            direction: 'up',
+                                            percent: 54.9,
+                                            formatted: '54.9%',
+                                            compare_wave: 'W227',
+                                            compare_text: '6.52s'
+                                        }
+                                    }
+                                ]
+                            }
+                        ],
+                        user_bin: [
+                            {
+                                key: '全冷',
+                                series: 'user_bin:cold',
+                                dot: 'dot-miss',
+                                missing: true,
+                                raw_text: '未测',
+                                parts: []
+                            },
+                            {
+                                key: 'B1',
+                                series: 'user_bin:b1',
+                                dot: 'dot-b1',
+                                missing: false,
+                                raw_text: '1.33–1.35s / 310.4–311.7 MiB',
+                                parts: [
+                                    {
+                                        text: '1.33–1.35s',
+                                        numeric: 1.34,
+                                        unit_kind: 'time',
+                                        prev_delta: {
+                                            direction: 'down',
+                                            percent: -6.3,
+                                            formatted: '6.3%',
+                                            compare_wave: 'W279',
+                                            compare_text: '1.43s'
+                                        },
+                                        baseline_delta: {
+                                            direction: 'down',
+                                            percent: -7.6,
+                                            formatted: '7.6%',
+                                            compare_wave: 'W193',
+                                            compare_text: '1.45s'
+                                        }
+                                    },
+                                    {
+                                        text: '310.4–311.7 MiB',
+                                        numeric: 311.04999999999995,
+                                        unit_kind: 'bytes',
+                                        prev_delta: {
+                                            direction: 'up',
+                                            percent: 0.4,
+                                            formatted: '0.4%',
+                                            compare_wave: 'W279',
+                                            compare_text: '309.7 MiB'
+                                        },
+                                        baseline_delta: {
+                                            direction: 'down',
+                                            percent: -0.7,
+                                            formatted: '0.7%',
+                                            compare_wave: 'W193',
+                                            compare_text: '313.1 MiB'
+                                        }
+                                    }
+                                ]
+                            },
+                            {
+                                key: '热无改',
+                                series: 'user_bin:warm',
+                                dot: 'dot-warm',
+                                missing: false,
+                                raw_text: '0.00s / 10.1 MiB',
+                                parts: [
+                                    {
+                                        text: '0.00s',
+                                        numeric: 0,
+                                        unit_kind: 'time',
+                                        prev_delta: {
+                                            direction: 'down',
+                                            percent: -100,
+                                            formatted: '100.0%',
+                                            compare_wave: 'W272',
+                                            compare_text: '0.01s'
+                                        },
+                                        baseline_delta: {
+                                            direction: 'down',
+                                            percent: -100,
+                                            formatted: '100.0%',
+                                            compare_wave: 'W193',
+                                            compare_text: '18–39 ms'
+                                        }
+                                    },
+                                    {
+                                        text: '10.1 MiB',
+                                        numeric: 10.1,
+                                        unit_kind: 'bytes',
+                                        prev_delta: {
+                                            direction: 'down',
+                                            percent: -17.2,
+                                            formatted: '17.2%',
+                                            compare_wave: 'W272',
+                                            compare_text: '12.2 MiB'
+                                        },
+                                        baseline_delta: {
+                                            direction: 'down',
+                                            percent: -26.8,
+                                            formatted: '26.8%',
+                                            compare_wave: 'W193',
+                                            compare_text: '13.8 MiB'
+                                        }
+                                    }
+                                ]
+                            }
+                        ],
+                        boot_bin: [
+                            {
+                                key: '全冷',
+                                series: 'boot_bin:cold',
+                                dot: 'dot-miss',
+                                missing: true,
+                                raw_text: '未测',
+                                parts: []
+                            }
+                        ],
+                        status: ['Tier 1 PASS'],
+                        committed_at: '2026-12-11T06:05:14-05:00'
                     }
                 },
                 health: {
                     status: 'drift',
                     session_id: 'db2b3f09-24d2-4cde-bc80-7a309a0a952e',
-                    summary:
-                        '手工 /goal 会话 db2b3f09 已停滞约 73 分钟（16:03:48 起卡在 RUN_STATE_IDLE；16:16 强杀 task-56468 后未能自唤醒），叠加 perf_rss_100x_diagnosis.md 7 波断更与 .zig-cache 膨胀待清理（Waves 262–266 特征波与 w267-stage1 自身合规）',
-                    user_directives: [
-                        '以 /be-delusional 框架冲击端到端 zray->bin（calc.zx + zxc-bootstrap）冷耗时与峰值 RSS 100x 优化（当前 W259 起已连续 7 波缺冷端到端实测）',
-                        '遵循 docs/perf_rss_100x_diagnosis.md 与 HANDOFF.md 排期顺序（W262–266 Ergonomics A1/E5/B + Widening W1/W2 -> W267 RX Switch C1 -> 合并 Tier 2 晋升新 stage0），严守 smoke_stage1.py 1200MB/12s/13MB 红线与四类越界零新增',
-                        '禁止在未排除 .zig-cache 的目录运行 grep -r/find/du；后台长任务必带 NotificationTimeoutSeconds 与 run_bounded.py 看门狗；严禁对用户下达手动操作指令'
-                    ],
+                    summary: 'db2b3f09 在做 W289 性能优化，但 W281–W288 漏记性能表致看板失真。',
+                    user_directives: ['用户将 .px 形式化证明改为伴随文件方案，明确暂不排期。'],
                     findings: [
-                        '(a)/(f) db2b3f09 自 16:03:48 起在 RUN_STATE_IDLE 连续停滞 ~73m：16:16:47 外部 SIGTERM 终止 task-56468（PID 18190）仅产生 MESSAGE_PRIORITY_LOW 取消通知，未能唤醒空闲会话，且跨项目 agentapi send-message 受 fa500435 != afe16f75 权限隔离阻断',
-                        '(b)/(f) docs/perf_rss_100x_diagnosis.md 第五节中 W258/W259 首列嵌套中文括号仍截断 WAVE_ROW_RE、W260–261 仅在 6.2 节、W262–266 漏记（致使周期报表回退 W257），且 W259 后连续 7 波缺失冷 zray->bin 实测，W263+ RSS +46–52MB（241->282–293MB）尚未归因',
-                        '(c)/(d) Wave 267（RX Switch C1，42 改 + 5 新，w267-stage1 10.05s/293MB/10.86MB）满足 REPO_RULES=PASS 与 AUDIT=PASS（0 worktree / 0 serve / 0 zig / 0 越界），但 packages/test/.zig-cache/o 达 7,204 目录（du >15s 超时，全仓约 88GB 量级）且 todos_self_hosted.md 拓宽 W1/W2 待勾 [x]'
+                        'W281–W288 连续 8 波未写入性能表，本周期看板回退显示 W280。',
+                        'W285 别名修复后 smoke 耗时升至 11.96–11.97s，W289 正在追回。',
+                        '连续 8 波未复测 zray->bin 端到端冷启动，上次实测停在 W280。',
+                        '过期 .zig-cache 积压超 28 万条，todos 第 148 行未勾选。'
                     ],
                     actions: [
-                        '已追加记录至 .zig-cache/hourly_monitor.log，覆写更新 docs/behavior_health_diagnosis.md 并刷新 AGENTS.md（2026-12-10 17:16）：要求 db2b3f09 恢复后立即改用 git grep 收尾 test-rx-union-switch 并禁用无超时后台任务',
-                        '要求 Wave 267 提交前修复 docs/perf_rss_100x_diagnosis.md 第五节 W258–259 括号与补齐 W260–267 实测行、勾选 todos_self_hosted.md 已完成项，于合并 Tier 2 晋升时必测 3 轮冷 zray->bin 并归因 W263+ RSS 抬升',
-                        '要求无构建间隙执行 python3 scripts/clean_build_artifacts.py --apply 清理 ~88GB 过期 .zig-cache，严禁并发启动竞争会话或指挥用户操作'
+                        '已更新行为健康诊断并刷新 AGENTS 提醒日期，不中断 W289 执行。',
+                        '要求 W289 收口前补齐 W281–W289 性能表并清理过期缓存。'
                     ]
                 }
             }
@@ -1126,6 +1364,26 @@
                 '<path d="M2.5 6H9.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' +
                 '</svg>'
 
+            // 指标行的展示名：把内部缩写换成看得懂的说法
+            const ROW_LABELS = {
+                smoke: '冒烟',
+                'main 冷': 'main 清单',
+                'exec 冷': 'exec 清单',
+                全冷: '全冷',
+                B1: '暖',
+                暖增量: '暖·改一处',
+                热无改: '热·无改动',
+                bootstrap: 'zxc-bootstrap',
+                calc: 'calc'
+            }
+
+            const GROUPS = [
+                { field: 'to_zig', title: '编译到 .zig', sub: '冒烟 = smoke_stage1，红线 12s / 1200MB' },
+                { field: 'user_bin', title: '编译用户程序', sub: 'zxc build calc.zx → 可执行文件' },
+                { field: 'boot_bin', title: '编译器自举', sub: '源码 → bin/zxc-bootstrap' },
+                { field: 'bins', title: '产物体积', sub: '红线 13MB' }
+            ]
+
             let active_filter = 'all'
             let compare_mode = 'prev'
             let desc_order = true
@@ -1138,6 +1396,18 @@
                     .replaceAll('"', '&quot;')
             }
 
+            function rowLabel(row) {
+                return ROW_LABELS[row.key] || row.key
+            }
+
+            function formatClock(iso) {
+                if (!iso) return ''
+                const date = new Date(iso)
+                if (Number.isNaN(date.getTime())) return ''
+                const pad = n => String(n).padStart(2, '0')
+                return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+            }
+
             function hasMissingBin(wave) {
                 return [...wave.user_bin, ...wave.boot_bin].some(row => row.missing)
             }
@@ -1145,66 +1415,56 @@
             function renderDeltaBadge(part) {
                 const delta = compare_mode === 'baseline' ? part.baseline_delta : part.prev_delta
                 if (!delta) {
-                    return '<span class="delta-pill delta-base" title="该指标首次实测基线">基线</span>'
+                    return '<span class="delta-pill delta-base" title="第一次测，作为基线">基线</span>'
                 }
                 const cls =
                     delta.direction === 'down' ? 'delta-down' : delta.direction === 'up' ? 'delta-up' : 'delta-flat'
                 const icon =
                     delta.direction === 'down' ? ARROW_DOWN_SVG : delta.direction === 'up' ? ARROW_UP_SVG : FLAT_SVG
-                const tip = `对比 ${delta.compare_wave} (${delta.compare_text})`
+                const tip = `${delta.compare_wave} 时为 ${delta.compare_text}`
                 return `<span class="delta-pill ${cls}" title="${escapeHtml(tip)}">${icon}<span>${escapeHtml(delta.formatted)}</span></span>`
             }
 
-            function renderMetricList(rows, wide_label) {
-                const items_html = rows
-                    .map(row => {
-                        const dot_cls = row.missing ? 'dot-miss' : row.dot || 'dot-zig'
-                        if (row.missing) {
-                            return (
-                                `<li class="metric-row ${wide_label ? 'wide-label' : ''}">` +
-                                `<span class="m-key"><span class="m-dot ${dot_cls}"></span>${escapeHtml(row.key)}</span>` +
-                                `<div class="flex justify-end"><span class="badge-miss">${escapeHtml(row.raw_text)}</span></div>` +
-                                `</li>`
-                            )
-                        }
-
-                        const parts_html = row.parts
-                            .map(
-                                part =>
-                                    `<li class="part-item">` +
-                                    `<span class="part-val">${escapeHtml(part.text)}</span>` +
-                                    `${renderDeltaBadge(part)}` +
-                                    `</li>`
-                            )
-                            .join('')
-
-                        const note_html = row.note ? `<li class="part-note">${escapeHtml(row.note)}</li>` : ''
-
-                        return (
-                            `<li class="metric-row ${wide_label ? 'wide-label' : ''}">` +
-                            `<span class="m-key"><span class="m-dot ${dot_cls}"></span>${escapeHtml(row.key)}</span>` +
-                            `<ul class="part-list">${parts_html}${note_html}</ul>` +
-                            `</li>`
-                        )
-                    })
+            function renderValues(row) {
+                const parts_html = row.parts
+                    .map(
+                        part =>
+                            `<li class="part-item"><span class="part-val">${escapeHtml(part.text)}</span>${renderDeltaBadge(part)}</li>`
+                    )
                     .join('')
+                const note_html = row.note ? `<li class="part-note">${escapeHtml(row.note)}</li>` : ''
+                return `<ul class="part-list">${parts_html}${note_html}</ul>`
+            }
 
-                return `<ul class="metric-list">${items_html}</ul>`
+            function renderRow(row, label) {
+                return (
+                    `<li class="metric-row">` +
+                    `<span class="m-key"><span class="m-dot ${row.dot || 'dot-zig'}"></span>${escapeHtml(label || rowLabel(row))}</span>` +
+                    renderValues(row) +
+                    `</li>`
+                )
+            }
+
+            // 一组指标：只渲染已测的行，部分缺测时在底部一句话列出；整组缺测由 renderWave 合并成一行
+            function renderGroup(group, rows) {
+                const measured = rows.filter(row => !row.missing)
+                const missing = rows.filter(row => row.missing).map(rowLabel)
+
+                return (
+                    `<div class="group-card">` +
+                    `<div class="group-title" title="${escapeHtml(group.sub)}"><span>${escapeHtml(group.title)}</span></div>` +
+                    `<ul class="metric-list">${measured.map(row => renderRow(row)).join('')}</ul>` +
+                    (missing.length > 0 ? `<div class="group-sub">未测：${escapeHtml(missing.join('、'))}</div>` : '') +
+                    `</div>`
+                )
             }
 
             function findRow(rows, series) {
-                return rows.find(item => item.series === series && !item.missing) || null
+                return (rows || []).find(item => item.series === series && !item.missing) || null
             }
 
-            function renderKpiPart(label, dot, row, part_index) {
-                if (!row || !row.parts[part_index]) {
-                    return (
-                        `<li class="kpi-item">` +
-                        `<span class="m-key"><span class="m-dot dot-miss"></span>${escapeHtml(label)}</span>` +
-                        `<div class="flex justify-end"><span class="badge-miss">未测</span></div>` +
-                        `</li>`
-                    )
-                }
+            function kpiItem(label, dot, row, part_index) {
+                if (!row || !row.parts[part_index]) return ''
                 const part = row.parts[part_index]
                 return (
                     `<li class="kpi-item">` +
@@ -1214,95 +1474,92 @@
                 )
             }
 
+            function kpiCard(title, tag_html, items) {
+                const body = items.filter(Boolean).join('')
+                return (
+                    `<div class="kpi-card">` +
+                    `<div class="flex items-center justify-between gap-2">` +
+                    `<span class="text-xs font-semibold text-muted-fg">${escapeHtml(title)}</span>${tag_html}` +
+                    `</div>` +
+                    (body
+                        ? `<ul class="kpi-list">${body}</ul>`
+                        : `<div class="flex"><span class="badge-miss">还没有实测数据</span></div>`) +
+                    `</div>`
+                )
+            }
+
+            // 最近一次有实测的波次与已连续缺测波数；优先用 insert.ts 基于全部历史算好的结果
+            function lastMeasured(waves, field, cycle_wave, cycle_streak) {
+                const in_view = [...waves].reverse().find(w => w[field].some(r => !r.missing))
+                let streak = 0
+                for (let i = waves.length - 1; i >= 0; i -= 1) {
+                    if (waves[i][field].every(r => r.missing)) streak += 1
+                    else break
+                }
+                return {
+                    wave: in_view || cycle_wave || null,
+                    streak: typeof cycle_streak === 'number' ? cycle_streak : streak
+                }
+            }
+
+            function gapTag(info, latest) {
+                if (!info.wave) return '<span class="badge-miss">从未测过</span>'
+                if (info.streak === 0) return `<span class="phase-tag milestone">${escapeHtml(latest.wave)} 已测</span>`
+                return `<span class="badge-miss">已 ${info.streak} 波没测 · 下为 ${escapeHtml(info.wave.wave)}</span>`
+            }
+
             function renderKpis(waves, cycle) {
                 const latest = waves[waves.length - 1]
-                if (!latest) return
+                const container = document.getElementById('kpiStrip')
+                if (!latest) {
+                    container.innerHTML = ''
+                    return
+                }
 
-                const missing_boot_streak =
-                    cycle && typeof cycle.missing_boot_streak === 'number'
-                        ? cycle.missing_boot_streak
-                        : (() => {
-                              let count = 0
-                              for (let i = waves.length - 1; i >= 0; i -= 1) {
-                                  if (waves[i].boot_bin.every(row => row.missing)) count += 1
-                                  else break
-                              }
-                              return count
-                          })()
+                const user = lastMeasured(
+                    waves,
+                    'user_bin',
+                    cycle && cycle.last_user_wave,
+                    cycle && cycle.missing_user_streak
+                )
+                const boot = lastMeasured(
+                    waves,
+                    'boot_bin',
+                    cycle && cycle.last_boot_wave,
+                    cycle && cycle.missing_boot_streak
+                )
+                const zig_row = findRow(latest.to_zig, 'to_zig:smoke') || findRow(latest.to_zig, 'to_zig:main')
+                const exec_row = findRow(latest.to_zig, 'to_zig:exec')
+                const user_rows = user.wave ? user.wave.user_bin : []
+                const boot_rows = boot.wave ? boot.wave.boot_bin : []
+                const calc_wave = [...waves].reverse().find(w => findRow(w.bins, 'bins:calc'))
+                const calc_row = calc_wave ? findRow(calc_wave.bins, 'bins:calc') : null
 
-                const last_boot_wave =
-                    (cycle && cycle.last_boot_wave) || [...waves].reverse().find(w => w.boot_bin.some(r => !r.missing))
-                const latest_main = findRow(latest.to_zig, 'to_zig:main')
-                const latest_exec = findRow(latest.to_zig, 'to_zig:exec')
-                const latest_smoke = findRow(latest.to_zig, 'to_zig:smoke')
-                const latest_user_cold = findRow(latest.user_bin, 'user_bin:cold')
-                const latest_user_b1 = findRow(latest.user_bin, 'user_bin:b1')
-                const latest_boot_cold = last_boot_wave ? findRow(last_boot_wave.boot_bin, 'boot_bin:cold') : null
-                const latest_bin = findRow(latest.bins, 'bins:bootstrap')
-                const latest_calc = findRow(latest.bins, 'bins:calc')
-
-                const html = `
-        <div class="kpi-card">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-semibold text-muted-fg">zray → .zig（${escapeHtml(latest.wave)}）</span>
-            <span class="phase-tag milestone">红线 ≤ 12s / 1200MB</span>
-          </div>
-          <ul class="kpi-list">
-            ${renderKpiPart('smoke 耗时', 'dot-zig', latest_smoke || latest_main, 0)}
-            ${renderKpiPart('main 冷 RSS', 'dot-cold', latest_main, 1)}
-            ${renderKpiPart('exec 冷 RSS', 'dot-exec', latest_exec, 1)}
-          </ul>
-        </div>
-        <div class="kpi-card">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-semibold text-muted-fg">zray → bin 用户程序</span>
-            <span class="phase-tag">zxc build calc.zx</span>
-          </div>
-          <ul class="kpi-list">
-            ${renderKpiPart('全冷耗时', 'dot-cold', latest_user_cold, 0)}
-            ${renderKpiPart('全冷 RSS', 'dot-cold', latest_user_cold, 1)}
-            ${renderKpiPart('B1 耗时', 'dot-b1', latest_user_b1, 0)}
-          </ul>
-        </div>
-        <div class="kpi-card">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-semibold text-muted-fg">zray → bin 自举构建</span>
-            ${
-                missing_boot_streak > 0
-                    ? `<span class="badge-miss">连续 ${missing_boot_streak} 波未测</span>`
-                    : '<span class="phase-tag milestone">最新已测</span>'
-            }
-          </div>
-          <ul class="kpi-list">
-            ${renderKpiPart(`${last_boot_wave ? last_boot_wave.wave : ''} 全冷耗时`, 'dot-cold', latest_boot_cold, 0)}
-            ${renderKpiPart(`${last_boot_wave ? last_boot_wave.wave : ''} 全冷 RSS`, 'dot-cold', latest_boot_cold, 1)}
-            <li class="kpi-item">
-              <span class="m-key"><span class="m-dot ${missing_boot_streak > 0 ? 'dot-miss' : 'dot-warm'}"></span>当前状态</span>
-              <div class="flex justify-end">${
-                  missing_boot_streak > 0
-                      ? `<span class="badge-miss">${escapeHtml(latest.wave)} 未测</span>`
-                      : '<span class="badge-pass">已覆盖</span>'
-              }</div>
-            </li>
-          </ul>
-        </div>
-        <div class="kpi-card">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-semibold text-muted-fg">产物体积与验收</span>
-            <span class="badge-pass">${escapeHtml(latest.status[latest.status.length - 1] || 'PASS')}</span>
-          </div>
-          <ul class="kpi-list">
-            ${renderKpiPart('bootstrap', 'dot-bin', latest_bin, 0)}
-            ${renderKpiPart('calc 二进制', 'dot-bin', latest_calc, 0)}
-            <li class="kpi-item">
-              <span class="m-key"><span class="m-dot dot-warm"></span>不动点</span>
-              <span class="part-val">${escapeHtml(latest.status[0] || 'PASS')}</span>
-            </li>
-          </ul>
-        </div>
-      `
-
-                document.getElementById('kpiStrip').innerHTML = html
+                container.innerHTML = [
+                    kpiCard(`编译到 .zig · ${latest.wave}`, '<span class="phase-tag">红线 12s / 1200MB</span>', [
+                        kpiItem('耗时', 'dot-zig', zig_row, 0),
+                        kpiItem('内存峰值', 'dot-cold', zig_row, 1),
+                        kpiItem('exec 内存', 'dot-exec', exec_row, 1)
+                    ]),
+                    kpiCard('编译用户程序 calc.zx', gapTag(user, latest), [
+                        kpiItem('全冷耗时', 'dot-cold', findRow(user_rows, 'user_bin:cold'), 0),
+                        kpiItem('全冷内存', 'dot-cold', findRow(user_rows, 'user_bin:cold'), 1),
+                        kpiItem('暖耗时', 'dot-b1', findRow(user_rows, 'user_bin:b1'), 0)
+                    ]),
+                    kpiCard('编译器自举', gapTag(boot, latest), [
+                        kpiItem('全冷耗时', 'dot-cold', findRow(boot_rows, 'boot_bin:cold'), 0),
+                        kpiItem('全冷内存', 'dot-cold', findRow(boot_rows, 'boot_bin:cold'), 1)
+                    ]),
+                    kpiCard('产物体积', `<span class="badge-pass">${escapeHtml(latest.status[0] || 'PASS')}</span>`, [
+                        kpiItem('zxc-bootstrap', 'dot-bin', findRow(latest.bins, 'bins:bootstrap'), 0),
+                        kpiItem(
+                            calc_wave && calc_wave !== latest ? `calc（${calc_wave.wave}）` : 'calc',
+                            'dot-bin',
+                            calc_row,
+                            0
+                        )
+                    ])
+                ].join('')
             }
 
             function filterWaves(waves) {
@@ -1328,8 +1585,13 @@
 
                 const is_drift = health.status === 'drift'
                 const badge = is_drift
-                    ? '<span class="badge-drift">发现跑偏 · 已触发纠偏</span>'
-                    : '<span class="badge-pass">巡检健康 · 正常运行</span>'
+                    ? '<span class="badge-drift">⚠ 跑偏，已纠偏</span>'
+                    : '<span class="badge-pass">✓ 正常</span>'
+                const session = health.session_id
+                    ? `<span class="health-meta" title="${escapeHtml(health.session_id)}">会话 <code class="text-code-fg">${escapeHtml(health.session_id.slice(0, 8))}</code></span>`
+                    : ''
+                const checked_at =
+                    PERF_PAYLOAD && PERF_PAYLOAD.generated_at ? formatClock(PERF_PAYLOAD.generated_at) : ''
 
                 const buildBlock = (title, items) => {
                     if (!Array.isArray(items) || items.length === 0) return ''
@@ -1343,19 +1605,16 @@
                 }
 
                 const blocks = [
-                    buildBlock('已核验用户最新指令', health.user_directives),
-                    buildBlock('巡检核查发现', health.findings),
-                    buildBlock('已执行纠偏 / 处置', health.actions)
+                    buildBlock('需要注意', health.findings),
+                    buildBlock('已处理', health.actions),
+                    buildBlock('用户新指令', health.user_directives)
                 ].filter(Boolean)
 
                 container.className = `health-banner ${is_drift ? 'drift' : 'healthy'}`
                 container.innerHTML =
-                    `<div class="flex flex-col gap-2.5">` +
-                    `<div class="flex flex-wrap items-center gap-2.5">` +
-                    `${badge}` +
-                    (health.session_id
-                        ? `<span class="health-meta">目标会话：<code class="text-code-fg">${escapeHtml(health.session_id)}</code></span>`
-                        : '') +
+                    `<div class="flex flex-col gap-2">` +
+                    `<div class="flex flex-wrap items-center gap-2.5">${badge}${session}` +
+                    (checked_at ? `<span class="health-meta">巡检于 ${escapeHtml(checked_at)}</span>` : '') +
                     `</div>` +
                     (health.summary ? `<div class="health-summary">${escapeHtml(health.summary)}</div>` : '') +
                     `</div>` +
@@ -1364,12 +1623,44 @@
                         : '')
             }
 
-            function formatCommitTime(iso) {
-                if (!iso) return ''
-                const date = new Date(iso)
-                if (Number.isNaN(date.getTime())) return ''
-                const pad = n => String(n).padStart(2, '0')
-                return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+            function renderWave(wave) {
+                const tag_cls = wave.phase === 'p0' ? 'p0' : wave.phase === 'milestone' ? 'milestone' : ''
+                const commit_label = formatClock(wave.committed_at)
+                const notes_html = (wave.notes || [])
+                    .map(note => `<span class="note-chip">${escapeHtml(note)}</span>`)
+                    .join('')
+                const has_data = group => (wave[group.field] || []).some(row => !row.missing)
+                const measured_groups = GROUPS.filter(has_data)
+                const empty_groups = GROUPS.filter(group => !has_data(group))
+                const [main_status, ...extra_status] = wave.status
+                const status_html =
+                    (main_status ? `<span class="badge-pass">${escapeHtml(main_status)}</span>` : '') +
+                    extra_status.map(item => `<span class="text-xs text-muted-fg">${escapeHtml(item)}</span>`).join('')
+
+                return (
+                    `<article class="wave-card">` +
+                    `<div class="wave-head">` +
+                    `<div class="flex flex-wrap items-center gap-2 min-w-0">` +
+                    `<span class="wave-badge">${escapeHtml(wave.wave)}</span>` +
+                    `<span class="phase-tag ${tag_cls}">${escapeHtml(wave.phase_label)}</span>` +
+                    (commit_label
+                        ? `<span class="text-xs text-dim-fg font-mono">${escapeHtml(commit_label)}</span>`
+                        : '') +
+                    `<span class="wave-title">${escapeHtml(wave.title)}</span>` +
+                    notes_html +
+                    `</div>` +
+                    `<div class="flex flex-wrap items-center gap-2">${status_html}</div>` +
+                    `</div>` +
+                    (measured_groups.length > 0
+                        ? '<div class="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-3">' +
+                          measured_groups.map(group => renderGroup(group, wave[group.field] || [])).join('') +
+                          `</div>`
+                        : '') +
+                    (empty_groups.length > 0
+                        ? `<div class="group-sub"><span class="badge-miss">本波没测</span> ${escapeHtml(empty_groups.map(group => group.title).join('、'))}</div>`
+                        : '') +
+                    `</article>`
+                )
             }
 
             function render() {
@@ -1377,16 +1668,16 @@
                 const cycle = PERF_PAYLOAD && PERF_PAYLOAD.cycle ? PERF_PAYLOAD.cycle : null
                 const first_wave = waves[0]?.wave || 'W0'
                 const last_wave = waves[waves.length - 1]?.wave || 'W0'
-                const range_title = first_wave === last_wave ? first_wave : `${first_wave} – ${last_wave}`
+                const range_title = first_wave === last_wave ? first_wave : `${first_wave}–${last_wave}`
 
-                document.getElementById('pageTitle').textContent =
-                    `zray 分波端到端性能与 RSS 指标看板（${range_title}）`
+                document.title = `zray 性能看板 · ${range_title}`
+                document.getElementById('pageTitle').textContent = `zray 性能看板 · ${range_title}`
                 document.getElementById('cycleBadge').textContent = cycle ? cycle.label : `共 ${waves.length} 波`
                 document.getElementById('pageMeta').innerHTML =
-                    `生成时间：<code class="text-code-fg">${escapeHtml(PERF_PAYLOAD.generated_at)}</code> · ` +
-                    `Git HEAD：<code class="text-code-fg">${escapeHtml(PERF_PAYLOAD.git_head)}</code>` +
-                    (cycle ? ` · 历史总波次：<code class="text-code-fg">${cycle.total_waves_in_history}</code>` : '') +
-                    ` · 数据来源：<code class="text-code-fg">${escapeHtml(PERF_PAYLOAD.source_docs.join(' / '))}</code>`
+                    `生成于 ${escapeHtml(formatClock(PERF_PAYLOAD.generated_at))} · ` +
+                    `HEAD <code class="text-code-fg">${escapeHtml(PERF_PAYLOAD.git_head)}</code>` +
+                    (cycle ? ` · 历史共 ${cycle.total_waves_in_history} 波` : '') +
+                    ` · <span title="${escapeHtml(PERF_PAYLOAD.source_docs.join('\n'))}">数据取自性能诊断文档与波次记录</span>`
 
                 document.getElementById('cnt-all').textContent = String(waves.length)
                 document
@@ -1394,6 +1685,7 @@
                     .forEach(btn => {
                         btn.style.display = waves.length <= 5 ? 'none' : ''
                     })
+                document.getElementById('filterBar').style.display = waves.length <= 1 ? 'none' : ''
                 renderHealth(PERF_PAYLOAD ? PERF_PAYLOAD.health : null)
                 renderKpis(waves, cycle)
 
@@ -1401,41 +1693,10 @@
                     .slice()
                     .sort((a, b) => (desc_order ? b.id - a.id : a.id - b.id))
 
-                const tbody = document.getElementById('tableBody')
-                tbody.innerHTML = visible
-                    .map(wave => {
-                        const tag_cls = wave.phase === 'p0' ? 'p0' : wave.phase === 'milestone' ? 'milestone' : ''
-                        const commit_label = formatCommitTime(wave.committed_at)
-                        const notes_html = wave.notes.map(note => `<li>${escapeHtml(note)}</li>`).join('')
-                        const status_html = wave.status
-                            .map((item, idx) =>
-                                idx === 0
-                                    ? `<li><span class="badge-pass">${escapeHtml(item)}</span></li>`
-                                    : `<li class="text-xs text-muted-fg">${escapeHtml(item)}</li>`
-                            )
-                            .join('')
-                        const boot_miss_cls = wave.boot_bin.every(row => row.missing) ? 'col-highlight' : ''
-
-                        return `
-            <tr>
-              <td>
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="wave-badge">${escapeHtml(wave.wave)}</span>
-                  <span class="phase-tag ${tag_cls}">${escapeHtml(wave.phase_label)}</span>
-                </div>
-                ${commit_label ? `<div class="text-xs text-dim-fg mt-0.5 font-mono">${escapeHtml(commit_label)}</div>` : ''}
-                <div class="text-xs font-medium text-primary-fg mt-1">${escapeHtml(wave.title)}</div>
-                <ul class="scope-list">${notes_html}</ul>
-              </td>
-              <td>${renderMetricList(wave.bins, true)}</td>
-              <td>${renderMetricList(wave.to_zig, false)}</td>
-              <td>${renderMetricList(wave.user_bin, false)}</td>
-              <td class="${boot_miss_cls}">${renderMetricList(wave.boot_bin, true)}</td>
-              <td><ul class="metric-list" style="gap: 6px;">${status_html}</ul></td>
-            </tr>
-          `
-                    })
-                    .join('')
+                document.getElementById('waveList').innerHTML =
+                    visible.length > 0
+                        ? visible.map(renderWave).join('')
+                        : '<div class="text-xs text-muted-fg">没有符合条件的波次</div>'
             }
 
             document.getElementById('filterBar').addEventListener('click', event => {
@@ -1460,9 +1721,7 @@
 
             document.getElementById('sortBtn').addEventListener('click', () => {
                 desc_order = !desc_order
-                document.getElementById('sortBtn').textContent = desc_order
-                    ? '排序：最新波次在前 ↓'
-                    : '排序：按时间升序 ↑'
+                document.getElementById('sortBtn').textContent = desc_order ? '最新在前 ↓' : '最早在前 ↑'
                 render()
             })
 

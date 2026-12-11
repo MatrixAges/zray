@@ -13,7 +13,9 @@ export type Input = {
     body: Body,
     node: u64,
     symbol: u32,
-    slot: u32
+    slot: u32,
+    check_body: bool,
+    rep_body_ok: u64[]
 }
 
 export type Output = {
@@ -122,7 +124,9 @@ export default function (in: Input): Output {
         const rep = repetitionTargets({
             body,
             owner: target,
-            slot: in.slot
+            slot: in.slot,
+            check_body: in.check_body,
+            rep_body_ok: in.rep_body_ok
         })
 
         if (rep.matched) {
@@ -145,7 +149,7 @@ export default function (in: Input): Output {
                 valid: true,
                 next_node: rep.initial,
                 next_slot: in.slot,
-                body_node: rep.body
+                body_node: rep.skip_body ? null : rep.body
             }
         }
     }
