@@ -1,5 +1,6 @@
 <Module>
     <Type from="model" as="M" />
+    <Type from="comp/eager_index" as="EagerIndex" />
     <Type from="../solve/span_site" as="Site" />
 
     <Args
@@ -917,6 +918,100 @@
             </Case>
 
             <Case value={M.FrameKind.IndexDone}>
+                <Call
+                    fn="comp/eager_index"
+                    in={{
+                        state: $in.loop.state,
+                        target: $in.frame.value,
+                        position: $in.frame.position
+                    }}
+                />
+
+                <If
+                    on={$ctx.eager_index.kind ==
+                        EagerIndex.EagerIndexKind.ExistingNode}
+                >
+                    <Call
+                        fn="stack/finish_direct"
+                        in={[
+                            $in.loop,
+                            $in.rest,
+                            $ctx.eager_index.id
+                        ]}
+                    />
+
+                    <Return value={$ctx.finish_direct} />
+                </If>
+
+                <If
+                    on={$ctx.eager_index.kind ==
+                        EagerIndex.EagerIndexKind.KnownType}
+                >
+                    <Call
+                        module="../graph/known"
+                        in={{
+                            state: $in.loop.state,
+                            types: [
+                                $ctx.eager_index.id
+                            ],
+                            site: {
+                                source: Site.SpanSource.Node,
+                                row: 0
+                            }
+                        }}
+                    />
+
+                    <Call
+                        fn="../graph/sync_spans"
+                        in={{
+                            spans: $in.loop.spans,
+                            nodes_len: $ctx.known.state.buf.core.parents.length,
+                            assigns_len:
+                                $ctx.known.state.pending.assignments.left.length,
+                            lengths_len: $ctx.known.state.pending.lengths.targets.length,
+                            span: $in.frame.span
+                        }}
+                    />
+
+                    <If on={$ctx.known.reject.isNotNull}>
+                        <Return
+                            value={{
+                                ...$in.loop.omit(
+                                    "state",
+                                    "spans",
+                                    "running",
+                                    "reject"
+                                ),
+                                state: $ctx.known.state,
+                                spans: $ctx.sync_spans,
+                                running: false,
+                                reject: {
+                                    type_construction: false,
+                                    code: $ctx.known.reject.code,
+                                    message: $ctx.known.reject.message,
+                                    start: $in.frame.span.start,
+                                    end: $in.frame.span.end
+                                }
+                            }}
+                        />
+                    </If>
+
+                    <Call
+                        fn="stack/finish_direct"
+                        in={[
+                            {
+                                ...$in.loop.omit("state", "spans"),
+                                state: $ctx.known.state,
+                                spans: $ctx.sync_spans
+                            },
+                            $in.rest,
+                            $ctx.known.value
+                        ]}
+                    />
+
+                    <Return value={$ctx.finish_direct} />
+                </If>
+
                 <Call
                     fn="comp/finish_index"
                     in={[

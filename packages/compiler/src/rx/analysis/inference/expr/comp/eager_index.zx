@@ -1,0 +1,112 @@
+import { scalar_u8 } from "core/type_table/const"
+
+import representative from "../../forest/borrowed_root"
+import knownNode from "../../known/lookup"
+import describe from "../../sequences/describe"
+import indexPlan from "../../sequences/index_plan"
+import { IndexRoute } from "../../sequences/model"
+import { Kind } from "../../unification/model"
+
+import type { State } from "../../graph/model"
+import type { Graph } from "../../sequences/model"
+
+export enum EagerIndexKind {
+    Defer,
+    ExistingNode,
+    KnownType
+}
+
+export type Input = {
+    state: State,
+    target: u32,
+    position?: u64
+}
+
+export type Output = {
+    kind: EagerIndexKind,
+    id: u32
+}
+
+export default function (in: Input): Output {
+    const { state } = in
+
+    const nodes = state.buf.core
+    const tables = state.meta.env.tables.base
+
+    const root_id = representative({
+        parents: nodes.parents,
+        value: in.target
+    })
+
+    const root: u64 = root_id
+    const shape = nodes.kinds[root]
+
+    if (shape == Kind.Unknown || shape == Kind.Sequence) {
+        return {
+            kind: EagerIndexKind.Defer,
+            id: 0
+        }
+    }
+
+    const graph: Graph = {
+        parents: nodes.parents,
+        kinds: nodes.kinds,
+        arguments: nodes.arguments,
+        members: nodes.members,
+        type_kinds: tables.kinds,
+        type_first: tables.first,
+        type_second: tables.second,
+        type_children: tables.children
+    }
+
+    const desc = describe({
+        graph,
+        root
+    })
+
+    const plan = indexPlan({
+        graph,
+        root,
+        position: in.position,
+        target: desc
+    })
+
+    const sequence = plan.route == IndexRoute.List || plan.route == IndexRoute.Tuple
+
+    const type_id: u32? = match {
+        plan.route == IndexRoute.String => scalar_u8,
+        sequence && plan.declared => plan.child,
+        _ => null
+    }
+
+    if (type_id.isNotNull) {
+        const existing = knownNode({
+            known: state.buf.known,
+            type_id
+        })
+
+        if (existing.isNotNull) {
+            return {
+                kind: EagerIndexKind.ExistingNode,
+                id: existing
+            }
+        }
+
+        return {
+            kind: EagerIndexKind.KnownType,
+            id: type_id
+        }
+    }
+
+    if (sequence) {
+        return {
+            kind: EagerIndexKind.ExistingNode,
+            id: plan.child
+        }
+    }
+
+    return {
+        kind: EagerIndexKind.Defer,
+        id: 0
+    }
+}

@@ -1916,3 +1916,110 @@ test "Wave 276: StringBytes wraps literal, byte-string, string .bytes and coerci
 
     bundle.deinit();
 }
+
+test "RX: eager index resolution with builtin shortcut properties" {
+    const allocator = std.testing.allocator;
+
+    const types_src =
+        \\export type Inner = {
+        \\    opt?: u64,
+        \\    arr: u32?[],
+        \\    text: string,
+        \\    idx: u64
+        \\}
+        \\
+        \\export type Out = {
+        \\    has_tail: bool,
+        \\    has_opt: bool,
+        \\    opt_or_zero: u64,
+        \\    elem_not_null: bool,
+        \\    elem_is_null: bool,
+        \\    elem_or_zero: u32,
+        \\    first_nonzero: bool
+        \\}
+    ;
+
+    const main_rx =
+        \\<Module>
+        \\    <Type from="types" as="T" />
+        \\
+        \\    <Args in={[T.Inner, u64[]?]} out={T.Out} />
+        \\
+        \\    <Return
+        \\        value={{
+        \\            has_tail: $in[1].isNotNull,
+        \\            has_opt: $in[0].opt.isNotNull,
+        \\            opt_or_zero: $in[0].opt.orZero,
+        \\            elem_not_null: $in[0].arr[$in[0].idx].isNotNull,
+        \\            elem_is_null: $in[0].arr[$in[0].idx].isNull,
+        \\            elem_or_zero: $in[0].arr[$in[0].idx].orZero,
+        \\            first_nonzero: $in[0].text[0].isNotZero
+        \\        }}
+        \\    />
+        \\</Module>
+    ;
+
+    const rx_code = try compileRx(allocator, main_rx, &.{.{ .path = "types.zx", .source = types_src }});
+
+    defer allocator.free(rx_code);
+
+    const runner_code =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "RX eager index runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\    const arr = [_]?u32{ 11, null };
+        \\    const tail = [_]u64{ 42 };
+        \\
+        \\    const present = try gen.executeIn(arena.allocator(), .{
+        \\        .{
+        \\            .opt = 99,
+        \\            .arr = &arr,
+        \\            .text = "A",
+        \\            .idx = 0,
+        \\        },
+        \\        &tail,
+        \\    });
+        \\    try std.testing.expect(present.has_tail);
+        \\    try std.testing.expect(present.has_opt);
+        \\    try std.testing.expectEqual(@as(u64, 99), present.opt_or_zero);
+        \\    try std.testing.expect(present.elem_not_null);
+        \\    try std.testing.expect(!present.elem_is_null);
+        \\    try std.testing.expectEqual(@as(u32, 11), present.elem_or_zero);
+        \\    try std.testing.expect(present.first_nonzero);
+        \\
+        \\    const absent = try gen.executeIn(arena.allocator(), .{
+        \\        .{
+        \\            .opt = null,
+        \\            .arr = &arr,
+        \\            .text = "\x00",
+        \\            .idx = 1,
+        \\        },
+        \\        null,
+        \\    });
+        \\    try std.testing.expect(!absent.has_tail);
+        \\    try std.testing.expect(!absent.has_opt);
+        \\    try std.testing.expectEqual(@as(u64, 0), absent.opt_or_zero);
+        \\    try std.testing.expect(!absent.elem_not_null);
+        \\    try std.testing.expect(absent.elem_is_null);
+        \\    try std.testing.expectEqual(@as(u32, 0), absent.elem_or_zero);
+        \\    try std.testing.expect(!absent.first_nonzero);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, rx_code, runner_code);
+
+    const neg_oob =
+        \\<Module>
+        \\    <Type from="types" as="T" />
+        \\
+        \\    <Args in={[T.Inner, u64[]?]} out={u64} />
+        \\
+        \\    <Return value={$in[5]} />
+        \\</Module>
+    ;
+
+    try expectRxError(allocator, neg_oob, &.{.{ .path = "types.zx", .source = types_src }}, "out of bounds");
+}
