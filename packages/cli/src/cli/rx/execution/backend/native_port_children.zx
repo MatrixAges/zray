@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 export type Input = {
     ids: u32[],
     first: u64,
@@ -18,7 +16,7 @@ export default function (in: Input): Output {
     }, {
         while: state => !state.found && state.index < first + length,
         next: state => {
-            state.found = marked[integers.widen(ids[state.index])]
+            state.found = marked[ids[state.index]]
             state.index += 1
         },
         return: state => state.found

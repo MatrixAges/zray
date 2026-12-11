@@ -189,8 +189,8 @@ fn compile(init: std.process.Init, args: []const []const u8, stdout: *std.Io.Wri
             .stderr = stderr,
         });
 
-        if (result == .success and (options.warn_loop_copy or options.warn_shortcuts or options.warn_redundant_widen or options.check_ownership) and (options.linting or (!options.formatting and !options.verifying and !options.fpga))) {
-            try @import("cli/loop_copy.zig").reportForSource(init.io, backing, options.input, options.project, options.warn_loop_copy, options.warn_shortcuts, options.warn_redundant_widen, options.check_ownership, stderr);
+        if (result == .success and (options.warn_loop_copy or options.warn_shortcuts or options.warn_redundant_widen or options.check_ownership or options.semantic_lint) and (options.linting or (!options.formatting and !options.verifying and !options.fpga))) {
+            if (!try @import("cli/loop_copy.zig").reportForSource(init.io, backing, options.input, options.project, options.warn_loop_copy, options.warn_shortcuts, options.warn_redundant_widen, options.semantic_lint, options.check_ownership, stderr)) return false;
         }
 
         return result == .success;

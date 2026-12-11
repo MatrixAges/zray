@@ -47,7 +47,7 @@ export default function (in: Input): Output {
 
     const frames: Frame[] = [{
         index: start,
-        end: start + integers.widen(words[root_length]),
+        end: start + words[root_length],
         indent: 0,
         trace_indent: 0,
         root: true
@@ -84,7 +84,7 @@ export default function (in: Input): Output {
                     index: frame.index + 1
                 })[0].push({
                     index: first,
-                    end: first + integers.widen(words[index + message_notes]),
+                    end: first + words[index + message_notes],
                     indent: source == null ? frame.indent + 4 : frame.indent,
                     trace_indent: frame.indent,
                     trace_source: source,
@@ -108,7 +108,7 @@ export default function (in: Input): Output {
 
     const log = bundleText({
         table: strings,
-        start: integers.widen(words[root_compile_log])
+        start: words[root_compile_log]
     })
 
     if (log.length == 0) {

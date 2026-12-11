@@ -55,7 +55,7 @@ export default function (in: Input): Output {
 
     if (!validString({
         strings,
-        index: integer.widen(words[index + source_path])
+        index: words[index + source_path]
     })) {
         return Status.InvalidBackendProtocol
     }
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
     if (text != 0) {
         if (!validString({
             strings,
-            index: integer.widen(text)
+            index: text
         })) {
             return Status.InvalidBackendProtocol
         }
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
         const begin = words[index + source_span_start]
         const main = words[index + source_span_main]
 
-        if (main < begin || column < integer.widen(main - begin)) {
+        if (main < begin || column < (main - begin)) {
             return Status.InvalidBackendProtocol
         }
     }

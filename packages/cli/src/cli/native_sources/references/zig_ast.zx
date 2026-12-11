@@ -28,7 +28,7 @@ export default function (in: Input): Output {
                 const token = integers.widen(in.main_tokens[row])
                 const builtin = tokenName({
                     source: in.source,
-                    start: integers.widen(in.starts[token])
+                    start: in.starts[token]
                 })
 
                 if (builtinName(builtin) != Kind.Other) {
@@ -46,12 +46,8 @@ export default function (in: Input): Output {
                         literal: match {
                             literal_argument => literal({
                                 source: in.source,
-                                start: integers.widen(
-                                    in
-                                        .starts[integers.widen(
-                                            in.main_tokens[argument]
-                                        )]
-                                )
+                                start: in
+                                    .starts[in.main_tokens[argument]]
                             }),
                             _ => null
                         }

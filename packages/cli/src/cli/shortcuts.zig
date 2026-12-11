@@ -43,12 +43,19 @@ pub fn reportSemanticTable(allocator: std.mem.Allocator, path: []const u8, sourc
     }
 }
 
-pub fn reportRedundantWiden(allocator: std.mem.Allocator, path: []const u8, source: []const u8, exprs: zx.ir.ExpressionTable, control: zx.ir.ControlTable, symbols: zx.ir.SymbolTable, functions: zx.ir.FunctionTable, native_modules: zx.ir.NativeModuleTable, stderr: *std.Io.Writer) !void {
+pub fn reportRedundantWiden(allocator: std.mem.Allocator, path: []const u8, source: []const u8, exprs: zx.ir.ExpressionTable, control: zx.ir.ControlTable, symbols: zx.ir.SymbolTable, functions: zx.ir.FunctionTable, native_modules: zx.ir.NativeModuleTable, fail_on_findings: bool, stderr: *std.Io.Writer) !usize {
+    var count: usize = 0;
+    const severity = if (fail_on_findings) "error" else "warning";
+
     for (try lint.source.collectRedundantWidens(allocator, source, exprs, control, symbols, functions, native_modules)) |w| {
         const pos = zx.source.locate(source, w.span.start);
 
-        try stderr.print("warning[redundant-widen]: {s}:{d}:{d}: {s}\n", .{ path, pos.line, pos.column, w.message });
+        try stderr.print("{s}[redundant-widen]: {s}:{d}:{d}: {s}\n", .{ severity, path, pos.line, pos.column, w.message });
+
+        count += 1;
     }
+
+    return count;
 }
 
 pub fn reportForInputs(io: std.Io, backing: std.mem.Allocator, options: anytype, stderr: *std.Io.Writer) !void {

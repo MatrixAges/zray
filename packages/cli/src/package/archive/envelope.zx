@@ -1,5 +1,3 @@
-import { widen } from "std:integer"
-
 import { Status } from "./tar/model"
 
 export type Metadata = {
@@ -18,7 +16,7 @@ export type Output = Status
 
 export default function (in: Input): Output {
     const checksum = in.expected_crc == in.actual_crc
-    const length = widen(in.expected_size) == in.actual_size
+    const length = in.expected_size == in.actual_size
 
     if (!checksum || !length) {
         return Status.InvalidPackageGzipChecksum
