@@ -1,90 +1,65 @@
 <Module>
     <Type from="model" as="Model" />
     <Type from="request" as="Requests" />
-    <Type from="group" as="Dispatch" />
 
     <Args in={Requests.Request} out={Model.Response} />
 
-    <Call fn="tagged/tag_hardware" in={$in} />
+    <Switch on={$in}>
+        <Case value={Requests.Request.BuildHardwareGraph}>
+            <Call
+                module="../hardware/construction/workflow/run"
+                in={$in.BuildHardwareGraph}
+            />
 
-    <Switch on={$ctx.tag_hardware}>
-        <Case value={Dispatch.HardwareOp.BuildHardwareGraph}>
-            <Call fn="tagged/unwrap_build_hardware_graph" in={$in} />
-
-            <If on={$ctx.unwrap_build_hardware_graph.isNotNull}>
-                <Call
-                    module="../hardware/construction/workflow/run"
-                    in={$ctx.unwrap_build_hardware_graph}
-                />
-
-                <Call fn="tagged/wrap_build_hardware_graph" />
-
-                <Return value={$ctx.wrap_build_hardware_graph} />
-            </If>
+            <Return value={Model.Response.BuildHardwareGraph($ctx.run)} />
         </Case>
 
-        <Case value={Dispatch.HardwareOp.PublishHardwareGraph}>
-            <Call fn="tagged/unwrap_publish_hardware_graph" in={$in} />
+        <Case value={Requests.Request.PublishHardwareGraph}>
+            <Call
+                module="../hardware/graph/publication/publish"
+                in={$in.PublishHardwareGraph}
+            />
 
-            <If on={$ctx.unwrap_publish_hardware_graph.isNotNull}>
-                <Call
-                    module="../hardware/graph/publication/publish"
-                    in={$ctx.unwrap_publish_hardware_graph}
-                />
-
-                <Call fn="tagged/wrap_publish_hardware_graph" />
-
-                <Return value={$ctx.wrap_publish_hardware_graph} />
-            </If>
+            <Return
+                value={Model.Response.PublishHardwareGraph($ctx.publish)}
+            />
         </Case>
 
-        <Case value={Dispatch.HardwareOp.ValidateHardwareGraph}>
-            <Call fn="tagged/unwrap_validate_hardware_graph" in={$in} />
+        <Case value={Requests.Request.ValidateHardwareGraph}>
+            <Call
+                module="../hardware/graph/validate"
+                in={$in.ValidateHardwareGraph}
+            />
 
-            <If on={$ctx.unwrap_validate_hardware_graph.isNotNull}>
-                <Call
-                    module="../hardware/graph/validate"
-                    in={$ctx.unwrap_validate_hardware_graph}
-                />
-
-                <Call fn="tagged/wrap_validate_hardware_graph" />
-
-                <Return value={$ctx.wrap_validate_hardware_graph} />
-            </If>
+            <Return
+                value={Model.Response.ValidateHardwareGraph($ctx.validate)}
+            />
         </Case>
 
-        <Case value={Dispatch.HardwareOp.RenderVerilog}>
-            <Call fn="tagged/unwrap_render_verilog" in={$in} />
+        <Case value={Requests.Request.RenderVerilog}>
+            <Call
+                module="../verilog/workflow/render"
+                in={$in.RenderVerilog}
+            />
 
-            <If on={$ctx.unwrap_render_verilog.isNotNull}>
-                <Call
-                    module="../verilog/workflow/render"
-                    in={$ctx.unwrap_render_verilog}
-                />
-
-                <Call fn="tagged/wrap_render_verilog" />
-
-                <Return value={$ctx.wrap_render_verilog} />
-            </If>
+            <Return
+                value={Model.Response.RenderVerilog({ value: $ctx.render })}
+            />
         </Case>
 
-        <Case value={Dispatch.HardwareOp.VerifySymbolicProgram}>
-            <Call fn="tagged/unwrap_verify_symbolic_program" in={$in} />
+        <Case value={Requests.Request.VerifySymbolicProgram}>
+            <Call
+                module="../../verification/execution/program/verify"
+                in={$in.VerifySymbolicProgram}
+            />
 
-            <If on={$ctx.unwrap_verify_symbolic_program.isNotNull}>
-                <Call
-                    module="../../verification/execution/program/verify"
-                    in={$ctx.unwrap_verify_symbolic_program}
-                />
-
-                <Call fn="tagged/wrap_verify_symbolic_program" />
-
-                <Return value={$ctx.wrap_verify_symbolic_program} />
-            </If>
+            <Return
+                value={Model.Response.VerifySymbolicProgram($ctx.verify)}
+            />
         </Case>
+
+        <Default>
+            <Return value={Model.Response.ValidateHardwareGraph(false)} />
+        </Default>
     </Switch>
-
-    <Call fn="tagged/empty_response" in={true} />
-
-    <Return value={$ctx.empty_response} />
 </Module>

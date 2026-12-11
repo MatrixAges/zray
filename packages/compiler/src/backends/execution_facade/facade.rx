@@ -1,26 +1,95 @@
 <Module>
     <Type from="model" as="Model" />
     <Type from="request" as="Requests" />
-    <Type from="group" as="Dispatch" />
 
     <Args in={Requests.Request} out={Model.Response} />
 
-    <Call fn="tagged/tag" in={$in} />
-
-    <Switch on={$ctx.tag}>
-        <Case value={Dispatch.Group.Gateway}>
+    <Switch on={$in}>
+        <Case value={Requests.Request.GatewayBundle}>
             <Call module="dispatch_gateway" in={$in} />
 
             <Return value={$ctx.dispatch_gateway} />
         </Case>
 
-        <Case value={Dispatch.Group.Hardware}>
+        <Case value={Requests.Request.PublishGatewayFiles}>
+            <Call module="dispatch_gateway" in={$in} />
+
+            <Return value={$ctx.dispatch_gateway} />
+        </Case>
+
+        <Case value={Requests.Request.PublishState}>
+            <Call module="dispatch_gateway" in={$in} />
+
+            <Return value={$ctx.dispatch_gateway} />
+        </Case>
+
+        <Case value={Requests.Request.RunFunctionSources}>
+            <Call module="dispatch_gateway" in={$in} />
+
+            <Return value={$ctx.dispatch_gateway} />
+        </Case>
+
+        <Case value={Requests.Request.LibraryPublishEntries}>
+            <Call module="dispatch_gateway" in={$in} />
+
+            <Return value={$ctx.dispatch_gateway} />
+        </Case>
+
+        <Case value={Requests.Request.BuildHardwareGraph}>
             <Call module="dispatch_hardware" in={$in} />
 
             <Return value={$ctx.dispatch_hardware} />
         </Case>
 
-        <Case value={Dispatch.Group.Output}>
+        <Case value={Requests.Request.PublishHardwareGraph}>
+            <Call module="dispatch_hardware" in={$in} />
+
+            <Return value={$ctx.dispatch_hardware} />
+        </Case>
+
+        <Case value={Requests.Request.ValidateHardwareGraph}>
+            <Call module="dispatch_hardware" in={$in} />
+
+            <Return value={$ctx.dispatch_hardware} />
+        </Case>
+
+        <Case value={Requests.Request.RenderVerilog}>
+            <Call module="dispatch_hardware" in={$in} />
+
+            <Return value={$ctx.dispatch_hardware} />
+        </Case>
+
+        <Case value={Requests.Request.VerifySymbolicProgram}>
+            <Call module="dispatch_hardware" in={$in} />
+
+            <Return value={$ctx.dispatch_hardware} />
+        </Case>
+
+        <Case value={Requests.Request.BootstrapTree}>
+            <Call module="dispatch_output" in={$in} />
+
+            <Return value={$ctx.dispatch_output} />
+        </Case>
+
+        <Case value={Requests.Request.BootstrapMirror}>
+            <Call module="dispatch_output" in={$in} />
+
+            <Return value={$ctx.dispatch_output} />
+        </Case>
+
+        <Case value={Requests.Request.TypeShardsPrepare}>
+            <Call module="dispatch_output" in={$in} />
+
+            <Return value={$ctx.dispatch_output} />
+        </Case>
+
+        <Case value={Requests.Request.TypeShardsBatch}>
+            <Call module="dispatch_output" in={$in} />
+
+            <Return value={$ctx.dispatch_output} />
+        </Case>
+
+        <Case value={Requests.Request.TypeShardsFinish}>
             <Call module="dispatch_output" in={$in} />
 
             <Return value={$ctx.dispatch_output} />

@@ -3,47 +3,29 @@
 
     <Args in={Dispatch.Request} out={Dispatch.Response} />
 
-    <Call fn="tagged/tag" in={$in} />
+    <Switch on={$in}>
+        <Case value={Dispatch.Request.Inputs}>
+            <Call module="dispatch_inputs" in={$in.Inputs} />
 
-    <Switch on={$ctx.tag}>
-        <Case value={Dispatch.Group.Inputs}>
-            <Call fn="tagged/unwrap_inputs" in={$in} />
-
-            <Call module="dispatch_inputs" />
-
-            <Call fn="tagged/wrap_inputs" />
-
-            <Return value={$ctx.wrap_inputs} />
+            <Return value={Dispatch.Response.Inputs($ctx.dispatch_inputs)} />
         </Case>
 
-        <Case value={Dispatch.Group.Cache}>
-            <Call fn="tagged/unwrap_cache" in={$in} />
+        <Case value={Dispatch.Request.Cache}>
+            <Call module="dispatch_cache" in={$in.Cache} />
 
-            <Call module="dispatch_cache" />
-
-            <Call fn="tagged/wrap_cache" />
-
-            <Return value={$ctx.wrap_cache} />
+            <Return value={Dispatch.Response.Cache($ctx.dispatch_cache)} />
         </Case>
 
-        <Case value={Dispatch.Group.Library}>
-            <Call fn="tagged/unwrap_library" in={$in} />
+        <Case value={Dispatch.Request.Library}>
+            <Call module="dispatch_library" in={$in.Library} />
 
-            <Call module="dispatch_library" />
-
-            <Call fn="tagged/wrap_library" />
-
-            <Return value={$ctx.wrap_library} />
+            <Return value={Dispatch.Response.Library($ctx.dispatch_library)} />
         </Case>
 
-        <Case value={Dispatch.Group.Emission}>
-            <Call fn="tagged/unwrap_emission" in={$in} />
+        <Case value={Dispatch.Request.Emission}>
+            <Call module="dispatch_emission" in={$in.Emission} />
 
-            <Call module="dispatch_emission" />
-
-            <Call fn="tagged/wrap_emission" />
-
-            <Return value={$ctx.wrap_emission} />
+            <Return value={Dispatch.Response.Emission($ctx.dispatch_emission)} />
         </Case>
     </Switch>
 </Module>

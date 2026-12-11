@@ -3,281 +3,166 @@
 
     <Args in={Facade.Request} out={Facade.Response} />
 
-    <Call fn="tagged/request_op" in={$in} />
+    <Switch on={$in}>
+        <Case value={Facade.Request.Lexer}>
+            <Call fn="../lexer/scan" in={$in.Lexer} />
 
-    <Switch on={$ctx.request_op}>
-        <Case value={Facade.Operation.Lexer}>
-            <Call fn="tagged/unwrap_lexer" in={$in} />
-
-            <If on={$ctx.unwrap_lexer.isNotNull}>
-                <Call
-                    fn="../lexer/scan"
-                    in={$ctx.unwrap_lexer}
-                />
-
-                <Call fn="tagged/wrap_lexer" />
-
-                <Return value={$ctx.wrap_lexer} />
-            </If>
+            <Return value={Facade.Response.Lexer($ctx.scan)} />
         </Case>
 
-        <Case value={Facade.Operation.Program}>
-            <Call fn="tagged/unwrap_program" in={$in} />
+        <Case value={Facade.Request.Program}>
+            <Call module="../parser/program.rx" in={$in.Program} />
 
-            <If on={$ctx.unwrap_program.isNotNull}>
-                <Call
-                    module="../parser/program.rx"
-                    in={$ctx.unwrap_program}
-                />
-
-                <Call fn="tagged/wrap_program" />
-
-                <Return value={$ctx.wrap_program} />
-            </If>
+            <Return value={Facade.Response.Program($ctx.program)} />
         </Case>
 
-        <Case value={Facade.Operation.Expression}>
-            <Call fn="tagged/unwrap_expression" in={$in} />
+        <Case value={Facade.Request.Expression}>
+            <Call
+                module="../expression_input/parse.rx"
+                in={$in.Expression}
+            />
 
-            <If on={$ctx.unwrap_expression.isNotNull}>
-                <Call
-                    module="../expression_input/parse.rx"
-                    in={$ctx.unwrap_expression}
-                />
-
-                <Call fn="tagged/wrap_expression" />
-
-                <Return value={$ctx.wrap_expression} />
-            </If>
+            <Return value={Facade.Response.Expression($ctx.parse)} />
         </Case>
 
-        <Case value={Facade.Operation.ProgramRetention}>
-            <Call fn="tagged/unwrap_program_retention" in={$in} />
+        <Case value={Facade.Request.ProgramRetention}>
+            <Call
+                fn="../parser/syntax/retention/program"
+                in={$in.ProgramRetention}
+            />
 
-            <If on={$ctx.unwrap_program_retention.isNotNull}>
-                <Call
-                    fn="../parser/syntax/retention/program"
-                    in={$ctx.unwrap_program_retention}
-                />
-
-                <Call fn="tagged/wrap_program_retention" />
-
-                <Return value={$ctx.wrap_program_retention} />
-            </If>
+            <Return value={Facade.Response.ProgramRetention($ctx.program)} />
         </Case>
 
-        <Case value={Facade.Operation.ExpressionRetention}>
-            <Call fn="tagged/unwrap_expression_retention" in={$in} />
+        <Case value={Facade.Request.ExpressionRetention}>
+            <Call
+                fn="../parser/syntax/retention/expression"
+                in={$in.ExpressionRetention}
+            />
 
-            <If on={$ctx.unwrap_expression_retention.isNotNull}>
-                <Call
-                    fn="../parser/syntax/retention/expression"
-                    in={$ctx.unwrap_expression_retention}
-                />
-
-                <Call fn="tagged/wrap_expression_retention" />
-
-                <Return value={$ctx.wrap_expression_retention} />
-            </If>
+            <Return
+                value={Facade.Response.ExpressionRetention($ctx.expression)}
+            />
         </Case>
 
-        <Case value={Facade.Operation.NativeProgramHeader}>
-            <Call fn="tagged/unwrap_native_program_header" in={$in} />
+        <Case value={Facade.Request.NativeProgramHeader}>
+            <Call
+                fn="../parser/syntax/native/program"
+                in={$in.NativeProgramHeader}
+            />
 
-            <If on={$ctx.unwrap_native_program_header.isNotNull}>
-                <Call
-                    fn="../parser/syntax/native/program"
-                    in={$ctx.unwrap_native_program_header}
-                />
-
-                <Call fn="tagged/wrap_native_program_header" />
-
-                <Return value={$ctx.wrap_native_program_header} />
-            </If>
+            <Return
+                value={Facade.Response.NativeProgramHeader($ctx.program)}
+            />
         </Case>
 
-        <Case value={Facade.Operation.NativeSyntaxTables}>
-            <Call fn="tagged/unwrap_native_syntax_tables" in={$in} />
+        <Case value={Facade.Request.NativeSyntaxTables}>
+            <Call
+                module="../parser/syntax/native/tables.rx"
+                in={$in.NativeSyntaxTables}
+            />
 
-            <If on={$ctx.unwrap_native_syntax_tables.isNotNull}>
-                <Call
-                    module="../parser/syntax/native/tables.rx"
-                    in={$ctx.unwrap_native_syntax_tables}
-                />
-
-                <Call fn="tagged/wrap_native_syntax_tables" />
-
-                <Return value={$ctx.wrap_native_syntax_tables} />
-            </If>
+            <Return
+                value={Facade.Response.NativeSyntaxTables($ctx.tables)}
+            />
         </Case>
 
-        <Case value={Facade.Operation.ProgramInspection}>
-            <Call fn="tagged/unwrap_program_inspection" in={$in} />
+        <Case value={Facade.Request.ProgramInspection}>
+            <Call
+                fn="../parser/syntax/native/inspect"
+                in={$in.ProgramInspection}
+            />
 
-            <If on={$ctx.unwrap_program_inspection.isNotNull}>
-                <Call
-                    fn="../parser/syntax/native/inspect"
-                    in={$ctx.unwrap_program_inspection}
-                />
-
-                <Call fn="tagged/wrap_program_inspection" />
-
-                <Return value={$ctx.wrap_program_inspection} />
-            </If>
+            <Return value={Facade.Response.ProgramInspection($ctx.inspect)} />
         </Case>
 
-        <Case value={Facade.Operation.SyntaxExpressionProjection}>
-            <Call fn="tagged/unwrap_syntax_expression_projection" in={$in} />
+        <Case value={Facade.Request.SyntaxExpressionProjection}>
+            <Call
+                fn="../syntax/program/view/expression"
+                in={$in.SyntaxExpressionProjection}
+            />
 
-            <If on={$ctx.unwrap_syntax_expression_projection.isNotNull}>
-                <Call
-                    fn="../syntax/program/view/expression"
-                    in={$ctx.unwrap_syntax_expression_projection}
-                />
-
-                <Call fn="tagged/wrap_syntax_expression_projection" />
-
-                <Return value={$ctx.wrap_syntax_expression_projection} />
-            </If>
+            <Return
+                value={Facade.Response.SyntaxExpressionProjection(
+                    $ctx.expression
+                )}
+            />
         </Case>
 
-        <Case value={Facade.Operation.ExpressionQuote}>
-            <Call fn="tagged/unwrap_expression_quote" in={$in} />
+        <Case value={Facade.Request.ExpressionQuote}>
+            <Call
+                fn="../expression_input/quote"
+                in={$in.ExpressionQuote}
+            />
 
-            <If on={$ctx.unwrap_expression_quote.isNotNull}>
-                <Call
-                    fn="../expression_input/quote"
-                    in={$ctx.unwrap_expression_quote}
-                />
-
-                <Call fn="tagged/wrap_expression_quote" />
-
-                <Return value={$ctx.wrap_expression_quote} />
-            </If>
+            <Return value={Facade.Response.ExpressionQuote($ctx.quote)} />
         </Case>
 
-        <Case value={Facade.Operation.XmlDocument}>
-            <Call fn="tagged/unwrap_xml_document" in={$in} />
+        <Case value={Facade.Request.XmlDocument}>
+            <Call
+                module="../parse_xml/document.rx"
+                in={$in.XmlDocument}
+            />
 
-            <If on={$ctx.unwrap_xml_document.isNotNull}>
-                <Call
-                    module="../parse_xml/document.rx"
-                    in={$ctx.unwrap_xml_document}
-                />
-
-                <Call fn="tagged/wrap_xml_document" />
-
-                <Return value={$ctx.wrap_xml_document} />
-            </If>
+            <Return value={Facade.Response.XmlDocument($ctx.document)} />
         </Case>
 
-        <Case value={Facade.Operation.XmlFormatText}>
-            <Call fn="tagged/unwrap_xml_format_text" in={$in} />
+        <Case value={Facade.Request.XmlFormatText}>
+            <Call
+                module="../parse_xml/format_text.rx"
+                in={$in.XmlFormatText}
+            />
 
-            <If on={$ctx.unwrap_xml_format_text.isNotNull}>
-                <Call
-                    module="../parse_xml/format_text.rx"
-                    in={$ctx.unwrap_xml_format_text}
-                />
-
-                <Call fn="tagged/wrap_xml_format_text" />
-
-                <Return value={$ctx.wrap_xml_format_text} />
-            </If>
+            <Return
+                value={Facade.Response.XmlFormatText($ctx.format_text)}
+            />
         </Case>
 
-        <Case value={Facade.Operation.XmlAttribute}>
-            <Call fn="tagged/unwrap_xml_attribute" in={$in} />
+        <Case value={Facade.Request.XmlAttribute}>
+            <Call fn="../parse_xml/attribute" in={$in.XmlAttribute} />
 
-            <If on={$ctx.unwrap_xml_attribute.isNotNull}>
-                <Call
-                    fn="../parse_xml/attribute"
-                    in={$ctx.unwrap_xml_attribute}
-                />
-
-                <Call fn="tagged/wrap_xml_attribute" />
-
-                <Return value={$ctx.wrap_xml_attribute} />
-            </If>
+            <Return value={Facade.Response.XmlAttribute($ctx.attribute)} />
         </Case>
 
-        <Case value={Facade.Operation.ResourceReferences}>
-            <Call fn="tagged/unwrap_resource_references" in={$in} />
+        <Case value={Facade.Request.ResourceReferences}>
+            <Call
+                module="../resources/prepare/references.rx"
+                in={$in.ResourceReferences}
+            />
 
-            <If on={$ctx.unwrap_resource_references.isNotNull}>
-                <Call
-                    module="../resources/prepare/references.rx"
-                    in={$ctx.unwrap_resource_references}
-                />
-
-                <Call fn="tagged/wrap_resource_references" />
-
-                <Return value={$ctx.wrap_resource_references} />
-            </If>
+            <Return
+                value={Facade.Response.ResourceReferences($ctx.references)}
+            />
         </Case>
 
-        <Case value={Facade.Operation.ResourcePrepare}>
-            <Call fn="tagged/unwrap_resource_prepare" in={$in} />
+        <Case value={Facade.Request.ResourcePrepare}>
+            <Call
+                module="../resources/prepare/batch.rx"
+                in={$in.ResourcePrepare}
+            />
 
-            <If on={$ctx.unwrap_resource_prepare.isNotNull}>
-                <Call
-                    module="../resources/prepare/batch.rx"
-                    in={$ctx.unwrap_resource_prepare}
-                />
-
-                <Call fn="tagged/wrap_resource_prepare" />
-
-                <Return value={$ctx.wrap_resource_prepare} />
-            </If>
+            <Return value={Facade.Response.ResourcePrepare($ctx.batch)} />
         </Case>
 
-        <Case value={Facade.Operation.ResourceResolve}>
-            <Call fn="tagged/unwrap_resource_resolve" in={$in} />
+        <Case value={Facade.Request.ResourceResolve}>
+            <Call fn="../resources/resolve" in={$in.ResourceResolve} />
 
-            <If on={$ctx.unwrap_resource_resolve.isNotNull}>
-                <Call
-                    fn="../resources/resolve"
-                    in={$ctx.unwrap_resource_resolve}
-                />
-
-                <Call fn="tagged/wrap_resource_resolve" />
-
-                <Return value={$ctx.wrap_resource_resolve} />
-            </If>
+            <Return value={Facade.Response.ResourceResolve($ctx.resolve)} />
         </Case>
 
-        <Case value={Facade.Operation.ResourceLocate}>
-            <Call fn="tagged/unwrap_resource_locate" in={$in} />
+        <Case value={Facade.Request.ResourceLocate}>
+            <Call fn="../resources/locate" in={$in.ResourceLocate} />
 
-            <If on={$ctx.unwrap_resource_locate.isNotNull}>
-                <Call
-                    fn="../resources/locate"
-                    in={$ctx.unwrap_resource_locate}
-                />
-
-                <Call fn="tagged/wrap_resource_locate" />
-
-                <Return value={$ctx.wrap_resource_locate} />
-            </If>
+            <Return value={Facade.Response.ResourceLocate($ctx.locate)} />
         </Case>
 
-        <Case value={Facade.Operation.SyntaxDocument}>
-            <Call fn="tagged/unwrap_syntax_document" in={$in} />
+        <Case value={Facade.Request.SyntaxDocument}>
+            <Call
+                module="../syntax/program/order/document.rx"
+                in={$in.SyntaxDocument}
+            />
 
-            <If on={$ctx.unwrap_syntax_document.isNotNull}>
-                <Call
-                    module="../syntax/program/order/document.rx"
-                    in={$ctx.unwrap_syntax_document}
-                />
-
-                <Call fn="tagged/wrap_syntax_document" />
-
-                <Return value={$ctx.wrap_syntax_document} />
-            </If>
+            <Return value={Facade.Response.SyntaxDocument($ctx.document)} />
         </Case>
     </Switch>
-
-    <Call fn="tagged/empty_response" in={false} />
-
-    <Return value={$ctx.empty_response} />
 </Module>

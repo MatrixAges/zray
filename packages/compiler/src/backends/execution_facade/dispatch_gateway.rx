@@ -1,90 +1,59 @@
 <Module>
     <Type from="model" as="Model" />
     <Type from="request" as="Requests" />
-    <Type from="group" as="Dispatch" />
 
     <Args in={Requests.Request} out={Model.Response} />
 
-    <Call fn="tagged/tag_gateway" in={$in} />
+    <Switch on={$in}>
+        <Case value={Requests.Request.GatewayBundle}>
+            <Call
+                module="../zig/gateway/workflow/build"
+                in={$in.GatewayBundle}
+            />
 
-    <Switch on={$ctx.tag_gateway}>
-        <Case value={Dispatch.GatewayOp.GatewayBundle}>
-            <Call fn="tagged/unwrap_gateway_bundle" in={$in} />
-
-            <If on={$ctx.unwrap_gateway_bundle.isNotNull}>
-                <Call
-                    module="../zig/gateway/workflow/build"
-                    in={$ctx.unwrap_gateway_bundle}
-                />
-
-                <Call fn="tagged/wrap_gateway_bundle" />
-
-                <Return value={$ctx.wrap_gateway_bundle} />
-            </If>
+            <Return value={Model.Response.GatewayBundle($ctx.build)} />
         </Case>
 
-        <Case value={Dispatch.GatewayOp.PublishGatewayFiles}>
-            <Call fn="tagged/unwrap_publish_gateway_files" in={$in} />
+        <Case value={Requests.Request.PublishGatewayFiles}>
+            <Call
+                module="../zig/gateway/workflow/publication/publish"
+                in={$in.PublishGatewayFiles}
+            />
 
-            <If on={$ctx.unwrap_publish_gateway_files.isNotNull}>
-                <Call
-                    module="../zig/gateway/workflow/publication/publish"
-                    in={$ctx.unwrap_publish_gateway_files}
-                />
-
-                <Call fn="tagged/wrap_publish_gateway_files" />
-
-                <Return value={$ctx.wrap_publish_gateway_files} />
-            </If>
+            <Return
+                value={Model.Response.PublishGatewayFiles($ctx.publish)}
+            />
         </Case>
 
-        <Case value={Dispatch.GatewayOp.PublishState}>
-            <Call fn="tagged/unwrap_publish_state" in={$in} />
+        <Case value={Requests.Request.PublishState}>
+            <Call
+                module="../zig/state/publication/build"
+                in={$in.PublishState}
+            />
 
-            <If on={$ctx.unwrap_publish_state.isNotNull}>
-                <Call
-                    module="../zig/state/publication/build"
-                    in={$ctx.unwrap_publish_state}
-                />
-
-                <Call fn="tagged/wrap_publish_state" />
-
-                <Return value={$ctx.wrap_publish_state} />
-            </If>
+            <Return value={Model.Response.PublishState($ctx.build)} />
         </Case>
 
-        <Case value={Dispatch.GatewayOp.RunFunctionSources}>
-            <Call fn="tagged/unwrap_run_function_sources" in={$in} />
+        <Case value={Requests.Request.RunFunctionSources}>
+            <Call
+                module="../zig/function_sources/workflow/run"
+                in={$in.RunFunctionSources}
+            />
 
-            <If on={$ctx.unwrap_run_function_sources.isNotNull}>
-                <Call
-                    module="../zig/function_sources/workflow/run"
-                    in={$ctx.unwrap_run_function_sources}
-                />
-
-                <Call fn="tagged/wrap_run_function_sources" />
-
-                <Return value={$ctx.wrap_run_function_sources} />
-            </If>
+            <Return value={Model.Response.RunFunctionSources($ctx.run)} />
         </Case>
 
-        <Case value={Dispatch.GatewayOp.LibraryPublishEntries}>
-            <Call fn="tagged/unwrap_library_publish_entries" in={$in} />
+        <Case value={Requests.Request.LibraryPublishEntries}>
+            <Call
+                module="../zig/library_entries/run"
+                in={$in.LibraryPublishEntries}
+            />
 
-            <If on={$ctx.unwrap_library_publish_entries.isNotNull}>
-                <Call
-                    module="../zig/library_entries/run"
-                    in={$ctx.unwrap_library_publish_entries}
-                />
-
-                <Call fn="tagged/wrap_library_publish_entries" />
-
-                <Return value={$ctx.wrap_library_publish_entries} />
-            </If>
+            <Return value={Model.Response.LibraryPublishEntries($ctx.run)} />
         </Case>
+
+        <Default>
+            <Return value={Model.Response.ValidateHardwareGraph(false)} />
+        </Default>
     </Switch>
-
-    <Call fn="tagged/empty_response" in={true} />
-
-    <Return value={$ctx.empty_response} />
 </Module>
